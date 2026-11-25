@@ -37,6 +37,21 @@ public sealed class StaffAttendanceAndCompensationIntegrationTests
         Pencil2DbContext db = factory.CreateDbContext();
         IMigrator migrator = db.Database.GetService<IMigrator>();
         await migrator.MigrateAsync();
+        db.Cycles.AddRange(
+            new Pencil2.Domain.Lookups.Cycle { Code = CycleCodes.Primary, LabelAr = "الابتدائي", IsActive = true },
+            new Pencil2.Domain.Lookups.Cycle { Code = CycleCodes.Collegial, LabelAr = "الإعدادي", IsActive = true },
+            new Pencil2.Domain.Lookups.Cycle { Code = CycleCodes.Qualifiant, LabelAr = "التأهيلي", IsActive = true });
+        foreach (int teacherId in new[] { 10, 20, 30, 40, 50, 51, 60, 70, 71, 80, 101, 102 })
+        {
+            db.Teachers.Add(new Teacher
+            {
+                Id = teacherId,
+                SchoolYear = SchoolYear,
+                FullName = $"Teacher {teacherId}",
+                Active = true,
+            });
+        }
+        await db.SaveChangesAsync();
         return db;
     }
 

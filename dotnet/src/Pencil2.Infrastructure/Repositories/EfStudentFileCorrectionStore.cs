@@ -166,7 +166,7 @@ public sealed class EfStudentFileCorrectionStore : IStudentFileCorrectionStore
 
         if (student is null || student.DeletedAt is not null)
         {
-            throw new InvalidOperationException("The student record does not match the correction scope.");
+            throw new BusinessRuleException("سجل التلميذ لم يعد يطابق نطاق التصحيح؛ يرجى إعادة التحميل.", "CONCURRENT_CHANGE");
         }
 
         List<StudentFile> candidates = await context.StudentFiles.AsNoTracking().IgnoreQueryFilters()
@@ -187,12 +187,12 @@ public sealed class EfStudentFileCorrectionStore : IStudentFileCorrectionStore
             string actualHash = StudentFileCorrection.Fingerprint(existingRow);
             if (!string.Equals(actualHash, request.ExpectedStateHash, StringComparison.Ordinal))
             {
-                throw new InvalidOperationException("The student file was modified concurrently.");
+                throw new BusinessRuleException("تم تعديل ملف التلميذ في جلسة أخرى؛ يرجى إعادة التحميل.", "CONCURRENT_CHANGE");
             }
 
             if (request.ExpectedUpdatedAt.HasValue && existingRow.UpdatedAt != request.ExpectedUpdatedAt.Value)
             {
-                throw new InvalidOperationException("The student file timestamp does not match expectations.");
+                throw new BusinessRuleException("طابع تحديث ملف التلميذ لم يعد يطابق البيانات المحفوظة؛ يرجى إعادة التحميل.", "CONCURRENT_CHANGE");
             }
 
             if (existingRow.IsPresent == request.ProposedIsPresent)
@@ -224,12 +224,12 @@ public sealed class EfStudentFileCorrectionStore : IStudentFileCorrectionStore
                 request.StudentId, request.SchoolYear, request.CycleCode, request.DocKey);
             if (!string.Equals(expectedAbsentHash, request.ExpectedStateHash, StringComparison.Ordinal))
             {
-                throw new InvalidOperationException("The absent student file hash does not match expectations.");
+                throw new BusinessRuleException("حالة ملف التلميذ لم تعد تطابق البيانات المتوقعة؛ يرجى إعادة التحميل.", "CONCURRENT_CHANGE");
             }
 
             if (request.ExpectedUpdatedAt.HasValue)
             {
-                throw new InvalidOperationException("Absent student file cannot carry expected update timestamp.");
+                throw new BusinessRuleException("حالة ملف التلميذ لم تعد تطابق البيانات المتوقعة؛ يرجى إعادة التحميل.", "CONCURRENT_CHANGE");
             }
 
             var newRow = new StudentFile

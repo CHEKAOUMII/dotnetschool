@@ -1,0 +1,18 @@
+{
+  "TotalTests": 117,
+  "TestsFailed": 2,
+  "TestsSkipped": 0,
+  "ExecutionTime": 4.8871699,
+  "Failures": [
+    {
+      "TestDisplayName": "Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoDirectToolkitCommandConstruction",
+      "ExceptionType": "Xunit.Sdk.TrueException",
+      "ExceptionMessage": "Unapproved direct command constructions. Convert them to the toolkit/guarded commands or add a D-HP allowance:\r\nsrc/Pencil2.App/Dashboard/DashboardViewModel.cs: 8 unapproved direct command construction(s)"
+    },
+    {
+      "TestDisplayName": "Pencil2.App.Tests.Architecture.XamlDesignRulesTests.AppXamlStaysWithinTheDesignRuleAllowlist",
+      "ExceptionType": "Xunit.Sdk.TrueException",
+      "ExceptionMessage": "\r\nR3 src/Pencil2.App/Dashboard/Views/DashboardView.xaml: 1 unapproved FontSize literal(s) (use tokens/styles from Pencil2.UI)\r\nR6 src/Pencil2.App/Dashboard/Views/DashboardView.xaml: 7 unapproved Margin/Padding off the spacing scale(s) (use tokens/styles from Pencil2.UI)"
+    }
+  ]
+}

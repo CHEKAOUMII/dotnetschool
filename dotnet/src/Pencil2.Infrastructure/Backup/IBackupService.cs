@@ -16,6 +16,12 @@ public interface IBackupService
     /// <summary>Creates an encrypted backup with reason + manifest, rotates old ones.</summary>
     Task<BackupManifest> CreateBackupAsync(BackupReason reason, CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Exports a portable backup set (.db, .db.manifest.json, .db.keys.json) into a user-chosen
+    /// directory without rotating or deleting pre-existing files in that directory.
+    /// </summary>
+    Task<BackupManifest> ExportBackupAsync(string destinationDirectory, CancellationToken cancellationToken = default);
+
     /// <summary>Validates key, manifest hash, integrity_check and schema version. Never mutates.</summary>
     Task<BackupValidationResult> ValidateBackupAsync(string backupPath, CancellationToken cancellationToken = default);
 

@@ -1,0 +1,137 @@
+PASS ImportCenterHistoryKindHeaderUsesLocalizedViewModelText
+PASS ImportCenterDetailPanelsAreCreatedOnlyWhileNeeded
+PASS ShellWindowLoadsInBothThemes
+PASS PdfPreviewActionsUseTheStandardControlHeight
+PASS DatePickerMatchesTheInputHeightAndKeepsCalendarSelectionWorking
+PASS DashboardFilterPillsMatchTheToolbarActionHeight
+PASS SearchFieldKeepsItsHeightWhenTheClearIconAppears
+PASS UnlockWindowLoadsInBothThemes
+PASS StudentCardDialogLoadsInBothThemes
+PASS LoginWindowLoadsInBothThemes
+PASS SetupWindowLoadsInBothThemes
+PASS GalleryWindowLoadsInBothThemes
+PASS TeacherDetailViewLoadsInBothThemes
+PASS TeacherEditorViewLoadsInBothThemes
+PASS UnresolvedWorklistViewLoadsInBothThemes
+PASS DialogWindowLoadsInBothThemes
+PASS TimetableTeacherEditDialogLoadsInBothThemes
+PASS KeyDynamicResourcesResolveInBothThemes
+PASS ShellWindowDynamicResourcesResolveInBothThemes
+PASS timetable summaries 0/1280, both themes
+PASS timetable summaries 1/1280, both themes
+PASS timetable summaries 2/1280, both themes
+PASS shell icons 1280, both themes
+PASS timetable summaries 0/2000, both themes
+PASS timetable summaries 1/2000, both themes
+PASS timetable summaries 2/2000, both themes
+PASS shell icons 2000, both themes
+PASS page index, both themes
+PASS bound page index
+PASS page students-list, both themes
+PASS bound page students-list
+PASS page students-register, both themes
+PASS bound page students-register
+PASS page students-movement, both themes
+PASS bound page students-movement
+PASS page students-status, both themes
+PASS bound page students-status
+PASS page students-files, both themes
+PASS bound page students-files
+PASS page student-profile-prototype, both themes
+PASS bound page student-profile-prototype
+PASS page absence-daily, both themes
+PASS bound page absence-daily
+PASS page absence-students, both themes
+PASS bound page absence-students
+PASS page absence-weekly, both themes
+PASS bound page absence-weekly
+PASS page absence-analytics, both themes
+PASS bound page absence-analytics
+PASS page absence-correspondence, both themes
+PASS bound page absence-correspondence
+PASS page grades-sheets, both themes
+PASS bound page grades-sheets
+PASS page grades-results, both themes
+PASS bound page grades-results
+PASS page exams-schedule, both themes
+PASS bound page exams-schedule
+PASS page exams-rooms, both themes
+PASS bound page exams-rooms
+PASS page exams-proctors, both themes
+PASS bound page exams-proctors
+PASS page teachers-list, both themes
+PASS bound page teachers-list
+PASS page inspectors, both themes
+PASS bound page inspectors
+PASS page staff-attendance, both themes
+PASS bound page staff-attendance
+PASS page compensation-tracking, both themes
+PASS bound page compensation-tracking
+PASS page staff-daily-report, both themes
+PASS bound page staff-daily-report
+PASS page tracking-teachers-performance, both themes
+PASS bound page tracking-teachers-performance
+PASS page timetable, both themes
+PASS bound page timetable
+PASS page timetable-redistribution, both themes
+PASS bound page timetable-redistribution
+PASS page reports-forms, both themes
+PASS bound page reports-forms
+PASS page settings-school, both themes
+PASS bound page settings-school
+PASS page settings-imports, both themes
+PASS bound page settings-imports
+PASS page settings-users, both themes
+PASS bound page settings-users
+PASS page settings-defaults, both themes
+PASS bound page settings-defaults
+PASS page setup, both themes
+PASS bound page setup
+PASS XamlDesignRulesTests.AppXamlStaysWithinTheDesignRuleAllowlist
+PASS XamlDesignRulesTests.UiLibraryNeverUsesStaticResourceTokens
+PASS XamlDesignRulesTests.EveryAllowanceNamesADesignDecision
+PASS XamlDesignRulesTests.AppContainsExpectedNumberOfXamlFiles
+PASS XamlDesignRulesTests.RulesCatchSyntheticViolations
+PASS XamlDesignRulesTests.StudentListPrintServiceDoesNotContainHardcodedColorsOrFonts
+PASS XamlDesignRulesTests.UiLibraryHexColorsAndFontSizeLiteralsStayWithinRules
+PASS XamlDesignRulesTests.EveryAppUiResourceReferenceExistsInUiLibrary
+PASS XamlDesignRulesTests.UiResourceReferenceValidationFlagsMissingKeys
+PASS TokenParityTests.LightAndDarkDefineTheSameKeys
+PASS TokenParityTests.EveryKeyIsDefinedInExactlyOnePlace
+PASS ThemeManagerTests.ApplyInsertsThePersistedDarkThemeAndSwapsBackToLight
+PASS dictionary pack URI Colors.Dark.xaml
+PASS dictionary isolated Colors.Dark.xaml
+PASS dictionary pack URI Colors.Light.xaml
+PASS dictionary isolated Colors.Light.xaml
+PASS dictionary pack URI Components.xaml
+PASS dictionary isolated Components.xaml
+PASS dictionary pack URI Controls.Buttons.xaml
+PASS dictionary isolated Controls.Buttons.xaml
+PASS dictionary pack URI Controls.Containers.xaml
+PASS dictionary isolated Controls.Containers.xaml
+PASS dictionary pack URI Controls.Data.xaml
+PASS dictionary isolated Controls.Data.xaml
+PASS dictionary pack URI Controls.Inputs.xaml
+PASS dictionary isolated Controls.Inputs.xaml
+PASS dictionary pack URI Controls.xaml
+PASS dictionary isolated Controls.xaml
+PASS dictionary pack URI Converters.xaml
+PASS dictionary isolated Converters.xaml
+PASS dictionary pack URI Focus.xaml
+PASS dictionary isolated Focus.xaml
+PASS dictionary pack URI Generic.xaml
+PASS dictionary isolated Generic.xaml
+PASS dictionary pack URI Pencil.xaml
+PASS dictionary isolated Pencil.xaml
+PASS dictionary pack URI ProfileForms.xaml
+PASS dictionary isolated ProfileForms.xaml
+PASS dictionary pack URI Templates.Layout.xaml
+PASS dictionary isolated Templates.Layout.xaml
+PASS dictionary pack URI Tokens.xaml
+PASS dictionary isolated Tokens.xaml
+PASS dictionary pack URI Typography.xaml
+PASS dictionary isolated Typography.xaml
+PASS student sort header interactions
+Glyph support: 38/38 semantic icon names, 2 installed icon fonts
+PASS runtime glyph support
+Checks: 135 passed, 0 failed (direct compiled xUnit method invocation)

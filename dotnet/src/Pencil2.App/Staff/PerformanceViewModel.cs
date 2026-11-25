@@ -5,12 +5,14 @@
 // compensation/support block, inspections & activities, CSV export and print.
 using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Documents;
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Common.Session;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.Application.Auth;
+using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Staff;
 using Pencil2.UI.Controls;
 using ISchoolYearProvider = Pencil2.App.Common.Session.ISchoolYearProvider;
@@ -36,6 +38,7 @@ public sealed class PerformanceViewModel : PageViewModel, IPageActivation, IDisp
     private readonly IUserPrompts _prompts;
     private readonly IActorProvider _actor;
     private readonly ISchoolYearProvider? _schoolYears;
+    private readonly ISchoolIdentityStore? _identityStore;
     private readonly TimeProvider _clock;
     private readonly Debouncer _debouncer;
 
@@ -45,6 +48,7 @@ public sealed class PerformanceViewModel : PageViewModel, IPageActivation, IDisp
 
     private bool _isActivated;
     private bool _reselecting;
+    private bool _showSeal;
     private string _schoolYear = string.Empty;
     private string? _loadedSchoolYear;
     private string? _errorMessage;
@@ -75,7 +79,8 @@ public sealed class PerformanceViewModel : PageViewModel, IPageActivation, IDisp
         IUserPrompts prompts,
         IActorProvider actor,
         ISchoolYearProvider? schoolYears = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        ISchoolIdentityStore? identityStore = null)
         : base(errors)
     {
         ArgumentNullException.ThrowIfNull(service);
@@ -92,6 +97,7 @@ public sealed class PerformanceViewModel : PageViewModel, IPageActivation, IDisp
         _prompts = prompts;
         _actor = actor;
         _schoolYears = schoolYears;
+        _identityStore = identityStore;
         _clock = timeProvider ?? TimeProvider.System;
         _debouncer = new Debouncer(TimeSpan.FromMilliseconds(DebounceMs), errors.Report, timeProvider);
 
@@ -376,8 +382,7 @@ public sealed class PerformanceViewModel : PageViewModel, IPageActivation, IDisp
         }
         catch (Exception ex)
         {
-            ErrorMessage = _localizer.GetString("Performance.LoadError");
-            ReportError(ex);
+            SetBannerError(ex, "Performance.LoadError");
         }
     }
 
@@ -531,9 +536,27 @@ public sealed class PerformanceViewModel : PageViewModel, IPageActivation, IDisp
         }
         catch (Exception ex)
         {
-            ErrorMessage = _localizer.GetString("Performance.ExportError");
-            ReportError(ex);
+            SetBannerError(ex, "Performance.ExportError");
         }
+    }
+
+    private void SetBannerError(Exception ex, string fallbackKey)
+    {
+        UserError error = DescribeError(ex);
+        if (error.Kind == ErrorKind.Cancelled)
+        {
+            return;
+        }
+
+        ErrorMessage = error.Kind is ErrorKind.Expected or ErrorKind.Known
+            ? error.Message
+            : _localizer.GetString(fallbackKey) + error.ReferenceSuffix;
+    }
+
+    public bool ShowSeal
+    {
+        get => _showSeal;
+        set => SetProperty(ref _showSeal, value);
     }
 
     private async Task PrintAsync(CancellationToken ct)
@@ -544,10 +567,22 @@ public sealed class PerformanceViewModel : PageViewModel, IPageActivation, IDisp
             return;
         }
 
+        string documentYear = _loadedSchoolYear ?? SchoolYear;
         try
         {
+            DocumentBrandingSnapshot? branding = _identityStore is null
+                ? null
+                : DocumentBrandingSnapshot.FromIdentity(
+                    await _identityStore.GetAsync(ct).ConfigureAwait(true),
+                    documentSchoolYear: documentYear,
+                    showSeal: ShowSeal);
+
             await _printer.PrintAsync(
-                new PerformancePrintRequest(analysis, _loadedSchoolYear ?? SchoolYear, ContextLabel, _clock.GetLocalNow().DateTime),
+                new PerformancePrintRequest(analysis, documentYear, ContextLabel, _clock.GetLocalNow().DateTime)
+                {
+                    Branding = branding,
+                    ShowSeal = ShowSeal,
+                },
                 ct).ConfigureAwait(true);
         }
         catch (OperationCanceledException)

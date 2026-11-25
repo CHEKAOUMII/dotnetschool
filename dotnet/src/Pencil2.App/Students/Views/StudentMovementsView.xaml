@@ -6,7 +6,8 @@
              FlowDirection="RightToLeft"
              FontFamily="{DynamicResource Pencil.FontMain}">
   <ui:PageScaffold Title="حركات التلاميذ"
-                   Subtitle="تسجيل حركات الوافدين والمغادرين والداخليين">
+                   Subtitle="تسجيل حركات الوافدين والمغادرين والداخليين"
+                   Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
     <ui:PageScaffold.Actions>
       <StackPanel Orientation="Horizontal">
       <Button Style="{StaticResource Ui.Button.Toolbar}"

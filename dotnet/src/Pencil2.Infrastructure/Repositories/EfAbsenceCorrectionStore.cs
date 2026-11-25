@@ -268,7 +268,7 @@ public sealed class EfAbsenceCorrectionStore : IAbsenceCorrectionStore
         {
             if (current is null || current.DeletedAt is not null)
             {
-                throw new InvalidOperationException("The selected absence no longer exists.");
+                throw Conflict();
             }
             current.DeletedAt = plan.WriteTime;
             plan.Register(context.Entry(current));

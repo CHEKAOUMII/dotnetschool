@@ -98,10 +98,12 @@ public sealed class ProfileSnapshotPolicyTests
     public async Task SnapshotFailureIsVisibleAndDoesNotBlockEditing()
     {
         var repo = new ProfileRepository { FailSnapshot = true };
-        StudentProfileViewModel vm = Create(repo);
+        var errors = new RecordingErrorSink();
+        StudentProfileViewModel vm = Create(repo, errors: errors);
         await vm.LoadAsync();
         await vm.SaveAllTabsAsync();
         Assert.Equal("تعذر حفظ مؤشر الخطر", vm.RiskTab.SnapshotError);
+        Assert.Single(errors.Described);
         vm.Social.FamilyStatus = "widow";
         Assert.True(vm.HasUnsavedChanges);
     }
@@ -120,11 +122,11 @@ public sealed class ProfileSnapshotPolicyTests
         Assert.True(tab.Preliminary);
     }
 
-    private static StudentProfileViewModel Create(ProfileRepository repo, bool closed = false)
+    private static StudentProfileViewModel Create(ProfileRepository repo, bool closed = false, RecordingErrorSink? errors = null)
     {
         var actor = TestActorProvider.Admin();
         var guard = new AcademicWriteGuard(actor, new CalendarSnapshot(closed), new AcademicYear2025Clock());
-        return new StudentProfileViewModel(new ProfileTabService(repo, actor, guard), actor, new RecordingErrorSink(), writeGuard: guard)
+        return new StudentProfileViewModel(new ProfileTabService(repo, actor, guard), actor, errors ?? new RecordingErrorSink(), writeGuard: guard)
         {
             StudentCode = "S1", SchoolYear = "2025/2026",
         };

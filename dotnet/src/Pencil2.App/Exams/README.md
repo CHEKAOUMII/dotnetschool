@@ -2,22 +2,23 @@
 
 ## Overview
 
-Manages examination administration, room seating allocations, timetable exam scheduling, and proctor assignments (`Pencil2.App.Exams`).
+Manages examination schedule viewing, room proctor invitation viewing, and proctor assignment computation (`Pencil2.App.Exams`).
 
 ## Interface
 
-- `[ExamsRoomsViewModel.cs:ExamsRoomsViewModel]` — `public sealed class ExamsRoomsViewModel : PageViewModel` managing room capacity and desk allocations.
-- `[ExamsScheduleViewModel.cs:ExamsScheduleViewModel]` — `public sealed class ExamsScheduleViewModel : PageViewModel, IPageActivation` managing examination session schedules.
-- `[ProctorsViewModel.cs:ProctorsViewModel]` — `public sealed class ProctorsViewModel : PageViewModel` managing teacher invigilation assignments.
+- `[ExamsRoomsViewModel.cs:ExamsRoomsViewModel]` — `public sealed class ExamsRoomsViewModel : PageViewModel` exposing `Invitations`, `IsEmpty`, `SelectedSession`, and `LoadCommand`.
+- `[ExamsScheduleViewModel.cs:ExamsScheduleViewModel]` — `public sealed class ExamsScheduleViewModel : PageViewModel, IPageActivation` exposing `Sessions`, `CycleCode`, `SchoolYear`, `IsEmpty`, `LoadCommand`, and `ActivateAsync(CancellationToken)`.
+- `[ProctorsViewModel.cs:ProctorsViewModel]` — `public sealed class ProctorsViewModel : PageViewModel` exposing `Needs`, `Candidates`, `Rows`, `LoadSummary`, `Unfilled`, `Version`, `StatusKey`, `StatusLabel`, `IsEmpty`, and `ComputeCommand`.
 
 ## Invariants
 
-- `[ExamsScheduleViewModel.cs:ExamsScheduleViewModel.ActivateAsync]` — Loads examination periods and subject listings for the active cycle and school year.
-- `[ExamsRoomsViewModel.cs:ExamsRoomsViewModel]` — Enforces seating capacity boundaries when assigning student batches to rooms.
+- `[ExamsRoomsViewModel.cs:ExamsRoomsViewModel.LoadAsync]` — Disables `LoadCommand` when `IsBusy` or `SelectedSession is null`, and orders loaded `Invitations` by `RoomId` then `TeacherName`.
+- `[ExamsScheduleViewModel.cs:ExamsScheduleViewModel.ActivateAsync]` — Reads active `SchoolYear` (`ISchoolYearProvider`) and `CycleCode` (`ICycleProvider`) before loading sessions ordered by `Date` then `StartsAt`.
+- `[ProctorsViewModel.cs:ProctorsViewModel.ComputeAsync]` — Executes `ProctorAssignmentService.Assign` and `SummarizeLoad` in-memory over `Needs` and `Candidates`; sets `StatusKey` to `"Proctors_NotComputed"` when `Needs.Count == 0`, `"Proctors_Complete"` when `Unfilled.Count == 0`, or `"Proctors_Partial"` otherwise.
 
 ## Side Effects
 
-- `[ExamsScheduleViewModel.cs:ExamsScheduleViewModel]` — Saves exam timetables and room assignments to the database.
+- `[ExamsRoomsViewModel.cs:ExamsRoomsViewModel.LoadAsync]` / `[ExamsScheduleViewModel.cs:ExamsScheduleViewModel.LoadAsync]` — Queries `IExamScheduleService` (`GetInvitationsAsync`, `GetSessionsAsync`) and mutates observable view-model collections.
 
 ## Subdirectories & Boundaries
 

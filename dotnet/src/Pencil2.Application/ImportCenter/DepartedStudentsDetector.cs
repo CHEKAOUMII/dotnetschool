@@ -4,17 +4,13 @@ using Pencil2.Domain.Students;
 
 namespace Pencil2.Application.ImportCenter;
 
+public sealed record StudentRosterCoverage(
+    IReadOnlyCollection<string> FileCodes,
+    IReadOnlyCollection<string> CoveredSections);
+
 public static class DepartedStudentsDetector
 {
-    /// <summary>
-    /// Active students whose section appears in the file but whose code does not.
-    /// <para>
-    /// Uses every code present in the file (including rows later rejected) so a student with a
-    /// bad row is never reported as departed, and only considers sections covered by the file so a
-    /// per-class file does not flag the rest of the school.
-    /// </para>
-    /// </summary>
-    public static IReadOnlyList<Student> Find(IEnumerable<ImportRow> fileRows, IEnumerable<Student> activeStudents)
+    public static StudentRosterCoverage ExtractCoverage(IEnumerable<ImportRow> fileRows)
     {
         var fileCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var fileSections = new HashSet<string>(StringComparer.Ordinal);
@@ -34,18 +30,45 @@ public static class DepartedStudentsDetector
             }
         }
 
-        if (fileCodes.Count == 0)
+        return new StudentRosterCoverage(fileCodes.ToArray(), fileSections.ToArray());
+    }
+
+    /// <summary>
+    /// Active students whose section appears in the file but whose code does not.
+    /// <para>
+    /// Uses every code present in the file (including rows later rejected) so a student with a
+    /// bad row is never reported as departed, and only considers sections covered by the file so a
+    /// per-class file does not flag the rest of the school.
+    /// </para>
+    /// </summary>
+    public static IReadOnlyList<Student> Find(
+        StudentRosterCoverage? coverage,
+        IEnumerable<Student> activeStudents)
+    {
+        if (coverage is null || coverage.FileCodes.Count == 0)
         {
             return Array.Empty<Student>();
         }
 
+        var fileCodes = new HashSet<string>(coverage.FileCodes, StringComparer.OrdinalIgnoreCase);
+        var fileSections = new HashSet<string>(coverage.CoveredSections, StringComparer.Ordinal);
+
         return activeStudents
-            .Where(s => !fileCodes.Contains(ImportNormalizer.NormalizeStudentCode(s.Code)))
-            .Where(s =>
+            .Where(student =>
             {
-                string section = ImportNormalizer.NormalizeKey(s.Section);
+                if (fileCodes.Contains(ImportNormalizer.NormalizeStudentCode(student.Code)))
+                {
+                    return false;
+                }
+
+                string section = ImportNormalizer.NormalizeKey(student.Section);
                 return section.Length > 0 && fileSections.Contains(section);
             })
             .ToList();
     }
+
+    public static IReadOnlyList<Student> Find(
+        IEnumerable<ImportRow> fileRows,
+        IEnumerable<Student> activeStudents) =>
+        Find(ExtractCoverage(fileRows), activeStudents);
 }

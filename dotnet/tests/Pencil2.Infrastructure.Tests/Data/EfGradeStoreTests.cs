@@ -83,22 +83,32 @@ public sealed class EfGradeStoreTests
         string dbPath = TempDbPath();
         try
         {
-            await SeedAsync(dbPath, db => db.Grades.Add(new GradeRecord
+            await SeedAsync(dbPath, db =>
             {
-                SchoolYear = Year,
-                CycleCode = CycleC,
-                StudentCode = "S1",
-                Subject = "MATH",
-                SubjectCode = "MATH",
-                Assessment = "EXAM_1",
-                Grade = 10,
-                Absence = GradeValues.JustifiedAbsence,
-                Semester = "1",
-                Section = "1AS",
-                TeacherId = 42,
-                TeacherName = "أحمد العلمي",
-                TeacherResolution = "resolved",
-            }));
+                db.Teachers.Add(new Pencil2.Domain.Teachers.Teacher
+                {
+                    Id = 42,
+                    FullName = "أحمد العلمي",
+                    SchoolYear = Year,
+                    Subject = "MATH",
+                });
+                db.Grades.Add(new GradeRecord
+                {
+                    SchoolYear = Year,
+                    CycleCode = CycleC,
+                    StudentCode = "S1",
+                    Subject = "MATH",
+                    SubjectCode = "MATH",
+                    Assessment = "EXAM_1",
+                    Grade = 10,
+                    Absence = GradeValues.JustifiedAbsence,
+                    Semester = "1",
+                    Section = "1AS",
+                    TeacherId = 42,
+                    TeacherName = "أحمد العلمي",
+                    TeacherResolution = "resolved",
+                });
+            });
             var store = new EfGradeStore(Factory(dbPath));
 
             // Mark cell: writes the mark and clears the stored justified absence.

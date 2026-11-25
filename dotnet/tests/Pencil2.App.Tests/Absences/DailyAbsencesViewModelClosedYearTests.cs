@@ -77,14 +77,16 @@ public sealed class DailyAbsencesViewModelClosedYearTests
     private sealed class StubStudentRepository : IStudentRepository
     {
         public Task<IReadOnlyList<Student>> ListByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyList<Student>>([
-                new Student { Code = "ST-1", FullName = "Karim", Section = "1A" }
-            ]);
+            throw new NotSupportedException();
         public Task<(IReadOnlyList<Student> Rows, int Total)> ListPagedAsync(string schoolYear, string cycleCode, int pageSize, int offset, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<Student>> GetActiveCodesAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<Student?> GetByCodeAsync(string code, string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<Student?> GetByIdAsync(long id, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
-        public Task<IReadOnlyList<Student>> SearchAsync(string schoolYear, string cycleCode, string name, string className, string code, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<Student>> SearchAsync(
+            string schoolYear, string cycleCode, string name, string className, string code, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<Student>>(className == "1A"
+                ? [new Student { Code = "ST-1", FullName = "Karim", Section = "1A" }]
+                : []);
         public Task<long> InsertAsync(Student student, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<BulkUpsertResult> UpsertBulkAsync(IReadOnlyList<StudentBulkUpsert> items, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<int> UpdateFieldsAsync(long id, string cycleCode, IReadOnlyDictionary<string, object?> fields, CancellationToken ct = default) => throw new NotImplementedException();
@@ -145,7 +147,7 @@ public sealed class DailyAbsencesViewModelClosedYearTests
     }
 
     [Fact]
-    public void ActiveYearLeavesDailyAbsencesWritable()
+    public async Task ActiveYearAllowsSavingAfterTheSectionLoads()
     {
         var repo = new StubAbsenceRepository();
         var resolver = new StubResolver();
@@ -166,8 +168,10 @@ public sealed class DailyAbsencesViewModelClosedYearTests
             guard);
 
         vm.SchoolYear = ActiveYear;
-        vm.SelectedSection = "1A";
         vm.Date = new DateOnly(2026, 10, 26);
+        Assert.False(vm.CanSave);
+        vm.SelectedSection = "1A";
+        await vm.RefreshCommand.ExecutionTask!;
 
         Assert.False(vm.IsReadOnly);
         Assert.Null(vm.ReadOnlyReason);

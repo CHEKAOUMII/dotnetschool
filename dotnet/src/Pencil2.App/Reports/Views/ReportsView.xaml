@@ -28,8 +28,8 @@
         </Grid.ColumnDefinitions>
 
         <ui:FormField Grid.Column="0" Label="الوثيقة" Margin="0,0,12,0">
-          <ComboBox ItemsSource="{Binding Definitions}" SelectedItem="{Binding Selected}"
-                    DisplayMemberPath="TitleKey" Width="220"
+          <ComboBox ItemsSource="{Binding LocalizedDefinitions}" SelectedItem="{Binding SelectedItem, Mode=TwoWay}"
+                    DisplayMemberPath="Title" Width="220"
                     AutomationProperties.Name="الوثيقة" />
         </ui:FormField>
 
@@ -49,7 +49,8 @@
 
     <ui:StateView IsBusy="{Binding IsBusy}"
                   BusyText="جارٍ إنشاء التقرير…">
-      <DataGrid ItemsSource="{Binding Definitions}"
+      <DataGrid ItemsSource="{Binding LocalizedDefinitions}"
+                SelectedItem="{Binding SelectedItem, Mode=TwoWay}"
                 AutoGenerateColumns="False"
                 CanUserAddRows="False"
                 IsReadOnly="True"
@@ -57,17 +58,17 @@
         <DataGrid.Columns>
           <DataGridTextColumn Header="المعرف" Binding="{Binding Id}"
                               ElementStyle="{StaticResource Ui.Cell.Number}" />
-          <DataGridTextColumn Header="العنوان" Binding="{Binding TitleKey}"
+          <DataGridTextColumn Header="العنوان" Binding="{Binding Title}"
                               ElementStyle="{StaticResource Ui.Text.Body}" />
-          <DataGridTextColumn Header="حجم الصفحة" Binding="{Binding PageSize}"
-                              ElementStyle="{StaticResource Ui.Cell.Number}" />
-          <DataGridCheckBoxColumn Header="ترويسة" Binding="{Binding UsesLetterhead}" />
+          <DataGridTextColumn Header="حجم الصفحة" Binding="{Binding PageSizeLabel}"
+                              ElementStyle="{StaticResource Ui.Text.Body}" />
+          <DataGridCheckBoxColumn Header="ترويسة" Binding="{Binding UsesLetterhead, Mode=OneWay}" />
         </DataGrid.Columns>
       </DataGrid>
     </ui:StateView>
 
     <ui:PageScaffold.Footer>
-      <TextBlock Text="{Binding StatusKey}"
+      <TextBlock Text="{Binding StatusText}"
                  Style="{StaticResource Ui.Text.Caption}"
                  AutomationProperties.LiveSetting="Polite" />
     </ui:PageScaffold.Footer>

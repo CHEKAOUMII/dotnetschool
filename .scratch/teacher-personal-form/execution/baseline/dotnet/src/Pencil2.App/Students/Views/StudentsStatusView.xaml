@@ -1,0 +1,175 @@
+<UserControl x:Class="Pencil2.App.Students.Views.StudentsStatusView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="urn:pencil2-ui"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}">
+  <ui:PageScaffold Title="الوضعية الدراسية"
+                   Subtitle="متابعة وضعية التلاميذ الدراسية وتغييرها وتصدير الكشف">
+    <ui:PageScaffold.Actions>
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <Button Style="{StaticResource Ui.Button.Toolbar}"
+                Command="{Binding LoadCommand}"
+                Margin="0,0,8,0"
+                AutomationProperties.Name="تحميل الوضعية الدراسية">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static ui:Icons.Refresh}" Style="{StaticResource Ui.Icon}"
+                       Margin="0,0,8,0" />
+            <TextBlock Text="تحميل" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Style="{StaticResource Ui.Button.Primary}"
+                Command="{Binding ExportCommand}"
+                AutomationProperties.Name="تصدير الوضعية الدراسية">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static ui:Icons.Export}" Style="{StaticResource Ui.Icon}"
+                       Margin="0,0,8,0" />
+            <TextBlock Text="تصدير" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </ui:PageScaffold.Actions>
+
+    <ui:PageScaffold.Filters>
+      <WrapPanel Orientation="Horizontal">
+        <ui:FormField Label="السنة الدراسية" Width="160" Margin="0,0,12,12">
+          <TextBox Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}"
+                   FlowDirection="LeftToRight"
+                   IsReadOnly="True"
+                   AutomationProperties.Name="السنة الدراسية" />
+        </ui:FormField>
+        <ui:FormField Label="الوضعية" Width="160" Margin="0,0,12,12">
+          <TextBox Text="{Binding StatusFilter, UpdateSourceTrigger=PropertyChanged}"
+                   AutomationProperties.Name="الوضعية" />
+        </ui:FormField>
+        <ui:FormField Label="القسم" Width="160" Margin="0,0,12,12">
+          <TextBox Text="{Binding SectionFilter, UpdateSourceTrigger=PropertyChanged}"
+                   AutomationProperties.Name="القسم" />
+        </ui:FormField>
+        <ui:FormField Label="البحث" Width="280" Margin="0,0,12,12">
+          <ui:SearchBox Text="{Binding SearchTerm, UpdateSourceTrigger=PropertyChanged}"
+                        Placeholder="بحث بالاسم أو الرمز…"
+                        DelayMs="0"
+                        AutomationProperties.Name="البحث بالاسم أو الرمز" />
+        </ui:FormField>
+      </WrapPanel>
+    </ui:PageScaffold.Filters>
+
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+      </Grid.RowDefinitions>
+
+      <StackPanel Grid.Row="0">
+        <WrapPanel Margin="0,0,0,12">
+          <Border Style="{StaticResource Ui.Chip.Neutral}" Margin="0,0,8,0">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="المجموع" Style="{StaticResource Ui.Chip.Text}" Margin="0,0,4,0" />
+              <TextBlock Text="{Binding Summary.Total, FallbackValue=0}"
+                         Style="{StaticResource Ui.Chip.Text}" />
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Ui.Chip.Warning}" Margin="0,0,8,0">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="المنقطعون" Style="{StaticResource Ui.Chip.Text}" Margin="0,0,4,0" />
+              <TextBlock Text="{Binding Summary.Dropouts, FallbackValue=0}"
+                         Style="{StaticResource Ui.Chip.Text}" />
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Ui.Chip.Danger}" Margin="0,0,8,0">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="المطرودون" Style="{StaticResource Ui.Chip.Text}" Margin="0,0,4,0" />
+              <TextBlock Text="{Binding Summary.Expelled, FallbackValue=0}"
+                         Style="{StaticResource Ui.Chip.Text}" />
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Ui.Chip.Neutral}" Margin="0,0,8,0">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="غير المسجلين" Style="{StaticResource Ui.Chip.Text}" Margin="0,0,4,0" />
+              <TextBlock Text="{Binding Summary.NotEnrolled, FallbackValue=0}"
+                         Style="{StaticResource Ui.Chip.Text}" />
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Ui.Chip.Success}" Margin="0,0,8,0">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="الوافدون" Style="{StaticResource Ui.Chip.Text}" Margin="0,0,4,0" />
+              <TextBlock Text="{Binding Summary.TransferredIn, FallbackValue=0}"
+                         Style="{StaticResource Ui.Chip.Text}" />
+            </StackPanel>
+          </Border>
+          <Border Style="{StaticResource Ui.Chip.Neutral}">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="مجموع التلاميذ" Style="{StaticResource Ui.Chip.Text}" Margin="0,0,4,0" />
+              <TextBlock Text="{Binding Summary.TotalStudents, FallbackValue=0}"
+                         Style="{StaticResource Ui.Chip.Text}" />
+            </StackPanel>
+          </Border>
+        </WrapPanel>
+
+        <Border Style="{StaticResource Ui.Card}">
+          <StackPanel>
+            <TextBlock Text="تغيير الوضعية" Style="{StaticResource Ui.Text.Subtitle}"
+                       Margin="0,0,0,12" />
+
+            <WrapPanel Orientation="Horizontal">
+              <ui:FormField Label="الوضعية المستهدفة" Width="180"
+                            Margin="0,0,12,12">
+                <TextBox Text="{Binding TargetStatus, UpdateSourceTrigger=PropertyChanged}"
+                         FlowDirection="LeftToRight"
+                         AutomationProperties.Name="الوضعية المستهدفة" />
+              </ui:FormField>
+              <Button Style="{StaticResource Ui.Button.DangerOutline}"
+                      Command="{Binding ApplyStatusCommand}"
+                      VerticalAlignment="Bottom"
+                      Margin="0,0,12,12"
+                      Content="تطبيق الوضعية"
+                      AutomationProperties.Name="تطبيق الوضعية على التلاميذ المحددين" />
+              <ui:FormField Label="مسار التصدير" Width="320" Margin="0,0,12,12">
+                <TextBox Text="{Binding ExportPath, UpdateSourceTrigger=PropertyChanged}"
+                         FlowDirection="LeftToRight"
+                         AutomationProperties.Name="مسار ملف التصدير" />
+              </ui:FormField>
+              <Button Style="{StaticResource Ui.Button.Toolbar}"
+                      Command="{Binding BrowseExportPathCommand}"
+                      VerticalAlignment="Bottom"
+                      Margin="0,0,0,12"
+                      Content="استعراض…"
+                      AutomationProperties.Name="استعراض مسار التصدير" />
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+
+      <ui:StateView Grid.Row="1"
+                    IsBusy="{Binding IsBusy}"
+                    BusyText="جارٍ تحميل الوضعية الدراسية…"
+                    IsEmpty="{Binding IsEmpty}"
+                    EmptyIcon="{x:Static ui:Icons.People}"
+                    EmptyTitle="لا توجد نتائج مطابقة"
+                    EmptyText="جرّب تغيير الوضعية أو القسم أو عبارة البحث لعرض المزيد من التلاميذ."
+                    RetryCommand="{Binding LoadCommand}">
+        <DataGrid x:Name="RowsGrid" ItemsSource="{Binding Rows}"
+                  SelectionMode="Extended" SelectionUnit="FullRow"
+                  SelectionChanged="OnSelectionChanged"
+                  AutoGenerateColumns="False" CanUserAddRows="False" IsReadOnly="True"
+                  AutomationProperties.Name="جدول الوضعية الدراسية">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="الرمز" Binding="{Binding Student.Code}"
+                                ElementStyle="{StaticResource Ui.Cell.Number}" />
+            <DataGridTextColumn Header="الاسم الكامل" Binding="{Binding Student.FullName}"
+                                ElementStyle="{StaticResource Ui.Text.Body}" />
+            <DataGridTextColumn Header="القسم" Binding="{Binding Student.Section}"
+                                ElementStyle="{StaticResource Ui.Text.Body}" />
+            <DataGridTextColumn Header="الوضعية" Binding="{Binding Student.Status}"
+                                ElementStyle="{StaticResource Ui.Text.Body}" />
+            <DataGridTextColumn Header="تاريخ الوضعية" Binding="{Binding StatusDate}"
+                                ElementStyle="{StaticResource Ui.Cell.Number}" />
+            <DataGridTextColumn Header="ملاحظات" Binding="{Binding StatusNotes}"
+                                ElementStyle="{StaticResource Ui.Text.Body}" />
+          </DataGrid.Columns>
+        </DataGrid>
+      </ui:StateView>
+    </Grid>
+  </ui:PageScaffold>
+</UserControl>

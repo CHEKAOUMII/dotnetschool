@@ -14,6 +14,10 @@ public sealed class MvvmArchitectureTests
         @"\b(?:class|record|struct)\s+(\w+)[^:\r\n{]*:\s*[^\r\n{]*\bICommand\b",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
+    private static readonly Regex RelayCommandAttribute = new(
+        @"\[\s*(?:CommunityToolkit\.Mvvm\.Input\.)?RelayCommand(?:Attribute)?(?:\s*\(|\s*\]|\s*,)",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
     private static readonly Regex AsyncVoidMethod = new(
         @"\basync\s+void\s+(\w+)\s*\(",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -35,7 +39,7 @@ public sealed class MvvmArchitectureTests
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     private static readonly Regex RawExceptionMessageInUserFacingRecord = new(
-        @"(?:new\s+[A-Za-z0-9_.]*(?:Failure|Result)\b|\bDetails\s*[:=])[^;]*?\b(?:ex|exception)\.Message\b",
+        @"(?:new\s+(?!(?:[\w.]+\.)?RulePackageDiagnostic\b)[A-Za-z0-9_.]*(?:Failure|Result|Diagnostic)\b|\b[A-Za-z0-9_]*(?:Failure|Result|Diagnostic)\.[A-Za-z0-9_]+\s*\(|\bDetails\s*[:=])[^;]*?\b(?:ex|exception|error|err|failure)\.(?:InnerException\?\.)?Message\b",
         RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.Singleline);
 
     private static readonly Regex DirectClockAccess = new(
@@ -49,7 +53,7 @@ public sealed class MvvmArchitectureTests
     private static readonly Dictionary<string, Allowance> DirectClockAllowlist = new(StringComparer.OrdinalIgnoreCase)
     {
         ["src/Pencil2.App/ImportCenter/ImportCenterViewModel.cs"] =
-            new(1, "L3: ImportCenter default export CSV file name; separated from clock pass."),
+            new(1, "D-HP14: ImportCenter default export CSV file name; separated from clock pass."),
     };
 
     private static readonly Dictionary<string, Allowance> DirectDiagnosticsAllowlist =
@@ -58,6 +62,10 @@ public sealed class MvvmArchitectureTests
     /// <summary>Hand-written ICommand types. Empty since Task 17 removed the last kits.</summary>
     private static readonly Dictionary<string, Allowance> CommandAllowlist = new(StringComparer.OrdinalIgnoreCase);
 
+    /// <summary>Source-generated [RelayCommand] attributes. Empty: use PageViewModel guarded commands (D-EH6).</summary>
+    private static readonly Dictionary<string, Allowance> RelayCommandAttributeAllowlist =
+        new(StringComparer.OrdinalIgnoreCase);
+
     /// <summary>Direct CommunityToolkit RelayCommand instantiations.</summary>
     private static readonly Dictionary<string, Allowance> DirectCommandAllowlist = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -65,14 +73,11 @@ public sealed class MvvmArchitectureTests
             new(4, "D-EH6: PageViewModel is the single guarded command factory."),
     };
 
-    /// <summary>Raw exception message access sites.</summary>
-    private static readonly Dictionary<string, Allowance> RawExceptionMessageAllowlist = new(StringComparer.OrdinalIgnoreCase)
-    {
-        ["src/Pencil2.App/Startup/StartupCoordinator.cs"] =
-            new(1, "D-EH7: Unlock loop displays KeyUnlockException message directly."),
-    };
+    /// <summary>Raw exception message access sites. Empty since StartupCoordinator resolves localized Unlock.* keys (D-EH7).</summary>
+    private static readonly Dictionary<string, Allowance> RawExceptionMessageAllowlist =
+        new(StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Raw exception text flowing into a user-facing failure/result record. Empty by design (D-RF11).</summary>
+    /// <summary>Raw exception text flowing into a user-facing failure/result/diagnostic record. Empty by design (D-RF11).</summary>
     private static readonly Dictionary<string, Allowance> RawUserFacingRecordMessageAllowlist =
         new(StringComparer.OrdinalIgnoreCase);
 
@@ -100,6 +105,8 @@ public sealed class MvvmArchitectureTests
         "src/Pencil2.App/Students/Views/StudentCardDialog.xaml.cs::OnDataContextChanged",
         "src/Pencil2.App/StudentProfile/Views/StudentProfileIssuanceHistoryDialog.xaml.cs::OnDataContextChanged",
         "src/Pencil2.App/Shell/ShellWindow.xaml.cs::OnClosing",
+        "src/Pencil2.App/Common/Documents/PdfPreviewView.xaml.cs::Save_Click",
+        "src/Pencil2.App/Common/Documents/PdfPreviewView.xaml.cs::Retry_Click",
     };
 
     /// <summary>Unobserved fire-and-forget calls. Empty since Task 17 converted ImportCenter.</summary>
@@ -110,6 +117,17 @@ public sealed class MvvmArchitectureTests
     {
         List<string> offenders = Scan("command type", CommandImplementation, CommandAllowlist, match => match.Groups[1].Value);
         Assert.True(offenders.Count == 0, Describe("ICommand implementations", offenders));
+    }
+
+    [Fact]
+    public void NoSourceGeneratedRelayCommandAttributes()
+    {
+        List<string> offenders = Scan(
+            "[RelayCommand] attribute",
+            RelayCommandAttribute,
+            RelayCommandAttributeAllowlist,
+            _ => string.Empty);
+        Assert.True(offenders.Count == 0, Describe("[RelayCommand] attributes", offenders));
     }
 
     [Fact]
@@ -229,14 +247,35 @@ public sealed class MvvmArchitectureTests
     }
 
     [Fact]
+    public void RawMessageScanFlagsStaticFactoryViolation()
+    {
+        var sample = new SourceFile(
+            "src/Pencil2.Application/Timetable/Sample.cs",
+            "return TimetableSaveResult.AuditFailed(ex.InnerException?.Message ?? ex.Message);");
+
+        List<string> offenders = Scan(
+            "raw exception message in user-facing record",
+            RawExceptionMessageInUserFacingRecord,
+            RawUserFacingRecordMessageAllowlist,
+            _ => string.Empty,
+            files: [sample]);
+
+        Assert.Single(offenders);
+    }
+
+    [Fact]
     public void EveryAllowanceNamesADecisionAndStillMatchesTheSource()
     {
         AssertDecisions(CommandAllowlist);
+        AssertDecisions(RelayCommandAttributeAllowlist);
         AssertDecisions(AsyncVoidAllowlist);
         AssertDecisions(FireAndForgetAllowlist);
         AssertDecisions(DirectCommandAllowlist);
         AssertDecisions(RawExceptionMessageAllowlist);
+        AssertDecisions(RawUserFacingRecordMessageAllowlist);
         AssertDecisions(BclUnauthorizedAccessExceptionAllowlist);
+        AssertDecisions(DirectClockAllowlist);
+        AssertDecisions(DirectDiagnosticsAllowlist);
         Assert.All(WpfEventHandlers, handler =>
             Assert.Contains(handler, ScanKeys(AsyncVoidMethod, match => match.Groups[1].Value, "::").Keys,
                 StringComparer.OrdinalIgnoreCase));

@@ -22,20 +22,15 @@ namespace Pencil2.Application.Staff;
 
 public sealed class StaffAttendanceService : IStaffAttendanceService
 {
-    private const int DefaultPageSize = 20;
-
     /// <summary>Legacy reason dropdown (staff-attendance.html L117-126); the form
     /// additionally injects a dynamic <see cref="MedicalReasonValue"/> option.</summary>
-    public static readonly IReadOnlyList<string> ReasonOptions =
-    [
-        "رخصة", "تكوين", "لقاء تربوي", "إضراب", "بدون", "أخرى",
-    ];
+    public static readonly IReadOnlyList<string> ReasonOptions = StaffAttendanceReasons.Options;
 
     /// <summary>Option value of the dynamic medical option (staff-attendance.js L27/L242).</summary>
-    public const string MedicalReasonValue = "medical";
+    public const string MedicalReasonValue = StaffAttendanceReasons.MedicalValue;
 
     /// <summary>Label stored for the medical reason (staff-attendance.js L27, PQ-A3).</summary>
-    public const string MedicalCertificateReason = "شهادة طبية";
+    public const string MedicalCertificateReason = StaffAttendanceReasons.MedicalCertificateLabel;
 
     private static readonly CultureInfo ArabicCulture = CultureInfo.GetCultureInfo("ar");
 
@@ -156,7 +151,7 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
             }
             if (existing.SchoolYear != year)
             {
-                throw new BusinessRuleException("لا يمكن تعديل سجل لا ينتمي إلى السنة الدراسية الحالية");
+                throw new BusinessRuleException("لا يمكن تعديل سجل لا ينتمي إلى سنة الجلسة");
             }
 
             IReadOnlyList<StaffLesson> lessons = await RequireTeacherLessonsAsync(request, year, cycle, innerCt).ConfigureAwait(false);
@@ -229,7 +224,7 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
             }
             if (existing.SchoolYear != year)
             {
-                throw new BusinessRuleException("لا يمكن حذف سجل لا ينتمي إلى السنة الدراسية الحالية");
+                throw new BusinessRuleException("لا يمكن حذف سجل لا ينتمي إلى سنة الجلسة");
             }
 
             await _repo.DeleteAsync(id, innerCt).ConfigureAwait(false);
@@ -244,32 +239,42 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
 
     // ── Queries ──
 
-    /// <summary>Legacy <c>renderTable</c>: type/date filtering and paging happen in the
-    /// repository; each page row carries the affected sections for its weekday/period
-    /// (absence → its stored period, late → full day), normalized/deduped/sorted.</summary>
+    /// <summary>Legacy <c>renderTable</c>: filtering (date range, type, teacher query) and
+    /// paging happen in the repository via <see cref="IStaffAttendanceRepository.QueryPageAsync"/>;
+    /// timetable lessons for the distinct teachers on the returned page are loaded in a single
+    /// batch call so each row carries the normalized affected sections and merged schedule blocks
+    /// for its weekday/period (absence → its stored period, late → full day).</summary>
     [ReadOnlyOperation]
     public async Task<StaffAttendancePage> QueryAsync(
         StaffAttendanceEntryFilter filter, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(filter);
         string cycle = AccessPolicy.RequireCycle(_actor.Current);
-        IReadOnlyList<StaffAttendanceRecord> records = await _repo.QueryAsync(filter, ct).ConfigureAwait(false);
-        int total = records.Count;
+        StaffAttendanceRecordPage page = await _repo.QueryPageAsync(filter, ct).ConfigureAwait(false);
+        if (page.Records.Count == 0)
+        {
+            return new StaffAttendancePage(page.Total, []);
+        }
 
-        int pageSize = filter.PageSize > 0 ? filter.PageSize : DefaultPageSize;
-        int totalPages = Pagination.TotalPages(total, pageSize);
-        int page = Pagination.ClampPage(filter.Page, totalPages);
-        int start = (page - 1) * pageSize;
+        List<TeacherIdentity> identities = page.Records
+            .Select(r => TeacherIdentity.Normalize(r.TeacherId, r.TeacherName))
+            .Distinct()
+            .ToList();
 
-        List<StaffAttendanceRow> rows = new();
-        foreach (StaffAttendanceRecord record in records.Skip(start).Take(pageSize))
+        IReadOnlyDictionary<TeacherIdentity, IReadOnlyList<StaffLesson>> lessonsByTeacher =
+            await _timetable.GetTeachersLessonsBatchAsync(identities, filter.SchoolYear, cycle, ct)
+                .ConfigureAwait(false);
+
+        List<StaffAttendanceRow> rows = new(page.Records.Count);
+        foreach (StaffAttendanceRecord record in page.Records)
         {
             AbsencePeriod period = record.Type == AttendanceType.Late
                 ? AbsencePeriod.FullDay
                 : record.AbsencePeriod;
-            IReadOnlyList<StaffLesson> lessons = await _timetable.GetTeacherLessonsAsync(
-                record.TeacherId, record.TeacherName ?? string.Empty, filter.SchoolYear, cycle, ct)
-                .ConfigureAwait(false);
+            TeacherIdentity key = TeacherIdentity.Normalize(record.TeacherId, record.TeacherName);
+            IReadOnlyList<StaffLesson> lessons = lessonsByTeacher.TryGetValue(key, out IReadOnlyList<StaffLesson>? found)
+                ? found
+                : [];
             IReadOnlyList<string> sections = AffectedSectionsResolver.GetSectionsForDay(
                 lessons, record.AttendanceDate.DayOfWeek, period);
             IReadOnlyList<string> schedule = AffectedSectionsResolver.GetScheduleForDay(
@@ -277,7 +282,7 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
             rows.Add(new StaffAttendanceRow(record, sections, schedule));
         }
 
-        return new StaffAttendancePage(total, rows);
+        return new StaffAttendancePage(page.Total, rows);
     }
 
     /// <summary>Stat cards (legacy <c>updateStats</c>, PQ-A1): absences/lates of the
@@ -411,12 +416,16 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
     }
 
     /// <summary>
-    /// Absence impact preview for the form: every lesson of the teacher that falls on a
-    /// date of the range and inside the absent period (full day / morning / afternoon) is a
-    /// lost session for its section. Sections are normalized like the registry column
-    /// (<see cref="SectionNameNormalizer"/>); lessons without a subject or section are
-    /// skipped and duplicate (date, slot, section) entries collapse. A reversed range
-    /// normalizes to the single From day, like <see cref="SaveAsync"/>.
+    /// Absence impact preview for the form, routed through the shared
+    /// <see cref="AbsenceImpactCalculator"/> (review plan §3, candidates 04/08): every
+    /// lesson of the teacher that falls on a date of the range and inside the absent
+    /// period (full day / morning / afternoon) is a lost session for its section — the
+    /// same calculation the report, seeding and reconciliation use. Sections are
+    /// normalized like the registry column (<see cref="SectionNameNormalizer"/>); lessons
+    /// without a section are skipped, duplicate (date, slot, section) entries collapse,
+    /// and a scheduled, identified lesson with a blank subject is retained (the shared
+    /// blank-subject policy). A reversed range normalizes to the single From day, like
+    /// <see cref="SaveAsync"/>.
     /// </summary>
     [ReadOnlyOperation]
     public async Task<StaffAbsenceImpact> PreviewAbsenceImpactAsync(
@@ -437,8 +446,12 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
             return StaffAbsenceImpact.Empty;
         }
 
-        IReadOnlyList<StaffLesson> lessons = await _timetable.GetTeacherLessonsAsync(
-            teacherId, teacherName ?? string.Empty, year, cycle, ct).ConfigureAwait(false);
+        TeacherIdentity identity = TeacherIdentity.Normalize(teacherId, teacherName ?? string.Empty);
+        IReadOnlyDictionary<TeacherIdentity, IReadOnlyList<StaffLesson>> batch =
+            await _timetable.GetTeachersLessonsBatchAsync([identity], year, cycle, ct).ConfigureAwait(false);
+        IReadOnlyList<StaffLesson> lessons = batch.TryGetValue(identity, out IReadOnlyList<StaffLesson>? found)
+            ? found
+            : [];
         if (lessons.Count == 0)
         {
             return new StaffAbsenceImpact(true, false, [], [], []);
@@ -449,48 +462,35 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
             through = from;
         }
 
-        List<(StaffLostSession Session, DayPeriod Period, int Order)> found = new();
-        HashSet<string> seen = new(StringComparer.Ordinal);
+        // One synthetic absence record per date of the range; the shared calculator
+        // expands them exactly like persisted records.
+        List<StaffAttendanceRecord> synthetic = new();
         for (DateOnly date = from; date <= through; date = date.AddDays(1))
         {
-            foreach (StaffLesson lesson in lessons)
+            synthetic.Add(new StaffAttendanceRecord
             {
-                if (lesson.Day != date.DayOfWeek
-                    || !AffectedSectionsResolver.MatchesPeriod(lesson.Period, normalizedPeriod)
-                    || string.IsNullOrWhiteSpace(lesson.Subject))
-                {
-                    continue;
-                }
-
-                string section = SectionNameNormalizer.Normalize(lesson.Section);
-                if (section.Length == 0)
-                {
-                    continue;
-                }
-
-                string key = string.Create(
-                    CultureInfo.InvariantCulture, $"{date.DayNumber}|{StaffSessionIdentity.SlotKey(lesson)}|{section}");
-                if (!seen.Add(key))
-                {
-                    continue;
-                }
-
-                found.Add((new StaffLostSession(
-                    date,
-                    AffectedSectionsResolver.DayName(date.DayOfWeek),
-                    section,
-                    StaffSessionIdentity.SlotKey(lesson),
-                    TimetableSlots.SlotLabel(lesson.SlotKey, lesson.Period),
-                    lesson.Subject.Trim()), lesson.Period, lesson.SlotOrder));
-            }
+                TeacherId = identity.Id,
+                TeacherName = identity.Name,
+                AttendanceDate = date,
+                Type = AttendanceType.Absence,
+                AbsencePeriod = normalizedPeriod,
+                SchoolYear = year,
+            });
         }
 
-        List<StaffLostSession> sessions = found
-            .OrderBy(item => item.Session.Date)
-            .ThenBy(item => item.Period)
-            .ThenBy(item => item.Order)
-            .ThenBy(item => item.Session.Section, StringComparer.Ordinal)
-            .Select(item => item.Session)
+        IReadOnlyList<LostSessionCandidate> candidates = AbsenceImpactCalculator.Calculate(
+            [new TeacherAbsenceImpact(identity, synthetic)],
+            batch,
+            new AbsenceImpactOptions());
+
+        List<StaffLostSession> sessions = candidates
+            .Select(candidate => new StaffLostSession(
+                candidate.Date,
+                AffectedSectionsResolver.DayName(candidate.Date.DayOfWeek),
+                candidate.Section,
+                candidate.SlotKey,
+                candidate.PeriodTime,
+                candidate.Subject))
             .ToList();
         return new StaffAbsenceImpact(
             true,
@@ -541,7 +541,7 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
 
         if (request.From < startBound || request.From > endBound)
         {
-            throw new BusinessRuleException($"تاريخ التسجيل يجب أن يكون ضمن السنة الدراسية ({startBound:yyyy-MM-dd} إلى {endBound:yyyy-MM-dd})");
+            throw new BusinessRuleException($"تاريخ التسجيل يجب أن يكون ضمن السنة الدراسية ({startBound:dd/MM/yyyy} إلى {endBound:dd/MM/yyyy})");
         }
 
         if (request.Type == AttendanceType.Late)
@@ -573,7 +573,7 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
         {
             if (to < startBound || to > endBound)
             {
-                throw new BusinessRuleException($"تاريخ التسجيل يجب أن يكون ضمن السنة الدراسية ({startBound:yyyy-MM-dd} إلى {endBound:yyyy-MM-dd})");
+                throw new BusinessRuleException($"تاريخ التسجيل يجب أن يكون ضمن السنة الدراسية ({startBound:dd/MM/yyyy} إلى {endBound:dd/MM/yyyy})");
             }
 
             if (to < request.From)
@@ -617,52 +617,32 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
                         && string.Equals(r.TeacherName?.Trim(), teacherName.Trim(), StringComparison.Ordinal)))
             .ToList();
 
-        List<(string Section, string SlotKey, StaffLesson Lesson, StaffAttendanceRecord Absence)> expected = [];
+        // The expected sessions come from the same shared absence-impact calculation the
+        // preview, report and seeding use (review plan §3, candidates 04/08).
+        List<(string Section, string SlotKey, LostSessionCandidate Candidate)> expected = [];
         if (teacherAbsences.Count > 0)
         {
-            string effectiveName = teacherName;
-            if (teacherId is > 0)
-            {
-                Teacher? teacher = _teachers.Find(teacherId.Value, ct);
-                if (teacher is not null && !string.IsNullOrWhiteSpace(teacher.FullName))
-                {
-                    effectiveName = teacher.FullName.Trim();
-                }
-            }
-
-            IReadOnlyList<StaffLesson> lessons = await _timetable.GetTeacherLessonsAsync(
-                teacherId, effectiveName, year, cycle, ct).ConfigureAwait(false);
+            Teacher? teacher = teacherId is > 0 ? _teachers.Find(teacherId.Value, ct) : null;
+            string effectiveName = StaffAbsenceTeacherName.Resolve(teacher, year, teacherName);
+            TeacherIdentity identity = TeacherIdentity.Normalize(teacherId, effectiveName);
+            IReadOnlyDictionary<TeacherIdentity, IReadOnlyList<StaffLesson>> batch =
+                await _timetable.GetTeachersLessonsBatchAsync([identity], year, cycle, ct).ConfigureAwait(false);
+            IReadOnlyList<StaffLesson> lessons = batch.TryGetValue(identity, out IReadOnlyList<StaffLesson>? found)
+                ? found
+                : [];
 
             if (lessons.Count == 0)
             {
                 throw new BusinessRuleException("تعذر تسوية الحصص التعويضية: يرجى التحقق من جدول حصص الأستاذ وربطه قبل تعديل الغياب.");
             }
 
-            bool hasFullDay = teacherAbsences.Any(a => a.AbsencePeriod == AbsencePeriod.FullDay);
-            bool hasMorning = teacherAbsences.Any(a => a.AbsencePeriod == AbsencePeriod.Morning);
-            bool hasAfternoon = teacherAbsences.Any(a => a.AbsencePeriod == AbsencePeriod.Afternoon);
-
-            AbsencePeriod combinedPeriod = hasFullDay || (hasMorning && hasAfternoon)
-                ? AbsencePeriod.FullDay
-                : hasMorning ? AbsencePeriod.Morning : AbsencePeriod.Afternoon;
-
-            StaffAttendanceRecord primaryAbsence = teacherAbsences[0];
-            foreach (StaffLesson lesson in lessons)
-            {
-                if (lesson.Day != date.DayOfWeek
-                    || !AffectedSectionsResolver.MatchesPeriod(lesson.Period, combinedPeriod))
-                {
-                    continue;
-                }
-
-                string section = SectionNameNormalizer.Normalize(lesson.Section);
-                if (section.Length == 0)
-                {
-                    continue;
-                }
-
-                expected.Add((section, StaffSessionIdentity.SlotKey(lesson), lesson, primaryAbsence));
-            }
+            IReadOnlyList<LostSessionCandidate> candidates = AbsenceImpactCalculator.Calculate(
+                [new TeacherAbsenceImpact(identity, teacherAbsences)],
+                batch,
+                new AbsenceImpactOptions());
+            expected = candidates
+                .Select(candidate => (candidate.Section, candidate.SlotKey, candidate))
+                .ToList();
         }
 
         HashSet<string> expectedKeys = expected
@@ -699,16 +679,16 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
                 {
                     AbsenceDate = date,
                     TeacherId = teacherId,
-                    TeacherName = teacherName,
+                    TeacherName = string.IsNullOrWhiteSpace(item.Candidate.Teacher.Name)
+                        ? teacherName
+                        : item.Candidate.Teacher.Name,
                     Section = item.Section,
                     PeriodSlot = item.SlotKey,
-                    PeriodTime = TimetableSlots.SlotLabel(item.SlotKey, item.Lesson.Period),
-                    Subject = !string.IsNullOrWhiteSpace(item.Lesson.Subject)
-                        ? item.Lesson.Subject.Trim()
-                        : item.Absence.Subject ?? string.Empty,
+                    PeriodTime = item.Candidate.PeriodTime,
+                    Subject = item.Candidate.Subject,
                     SchoolYear = year,
-                    Reason = item.Absence.Reason,
-                    Notes = item.Absence.Notes,
+                    Reason = item.Candidate.Reason,
+                    Notes = item.Candidate.Notes,
                     CycleCode = cycle,
                 });
                 existingKeys.Add(key);
@@ -727,8 +707,8 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
             : throw new BusinessRuleException("فترة الغياب غير صحيحة");
 
     private static string? MapReason(string? reason) =>
-        string.Equals(reason, MedicalReasonValue, StringComparison.Ordinal)
-            ? MedicalCertificateReason
+        string.Equals(reason, StaffAttendanceReasons.MedicalValue, StringComparison.Ordinal)
+            ? StaffAttendanceReasons.MedicalCertificateLabel
             : reason;
 
     private static bool TeachesSubject(string? teacherSubject, string subject)

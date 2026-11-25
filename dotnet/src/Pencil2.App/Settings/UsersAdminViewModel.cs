@@ -4,6 +4,7 @@
 
 using System.Windows.Input;
 using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Services;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
 
@@ -13,12 +14,18 @@ public sealed class UsersAdminViewModel : PageViewModel
 {
     private readonly UserAdminService _service;
     private readonly IUserPrompts _prompts;
+    private readonly IMessageService? _messages;
 
-    public UsersAdminViewModel(UserAdminService service, IUserPrompts prompts, ICommandErrorSink errors)
+    public UsersAdminViewModel(
+        UserAdminService service,
+        IUserPrompts prompts,
+        ICommandErrorSink errors,
+        IMessageService? messages = null)
         : base(errors)
     {
         _service = service;
         _prompts = prompts;
+        _messages = messages;
         LoadCommand = GuardedCommand(ct => LoadAsync(ct));
         CreateCommand = GuardedCommand(ct => CreateAsync(ct));
     }
@@ -101,8 +108,14 @@ public sealed class UsersAdminViewModel : PageViewModel
     {
         if (disabled)
         {
-            bool ok = await _prompts.ConfirmAsync("تأكيد التعطيل",
-                "سيتم تعطيل هذا الحساب ومنعه من تسجيل الدخول.", ct);
+            bool ok = _messages is not null
+                ? (await _messages.ConfirmAsync(new ConfirmRequest(
+                    "تأكيد تعطيل الحساب",
+                    "سيتم تعطيل هذا الحساب ومنعه من تسجيل الدخول.",
+                    ConfirmType.Danger,
+                    ConfirmText: "تعطيل الحساب"), ct)).Confirmed
+                : await _prompts.ConfirmAsync("تأكيد التعطيل",
+                    "سيتم تعطيل هذا الحساب ومنعه من تسجيل الدخول.", ct);
             if (!ok)
             {
                 return;
@@ -133,8 +146,14 @@ public sealed class UsersAdminViewModel : PageViewModel
 
     public async Task ResetPasswordAsync(long id, string newPassword, CancellationToken ct = default)
     {
-        bool ok = await _prompts.ConfirmAsync("تأكيد إعادة التعيين",
-            "سيتم إعادة تعيين كلمة المرور وسيُطلب من المستخدم تغييرها.", ct);
+        bool ok = _messages is not null
+            ? (await _messages.ConfirmAsync(new ConfirmRequest(
+                "تأكيد إعادة تعيين كلمة المرور",
+                "سيتم إعادة تعيين كلمة المرور وسيُطلب من المستخدم تغييرها.",
+                ConfirmType.Danger,
+                ConfirmText: "إعادة تعيين كلمة المرور"), ct)).Confirmed
+            : await _prompts.ConfirmAsync("تأكيد إعادة التعيين",
+                "سيتم إعادة تعيين كلمة المرور وسيُطلب من المستخدم تغييرها.", ct);
         if (!ok)
         {
             return;
@@ -148,9 +167,18 @@ public sealed class UsersAdminViewModel : PageViewModel
             if (result.KeySlotOwnerMismatch)
             {
                 // D3: only the first-run admin's password unwraps the database key.
-                _prompts.Toast(
-                    "تنبيه: لم يتم تحديث كلمة فك تشفير قاعدة البيانات لأنها تخص حساب مدير الإعداد الأول.",
-                    isError: true);
+                if (_messages is not null)
+                {
+                    _messages.Toast(
+                        "تنبيه: لم يتم تحديث كلمة فك تشفير قاعدة البيانات لأنها تخص حساب مدير الإعداد الأول.",
+                        MessageSeverity.Warning);
+                }
+                else
+                {
+                    _prompts.Toast(
+                        "تنبيه: لم يتم تحديث كلمة فك تشفير قاعدة البيانات لأنها تخص حساب مدير الإعداد الأول.",
+                        isError: true);
+                }
             }
 
             await LoadAsync(ct);

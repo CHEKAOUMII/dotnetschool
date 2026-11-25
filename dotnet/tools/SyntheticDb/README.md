@@ -19,12 +19,12 @@ Options:
 - `--teachers <n>`: Teacher count generated (default `100`).
 
 How it works:
-1. Creates the database schema using the original Electron application's bootstrap (`initDatabase`, `createTables`, `runMigrations`, `ensureStageTransitionSchema`) so the fixture matches the frozen Electron schema without duplicating DDL.
-2. Inserts synthetic records via a seeded PRNG (`mulberry32`). Generated names use fixed lists (`TilmId 0001` …); no real personal data is generated.
+1. Creates the database schema using the original Electron application's bootstrap (`setDb`, `applyConnectionPragmas`, `createTables`, `runMigrations`, `ensureStageTransitionSchema`, with `electron` stubbed via `Module._load`) so the fixture matches the frozen Electron schema without duplicating DDL.
+2. Inserts synthetic records via a seeded PRNG (`mulberry32`). Generated names use fixed `FIRST`/`LAST` lists (`${pick(FIRST)} ${pick(LAST)} ${pad(seq, 5)}`, codes `STU-000001`…, Massar `M<seed><seq>`); no real personal data is generated.
 3. Overwrites runtime wall-clock timestamps and random password salts with seed-derived deterministic values so identical seeds yield identical checksums across runs.
 4. Emits per-table row counts and FNV-1a 64-bit checksums to `<out>.summary.json` for golden importer tests.
 
-Admin credentials are `admin` / `Admin!1234` (hashed using the Electron scrypt implementation for F9 authentication parity testing). Output database files live under `dotnet/fixtures/synthetic/` (gitignored when large).
+Seeded test credentials are `admin` / `Admin!1234`, `principal` / `Principal!1234`, and `teacher1` / `Teacher!1234` (hashed using the Electron scrypt implementation for F9 authentication parity testing). Output database files live under `dotnet/fixtures/synthetic/` (gitignored when large).
 
 ## Interface
 

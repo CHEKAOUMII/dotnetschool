@@ -219,10 +219,10 @@ public sealed class TimetableReferenceAlignmentTests
         var frColor = TimetableCategoryPalette.GetColor("francais");
         var sciColor = TimetableCategoryPalette.GetColor("sciences");
 
-        Assert.False(string.IsNullOrEmpty(arabColor.BackgroundLight));
-        Assert.False(string.IsNullOrEmpty(mathColor.BackgroundLight));
-        Assert.NotEqual(arabColor.BackgroundLight, mathColor.BackgroundLight);
-        Assert.NotEqual(frColor.BackgroundLight, sciColor.BackgroundLight);
+        Assert.StartsWith("Pencil.Timetable.", arabColor.BackgroundKey, StringComparison.Ordinal);
+        Assert.StartsWith("Pencil.Timetable.", mathColor.BackgroundKey, StringComparison.Ordinal);
+        Assert.NotEqual(arabColor.BackgroundKey, mathColor.BackgroundKey);
+        Assert.NotEqual(frColor.BackgroundKey, sciColor.BackgroundKey);
     }
 
     // ==========================================

@@ -7,10 +7,10 @@ SQLCipher database encryption provider, 256-bit key wrapping hierarchy (DPAPI, P
 ## Interface
 
 - `[DatabaseKeyManager.cs:KeyUnlockException]` — `public sealed class KeyUnlockException : Exception`.
-- `[DatabaseKeyManager.cs:DatabaseKeyManager]` — `public sealed class DatabaseKeyManager` (`Initialize`, `UnlockWithDpapi`, `UnlockWithPassword`, `UnlockWithRecoveryKey`, `StagePassword`, `PromoteStagedPassword`, `StageRecoveryKey`, `ConfirmAndPromoteRecoveryKey`, `IsInitialized`, `HasKeyFile`, `PasswordOwnerUserId`).
+- `[DatabaseKeyManager.cs:DatabaseKeyManager]` — `public sealed class DatabaseKeyManager` (`Initialize`, `SetPasswordOwner`, `UnlockWithDpapi`, `UnlockWithPassword`, `UnlockWithRecoveryKey`, `UnlockKeyFileWithDpapi`, `UnlockKeyFileWithRecoveryKey`, `WriteDpapiOnlyKeyFile`, `WriteBackupKeyFile`, `ChangePassword`, `StagePassword`, `PromoteStagedPassword`, `StageRecoveryKey`, `ConfirmRecoveryKey`, `RotateDbKey`, `IsInitialized`, `PasswordOwnerUserId`).
 - `[DatabaseKeySlotPasswordSync.cs:DatabaseKeySlotPasswordSync]` — `public sealed class DatabaseKeySlotPasswordSync : IDatabaseKeyPasswordSlot` (`GetOwnerUserIdAsync`, `StagePasswordAsync`, `PromoteStagedPasswordAsync`).
 - `[DatabaseKeySource.cs:DatabaseKeySource]` — `public sealed class DatabaseKeySource` (`Key`, `IsProvisioned`, `Provision`, `ProvisionFrom`, `Clear`).
-- `[EncryptionOptions.cs:EncryptionOptions]` — `public sealed class EncryptionOptions` (`SectionName = "Encryption"`, `KeyFileName = "keys.json"`, `Pbkdf2Iterations = 600_000`, `RecoveryPbkdf2Iterations = 600_000`).
+- `[EncryptionOptions.cs:EncryptionOptions]` — `public sealed class EncryptionOptions` (`SectionName = "Encryption"`, `Enabled = true`, `KeyFileName = "keys.json"`, `Pbkdf2Iterations = 600_000`).
 - `[RecoveryKey.cs:RecoveryKey]` — `public static class RecoveryKey` exposing `EntropyBytes = 20`, `Generate()`, `Format(byte[])`, and `TryParse(string?, out byte[])`.
 - `[ScryptKdf.cs:ScryptKdf]` — `public static class ScryptKdf` exposing `DeriveKey(byte[], byte[], int, int, int, int)`.
 - `[SqliteConnectionFactory.cs:SqliteConnectionFactory]` — `public static class SqliteConnectionFactory` exposing `EnsureInitialized`, `AssertCipherProvider`, `StandardPragmas`, `BuildConnectionString`, `Create`, `ApplyKeyAndPragmas`, `ApplyKeyAndPragmasAsync`, `TryValidateKey`, `OpenReadOnly`, `ApplyKeyOnly`, `TryValidateKeyReadOnly`, `IntegrityCheckReadOnly`, `Rekey`, and `IntegrityCheck`.

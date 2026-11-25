@@ -98,10 +98,13 @@ public sealed class AppSessionTests
         public ISchoolYearCalendarSnapshot Snapshot { get; set; } = new SchoolYearCalendarSnapshot([]);
         public int RefreshCalls { get; private set; }
         public Task RefreshResult { get; set; } = Task.CompletedTask;
+        /// <summary>Signalled each time RefreshAsync is entered; tests replace it per phase.</summary>
+        public TaskCompletionSource Entered { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public Task RefreshAsync(CancellationToken ct = default)
         {
             RefreshCalls++;
+            Entered.TrySetResult();
             return RefreshResult.WaitAsync(ct);
         }
     }
@@ -632,7 +635,9 @@ public sealed class AppSessionTests
         var calendar = new FakeSchoolCalendar();
         var stages = new ImportStageStore();
         var appSession = new AppSession(session, _ => Task.FromResult<IReadOnlyList<string>>([]), calendar: calendar);
-        appSession.ContextChanged += () => stages.InvalidatePending();
+        // Preparation-start signal: pending previews are invalidated before the
+        // calendar refresh is awaited, while the old destination is still published.
+        appSession.DestinationPreparing += _ => stages.InvalidatePending();
         await appSession.InitializeAfterLoginAsync();
         var token = stages.Register(ImportKind.MassarStudents, "test.csv", "test.csv", null, [],
             new ImportReviewReport(ImportKind.MassarStudents, "test.csv", 0, 0, [], [], true),
@@ -696,5 +701,350 @@ public sealed class AppSessionTests
         Assert.Equal(CycleCodes.Qualifiant, await appSession.GetActiveAsync());
         Assert.Equal("2027/2028", await ((ISchoolYearProvider)appSession).GetActiveAsync());
         Assert.Equal("2027/2028", await ((Pencil2.Application.Staff.ISchoolYearProvider)appSession).GetActiveAsync());
+    }
+
+    private static async Task WaitUntilRefreshEnteredAsync(FakeSchoolCalendar calendar, AppSession appSession)
+    {
+        await calendar.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.True(appSession.IsPreparing);
+    }
+
+    private static AppSession NewControlledSession(
+        SessionContext session,
+        FakeSchoolCalendar calendar,
+        SettableTimeProvider clock,
+        IReadOnlyList<string>? allowedCycles = null)
+    {
+        AppSession appSession = new(
+            session,
+            _ => Task.FromResult<IReadOnlyList<string>>(allowedCycles ?? [CycleCodes.Collegial, CycleCodes.Qualifiant]),
+            clock: clock,
+            calendar: calendar);
+        return appSession;
+    }
+
+    [Fact]
+    public async Task CancelledYearSwitchDuringCalendarRefreshKeepsOldDestinationPublished()
+    {
+        SessionContext session = new();
+        session.SignIn(new SessionUser(1, "admin", null, "admin"));
+        SettableTimeProvider clock = new(new DateTimeOffset(2026, 10, 10, 12, 0, 0, TimeSpan.Zero));
+        FakeSchoolCalendar calendar = new();
+        AppSession appSession = NewControlledSession(session, calendar, clock);
+        await appSession.InitializeAfterLoginAsync();
+        Assert.Equal("2026/2027", appSession.ActiveSchoolYear);
+
+        var contextNotifications = new List<(SessionDestination Destination, bool Preparing)>();
+        appSession.ContextChanged += () => contextNotifications.Add((appSession.PublishedDestination, appSession.IsPreparing));
+        var yearEvents = new List<(string Year, bool Preparing)>();
+        ((ISchoolYearProvider)appSession).ActiveYearChanged += year => yearEvents.Add((year, appSession.IsPreparing));
+
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        calendar.RefreshResult = gate.Task;
+        calendar.Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var cts = new CancellationTokenSource();
+        Task<DestinationSwitchOutcome> switching = appSession.SwitchDestinationAsync(
+            new SessionDestination("2025/2026", null), _ => Task.FromResult(true), cts.Token);
+
+        await WaitUntilRefreshEnteredAsync(calendar, appSession);
+        // The old pair is still published while the calendar refresh is pending.
+        Assert.Equal("2026/2027", appSession.ActiveSchoolYear);
+
+        cts.Cancel();
+        gate.TrySetResult();
+        DestinationSwitchOutcome outcome = await switching;
+
+        Assert.Equal(DestinationSwitchStatus.Cancelled, outcome.Status);
+        Assert.Equal("2026/2027", appSession.ActiveSchoolYear);
+        Assert.Equal("2026/2027", outcome.SchoolYear);
+        Assert.False(appSession.IsPreparing);
+        Assert.Empty(contextNotifications);
+        Assert.Empty(yearEvents);
+    }
+
+    [Fact]
+    public async Task CalendarFailureDuringPreparationKeepsOldDestinationAndSurfacesFailure()
+    {
+        SessionContext session = new();
+        session.SignIn(new SessionUser(1, "admin", null, "admin"));
+        SettableTimeProvider clock = new(new DateTimeOffset(2026, 10, 10, 12, 0, 0, TimeSpan.Zero));
+        FakeSchoolCalendar calendar = new();
+        AppSession appSession = NewControlledSession(session, calendar, clock);
+        await appSession.InitializeAfterLoginAsync();
+        calendar.RefreshResult = Task.FromException(new IOException("calendar unavailable"));
+
+        int contextNotifications = 0;
+        appSession.ContextChanged += () => contextNotifications++;
+
+        DestinationSwitchOutcome outcome = await appSession.SwitchDestinationAsync(
+            new SessionDestination("2025/2026", null), _ => Task.FromResult(true));
+
+        Assert.Equal(DestinationSwitchStatus.PreparationFailed, outcome.Status);
+        Assert.Equal("PREPARATION_FAILED", outcome.ReasonCode);
+        IOException? error = Assert.IsType<IOException>(outcome.Error);
+        Assert.Equal("calendar unavailable", error.Message);
+        Assert.Equal("2026/2027", appSession.ActiveSchoolYear);
+        Assert.False(appSession.IsPreparing);
+        Assert.Equal(0, contextNotifications);
+
+        // The year-only provider entry point surfaces the same failure and keeps
+        // the original destination active.
+        await Assert.ThrowsAsync<IOException>(() => appSession.SetActiveSchoolYearAsync("2025/2026"));
+        Assert.Equal("2026/2027", appSession.ActiveSchoolYear);
+    }
+
+    [Fact]
+    public async Task PreparationPublishesOldPairToObserversAndInvalidatesPendingPreviewsAtStart()
+    {
+        SessionContext session = new();
+        session.SignIn(new SessionUser(1, "admin", null, "admin"));
+        SettableTimeProvider clock = new(new DateTimeOffset(2026, 10, 10, 12, 0, 0, TimeSpan.Zero));
+        FakeSchoolCalendar calendar = new();
+        ImportStageStore stages = new();
+        AppSession appSession = NewControlledSession(session, calendar, clock);
+        appSession.DestinationPreparing += _ => stages.InvalidatePending();
+        await appSession.InitializeAfterLoginAsync();
+
+        var token = stages.Register(
+            ImportKind.MassarStudents, "test.csv", "test.csv", null, [],
+            new ImportReviewReport(ImportKind.MassarStudents, "test.csv", 0, 0, [], [], true),
+            new ImportContext("2026/2027", "INST1", CycleCodes.Collegial, 1));
+
+        var preparingDestinations = new List<SessionDestination>();
+        appSession.DestinationPreparing += d => preparingDestinations.Add(d);
+        var contextNotifications = new List<(SessionDestination Destination, bool Preparing)>();
+        appSession.ContextChanged += () => contextNotifications.Add((appSession.PublishedDestination, appSession.IsPreparing));
+        var yearEvents = new List<(string Year, bool Preparing)>();
+        ((ISchoolYearProvider)appSession).ActiveYearChanged += year => yearEvents.Add((year, appSession.IsPreparing));
+
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        calendar.RefreshResult = gate.Task;
+        calendar.Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<DestinationSwitchOutcome> switching = appSession.SwitchDestinationAsync(
+            new SessionDestination("2025/2026", CycleCodes.Qualifiant), _ => Task.FromResult(true));
+
+        await WaitUntilRefreshEnteredAsync(calendar, appSession);
+        // Observers still see the old pair; the preparation signal carried the old pair.
+        Assert.Equal("2026/2027", appSession.ActiveSchoolYear);
+        Assert.Equal(CycleCodes.Collegial, appSession.ActiveCycle);
+        SessionDestination preparing = Assert.Single(preparingDestinations);
+        Assert.Equal("2026/2027", preparing.SchoolYear);
+        Assert.Equal(CycleCodes.Collegial, preparing.CycleCode);
+        // The old preview cannot be claimed once preparation begins.
+        Assert.Null(stages.Claim(token, out string? error));
+        Assert.Equal(ImportErrorCodes.StageExpired, error);
+
+        gate.TrySetResult();
+        DestinationSwitchOutcome outcome = await switching;
+
+        Assert.Equal(DestinationSwitchStatus.Applied, outcome.Status);
+        Assert.Equal("2025/2026", appSession.ActiveSchoolYear);
+        Assert.Equal(CycleCodes.Qualifiant, appSession.ActiveCycle);
+        Assert.Equal("2025/2026", outcome.SchoolYear);
+        Assert.Equal(CycleCodes.Qualifiant, outcome.CycleCode);
+        Assert.False(appSession.IsPreparing);
+        // One committed-context notification and one year event for the switch.
+        Assert.Equal((new SessionDestination("2025/2026", CycleCodes.Qualifiant), false), Assert.Single(contextNotifications));
+        Assert.Equal(("2025/2026", false), Assert.Single(yearEvents));
+    }
+
+    [Fact]
+    public async Task DeclinedDirtyPagePromptReturnsCancelledAndPublishesNothing()
+    {
+        SessionContext session = new();
+        session.SignIn(new SessionUser(1, "admin", null, "admin"));
+        SettableTimeProvider clock = new(new DateTimeOffset(2026, 10, 10, 12, 0, 0, TimeSpan.Zero));
+        FakeSchoolCalendar calendar = new();
+        AppSession appSession = NewControlledSession(session, calendar, clock);
+        await appSession.InitializeAfterLoginAsync();
+        int refreshCallsAfterInit = calendar.RefreshCalls;
+
+        int promptCalls = 0;
+        DestinationSwitchOutcome outcome = await appSession.SwitchDestinationAsync(
+            new SessionDestination("2025/2026", CycleCodes.Qualifiant),
+            _ =>
+            {
+                promptCalls++;
+                return Task.FromResult(false);
+            });
+
+        Assert.Equal(DestinationSwitchStatus.Cancelled, outcome.Status);
+        Assert.Equal(1, promptCalls);
+        Assert.Equal("2026/2027", appSession.ActiveSchoolYear);
+        Assert.Equal(CycleCodes.Collegial, appSession.ActiveCycle);
+        Assert.Equal(refreshCallsAfterInit, calendar.RefreshCalls);
+        Assert.False(appSession.IsPreparing);
+    }
+
+    [Theory]
+    [InlineData("2025-26", null, "INVALID_SCHOOL_YEAR")]
+    [InlineData("2025/2026", "primary", "CYCLE_NOT_ALLOWED")]
+    public async Task InvalidOrUnauthorizedDestinationIsRejectedBeforeThePrompt(
+        string? year, string? cycle, string expectedCode)
+    {
+        SessionContext session = new();
+        session.SignIn(new SessionUser(1, "teacher", null, "teacher"));
+        SettableTimeProvider clock = new(new DateTimeOffset(2026, 10, 10, 12, 0, 0, TimeSpan.Zero));
+        FakeSchoolCalendar calendar = new();
+        // Teacher is allowed only the collegial cycle.
+        AppSession appSession = NewControlledSession(session, calendar, clock, [CycleCodes.Collegial]);
+        await appSession.InitializeAfterLoginAsync();
+
+        int promptCalls = 0;
+        DestinationSwitchOutcome outcome = await appSession.SwitchDestinationAsync(
+            new SessionDestination(year, cycle),
+            _ =>
+            {
+                promptCalls++;
+                return Task.FromResult(true);
+            });
+
+        Assert.Equal(DestinationSwitchStatus.Rejected, outcome.Status);
+        Assert.Equal(expectedCode, outcome.ReasonCode);
+        Assert.Equal(0, promptCalls);
+        Assert.Equal("2026/2027", appSession.ActiveSchoolYear);
+        Assert.Equal(CycleCodes.Collegial, appSession.ActiveCycle);
+    }
+
+    [Fact]
+    public async Task UnchangedRequestReturnsUnchangedWithoutPromptOrCalendarWork()
+    {
+        SessionContext session = new();
+        session.SignIn(new SessionUser(1, "admin", null, "admin"));
+        SettableTimeProvider clock = new(new DateTimeOffset(2026, 10, 10, 12, 0, 0, TimeSpan.Zero));
+        FakeSchoolCalendar calendar = new();
+        AppSession appSession = NewControlledSession(session, calendar, clock);
+        await appSession.InitializeAfterLoginAsync();
+        int refreshCallsAfterInit = calendar.RefreshCalls;
+
+        int promptCalls = 0;
+        DestinationSwitchOutcome outcome = await appSession.SwitchDestinationAsync(
+            new SessionDestination("2026/2027", CycleCodes.Collegial),
+            _ =>
+            {
+                promptCalls++;
+                return Task.FromResult(true);
+            });
+
+        Assert.Equal(DestinationSwitchStatus.Unchanged, outcome.Status);
+        Assert.Equal(0, promptCalls);
+        Assert.Equal(refreshCallsAfterInit, calendar.RefreshCalls);
+    }
+
+    [Fact]
+    public async Task SignOutDuringPreparationCancelsTheSwitchAndKeepsOldDestination()
+    {
+        SessionContext session = new();
+        session.SignIn(new SessionUser(1, "admin", null, "admin"));
+        SettableTimeProvider clock = new(new DateTimeOffset(2026, 10, 10, 12, 0, 0, TimeSpan.Zero));
+        FakeSchoolCalendar calendar = new();
+        AppSession appSession = NewControlledSession(session, calendar, clock);
+        await appSession.InitializeAfterLoginAsync();
+
+        int contextNotifications = 0;
+        appSession.ContextChanged += () => contextNotifications++;
+
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        calendar.RefreshResult = gate.Task;
+        calendar.Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<DestinationSwitchOutcome> switching = appSession.SwitchDestinationAsync(
+            new SessionDestination("2025/2026", null), _ => Task.FromResult(true));
+
+        await WaitUntilRefreshEnteredAsync(calendar, appSession);
+        session.SignOut();
+        gate.TrySetResult();
+        DestinationSwitchOutcome outcome = await switching;
+
+        Assert.Equal(DestinationSwitchStatus.Cancelled, outcome.Status);
+        Assert.Equal("SESSION_CHANGED", outcome.ReasonCode);
+        Assert.Equal("2026/2027", appSession.ActiveSchoolYear);
+        Assert.False(appSession.IsPreparing);
+        // The sign-out notification is the only one; the switch published nothing.
+        Assert.Equal(1, contextNotifications);
+    }
+
+    [Fact]
+    public async Task OverlappingSwitchesSerializeAndEachPublishesExactlyOnce()
+    {
+        SessionContext session = new();
+        session.SignIn(new SessionUser(1, "admin", null, "admin"));
+        SettableTimeProvider clock = new(new DateTimeOffset(2026, 10, 10, 12, 0, 0, TimeSpan.Zero));
+        FakeSchoolCalendar calendar = new();
+        AppSession appSession = NewControlledSession(session, calendar, clock);
+        await appSession.InitializeAfterLoginAsync();
+
+        int contextNotifications = 0;
+        appSession.ContextChanged += () => contextNotifications++;
+        int yearEvents = 0;
+        ((ISchoolYearProvider)appSession).ActiveYearChanged += _ => yearEvents++;
+
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        calendar.RefreshResult = gate.Task;
+        calendar.Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<DestinationSwitchOutcome> first = appSession.SwitchDestinationAsync(
+            new SessionDestination("2025/2026", null), _ => Task.FromResult(true));
+        await WaitUntilRefreshEnteredAsync(calendar, appSession);
+
+        Task<DestinationSwitchOutcome> second = appSession.SwitchDestinationAsync(
+            new SessionDestination("2024/2025", CycleCodes.Qualifiant), _ => Task.FromResult(true));
+        // The first switch holds the destination gate, so the second cannot complete yet.
+        Assert.False(second.IsCompleted);
+
+        gate.TrySetResult();
+        DestinationSwitchOutcome firstOutcome = await first;
+        DestinationSwitchOutcome secondOutcome = await second;
+
+        Assert.Equal(DestinationSwitchStatus.Applied, firstOutcome.Status);
+        Assert.Equal(DestinationSwitchStatus.Applied, secondOutcome.Status);
+        Assert.Equal("2024/2025", appSession.ActiveSchoolYear);
+        Assert.Equal(CycleCodes.Qualifiant, appSession.ActiveCycle);
+        Assert.Equal(2, contextNotifications);
+        Assert.Equal(2, yearEvents);
+    }
+
+    [Fact]
+    public async Task CycleOnlySwitchPublishesWithoutCalendarRefreshOrYearEvent()
+    {
+        SessionContext session = new();
+        session.SignIn(new SessionUser(1, "admin", null, "admin"));
+        SettableTimeProvider clock = new(new DateTimeOffset(2026, 10, 10, 12, 0, 0, TimeSpan.Zero));
+        FakeSchoolCalendar calendar = new();
+        AppSession appSession = NewControlledSession(session, calendar, clock);
+        await appSession.InitializeAfterLoginAsync();
+        int refreshCallsAfterInit = calendar.RefreshCalls;
+
+        int yearEvents = 0;
+        ((ISchoolYearProvider)appSession).ActiveYearChanged += _ => yearEvents++;
+        int contextNotifications = 0;
+        appSession.ContextChanged += () => contextNotifications++;
+
+        DestinationSwitchOutcome outcome = await appSession.SwitchDestinationAsync(
+            new SessionDestination(null, CycleCodes.Qualifiant), _ => Task.FromResult(true));
+
+        Assert.Equal(DestinationSwitchStatus.Applied, outcome.Status);
+        Assert.Equal(CycleCodes.Qualifiant, appSession.ActiveCycle);
+        Assert.Equal("2026/2027", appSession.ActiveSchoolYear);
+        Assert.Equal(refreshCallsAfterInit, calendar.RefreshCalls);
+        Assert.Equal(0, yearEvents);
+        Assert.Equal(1, contextNotifications);
+    }
+
+    [Fact]
+    public async Task SessionSelectionIsDistinctFromTheClockDerivedCurrentSchoolYear()
+    {
+        SessionContext session = new();
+        session.SignIn(new SessionUser(1, "admin", null, "admin"));
+        SettableTimeProvider clock = new(new DateTimeOffset(2026, 10, 10, 12, 0, 0, TimeSpan.Zero));
+        FakeSchoolCalendar calendar = new();
+        AppSession appSession = NewControlledSession(session, calendar, clock);
+        await appSession.InitializeAfterLoginAsync();
+
+        DestinationSwitchOutcome outcome = await appSession.SwitchDestinationAsync(
+            new SessionDestination("2024/2025", null), _ => Task.FromResult(true));
+
+        Assert.Equal(DestinationSwitchStatus.Applied, outcome.Status);
+        Assert.Equal("2024/2025", appSession.ActiveSchoolYear);
+        // The current school year stays clock-derived and does not follow the session.
+        Assert.Equal("2026/2027", AppSession.ComputeCurrentAcademicYear(clock));
     }
 }

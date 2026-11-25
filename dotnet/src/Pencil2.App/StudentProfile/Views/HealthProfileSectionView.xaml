@@ -7,7 +7,7 @@
              mc:Ignorable="d"
              FlowDirection="RightToLeft"
              FontFamily="{DynamicResource Pencil.FontMain}"
-             MaxWidth="960" HorizontalAlignment="Stretch">
+             HorizontalAlignment="Stretch">
   <UserControl.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
@@ -16,6 +16,7 @@
 
       <DataTemplate x:Key="ProfileRadioOption">
         <RadioButton Style="{StaticResource Ui.Profile.Radio}"
+                     Foreground="{DynamicResource Pencil.TextMain}"
                      Content="{Binding Option.LabelAr}"
                      IsChecked="{Binding IsSelected, Mode=TwoWay}"
                      GroupName="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
@@ -33,10 +34,8 @@
   </UserControl.Resources>
 
   <Grid x:Name="HealthFormContainer"
-        MaxWidth="960"
         HorizontalAlignment="Stretch"
-        SizeChanged="HealthFormContainer_SizeChanged"
-        Margin="0,0,0,16">
+        SizeChanged="HealthFormContainer_SizeChanged">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>
@@ -45,32 +44,38 @@
     <!-- ===== 1. Health Section (الجانب الصحي) ===== -->
     <Border Grid.Row="0"
             Style="{StaticResource Ui.Card}"
-            Margin="0,0,0,16">
+            Margin="0,0,0,12">
       <Expander x:Name="HealthSection"
                 IsExpanded="False"
                 AutomationProperties.Name="الجانب الصحي">
         <Expander.Header>
           <Grid Margin="0,4">
-            <StackPanel>
-              <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                <TextBlock Text="{x:Static ui:Icons.Info}"
-                           Style="{StaticResource Ui.Icon}"
-                           Foreground="{DynamicResource Pencil.Primary}"
-                           Margin="0,0,8,0"
-                           VerticalAlignment="Center"/>
-                <TextBlock Text="الجانب الصحي"
-                           Style="{StaticResource Ui.Text.Subtitle}"
-                           VerticalAlignment="Center"/>
-              </StackPanel>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Border Style="{StaticResource Ui.IconBadge}" Margin="0,0,12,0">
+              <TextBlock Text="{x:Static ui:Icons.Shield}"
+                         Style="{StaticResource Ui.Icon}"
+                         FontSize="{DynamicResource Pencil.IconSize.Accent}"
+                         Foreground="{DynamicResource Pencil.Primary}"
+                         HorizontalAlignment="Center"
+                         VerticalAlignment="Center"/>
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock Text="الجانب الصحي"
+                         Style="{StaticResource Ui.Text.Subtitle}"/>
               <TextBlock Text="{Binding Health.HealthSummary, FallbackValue='لا توجد بيانات صحية مسجلة بعد'}"
-                         Style="{StaticResource Ui.Text.Muted}"
-                         TextWrapping="Wrap"/>
+                         Style="{StaticResource Ui.Text.Caption}"
+                         TextWrapping="Wrap"
+                         Margin="0,4,0,0"/>
             </StackPanel>
           </Grid>
         </Expander.Header>
 
         <!-- Editing inputs enabled ONLY by CanWriteProfile; section expander remains interactive -->
-        <StackPanel Margin="0,16,0,0" IsEnabled="{Binding CanWriteProfile}">
+        <StackPanel Margin="0,12,0,0" IsEnabled="{Binding CanWriteProfile}">
+          <Border Height="1" Background="{DynamicResource Pencil.Border}" Margin="0,0,0,16"/>
 
           <!-- Subgroup A: General Health (الحالة العامة) -->
 
@@ -78,7 +83,7 @@
             <StackPanel>
               <Grid Margin="0,0,0,8">
                 <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="Auto"/>
                   <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -91,9 +96,12 @@
                 </StackPanel>
                 <Button Grid.Column="1"
                         Content="مسح الإجابة"
+                        Margin="8,0,0,0"
                         Command="{Binding Health.ClearRadioGroupCommand}"
                         CommandParameter="health_gen"
-                        Style="{StaticResource Ui.Button.Toolbar}"
+                        Style="{StaticResource Ui.Button.Ghost}"
+                        MinHeight="{DynamicResource Pencil.ControlHeightInline}"
+                        Padding="8,0"
                         AutomationProperties.Name="مسح إجابة الحالة الصحية العامة"
                         ToolTip="مسح الإجابة وإعادتها لحالة غير مسجلة"/>
               </Grid>
@@ -121,7 +129,7 @@
             <StackPanel>
               <Grid Margin="0,0,0,8">
                 <Grid.ColumnDefinitions>
-                  <ColumnDefinition Width="*"/>
+                  <ColumnDefinition Width="Auto"/>
                   <ColumnDefinition Width="Auto"/>
                 </Grid.ColumnDefinitions>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -134,9 +142,12 @@
                 </StackPanel>
                 <Button Grid.Column="1"
                         Content="مسح الإجابة"
+                        Margin="8,0,0,0"
                         Command="{Binding Health.ClearRadioGroupCommand}"
                         CommandParameter="disability"
-                        Style="{StaticResource Ui.Button.Toolbar}"
+                        Style="{StaticResource Ui.Button.Ghost}"
+                        MinHeight="{DynamicResource Pencil.ControlHeightInline}"
+                        Padding="8,0"
                         AutomationProperties.Name="مسح إجابة إعاقة أو احتياج خاص"
                         ToolTip="مسح الإجابة وإعادتها لحالة غير مسجلة"/>
               </Grid>
@@ -208,7 +219,9 @@
                           Content="مسح الإجابة"
                           Command="{Binding Health.ClearRadioGroupCommand}"
                           CommandParameter="sleep"
-                          Style="{StaticResource Ui.Button.Toolbar}"
+                          Style="{StaticResource Ui.Button.Ghost}"
+                        MinHeight="{DynamicResource Pencil.ControlHeightInline}"
+                        Padding="8,0"
                           AutomationProperties.Name="مسح إجابة النوم"
                           ToolTip="مسح الإجابة وإعادتها لحالة غير مسجلة"/>
                 </Grid>
@@ -249,7 +262,9 @@
                           Content="مسح الإجابة"
                           Command="{Binding Health.ClearRadioGroupCommand}"
                           CommandParameter="nutrition"
-                          Style="{StaticResource Ui.Button.Toolbar}"
+                          Style="{StaticResource Ui.Button.Ghost}"
+                        MinHeight="{DynamicResource Pencil.ControlHeightInline}"
+                        Padding="8,0"
                           AutomationProperties.Name="مسح إجابة التغذية"
                           ToolTip="مسح الإجابة وإعادتها لحالة غير مسجلة"/>
                 </Grid>
@@ -322,7 +337,9 @@
                           Content="مسح الإجابة"
                           Command="{Binding Health.ClearRadioGroupCommand}"
                           CommandParameter="treatment"
-                          Style="{StaticResource Ui.Button.Toolbar}"
+                          Style="{StaticResource Ui.Button.Ghost}"
+                        MinHeight="{DynamicResource Pencil.ControlHeightInline}"
+                        Padding="8,0"
                           AutomationProperties.Name="مسح إجابة يتلقى علاجاً"
                           ToolTip="مسح الإجابة وإعادتها لحالة غير مسجلة"/>
                 </Grid>
@@ -365,33 +382,38 @@
 
     <!-- ===== 2. Psychological Section (الجانب النفسي) ===== -->
     <Border Grid.Row="1"
-            Style="{StaticResource Ui.Card}"
-            Margin="0,0,0,16">
+            Style="{StaticResource Ui.Card}">
       <Expander x:Name="PsychSection"
                 IsExpanded="False"
                 AutomationProperties.Name="الجانب النفسي">
         <Expander.Header>
           <Grid Margin="0,4">
-            <StackPanel>
-              <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                <TextBlock Text="{x:Static ui:Icons.People}"
-                           Style="{StaticResource Ui.Icon}"
-                           Foreground="{DynamicResource Pencil.Primary}"
-                           Margin="0,0,8,0"
-                           VerticalAlignment="Center"/>
-                <TextBlock Text="الجانب النفسي"
-                           Style="{StaticResource Ui.Text.Subtitle}"
-                           VerticalAlignment="Center"/>
-              </StackPanel>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto"/>
+              <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+            <Border Style="{StaticResource Ui.IconBadge}" Margin="0,0,12,0">
+              <TextBlock Text="{x:Static ui:Icons.Sparkles}"
+                         Style="{StaticResource Ui.Icon}"
+                         FontSize="{DynamicResource Pencil.IconSize.Accent}"
+                         Foreground="{DynamicResource Pencil.Primary}"
+                         HorizontalAlignment="Center"
+                         VerticalAlignment="Center"/>
+            </Border>
+            <StackPanel Grid.Column="1" VerticalAlignment="Center">
+              <TextBlock Text="الجانب النفسي"
+                         Style="{StaticResource Ui.Text.Subtitle}"/>
               <TextBlock Text="{Binding Health.PsychSummary, FallbackValue='لا توجد بيانات نفسية مسجلة بعد'}"
-                         Style="{StaticResource Ui.Text.Muted}"
-                         TextWrapping="Wrap"/>
+                         Style="{StaticResource Ui.Text.Caption}"
+                         TextWrapping="Wrap"
+                         Margin="0,4,0,0"/>
             </StackPanel>
           </Grid>
         </Expander.Header>
 
         <!-- Editing inputs enabled ONLY by CanWriteProfile; section expander remains interactive -->
-        <StackPanel Margin="0,16,0,0" IsEnabled="{Binding CanWriteProfile}">
+        <StackPanel Margin="0,12,0,0" IsEnabled="{Binding CanWriteProfile}">
+          <Border Height="1" Background="{DynamicResource Pencil.Border}" Margin="0,0,0,16"/>
 
           <!-- Subgroup A: Psychological Scales (المقاييس النفسية) -->
           <TextBlock Text="المقاييس النفسية (1 - 5)"
@@ -566,7 +588,9 @@
                           Content="مسح الإجابة"
                           Command="{Binding Health.ClearRadioGroupCommand}"
                           CommandParameter="psych_support"
-                          Style="{StaticResource Ui.Button.Toolbar}"
+                          Style="{StaticResource Ui.Button.Ghost}"
+                        MinHeight="{DynamicResource Pencil.ControlHeightInline}"
+                        Padding="8,0"
                           AutomationProperties.Name="مسح إجابة دعم نفسي حالي"
                           ToolTip="مسح الإجابة وإعادتها لحالة غير مسجلة"/>
                 </Grid>
@@ -607,7 +631,9 @@
                           Content="مسح الإجابة"
                           Command="{Binding Health.ClearRadioGroupCommand}"
                           CommandParameter="psych_referral"
-                          Style="{StaticResource Ui.Button.Toolbar}"
+                          Style="{StaticResource Ui.Button.Ghost}"
+                        MinHeight="{DynamicResource Pencil.ControlHeightInline}"
+                        Padding="8,0"
                           AutomationProperties.Name="مسح إجابة الحاجة إلى إحالة"
                           ToolTip="مسح الإجابة وإعادتها لحالة غير مسجلة"/>
                 </Grid>
@@ -628,11 +654,7 @@
           <Border Height="1" Background="{DynamicResource Pencil.Border}" Margin="0,4,0,12"/>
 
           <!-- Subgroup D: Psychological Notes (ملاحظات نفسية) -->
-          <TextBlock Text="ملاحظات نفسية"
-                     Style="{StaticResource Ui.Text.BodyStrong}"
-                     Margin="0,0,0,8"/>
-
-          <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="ملاحظات نفسية" Margin="0,0,0,8">
+          <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="ملاحظات نفسية" Margin="0">
             <TextBox Text="{Binding Health.PsychNotes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, ValidatesOnExceptions=True, NotifyOnValidationError=True}"
                      AcceptsReturn="True"
                      TextWrapping="Wrap"

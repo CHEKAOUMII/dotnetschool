@@ -198,6 +198,14 @@ public sealed class FetTimetableValidator : IKindImportValidator
             return false;
         }
 
+        string cycle = FetTimetableRowRules.ReadText(row, "class_cycle");
+        if (CycleCodes.IsKnown(cycle)
+            && !string.Equals(cycle, context.CycleCode, StringComparison.OrdinalIgnoreCase)
+            && state.SeenSkippedOtherCycles.Add(cycle))
+        {
+            state.SkippedOtherCycleCodes.Add(cycle);
+        }
+
         state.SkippedOtherCycle++;
         return true;
     }
@@ -530,17 +538,39 @@ public sealed class FetTimetableValidator : IKindImportValidator
 
     private static FetTimetableSummary CreateSummary(ValidationState state)
     {
-        FetTeacherResolution[] teachers = state.SummaryTeachers.Values.ToArray();
-        int matchedByCin = teachers.Count(teacher => teacher.MatchStatus == "cin");
-        int matchedByName = teachers.Count(
-            teacher => teacher.IsMatched && teacher.MatchStatus != "cin");
-        int ambiguous = teachers.Count(teacher => teacher.MatchStatus == "ambiguous");
-        int unmatched = teachers.Count(teacher => teacher.MatchStatus == "unmatched");
-        int placeholders = teachers.Count(teacher => teacher.MatchStatus == "placeholder");
+        int matchedByCin = 0;
+        int matchedByName = 0;
+        int ambiguous = 0;
+        int unmatched = 0;
+        int placeholders = 0;
+
+        foreach (FetTeacherResolution teacher in state.SummaryTeachers.Values)
+        {
+            if (teacher.MatchStatus == "cin")
+            {
+                matchedByCin++;
+            }
+            else if (teacher.IsMatched)
+            {
+                matchedByName++;
+            }
+            else if (teacher.MatchStatus == "ambiguous")
+            {
+                ambiguous++;
+            }
+            else if (teacher.MatchStatus == "unmatched")
+            {
+                unmatched++;
+            }
+            else if (teacher.MatchStatus == "placeholder")
+            {
+                placeholders++;
+            }
+        }
 
         return new FetTimetableSummary
         {
-            TotalTeachers = teachers.Length,
+            TotalTeachers = state.SummaryTeachers.Count,
             MatchedByCin = matchedByCin,
             MatchedByName = matchedByName,
             Ambiguous = ambiguous,
@@ -548,6 +578,7 @@ public sealed class FetTimetableValidator : IKindImportValidator
             Placeholders = placeholders,
             KeptSlots = state.ValidRows,
             SkippedOtherCycleSlots = state.SkippedOtherCycle,
+            SkippedOtherCycleCodes = state.SkippedOtherCycleCodes.ToArray(),
             Subjects = state.Subjects.Order(StringComparer.Ordinal).ToArray(),
             Classes = state.Classes.Order(StringComparer.Ordinal).ToArray(),
         };
@@ -584,6 +615,8 @@ public sealed class FetTimetableValidator : IKindImportValidator
         public HashSet<string> ClaimedSlots { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, List<(StudentGroupReference Group, string ActivityId, int RowNumber)>> ClaimedGroupsByPosition { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, List<(RoomIdentity Room, string ActivityId, int RowNumber)>> ClaimedRoomsByPosition { get; } = new(StringComparer.Ordinal);
+        public List<string> SkippedOtherCycleCodes { get; } = [];
+        public HashSet<string> SeenSkippedOtherCycles { get; } = new(StringComparer.OrdinalIgnoreCase);
         public int SkippedOtherCycle { get; set; }
         public int ValidRows { get; set; }
     }

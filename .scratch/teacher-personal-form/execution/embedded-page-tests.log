@@ -1,0 +1,12 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  Pencil2.Domain -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Domain\bin\Debug\net10.0\Pencil2.Domain.dll
+  Pencil2.UI -> D:\Projects\dotnetschool\dotnet\src\Pencil2.UI\bin\Debug\net10.0-windows\Pencil2.UI.dll
+  Pencil2.Application -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\bin\Debug\net10.0\Pencil2.Application.dll
+  Pencil2.Infrastructure -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\bin\Debug\net10.0-windows\Pencil2.Infrastructure.dll
+  Pencil2.App -> D:\Projects\dotnetschool\dotnet\src\Pencil2.App\bin\Debug\net10.0-windows\Pencil2.App.dll
+  Pencil2.App.Tests -> D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Debug\net10.0-windows\Pencil2.App.Tests.dll
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Debug\net10.0-windows\Pencil2.App.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+
+Passed!  - Failed:     0, Passed:    14, Skipped:     0, Total:    14, Duration: 2 s - Pencil2.App.Tests.dll (net10.0)

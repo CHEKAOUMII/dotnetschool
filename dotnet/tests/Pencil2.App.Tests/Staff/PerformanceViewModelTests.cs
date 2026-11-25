@@ -340,7 +340,8 @@ public sealed class PerformanceViewModelTests
         await ExecuteAsync(vm.ExportCsvCommand);
 
         Assert.Contains("تعذر تصدير", vm.ErrorMessage, StringComparison.Ordinal);
-        Assert.Single(errors.Reported);
+        Assert.Single(errors.Described);
+        Assert.Empty(errors.Reported);
     }
 
     [Fact]
@@ -422,7 +423,8 @@ public sealed class PerformanceViewModelTests
         await vm.ActivateAsync();
 
         Assert.Contains("تعذر تحميل", vm.ErrorMessage, StringComparison.Ordinal);
-        Assert.Single(errors.Reported);
+        Assert.Single(errors.Described);
+        Assert.Empty(errors.Reported);
     }
 
     [Fact]

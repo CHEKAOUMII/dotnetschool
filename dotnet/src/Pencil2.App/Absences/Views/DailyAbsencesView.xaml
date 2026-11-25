@@ -5,20 +5,53 @@
              xmlns:domain="clr-namespace:Pencil2.Domain.Absences;assembly=Pencil2.Domain"
              FlowDirection="RightToLeft"
              FontFamily="{DynamicResource Pencil.FontMain}"
-             Background="{DynamicResource Pencil.SurfaceBg}">
+             Background="{DynamicResource Pencil.Background}">
+  <UserControl.Resources>
+    <DataTemplate x:Key="DailyAbsenceSlot">
+      <Grid>
+        <CheckBox x:Name="AbsenceMark"
+                  IsChecked="{Binding IsChecked, UpdateSourceTrigger=PropertyChanged}"
+                  IsEnabled="{Binding IsEnabled}"
+                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                  ui:SlotRangeBehavior.IsEnabled="{Binding IsEnabled}"
+                  ui:SlotRangeBehavior.IsSelected="{Binding IsChecked, Mode=OneWay}"
+                  ui:RovingGridBehavior.ColumnIndex="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContentControl}}"
+                  ui:SlotRangeBehavior.ColumnIndex="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContentControl}}"
+                  ui:SlotRangeBehavior.Label="{Binding SlotKey}"
+                  ui:SlotRangeBehavior.RangeScope="{Binding RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                  AutomationProperties.Name="{Binding AccessibleName}" />
+        <TextBlock x:Name="NoScheduledClass" Text="—" Visibility="Collapsed"
+                   Style="{StaticResource Ui.Text.Caption}"
+                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                   ToolTip="لا توجد حصة مجدولة"
+                   AutomationProperties.Name="{Binding AccessibleName, StringFormat='{}{0}: لا توجد حصة مجدولة'}" />
+      </Grid>
+      <DataTemplate.Triggers>
+        <MultiDataTrigger>
+          <MultiDataTrigger.Conditions>
+            <Condition Binding="{Binding IsTimetableActive}" Value="False" />
+            <Condition Binding="{Binding IsChecked}" Value="False" />
+          </MultiDataTrigger.Conditions>
+          <Setter TargetName="AbsenceMark" Property="Visibility" Value="Collapsed" />
+          <Setter TargetName="NoScheduledClass" Property="Visibility" Value="Visible" />
+        </MultiDataTrigger>
+      </DataTemplate.Triggers>
+    </DataTemplate>
+  </UserControl.Resources>
+
   <ui:PageScaffold Title="الغياب اليومي"
-                   Subtitle="تسجيل وتتبع الغياب اليومي للتلاميذ والحصص الدراسية"
-                   Badge="{Binding SchoolYear}">
+                   Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
     <ui:PageScaffold.Actions>
-      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+      <WrapPanel>
         <Button Style="{StaticResource Ui.Button.Toolbar}"
                 Command="{Binding BeginAbsenceCorrectionCommand}"
                 IsEnabled="{Binding CanCorrectAbsence}"
                 Margin="0,0,8,0"
                 AutomationProperties.Name="تصحيح غياب طالب في يوم سابق">
-          <TextBlock Text="تصحيح يوم لطالب" VerticalAlignment="Center" />
+          <TextBlock Text="تصحيح غياب تلميذ" VerticalAlignment="Center" />
         </Button>
-        <Button Style="{StaticResource Ui.Button.Toolbar}"
+        <Button x:Name="RefreshAbsenceButton"
+                Style="{StaticResource Ui.Button.Toolbar}"
                 Command="{Binding RefreshCommand}"
                 Margin="0,0,8,0"
                 AutomationProperties.Name="تحديث لائحة الغياب اليومي">
@@ -36,27 +69,32 @@
             <TextBlock Text="حفظ الغياب" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-      </StackPanel>
+      </WrapPanel>
     </ui:PageScaffold.Actions>
 
     <ui:PageScaffold.Filters>
       <WrapPanel>
-        <ui:FormField Label="المستوى" Margin="0,0,12,12" Width="160">
+        <ui:FormField Label="المستوى" Margin="0,0,8,4" Width="208">
           <ComboBox ItemsSource="{Binding Levels}"
                     SelectedItem="{Binding SelectedLevel}"
                     AutomationProperties.Name="المستوى الدراسي" />
         </ui:FormField>
 
-        <ui:FormField Label="القسم" Margin="0,0,12,12" Width="160">
+        <ui:FormField Label="القسم" Margin="0,0,8,4" Width="128">
           <ComboBox ItemsSource="{Binding Sections}"
                     SelectedItem="{Binding SelectedSection}"
                     AutomationProperties.Name="القسم" />
         </ui:FormField>
 
-        <ui:FormField Label="تاريخ الغياب" Margin="0,0,12,12" Width="160">
+        <ui:FormField Label="تاريخ الغياب" Margin="0,0,8,4" Width="144">
           <DatePicker SelectedDate="{Binding SelectedDate}"
                       AutomationProperties.Name="تاريخ الغياب" />
         </ui:FormField>
+        <ToggleButton x:Name="SessionStatusToggle" Style="{StaticResource Ui.ExpanderHeader}"
+                      IsEnabled="{Binding CanLoadRoster}"
+                      VerticalAlignment="Bottom" Margin="8,0,0,4">
+          <TextBlock Text="حالة الحصص" Style="{StaticResource Ui.Text.BodyStrong}" />
+        </ToggleButton>
       </WrapPanel>
     </ui:PageScaffold.Filters>
 
@@ -77,12 +115,21 @@
                   Visibility="{Binding DateValidationError, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
                   AutomationProperties.LiveSetting="Polite" />
 
-      <!-- Session Status Block (تتبع الحصص) -->
-      <Border Grid.Row="1" Style="{StaticResource Ui.Card}" Margin="0,0,0,12">
-        <StackPanel>
-          <TextBlock Text="تتبع الحصص"
-                     Style="{StaticResource Ui.Text.Subtitle}"
-                     Margin="0,0,0,8" />
+      <Border Grid.Row="1" Margin="0,0,0,12">
+        <Border.Style>
+          <Style TargetType="Border" BasedOn="{StaticResource Ui.Card.Subtle}">
+            <Setter Property="Visibility" Value="Collapsed" />
+            <Style.Triggers>
+              <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                  <Condition Binding="{Binding IsChecked, ElementName=SessionStatusToggle}" Value="True" />
+                  <Condition Binding="{Binding CanLoadRoster}" Value="True" />
+                </MultiDataTrigger.Conditions>
+                <Setter Property="Visibility" Value="Visible" />
+              </MultiDataTrigger>
+            </Style.Triggers>
+          </Style>
+        </Border.Style>
           <ItemsControl ItemsSource="{Binding SessionSlots}">
             <ItemsControl.ItemsPanel>
               <ItemsPanelTemplate>
@@ -91,12 +138,12 @@
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate>
-                <Border BorderBrush="{DynamicResource Pencil.BorderDefault}"
+                <Border BorderBrush="{DynamicResource Pencil.Border}"
                         BorderThickness="1"
                         CornerRadius="4"
                         Padding="8,4"
                         Margin="0,0,8,8"
-                        Background="{DynamicResource Pencil.SurfaceBg}">
+                        Background="{DynamicResource Pencil.Surface}">
                   <StackPanel>
                     <TextBlock Text="{Binding Slot}"
                                FontWeight="SemiBold"
@@ -116,10 +163,11 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
-        </StackPanel>
       </Border>
 
-      <Border Grid.Row="2" Margin="0,0,0,12">
+      <Border Grid.Row="2"
+              Margin="0,0,0,12"
+              ui:FocusRecovery.FallbackTarget="{Binding ElementName=RefreshAbsenceButton}">
         <Border.Style>
           <Style TargetType="Border" BasedOn="{StaticResource Ui.Card}">
             <Setter Property="Visibility" Value="Visible" />
@@ -143,13 +191,26 @@
               <ComboBoxItem Content="مبرر" Tag="{x:Static domain:AbsenceType.Justified}" />
             </ComboBox>
           </WrapPanel>
-          <ItemsControl ItemsSource="{Binding Slots}">
+          <ItemsControl x:Name="CorrectionSlotGrid"
+                        ItemsSource="{Binding Slots}"
+                        ui:RovingGridBehavior.IsEnabled="True"
+                        ui:RovingGridBehavior.RowCount="1"
+                        ui:RovingGridBehavior.ColumnCount="11"
+                        KeyboardNavigation.TabNavigation="Once"
+                        KeyboardNavigation.DirectionalNavigation="Contained">
             <ItemsControl.ItemsPanel>
               <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
             </ItemsControl.ItemsPanel>
             <ItemsControl.ItemTemplate>
               <DataTemplate>
-                <CheckBox Content="{Binding Key}" IsChecked="{Binding Selected}" Margin="0,0,8,8" />
+                <CheckBox Content="{Binding Key}"
+                          IsChecked="{Binding Selected, UpdateSourceTrigger=PropertyChanged}"
+                          Margin="0,0,8,8"
+                          ui:RovingGridBehavior.RowIndex="0"
+                          ui:SlotRangeBehavior.IsEnabled="True"
+                          ui:SlotRangeBehavior.IsSelected="{Binding Selected, Mode=OneWay}"
+                          ui:SlotRangeBehavior.Label="{Binding Key}"
+                          ui:SlotRangeBehavior.RangeScope="{Binding ElementName=CorrectionSlotGrid}" />
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
@@ -172,41 +233,62 @@
                     BusyText="جارٍ تحميل لائحة التلاميذ…"
                     IsEmpty="{Binding IsEmpty}"
                     EmptyIcon="{x:Static ui:Icons.Calendar}"
-                    EmptyTitle="لا يوجد تلاميذ"
-                    EmptyText="حدد المستوى والقسم لعرض لائحة التلاميذ وتسجيل الغياب."
                     RetryCommand="{Binding RefreshCommand}">
-        <DataGrid ItemsSource="{Binding Students}"
+        <ui:StateView.Style>
+          <Style TargetType="ui:StateView" BasedOn="{StaticResource Ui.StateView}">
+            <Setter Property="EmptyTitle" Value="اختر القسم لعرض لائحة التلاميذ" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding HasSelectedSection}" Value="True">
+                <Setter Property="EmptyTitle" Value="لا يوجد تلاميذ في هذا القسم" />
+                <Setter Property="EmptyText" Value="اختر قسمًا آخر أو راجع لوائح التلاميذ." />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </ui:StateView.Style>
+        <DataGrid x:Name="DailyAbsenceGrid"
+                  SizeChanged="ResizeNotesColumn"
+                  ItemsSource="{Binding Students}"
                   SelectedItem="{Binding SelectedCorrectionStudent, Mode=TwoWay}"
                   IsReadOnly="{Binding IsReadOnly}"
                   AutoGenerateColumns="False"
                   CanUserAddRows="False"
                   CanUserDeleteRows="False"
+                  FrozenColumnCount="3"
+                  ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                  VirtualizingPanel.ScrollUnit="Pixel"
                   SelectionMode="Single"
+                  ui:RovingGridBehavior.IsEnabled="True"
+                  ui:RovingGridBehavior.RowCount="{Binding Students.Count}"
+                  ui:RovingGridBehavior.ColumnCount="11"
+                  KeyboardNavigation.TabNavigation="Once"
+                  KeyboardNavigation.DirectionalNavigation="Contained"
                   AutomationProperties.Name="جدول تسجيل الغياب اليومي">
+          <DataGrid.ColumnHeaderStyle>
+            <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+              <Setter Property="Padding" Value="4,0" />
+            </Style>
+          </DataGrid.ColumnHeaderStyle>
           <DataGrid.Columns>
-            <DataGridTextColumn Header="الرقم" Binding="{Binding Rank}" Width="50" IsReadOnly="True"
+            <DataGridTextColumn Header="الرقم" Binding="{Binding Rank}" Width="56" IsReadOnly="True"
+                                HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
                                 ElementStyle="{StaticResource Ui.Cell.Number}" />
-            <DataGridTextColumn Header="رمز مسار" Binding="{Binding StudentCode}" Width="100" IsReadOnly="True"
+            <DataGridTextColumn Header="اسم التلميذ" Binding="{Binding FullName}" Width="220" MinWidth="200" IsReadOnly="True">
+              <DataGridTextColumn.ElementStyle>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource Ui.Cell.Ellipsis}">
+                  <Setter Property="FontWeight" Value="SemiBold" />
+                </Style>
+              </DataGridTextColumn.ElementStyle>
+            </DataGridTextColumn>
+            <DataGridTextColumn Header="رمز مسار" Binding="{Binding StudentCode}" Width="130" IsReadOnly="True"
                                 ElementStyle="{StaticResource Ui.Cell.Number}" />
-            <DataGridTextColumn Header="اسم التلميذ" Binding="{Binding FullName}" Width="*" IsReadOnly="True"
-                                ElementStyle="{StaticResource Ui.Text.Body}" />
-            <DataGridTextColumn Header="ساعات سابقة" Binding="{Binding LegacyHoursText}" Width="85" IsReadOnly="True"
-                                ElementStyle="{StaticResource Ui.Cell.Number}" />
-            <DataGridTemplateColumn Header="نوع الغياب" Width="110">
-              <DataGridTemplateColumn.CellTemplate>
-                <DataTemplate>
-                  <ComboBox SelectedValue="{Binding AbsenceType, UpdateSourceTrigger=PropertyChanged}"
-                            SelectedValuePath="Tag"
-                            IsEnabled="{Binding IsEditable}"
-                            AutomationProperties.Name="نوع الغياب">
-                    <ComboBoxItem Content="غير مبرر" Tag="{x:Static domain:AbsenceType.Unjustified}" />
-                    <ComboBoxItem Content="مبرر" Tag="{x:Static domain:AbsenceType.Justified}" />
-                  </ComboBox>
-                </DataTemplate>
-              </DataGridTemplateColumn.CellTemplate>
-            </DataGridTemplateColumn>
-            <DataGridTextColumn Header="السبب / ملاحظة" Binding="{Binding Reason, UpdateSourceTrigger=PropertyChanged}" Width="130" />
-            <DataGridTemplateColumn Header="يوم" Width="55">
+            <DataGridTemplateColumn Header="يوم كامل" Width="72">
+              <DataGridTemplateColumn.HeaderStyle>
+                <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource Ui.DataGrid.CenteredHeader}">
+                  <Setter Property="Background" Value="{DynamicResource Pencil.PrimaryMist}" />
+                  <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
+                  <Setter Property="Padding" Value="4,0" />
+                </Style>
+              </DataGridTemplateColumn.HeaderStyle>
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <CheckBox IsChecked="{Binding IsFullDay, UpdateSourceTrigger=PropertyChanged}"
@@ -220,113 +302,109 @@
             <DataGridTemplateColumn Header="8-9" Width="52">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <CheckBox IsChecked="{Binding Slots[0].IsChecked, UpdateSourceTrigger=PropertyChanged}"
-                            IsEnabled="{Binding Slots[0].IsEnabled}"
-                            HorizontalAlignment="Center" VerticalAlignment="Center"
-                            AutomationProperties.Name="{Binding Slots[0].AccessibleName}" />
+                  <ContentControl Content="{Binding Slots[0]}" Tag="0"
+                                  ContentTemplate="{StaticResource DailyAbsenceSlot}" Focusable="False" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
             <DataGridTemplateColumn Header="9-10" Width="52">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <CheckBox IsChecked="{Binding Slots[1].IsChecked, UpdateSourceTrigger=PropertyChanged}"
-                            IsEnabled="{Binding Slots[1].IsEnabled}"
-                            HorizontalAlignment="Center" VerticalAlignment="Center"
-                            AutomationProperties.Name="{Binding Slots[1].AccessibleName}" />
+                  <ContentControl Content="{Binding Slots[1]}" Tag="1"
+                                  ContentTemplate="{StaticResource DailyAbsenceSlot}" Focusable="False" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
             <DataGridTemplateColumn Header="10-11" Width="52">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <CheckBox IsChecked="{Binding Slots[2].IsChecked, UpdateSourceTrigger=PropertyChanged}"
-                            IsEnabled="{Binding Slots[2].IsEnabled}"
-                            HorizontalAlignment="Center" VerticalAlignment="Center"
-                            AutomationProperties.Name="{Binding Slots[2].AccessibleName}" />
+                  <ContentControl Content="{Binding Slots[2]}" Tag="2"
+                                  ContentTemplate="{StaticResource DailyAbsenceSlot}" Focusable="False" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
             <DataGridTemplateColumn Header="11-12" Width="52">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <CheckBox IsChecked="{Binding Slots[3].IsChecked, UpdateSourceTrigger=PropertyChanged}"
-                            IsEnabled="{Binding Slots[3].IsEnabled}"
-                            HorizontalAlignment="Center" VerticalAlignment="Center"
-                            AutomationProperties.Name="{Binding Slots[3].AccessibleName}" />
+                  <ContentControl Content="{Binding Slots[3]}" Tag="3"
+                                  ContentTemplate="{StaticResource DailyAbsenceSlot}" Focusable="False" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
             <DataGridTemplateColumn Header="12-13" Width="52">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <CheckBox IsChecked="{Binding Slots[4].IsChecked, UpdateSourceTrigger=PropertyChanged}"
-                            IsEnabled="{Binding Slots[4].IsEnabled}"
-                            HorizontalAlignment="Center" VerticalAlignment="Center"
-                            AutomationProperties.Name="{Binding Slots[4].AccessibleName}" />
+                  <ContentControl Content="{Binding Slots[4]}" Tag="4"
+                                  ContentTemplate="{StaticResource DailyAbsenceSlot}" Focusable="False" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
             <DataGridTemplateColumn Header="13-14" Width="52">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <CheckBox IsChecked="{Binding Slots[5].IsChecked, UpdateSourceTrigger=PropertyChanged}"
-                            IsEnabled="{Binding Slots[5].IsEnabled}"
-                            HorizontalAlignment="Center" VerticalAlignment="Center"
-                            AutomationProperties.Name="{Binding Slots[5].AccessibleName}" />
+                  <ContentControl Content="{Binding Slots[5]}" Tag="5"
+                                  ContentTemplate="{StaticResource DailyAbsenceSlot}" Focusable="False" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
             <DataGridTemplateColumn Header="14-15" Width="52">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <CheckBox IsChecked="{Binding Slots[6].IsChecked, UpdateSourceTrigger=PropertyChanged}"
-                            IsEnabled="{Binding Slots[6].IsEnabled}"
-                            HorizontalAlignment="Center" VerticalAlignment="Center"
-                            AutomationProperties.Name="{Binding Slots[6].AccessibleName}" />
+                  <ContentControl Content="{Binding Slots[6]}" Tag="6"
+                                  ContentTemplate="{StaticResource DailyAbsenceSlot}" Focusable="False" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
             <DataGridTemplateColumn Header="15-16" Width="52">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <CheckBox IsChecked="{Binding Slots[7].IsChecked, UpdateSourceTrigger=PropertyChanged}"
-                            IsEnabled="{Binding Slots[7].IsEnabled}"
-                            HorizontalAlignment="Center" VerticalAlignment="Center"
-                            AutomationProperties.Name="{Binding Slots[7].AccessibleName}" />
+                  <ContentControl Content="{Binding Slots[7]}" Tag="7"
+                                  ContentTemplate="{StaticResource DailyAbsenceSlot}" Focusable="False" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
             <DataGridTemplateColumn Header="16-17" Width="52">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <CheckBox IsChecked="{Binding Slots[8].IsChecked, UpdateSourceTrigger=PropertyChanged}"
-                            IsEnabled="{Binding Slots[8].IsEnabled}"
-                            HorizontalAlignment="Center" VerticalAlignment="Center"
-                            AutomationProperties.Name="{Binding Slots[8].AccessibleName}" />
+                  <ContentControl Content="{Binding Slots[8]}" Tag="8"
+                                  ContentTemplate="{StaticResource DailyAbsenceSlot}" Focusable="False" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
             <DataGridTemplateColumn Header="17-18" Width="52">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <CheckBox IsChecked="{Binding Slots[9].IsChecked, UpdateSourceTrigger=PropertyChanged}"
-                            IsEnabled="{Binding Slots[9].IsEnabled}"
-                            HorizontalAlignment="Center" VerticalAlignment="Center"
-                            AutomationProperties.Name="{Binding Slots[9].AccessibleName}" />
+                  <ContentControl Content="{Binding Slots[9]}" Tag="9"
+                                  ContentTemplate="{StaticResource DailyAbsenceSlot}" Focusable="False" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
             <DataGridTemplateColumn Header="18-19" Width="52">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <CheckBox IsChecked="{Binding Slots[10].IsChecked, UpdateSourceTrigger=PropertyChanged}"
-                            IsEnabled="{Binding Slots[10].IsEnabled}"
-                            HorizontalAlignment="Center" VerticalAlignment="Center"
-                            AutomationProperties.Name="{Binding Slots[10].AccessibleName}" />
+                  <ContentControl Content="{Binding Slots[10]}" Tag="10"
+                                  ContentTemplate="{StaticResource DailyAbsenceSlot}" Focusable="False" />
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
+            <DataGridTemplateColumn Header="نوع الغياب" Width="130">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <ComboBox SelectedValue="{Binding AbsenceType, UpdateSourceTrigger=PropertyChanged}"
+                            SelectedValuePath="Tag"
+                            IsEnabled="{Binding IsEditable}"
+                            AutomationProperties.Name="نوع الغياب">
+                    <ComboBoxItem Content="غير مبرر" Tag="{x:Static domain:AbsenceType.Unjustified}" />
+                    <ComboBoxItem Content="مبرر" Tag="{x:Static domain:AbsenceType.Justified}" />
+                  </ComboBox>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTextColumn x:Name="NotesColumn" Header="السبب / ملاحظة"
+                                Binding="{Binding Reason, UpdateSourceTrigger=PropertyChanged}" Width="164" MinWidth="164"
+                                ElementStyle="{StaticResource Ui.Cell.Ellipsis}" />
+            <DataGridTextColumn Header="ساعات سابقة" Binding="{Binding LegacyHoursText}" Width="100" IsReadOnly="True"
+                                ElementStyle="{StaticResource Ui.Cell.Number}" />
           </DataGrid.Columns>
         </DataGrid>
       </ui:StateView>

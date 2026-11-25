@@ -6,18 +6,25 @@
              FontFamily="{DynamicResource Pencil.FontMain}">
   <ui:PageScaffold Title="النتائج والمعدلات"
                    Subtitle="حساب المعدلات والميزات وكشف النتائج الناقصة"
-                   Badge="{Binding ExportStatusLabel}">
+                   Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
     <ui:PageScaffold.Actions>
-      <Button Style="{StaticResource Ui.Button.Primary}"
-              Command="{Binding ComputeCommand}"
-              AutomationProperties.Name="احسب نتائج التلاميذ">
-        <StackPanel Orientation="Horizontal">
-          <TextBlock Text="{x:Static ui:Icons.CheckMark}"
-                     Style="{StaticResource Ui.Icon}"
-                     Margin="0,0,8,0" />
-          <TextBlock Text="احسب النتائج" VerticalAlignment="Center" />
-        </StackPanel>
-      </Button>
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <TextBlock Text="{Binding ExportStatusLabel}"
+                   Style="{StaticResource Ui.Text.Caption}"
+                   Margin="0,0,8,0"
+                   VerticalAlignment="Center"
+                   AutomationProperties.LiveSetting="Polite" />
+        <Button Style="{StaticResource Ui.Button.Primary}"
+                Command="{Binding ComputeCommand}"
+                AutomationProperties.Name="احسب نتائج التلاميذ">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static ui:Icons.CheckMark}"
+                       Style="{StaticResource Ui.Icon}"
+                       Margin="0,0,8,0" />
+            <TextBlock Text="احسب النتائج" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
     </ui:PageScaffold.Actions>
 
     <ui:PageScaffold.Filters>

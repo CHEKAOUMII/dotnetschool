@@ -6,7 +6,8 @@
              FlowDirection="RightToLeft"
              FontFamily="{DynamicResource Pencil.FontMain}">
   <ui:PageScaffold Title="ملفات التلاميذ"
-                   Subtitle="متابعة وثائق كل تلميذ وحالة تسليمها">
+                   Subtitle="متابعة وثائق كل تلميذ وحالة تسليمها"
+                   Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
     <ui:PageScaffold.Actions>
       <Button Style="{StaticResource Ui.Button.Primary}"
               Command="{Binding LoadCommand}"
@@ -28,8 +29,16 @@
       </ui:FormField>
     </ui:PageScaffold.Filters>
 
-    <StackPanel>
-      <ContentControl Content="{Binding CorrectionEditor}"
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <!-- A finite roster viewport lets the DataGrid virtualize rows. -->
+        <RowDefinition Height="*" />
+      </Grid.RowDefinitions>
+
+      <ContentControl Grid.Row="0" Content="{Binding CorrectionEditor}"
                       Visibility="{Binding HasCorrectionEditor, Converter={StaticResource Ui.BoolToVisibility}}">
         <ContentControl.ContentTemplate>
           <DataTemplate>
@@ -38,14 +47,14 @@
         </ContentControl.ContentTemplate>
       </ContentControl>
 
-      <TextBlock Text="{Binding StatusMessage}"
+      <TextBlock Grid.Row="1" Text="{Binding StatusMessage}"
                  Foreground="{DynamicResource Pencil.Primary}"
                  Margin="0,0,0,8"
                  Visibility="{Binding StatusMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
                  AutomationProperties.Name="رسالة حالة التصحيح" />
 
       <!-- Selection and Historical Correction Action Section -->
-      <Border Style="{StaticResource Ui.Card}" Padding="12" Margin="0,0,0,12"
+      <Border Grid.Row="2" Style="{StaticResource Ui.Card}" Padding="12" Margin="0,0,0,12"
               Visibility="{Binding HasSelectedStudent, Converter={StaticResource Ui.BoolToVisibility}}">
         <StackPanel>
           <TextBlock Text="اختيار وثيقة التلميذ والتصحيح الاستثنائي" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8" />
@@ -79,7 +88,7 @@
         </StackPanel>
       </Border>
 
-      <ui:StateView IsBusy="{Binding IsBusy}"
+      <ui:StateView Grid.Row="3" IsBusy="{Binding IsBusy}"
                     BusyText="جارٍ تحميل ملفات التلاميذ…"
                     IsEmpty="{Binding IsEmpty}"
                     EmptyIcon="{x:Static ui:Icons.Document}"
@@ -104,6 +113,6 @@
           </DataGrid.Columns>
         </DataGrid>
       </ui:StateView>
-    </StackPanel>
+    </Grid>
   </ui:PageScaffold>
 </UserControl>

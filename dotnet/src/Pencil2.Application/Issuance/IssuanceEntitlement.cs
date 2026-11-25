@@ -16,7 +16,7 @@ public static class IssuanceEntitlement
     {
         if (actor is null)
         {
-            throw new InvalidOperationException("An authenticated actor is required to read issuance evidence.");
+            throw new AuthorizationException(AuthorizationErrorCodes.AuthRequired, "يجب تسجيل الدخول لقراءة سجلات الإصدار.");
         }
 
         AccessPolicy.Require(actor, Capability.PageView("student-profile-prototype"));
@@ -25,7 +25,7 @@ public static class IssuanceEntitlement
         if (!string.IsNullOrWhiteSpace(expectedCycleCode)
             && !string.Equals(actorCycle, expectedCycleCode.Trim(), StringComparison.Ordinal))
         {
-            throw new InvalidOperationException("The requested issuance cycle does not match the actor cycle.");
+            throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, "السلك التعليمي المطلوب لا يطابق السلك المختار للمستخدم.");
         }
     }
 
@@ -33,12 +33,12 @@ public static class IssuanceEntitlement
     {
         if (actor is null)
         {
-            throw new InvalidOperationException("An authenticated actor is required to write issuance evidence.");
+            throw new AuthorizationException(AuthorizationErrorCodes.AuthRequired, "يجب تسجيل الدخول لتسجيل بيانات الإصدار.");
         }
 
         if (string.IsNullOrWhiteSpace(recordCycleCode))
         {
-            throw new InvalidOperationException("A cycle is required to write issuance evidence.");
+            throw new AuthorizationException(AuthorizationErrorCodes.CycleRequired, "السلك التعليمي مطلوب لتسجيل بيانات الإصدار.");
         }
 
         AccessPolicy.Require(actor, Capability.PageView("student-profile-prototype"));
@@ -46,7 +46,7 @@ public static class IssuanceEntitlement
         string actorCycle = AccessPolicy.RequireCycle(actor);
         if (!string.Equals(actorCycle, recordCycleCode.Trim(), StringComparison.Ordinal))
         {
-            throw new InvalidOperationException("The issuance cycle does not match the actor cycle.");
+            throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, "السلك التعليمي للسجل لا يطابق السلك المختار للمستخدم.");
         }
     }
 }

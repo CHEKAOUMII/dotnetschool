@@ -61,6 +61,30 @@ public sealed class AcademicWriteGuardTests
     }
 
     [Fact]
+    public void DestinationPreparationRefusesNewWritesUntilTheSwitchCompletes()
+    {
+        MutableSwitchGate switchGate = new() { IsPreparing = true };
+        AcademicWriteGuard guard = new(
+            new StubActorProvider(CreateActor("principal")),
+            () => new FakeCalendarSnapshot(),
+            new FixedClock(),
+            switchGate);
+        AcademicWriteIntent intent = AcademicWriteIntent.ForGrade(ActiveYear);
+
+        Assert.Equal(AcademicWriteGuardErrorCodes.DestinationSwitching, guard.Evaluate(intent).Code);
+        BusinessRuleException refused = Assert.Throws<BusinessRuleException>(() => guard.Require(intent));
+        Assert.Equal(AcademicWriteGuardErrorCodes.DestinationSwitching, refused.Code);
+
+        switchGate.IsPreparing = false;
+        Assert.Equal(SecondaryCycle, guard.Require(intent));
+    }
+
+    private sealed class MutableSwitchGate : ISessionSwitchGate
+    {
+        public bool IsPreparing { get; set; }
+    }
+
+    [Fact]
     public void RequireRefusesWriteWhenActorLacksCapability()
     {
         ActorContext actor = CreateActor("viewer");

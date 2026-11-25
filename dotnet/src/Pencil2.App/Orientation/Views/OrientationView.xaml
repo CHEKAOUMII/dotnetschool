@@ -1,0 +1,513 @@
+<UserControl x:Class="Pencil2.App.Orientation.Views.OrientationView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="urn:pencil2-ui"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}">
+  <UserControl.InputBindings>
+    <KeyBinding Key="Escape" Command="{Binding CloseEditorCommand}" />
+  </UserControl.InputBindings>
+
+  <ui:DetailDrawer IsOpen="{Binding IsEditorOpen}"
+                   Title="تفاصيل التوجيه والقرار"
+                   DrawerWidth="560">
+    <ui:DetailDrawer.Content>
+      <ui:PageScaffold Title="قرار التوجيه"
+                       Subtitle="تدبير الرغبات المرتبة واعتماد المسلك النهائي ومؤسسة الاستقبال"
+                       Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
+        <ui:PageScaffold.Actions>
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <CheckBox Content="طابع المؤسسة"
+                      IsChecked="{Binding ShowSeal, Mode=TwoWay}"
+                      VerticalAlignment="Center"
+                      Margin="0,0,8,0"
+                      AutomationProperties.Name="إظهار طابع المؤسسة عند الطباعة" />
+            <Button Style="{StaticResource Ui.Button.Toolbar}"
+                    Command="{Binding RefreshCommand}"
+                    Margin="0,0,8,0"
+                    AutomationProperties.Name="تحديث لائحة التوجيه">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{x:Static ui:Icons.Refresh}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+                <TextBlock Text="تحديث" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Style="{StaticResource Ui.Button.Toolbar}"
+                    Command="{Binding PdfPreviewCommand}"
+                    Margin="0,0,8,0"
+                    AutomationProperties.Name="معاينة وحفظ PDF">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{x:Static ui:Icons.Document}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+                <TextBlock Text="معاينة PDF" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Style="{StaticResource Ui.Button.Toolbar}"
+                    Command="{Binding PrintCommand}"
+                    Margin="0,0,8,0"
+                    AutomationProperties.Name="طباعة لائحة التوجيه">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{x:Static ui:Icons.Print}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+                <TextBlock Text="طباعة" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Style="{StaticResource Ui.Button.Primary}"
+                    Command="{Binding ExportExcelCommand}"
+                    Margin="0,0,8,0"
+                    AutomationProperties.Name="تصدير Excel">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{x:Static ui:Icons.Export}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+                <TextBlock Text="تصدير Excel" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Style="{StaticResource Ui.Button.Ghost}"
+                    Command="{Binding OpenImportCenterCommand}"
+                    AutomationProperties.Name="حالة استيراد التوجيه في مركز الاستيراد"
+                    ToolTip="استيراد طلبات التوجيه معطّل حالياً لعدم توفر عينة وصيغة مسار الموثقة">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{x:Static ui:Icons.Import}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+                <TextBlock Text="الاستيراد (غير مفعل)" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </StackPanel>
+        </ui:PageScaffold.Actions>
+
+        <ui:PageScaffold.Filters>
+          <StackPanel>
+            <WrapPanel Orientation="Horizontal" Margin="0,0,0,8">
+              <TextBlock Text="{Binding CycleLabel, StringFormat='السلك: {0}'}"
+                         Style="{StaticResource Ui.Text.BodyStrong}"
+                         Margin="0,0,16,0"
+                         VerticalAlignment="Center" />
+              <TextBlock Text="{Binding CurrentSchoolName, StringFormat='المؤسسة الحالية: {0}', TargetNullValue='المؤسسة الحالية: غير محددة'}"
+                         Style="{StaticResource Ui.Text.Muted}"
+                         VerticalAlignment="Center" />
+            </WrapPanel>
+
+            <WrapPanel Orientation="Horizontal">
+              <ui:FormField Label="البحث (مسار / الاسم)" Width="220" Margin="0,0,12,8">
+                <ui:SearchBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                              Placeholder="رمز مسار أو الاسم…"
+                              DelayMs="0"
+                              AutomationProperties.Name="البحث برمز مسار أو الاسم" />
+              </ui:FormField>
+
+              <ui:FormField Label="القسم" Width="150" Margin="0,0,12,8">
+                <ComboBox ItemsSource="{Binding SectionOptions}"
+                          SelectedItem="{Binding SelectedSection}"
+                          AutomationProperties.Name="تصفية حسب القسم" />
+              </ui:FormField>
+
+              <ui:FormField Label="المسلك النهائي" Width="180" Margin="0,0,12,8">
+                <ComboBox ItemsSource="{Binding StreamFilterOptions}"
+                          DisplayMemberPath="Label"
+                          SelectedValuePath="Value"
+                          SelectedValue="{Binding SelectedFinalStream}"
+                          AutomationProperties.Name="تصفية حسب المسلك النهائي" />
+              </ui:FormField>
+
+              <ui:FormField Label="مؤسسة الاستقبال" Width="180" Margin="0,0,12,8">
+                <ComboBox ItemsSource="{Binding InstitutionFilterOptions}"
+                          SelectedItem="{Binding SelectedReceivingInstitution}"
+                          AutomationProperties.Name="تصفية حسب مؤسسة الاستقبال" />
+              </ui:FormField>
+
+              <ui:FormField Label="حالة الطلب" Width="160" Margin="0,0,12,8">
+                <ComboBox ItemsSource="{Binding StatusFilterOptions}"
+                          DisplayMemberPath="Label"
+                          SelectedValuePath="Value"
+                          SelectedValue="{Binding SelectedStatus}"
+                          AutomationProperties.Name="تصفية حسب حالة التوجيه" />
+              </ui:FormField>
+
+              <ui:FormField Label="نطاق الطباعة/التصدير" Width="180" Margin="0,0,12,8">
+                <ComboBox ItemsSource="{Binding GroupModeOptions}"
+                          DisplayMemberPath="Label"
+                          SelectedValuePath="Value"
+                          SelectedValue="{Binding ExportGroupMode}"
+                          AutomationProperties.Name="تجميع القوائم للطباعة والتصدير" />
+              </ui:FormField>
+
+              <CheckBox Content="عرض المنتقلين فقط"
+                        IsChecked="{Binding TransferredOnly, Mode=TwoWay}"
+                        VerticalAlignment="Bottom"
+                        Margin="0,0,12,12"
+                        AutomationProperties.Name="عرض المنتقلين فقط" />
+
+              <Button Content="مسح التصفية"
+                      Style="{StaticResource Ui.Button.Ghost}"
+                      Command="{Binding ClearFiltersCommand}"
+                      VerticalAlignment="Bottom"
+                      Margin="0,0,0,8"
+                      AutomationProperties.Name="مسح التصفية" />
+            </WrapPanel>
+          </StackPanel>
+        </ui:PageScaffold.Filters>
+
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+          </Grid.RowDefinitions>
+
+          <!-- Read-only / Closed-year / Import info notice -->
+          <ui:InfoBar Grid.Row="0"
+                      Severity="Warning"
+                      Title="وضع القراءة فقط"
+                      Message="{Binding ReadOnlyBannerText}"
+                      IsOpen="{Binding IsReadOnlyMode, Mode=OneWay}"
+                      Visibility="{Binding IsReadOnlyMode, Converter={StaticResource Ui.BoolToVisibility}}"
+                      Margin="0,0,0,8" />
+
+          <ui:InfoBar Grid.Row="1"
+                      Severity="Danger"
+                      Title="تعذر تحميل بيانات التوجيه"
+                      Message="{Binding ErrorMessage}"
+                      IsOpen="{Binding HasError, Mode=OneWay}"
+                      Visibility="{Binding HasError, Converter={StaticResource Ui.BoolToVisibility}}"
+                      Margin="0,0,0,8" />
+
+          <!-- Summary KPIs -->
+          <UniformGrid Grid.Row="2" Style="{StaticResource Ui.StatCardGrid}" Margin="0,0,0,12">
+            <ui:StatCard Glyph="{x:Static ui:Icons.People}"
+                         Label="إجمالي التلاميذ"
+                         Value="{Binding TotalStudents}"
+                         Severity="Primary"
+                         Margin="0,0,8,0" />
+            <ui:StatCard Glyph="{x:Static ui:Icons.Warning}"
+                         Label="بدون طلب"
+                         Value="{Binding NoRequestCount}"
+                         Severity="Neutral"
+                         Margin="0,0,8,0" />
+            <ui:StatCard Glyph="{x:Static ui:Icons.Document}"
+                         Label="طلب قيد المراجعة"
+                         Value="{Binding UnderReviewCount}"
+                         Severity="Info"
+                         Margin="0,0,8,0" />
+            <ui:StatCard Glyph="{x:Static ui:Icons.Success}"
+                         Label="قرار معتمد"
+                         Value="{Binding ApprovedCount}"
+                         Hint="{Binding TransferredCount, StringFormat='منهم {0} منتقل'}"
+                         Severity="Success" />
+          </UniformGrid>
+
+          <!-- Main table + statistics -->
+          <Grid Grid.Row="3">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="*" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <ui:StateView Grid.Row="0"
+                          IsBusy="{Binding IsBusy}"
+                          BusyText="جارٍ تحميل لائحة التوجيه…"
+                          IsEmpty="{Binding IsEmpty}"
+                          EmptyIcon="{x:Static ui:Icons.Document}"
+                          EmptyTitle="لا توجد سجلات توجيه مطابقة"
+                          EmptyText="غيّر معايير البحث أو التصفية، أو تحقق من وجود تلاميذ نشطين في السلك وسنة البيانات المحددين."
+                          RetryCommand="{Binding RefreshCommand}">
+              <DataGrid ItemsSource="{Binding Rows}"
+                        SelectedItem="{Binding SelectedRow, Mode=TwoWay}"
+                        AutoGenerateColumns="False"
+                        CanUserAddRows="False"
+                        CanUserDeleteRows="False"
+                        IsReadOnly="True"
+                        SelectionMode="Single"
+                        AutomationProperties.Name="جدول قرارات التوجيه">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Header="رمز مسار" Binding="{Binding StudentCode}"
+                                      ElementStyle="{StaticResource Ui.Cell.Number}" />
+                  <DataGridTextColumn Header="الاسم الكامل" Binding="{Binding FullName}" Width="1.6*"
+                                      ElementStyle="{StaticResource Ui.Text.BodyStrong}" />
+                  <DataGridTextColumn Header="القسم" Binding="{Binding Section}" Width="0.7*"
+                                      ElementStyle="{StaticResource Ui.Text.Body}" />
+                  <DataGridTextColumn Header="المجلس" Binding="{Binding CouncilBadge}" Width="0.9*"
+                                      ElementStyle="{StaticResource Ui.Text.Caption}" />
+                  <DataGridTextColumn Header="الرغبة 1" Binding="{Binding Choice1Display}" Width="1.4*"
+                                      ElementStyle="{StaticResource Ui.Text.Body}" />
+                  <DataGridTextColumn Header="الرغبة 2" Binding="{Binding Choice2Display}" Width="1.3*"
+                                      ElementStyle="{StaticResource Ui.Text.Body}" />
+                  <DataGridTextColumn Header="المسلك النهائي" Binding="{Binding AssignedStreamDisplay}" Width="1.3*"
+                                      ElementStyle="{StaticResource Ui.Text.BodyStrong}" />
+                  <DataGridTextColumn Header="مؤسسة الاستقبال" Binding="{Binding ReceivingInstitution}" Width="1.3*"
+                                      ElementStyle="{StaticResource Ui.Text.Body}" />
+                  <DataGridTextColumn Header="الحالة" Binding="{Binding StatusLabel}" Width="0.9*"
+                                      ElementStyle="{StaticResource Ui.Text.Body}" />
+                  <DataGridTextColumn Header="منتقل" Binding="{Binding TransferredLabel}" Width="0.5*"
+                                      ElementStyle="{StaticResource Ui.Text.Caption}" />
+                  <DataGridTextColumn Header="سبب الاختلاف" Binding="{Binding DeviationReason}" Width="1.1*"
+                                      ElementStyle="{StaticResource Ui.Text.Caption}" />
+                  <DataGridTemplateColumn Header="إجراء" Width="Auto">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <Button Style="{StaticResource Ui.Button.Toolbar}"
+                                Command="{Binding DataContext.OpenEditorCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                CommandParameter="{Binding}"
+                                AutomationProperties.Name="مراجعة وتعديل التوجيه">
+                          <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="{x:Static ui:Icons.Edit}" Style="{StaticResource Ui.Icon}" Margin="0,0,4,0" />
+                            <TextBlock Text="مراجعة" VerticalAlignment="Center" />
+                          </StackPanel>
+                        </Button>
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                </DataGrid.Columns>
+              </DataGrid>
+            </ui:StateView>
+
+            <!-- Compact statistics footer bar -->
+            <Border Grid.Row="1" Style="{StaticResource Ui.Card.Subtle}" Margin="0,12,0,0">
+              <WrapPanel Orientation="Horizontal">
+                <TextBlock Text="ملاحظة: اعتماد التوجيه يثبت القرار فقط، وتبقى إجراءات الانتقال الإداري في صفحة الحركات مستقلة."
+                           Style="{StaticResource Ui.Text.Caption}"
+                           Margin="0,0,16,0"
+                           VerticalAlignment="Center" />
+                <TextBlock Text="{Binding DeviatedCount, StringFormat='قرارات مختلفة عن الرغبة 1: {0}'}"
+                           Style="{StaticResource Ui.Text.BodyStrong}"
+                           VerticalAlignment="Center" />
+              </WrapPanel>
+            </Border>
+          </Grid>
+        </Grid>
+      </ui:PageScaffold>
+    </ui:DetailDrawer.Content>
+
+    <!-- Slide-over editor for ranked choices + final decision -->
+    <ui:DetailDrawer.DrawerContent>
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="16">
+          <!-- Student Header -->
+          <Border Style="{StaticResource Ui.Card.Subtle}" Margin="0,0,0,12">
+            <StackPanel>
+              <TextBlock Text="{Binding SelectedRow.FullName}" Style="{StaticResource Ui.Text.Subtitle}" />
+              <WrapPanel Orientation="Horizontal" Margin="0,4,0,0">
+                <TextBlock Text="{Binding SelectedRow.StudentCode, StringFormat='رمز مسار: {0}'}"
+                           Style="{StaticResource Ui.Text.Caption}" Margin="0,0,12,0" />
+                <TextBlock Text="{Binding SelectedRow.Section, StringFormat='القسم: {0}'}"
+                           Style="{StaticResource Ui.Text.Caption}" Margin="0,0,12,0" />
+                <TextBlock Text="{Binding SelectedRow.StatusLabel, StringFormat='الحالة: {0}'}"
+                           Style="{StaticResource Ui.Text.BodyStrong}" />
+              </WrapPanel>
+              <TextBlock Text="{Binding SelectedCouncilSummary}"
+                         Style="{StaticResource Ui.Text.Caption}"
+                         Margin="0,4,0,0" />
+              <TextBlock Text="{Binding SelectedApprovalProvenance}"
+                         Style="{StaticResource Ui.Text.Caption}"
+                         Visibility="{Binding SelectedApprovalProvenance, Converter={StaticResource Ui.NullOrEmptyToCollapsed}}"
+                         Margin="0,4,0,0" />
+            </StackPanel>
+          </Border>
+
+          <!-- Original choices side-by-side summary -->
+          <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,12">
+            <StackPanel>
+              <TextBlock Text="الرغبات الأصلية المسجلة" Style="{StaticResource Ui.Text.BodyStrong}" Margin="0,0,0,4" />
+              <TextBlock Text="{Binding SelectedOriginalChoicesSummary}"
+                         Style="{StaticResource Ui.Text.Body}"
+                         TextWrapping="Wrap" />
+            </StackPanel>
+          </Border>
+
+          <ui:InfoBar Severity="Warning"
+                      Title="القرار معتمد ومحمّي"
+                      Message="لا يمكن تعديل الرغبات أو استيرادها فوق قرار معتمد. أعد فتح القرار للمراجعة أولاً عند الحاجة."
+                      IsOpen="{Binding IsSelectedApproved, Mode=OneWay}"
+                      Visibility="{Binding IsSelectedApproved, Converter={StaticResource Ui.BoolToVisibility}}"
+                      Margin="0,0,0,12" />
+
+          <ui:InfoBar Severity="Danger"
+                      Title="تعذر تنفيذ العملية"
+                      Message="{Binding EditorErrorMessage}"
+                      IsOpen="{Binding HasEditorError, Mode=OneWay}"
+                      Visibility="{Binding HasEditorError, Converter={StaticResource Ui.BoolToVisibility}}"
+                      Margin="0,0,0,12" />
+
+          <!-- Ranked Choices Editor -->
+          <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,12"
+                  IsEnabled="{Binding IsChoicesEditorEditable}">
+            <StackPanel>
+              <TextBlock Text="الرغبات المرتبة والمؤسسات المرتبطة بها" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8" />
+
+              <ui:FormField Label="المسلك الأصلي" Margin="0,0,0,8">
+                <TextBox Text="{Binding EditOriginStream, UpdateSourceTrigger=PropertyChanged}"
+                         AutomationProperties.Name="المسلك الأصلي" />
+              </ui:FormField>
+
+              <Grid Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="8" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <ui:FormField Grid.Column="0" Label="الرغبة 1 (المسلك)">
+                  <ComboBox IsEditable="True"
+                            ItemsSource="{Binding StreamCatalog}"
+                            TextSearch.TextPath="Code"
+                            Text="{Binding EditChoice1Stream, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            AutomationProperties.Name="مسلك الرغبة الأولى">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate>
+                        <TextBlock Text="{Binding LabelAr}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </ui:FormField>
+                <ui:FormField Grid.Column="2" Label="مؤسسة الرغبة 1">
+                  <ComboBox IsEditable="True"
+                            ItemsSource="{Binding InstitutionCatalog}"
+                            Text="{Binding EditChoice1Institution, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            AutomationProperties.Name="مؤسسة الرغبة الأولى" />
+                </ui:FormField>
+              </Grid>
+
+              <Grid Margin="0,0,0,8">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="8" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <ui:FormField Grid.Column="0" Label="الرغبة 2 (المسلك)">
+                  <ComboBox IsEditable="True"
+                            ItemsSource="{Binding StreamCatalog}"
+                            TextSearch.TextPath="Code"
+                            Text="{Binding EditChoice2Stream, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            AutomationProperties.Name="مسلك الرغبة الثانية">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate>
+                        <TextBlock Text="{Binding LabelAr}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </ui:FormField>
+                <ui:FormField Grid.Column="2" Label="مؤسسة الرغبة 2">
+                  <ComboBox IsEditable="True"
+                            ItemsSource="{Binding InstitutionCatalog}"
+                            Text="{Binding EditChoice2Institution, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            AutomationProperties.Name="مؤسسة الرغبة الثانية" />
+                </ui:FormField>
+              </Grid>
+
+              <Grid Margin="0,0,0,12">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="8" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <ui:FormField Grid.Column="0" Label="الرغبة 3 (المسلك)">
+                  <ComboBox IsEditable="True"
+                            ItemsSource="{Binding StreamCatalog}"
+                            TextSearch.TextPath="Code"
+                            Text="{Binding EditChoice3Stream, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            AutomationProperties.Name="مسلك الرغبة الثالثة">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate>
+                        <TextBlock Text="{Binding LabelAr}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </ui:FormField>
+                <ui:FormField Grid.Column="2" Label="مؤسسة الرغبة 3">
+                  <ComboBox IsEditable="True"
+                            ItemsSource="{Binding InstitutionCatalog}"
+                            Text="{Binding EditChoice3Institution, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            AutomationProperties.Name="مؤسسة الرغبة الثالثة" />
+                </ui:FormField>
+              </Grid>
+
+              <Button Style="{StaticResource Ui.Button.Toolbar}"
+                      Command="{Binding SaveChoicesCommand}"
+                      HorizontalAlignment="Left"
+                      AutomationProperties.Name="حفظ الرغبات المرتبة">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="{x:Static ui:Icons.Save}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+                  <TextBlock Text="حفظ الرغبات" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Border>
+
+          <!-- Final Decision Section -->
+          <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,12"
+                  IsEnabled="{Binding IsDecisionEditorEditable}">
+            <StackPanel>
+              <TextBlock Text="مراجعة واعتماد القرار النهائي" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8" />
+
+              <ui:FormField Label="المسلك النهائي" Margin="0,0,0,8">
+                <ComboBox IsEditable="True"
+                          ItemsSource="{Binding StreamCatalog}"
+                          TextSearch.TextPath="Code"
+                          Text="{Binding EditAssignedStream, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                          AutomationProperties.Name="المسلك النهائي للتوجيه">
+                  <ComboBox.ItemTemplate>
+                    <DataTemplate>
+                      <TextBlock Text="{Binding LabelAr}" />
+                    </DataTemplate>
+                  </ComboBox.ItemTemplate>
+                </ComboBox>
+              </ui:FormField>
+
+              <ui:FormField Label="مؤسسة الاستقبال" Margin="0,0,0,8">
+                <ComboBox IsEditable="True"
+                          ItemsSource="{Binding InstitutionCatalog}"
+                          Text="{Binding EditReceivingInstitution, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                          AutomationProperties.Name="مؤسسة الاستقبال" />
+              </ui:FormField>
+
+              <ui:InfoBar Severity="Info"
+                          Title="اختلاف عن الرغبة الأولى"
+                          Message="القرار النهائي يختلف عن الرغبة الأولى أو مؤسستها؛ يرجى تدوين سبب الاختلاف قبل الاعتماد."
+                          IsOpen="{Binding EditDiffersFromChoice1, Mode=OneWay}"
+                          Visibility="{Binding EditDiffersFromChoice1, Converter={StaticResource Ui.BoolToVisibility}}"
+                          Margin="0,0,0,8" />
+
+              <ui:FormField Label="سبب الاختلاف عن الرغبات" Margin="0,0,0,8">
+                <TextBox Text="{Binding EditDeviationReason, UpdateSourceTrigger=PropertyChanged}"
+                         TextWrapping="Wrap"
+                         AcceptsReturn="True"
+                         MinHeight="56"
+                         AutomationProperties.Name="سبب الاختلاف عن الرغبات" />
+              </ui:FormField>
+
+              <ui:FormField Label="ملاحظات" Margin="0,0,0,12">
+                <TextBox Text="{Binding EditNotes, UpdateSourceTrigger=PropertyChanged}"
+                         TextWrapping="Wrap"
+                         MinHeight="48"
+                         AutomationProperties.Name="ملاحظات التوجيه" />
+              </ui:FormField>
+
+              <Button Style="{StaticResource Ui.Button.Primary}"
+                      Command="{Binding ApproveDecisionCommand}"
+                      HorizontalAlignment="Left"
+                      AutomationProperties.Name="اعتماد قرار التوجيه">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="{x:Static ui:Icons.CheckMark}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+                  <TextBlock Text="اعتماد القرار" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Border>
+
+          <!-- Reopen Approved Decision -->
+          <Border Style="{StaticResource Ui.Card.Subtle}"
+                  Visibility="{Binding IsSelectedApproved, Converter={StaticResource Ui.BoolToVisibility}}"
+                  IsEnabled="{Binding CanApproveDecision}">
+            <StackPanel>
+              <TextBlock Text="إعادة فتح القرار للمراجعة" Style="{StaticResource Ui.Text.BodyStrong}" Margin="0,0,0,8" />
+              <ui:FormField Label="سبب إعادة الفتح" Margin="0,0,0,8">
+                <TextBox Text="{Binding EditReopenReason, UpdateSourceTrigger=PropertyChanged}"
+                         AutomationProperties.Name="سبب إعادة فتح قرار التوجيه" />
+              </ui:FormField>
+              <Button Style="{StaticResource Ui.Button.Toolbar}"
+                      Command="{Binding ReopenDecisionCommand}"
+                      HorizontalAlignment="Left"
+                      AutomationProperties.Name="إعادة فتح القرار للمراجعة">
+                <TextBlock Text="إعادة فتح للمراجعة" />
+              </Button>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </ui:DetailDrawer.DrawerContent>
+  </ui:DetailDrawer>
+</UserControl>

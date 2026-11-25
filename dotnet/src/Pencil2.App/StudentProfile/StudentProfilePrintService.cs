@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Windows;
 using System.Windows.Documents;
 using System.Windows.Media;
+using Pencil2.App.Common.Documents;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Services;
 using Pencil2.App.StudentProfile.Tabs;
@@ -35,7 +36,8 @@ public sealed class StudentProfilePrintService(
     IActorProvider? actor = null,
     ISchoolYearProvider? schoolYears = null,
     ICalculationIssuanceStore? issuanceStore = null,
-    ICommandErrorSink? errorSink = null) : IStudentProfilePrintService
+    ICommandErrorSink? errorSink = null,
+    TimeProvider? clock = null) : IStudentProfilePrintService
 {
     private sealed record Field(string Key, string Label);
     private static readonly string[] RiskAxisLabels = ["النتائج الدراسية", "الغياب والمواظبة", "الجانب الاجتماعي", "الجانب الاقتصادي", "الصحي والنفسي", "التوجيه"];
@@ -50,13 +52,22 @@ public sealed class StudentProfilePrintService(
 
     public async Task PreviewAsync(StudentProfilePrintRequest request, CancellationToken ct = default)
     {
-        var prepared = await PreparePreviewAsync(request, ct).ConfigureAwait(true);
+        DateTimeOffset capturedAt = (clock ?? TimeProvider.System).GetLocalNow();
+        var prepared = await PreparePreviewWithBrandingAsync(request, capturedAt, ct).ConfigureAwait(true);
         RequireCurrentPreview(prepared.Frame);
-        await ShowPreviewAsync(prepared.Document, request, prepared.Frame, ct).ConfigureAwait(true);
+        await ShowPreviewAsync(prepared.Document, request, prepared.Frame, prepared.Branding, capturedAt, ct).ConfigureAwait(true);
     }
 
     internal async Task<(FlowDocument Document, ProfilePrintPreviewFrame Frame)> PreparePreviewAsync(
         StudentProfilePrintRequest request, CancellationToken ct)
+    {
+        DateTimeOffset capturedAt = (clock ?? TimeProvider.System).GetLocalNow();
+        var prepared = await PreparePreviewWithBrandingAsync(request, capturedAt, ct).ConfigureAwait(true);
+        return (prepared.Document, prepared.Frame);
+    }
+
+    private async Task<(FlowDocument Document, ProfilePrintPreviewFrame Frame, DocumentBrandingSnapshot Branding)> PreparePreviewWithBrandingAsync(
+        StudentProfilePrintRequest request, DateTimeOffset capturedAt, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -72,14 +83,18 @@ public sealed class StudentProfilePrintService(
         SchoolIdentity school = await identity.GetAsync(ct).ConfigureAwait(true);
         ct.ThrowIfCancellationRequested();
         RequireCurrentPreview(previewFrame);
-        if (previewFrame.Frozen is { } frozen)
-        {
-            FlowDocument document = BuildDocumentFromFrozen(frozen, school);
-            return (document, previewFrame);
-        }
+        string docYear = previewFrame.Frozen?.DocumentSchoolYear ?? request.SchoolYear;
+        string? docRef = previewFrame.Frozen?.IssuanceKey ?? request.IssuanceKey;
+        DocumentBrandingSnapshot branding = DocumentBrandingSnapshot.FromIdentity(
+            school,
+            documentSchoolYear: docYear,
+            showSeal: false,
+            documentRef: docRef);
 
-        FlowDocument legacyDocument = BuildDocument(request, school);
-        return (legacyDocument, previewFrame);
+        FlowDocument document = previewFrame.Frozen is { } frozen
+            ? BuildDocumentFromFrozen(frozen, branding, showSeal: false, issueDate: capturedAt)
+            : BuildDocument(request, school);
+        return (document, previewFrame, branding);
     }
 
     private void RequireCurrentPreview(ProfilePrintPreviewFrame frame)
@@ -94,6 +109,8 @@ public sealed class StudentProfilePrintService(
         FlowDocument document,
         StudentProfilePrintRequest request,
         ProfilePrintPreviewFrame previewFrame,
+        DocumentBrandingSnapshot branding,
+        DateTimeOffset capturedAt,
         CancellationToken ct)
     {
         // The controller builds the real window/viewer/button and ties the
@@ -107,6 +124,9 @@ public sealed class StudentProfilePrintService(
             issuanceStore,
             actor,
             errorSink ?? CreatePreviewErrorSink(),
+            feedback: null,
+            branding: branding,
+            capturedAt: capturedAt,
             callerCt: ct);
         preview.ShowPreviewDialog();
         return Task.CompletedTask;
@@ -115,17 +135,42 @@ public sealed class StudentProfilePrintService(
     private static CommandErrorSink CreatePreviewErrorSink()
     {
         var localizer = new ResxLocalizer();
-        return new CommandErrorSink(new WpfMessageService(localizer), localizer);
+        var wpfMessages = new WpfMessageService(localizer);
+        wpfMessages.EnableDialogFallback();
+        return new CommandErrorSink(wpfMessages, localizer);
     }
 
-    internal static FlowDocument BuildDocument(StudentProfilePrintRequest request, SchoolIdentity school)
+    internal static FlowDocument BuildDocument(
+        StudentProfilePrintRequest request,
+        SchoolIdentity school,
+        bool showSeal = false,
+        DateTimeOffset? issueDate = null)
     {
         FrozenPrintContent frozen = IssuanceFreeze.Capture(request);
-        return BuildDocumentFromFrozen(frozen, school);
+        return BuildDocumentFromFrozen(frozen, school, showSeal, issueDate);
     }
 
-    internal static FlowDocument BuildDocumentFromFrozen(FrozenPrintContent frozen, SchoolIdentity school)
+    internal static FlowDocument BuildDocumentFromFrozen(
+        FrozenPrintContent frozen,
+        SchoolIdentity school,
+        bool showSeal = false,
+        DateTimeOffset? issueDate = null)
     {
+        DocumentBrandingSnapshot branding = DocumentBrandingSnapshot.FromIdentity(
+            school,
+            documentSchoolYear: frozen.DocumentSchoolYear,
+            showSeal: showSeal,
+            documentRef: frozen.IssuanceKey);
+        return BuildDocumentFromFrozen(frozen, branding, showSeal, issueDate);
+    }
+
+    internal static FlowDocument BuildDocumentFromFrozen(
+        FrozenPrintContent frozen,
+        DocumentBrandingSnapshot branding,
+        bool showSeal = false,
+        DateTimeOffset? issueDate = null)
+    {
+        DateTimeOffset effectiveDate = issueDate ?? TimeProvider.System.GetLocalNow();
         FontFamily font = (FontFamily?)System.Windows.Application.Current?.TryFindResource("Pencil.FontMain")
             ?? new FontFamily(new Uri("pack://application:,,,/Pencil2.UI;component/Fonts/"), "./#IBM Plex Sans Arabic");
         FlowDocument document = new()
@@ -135,11 +180,11 @@ public sealed class StudentProfilePrintService(
             Foreground = ThemeBrushes.Get("Pencil.Print.Text", SystemColors.WindowTextColor),
         };
         document.Tag = frozen;
-        document.Blocks.Add(new Paragraph(new Run(string.Join("\n", new[] { school.Country, school.Ministry, school.Academy, school.Directorate, school.SchoolName }.Where(x => !string.IsNullOrWhiteSpace(x))))) { TextAlignment = TextAlignment.Center, FontSize = 10 });
+        FlowDocumentBrandingBuilder.AddLetterhead(document, branding, document.Foreground, frozen.DocumentSchoolYear, frozen.IssuanceKey);
         document.Blocks.Add(new Paragraph(new Run(frozen.IsBlank ? "بطاقة تتبع فارغة" : "الملف التربوي للتلميذ")) { TextAlignment = TextAlignment.Center, FontWeight = FontWeights.Bold, FontSize = 19 });
         AddSection(document, "هوية التلميذ", [
             ("الاسم الكامل", frozen.FullName), ("رمز مسار", frozen.StudentCode), ("القسم", frozen.Section),
-            ("المستوى", frozen.Level), ("السلك", frozen.CycleLabel), ("السنة الدراسية", frozen.DocumentSchoolYear), ("تاريخ الازدياد", frozen.BirthDate), ("مكان الازدياد", frozen.BirthPlace), ("الجنس", frozen.Gender is null ? null : StudentGender.Label(frozen.Gender)),
+            ("المستوى", frozen.Level), ("السلك", frozen.CycleLabel), ("سنة الوثيقة", frozen.DocumentSchoolYear), ("تاريخ الازدياد", frozen.BirthDate), ("مكان الازدياد", frozen.BirthPlace), ("الجنس", frozen.Gender is null ? null : StudentGender.Label(frozen.Gender)),
             ("الوضعية", frozen.Status is null ? null : (string)new ProfileStatusLabelConverter().Convert(frozen.Status, typeof(string), null, CultureInfo.CurrentCulture)),
             ("نوع التسجيل", frozen.RegistrationType is null ? null : (string)new ProfileRegistrationLabelConverter().Convert(frozen.RegistrationType, typeof(string), null, CultureInfo.CurrentCulture))], frozen.IsBlank);
         var p = frozen.IsBlank ? null : frozen;
@@ -212,7 +257,38 @@ public sealed class StudentProfilePrintService(
             }
             AddSection(document, "مؤشر الخطر", risk, frozen.IsBlank);
         }
+        FlowDocumentBrandingBuilder.AddApprovalFooter(
+            document,
+            branding,
+            effectiveDate,
+            showSealOverride: showSeal,
+            foreground: document.Foreground);
         return document;
+    }
+
+    internal static void UpdateApprovalFooter(
+        FlowDocument document,
+        DocumentBrandingSnapshot branding,
+        DateTimeOffset issueDate,
+        bool showSeal)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        ArgumentNullException.ThrowIfNull(branding);
+
+        for (int i = document.Blocks.Count - 1; i >= 0; i--)
+        {
+            if (document.Blocks.ElementAt(i) is Block b && Equals(b.Tag, FlowDocumentBrandingBuilder.ApprovalFooterBlockTag))
+            {
+                document.Blocks.Remove(b);
+            }
+        }
+
+        FlowDocumentBrandingBuilder.AddApprovalFooter(
+            document,
+            branding,
+            issueDate,
+            showSealOverride: showSeal,
+            foreground: document.Foreground);
     }
 
     private static void AddTab(FlowDocument document, FrozenPrintContent frozen, string key, string title, IEnumerable<Field>? fields = null)

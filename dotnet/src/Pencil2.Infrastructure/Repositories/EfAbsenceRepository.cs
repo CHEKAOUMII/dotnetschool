@@ -223,7 +223,7 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
             if (!owners.TryGetValue((code, row.SchoolYear), out Student? owner))
             {
                 throw new AbsenceValidationException(
-                    $"No student with code {code} exists in this school year.");
+                    $"لا يوجد تلميذ بالرمز {code} في هذه السنة الدراسية.");
             }
 
             if (!string.Equals(owner.CycleCode, row.CycleCode, StringComparison.Ordinal))

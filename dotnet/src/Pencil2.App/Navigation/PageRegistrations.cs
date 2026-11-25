@@ -7,6 +7,7 @@ using Pencil2.Application.Exams;
 using Pencil2.Application.Grades;
 using Pencil2.Application.Profile;
 using Pencil2.Application.Teachers;
+using Pencil2.App.Services;
 using Pencil2.App.Timetable;
 using Pencil2.Infrastructure.Reporting;
 
@@ -47,7 +48,11 @@ public static class PageRegistrations
         new("absence-analytics", typeof(Absences.AbsenceAnalyticsViewModel), typeof(Absences.Views.AbsenceAnalyticsView)),
         new("absence-correspondence", typeof(Correspondence.CorrespondenceViewModel), typeof(Correspondence.Views.CorrespondenceView)),
         new("grades-sheets", typeof(Grades.GradesSheetsViewModel), typeof(Grades.Views.GradesSheetsView)),
+        new("periodic-grade-sheets", typeof(Grades.PeriodicGradeSheetsViewModel), typeof(Grades.Views.PeriodicGradeSheetsView)),
+        new("exam-paper-tracking", typeof(Grades.ExamPaperTrackingViewModel), typeof(Grades.Views.ExamPaperTrackingView)),
         new("grades-results", typeof(Grades.GradesResultsViewModel), typeof(Grades.Views.GradesResultsView)),
+        new("class-council", typeof(Councils.ClassCouncilViewModel), typeof(Councils.Views.ClassCouncilView)),
+        new("students-orientation", typeof(Orientation.OrientationViewModel), typeof(Orientation.Views.OrientationView)),
         new("exams-schedule", typeof(Exams.ExamsScheduleViewModel), typeof(Exams.Views.ExamsScheduleView),
             [typeof(IExamScheduleService)]),
         new("exams-rooms", typeof(Exams.ExamsRoomsViewModel), typeof(Exams.Views.ExamsRoomsView),
@@ -103,6 +108,14 @@ public static class PageRegistrations
         }
 
         return null;
+    }
+
+    /// <summary>D-RF1: a page is available only when every required port has an adapter.</summary>
+    public static bool IsPageAvailable(string pageId, IModuleAvailability availability)
+    {
+        ArgumentNullException.ThrowIfNull(availability);
+        PageViewEntry? entry = Find(pageId);
+        return entry is null || entry.RequiredPorts.All(availability.IsAvailable);
     }
 
     /// <summary>Resolves the view type for a view-model type (for DataTemplate wiring).</summary>

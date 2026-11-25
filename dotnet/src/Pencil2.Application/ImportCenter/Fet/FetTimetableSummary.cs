@@ -18,6 +18,8 @@ public sealed record FetTimetableSummary
 
     public int SkippedOtherCycleSlots { get; init; }
 
+    public IReadOnlyList<string> SkippedOtherCycleCodes { get; init; } = Array.Empty<string>();
+
     public IReadOnlyList<string> Subjects { get; init; } = Array.Empty<string>();
 
     public IReadOnlyList<string> Classes { get; init; } = Array.Empty<string>();

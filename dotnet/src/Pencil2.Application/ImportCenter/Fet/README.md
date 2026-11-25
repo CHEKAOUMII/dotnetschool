@@ -6,38 +6,38 @@ FET timetable import integration, handling timetable validation, section mapping
 
 ## Interface
 
-- `[ArabicNameSimilarity.cs:ArabicNameSimilarity]` — `public class ArabicNameSimilarity` providing Arabic string normalization, Jaro-Winkler, Levenshtein, and token-set similarity matching.
-- `[FetCycleClassifier.cs:FetCycleClassifier]` — `public class FetCycleClassifier` for cycle inference based on FET subjects, sections, or activities.
-- `[FetMappingCorrection.cs:FetMappingCorrection]` — Correction request records (`FetTeacherMappingEntry`, `FetTeacherCorrectionRequest`, `FetSectionMappingEntry`, `FetSectionCorrectionRequest`).
-- `[FetMappingReadData.cs:FetMappingReadData]` — `public sealed record FetMappingReadData(IReadOnlyList<FetSectionMappingEntry> Sections, IReadOnlyList<FetTeacherMappingEntry> Teachers)`.
-- `[FetSectionMappingService.cs:FetSectionMappingService]` — `public sealed class FetSectionMappingService` managing section mapping reviews, candidate matching, and persistence (`FetSectionOption`, `FetSectionItem`, `FetSectionMappingReport`, `FetSectionReview`).
-- `[FetSectionNames.cs:FetSectionNames]` — `public static class FetSectionNames` for parsing and formatting FET section and subgroup names.
-- `[FetSectionResolution.cs:FetSectionResolution]` — `public sealed record FetSectionResolution(string FetSectionName, string? SectionCode, bool IsResolved, string? Reason)`.
-- `[FetSectionResolver.cs:FetSectionResolver]` — `public sealed class FetSectionResolver` resolving FET section identifiers against catalog sections.
-- `[FetSubjectMappingService.cs:FetSubjectMappingService]` — `public sealed class FetSubjectMappingService` managing subject candidate resolution and alias persistence (`FetSubjectCatalogOption`, `FetSubjectItem`, `FetSubjectMappingReport`).
-- `[FetSubjectResolver.cs:FetSubjectResolver]` — `public sealed class FetSubjectResolver` resolving FET subject names (`FetSubjectResolution`).
-- `[FetTeacherMappingService.cs:FetTeacherMappingService]` — `public sealed class FetTeacherMappingService` providing candidate matching, conflict detection, and mapping persistence (`FetTeacherCandidate`, `FetUnresolvedTeacher`, `FetTeacherReview`, `FetTeacherMappingReport`, `FetTeacherMappingConflictException`).
-- `[FetTeacherResolver.cs:FetTeacherResolver]` — `public sealed class FetTeacherResolver` resolving teacher names (`FetTeacherResolution`).
-- `[FetTimetableCommitter.cs:FetTimetableCommitter]` — `public sealed class FetTimetableCommitter : IKindImportCommitter` committing validated timetable records (`FetSubjectMetadata`).
+- `[ArabicNameSimilarity.cs:ArabicNameSimilarity]` — `public static class ArabicNameSimilarity` providing Arabic string normalization (`Normalize`), Jaro-Winkler (`JaroWinkler`), and combined similarity scoring (`Score`, `Compute`).
+- `[FetCycleClassifier.cs:FetCycleClassifier]` — `public static class FetCycleClassifier` (`Classify`) for cycle inference based on Massar year codes, FET groups, or level labels.
+- `[FetMappingCorrection.cs:FetMappingCorrection]` — Correction plan identity (`TeacherOperation`, `SectionOperation`, `IsMappingOperation`, `ForTeacher`, `ForSection`) and request records (`FetTeacherMappingEntry`, `FetTeacherCorrectionRequest`, `FetSectionMappingEntry`, `FetSectionCorrectionRequest`).
+- `[FetMappingReadData.cs:FetMappingReadData]` — `public sealed record FetMappingReadData(string SchoolYear, string CycleCode, TimetableDataRow? Timetable, IReadOnlyList<Teacher> Teachers)`.
+- `[FetSectionMappingService.cs:FetSectionMappingService]` — `public sealed class FetSectionMappingService` managing section mapping reviews and persistence (`GetAllAsync`, `SaveAsync`, `CaptureCorrectionAsync`, `CorrectHistoricalMappingsAsync`, `FetSectionOption`, `FetSectionItem`, `FetSectionMappingReport`, `FetSectionReview`).
+- `[FetSectionNames.cs:FetSectionNames]` — `public static class FetSectionNames` (`ExtractBaseClassName`) for extracting base class names from FET section/subgroup labels.
+- `[FetSectionResolution.cs:FetSectionResolution]` — `public sealed record FetSectionResolution(string SourceName, string? SectionCode, string MatchStatus, string? SuggestedCode, IReadOnlyList<string> CandidateSectionCodes)` (`IsMatched`).
+- `[FetSectionResolver.cs:FetSectionResolver]` — `public static class FetSectionResolver` (`Resolve`) resolving FET section identifiers against canonical sections, aliases, and confirmed mappings.
+- `[FetSubjectMappingService.cs:FetSubjectMappingService]` — `public sealed class FetSubjectMappingService` managing subject candidate resolution and alias persistence (`GetAllAsync`, `SaveAsync`, `FetSubjectCatalogOption`, `FetSubjectItem`, `FetSubjectMappingReport`).
+- `[FetSubjectResolver.cs:FetSubjectResolver]` — `public static class FetSubjectResolver` (`Resolve`, `StripTrailingDigits`, `FetSubjectResolution`).
+- `[FetTeacherMappingService.cs:FetTeacherMappingService]` — `public sealed class FetTeacherMappingService` providing candidate matching, conflict detection, mapping persistence, and historical corrections (`GetUnresolvedAsync`, `GetReviewAsync`, `SaveAsync`, `CaptureCorrectionAsync`, `CorrectHistoricalMappingsAsync`, `FetSubjectOption`, `FetTeacherCandidate`, `FetUnresolvedTeacher`, `FetTeacherReview`, `FetTeacherMappingReport`, `FetTeacherMappingConflictException`).
+- `[FetTeacherResolver.cs:FetTeacherResolver]` — `public static class FetTeacherResolver` (`Resolve`, `FetTeacherResolution`).
+- `[FetTimetableCommitter.cs:FetTimetableCommitter]` — `public sealed class FetTimetableCommitter : IKindImportCommitter` committing validated timetable records (`Kind`, `CommitAsync`, `FetSubjectMetadata`).
 - `[FetTimetableSummary.cs:FetTimetableSummary]` — `public sealed record FetTimetableSummary`.
-- `[FetTimetableValidator.cs:FetTimetableValidator]` — `public sealed class FetTimetableValidator : IKindImportValidator` validating timetable rows (`FetTimetableErrorCodes`).
+- `[FetTimetableValidator.cs:FetTimetableValidator]` — `public sealed class FetTimetableValidator : IKindImportValidator` (`Kind`, `ValidateAsync`, `FetTimetableErrorCodes`).
 - `[IFetMappingCorrectionPlanScope.cs:IFetMappingCorrectionPlanScope]` — Correction scope abstraction (`FetTeacherMappingPlanItem`, `FetSectionMappingPlanItem`, `NullFetMappingCorrectionPlanScope`).
-- `[IFetSectionMappingStore.cs:IFetSectionMappingStore]` — `public interface IFetSectionMappingStore` for persisting section mappings.
-- `[ISectionStore.cs:ISectionStore]` — `public interface ISectionStore` for section lookups.
-- `[ISubjectAliasStore.cs:ISubjectAliasStore]` — `public interface ISubjectAliasStore` for subject alias persistence.
+- `[IFetSectionMappingStore.cs:IFetSectionMappingStore]` — `public interface IFetSectionMappingStore` (`ListByYearAndCycleAsync`, `UpsertAsync`).
+- `[ISectionStore.cs:ISectionStore]` — `public interface ISectionStore` (`ListActiveByYearAndCycleAsync`, `ListAliasesByCycleAsync`).
+- `[ISubjectAliasStore.cs:ISubjectAliasStore]` — `public interface ISubjectAliasStore` (`ListByCycleAsync`, `UpsertAsync`).
 
 ## Invariants
 
-- `[FetTimetableValidator.cs:FetTimetableValidator.ValidateAsync]` — Requires non-null rows and context. Validates required activity attributes (teacher, subject, day, hour, duration), checks for room and teacher collisions, validates cycle consistency, and reports unmapped teachers or sections as blocking rejects or warnings.
-- `[FetTeacherMappingService.cs:FetTeacherMappingService]` — Enforces unambiguous mapping; conflicting manual overrides throw `FetTeacherMappingConflictException`.
-- `[FetTimetableCommitter.cs:FetTimetableCommitter.CommitAsync]` — Requires `Capability.TimetableWrite`, persists activities via `ITimetableDataStore` within `IUnitOfWork.ExecuteAsync`.
+- `[FetTimetableValidator.cs:FetTimetableValidator.ValidateRow]` — Skips rows outside `context.CycleCode` (`FetTimetableRowRules.IsInSessionCycle`); rejects unknown Arabic days (`FET_DAY_UNKNOWN`), unsupported periods/slots (`FET_HOUR_OUT_OF_RANGE`), empty teacher (`FET_ACTIVITY_NO_TEACHER`), and duplicate teacher-day-period-slot keys (`FET_SLOT_CONFLICT`); emits warnings for class/room overlaps unless sharing a non-empty `activity_id`, and `ImportReviewReport.CanCommit` is true iff `ValidRows > 0`.
+- `[FetTimetableCommitter.cs:FetTimetableCommitter.CommitCoreAsync]` — Commits only rows in `context.CycleCode`, requires `context.ChangesConfirmed == true` to overwrite an existing timetable (`FetTimetableErrorCodes.ReplacesExisting`), rejects JSON payloads exceeding 5 MiB (`FetTimetableErrorCodes.TimetableTooLarge`), merges contiguous slots sharing `activity_id`/metadata into multi-slot `TimetableActivity` entries, and passes optimistic concurrency tokens (`Revision`, `GenerationId`) to `ITimetableDataStore.UpsertAsync`.
+- `[FetTeacherMappingService.cs:FetTeacherMappingService]` & `[FetSectionMappingService.cs:FetSectionMappingService]` & `[FetSubjectMappingService.cs:FetSubjectMappingService]` — Reads require `Capability.PageView("settings-imports")` and `AccessPolicy.RequireCycle`; writes require `Capability.ImportWrite`, `AccessPolicy.RequireCycle`, and `_guard.Require(...)`. Mapping saves enforce optimistic concurrency (`Revision`, `GenerationId`) and conflict-free aliases (throwing `FetTeacherMappingConflictException` on teacher alias collisions); historical corrections additionally require a matching valid `ConfirmedCorrection.Current`, SHA-256 `ExpectedDataHash`, and unchanged destination before and after `_planScope` execution.
 
 ## Side Effects
 
-- `[FetTimetableCommitter.cs:FetTimetableCommitter.CommitAsync]` — Persists timetable activities and teacher/section assignments via `ITimetableDataStore` inside `IUnitOfWork.ExecuteAsync`.
-- `[FetSectionMappingService.cs:FetSectionMappingService.SaveSectionMappingsAsync]` — Persists section mappings via `IFetSectionMappingStore`.
-- `[FetSubjectMappingService.cs:FetSubjectMappingService.SaveSubjectAliasesAsync]` — Persists subject aliases via `ISubjectAliasStore`.
-- `[FetTeacherMappingService.cs:FetTeacherMappingService.SaveTeacherMappingsAsync]` — Persists teacher mappings via mapping storage.
+- `[FetTimetableCommitter.cs:FetTimetableCommitter.CommitCoreAsync]` — Persists the serialized `TimetableDocument` JSON via `ITimetableDataStore.UpsertAsync` inside `IUnitOfWork.ExecuteAsync` and notifies `ITimetableWorkspaceSession.NotifyExternalModification`.
+- `[FetSectionMappingService.cs:FetSectionMappingService.SaveMappingsWithinUnitOfWorkAsync]` — Persists confirmed section mappings via `IFetSectionMappingStore.UpsertAsync`, updates timetable JSON via `ITimetableDataStore.UpsertAsync`, and records audit events via `IImportLifecycleAuditSink` within `IUnitOfWork.ExecuteAsync`.
+- `[FetSubjectMappingService.cs:FetSubjectMappingService.SaveMappingsWithinUnitOfWorkAsync]` — Persists subject aliases via `ISubjectAliasStore.UpsertAsync`, updates timetable JSON via `ITimetableDataStore.UpsertAsync`, and records audit events via `IImportLifecycleAuditSink` within `IUnitOfWork.ExecuteAsync`.
+- `[FetTeacherMappingService.cs:FetTeacherMappingService.SaveMappingsWithinUnitOfWorkAsync]` — Retargets/upserts teacher aliases via `ITeacherImportStore`, updates timetable JSON via `ITimetableDataStore.UpsertAsync`, and records audit events via `IImportLifecycleAuditSink` within `IUnitOfWork.ExecuteAsync`.
 
 ## Verification
 

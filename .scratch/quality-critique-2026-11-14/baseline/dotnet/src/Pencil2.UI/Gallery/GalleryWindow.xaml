@@ -1,0 +1,670 @@
+<Window x:Class="Pencil2.UI.Gallery.GalleryWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="clr-namespace:Pencil2.UI.Controls"
+        xmlns:uix="clr-namespace:Pencil2.UI"
+        Title="معرض نظام التصميم"
+        Width="1120" Height="800" MinWidth="900" MinHeight="640"
+        Style="{StaticResource Ui.Window}"
+        FlowDirection="RightToLeft"
+        Background="{DynamicResource Pencil.Background}">
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+    </Grid.RowDefinitions>
+
+    <Border Grid.Row="0" Background="{DynamicResource Pencil.Surface}"
+            BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="0,0,0,1" Padding="24,16">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <StackPanel>
+          <TextBlock Text="معرض نظام التصميم" Style="{StaticResource Ui.Text.Title}" />
+          <TextBlock Text="مرجع حي للرموز والأنماط والمكوّنات في Pencil2.UI — استخدم Tab للتنقل."
+                     Style="{StaticResource Ui.Text.Muted}" Margin="0,4,0,0" />
+        </StackPanel>
+        <TextBlock Grid.Column="1" Text="{Binding ThemeStatus}" Style="{StaticResource Ui.Text.Muted}"
+                   VerticalAlignment="Center" Margin="0,0,16,0" />
+        <Button Grid.Column="2" Content="تبديل المظهر" Style="{StaticResource Ui.Button.Primary}"
+                VerticalAlignment="Center" Click="ToggleTheme_Click" />
+      </Grid>
+    </Border>
+
+    <TabControl Grid.Row="1" Margin="24,12,24,24">
+      <!-- ===== Colors ===== -->
+      <TabItem Header="الألوان">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel>
+            <TextBlock Text="رموز الألوان" Style="{StaticResource Ui.Text.Subtitle}" />
+            <TextBlock Text="كل لون هنا هو مورد Pencil.* ويتبدل تلقائيا مع المظهر."
+                       Style="{StaticResource Ui.Text.Muted}" Margin="0,4,0,16" />
+            <ItemsControl ItemsSource="{Binding ColorSamples}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Width="180" Style="{StaticResource Ui.Card}" Padding="8" Margin="0,0,8,8">
+                    <StackPanel>
+                      <Border Height="40" CornerRadius="{DynamicResource Pencil.RadiusSm}"
+                              Background="{Binding Brush}" />
+                      <TextBlock Text="{Binding Name}" Style="{StaticResource Ui.Text.BodyStrong}"
+                                 Margin="0,8,0,0" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Key}" Style="{StaticResource Ui.Text.Caption}"
+                                 FlowDirection="LeftToRight" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <TextBlock Text="تباين أزواج النصوص" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,16,0,0" />
+            <TextBlock Text="النسب محسوبة من الألوان الحالية (WCAG 2.x)."
+                       Style="{StaticResource Ui.Text.Muted}" Margin="0,4,0,16" />
+            <ItemsControl ItemsSource="{Binding ContrastSamples}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Width="260" Style="{StaticResource Ui.Card}" Padding="12" Margin="0,0,8,8">
+                    <StackPanel>
+                      <Border Background="{Binding Background}" CornerRadius="{DynamicResource Pencil.RadiusSm}"
+                              Padding="12,8">
+                        <TextBlock Text="أبجد هوّز" Foreground="{Binding Foreground}"
+                                   Style="{StaticResource Ui.Text.BodyStrong}" />
+                      </Border>
+                      <TextBlock Text="{Binding Name}" Style="{StaticResource Ui.Text.BodyStrong}"
+                                 Margin="0,8,0,0" />
+                      <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                        <TextBlock Text="{Binding Ratio}" Style="{StaticResource Ui.Text.Caption}"
+                                   FlowDirection="LeftToRight" />
+                        <TextBlock Text="{Binding Requirement}" Style="{StaticResource Ui.Text.Caption}"
+                                   FlowDirection="LeftToRight" Margin="0,0,8,0" />
+                        <TextBlock Text="{Binding Status}">
+                          <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource Ui.Text.Caption}">
+                              <Setter Property="Foreground" Value="{DynamicResource Pencil.Success}" />
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding Pass}" Value="False">
+                                  <Setter Property="Foreground" Value="{DynamicResource Pencil.Danger}" />
+                                </DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </TextBlock.Style>
+                        </TextBlock>                      </StackPanel>
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- ===== Typography ===== -->
+      <TabItem Header="الخطوط">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel>
+            <TextBlock Text="أنماط النص المعتمدة" Style="{StaticResource Ui.Text.Subtitle}" />
+            <TextBlock Text="الخط الرئيسي IBM Plex Sans Arabic، وخط العناوين Noto Kufi Arabic."
+                       Style="{StaticResource Ui.Text.Muted}" Margin="0,4,0,16" />
+            <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,8">
+              <StackPanel>
+                <TextBlock Text="Ui.Text.Display — 24 Bold — عناوين الترحيب والأرقام الكبيرة"
+                           Style="{StaticResource Ui.Text.Caption}" FlowDirection="LeftToRight" />
+                <TextBlock Text="المدرسة في قلب المجتمع" Style="{StaticResource Ui.Text.Display}" />
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,8">
+              <StackPanel>
+                <TextBlock Text="Ui.Text.Title — 20 Bold — عنوان الصفحة"
+                           Style="{StaticResource Ui.Text.Caption}" FlowDirection="LeftToRight" />
+                <TextBlock Text="لوحة القيادة" Style="{StaticResource Ui.Text.Title}" />
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,8">
+              <StackPanel>
+                <TextBlock Text="Ui.Text.Subtitle — 16 SemiBold — عنوان قسم أو بطاقة"
+                           Style="{StaticResource Ui.Text.Caption}" FlowDirection="LeftToRight" />
+                <TextBlock Text="ملخص التلاميذ" Style="{StaticResource Ui.Text.Subtitle}" />
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,8">
+              <StackPanel>
+                <TextBlock Text="Ui.Text.Body — 14 Regular — النص الافتراضي"
+                           Style="{StaticResource Ui.Text.Caption}" FlowDirection="LeftToRight" />
+                <TextBlock Text="يظهر هذا النص بالنمط الأساسي المستخدم في معظم محتوى الصفحات." Style="{StaticResource Ui.Text.Body}" />
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,8">
+              <StackPanel>
+                <TextBlock Text="Ui.Text.BodyStrong — 14 SemiBold — القيم والتأكيد"
+                           Style="{StaticResource Ui.Text.Caption}" FlowDirection="LeftToRight" />
+                <TextBlock Text="14 تلميذا — 2,450.75 درهم" Style="{StaticResource Ui.Text.BodyStrong}" />
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,8">
+              <StackPanel>
+                <TextBlock Text="Ui.Text.Muted — 14 Regular — وصف ثانوي"
+                           Style="{StaticResource Ui.Text.Caption}" FlowDirection="LeftToRight" />
+                <TextBlock Text="هذا وصف مساعد يشرح المحتوى دون أن ينافسه." Style="{StaticResource Ui.Text.Muted}" />
+              </StackPanel>
+            </Border>
+            <Border Style="{StaticResource Ui.Card}">
+              <StackPanel>
+                <TextBlock Text="Ui.Text.Label / Ui.Text.Caption — 12 — تسميات وتفاصيل"
+                           Style="{StaticResource Ui.Text.Caption}" FlowDirection="LeftToRight" />
+                <TextBlock Text="اسم المستخدم" Style="{StaticResource Ui.Text.Label}" />
+                <TextBlock Text="آخر تحديث: 22/10/2026" Style="{StaticResource Ui.Text.Caption}" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- ===== Icons ===== -->
+      <TabItem Header="الأيقونات">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel>
+            <TextBlock Text="أيقونات Icons.cs الدلالية" Style="{StaticResource Ui.Text.Subtitle}" />
+            <TextBlock Text="Segoe Fluent Icons على Windows 11، مع بديل MDL2 على Windows 10."
+                       Style="{StaticResource Ui.Text.Muted}" Margin="0,4,0,16" />
+            <ItemsControl ItemsSource="{Binding IconSamples}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Border Width="120" Style="{StaticResource Ui.Card}" Padding="8" Margin="0,0,8,8">
+                    <StackPanel>
+                      <TextBlock Text="{Binding Glyph}" Style="{StaticResource Ui.Icon}" FontSize="28"
+                                 HorizontalAlignment="Center" />
+                      <TextBlock Text="{Binding Name}" Style="{StaticResource Ui.Text.Caption}"
+                                 HorizontalAlignment="Center" Margin="0,4,0,0" FlowDirection="LeftToRight" />
+                    </StackPanel>
+                  </Border>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- ===== Buttons ===== -->
+      <TabItem Header="الأزرار">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel>
+            <TextBlock Text="أنواع الأزرار وحالاتها" Style="{StaticResource Ui.Text.Subtitle}" />
+            <TextBlock Text="مصفوفة حالات الأزرار عبر جميع الأنماط المعتمدة (عادي، تمرير، ضغط، ومعطل). تفاعل مع أي زر عادي لاختبار السلوك الحي، أو راجع الأعمدة للاطلاع على المظهر المعتمد لكل حالة."
+                       Style="{StaticResource Ui.Text.Muted}" Margin="0,4,0,16" />
+
+            <!-- Buttons state matrix -->
+            <Grid Margin="0,0,0,24">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="180" />
+                <ColumnDefinition Width="140" />
+                <ColumnDefinition Width="140" />
+                <ColumnDefinition Width="140" />
+                <ColumnDefinition Width="140" />
+              </Grid.ColumnDefinitions>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+
+              <!-- Header row -->
+              <TextBlock Grid.Row="0" Grid.Column="0" Text="النمط" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,12" />
+              <TextBlock Grid.Row="0" Grid.Column="1" Text="عادي (Normal)" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,12" />
+              <TextBlock Grid.Row="0" Grid.Column="2" Text="تمرير (Hover)" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,12" />
+              <TextBlock Grid.Row="0" Grid.Column="3" Text="ضغط (Pressed)" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,12" />
+              <TextBlock Grid.Row="0" Grid.Column="4" Text="معطل (Disabled)" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,12" />
+
+              <!-- Row 1: Default / Secondary -->
+              <TextBlock Grid.Row="1" Grid.Column="0" Text="الافتراضي (ثانوي)" Style="{StaticResource Ui.Text.BodyStrong}" VerticalAlignment="Center" Margin="0,4,0,8" />
+              <Button Grid.Row="1" Grid.Column="1" Content="إجراء" HorizontalAlignment="Left" MinWidth="110" Margin="0,4,0,8" />
+              <Button Grid.Row="1" Grid.Column="2" Content="إجراء" Background="{DynamicResource Pencil.SurfaceAlt}" HorizontalAlignment="Left" MinWidth="110" Margin="0,4,0,8" />
+              <Button Grid.Row="1" Grid.Column="3" Content="إجراء" Background="{DynamicResource Pencil.Border}" HorizontalAlignment="Left" MinWidth="110" Margin="0,4,0,8" />
+              <Button Grid.Row="1" Grid.Column="4" Content="معطل" IsEnabled="False" HorizontalAlignment="Left" MinWidth="110" Margin="0,4,0,8" />
+
+              <!-- Row 2: Ui.Button.Primary -->
+              <TextBlock Grid.Row="2" Grid.Column="0" Text="Ui.Button.Primary" Style="{StaticResource Ui.Text.BodyStrong}" VerticalAlignment="Center" Margin="0,4,0,8" />
+              <Button Grid.Row="2" Grid.Column="1" Content="حفظ" Style="{StaticResource Ui.Button.Primary}" HorizontalAlignment="Left" MinWidth="110" Margin="0,4,0,8" />
+              <Button Grid.Row="2" Grid.Column="2" Content="حفظ" Style="{StaticResource Ui.Button.Primary}" Background="{DynamicResource Pencil.PrimaryDark}" HorizontalAlignment="Left" MinWidth="110" Margin="0,4,0,8" />
+              <Button Grid.Row="2" Grid.Column="3" Content="حفظ" Style="{StaticResource Ui.Button.Primary}" Background="{DynamicResource Pencil.PrimaryDark}" HorizontalAlignment="Left" MinWidth="110" Margin="0,4,0,8" />
+              <Button Grid.Row="2" Grid.Column="4" Content="معطل" Style="{StaticResource Ui.Button.Primary}" IsEnabled="False" HorizontalAlignment="Left" MinWidth="110" Margin="0,4,0,8" />
+
+              <!-- Row 3: Ui.Button.Ghost -->
+              <TextBlock Grid.Row="3" Grid.Column="0" Text="Ui.Button.Ghost" Style="{StaticResource Ui.Text.BodyStrong}" VerticalAlignment="Center" Margin="0,4,0,8" />
+              <Button Grid.Row="3" Grid.Column="1" Content="إجراء ثالثي" Style="{StaticResource Ui.Button.Ghost}" HorizontalAlignment="Left" MinWidth="110" Margin="0,4,0,8" />
+              <Button Grid.Row="3" Grid.Column="2" Content="إجراء ثالثي" Style="{StaticResource Ui.Button.Ghost}" Background="{DynamicResource Pencil.PrimaryMist}" HorizontalAlignment="Left" MinWidth="110" Margin="0,4,0,8" />
+              <Button Grid.Row="3" Grid.Column="3" Content="إجراء ثالثي" Style="{StaticResource Ui.Button.Ghost}" Background="{DynamicResource Pencil.PrimaryMist}" HorizontalAlignment="Left" MinWidth="110" Margin="0,4,0,8" />
+              <Button Grid.Row="3" Grid.Column="4" Content="معطل" Style="{StaticResource Ui.Button.Ghost}" IsEnabled="False" HorizontalAlignment="Left" MinWidth="110" Margin="0,4,0,8" />
+
+              <!-- Row 4: Ui.Button.Toolbar -->
+              <TextBlock Grid.Row="4" Grid.Column="0" Text="Ui.Button.Toolbar" Style="{StaticResource Ui.Text.BodyStrong}" VerticalAlignment="Center" Margin="0,4,0,8" />
+              <Button Grid.Row="4" Grid.Column="1" Content="تصفية" Style="{StaticResource Ui.Button.Toolbar}" HorizontalAlignment="Left" MinWidth="110" Margin="0,4,0,8" />
+              <Button Grid.Row="4" Grid.Column="2" Content="تصفية" Style="{StaticResource Ui.Button.Toolbar}" Background="{DynamicResource Pencil.SurfaceAlt}" HorizontalAlignment="Left" MinWidth="110" Margin="0,4,0,8" />
+              <Button Grid.Row="4" Grid.Column="3" Content="تصفية" Style="{StaticResource Ui.Button.Toolbar}" Background="{DynamicResource Pencil.Border}" HorizontalAlignment="Left" MinWidth="110" Margin="0,4,0,8" />
+              <Button Grid.Row="4" Grid.Column="4" Content="معطل" Style="{StaticResource Ui.Button.Toolbar}" IsEnabled="False" HorizontalAlignment="Left" MinWidth="110" Margin="0,4,0,8" />
+
+              <!-- Row 5: Ui.Button.Danger -->
+              <TextBlock Grid.Row="5" Grid.Column="0" Text="Ui.Button.Danger" Style="{StaticResource Ui.Text.BodyStrong}" VerticalAlignment="Center" Margin="0,4,0,8" />
+              <Button Grid.Row="5" Grid.Column="1" Content="حذف" Style="{StaticResource Ui.Button.Danger}" HorizontalAlignment="Left" MinWidth="110" Margin="0,4,0,8" />
+              <Button Grid.Row="5" Grid.Column="2" Content="حذف" Style="{StaticResource Ui.Button.Danger}" Opacity="0.9" HorizontalAlignment="Left" MinWidth="110" Margin="0,4,0,8" />
+              <Button Grid.Row="5" Grid.Column="3" Content="حذف" Style="{StaticResource Ui.Button.Danger}" Opacity="0.8" HorizontalAlignment="Left" MinWidth="110" Margin="0,4,0,8" />
+              <Button Grid.Row="5" Grid.Column="4" Content="معطل" Style="{StaticResource Ui.Button.Danger}" IsEnabled="False" HorizontalAlignment="Left" MinWidth="110" Margin="0,4,0,8" />
+
+              <!-- Row 6: Ui.Button.DangerOutline -->
+              <TextBlock Grid.Row="6" Grid.Column="0" Text="Ui.Button.DangerOutline" Style="{StaticResource Ui.Text.BodyStrong}" VerticalAlignment="Center" Margin="0,4,0,8" />
+              <Button Grid.Row="6" Grid.Column="1" Content="حذف البيانات" Style="{StaticResource Ui.Button.DangerOutline}" HorizontalAlignment="Left" MinWidth="110" Margin="0,4,0,8" />
+              <Button Grid.Row="6" Grid.Column="2" Content="حذف البيانات" Style="{StaticResource Ui.Button.DangerOutline}" Background="{DynamicResource Pencil.DangerSoft}" HorizontalAlignment="Left" MinWidth="110" Margin="0,4,0,8" />
+              <Button Grid.Row="6" Grid.Column="3" Content="حذف البيانات" Style="{StaticResource Ui.Button.DangerOutline}" Background="{DynamicResource Pencil.DangerSoft}" HorizontalAlignment="Left" MinWidth="110" Margin="0,4,0,8" />
+              <Button Grid.Row="6" Grid.Column="4" Content="معطل" Style="{StaticResource Ui.Button.DangerOutline}" IsEnabled="False" HorizontalAlignment="Left" MinWidth="110" Margin="0,4,0,8" />
+
+              <!-- Row 7: Ui.Button.Icon -->
+              <TextBlock Grid.Row="7" Grid.Column="0" Text="Ui.Button.Icon" Style="{StaticResource Ui.Text.BodyStrong}" VerticalAlignment="Center" Margin="0,4,0,8" />
+              <Button Grid.Row="7" Grid.Column="1" Style="{StaticResource Ui.Button.Icon}" ToolTip="إضافة" AutomationProperties.Name="إضافة" HorizontalAlignment="Left" Margin="0,4,0,8">
+                <TextBlock Text="{x:Static uix:Icons.Add}" Style="{StaticResource Ui.Icon}" FontSize="14" />
+              </Button>
+              <Button Grid.Row="7" Grid.Column="2" Style="{StaticResource Ui.Button.Icon}" Background="{DynamicResource Pencil.SurfaceAlt}" ToolTip="إضافة" AutomationProperties.Name="إضافة" HorizontalAlignment="Left" Margin="0,4,0,8">
+                <TextBlock Text="{x:Static uix:Icons.Add}" Style="{StaticResource Ui.Icon}" FontSize="14" />
+              </Button>
+              <Button Grid.Row="7" Grid.Column="3" Style="{StaticResource Ui.Button.Icon}" Background="{DynamicResource Pencil.Border}" ToolTip="إضافة" AutomationProperties.Name="إضافة" HorizontalAlignment="Left" Margin="0,4,0,8">
+                <TextBlock Text="{x:Static uix:Icons.Add}" Style="{StaticResource Ui.Icon}" FontSize="14" />
+              </Button>
+              <Button Grid.Row="7" Grid.Column="4" Style="{StaticResource Ui.Button.Icon}" ToolTip="معطل" AutomationProperties.Name="معطل" IsEnabled="False" HorizontalAlignment="Left" Margin="0,4,0,8">
+                <TextBlock Text="{x:Static uix:Icons.Close}" Style="{StaticResource Ui.Icon}" FontSize="14" />
+              </Button>
+            </Grid>
+
+            <!-- Ui.Button.Card section -->
+            <TextBlock Text="Ui.Button.Card (بطاقة قابلة للتركيز والتفاعل)" Style="{StaticResource Ui.Text.Label}" Margin="0,8,0,8" />
+            <Grid Margin="0,0,0,16">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="220" />
+                <ColumnDefinition Width="220" />
+                <ColumnDefinition Width="220" />
+                <ColumnDefinition Width="220" />
+              </Grid.ColumnDefinitions>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+
+              <TextBlock Grid.Row="0" Grid.Column="0" Text="عادي (Normal)" Style="{StaticResource Ui.Text.Caption}" Margin="0,0,0,6" />
+              <TextBlock Grid.Row="0" Grid.Column="1" Text="تمرير (Hover)" Style="{StaticResource Ui.Text.Caption}" Margin="0,0,0,6" />
+              <TextBlock Grid.Row="0" Grid.Column="2" Text="محدد (Selected / Active)" Style="{StaticResource Ui.Text.Caption}" Margin="0,0,0,6" />
+              <TextBlock Grid.Row="0" Grid.Column="3" Text="معطل (Disabled)" Style="{StaticResource Ui.Text.Caption}" Margin="0,0,0,6" />
+
+              <Button Grid.Row="1" Grid.Column="0" Style="{StaticResource Ui.Button.Card}" Width="200" HorizontalAlignment="Left">
+                <StackPanel>
+                  <TextBlock Text="استيراد التلاميذ" Style="{StaticResource Ui.Text.BodyStrong}" />
+                  <TextBlock Text="ملف Excel أو CSV" Style="{StaticResource Ui.Text.Caption}" Margin="0,4,0,0" />
+                </StackPanel>
+              </Button>
+
+              <Button Grid.Row="1" Grid.Column="1" Style="{StaticResource Ui.Button.Card}" BorderBrush="{DynamicResource Pencil.BorderStrong}" Width="200" HorizontalAlignment="Left">
+                <StackPanel>
+                  <TextBlock Text="استيراد التلاميذ" Style="{StaticResource Ui.Text.BodyStrong}" />
+                  <TextBlock Text="ملف Excel أو CSV" Style="{StaticResource Ui.Text.Caption}" Margin="0,4,0,0" />
+                </StackPanel>
+              </Button>
+
+              <Button Grid.Row="1" Grid.Column="2" Style="{StaticResource Ui.Button.Card}" ui:Selection.IsSelected="True" Width="200" HorizontalAlignment="Left">
+                <StackPanel>
+                  <TextBlock Text="استيراد التلاميذ" Style="{StaticResource Ui.Text.BodyStrong}" />
+                  <TextBlock Text="ملف Excel أو CSV" Style="{StaticResource Ui.Text.Caption}" Margin="0,4,0,0" />
+                </StackPanel>
+              </Button>
+
+              <Button Grid.Row="1" Grid.Column="3" Style="{StaticResource Ui.Button.Card}" IsEnabled="False" Width="200" HorizontalAlignment="Left">
+                <StackPanel>
+                  <TextBlock Text="استيراد النقط" Style="{StaticResource Ui.Text.BodyStrong}" />
+                  <TextBlock Text="معطل مؤقتا" Style="{StaticResource Ui.Text.Caption}" Margin="0,4,0,0" />
+                </StackPanel>
+              </Button>
+            </Grid>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- ===== Inputs ===== -->
+      <TabItem Header="الحقول">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel>
+            <TextBlock Text="حقول الإدخال" Style="{StaticResource Ui.Text.Subtitle}" />
+            <TextBlock Text="كل الحقول تحمل حدّا واضحا، حلقة تركيز، وحالة تعطيل موحّدة."
+                       Style="{StaticResource Ui.Text.Muted}" Margin="0,4,0,16" />
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <StackPanel Margin="0,0,16,0">
+                <ui:FormField Label="الاسم الكامل" IsRequired="True" Hint="كما هو في شهادة الميلاد">
+                  <TextBox ui:Placeholder.Text="أدخل الاسم الكامل" />
+                </ui:FormField>
+                <ui:FormField Label="رقم مسار" Error="رقم مسار يجب أن يتكون من حرف و9 أرقام">
+                  <TextBox Text="A123" ui:Placeholder.Text="A123456789" />
+                </ui:FormField>
+                <ui:FormField Label="القسم">
+                  <ComboBox SelectedIndex="0">
+                    <ComboBoxItem Content="1/1" />
+                    <ComboBoxItem Content="1/2" />
+                    <ComboBoxItem Content="2/1" />
+                  </ComboBox>
+                </ui:FormField>
+                <ui:FormField Label="ملاحظات" Hint="اختياري">
+                  <TextBox AcceptsReturn="True" Height="80" TextWrapping="Wrap" />
+                </ui:FormField>
+              </StackPanel>
+              <StackPanel Grid.Column="1">
+                <ui:FormField Label="بحث">
+                  <ui:SearchBox Placeholder="ابحث بالاسم أو الرمز" />
+                </ui:FormField>
+                <ui:FormField Label="كلمة المرور" Hint="8 أحرف على الأقل">
+                  <PasswordBox ui:Placeholder.Text="أدخل كلمة المرور" />
+                </ui:FormField>
+                <ui:FormField Label="حقل معطل">
+                  <TextBox IsEnabled="False" Text="لا يمكن التعديل" />
+                </ui:FormField>
+                <CheckBox Content="تذكرني على هذا الجهاز" Margin="0,8,0,16" />
+                <CheckBox Content="خيار محدد" IsChecked="True" Margin="0,0,0,16" />
+                <TextBlock Text="ملاحظة: لا تستخدم حقول النص لعرض رسائل الخطأ خارج FormField."
+                           Style="{StaticResource Ui.Text.Caption}" TextWrapping="Wrap" />
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- ===== DataGrid ===== -->
+      <TabItem Header="الجداول">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel>
+            <TextBlock Text="جداول البيانات" Style="{StaticResource Ui.Text.Subtitle}" />
+            <TextBlock Text="رأس ثابت، صفوف 36، وأعمدة الأرقام والتواريخ باتجاه LTR."
+                       Style="{StaticResource Ui.Text.Muted}" Margin="0,4,0,16" />
+            <TextBlock Text="الجدول الافتراضي" Style="{StaticResource Ui.Text.Label}" />
+            <DataGrid Height="220" Margin="0,4,0,16" AutoGenerateColumns="False" IsReadOnly="True"
+                      ItemsSource="{Binding GridRows}">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="المسار" Binding="{Binding Code}" Width="120"
+                                    ElementStyle="{StaticResource Ui.Cell.Number}" />
+                <DataGridTextColumn Header="الاسم" Binding="{Binding Name}" Width="*" />
+                <DataGridTextColumn Header="تاريخ الازدياد" Binding="{Binding BirthDate}" Width="130"
+                                    ElementStyle="{StaticResource Ui.Cell.Center}" />
+                <DataGridTextColumn Header="المعدل" Binding="{Binding Average}" Width="100"
+                                    ElementStyle="{StaticResource Ui.Cell.Number}" />
+              </DataGrid.Columns>
+            </DataGrid>
+
+            <TextBlock Text="Ui.DataGrid.Comfortable (صفوف 44 للصور الرمزية)" Style="{StaticResource Ui.Text.Label}" />
+            <DataGrid Height="180" Margin="0,4,0,16" Style="{StaticResource Ui.DataGrid.Comfortable}"
+                      AutoGenerateColumns="False" IsReadOnly="True" ItemsSource="{Binding GridRows}">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="المسار" Binding="{Binding Code}" Width="120"
+                                    ElementStyle="{StaticResource Ui.Cell.Number}" />
+                <DataGridTextColumn Header="الاسم" Binding="{Binding Name}" Width="*" />
+                <DataGridTextColumn Header="المعدل" Binding="{Binding Average}" Width="100"
+                                    ElementStyle="{StaticResource Ui.Cell.Number}" />
+              </DataGrid.Columns>
+            </DataGrid>
+
+            <TextBlock Text="حالة فراغ" Style="{StaticResource Ui.Text.Label}" />
+            <Border Height="180" BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="1"
+                    CornerRadius="{DynamicResource Pencil.RadiusMd}" Background="{DynamicResource Pencil.Surface}"
+                    Margin="0,4,0,16">
+              <ui:StateView IsEmpty="True" EmptyTitle="لا توجد نتائج"
+                            EmptyText="جرّب مسح التصفية أو البحث باسم آخر." EmptyIcon="{x:Static uix:Icons.Search}" />
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- ===== Components ===== -->
+      <TabItem Header="المكوّنات">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel>
+            <!-- PageScaffold Showcase -->
+            <TextBlock Text="هيكل الصفحة (PageScaffold)" Style="{StaticResource Ui.Text.Subtitle}" />
+            <TextBlock Text="الهيكل الموحد لصفحات التطبيق: عنوان، شارة، وصف، إجراءات في الحافة، شريط تصفية، محتوى، وتذييل."
+                       Style="{StaticResource Ui.Text.Muted}" Margin="0,4,0,12" />
+            <Border Height="360" BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="1"
+                    CornerRadius="{DynamicResource Pencil.RadiusMd}" ClipToBounds="True" Margin="0,0,0,24"
+                    Background="{DynamicResource Pencil.Background}">
+              <ui:PageScaffold Title="قائمة التلاميذ"
+                               Subtitle="عرض وتدبير ملفات التلاميذ المسجلين في المؤسسة"
+                               Badge="2025/2026">
+                <ui:PageScaffold.Actions>
+                  <StackPanel Orientation="Horizontal">
+                    <Button Content="تصدير Excel" Style="{StaticResource Ui.Button.Toolbar}" Margin="0,0,8,0" />
+                    <Button Content="إضافة تلميذ" Style="{StaticResource Ui.Button.Primary}" />
+                  </StackPanel>
+                </ui:PageScaffold.Actions>
+                <ui:PageScaffold.Filters>
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Text="تصفية:" Style="{StaticResource Ui.Text.Label}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                      <ComboBox Width="160" SelectedIndex="0" Margin="0,0,8,0">
+                        <ComboBoxItem Content="جميع المستويات" />
+                        <ComboBoxItem Content="الأولى إعدادي" />
+                        <ComboBoxItem Content="الثانية إعدادي" />
+                      </ComboBox>
+                      <ui:SearchBox Width="220" Placeholder="بحث عن تلميذ…" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="مسح التصفية" Style="{StaticResource Ui.Button.Ghost}" />
+                  </Grid>
+                </ui:PageScaffold.Filters>
+                <Border Style="{StaticResource Ui.Card}">
+                  <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock Text="محتوى الصفحة الرئيسي (Body Content)" Style="{StaticResource Ui.Text.BodyStrong}" HorizontalAlignment="Center" />
+                    <TextBlock Text="هنا يتم عرض جدول البيانات أو النماذج أو بطاقات المحتوى الخاصة بكل صفحة."
+                               Style="{StaticResource Ui.Text.Muted}" Margin="0,4,0,0" HorizontalAlignment="Center" />
+                  </StackPanel>
+                </Border>
+                <ui:PageScaffold.Footer>
+                  <Grid>
+                    <TextBlock Text="إجمالي: 480 تلميذاً" Style="{StaticResource Ui.Text.Caption}" VerticalAlignment="Center" />
+                    <ui:PagerControl HorizontalAlignment="Left" Page="1" TotalPages="24" Total="480" PageSize="20"
+                                     PrevCommand="{Binding PageCommand}" NextCommand="{Binding PageCommand}"
+                                     GoToPageCommand="{Binding PageCommand}" />
+                  </Grid>
+                </ui:PageScaffold.Footer>
+              </ui:PageScaffold>
+            </Border>
+
+            <TextBlock Text="البطاقات والشرائح" Style="{StaticResource Ui.Text.Subtitle}" />
+            <WrapPanel Margin="0,4,0,16">
+              <Border Style="{StaticResource Ui.Card}" Width="220" Margin="0,0,8,8">
+                <StackPanel>
+                  <TextBlock Text="Ui.Card" Style="{StaticResource Ui.Text.BodyStrong}" />
+                  <TextBlock Text="سطح + حد + زاوية 10 + حشو 16" Style="{StaticResource Ui.Text.Caption}"
+                             Margin="0,4,0,0" />
+                </StackPanel>
+              </Border>
+              <Border Style="{StaticResource Ui.Card.Interactive}" Width="220" Margin="0,0,8,8">
+                <StackPanel>
+                  <TextBlock Text="Ui.Card.Interactive" Style="{StaticResource Ui.Text.BodyStrong}" />
+                  <TextBlock Text="حد أقوى عند المرور" Style="{StaticResource Ui.Text.Caption}"
+                             Margin="0,4,0,0" />
+                </StackPanel>
+              </Border>
+              <Border Style="{StaticResource Ui.Card}" Width="220" Margin="0,0,8,8"
+                      ui:Selection.IsSelected="True">
+                <StackPanel>
+                  <TextBlock Text="محدد" Style="{StaticResource Ui.Text.BodyStrong}" />
+                  <TextBlock Text="ui:Selection.IsSelected" Style="{StaticResource Ui.Text.Caption}"
+                             Margin="0,4,0,0" />
+                </StackPanel>
+              </Border>
+            </WrapPanel>
+
+            <TextBlock Text="الشرائح" Style="{StaticResource Ui.Text.Label}" />
+            <StackPanel Orientation="Horizontal" Margin="0,4,0,16">
+              <Border Style="{StaticResource Ui.Chip.Neutral}" Margin="0,0,8,0">
+                <TextBlock Text="محايد 12" Style="{StaticResource Ui.Chip.Text}" />
+              </Border>
+              <Border Style="{StaticResource Ui.Chip.Primary}" Margin="0,0,8,0">
+                <TextBlock Text="أساسي" Style="{StaticResource Ui.Chip.Text}" />
+              </Border>
+              <Border Style="{StaticResource Ui.Chip.Success}" Margin="0,0,8,0">
+                <TextBlock Text="ناجح" Style="{StaticResource Ui.Chip.Text}" />
+              </Border>
+              <Border Style="{StaticResource Ui.Chip.Warning}" Margin="0,0,8,0">
+                <TextBlock Text="تحذير" Style="{StaticResource Ui.Chip.Text}" />
+              </Border>
+              <Border Style="{StaticResource Ui.Chip.Danger}">
+                <TextBlock Text="خطر" Style="{StaticResource Ui.Chip.Text}" />
+              </Border>
+            </StackPanel>
+
+            <TextBlock Text="أشرطة المعلومات" Style="{StaticResource Ui.Text.Label}" />
+            <StackPanel Margin="0,4,0,16">
+              <ui:InfoBar Severity="Info" Title="معلومة" Message="سيتم تحديث القائمة بعد الحفظ." />
+              <ui:InfoBar Severity="Success" Title="نجاح" Message="تم حفظ التعديلات بنجاح." IsClosable="True" />
+              <ui:InfoBar Severity="Warning" Title="تحذير" Message="بعض الصفوف تحتوي على بيانات ناقصة." />
+              <ui:InfoBar Severity="Danger" Title="خطأ" Message="تعذر الاتصال بقاعدة البيانات.">
+                <Button Content="إعادة المحاولة" Style="{StaticResource Ui.Button.Toolbar}" />
+              </ui:InfoBar>
+            </StackPanel>
+
+            <TextBlock Text="حالات المحتوى" Style="{StaticResource Ui.Text.Label}" />
+            <WrapPanel Margin="0,4,0,16">
+              <Border Width="240" Height="170" Style="{StaticResource Ui.Card}" Margin="0,0,8,8">
+                <ui:StateView IsBusy="True" BusyText="جارٍ التحميل…" />
+              </Border>
+              <Border Width="240" Height="170" Style="{StaticResource Ui.Card}" Margin="0,0,8,8">
+                <ui:StateView IsEmpty="True" EmptyTitle="لا توجد بيانات"
+                              EmptyText="ابدأ باستيراد التلاميذ." EmptyIcon="{x:Static uix:Icons.People}" />
+              </Border>
+              <Border Width="240" Height="170" Style="{StaticResource Ui.Card}" Margin="0,0,8,8">
+                <ui:StateView ErrorText="تعذر تحميل البيانات. تحقق من الاتصال ثم أعد المحاولة."
+                              RetryCommand="{Binding PageCommand}" />
+              </Border>
+              <Border Width="240" Height="170" Style="{StaticResource Ui.Card}" Margin="0,0,8,8">
+                <ui:StateView Mode="Overlay" IsBusy="True" BusyText="جارٍ معالجة الملف…">
+                  <TextBlock Text="محتوى الصفحة يبقى مرئيا تحت طبقة الانتظار."
+                             Style="{StaticResource Ui.Text.Body}" TextWrapping="Wrap" />
+                </ui:StateView>
+              </Border>
+            </WrapPanel>
+
+            <TextBlock Text="لوحة التصفية" Style="{StaticResource Ui.Text.Label}" />
+            <Border Style="{StaticResource Ui.FilterPanel}" Margin="0,4,0,16">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="تصفية:" Style="{StaticResource Ui.Text.Label}" VerticalAlignment="Center"
+                             Margin="0,0,8,0" />
+                  <ComboBox Width="160" SelectedIndex="0" Margin="0,0,8,0">
+                    <ComboBoxItem Content="كل الأقسام" />
+                    <ComboBoxItem Content="1/1" />
+                  </ComboBox>
+                  <ui:SearchBox Width="240" Placeholder="ابحث…" />
+                </StackPanel>
+                <Button Grid.Column="1" Content="مسح التصفية" Style="{StaticResource Ui.Button.Ghost}" />
+              </Grid>
+            </Border>
+
+            <TextBlock Text="منطقة الإفلات" Style="{StaticResource Ui.Text.Label}" />
+            <ContentControl Style="{StaticResource Ui.DropZone}" Height="120" Margin="0,4,0,16">
+              <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                <TextBlock Text="{x:Static uix:Icons.Import}" Style="{StaticResource Ui.Icon}" FontSize="32"
+                           HorizontalAlignment="Center" />
+                <TextBlock Text="أفلت ملف Excel هنا أو اختر ملفا" Style="{StaticResource Ui.Text.BodyStrong}"
+                           Margin="0,8,0,0" />
+              </StackPanel>
+            </ContentControl>
+
+            <TextBlock Text="بطاقات الإحصاء" Style="{StaticResource Ui.Text.Label}" />
+            <ui:StatCardRow Cards="{Binding StatCards}" Margin="0,4,0,16" />
+
+            <TextBlock Text="شريط الصفحات" Style="{StaticResource Ui.Text.Label}" />
+            <ui:PagerControl Page="2" TotalPages="5" Total="97" PageSize="20"
+                             PrevCommand="{Binding PageCommand}" NextCommand="{Binding PageCommand}"
+                             GoToPageCommand="{Binding PageCommand}" Margin="0,4,0,16" />
+
+            <TextBlock Text="لوحة التفاصيل الجانبية" Style="{StaticResource Ui.Text.Label}" />
+            <Border Height="240" Style="{StaticResource Ui.Card}" Margin="0,4,0,16">
+              <Grid>
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                  <TextBlock Text="لوحة تفاصيل تنزلق من حافة البداية" Style="{StaticResource Ui.Text.Body}" />
+                  <Button Content="فتح اللوحة" Style="{StaticResource Ui.Button.Primary}"
+                          HorizontalAlignment="Center" Margin="0,8,0,0" Click="OpenDrawer_Click" />
+                </StackPanel>
+                <ui:DetailDrawer x:Name="DrawerSample" Title="تفاصيل التلميذ">
+                  <ui:DetailDrawer.DrawerContent>
+                    <StackPanel>
+                      <TextBlock Text="نظرة عامة" Style="{StaticResource Ui.Text.BodyStrong}" />
+                      <TextBlock Text="Esc أو زر الإغلاق يغلق اللوحة." Style="{StaticResource Ui.Text.Muted}"
+                                 Margin="0,4,0,0" />
+                    </StackPanel>
+                  </ui:DetailDrawer.DrawerContent>
+                </ui:DetailDrawer>
+              </Grid>
+            </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+
+      <!-- ===== Dialogs and Toasts ===== -->
+      <TabItem Header="الحوارات والتنبيهات">
+        <ScrollViewer VerticalScrollBarVisibility="Auto">
+          <StackPanel>
+            <TextBlock Text="الحوارات" Style="{StaticResource Ui.Text.Subtitle}" />
+            <TextBlock Text="زر أساسي واحد في القراءة الأولى، وإلغاء دائما على Esc. حوارات الخطر تركز إلغاء افتراضيا."
+                       Style="{StaticResource Ui.Text.Muted}" Margin="0,4,0,16" />
+            <WrapPanel Margin="0,0,0,16">
+              <Button Content="معلومات" Margin="0,0,8,8" Click="InfoDialog_Click" />
+              <Button Content="تحذير" Margin="0,0,8,8" Click="WarningDialog_Click" />
+              <Button Content="خطر" Style="{StaticResource Ui.Button.Danger}" Margin="0,0,8,8"
+                      Click="DangerDialog_Click" />
+              <Button Content="إدخال مطلوب" Margin="0,0,8,8" Click="InputDialog_Click" />
+              <Button Content="ثلاثة أزرار" Margin="0,0,8,8" Click="ActionDialog_Click" />
+            </WrapPanel>
+            <TextBlock x:Name="DialogResultText" Text="لم يُفتح أي حوار بعد."
+                       Style="{StaticResource Ui.Text.Muted}" Margin="0,0,0,16" />
+
+            <TextBlock Text="التنبيهات" Style="{StaticResource Ui.Text.Subtitle}" />
+            <TextBlock Text="Info وSuccess يختفيان تلقائيا بعد 5 ثوانٍ في التطبيق؛ Warning وDanger يبقيان حتى الإغلاق."
+                       Style="{StaticResource Ui.Text.Muted}" Margin="0,4,0,16" />
+            <WrapPanel Margin="0,0,0,16">
+              <Button Content="Info" Margin="0,0,8,8" Click="InfoToast_Click" />
+              <Button Content="Success" Margin="0,0,8,8" Click="SuccessToast_Click" />
+              <Button Content="Warning" Margin="0,0,8,8" Click="WarningToast_Click" />
+              <Button Content="Danger" Style="{StaticResource Ui.Button.DangerOutline}" Margin="0,0,8,8"
+                      Click="DangerToast_Click" />
+            </WrapPanel>
+            <ItemsControl ItemsSource="{Binding Toasts}" ItemTemplate="{StaticResource Ui.Toast}"
+                          HorizontalAlignment="Left" Width="420" />
+          </StackPanel>
+        </ScrollViewer>
+      </TabItem>
+    </TabControl>
+  </Grid>
+</Window>

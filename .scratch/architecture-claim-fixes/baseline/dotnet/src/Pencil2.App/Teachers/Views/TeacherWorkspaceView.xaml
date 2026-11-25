@@ -1,0 +1,503 @@
+<UserControl x:Class="Pencil2.App.Teachers.Views.TeacherWorkspaceView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:teachers="clr-namespace:Pencil2.App.Teachers.Views"
+             xmlns:ui="urn:pencil2-ui"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}">
+  <UserControl.Resources>
+    <DataTemplate x:Key="InfoRowTemplate">
+      <Grid Margin="0,0,0,4">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <TextBlock Text="{Binding Label}" Style="{StaticResource Ui.Text.Label}"
+                   Margin="0,0,12,0" VerticalAlignment="Top" />
+        <TextBlock Grid.Column="1" Text="{Binding Value}" Style="{StaticResource Ui.Text.Body}"
+                   TextWrapping="Wrap" />
+      </Grid>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <Grid>
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>    <Border Grid.Row="0" Background="{DynamicResource Pencil.Surface}"
+            BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="0,0,0,1"
+            Padding="16,12">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <Border Width="52" Height="52" CornerRadius="26"
+                Background="{DynamicResource Pencil.PrimaryMist}" Margin="0,0,12,0">
+          <TextBlock Text="{Binding Initials}" Style="{StaticResource Ui.Text.Subtitle}"
+                     Foreground="{DynamicResource Pencil.Primary}"
+                     HorizontalAlignment="Center" VerticalAlignment="Center" />
+        </Border>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+          <TextBlock Text="{Binding FullName}" Style="{StaticResource Ui.Text.Title}"
+                     TextWrapping="Wrap" />
+          <WrapPanel Margin="0,4,0,0">
+            <Border Style="{StaticResource Ui.Chip.Primary}">
+              <TextBlock Text="{Binding SchoolYear, StringFormat=سنة البيانات: {0}}"
+                         Style="{StaticResource Ui.Chip.Text}" />
+            </Border>
+            <Border Style="{StaticResource Ui.Chip.Neutral}" Margin="8,0,0,0">
+              <TextBlock Text="{Binding Ppr, StringFormat=رقم التأجير: {0}}"
+                         Style="{StaticResource Ui.Chip.Text}" />
+            </Border>
+            <Border Style="{StaticResource Ui.Chip.Neutral}" Margin="8,0,0,0">
+              <TextBlock Text="{Binding ScopeLabel}" Style="{StaticResource Ui.Chip.Text}" />
+            </Border>
+            <Border Style="{StaticResource Ui.Chip.Warning}" Margin="8,0,0,0"
+                    Visibility="{Binding ShowReadOnlyNotice, Converter={StaticResource Ui.BoolToVisibility}}">
+              <TextBlock Text="سنة تاريخية — للقراءة فقط" Style="{StaticResource Ui.Chip.Text}" />
+            </Border>
+          </WrapPanel>
+        </StackPanel>        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button Style="{StaticResource Ui.Button.Primary}" Content="حفظ الورقة"
+                  Command="{Binding SaveProfileCommand}" Margin="0,0,8,0"
+                  AutomationProperties.Name="حفظ بيانات الورقة الشخصية" />
+          <Button Style="{StaticResource Ui.Button.Toolbar}" Content="تعديل الأساس"
+                  Command="{Binding OpenEditorCommand}" Margin="0,0,8,0"
+                  AutomationProperties.Name="تعديل البيانات الأساسية للأستاذ" />
+          <Button Style="{StaticResource Ui.Button.Toolbar}" Content="تحديث"
+                  Command="{Binding ReloadCommand}" Margin="0,0,8,0"
+                  AutomationProperties.Name="تحديث بيانات الأستاذ" />
+          <Button Style="{StaticResource Ui.Button.Ghost}" Content="الرجوع إلى اللائحة"
+                  Command="{Binding CloseCommand}"
+                  AutomationProperties.Name="الرجوع إلى لائحة الأساتذة" />
+        </StackPanel>
+      </Grid>
+    </Border>    <ui:DetailDrawer Grid.Row="1" IsOpen="{Binding IsEditorOpen}"
+                     Title="تعديل بيانات الأستاذ" DrawerWidth="760">
+      <ui:DetailDrawer.Content>
+        <ui:StateView IsBusy="{Binding IsBusy, Mode=OneWay}" BusyText="جارٍ تحميل بيانات الأستاذ…"
+                      IsEmpty="{Binding HasTeacher, Mode=OneWay, Converter={StaticResource Ui.InverseBoolean}}"
+                      EmptyIcon="{x:Static ui:Icons.People}"
+                      EmptyTitle="لم يتم فتح ملف أستاذ"
+                      EmptyText="أعد فتح البطاقة من قائمة الأساتذة."
+                      ErrorText="{Binding ErrorMessage}"
+                      RetryCommand="{Binding ReloadCommand}">
+          <TabControl Margin="12" AutomationProperties.Name="بيانات الأستاذ">            <TabItem Header="الملف">
+              <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="4,8,4,16">
+                  <ui:InfoBar Severity="Warning" IsClosable="False" Title="تنبيه على البيانات"
+                              Message="{Binding WarningMessage}"
+                              IsOpen="{Binding HasWarning, Mode=OneWay}" />
+                  <ui:InfoBar Severity="Warning" IsClosable="False" Title="سجل تاريخي"
+                              Message="هذه السنة الدراسية للقراءة فقط. تعديل البيانات الإضافية متاح للسنة الحالية فقط."
+                              IsOpen="{Binding ShowReadOnlyNotice, Mode=OneWay}" />
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="12" />
+                      <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,8">
+                    <StackPanel>
+                      <TextBlock Text="المعلومات الشخصية" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8" />
+                      <ItemsControl ItemsSource="{Binding PersonalInfo}" ItemTemplate="{StaticResource InfoRowTemplate}" />
+                    </StackPanel>
+                  </Border>
+                    <Border Grid.Column="2" Style="{StaticResource Ui.Card}" Margin="0,0,0,8">
+                    <StackPanel>
+                      <TextBlock Text="الوضعية المهنية" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8" />
+                      <ItemsControl ItemsSource="{Binding ProfessionalInfo}" ItemTemplate="{StaticResource InfoRowTemplate}" />
+                    </StackPanel>
+                  </Border>
+                  </Grid>
+                  <Border Style="{StaticResource Ui.Card}">
+                    <StackPanel>
+                      <TextBlock Text="المعلومات الإدارية" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8" />
+                      <ItemsControl ItemsSource="{Binding AdministrativeInfo}" ItemTemplate="{StaticResource InfoRowTemplate}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <UniformGrid Columns="2" />
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                      </ItemsControl>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </ScrollViewer>
+            </TabItem>            <TabItem Header="الورقة الشخصية">
+              <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="4,8,4,16">
+                  <ui:InfoBar Severity="Info" IsClosable="False" Title="بيانات الورقة الشخصية"
+                              Message="تُحفظ هذه البيانات مرتبطة بالأستاذ وسنة البيانات، وتُملأ بها الورقة الشخصية تلقائيًا. اترك الحقل فارغًا إذا كانت المعلومة غير مسجلة؛ لا تُحوَّل الفراغات إلى صفر أو نفي." />
+                  <StackPanel IsEnabled="{Binding IsEditable}">
+                    <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,8">
+                      <StackPanel>
+                        <TextBlock Text="البيانات الشخصية والإدارية" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8" />
+                        <WrapPanel>
+                          <ui:FormField Label="الجنسية" Width="220" Margin="0,0,12,12">
+                            <TextBox Text="{Binding Nationality, UpdateSourceTrigger=PropertyChanged}" />
+                          </ui:FormField>
+                          <ui:FormField Label="السلم (مختلف عن الدرجة)" Width="220" Margin="0,0,12,12">
+                            <TextBox Text="{Binding SalaryScale, UpdateSourceTrigger=PropertyChanged}" />
+                          </ui:FormField>
+                          <ui:FormField Label="تاريخ التعيين بالمؤسسة" Width="220" Margin="0,0,12,12"
+                                        Hint="مختلف عن تاريخ التوظيف.">
+                            <TextBox Text="{Binding InstitutionAppointmentDate, UpdateSourceTrigger=PropertyChanged}" />
+                          </ui:FormField>
+                        </WrapPanel>
+                      </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,8">
+                      <StackPanel>
+                        <TextBlock Text="الشهادات والتكوين" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8" />
+                        <TextBlock Text="آخر شهادة مدرسية أو جامعية" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+                        <WrapPanel>
+                          <ui:FormField Label="النوع" Width="150" Margin="0,0,12,12">
+                            <TextBox Text="{Binding LastAcademicQualificationType, UpdateSourceTrigger=PropertyChanged}" />
+                          </ui:FormField>
+                          <ui:FormField Label="الشهادة" Width="220" Margin="0,0,12,12">
+                            <TextBox Text="{Binding LastAcademicQualificationTitle, UpdateSourceTrigger=PropertyChanged}" />
+                          </ui:FormField>
+                          <ui:FormField Label="التخصص" Width="200" Margin="0,0,12,12">
+                            <TextBox Text="{Binding LastAcademicQualificationSpecialty, UpdateSourceTrigger=PropertyChanged}" />
+                          </ui:FormField>
+                          <ui:FormField Label="الجهة المانحة" Width="220" Margin="0,0,12,12">
+                            <TextBox Text="{Binding LastAcademicQualificationInstitution, UpdateSourceTrigger=PropertyChanged}" />
+                          </ui:FormField>
+                          <ui:FormField Label="السنة" Width="110" Margin="0,0,12,12">
+                            <TextBox Text="{Binding LastAcademicQualificationYear, UpdateSourceTrigger=PropertyChanged}" />
+                          </ui:FormField>
+                        </WrapPanel>                        <TextBlock Text="آخر شهادة مهنية" Style="{StaticResource Ui.Text.Label}" Margin="0,4,0,4" />
+                        <WrapPanel>
+                          <ui:FormField Label="الشهادة" Width="220" Margin="0,0,12,12">
+                            <TextBox Text="{Binding LastProfessionalQualificationTitle, UpdateSourceTrigger=PropertyChanged}" />
+                          </ui:FormField>
+                          <ui:FormField Label="التخصص" Width="200" Margin="0,0,12,12">
+                            <TextBox Text="{Binding LastProfessionalQualificationSpecialty, UpdateSourceTrigger=PropertyChanged}" />
+                          </ui:FormField>
+                          <ui:FormField Label="الجهة المانحة" Width="220" Margin="0,0,12,12">
+                            <TextBox Text="{Binding LastProfessionalQualificationInstitution, UpdateSourceTrigger=PropertyChanged}" />
+                          </ui:FormField>
+                          <ui:FormField Label="السنة" Width="110" Margin="0,0,12,12">
+                            <TextBox Text="{Binding LastProfessionalQualificationYear, UpdateSourceTrigger=PropertyChanged}" />
+                          </ui:FormField>
+                        </WrapPanel>                        <DockPanel LastChildFill="False" Margin="0,4,0,4">
+                          <TextBlock Text="شهادات إضافية" Style="{StaticResource Ui.Text.Label}" VerticalAlignment="Center" />
+                          <Button DockPanel.Dock="Left" Style="{StaticResource Ui.Button.Toolbar}"
+                                  Content="إضافة شهادة" Command="{Binding AddQualificationCommand}" />
+                        </DockPanel>
+                        <ItemsControl ItemsSource="{Binding Qualifications}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <Border Style="{StaticResource Ui.Card.Subtle}" Margin="0,0,0,4">
+                                <WrapPanel>                                  <ui:FormField Label="النوع" Width="140" Margin="0,0,8,8">
+                                    <ComboBox ItemsSource="{Binding KindOptions}" DisplayMemberPath="Label"
+                                              SelectedValuePath="Value" SelectedValue="{Binding Kind}" />
+                                  </ui:FormField>
+                                  <ui:FormField Label="الشهادة" Width="190" Margin="0,0,8,8">
+                                    <TextBox Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}" />
+                                  </ui:FormField>
+                                  <ui:FormField Label="التخصص" Width="170" Margin="0,0,8,8">
+                                    <TextBox Text="{Binding Specialty, UpdateSourceTrigger=PropertyChanged}" />
+                                  </ui:FormField>
+                                  <ui:FormField Label="الجهة المانحة" Width="190" Margin="0,0,8,8">
+                                    <TextBox Text="{Binding AwardingInstitution, UpdateSourceTrigger=PropertyChanged}" />
+                                  </ui:FormField>
+                                  <ui:FormField Label="السنة" Width="100" Margin="0,0,8,8">
+                                    <TextBox Text="{Binding Year, UpdateSourceTrigger=PropertyChanged}" />
+                                  </ui:FormField>
+                                  <Button Style="{StaticResource Ui.Button.DangerOutline}" Content="حذف"
+                                          VerticalAlignment="Bottom" Margin="0,0,0,8"
+                                          Command="{Binding DataContext.RemoveQualificationCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                          CommandParameter="{Binding}" />
+                                </WrapPanel>
+                              </Border>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,8">
+                      <StackPanel>
+                        <DockPanel LastChildFill="False" Margin="0,0,0,8">
+                          <TextBlock Text="لائحة الخدمات" Style="{StaticResource Ui.Text.Subtitle}" VerticalAlignment="Center" />
+                          <Button DockPanel.Dock="Left" Style="{StaticResource Ui.Button.Toolbar}"
+                                  Content="إضافة خدمة" Command="{Binding AddServiceCommand}" />
+                        </DockPanel>
+                        <ItemsControl ItemsSource="{Binding ServiceHistory}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <Border Style="{StaticResource Ui.Card.Subtle}" Margin="0,0,0,4">
+                                <WrapPanel>                                  <ui:FormField Label="المهمة" Width="140" Margin="0,0,8,8">
+                                    <TextBox Text="{Binding Task, UpdateSourceTrigger=PropertyChanged}" />
+                                  </ui:FormField>
+                                  <ui:FormField Label="المؤسسة" Width="180" Margin="0,0,8,8">
+                                    <TextBox Text="{Binding Institution, UpdateSourceTrigger=PropertyChanged}" />
+                                  </ui:FormField>
+                                  <ui:FormField Label="البلدة" Width="120" Margin="0,0,8,8">
+                                    <TextBox Text="{Binding Locality, UpdateSourceTrigger=PropertyChanged}" />
+                                  </ui:FormField>
+                                  <ui:FormField Label="المديرية" Width="180" Margin="0,0,8,8">
+                                    <TextBox Text="{Binding Directorate, UpdateSourceTrigger=PropertyChanged}" />
+                                  </ui:FormField>                                  <ui:FormField Label="من" Width="110" Margin="0,0,8,8">
+                                    <TextBox Text="{Binding FromDate, UpdateSourceTrigger=PropertyChanged}" />
+                                  </ui:FormField>
+                                  <ui:FormField Label="إلى" Width="110" Margin="0,0,8,8">
+                                    <TextBox Text="{Binding ToDate, UpdateSourceTrigger=PropertyChanged}" />
+                                  </ui:FormField>
+                                  <Button Style="{StaticResource Ui.Button.DangerOutline}" Content="حذف"
+                                          VerticalAlignment="Bottom" Margin="0,0,0,8"
+                                          Command="{Binding DataContext.RemoveServiceCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                          CommandParameter="{Binding}" />
+                                </WrapPanel>
+                              </Border>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,8">
+                      <StackPanel>
+                        <TextBlock Text="الوضعية العائلية والتقييم" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8" />
+                        <WrapPanel>
+                          <ui:FormField Label="نقطة التفتيش" Width="150" Margin="0,0,12,12">
+                            <TextBox Text="{Binding InspectionScoreText, UpdateSourceTrigger=PropertyChanged}" />
+                          </ui:FormField>
+                          <ui:FormField Label="سنة نقطة التفتيش" Width="150" Margin="0,0,12,12">
+                            <TextBox Text="{Binding InspectionYear, UpdateSourceTrigger=PropertyChanged}" />
+                          </ui:FormField>
+                          <ui:FormField Label="النقطة الإدارية" Width="150" Margin="0,0,12,12">
+                            <TextBox Text="{Binding AdministrativeScoreText, UpdateSourceTrigger=PropertyChanged}" />
+                          </ui:FormField>
+                          <ui:FormField Label="عدد الأطفال" Width="140" Margin="0,0,12,12">
+                            <TextBox Text="{Binding ChildrenCountText, UpdateSourceTrigger=PropertyChanged}" />
+                          </ui:FormField>
+                          <ui:FormField Label="عمل الزوج(ة) بالوزارة" Width="190" Margin="0,0,12,12">
+                            <ComboBox ItemsSource="{Binding SpouseEmploymentOptions}" DisplayMemberPath="Label"
+                                      SelectedValuePath="Value" SelectedValue="{Binding SpouseEmploymentOption}" />
+                          </ui:FormField>
+                          <ui:FormField Label="رقم تأجير الزوج(ة)" Width="190" Margin="0,0,12,12"
+                                        Hint="يُطبع عند انطباق شرط العمل بالوزارة.">
+                            <TextBox Text="{Binding SpousePpr, UpdateSourceTrigger=PropertyChanged}" />
+                          </ui:FormField>
+                          <ui:FormField Label="ملاحظات الملف" Width="520" Margin="0,0,12,12">
+                            <TextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" MinHeight="54" TextWrapping="Wrap" />
+                          </ui:FormField>
+                        </WrapPanel>
+                      </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,8">
+                      <StackPanel>
+                        <TextBlock Text="الدعم والأنشطة والنصاب" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8" />
+                        <WrapPanel>
+                          <ui:FormField Label="النصاب المرجعي الأسبوعي" Width="240" Margin="0,0,12,12">
+                            <ComboBox ItemsSource="{Binding WorkloadOptions}" DisplayMemberPath="Label"
+                                      SelectedItem="{Binding SelectedReferenceOption}" />
+                          </ui:FormField>
+                          <ui:FormField Label="ساعات الدعم الأسبوعية" Width="180" Margin="0,0,12,12">
+                            <TextBox Text="{Binding WeeklySupportHoursText, UpdateSourceTrigger=PropertyChanged}" />
+                          </ui:FormField>
+                          <ui:FormField Label="ساعات الأنشطة الأسبوعية" Width="180" Margin="0,0,12,12">
+                            <TextBox Text="{Binding WeeklyActivityHoursText, UpdateSourceTrigger=PropertyChanged}" />
+                          </ui:FormField>
+                          <ui:FormField Label="تفاصيل الدعم (اختياري)" Width="300" Margin="0,0,12,12">
+                            <TextBox Text="{Binding SupportNote, UpdateSourceTrigger=PropertyChanged}" />
+                          </ui:FormField>
+                          <ui:FormField Label="تفاصيل الأنشطة (اختياري)" Width="300" Margin="0,0,12,12">
+                            <TextBox Text="{Binding ActivityNote, UpdateSourceTrigger=PropertyChanged}" />
+                          </ui:FormField>
+                        </WrapPanel>
+                        <TextBlock Text="التدريس المسند يُحسب من جدول الحصص المحفوظ. لا تُحوَّل ساعات الدعم أو الأنشطة المدخلة يدويًا إلى مواضع زمنية في الجدول. الأرقام مبرمجة أسبوعيًا وليست ساعات منجزة."
+                                   Style="{StaticResource Ui.Text.Caption}" TextWrapping="Wrap" />
+                      </StackPanel>
+                    </Border>
+                  </StackPanel>
+                  <Button Style="{StaticResource Ui.Button.Primary}" Content="حفظ بيانات الورقة الشخصية"
+                          Command="{Binding SaveProfileCommand}" HorizontalAlignment="Left"
+                          Margin="0,4,0,0" AutomationProperties.Name="حفظ بيانات الورقة الشخصية" />
+                </StackPanel>
+              </ScrollViewer>
+            </TabItem>            <TabItem Header="التدريس">
+              <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="4,8,4,16">
+                  <WrapPanel Margin="0,0,0,8">
+                    <Border Style="{StaticResource Ui.Card.Tile}" Width="190" Margin="0,0,8,8">
+                      <StackPanel><TextBlock Text="النصاب المرجعي" Style="{StaticResource Ui.Text.Label}" /><TextBlock Text="{Binding ReferenceHoursText}" Style="{StaticResource Ui.Text.BodyStrong}" /></StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Ui.Card.Tile}" Width="190" Margin="0,0,8,8">
+                      <StackPanel><TextBlock Text="التدريس المسند" Style="{StaticResource Ui.Text.Label}" /><TextBlock Text="{Binding TeachingHoursText}" Style="{StaticResource Ui.Text.BodyStrong}" /></StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Ui.Card.Tile}" Width="190" Margin="0,0,8,8">
+                      <StackPanel><TextBlock Text="الدعم المدخل يدويًا" Style="{StaticResource Ui.Text.Label}" /><TextBlock Text="{Binding SupportHoursText}" Style="{StaticResource Ui.Text.BodyStrong}" /></StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Ui.Card.Tile}" Width="190" Margin="0,0,8,8">
+                      <StackPanel><TextBlock Text="الأنشطة المدخلة يدويًا" Style="{StaticResource Ui.Text.Label}" /><TextBlock Text="{Binding ActivityHoursText}" Style="{StaticResource Ui.Text.BodyStrong}" /></StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Ui.Card.Tile}" Width="190" Margin="0,0,8,8">
+                      <StackPanel><TextBlock Text="المجموع المبرمج" Style="{StaticResource Ui.Text.Label}" /><TextBlock Text="{Binding TotalHoursText}" Style="{StaticResource Ui.Text.BodyStrong}" /></StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Ui.Card.Tile}" Width="190" Margin="0,0,8,8">
+                      <StackPanel><TextBlock Text="المتبقي" Style="{StaticResource Ui.Text.Label}" /><TextBlock Text="{Binding RemainingHoursText}" Style="{StaticResource Ui.Text.BodyStrong}" /></StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Ui.Card.Tile}" Width="190" Margin="0,0,8,8">
+                      <StackPanel><TextBlock Text="تجاوز النصاب" Style="{StaticResource Ui.Text.Label}" /><TextBlock Text="{Binding ExcessHoursText}" Style="{StaticResource Ui.Text.BodyStrong}" /></StackPanel>
+                    </Border>
+                  </WrapPanel>
+                  <ui:InfoBar Severity="Warning" IsClosable="False" Title="تنبيه"
+                              Message="{Binding WarningMessage}" IsOpen="{Binding HasWarning, Mode=OneWay}" />
+
+                  <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,8">
+                    <StackPanel>
+                      <TextBlock Text="مجمل الحصص والأقسام" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8" />
+                      <TextBlock Text="تُعرض الحصص والأقسام من الجدول المحفوظ. لتغيير الإسناد، احفظ التعديل في «إعادة توزيع الحصص» ثم اضغط «تحديث» هنا."
+                                 Style="{StaticResource Ui.Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,8" />
+                      <DataGrid Style="{StaticResource Ui.DataGrid.Comfortable}" ItemsSource="{Binding SectionRows}"
+                                AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                CanUserSortColumns="False" MaxHeight="220">
+                        <DataGrid.Columns>
+                          <DataGridTextColumn Binding="{Binding Level}" Header="المستوى" Width="160" />
+                          <DataGridTextColumn Binding="{Binding Section}" Header="القسم" Width="110" />
+                          <DataGridTextColumn Binding="{Binding Subject}" Header="المادة" Width="*" />
+                          <DataGridTextColumn Binding="{Binding WeeklyHours}" Header="الساعات الأسبوعية" Width="130" />
+                          <DataGridTextColumn Binding="{Binding Pupils}" Header="عدد التلاميذ" Width="120" />
+                        </DataGrid.Columns>
+                      </DataGrid>
+                    </StackPanel>
+                  </Border>                  <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,8">
+                    <StackPanel>
+                      <TextBlock Text="جدول الحصص المحفوظ" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8" />
+                      <Grid Background="{DynamicResource Pencil.SurfaceAlt}" Margin="0,0,0,0">
+                        <Grid.ColumnDefinitions>
+                          <ColumnDefinition Width="70" />
+                          <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+                          <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="اليوم" Style="{StaticResource Ui.Text.Label}" Margin="4,4" />
+                        <TextBlock Grid.Column="1" Text="ص1" Style="{StaticResource Ui.Text.Label}" Margin="4,4" />
+                        <TextBlock Grid.Column="2" Text="ص2" Style="{StaticResource Ui.Text.Label}" Margin="4,4" />
+                        <TextBlock Grid.Column="3" Text="ص3" Style="{StaticResource Ui.Text.Label}" Margin="4,4" />
+                        <TextBlock Grid.Column="4" Text="ص4" Style="{StaticResource Ui.Text.Label}" Margin="4,4" />
+                        <TextBlock Grid.Column="5" Text="م1" Style="{StaticResource Ui.Text.Label}" Margin="4,4" />
+                        <TextBlock Grid.Column="6" Text="م2" Style="{StaticResource Ui.Text.Label}" Margin="4,4" />
+                        <TextBlock Grid.Column="7" Text="م3" Style="{StaticResource Ui.Text.Label}" Margin="4,4" />
+                        <TextBlock Grid.Column="8" Text="م4" Style="{StaticResource Ui.Text.Label}" Margin="4,4" />
+                      </Grid>                      <ItemsControl ItemsSource="{Binding TimetableRows}">
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate>
+                            <Border BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="0,0,0,1" Padding="0,0,0,0">
+                              <Grid>
+                                <Grid.ColumnDefinitions>
+                                  <ColumnDefinition Width="70" />
+                                  <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+                                  <ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" /><ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Text="{Binding Day}" Style="{StaticResource Ui.Text.BodyStrong}" Margin="4,0" />
+                                <TextBlock Grid.Column="1" Text="{Binding Morning1}" FontSize="{DynamicResource Pencil.FontSize.Caption}" TextWrapping="Wrap" Margin="4,0" />
+                                <TextBlock Grid.Column="2" Text="{Binding Morning2}" FontSize="{DynamicResource Pencil.FontSize.Caption}" TextWrapping="Wrap" Margin="4,0" />
+                                <TextBlock Grid.Column="3" Text="{Binding Morning3}" FontSize="{DynamicResource Pencil.FontSize.Caption}" TextWrapping="Wrap" Margin="4,0" />
+                                <TextBlock Grid.Column="4" Text="{Binding Morning4}" FontSize="{DynamicResource Pencil.FontSize.Caption}" TextWrapping="Wrap" Margin="4,0" />
+                                <TextBlock Grid.Column="5" Text="{Binding Afternoon1}" FontSize="{DynamicResource Pencil.FontSize.Caption}" TextWrapping="Wrap" Margin="4,0" />
+                                <TextBlock Grid.Column="6" Text="{Binding Afternoon2}" FontSize="{DynamicResource Pencil.FontSize.Caption}" TextWrapping="Wrap" Margin="4,0" />
+                                <TextBlock Grid.Column="7" Text="{Binding Afternoon3}" FontSize="{DynamicResource Pencil.FontSize.Caption}" TextWrapping="Wrap" Margin="4,0" />
+                                <TextBlock Grid.Column="8" Text="{Binding Afternoon4}" FontSize="{DynamicResource Pencil.FontSize.Caption}" TextWrapping="Wrap" Margin="4,0" />
+                              </Grid>
+                            </Border>
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </Border>                  <Border Style="{StaticResource Ui.Card}">
+                    <StackPanel>
+                      <TextBlock Text="البنية التربوية للمؤسسة حسب سنة البيانات" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8" />
+                      <DataGrid Style="{StaticResource Ui.DataGrid.Comfortable}" ItemsSource="{Binding StructureRows}"
+                                AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                                CanUserSortColumns="False" MaxHeight="200">
+                        <DataGrid.Columns>
+                          <DataGridTextColumn Binding="{Binding Cycle}" Header="السلك" Width="170" />
+                          <DataGridTextColumn Binding="{Binding Level}" Header="المستوى" Width="180" />
+                          <DataGridTextColumn Binding="{Binding SectionCount}" Header="عدد الأقسام" Width="110" />
+                          <DataGridTextColumn Binding="{Binding Sections}" Header="الأقسام" Width="*" />
+                        </DataGrid.Columns>
+                      </DataGrid>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </ScrollViewer>
+            </TabItem>
+            <TabItem Header="الانتماءات">
+              <teachers:TeacherDetailView DataContext="{Binding Detail}" />
+            </TabItem>
+            <TabItem Header="المستندات">
+              <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Margin="4,8,4,16">
+                  <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,8">
+                    <StackPanel>
+                      <TextBlock Text="خيارات البطاقة الجامعة" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8" />
+                      <WrapPanel>
+                        <ui:FormField Label="نطاق البطاقة" Width="380" Margin="0,0,12,12">
+                          <ComboBox ItemsSource="{Binding CardScopeOptions}" DisplayMemberPath="Label"
+                                    SelectedItem="{Binding SelectedCardScopeOption}" />
+                        </ui:FormField>
+                        <CheckBox Content="إظهار طابع المؤسسة" IsChecked="{Binding ShowSeal}" VerticalAlignment="Center" Margin="0,0,16,12" />
+                      </WrapPanel>
+                      <WrapPanel>
+                        <CheckBox Content="معلومات الاتصال" IsChecked="{Binding CardIncludeContact}" Margin="0,0,16,8" />
+                        <CheckBox Content="الشهادات والتكوين" IsChecked="{Binding CardIncludeQualifications}" Margin="0,0,16,8" />
+                        <CheckBox Content="الوضعية العائلية والتقييم" IsChecked="{Binding CardIncludeFamily}" Margin="0,0,16,8" />
+                        <CheckBox Content="لائحة الخدمات" IsChecked="{Binding CardIncludeService}" Margin="0,0,16,8" />
+                        <CheckBox Content="التدريس والنصاب" IsChecked="{Binding CardIncludeTeaching}" Margin="0,0,16,8" />
+                      </WrapPanel>
+                      <TextBlock Text="تُستخدم الأقسام الاختيارية في البطاقة الجامعة فقط؛ البطاقة المختصرة تعرض الهوية والوضعية والاتصال."
+                                 Style="{StaticResource Ui.Text.Caption}" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </Border>                  <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,8">
+                    <StackPanel>
+                      <TextBlock Text="بطاقة معلومات الأستاذ" Style="{StaticResource Ui.Text.Subtitle}" />
+                      <TextBlock Text="بطاقة معلومات شاملة أو مختصرة، بتوقيع المؤسسة والطابع عند تفعيله."
+                                 Style="{StaticResource Ui.Text.Body}" TextWrapping="Wrap" Margin="0,4,0,8" />
+                      <StackPanel Orientation="Horizontal">
+                        <Button Style="{StaticResource Ui.Button.Primary}" Content="معاينة PDF"
+                                Command="{Binding PreviewCardCommand}" Margin="0,0,8,0"
+                                AutomationProperties.Name="معاينة بطاقة الأستاذ وحفظ PDF" />
+                        <Button Style="{StaticResource Ui.Button.Toolbar}" Content="طباعة"
+                                Command="{Binding PrintCardCommand}"
+                                AutomationProperties.Name="طباعة بطاقة الأستاذ" />
+                      </StackPanel>
+                    </StackPanel>
+                  </Border>                  <Border Style="{StaticResource Ui.Card}">
+                    <StackPanel>
+                      <TextBlock Text="الورقة الشخصية للأستاذ" Style="{StaticResource Ui.Text.Subtitle}" />
+                      <TextBlock Text="تُملأ من ملف الأستاذ وجدول الحصص المحفوظ. التوزيع المعتاد صفحتان A4؛ السجلات الاستثنائية تُستكمل في صفحة إضافية دون قصها."
+                                 Style="{StaticResource Ui.Text.Body}" TextWrapping="Wrap" Margin="0,4,0,8" />
+                      <ui:InfoBar Severity="Warning" IsClosable="False" Title="لا يمكن إصدار الورقة الشخصية"
+                                  Message="{Binding TimetableProblemMessage}"
+                                  IsOpen="{Binding HasLessons, Mode=OneWay, Converter={StaticResource Ui.InverseBoolean}}" />
+                      <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+                        <Button Style="{StaticResource Ui.Button.Primary}" Content="معاينة PDF"
+                                Command="{Binding PreviewPersonalFormCommand}" Margin="0,0,8,0"
+                                AutomationProperties.Name="معاينة الورقة الشخصية وحفظ PDF" />
+                        <Button Style="{StaticResource Ui.Button.Toolbar}" Content="طباعة"
+                                Command="{Binding PrintPersonalFormCommand}"
+                                AutomationProperties.Name="طباعة الورقة الشخصية" />
+                      </StackPanel>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </ScrollViewer>
+            </TabItem>
+          </TabControl>
+        </ui:StateView>
+      </ui:DetailDrawer.Content>
+      <ui:DetailDrawer.DrawerContent>
+        <teachers:TeacherEditorView DataContext="{Binding Editor}" />
+      </ui:DetailDrawer.DrawerContent>
+    </ui:DetailDrawer>    <Border Grid.Row="2" Background="{DynamicResource Pencil.SurfaceAlt}"
+            BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="0,1,0,0"
+            Padding="16,8" Visibility="{Binding HasStatus, Converter={StaticResource Ui.BoolToVisibility}}">
+      <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource Ui.Text.Body}" TextWrapping="Wrap" />
+    </Border>
+  </Grid>
+</UserControl>

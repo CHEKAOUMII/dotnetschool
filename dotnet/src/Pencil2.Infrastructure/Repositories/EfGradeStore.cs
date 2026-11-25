@@ -9,11 +9,13 @@ using Pencil2.Application.Timetable;
 // Grades carry no soft-delete columns (legacy grades.js deletes hard), so
 // DeleteAsync removes the row; `actor`/`reason` are accepted for port parity.
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Pencil2.Application.Grades;
 using Pencil2.Application.Grading;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
+using Pencil2.Domain.Teachers;
 using Pencil2.Infrastructure.Audit;
 using Pencil2.Infrastructure.Data;
 
@@ -81,6 +83,39 @@ public sealed class EfGradeStore : IGradeStore
             .ThenBy(g => g.Subject)
             .ThenBy(g => g.Semester)
             .ToListAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Complete scoped read for results calculation: no paging, so no 500-row clamp.
+    /// Without a section it reuses the year-and-cycle read; with a section it filters
+    /// in the database with the same trimmed, exact-match scope as <see cref="ListAsync"/>.
+    /// The total in scope is returned next to the rows so callers can fail closed on a
+    /// partial load.
+    /// </summary>
+    public async Task<GradePage> ListScopedAsync(
+        string schoolYear, string cycleCode, string? section, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(section))
+        {
+            IReadOnlyList<GradeRecord> all =
+                await ListByYearAsync(schoolYear, cycleCode, ct).ConfigureAwait(false);
+            return new GradePage { Total = all.Count, Rows = all };
+        }
+
+        string className = section.Trim();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        IQueryable<GradeRecord> query = Base(context, schoolYear, cycleCode)
+            .Where(g => g.Section == className);
+
+        int total = await query.CountAsync(ct).ConfigureAwait(false);
+        List<GradeRecord> rows = await query
+            .OrderBy(g => g.Section)
+            .ThenBy(g => g.StudentCode)
+            .ThenBy(g => g.Subject)
+            .ThenBy(g => g.Semester)
+            .ToListAsync(ct).ConfigureAwait(false);
+        return new GradePage { Total = total, Rows = rows };
     }
 
     public async Task<int> CountAsync(
@@ -244,34 +279,70 @@ public sealed class EfGradeStore : IGradeStore
         return await QueryReassignmentCandidatesAsync(lease.Context, request, ct).ConfigureAwait(false);
     }
 
+    public async Task<bool> IsTeacherEligibleForCycleAsync(
+        int teacherId, string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        EligibleTeacherMatch? match = await TeacherCycleEligibilityQueries
+            .FindActiveAffiliatedTeacherAsync(lease.Context, teacherId, schoolYear, cycleCode, ct)
+            .ConfigureAwait(false);
+        return match is not null;
+    }
+
     public async Task<ReassignGradeTeacherResult> ReassignTeacherAsync(
         ReassignGradeTeacherRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
 
+        if (request.NewTeacherId is not > 0
+            || string.IsNullOrWhiteSpace(request.SchoolYear)
+            || string.IsNullOrWhiteSpace(request.CycleCode))
+        {
+            throw new GradeReassignmentConcurrencyException(
+                "The target teacher is no longer active or affiliated with this education cycle in this school year. Renewed review required.");
+        }
+
+        if (request.ExpectedGradeIds is null || request.ExpectedGradeIds.Count == 0)
+        {
+            throw new GradeReassignmentConcurrencyException(
+                "Grade reassignment requires previewed grade record IDs. Renewed review required.");
+        }
+
+        var expectedIds = new HashSet<int>();
+        foreach (int expectedId in request.ExpectedGradeIds)
+        {
+            if (expectedId <= 0 || !expectedIds.Add(expectedId))
+            {
+                throw new GradeReassignmentConcurrencyException(
+                    "Grade reassignment previewed grade record IDs are invalid or duplicated. Renewed review required.");
+            }
+        }
+
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
 
-        var target = await context.Teachers.AsNoTracking().SingleOrDefaultAsync(teacher =>
-            teacher.Id == request.NewTeacherId && teacher.SchoolYear == request.SchoolYear && teacher.Active, ct).ConfigureAwait(false);
-        if (target is null)
+        EligibleTeacherMatch? targetMatch = await TeacherCycleEligibilityQueries
+            .FindActiveAffiliatedTeacherAsync(
+                context,
+                request.NewTeacherId.Value,
+                request.SchoolYear,
+                request.CycleCode,
+                ct)
+            .ConfigureAwait(false);
+        if (targetMatch is null)
         {
-            throw new GradeReassignmentConcurrencyException("The target teacher is no longer active in this school year. Renewed review required.");
+            throw new GradeReassignmentConcurrencyException(
+                "The target teacher is no longer active or affiliated with this education cycle in this school year. Renewed review required.");
         }
 
+        Teacher target = targetMatch.Value.Teacher;
         List<GradeRecord> matched = await QueryReassignmentCandidatesAsync(context, request, ct, trackChanges: true).ConfigureAwait(false);
 
-        // Commit-time validation: re-check previewed row identities if provided
-        if (request.ExpectedGradeIds is not null)
+        var matchedIds = new HashSet<int>(matched.Select(r => r.Id));
+        if (!matchedIds.SetEquals(expectedIds))
         {
-            var matchedIds = new HashSet<int>(matched.Select(r => r.Id));
-            var expectedIds = new HashSet<int>(request.ExpectedGradeIds);
-
-            if (!matchedIds.SetEquals(expectedIds))
-            {
-                throw new GradeReassignmentConcurrencyException(
-                    $"Grade reassignment preview is stale: expected {expectedIds.Count} matching records, but found {matchedIds.Count}. Renewed review required.");
-            }
+            throw new GradeReassignmentConcurrencyException(
+                $"Grade reassignment preview is stale: expected {expectedIds.Count} matching records, but found {matchedIds.Count}. Renewed review required.");
         }
 
         // Re-check expected old teacher identities on all matching rows
@@ -686,8 +757,23 @@ public sealed class EfGradeStore : IGradeStore
         {
             await context.SaveChangesAsync(ct).ConfigureAwait(false);
         }
-        catch (DbUpdateException ex) when (allowRetry && IsUniqueConstraintViolation(ex))
+        catch (DbUpdateException ex) when (allowRetry && DbFailureClassifier.ClassifyChain(ex) == DbFailure.Duplicate)
         {
+            foreach (EntityEntry<GradeRecord> tracked in context.ChangeTracker.Entries<GradeRecord>()
+                .Where(e => e.State is EntityState.Added or EntityState.Modified)
+                .ToList())
+            {
+                if (tracked.State == EntityState.Added)
+                {
+                    tracked.State = EntityState.Detached;
+                }
+                else
+                {
+                    tracked.CurrentValues.SetValues(tracked.OriginalValues);
+                    tracked.State = EntityState.Unchanged;
+                }
+            }
+
             foreach (GradeRecord record in records)
             {
                 if (record.Id < 0)
@@ -706,19 +792,6 @@ public sealed class EfGradeStore : IGradeStore
             write.OldAbsence,
             write.Row.Grade,
             write.Row.Absence))];
-    }
-
-    private static bool IsUniqueConstraintViolation(DbUpdateException ex)
-    {
-        for (Exception? curr = ex; curr != null; curr = curr.InnerException)
-        {
-            if (DbFailureClassifier.Classify(curr) == DbFailure.Duplicate)
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private static void ApplyUpdate(GradeRecord current, GradeRecord record)

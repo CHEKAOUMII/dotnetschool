@@ -1,0 +1,1059 @@
+{
+  "total": 210,
+  "counts": {
+    "consistent": 200,
+    "intentional_variant": 10
+  },
+  "records": [
+    {
+      "id": "dotnet/src/Pencil2.App/Absences/Views/AbsenceAnalyticsView.xaml:14:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Absences/Views/AbsenceAnalyticsView.xaml:31:StateView",
+      "status": "consistent",
+      "reason": "Empty-state glyph is rendered by the shared StateView template using the Empty role size."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Absences/Views/AbsenceWeeklyView.xaml:14:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Absences/Views/AbsenceWeeklyView.xaml:47:StateView",
+      "status": "consistent",
+      "reason": "Empty-state glyph is rendered by the shared StateView template using the Empty role size."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Absences/Views/AbsencesView.xaml:14:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Absences/Views/AbsencesView.xaml:29:StateView",
+      "status": "consistent",
+      "reason": "Empty-state glyph is rendered by the shared StateView template using the Empty role size."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Absences/Views/DailyAbsencesView.xaml:26:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Absences/Views/DailyAbsencesView.xaml:35:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Absences/Views/DailyAbsencesView.xaml:170:StateView",
+      "status": "consistent",
+      "reason": "Empty-state glyph is rendered by the shared StateView template using the Empty role size."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Common/Documents/PdfPreviewView.xaml:33:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Common/Documents/PdfPreviewView.xaml:39:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Correspondence/Views/CorrespondenceView.xaml:14:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Correspondence/Views/CorrespondenceView.xaml:30:StateView",
+      "status": "consistent",
+      "reason": "Empty-state glyph is rendered by the shared StateView template using the Empty role size."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Dashboard/Views/DashboardView.xaml:328:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Dashboard/Views/DashboardView.xaml:345:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Dashboard/Views/DashboardView.xaml:352:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Dashboard/Views/DashboardView.xaml:360:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Dashboard/Views/DashboardView.xaml:409:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Accent}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Dashboard/Views/DashboardView.xaml:466:Border",
+      "status": "consistent",
+      "reason": "Shared 40x40 icon badge container; inner glyph uses its separate icon role."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Dashboard/Views/DashboardView.xaml:467:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Dashboard/Views/DashboardView.xaml:550:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Dashboard/Views/DashboardView.xaml:630:Border",
+      "status": "consistent",
+      "reason": "Shared 40x40 icon badge container; inner glyph uses its separate icon role."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Dashboard/Views/DashboardView.xaml:631:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Dashboard/Views/DashboardView.xaml:684:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Dashboard/Views/DashboardView.xaml:729:Border",
+      "status": "consistent",
+      "reason": "Shared 40x40 icon badge container; inner glyph uses its separate icon role."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Dashboard/Views/DashboardView.xaml:730:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Dashboard/Views/DashboardView.xaml:794:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Small}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Exams/Views/ExamsRoomsView.xaml:14:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Exams/Views/ExamsRoomsView.xaml:40:StateView",
+      "status": "consistent",
+      "reason": "Empty-state glyph is rendered by the shared StateView template using the Empty role size."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Exams/Views/ExamsScheduleView.xaml:14:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Exams/Views/ExamsScheduleView.xaml:35:StateView",
+      "status": "consistent",
+      "reason": "Empty-state glyph is rendered by the shared StateView template using the Empty role size."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Exams/Views/ProctorsView.xaml:17:StateView",
+      "status": "consistent",
+      "reason": "Empty-state glyph is rendered by the shared StateView template using the Empty role size."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Grades/Views/GradesResultsView.xaml:15:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Grades/Views/GradesResultsView.xaml:57:StateView",
+      "status": "consistent",
+      "reason": "Empty-state glyph is rendered by the shared StateView template using the Empty role size."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Grades/Views/GradesSheetsView.xaml:18:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Grades/Views/GradesSheetsView.xaml:27:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Grades/Views/GradesSheetsView.xaml:94:StateView",
+      "status": "consistent",
+      "reason": "Empty-state glyph is rendered by the shared StateView template using the Empty role size."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/ImportCenter/Views/ImportCenterView.xaml:96:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Reports/Views/ReportsView.xaml:15:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Settings/Views/SchoolIdentityView.xaml:23:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Settings/Views/SchoolIdentityView.xaml:34:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Settings/Views/SetupView.xaml:15:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Settings/Views/SetupView.xaml:73:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Settings/Views/SetupView.xaml:93:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Settings/Views/SetupView.xaml:117:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Settings/Views/UsersAdminView.xaml:17:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Settings/Views/UsersAdminView.xaml:110:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Shell/ShellWindow.xaml:85:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Shell/ShellWindow.xaml:88:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Small}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Shell/ShellWindow.xaml:109:Setter",
+      "status": "consistent",
+      "reason": "Shared style, glyph trigger or font declaration; consumer size is set by its template/icon role."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Shell/ShellWindow.xaml:125:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Default}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Shell/ShellWindow.xaml:173:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Shell/ShellWindow.xaml:178:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Shell/ShellWindow.xaml:217:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/CompensationView.xaml:31:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/CompensationView.xaml:40:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/CompensationView.xaml:68:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/CompensationView.xaml:74:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/CompensationView.xaml:80:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/CompensationView.xaml:224:StateView",
+      "status": "consistent",
+      "reason": "Empty-state glyph is rendered by the shared StateView template using the Empty role size."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/DailyReportView.xaml:25:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/DailyReportView.xaml:34:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/DailyReportView.xaml:52:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/DailyReportView.xaml:71:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/DailyReportView.xaml:122:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/DailyReportView.xaml:127:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/DailyReportView.xaml:132:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/DailyReportView.xaml:137:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/DailyReportView.xaml:180:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/DailyReportView.xaml:220:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Small}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/DailyReportView.xaml:287:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/DailyReportView.xaml:337:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/DailyReportView.xaml:347:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/DailyReportView.xaml:357:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/DailyReportView.xaml:367:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/DailyReportView.xaml:390:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/DailyReportView.xaml:471:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/InspectorsView.xaml:30:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/InspectorsView.xaml:59:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/InspectorsView.xaml:65:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/InspectorsView.xaml:71:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/InspectorsView.xaml:77:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/InspectorsView.xaml:110:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/InspectorsView.xaml:191:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/InspectorsView.xaml:265:StateView",
+      "status": "consistent",
+      "reason": "Empty-state glyph is rendered by the shared StateView template using the Empty role size."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/PerformanceView.xaml:25:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/PerformanceView.xaml:35:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/PerformanceView.xaml:43:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/PerformanceView.xaml:79:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/PerformanceView.xaml:81:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/PerformanceView.xaml:83:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/PerformanceView.xaml:85:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/PerformanceView.xaml:223:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/PerformanceView.xaml:226:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/PerformanceView.xaml:229:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/PerformanceView.xaml:232:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/StaffAttendanceView.xaml:18:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/StaffAttendanceView.xaml:49:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/StaffAttendanceView.xaml:56:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/StaffAttendanceView.xaml:63:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/StaffAttendanceView.xaml:250:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Staff/Views/StaffAttendanceView.xaml:328:StateView",
+      "status": "consistent",
+      "reason": "Empty-state glyph is rendered by the shared StateView template using the Empty role size."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/StageRules/Views/StageRulesView.xaml:293:TextBlock",
+      "status": "intentional_variant",
+      "reason": "Arabic quotation punctuation in explanatory prose, not an icon."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/StudentProfile/Views/HealthProfileSectionView.xaml:56:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/StudentProfile/Views/HealthProfileSectionView.xaml:377:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/StudentProfile/Views/StudentProfileView.xaml:212:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/StudentProfile/Views/StudentProfileView.xaml:279:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/StudentProfile/Views/StudentProfileView.xaml:289:Border",
+      "status": "consistent",
+      "reason": "Shared 40x40 icon badge container; inner glyph uses its separate icon role."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/StudentProfile/Views/StudentProfileView.xaml:290:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/StudentProfile/Views/StudentProfileView.xaml:340:Border",
+      "status": "consistent",
+      "reason": "Shared 40x40 icon badge container; inner glyph uses its separate icon role."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/StudentProfile/Views/StudentProfileView.xaml:341:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/StudentProfile/Views/StudentProfileView.xaml:411:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/StudentProfile/Views/StudentProfileView.xaml:421:Border",
+      "status": "consistent",
+      "reason": "Shared 40x40 icon badge container; inner glyph uses its separate icon role."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/StudentProfile/Views/StudentProfileView.xaml:422:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/StudentProfile/Views/StudentProfileView.xaml:505:Border",
+      "status": "consistent",
+      "reason": "Shared 40x40 icon badge container; inner glyph uses its separate icon role."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/StudentProfile/Views/StudentProfileView.xaml:506:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/StudentProfile/Views/StudentProfileView.xaml:589:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/StudentProfile/Views/StudentProfileView.xaml:593:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/StudentProfile/Views/StudentProfileView.xaml:603:Border",
+      "status": "consistent",
+      "reason": "Shared 40x40 icon badge container; inner glyph uses its separate icon role."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/StudentProfile/Views/StudentProfileView.xaml:604:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/StudentProfile/Views/StudentProfileView.xaml:654:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/StudentProfile/Views/StudentProfileView.xaml:664:Border",
+      "status": "consistent",
+      "reason": "Shared 40x40 icon badge container; inner glyph uses its separate icon role."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/StudentProfile/Views/StudentProfileView.xaml:665:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Students/Views/StudentEditorView.xaml:17:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Students/Views/StudentEditorView.xaml:32:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Students/Views/StudentFilesView.xaml:15:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Students/Views/StudentFilesView.xaml:82:StateView",
+      "status": "consistent",
+      "reason": "Empty-state glyph is rendered by the shared StateView template using the Empty role size."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Students/Views/StudentMovementsView.xaml:17:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Students/Views/StudentMovementsView.xaml:27:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Students/Views/StudentMovementsView.xaml:157:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Students/Views/StudentMovementsView.xaml:178:StateView",
+      "status": "consistent",
+      "reason": "Empty-state glyph is rendered by the shared StateView template using the Empty role size."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Students/Views/StudentSortHeader.xaml:14:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Sort}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Students/Views/StudentsListView.xaml:39:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Students/Views/StudentsListView.xaml:49:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Students/Views/StudentsListView.xaml:148:StateView",
+      "status": "consistent",
+      "reason": "Empty-state glyph is rendered by the shared StateView template using the Empty role size."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Students/Views/StudentsListView.xaml:329:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Students/Views/StudentsStatusView.xaml:16:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Students/Views/StudentsStatusView.xaml:25:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Students/Views/StudentsStatusView.xaml:144:StateView",
+      "status": "consistent",
+      "reason": "Empty-state glyph is rendered by the shared StateView template using the Empty role size."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Teachers/Views/TeacherDetailView.xaml:27:StateView",
+      "status": "consistent",
+      "reason": "Empty-state glyph is rendered by the shared StateView template using the Empty role size."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Teachers/Views/TeacherEditorView.xaml:16:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Teachers/Views/TeacherEditorView.xaml:134:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Teachers/Views/TeachersView.xaml:28:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Teachers/Views/TeachersView.xaml:38:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Teachers/Views/TeachersView.xaml:47:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Teachers/Views/TeachersView.xaml:154:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Teachers/Views/TeachersView.xaml:160:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Teachers/Views/TeachersView.xaml:166:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Teachers/Views/TeachersView.xaml:172:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Teachers/Views/TeachersView.xaml:178:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Teachers/Views/TeachersView.xaml:257:StateView",
+      "status": "consistent",
+      "reason": "Empty-state glyph is rendered by the shared StateView template using the Empty role size."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Timetable/Views/TimetableRedistributionView.xaml:30:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Timetable/Views/TimetableRedistributionView.xaml:42:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Timetable/Views/TimetableRedistributionView.xaml:68:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Timetable/Views/TimetableRedistributionView.xaml:81:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Timetable/Views/TimetableRedistributionView.xaml:85:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Timetable/Views/TimetableRedistributionView.xaml:89:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Timetable/Views/TimetableRedistributionView.xaml:290:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Small}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Timetable/Views/TimetableRedistributionView.xaml:299:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Small}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Timetable/Views/TimetableRedistributionView.xaml:313:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Small}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Timetable/Views/TimetableRedistributionView.xaml:321:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Small}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Timetable/Views/TimetableTeacherEditDialog.xaml:36:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Accent}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Timetable/Views/TimetableView.xaml:40:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Small}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Timetable/Views/TimetableView.xaml:54:StateView",
+      "status": "consistent",
+      "reason": "Empty-state glyph is rendered by the shared StateView template using the Empty role size."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/Timetable/Views/TimetableView.xaml:239:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Small}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/UnresolvedWorklist/UnresolvedWorklistView.xaml:17:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.App/UnresolvedWorklist/UnresolvedWorklistView.xaml:27:StateView",
+      "status": "consistent",
+      "reason": "Empty-state glyph is rendered by the shared StateView template using the Empty role size."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Controls/DialogWindow.xaml:17:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Accent}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml:178:TextBlock",
+      "status": "intentional_variant",
+      "reason": "Design gallery demonstrations retain their sample sizes; not a production sizing default."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml:191:TextBlock",
+      "status": "intentional_variant",
+      "reason": "Design gallery demonstrations retain their sample sizes; not a production sizing default."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml:284:TextBlock",
+      "status": "intentional_variant",
+      "reason": "Design gallery demonstrations retain their sample sizes; not a production sizing default."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml:287:TextBlock",
+      "status": "intentional_variant",
+      "reason": "Design gallery demonstrations retain their sample sizes; not a production sizing default."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml:290:TextBlock",
+      "status": "intentional_variant",
+      "reason": "Design gallery demonstrations retain their sample sizes; not a production sizing default."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml:293:TextBlock",
+      "status": "intentional_variant",
+      "reason": "Design gallery demonstrations retain their sample sizes; not a production sizing default."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml:435:StateView",
+      "status": "intentional_variant",
+      "reason": "Design gallery demonstrations retain their sample sizes; not a production sizing default."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml:559:StateView",
+      "status": "intentional_variant",
+      "reason": "Design gallery demonstrations retain their sample sizes; not a production sizing default."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml:597:TextBlock",
+      "status": "intentional_variant",
+      "reason": "Design gallery demonstrations retain their sample sizes; not a production sizing default."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Components.xaml:56:Style",
+      "status": "consistent",
+      "reason": "Shared style, glyph trigger or font declaration; consumer size is set by its template/icon role."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Components.xaml:251:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Small}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Components.xaml:475:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Accent}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Components.xaml:485:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Small}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Components.xaml:493:Setter",
+      "status": "consistent",
+      "reason": "Shared style, glyph trigger or font declaration; consumer size is set by its template/icon role."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Components.xaml:498:Setter",
+      "status": "consistent",
+      "reason": "Shared style, glyph trigger or font declaration; consumer size is set by its template/icon role."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Components.xaml:503:Setter",
+      "status": "consistent",
+      "reason": "Shared style, glyph trigger or font declaration; consumer size is set by its template/icon role."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Controls.Buttons.xaml:348:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Small}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Controls.Containers.xaml:107:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Small}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Controls.Data.xaml:195:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Sort}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Controls.Data.xaml:208:Setter",
+      "status": "consistent",
+      "reason": "Shared style, glyph trigger or font declaration; consumer size is set by its template/icon role."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Controls.Data.xaml:212:Setter",
+      "status": "consistent",
+      "reason": "Shared style, glyph trigger or font declaration; consumer size is set by its template/icon role."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Controls.Inputs.xaml:185:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Small}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Controls.Inputs.xaml:398:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Default}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Templates.Layout.xaml:133:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Empty}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Templates.Layout.xaml:147:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Hero}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Templates.Layout.xaml:207:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Accent}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Templates.Layout.xaml:219:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Small}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Templates.Layout.xaml:246:Setter",
+      "status": "consistent",
+      "reason": "Shared style, glyph trigger or font declaration; consumer size is set by its template/icon role."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Templates.Layout.xaml:252:Setter",
+      "status": "consistent",
+      "reason": "Shared style, glyph trigger or font declaration; consumer size is set by its template/icon role."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Templates.Layout.xaml:258:Setter",
+      "status": "consistent",
+      "reason": "Shared style, glyph trigger or font declaration; consumer size is set by its template/icon role."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Templates.Layout.xaml:290:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Small}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Templates.Layout.xaml:356:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Templates.Layout.xaml:370:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Small}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Templates.Layout.xaml:424:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Small}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Templates.Layout.xaml:432:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Small}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Templates.Layout.xaml:473:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Small}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Templates.Layout.xaml:534:TextBlock",
+      "status": "consistent",
+      "reason": "Explicit icon role: {DynamicResource Pencil.IconSize.Accent}; semantic font/glyph and caller reviewed."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Templates.Layout.xaml:640:StatCard",
+      "status": "consistent",
+      "reason": "Glyph is rendered by the shared StatCard template at the Accent role size in its stat badge."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Templates.Layout.xaml:720:TextBlock",
+      "status": "consistent",
+      "reason": "Uses shared Ui.Icon/default icon role or a reviewed template-driven glyph binding."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Tokens.xaml:10:FontFamily",
+      "status": "consistent",
+      "reason": "Shared style, glyph trigger or font declaration; consumer size is set by its template/icon role."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Typography.xaml:48:Style",
+      "status": "consistent",
+      "reason": "Shared style, glyph trigger or font declaration; consumer size is set by its template/icon role."
+    },
+    {
+      "id": "dotnet/src/Pencil2.UI/Themes/Typography.xaml:49:Setter",
+      "status": "consistent",
+      "reason": "Shared style, glyph trigger or font declaration; consumer size is set by its template/icon role."
+    }
+  ]
+}

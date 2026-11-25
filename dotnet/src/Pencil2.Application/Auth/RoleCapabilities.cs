@@ -86,6 +86,17 @@ public static class RoleCapabilities
             ["absence-analytics"] = AllStaff,
             ["absence-correspondence"] = Correspond,
             ["grades-sheets"] = Grades,
+            ["periodic-grade-sheets"] = Grades,
+            ["exam-paper-tracking"] =
+            [
+                Roles.Principal, Roles.Supervisor, Roles.ExternalGuardian, Roles.AdminAssistant,
+                Roles.EducationalSpecialist, Roles.Viewer,
+            ],
+            ["class-council"] =
+            [
+                Roles.Principal, Roles.Supervisor, Roles.ExternalGuardian, Roles.AdminAssistant,
+                Roles.EducationalSpecialist, Roles.Viewer,
+            ],
             ["exam-papers"] = [],
             ["grades-results"] = Grades,
             ["results-hub"] = Grades,
@@ -200,12 +211,16 @@ public static class RoleCapabilities
         Capability.AbsencesWrite,
         Capability.CorrespondenceWrite,
         Capability.GradesWrite,
+        Capability.ExamPaperReceiptWrite,
+        Capability.ClassCouncilReview,
+        Capability.ClassCouncilApprove,
         Capability.TeachersWrite,
         Capability.TeachersDelete,
         Capability.StaffWrite,
         Capability.InspectorsWrite,
         Capability.ProfileWrite,
         Capability.OrientationWrite,
+        Capability.OrientationApprove,
         Capability.ImportWrite,
         Capability.SchoolSettingsWrite,
         Capability.UserAdmin,
@@ -347,6 +362,12 @@ public static class RoleCapabilities
         Grant(Roles.Principal, Capability.SchoolSettingsWrite, Capability.RuleEdit);
         Grant(Roles.Principal, Capability.YearReopen);
         Grant(Roles.Admin, Capability.RuleEdit);
+
+        Grant(Roles.Principal, Capability.ExamPaperReceiptWrite, Capability.ClassCouncilReview, Capability.ClassCouncilApprove, Capability.OrientationApprove);
+        Grant(Roles.Supervisor, Capability.ExamPaperReceiptWrite, Capability.ClassCouncilReview, Capability.ClassCouncilApprove, Capability.OrientationApprove);
+        Grant(Roles.ExternalGuardian, Capability.ExamPaperReceiptWrite, Capability.ClassCouncilReview);
+        Grant(Roles.AdminAssistant, Capability.ExamPaperReceiptWrite, Capability.ClassCouncilReview);
+        Grant(Roles.EducationalSpecialist, Capability.ClassCouncilReview);
 
         return grants.ToFrozenDictionary(
             pair => pair.Key,

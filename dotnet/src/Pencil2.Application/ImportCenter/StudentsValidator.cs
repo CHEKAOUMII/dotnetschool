@@ -113,6 +113,9 @@ public sealed class StudentsValidator : IImportValidator
             ValidRows: validCount,
             Rejects: rejects,
             UnmappableCodes: unmappable,
-            CanCommit: canCommit);
+            CanCommit: canCommit)
+        {
+            StudentCoverage = DepartedStudentsDetector.ExtractCoverage(rows),
+        };
     }
 }

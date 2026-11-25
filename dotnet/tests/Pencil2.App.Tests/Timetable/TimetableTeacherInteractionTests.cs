@@ -1,3 +1,5 @@
+using Pencil2.App.Services;
+using Pencil2.App.Tests.TestDoubles;
 using Pencil2.App.Timetable;
 using Pencil2.Application.Timetable;
 using Xunit;
@@ -431,6 +433,80 @@ public sealed class TimetableTeacherInteractionTests
         Assert.False(tab.ConfirmMoveCommand.CanExecute(null));
         Assert.False(workspace.IsDirty);
         Assert.Empty(workspace.PendingOperations);
+    }
+
+    [Fact]
+    public void DeleteCommandRequiresDangerConfirmationWhenMessageServiceIsProvided()
+    {
+        TimetableWorkspace workspace = CreateWorkspace();
+        TimetableActivity activity = workspace.DraftDocument.Activities[0];
+        var messages = new RecordingConfirmMessageService { ConfirmReturn = false };
+        bool? closedWith = null;
+        var editor = new TimetableTeacherEditViewModel(
+            workspace,
+            "T1",
+            existingActivity: activity,
+            messages: messages);
+        editor.RequestClose += ok => closedWith = ok;
+
+        // 1. Declining confirmation keeps lesson intact
+        editor.DeleteCommand.Execute(null);
+        Assert.NotNull(messages.LastConfirm);
+        Assert.Equal(ConfirmType.Danger, messages.LastConfirm.Type);
+        Assert.Equal("حذف الحصة", messages.LastConfirm.ConfirmText);
+        Assert.Null(closedWith);
+        Assert.Equal(2, workspace.DraftDocument.Activities.Count);
+
+        // 2. Accepting confirmation deletes lesson and closes dialog
+        messages.ConfirmReturn = true;
+        editor.DeleteCommand.Execute(null);
+        Assert.Equal(true, closedWith);
+        Assert.Single(workspace.DraftDocument.Activities);
+    }
+
+    [Fact]
+    public void StaleSelectedActivityDoesNotThrowOnStartMoveAndGuardedCommandsRouteExceptionsToSink()
+    {
+        TimetableWorkspace workspace = CreateWorkspace();
+        var sink = new RecordingErrorSink();
+        using TimetableTeacherTabViewModel tab = new(workspace, canWrite: true, errorSink: sink);
+        tab.SelectedTeacher = workspace.DraftDocument.ResolveTeacher("T1");
+        tab.IsEditMode = true;
+
+        TimetableActivity lesson = workspace.GetTeacherLessons("T1")[0];
+        tab.SelectActivity(lesson);
+        Assert.True(tab.StartMoveCommand.CanExecute(null));
+
+        // Remove activity directly from workspace without clearing tab selection first
+        workspace.DeleteLesson(lesson);
+        tab.StartMoveCommand.Execute(null);
+
+        Assert.False(tab.IsMoving);
+        Assert.Empty(sink.Reported);
+
+        // Unexpected failure inside DialogOpener routes through guarded command to errorSink
+        tab.DialogOpener = _ => throw new InvalidOperationException("dialog boom");
+        tab.OpenAddLessonCommand.Execute(null);
+        Assert.Single(sink.Reported);
+        Assert.IsType<InvalidOperationException>(sink.Reported[0]);
+    }
+
+    private sealed class RecordingConfirmMessageService : IMessageService
+    {
+        public bool ConfirmReturn { get; set; }
+        public ConfirmRequest? LastConfirm { get; private set; }
+        public event EventHandler<(string Message, MessageSeverity Severity)>? ToastRaised { add { } remove { } }
+        public event EventHandler<IReadOnlyList<FieldValidation>>? ValidationReported { add { } remove { } }
+        public void Toast(string message, MessageSeverity severity = MessageSeverity.Info) { }
+        public ILoadingHandle Loading(string message) => throw new NotSupportedException();
+        public Task<int> ActionAsync(ActionRequest request, CancellationToken ct = default) => throw new NotSupportedException();
+        public void ReportValidation(IEnumerable<FieldValidation> issues) { }
+
+        public Task<ConfirmResult> ConfirmAsync(ConfirmRequest request, CancellationToken ct = default)
+        {
+            LastConfirm = request;
+            return Task.FromResult(new ConfirmResult(ConfirmReturn, null, !ConfirmReturn));
+        }
     }
 
     private static TimetableWorkspace CreateWorkspace()

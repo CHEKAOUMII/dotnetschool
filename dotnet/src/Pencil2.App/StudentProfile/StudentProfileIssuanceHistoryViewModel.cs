@@ -5,10 +5,12 @@ using System.Text;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Issuance;
 using Pencil2.Domain.Issuance;
+using Serilog;
 
 namespace Pencil2.App.StudentProfile;
 
@@ -24,7 +26,20 @@ public sealed partial class StudentProfileIssuanceHistoryViewModel : PageViewMod
     private string _studentName;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasStatusMessage))]
     private string? _statusMessage;
+
+    public bool HasStatusMessage
+    {
+        get => !string.IsNullOrWhiteSpace(StatusMessage);
+        set
+        {
+            if (!value)
+            {
+                StatusMessage = null;
+            }
+        }
+    }
 
     [ObservableProperty]
     private string? _snapshotErrorMessage;
@@ -110,11 +125,17 @@ public sealed partial class StudentProfileIssuanceHistoryViewModel : PageViewMod
                 StatusMessage = "لا توجد سجلات طباعة أو إصدار محفوظة لهذا التلميذ.";
             }
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex)
         {
+            UserError err = DescribeError(ex);
+            if (err.Kind == ErrorKind.Cancelled)
+            {
+                return;
+            }
+
             Records.Clear();
             SelectedRecord = null;
-            StatusMessage = $"تعذر تحميل سجلات الإصدار: {DescribeError(ex).Message}";
+            StatusMessage = $"تعذر تحميل سجلات الإصدار: {err.Message}";
         }
     }
 
@@ -235,11 +256,16 @@ public sealed partial class StudentProfileIssuanceHistoryViewModel : PageViewMod
             SelectedSnapshot = snap;
             StoredSubjectAverages = snap.SubjectAverages.ToList();
         }
-        catch
+        catch (Exception ex)
         {
+            Log.Warning(
+                ex,
+                "Snapshot consistency check failed for issuance record {IssuanceKey}",
+                value.IssuanceKey);
+            UserError err = DescribeError(ex);
             SelectedSnapshot = null;
             StoredSubjectAverages = [];
-            SnapshotErrorMessage = "حمولة الأثر الحسابي غير صالحة.";
+            SnapshotErrorMessage = "فشل التحقق من تطابق النسخة المحفوظة." + err.ReferenceSuffix;
         }
     }
 

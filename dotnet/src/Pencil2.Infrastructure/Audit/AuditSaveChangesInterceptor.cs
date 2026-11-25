@@ -28,6 +28,7 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
     private static readonly AsyncLocal<bool> SavingWithAudit = new();
 
     private static readonly AsyncLocal<string?> AmbientReason = new();
+    private static readonly AsyncLocal<PassTwoAuditScope?> ActivePassTwoAudit = new();
 
     private readonly TimeProvider _clock;
     private readonly ICurrentUser _currentUser;
@@ -43,6 +44,47 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
         string? previous = AmbientReason.Value;
         AmbientReason.Value = reason;
         return new RestoreOnDispose(previous);
+    }
+
+    private static string ConfirmedCorrectionReason(ConfirmedCorrection correction) =>
+        $"تصحيح تاريخي {correction.Operation.SchoolYear} ({correction.Operation.Name}): {correction.Reason}";
+
+    private static RestorePassTwoScope EnterPassTwoAuditScope(
+        DbContext context,
+        ConfirmedCorrection? correction,
+        List<AuditLogEntry> auditRows)
+    {
+        PassTwoAuditScope? previous = ActivePassTwoAudit.Value;
+        var owned = new HashSet<AuditLogEntry>(auditRows, ReferenceEqualityComparer.Instance);
+        ActivePassTwoAudit.Value = new PassTwoAuditScope(context, correction, owned);
+        return new RestorePassTwoScope(previous);
+    }
+
+    internal static bool IsOwnedPassTwoAudit(
+        DbContext context,
+        EntityEntry entry,
+        ConfirmedCorrection correction)
+    {
+        if (entry.Entity is not AuditLogEntry audit
+            || entry.State != EntityState.Added
+            || audit.Id != 0
+            || !entry.Property(nameof(AuditLogEntry.Id)).IsTemporary)
+        {
+            return false;
+        }
+
+        PassTwoAuditScope? scope = ActivePassTwoAudit.Value;
+        if (scope is null
+            || !ReferenceEquals(scope.Context, context)
+            || !ReferenceEquals(scope.Correction, correction)
+            || !scope.OwnedAudits.Contains(audit))
+        {
+            return false;
+        }
+
+        return audit.ActorUserId == correction.ActorId
+            && string.Equals(audit.CycleCode, correction.Operation.CycleCode, StringComparison.Ordinal)
+            && string.Equals(audit.Reason, ConfirmedCorrectionReason(correction), StringComparison.Ordinal);
     }
 
     public override InterceptionResult<int> SavingChanges(
@@ -96,8 +138,12 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
             try
             {
                 int entityCount = context.SaveChanges();
-                AddAuditRows(context, plans);
-                int auditCount = context.SaveChanges();
+                List<AuditLogEntry> auditRows = AddAuditRows(context, plans);
+                int auditCount;
+                using (EnterPassTwoAuditScope(context, ConfirmedCorrection.Current, auditRows))
+                {
+                    auditCount = context.SaveChanges();
+                }
                 ConfirmedCorrection.Current?.RequireValid();
                 owned?.Commit();
                 return entityCount + auditCount;
@@ -132,8 +178,12 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
             try
             {
                 int entityCount = await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
-                AddAuditRows(context, plans);
-                int auditCount = await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                List<AuditLogEntry> auditRows = AddAuditRows(context, plans);
+                int auditCount;
+                using (EnterPassTwoAuditScope(context, ConfirmedCorrection.Current, auditRows))
+                {
+                    auditCount = await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                }
                 ConfirmedCorrection.Current?.RequireValid();
                 if (owned is not null)
                 {
@@ -208,7 +258,7 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
         StudentFileCorrectionPlan.Current?.BindAuditStamp(context, now);
         string? reason = correction is null
             ? AmbientReason.Value
-            : $"تصحيح تاريخي {correction.Operation.SchoolYear} ({correction.Operation.Name}): {correction.Reason}";
+            : ConfirmedCorrectionReason(correction);
         if (correction is not null && actor != correction.ActorId)
         {
             throw new InvalidOperationException("The audit actor does not match the confirmed correction.");
@@ -291,11 +341,11 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
         return plans;
     }
 
-    private static void AddAuditRows(DbContext context, List<AuditPlan> plans)
+    private static List<AuditLogEntry> AddAuditRows(DbContext context, List<AuditPlan> plans)
     {
         if (plans.Count == 0)
         {
-            return;
+            return [];
         }
 
         var rows = new List<AuditLogEntry>(plans.Count);
@@ -333,6 +383,7 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
         }
 
         context.AddRange(rows);
+        return rows;
     }
 
     private static void StampTimestamps(EntityEntry entry, DateTime now)
@@ -480,6 +531,25 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
         long? ActorUserId,
         string? Reason,
         DateTime UtcAt);
+
+    private sealed record PassTwoAuditScope(
+        DbContext Context,
+        ConfirmedCorrection? Correction,
+        HashSet<AuditLogEntry> OwnedAudits);
+
+    private sealed class RestorePassTwoScope(PassTwoAuditScope? previous) : IDisposable
+    {
+        private bool _disposed;
+
+        public void Dispose()
+        {
+            if (!_disposed)
+            {
+                ActivePassTwoAudit.Value = previous;
+                _disposed = true;
+            }
+        }
+    }
 
     private sealed class RestoreOnDispose(string? previous) : IDisposable
     {

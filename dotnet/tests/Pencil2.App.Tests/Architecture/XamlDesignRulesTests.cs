@@ -40,6 +40,18 @@ public sealed partial class XamlDesignRulesTests
 
     private static readonly Regex LocalBoolToVisibility = new(@"<BooleanToVisibilityConverter", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
+    private static readonly Regex UiResourceReference = new(
+        @"\{(?:StaticResource|DynamicResource)\s+(?:ResourceKey=)?(Ui\.[A-Za-z0-9_.]+)",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly Regex PencilResourceReference = new(
+        @"\{(?:StaticResource|DynamicResource)\s+(?:ResourceKey=)?(Pencil\.[A-Za-z0-9_.]+)",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly Regex ThemeDictionaryMerge = new(
+        @"Pencil2\.UI;component/Themes/([A-Za-z0-9_.]+\.xaml)",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
     private static readonly (string Id, string Label, Func<string, int> Count)[] Rules =
     [
         ("R1", "hex color", text => HexColor.Count(text)),
@@ -184,6 +196,354 @@ public sealed partial class XamlDesignRulesTests
         }
 
         Assert.True(offenders.Count == 0, Environment.NewLine + string.Join(Environment.NewLine, offenders));
+    }
+
+    [Fact]
+    public void EveryAppUiResourceReferenceExistsInUiLibrary()
+    {
+        HashSet<string> globalKeys = CollectAppUiGlobalKeys();
+        List<string> missing = [];
+
+        foreach (string file in XamlFiles(Path.Combine(SolutionPaths.Root, "src", "Pencil2.App")))
+        {
+            string relative = Path.GetRelativePath(SolutionPaths.Root, file).Replace('\\', '/');
+            string text = ReadStripped(file);
+            foreach (string key in FindMissingUiKeys(text, globalKeys))
+            {
+                missing.Add($"{relative}: missing Ui resource key '{key}'");
+            }
+        }
+
+        Assert.True(missing.Count == 0, Environment.NewLine + string.Join(Environment.NewLine, missing));
+    }
+
+    [Fact]
+    public void UiResourceReferenceValidationFlagsMissingKeys()
+    {
+        HashSet<string> globalKeys = CollectAppUiGlobalKeys();
+        const string sample = """
+            <Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+              <ComboBox IsEnabled="{Binding Flag, Converter={StaticResource Ui.NotBoolConverter}}" />
+              <Button Style="{StaticResource Ui.Button.Default}" />
+              <Button Style="{StaticResource Ui.Button.Secondary}" />
+            </Grid>
+            """;
+
+        List<string> missing = [.. FindMissingUiKeys(sample, globalKeys)];
+        Assert.Contains("Ui.NotBoolConverter", missing);
+        Assert.Contains("Ui.Button.Default", missing);
+        Assert.DoesNotContain("Ui.Button.Secondary", missing);
+    }
+
+    [Fact]
+    public void EveryPencilResourceReferenceExistsInMergedUiDictionaries()
+    {
+        HashSet<string> globalKeys = CollectAppPencilGlobalKeys();
+        HashSet<string> lightKeys = CollectThemeKeySet("Colors.Light.xaml");
+        HashSet<string> darkKeys = CollectThemeKeySet("Colors.Dark.xaml");
+        List<string> missing = [];
+
+        foreach (string file in XamlFiles(Path.Combine(SolutionPaths.Root, "src", "Pencil2.UI"))
+                     .Concat(XamlFiles(Path.Combine(SolutionPaths.Root, "src", "Pencil2.App"))))
+        {
+            string relative = Path.GetRelativePath(SolutionPaths.Root, file).Replace('\\', '/');
+            string text = ReadStripped(file);
+            foreach (string problem in FindMissingPencilKeys(text, globalKeys, lightKeys, darkKeys))
+            {
+                missing.Add($"{relative}: {problem}");
+            }
+        }
+
+        Assert.True(missing.Count == 0, Environment.NewLine + string.Join(Environment.NewLine, missing));
+    }
+
+    [Fact]
+    public void PencilResourceReferenceValidationFlagsMissingKeysAndThemeAlternatives()
+    {
+        HashSet<string> globalKeys = CollectAppPencilGlobalKeys();
+        HashSet<string> lightKeys = CollectThemeKeySet("Colors.Light.xaml");
+        HashSet<string> darkKeys = CollectThemeKeySet("Colors.Dark.xaml");
+        const string sample = """
+            <Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+              <Border Background="{DynamicResource Pencil.SurfaceBg}" />
+              <Border BorderBrush="{StaticResource Pencil.BorderDefault}" />
+            </Grid>
+            """;
+
+        List<string> missing = [.. FindMissingPencilKeys(sample, globalKeys, lightKeys, darkKeys)];
+        Assert.Contains(missing, m => m.Contains("Pencil.SurfaceBg", StringComparison.Ordinal));
+        Assert.Contains(missing, m => m.Contains("Pencil.BorderDefault", StringComparison.Ordinal));
+
+        const string localDeclaration = """
+            <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                                xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+              <SolidColorBrush x:Key="Pencil.LocalTest" Color="#123456" />
+              <Border Background="{DynamicResource Pencil.LocalTest}" />
+            </ResourceDictionary>
+            """;
+        Assert.Empty(FindMissingPencilKeys(
+            localDeclaration,
+            new HashSet<string>(StringComparer.Ordinal),
+            new HashSet<string>(StringComparer.Ordinal),
+            new HashSet<string>(StringComparer.Ordinal)));
+
+        const string oneThemeReference = """
+            <Grid xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+              <Border Background="{DynamicResource Pencil.ColorOnlyInLight}" />
+            </Grid>
+            """;
+        HashSet<string> onlyLight = new(StringComparer.Ordinal) { "Pencil.ColorOnlyInLight" };
+        HashSet<string> noDark = new(StringComparer.Ordinal);
+        List<string> parity = [
+            .. FindMissingPencilKeys(
+                oneThemeReference,
+                onlyLight,
+                onlyLight,
+                noDark),
+        ];
+        Assert.Contains(parity, m => m.Contains("Colors.Dark.xaml", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ExamsRoomsAndGradesResultsUseDistinctGlossaryYearContracts()
+    {
+        string examsText = ReadStripped(Path.Combine(
+            SolutionPaths.Root, "src", "Pencil2.App", "Exams", "Views", "ExamsRoomsView.xaml"));
+        string gradesText = ReadStripped(Path.Combine(
+            SolutionPaths.Root, "src", "Pencil2.App", "Grades", "Views", "GradesResultsView.xaml"));
+
+        XElement examsScaffold = XDocument.Parse(examsText).Descendants()
+            .Single(e => e.Name.LocalName == "PageScaffold");
+        string? examsBadge = (string?)examsScaffold.Attribute("Badge");
+        Assert.NotNull(examsBadge);
+        Assert.Contains("سنة الجلسة", examsBadge);
+
+        XDocument gradesDocument = XDocument.Parse(gradesText);
+        XElement gradesScaffold = gradesDocument.Descendants()
+            .Single(e => e.Name.LocalName == "PageScaffold");
+        string? gradesBadge = (string?)gradesScaffold.Attribute("Badge");
+        Assert.NotNull(gradesBadge);
+        Assert.Contains("سنة البيانات", gradesBadge);
+        Assert.DoesNotContain("ExportStatusLabel", gradesBadge);
+
+        XElement actions = gradesDocument.Descendants()
+            .Single(e => e.Name.LocalName.EndsWith(".Actions", StringComparison.Ordinal));
+        Assert.Contains(
+            actions.DescendantsAndSelf().SelectMany(e => e.Attributes()),
+            a => a.Value.Contains("ExportStatusLabel", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void LookupPickerHasPrimaryAndSecondaryProductionAdoption()
+    {
+        string gradesText = ReadStripped(Path.Combine(
+            SolutionPaths.Root, "src", "Pencil2.App", "Grades", "Views", "GradesSheetsView.xaml"));
+        string timetableText = ReadStripped(Path.Combine(
+            SolutionPaths.Root, "src", "Pencil2.App", "Timetable", "Views", "TimetableView.xaml"));
+
+        Assert.Contains("<ui:LookupPicker", gradesText, StringComparison.Ordinal);
+        Assert.Contains("<ui:LookupPicker", timetableText, StringComparison.Ordinal);
+        Assert.Contains("SelectedItem=\"{Binding SelectedTeacher, Mode=TwoWay}\"", timetableText);
+    }
+
+    [Fact]
+    public void ResolvedUiBaselineContractsRemainPresentInCurrentSource()
+    {
+        string gradesText = ReadStripped(Path.Combine(
+            SolutionPaths.Root, "src", "Pencil2.App", "Grades", "Views", "GradesSheetsView.xaml"));
+        string workspaceText = ReadStripped(Path.Combine(
+            SolutionPaths.Root, "src", "Pencil2.App", "Teachers", "Views", "TeacherWorkspaceView.xaml"));
+        string teacherDetailText = ReadStripped(Path.Combine(
+            SolutionPaths.Root, "src", "Pencil2.App", "Teachers", "Views", "TeacherDetailView.xaml"));
+        string numberCellsText = ReadStripped(Path.Combine(
+            SolutionPaths.UiThemes, "Controls.Data.xaml"));
+        string typographyText = ReadStripped(Path.Combine(
+            SolutionPaths.UiThemes, "Typography.xaml"));
+        string shellText = ReadStripped(Path.Combine(
+            SolutionPaths.Root, "src", "Pencil2.App", "Shell", "ShellWindow.xaml"));
+
+        Assert.Contains("BasedOn=\"{StaticResource Ui.Card}\"", gradesText);
+        Assert.Contains("IsEmbedded=\"True\"", workspaceText);
+        Assert.Contains("DataTrigger Binding=\"{Binding IsEmbedded", teacherDetailText);
+        Assert.Contains("Property=\"Typography.NumeralAlignment\"", numberCellsText);
+        Assert.Contains("Property=\"Typography.NumeralAlignment\"", typographyText);
+        Assert.Contains("Value=\"Tabular\"", numberCellsText);
+        Assert.Contains("Value=\"Tabular\"", typographyText);
+        Assert.Contains("قاعدة البيانات المحلية نشطة", shellText);
+        Assert.DoesNotContain("متصل / 100%", shellText);
+
+        foreach (string file in XamlFiles(Path.Combine(SolutionPaths.Root, "src", "Pencil2.UI"))
+                     .Concat(XamlFiles(Path.Combine(SolutionPaths.Root, "src", "Pencil2.App"))))
+        {
+            string text = ReadStripped(file);
+            Assert.DoesNotContain("Pencil.SurfaceBg", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("Pencil.BorderDefault", text, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void AcademicSchoolYearBadgesNameTheirGlossaryConcept()
+    {
+        List<string> ambiguous = [];
+        foreach (string file in XamlFiles(Path.Combine(SolutionPaths.Root, "src", "Pencil2.App")))
+        {
+            string text = ReadStripped(file);
+            if (text.Contains("Badge=\"{Binding SchoolYear}\"", StringComparison.Ordinal))
+            {
+                ambiguous.Add(Path.GetRelativePath(SolutionPaths.Root, file));
+            }
+        }
+
+        Assert.Empty(ambiguous);
+    }
+
+    private static IEnumerable<string> FindMissingUiKeys(string xamlText, HashSet<string> globalKeys)
+    {
+        HashSet<string> availableKeys = new(globalKeys, StringComparer.Ordinal);
+        string themesRoot = SolutionPaths.UiThemes;
+
+        foreach (Match merge in ThemeDictionaryMerge.Matches(xamlText))
+        {
+            HashSet<string> visited = new(StringComparer.OrdinalIgnoreCase);
+            CollectThemeDictionaryKeys(Path.Combine(themesRoot, merge.Groups[1].Value), themesRoot, availableKeys, visited);
+        }
+
+        CollectDeclaredKeys(XDocument.Parse(xamlText), availableKeys);
+
+        HashSet<string> reported = new(StringComparer.Ordinal);
+        foreach (Match reference in UiResourceReference.Matches(xamlText))
+        {
+            string key = reference.Groups[1].Value;
+            if (!availableKeys.Contains(key) && reported.Add(key))
+            {
+                yield return key;
+            }
+        }
+    }
+
+    private static IEnumerable<string> FindMissingPencilKeys(
+        string xamlText,
+        HashSet<string> globalKeys,
+        HashSet<string> lightKeys,
+        HashSet<string> darkKeys)
+    {
+        HashSet<string> availableKeys = new(globalKeys, StringComparer.Ordinal);
+        string themesRoot = SolutionPaths.UiThemes;
+
+        foreach (Match merge in ThemeDictionaryMerge.Matches(xamlText))
+        {
+            HashSet<string> visited = new(StringComparer.OrdinalIgnoreCase);
+            CollectThemeDictionaryKeys(
+                Path.Combine(themesRoot, merge.Groups[1].Value),
+                themesRoot,
+                availableKeys,
+                visited);
+        }
+
+        CollectDeclaredKeys(XDocument.Parse(xamlText), availableKeys);
+
+        HashSet<string> reported = new(StringComparer.Ordinal);
+        foreach (Match reference in PencilResourceReference.Matches(xamlText))
+        {
+            string key = reference.Groups[1].Value;
+            if (!availableKeys.Contains(key) && reported.Add("missing|" + key))
+            {
+                yield return $"missing Pencil resource key '{key}'";
+            }
+
+            if (lightKeys.Contains(key) || darkKeys.Contains(key))
+            {
+                if (!lightKeys.Contains(key) && reported.Add("light|" + key))
+                {
+                    yield return $"Pencil resource key '{key}' missing in Colors.Light.xaml";
+                }
+
+                if (!darkKeys.Contains(key) && reported.Add("dark|" + key))
+                {
+                    yield return $"Pencil resource key '{key}' missing in Colors.Dark.xaml";
+                }
+            }
+        }
+    }
+
+    private static HashSet<string> CollectAppPencilGlobalKeys()
+    {
+        HashSet<string> keys = new(StringComparer.Ordinal);
+        string themesRoot = SolutionPaths.UiThemes;
+        foreach (string file in new[] { "Pencil.xaml", "Colors.Light.xaml", "Colors.Dark.xaml" })
+        {
+            HashSet<string> visited = new(StringComparer.OrdinalIgnoreCase);
+            CollectThemeDictionaryKeys(Path.Combine(themesRoot, file), themesRoot, keys, visited);
+        }
+
+        return keys;
+    }
+
+    private static HashSet<string> CollectThemeKeySet(string file)
+    {
+        HashSet<string> keys = new(StringComparer.Ordinal);
+        HashSet<string> visited = new(StringComparer.OrdinalIgnoreCase);
+        CollectThemeDictionaryKeys(
+            Path.Combine(SolutionPaths.UiThemes, file),
+            SolutionPaths.UiThemes,
+            keys,
+            visited);
+        return keys;
+    }
+
+    private static HashSet<string> CollectAppUiGlobalKeys()
+    {
+        string themesRoot = SolutionPaths.UiThemes;
+        HashSet<string> keys = new(StringComparer.Ordinal);
+        HashSet<string> visited = new(StringComparer.OrdinalIgnoreCase);
+        CollectThemeDictionaryKeys(Path.Combine(themesRoot, "Pencil.xaml"), themesRoot, keys, visited);
+        CollectThemeDictionaryKeys(Path.Combine(themesRoot, "Colors.Light.xaml"), themesRoot, keys, visited);
+        return keys;
+    }
+
+    private static void CollectThemeDictionaryKeys(
+        string dictionaryPath,
+        string themesRoot,
+        HashSet<string> keys,
+        HashSet<string> visited)
+    {
+        string fullPath = Path.GetFullPath(dictionaryPath);
+        if (!visited.Add(fullPath) || !File.Exists(fullPath))
+        {
+            return;
+        }
+
+        XDocument doc = XDocument.Parse(ReadStripped(fullPath));
+        CollectDeclaredKeys(doc, keys);
+
+        string currentDir = Path.GetDirectoryName(fullPath)!;
+        foreach (XElement rd in doc.Descendants().Where(e => e.Name.LocalName == "ResourceDictionary"))
+        {
+            string? source = (string?)rd.Attribute("Source");
+            if (string.IsNullOrWhiteSpace(source))
+            {
+                continue;
+            }
+
+            string childPath = source.Contains("Themes/", StringComparison.OrdinalIgnoreCase)
+                ? Path.Combine(themesRoot, Path.GetFileName(source))
+                : Path.Combine(currentDir, source);
+            CollectThemeDictionaryKeys(childPath, themesRoot, keys, visited);
+        }
+    }
+
+    private static void CollectDeclaredKeys(XDocument doc, HashSet<string> keys)
+    {
+        foreach (XElement element in doc.Descendants())
+        {
+            foreach (XAttribute attribute in element.Attributes())
+            {
+                if (attribute.Name.LocalName == "Key" && !string.IsNullOrWhiteSpace(attribute.Value))
+                {
+                    keys.Add(attribute.Value);
+                }
+            }
+        }
     }
 
     private static Dictionary<string, Dictionary<string, int>> CountApp()

@@ -18,6 +18,7 @@ public sealed class TeacherEntityConfiguration : IEntityTypeConfiguration<Teache
     {
         builder.ToTable("teachers");
         builder.HasKey(e => e.Id);
+        builder.HasAlternateKey(e => new { e.Id, e.SchoolYear });
         builder.Property(e => e.Id).HasColumnName("id").ValueGeneratedOnAdd();
         builder.Property(e => e.SchoolYear).HasColumnName("school_year").IsRequired();
         builder.Property(e => e.FullName).HasColumnName("full_name").IsRequired();

@@ -6,6 +6,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Pencil2.Domain.Absences;
+using Pencil2.Domain.Lookups;
 
 namespace Pencil2.Infrastructure.Data;
 
@@ -26,10 +27,15 @@ public sealed class AbsenceEntityConfiguration : IEntityTypeConfiguration<Absenc
         builder.Property(e => e.Days).HasColumnName("days");
         builder.Property(e => e.Reason).HasColumnName("reason");
         builder.Property(e => e.SchoolYear).HasColumnName("school_year");
-        builder.Property(e => e.CycleCode).HasColumnName("cycle_code");
+        builder.Property(e => e.CycleCode).HasColumnName("cycle_code").IsRequired();
         builder.Property(e => e.CreatedAt).HasColumnName("created_at");
         builder.Property(e => e.DeletedAt).HasColumnName("deleted_at");
         builder.HasIndex(e => new { e.StudentCode, e.Month, e.SchoolYear, e.AbsenceType }).IsUnique().HasFilter("deleted_at IS NULL");
         builder.HasIndex(e => new { e.SchoolYear, e.CycleCode });
+        builder.HasOne<Cycle>().WithMany()
+            .HasForeignKey(e => e.CycleCode)
+            .HasPrincipalKey(c => c.Code)
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

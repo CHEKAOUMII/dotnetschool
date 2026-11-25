@@ -7,6 +7,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
+using Pencil2.App.Common.Documents;
+using Pencil2.Application.SettingsMin;
 using Pencil2.UI.Theming;
 
 namespace Pencil2.App.Staff;
@@ -23,7 +25,11 @@ public sealed record CompensationPrintRequest(
     IReadOnlyList<CompensationPrintRow> Rows,
     string FilterLabel,
     string SchoolYear,
-    DateTime PrintedAt);
+    DateTime PrintedAt)
+{
+    public DocumentBrandingSnapshot? Branding { get; init; }
+    public bool ShowSeal { get; init; }
+}
 
 public interface ICompensationPrintService
 {
@@ -33,11 +39,29 @@ public interface ICompensationPrintService
 /// <summary>PrintDialog + FlowDocument list printing (same path as the students list).</summary>
 public sealed class FlowDocumentCompensationPrintService : ICompensationPrintService
 {
-    public Task PrintAsync(CompensationPrintRequest request, CancellationToken ct = default)
+    private readonly ISchoolIdentityStore? _identityStore;
+
+    public FlowDocumentCompensationPrintService(ISchoolIdentityStore? identityStore = null)
+    {
+        _identityStore = identityStore;
+    }
+
+    public async Task PrintAsync(CompensationPrintRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         ct.ThrowIfCancellationRequested();
-        FlowDocument document = BuildDocument(request);
+
+        DocumentBrandingSnapshot? branding = request.Branding;
+        if (branding is null && _identityStore is not null)
+        {
+            SchoolIdentity identity = await _identityStore.GetAsync(ct).ConfigureAwait(true);
+            branding = DocumentBrandingSnapshot.FromIdentity(
+                identity,
+                documentSchoolYear: request.SchoolYear,
+                showSeal: request.ShowSeal);
+        }
+
+        FlowDocument document = BuildDocument(request, branding);
         PrintDialog dialog = new();
         if (dialog.ShowDialog() == true)
         {
@@ -46,12 +70,13 @@ public sealed class FlowDocumentCompensationPrintService : ICompensationPrintSer
             dialog.PrintDocument(
                 ((IDocumentPaginatorSource)document).DocumentPaginator, "الحصص التعويضية");
         }
-
-        return Task.CompletedTask;
     }
 
-    internal static FlowDocument BuildDocument(CompensationPrintRequest request)
+    internal static FlowDocument BuildDocument(
+        CompensationPrintRequest request,
+        DocumentBrandingSnapshot? branding = null)
     {
+        DocumentBrandingSnapshot? effectiveBranding = branding ?? request.Branding;
         CultureInfo arabic = CultureInfo.GetCultureInfo("ar-MA");
         string date = request.PrintedAt.ToString("dd/MM/yyyy", arabic);
         FontFamily font = (FontFamily?)System.Windows.Application.Current?.TryFindResource("Pencil.FontMain")
@@ -63,7 +88,17 @@ public sealed class FlowDocumentCompensationPrintService : ICompensationPrintSer
             FontFamily = font,
             FontSize = 12,
             PagePadding = new Thickness(48),
+            Foreground = ThemeBrushes.Get("Pencil.Print.Text", SystemColors.WindowTextColor),
         };
+
+        if (effectiveBranding is not null)
+        {
+            FlowDocumentBrandingBuilder.AddLetterhead(
+                document,
+                effectiveBranding,
+                document.Foreground,
+                documentSchoolYear: request.SchoolYear);
+        }
 
         document.Blocks.Add(new Paragraph(new Run("الحصص التعويضية"))
         {
@@ -79,7 +114,7 @@ public sealed class FlowDocumentCompensationPrintService : ICompensationPrintSer
             Margin = new Thickness(0, 0, 0, 8),
         });
         document.Blocks.Add(new Paragraph(new Run(
-            $"السنة الدراسية: {request.SchoolYear}   العدد: {request.Rows.Count}   التاريخ: {date}"))
+            $"سنة الوثيقة: {request.SchoolYear}   العدد: {request.Rows.Count}   التاريخ: {date}"))
         {
             FontSize = 11,
             TextAlignment = TextAlignment.Center,
@@ -120,13 +155,25 @@ public sealed class FlowDocumentCompensationPrintService : ICompensationPrintSer
         table.RowGroups.Add(body);
         document.Blocks.Add(table);
 
-        document.Blocks.Add(new Paragraph(new Run(
-            $"تاريخ الطباعة: {date}   برنامج التدبير المدرسي — {request.SchoolYear}"))
+        if (effectiveBranding is not null)
         {
-            FontSize = 10,
-            TextAlignment = TextAlignment.Center,
-            Margin = new Thickness(0, 12, 0, 0),
-        });
+            FlowDocumentBrandingBuilder.AddApprovalFooter(
+                document,
+                effectiveBranding,
+                new DateTimeOffset(request.PrintedAt),
+                request.ShowSeal || effectiveBranding.ShowSeal,
+                document.Foreground);
+        }
+        else
+        {
+            document.Blocks.Add(new Paragraph(new Run(
+                $"تاريخ الطباعة: {date}   برنامج التدبير المدرسي — {request.SchoolYear}"))
+            {
+                FontSize = 10,
+                TextAlignment = TextAlignment.Center,
+                Margin = new Thickness(0, 12, 0, 0),
+            });
+        }
 
         return document;
     }

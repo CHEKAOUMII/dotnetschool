@@ -389,6 +389,7 @@ public sealed partial class TeacherDetailViewModel : PageViewModel
         if (_assignmentReview is null)
         {
             AssignmentRows = [];
+            OnPropertyChanged(nameof(AssignmentRows));
             return;
         }
 
@@ -412,6 +413,7 @@ public sealed partial class TeacherDetailViewModel : PageViewModel
                     row.Assignment.Confidence, AssignmentConfidence.ReviewRequired, StringComparison.Ordinal),
                 row.Assignment.IsActive))
             .ToList();
+        OnPropertyChanged(nameof(AssignmentRows));
         if (MoveCycleCode.Length == 0 && AssignmentRows.Count > 0)
         {
             MoveCycleCode = AssignmentRows[0].Cycle;

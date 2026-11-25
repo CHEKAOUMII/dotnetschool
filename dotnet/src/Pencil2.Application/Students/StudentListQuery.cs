@@ -114,6 +114,17 @@ public sealed record StudentListFilterOptions(
     IReadOnlyDictionary<string, string> SectionToLevel,
     IReadOnlyDictionary<string, string>? DerivedLevels = null);
 
+/// <summary>
+/// One scoped roster load: the production rows together with the derived
+/// levels and initial filter options computed from that same read
+/// (architecture candidate 07). A caller gets everything it needs for a
+/// refresh from a single application load — one roster read and one
+/// derived-level read — and then filters, sorts, and pages locally.
+/// </summary>
+public sealed record StudentListLoad(
+    IReadOnlyList<StudentDto> Roster,
+    StudentListFilterOptions Options);
+
 /// <summary>Pure filter/sort/page helpers shared by the service and its tests.</summary>
 public static class StudentListFiltering
 {
@@ -372,6 +383,16 @@ public interface ISectionLevelProvider
 
 public interface IStudentListQueryService
 {
+    /// <summary>
+    /// One scoped application load: roster rows, derived levels, and the
+    /// initial filter options in a single result, backed by exactly one
+    /// roster read and one derived-level read per call. Use this for page
+    /// loads/refreshes; filter, sort, and page changes then run locally on
+    /// the returned rows.
+    /// </summary>
+    Task<StudentListLoad> LoadListAsync(
+        string schoolYear, CancellationToken ct = default);
+
     Task<PagedResult<StudentDto>> QueryAsync(
         StudentListFilter filter, string schoolYear, CancellationToken ct = default);
 
@@ -423,6 +444,17 @@ public sealed class StudentListQueryService : IStudentListQueryService
     // --- STEP3-DERIVE-LEVEL-END ---
 
     [ReadOnlyOperation]
+    public async Task<StudentListLoad> LoadListAsync(
+        string schoolYear, CancellationToken ct = default)
+    {
+        string cycle = AccessPolicy.RequireCycle(_actor.Current);
+        string year = StudentValidation.NormalizeYear(schoolYear);
+        List<StudentDto> roster = await LoadRosterAsync(year, cycle, ct).ConfigureAwait(false);
+        StudentListFilterOptions options = await BuildOptionsAsync(roster, year, cycle, ct).ConfigureAwait(false);
+        return new StudentListLoad(roster, options);
+    }
+
+    [ReadOnlyOperation]
     public async Task<PagedResult<StudentDto>> QueryAsync(
         StudentListFilter filter, string schoolYear, CancellationToken ct = default)
     {
@@ -441,10 +473,16 @@ public sealed class StudentListQueryService : IStudentListQueryService
     public async Task<StudentListFilterOptions> GetFilterOptionsAsync(
         string schoolYear, CancellationToken ct = default)
     {
-        List<StudentDto> roster = await LoadRosterAsync(schoolYear, ct).ConfigureAwait(false);
+        return (await LoadListAsync(schoolYear, ct).ConfigureAwait(false)).Options;
+    }
+
+    /// <summary>Derives the initial filter options from one already-loaded roster.</summary>
+    private async Task<StudentListFilterOptions> BuildOptionsAsync(
+        List<StudentDto> roster, string year, string cycle, CancellationToken ct)
+    {
         Dictionary<string, string> map = StudentListFiltering.SectionLevelMap(roster);
         // --- STEP3-DERIVE-LEVEL: sections-derived map when a provider is wired ---
-        IReadOnlyDictionary<string, string>? derived = await LoadDerivedLevelsAsync(schoolYear, ct).ConfigureAwait(false);
+        IReadOnlyDictionary<string, string>? derived = await LoadDerivedLevelsAsync(year, cycle, ct).ConfigureAwait(false);
         return new StudentListFilterOptions(
             StudentListFiltering.DistinctLevels(roster, map, derived),
             StudentListFiltering.DistinctClasses(roster, string.Empty, map, derived),
@@ -455,10 +493,12 @@ public sealed class StudentListQueryService : IStudentListQueryService
     private async Task<List<StudentDto>> QuerySortedAsync(
         StudentListFilter filter, string schoolYear, CancellationToken ct)
     {
-        List<StudentDto> roster = await LoadRosterAsync(schoolYear, ct).ConfigureAwait(false);
+        string cycle = AccessPolicy.RequireCycle(_actor.Current);
+        string year = StudentValidation.NormalizeYear(schoolYear);
+        List<StudentDto> roster = await LoadRosterAsync(year, cycle, ct).ConfigureAwait(false);
         Dictionary<string, string> map = StudentListFiltering.SectionLevelMap(roster);
         // --- STEP3-DERIVE-LEVEL: sections-derived map when a provider is wired ---
-        IReadOnlyDictionary<string, string>? derived = await LoadDerivedLevelsAsync(schoolYear, ct).ConfigureAwait(false);
+        IReadOnlyDictionary<string, string>? derived = await LoadDerivedLevelsAsync(year, cycle, ct).ConfigureAwait(false);
         IReadOnlyList<StudentDto> filtered = StudentListFiltering.Apply(
             roster, filter.Text, filter.Level, filter.ClassName, filter.Gender, map, derived);
         return StudentListFiltering.Sort(filtered, filter.SortColumn, filter.SortDescending);
@@ -466,31 +506,28 @@ public sealed class StudentListQueryService : IStudentListQueryService
 
     // --- STEP3-DERIVE-LEVEL-BEGIN (owned by Step 3; keep at merge) ---
     private async Task<IReadOnlyDictionary<string, string>?> LoadDerivedLevelsAsync(
-        string schoolYear, CancellationToken ct)
+        string year, string cycle, CancellationToken ct)
     {
         if (_sections is null)
         {
             return null;
         }
 
-        string year = StudentValidation.NormalizeYear(schoolYear);
-        string cycle = AccessPolicy.RequireCycle(_actor.Current);
         return await _sections.GetLevelsAsync(year, cycle, ct).ConfigureAwait(false);
     }
     // --- STEP3-DERIVE-LEVEL-END ---
 
     private async Task<List<StudentDto>> LoadRosterAsync(
-        string schoolYear, CancellationToken ct)
+        string year, string cycle, CancellationToken ct)
     {
         if (_repo is not null)
         {
-            string cycle = AccessPolicy.RequireCycle(_actor.Current);
             IReadOnlyList<Student> rows = await _repo
-                .ListByYearAsync(StudentValidation.NormalizeYear(schoolYear), cycle, ct)
+                .ListByYearAsync(year, cycle, ct)
                 .ConfigureAwait(false);
             return rows.Select(StudentMapper.ToDto).ToList();
         }
 
-        return (await _queries!.ListByYearAsync(schoolYear, ct).ConfigureAwait(false)).ToList();
+        return (await _queries!.ListByYearInScopeAsync(year, cycle, ct).ConfigureAwait(false)).ToList();
     }
 }

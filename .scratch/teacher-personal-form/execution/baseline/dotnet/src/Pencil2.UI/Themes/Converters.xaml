@@ -1,0 +1,10 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:conv="clr-namespace:Pencil2.UI.Converters">
+  <!-- Generic converters; views use these instead of declaring their own. -->
+  <BooleanToVisibilityConverter x:Key="Ui.BoolToVisibility" />
+  <conv:InverseBooleanToVisibilityConverter x:Key="Ui.InverseBoolToVisibility" />
+  <conv:NullOrEmptyToVisibilityConverter x:Key="Ui.NullOrEmptyToVisibility" />
+  <conv:NullOrEmptyToVisibilityConverter x:Key="Ui.NullOrEmptyToCollapsed" Invert="True" />
+  <conv:InverseBooleanConverter x:Key="Ui.InverseBoolean" />
+</ResourceDictionary>

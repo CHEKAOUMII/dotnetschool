@@ -241,4 +241,73 @@ public sealed class CommandErrorSinkTests
         Assert.Throws<ArgumentNullException>(() => sink.Report(null!));
         Assert.Throws<ArgumentNullException>(() => sink.Describe(null!));
     }
+
+    [Fact]
+    public void ContextualArabicForbiddenAndYearClosedMessagesArePreservedInArabicCulture()
+    {
+        var (sink, _, toasts, localizer) = CreateHarness();
+        localizer.CurrentCulture = new System.Globalization.CultureInfo("ar");
+
+        sink.Report(new AuthorizationException(AuthorizationErrorCodes.Forbidden, "لا يمكن تعديل نقط هذا القسم المعتمد."));
+        sink.Report(new BusinessRuleException("الفترة الأولى مغلقة للتعديل.", "YEAR_CLOSED"));
+        sink.Report(new BusinessRuleException("التصحيح مخصص للسنوات السابقة فقط.", "NON_CURRENT_SCHOOL_YEAR"));
+        sink.Report(new BusinessRuleException("لا يمكن الجمع بين النقطة والغياب المبرر.", "RULES_INPUT_INVALID"));
+
+        Assert.Equal(4, toasts.Count);
+        Assert.Equal("لا يمكن تعديل نقط هذا القسم المعتمد.", toasts[0].Message);
+        Assert.Equal("الفترة الأولى مغلقة للتعديل.", toasts[1].Message);
+        Assert.Equal("التصحيح مخصص للسنوات السابقة فقط.", toasts[2].Message);
+        Assert.Equal("لا يمكن الجمع بين النقطة والغياب المبرر.", toasts[3].Message);
+    }
+
+    [Fact]
+    public void ContextualArabicForbiddenUsesLocalizedFrenchKeyWhenCultureIsFrench()
+    {
+        var (sink, _, toasts, localizer) = CreateHarness();
+        localizer.CurrentCulture = new System.Globalization.CultureInfo("fr");
+
+        sink.Report(new AuthorizationException(AuthorizationErrorCodes.Forbidden, "لا يمكن تعديل نقط هذا القسم المعتمد."));
+        sink.Report(new BusinessRuleException("الفترة الأولى مغلقة للتعديل.", "YEAR_CLOSED"));
+
+        Assert.Equal(2, toasts.Count);
+        Assert.Equal(localizer.GetString("Errors.FORBIDDEN"), toasts[0].Message);
+        Assert.Equal(localizer.GetString("Errors.YEAR_CLOSED"), toasts[1].Message);
+    }
+
+    [Fact]
+    public void MismatchedPlaceholdersInLocalizedExpectedErrorFallBackToUnformattedTemplate()
+    {
+        var localizer = new StubFormatLocalizer("خطأ بصيغة {0} و {1}");
+        var logger = new LoggerConfiguration().CreateLogger();
+        var ex = new FormattedUserFacingException("MISMATCHED", ["قيمة واحدة"]);
+
+        UserError error = ErrorPresenter.Present(ex, localizer, logger, () => FixedId);
+
+        Assert.Equal(ErrorKind.Expected, error.Kind);
+        Assert.Equal("خطأ بصيغة {0} و {1}", error.Message);
+    }
+
+    private sealed class FormattedUserFacingException(string code, IReadOnlyList<object?> arguments)
+        : UserFacingException("fallback")
+    {
+        public override string? Code => code;
+
+        public override IReadOnlyList<object?> Arguments => arguments;
+    }
+
+    private sealed class StubFormatLocalizer(string template) : ILocalizer
+    {
+        public System.Globalization.CultureInfo CurrentCulture { get; set; } = new("ar");
+
+        public string GetString(string key) => template;
+
+        public string GetString(string key, params object?[] args) =>
+            string.Format(CurrentCulture, template, args);
+
+        public bool TryGetString(string key, out string value)
+        {
+            value = template;
+            return true;
+        }
+    }
 }

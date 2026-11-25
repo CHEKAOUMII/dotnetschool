@@ -1,9 +1,12 @@
+using CommunityToolkit.Mvvm.Input;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Students;
 using Pencil2.App.Tests.TestDoubles;
+using Pencil2.App.Tests.TestSupport;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Grades;
 using Pencil2.Application.Students;
@@ -101,12 +104,18 @@ public sealed class StudentCardViewModelTests
             grades: grades);
 
     private static StudentCardViewModel CreateVm(
-        TestHost host, string cycle, IStudentCardQuery cards, StubPrompts prompts, RecordingErrorSink? errors = null) =>
+        TestHost host,
+        string cycle,
+        IStudentCardQuery cards,
+        StubPrompts prompts,
+        RecordingErrorSink? errors = null,
+        INavigationService? navigation = null) =>
         new(
             cards,
             host.Services.GetRequiredService<StudentQueryService>(),
             prompts,
-            errors ?? new RecordingErrorSink());
+            errors ?? new RecordingErrorSink(),
+            navigation);
 
     [Fact]
     public async Task LoadUnknownCodeSetsNotFoundAndToasts()
@@ -250,6 +259,119 @@ public sealed class StudentCardViewModelTests
             vm.CloseRequested += () => closed = true;
             vm.CloseCommand.Execute(null);
             Assert.True(closed);
+        }
+    }
+
+    [Fact]
+    public async Task OpenFullProfilePromptsDirtyPageOnceAndCancelsWithoutEvent()
+    {
+        (TestHost host, string year, string cycle) = await SignedInHostAsync();
+        using (host)
+        {
+            var repo = host.Services.GetRequiredService<IStudentRepository>();
+            await repo.InsertAsync(new Student
+            {
+                Code = "G11",
+                FullName = "سلمى",
+                SchoolName = "School",
+                SchoolYear = year,
+                CycleCode = cycle,
+            });
+
+            var messages = new RouterMessages { ConfirmAnswer = false };
+            var navigation = new NavigationService(
+                messages,
+                new ResxLocalizer(),
+                new PageRegistry(),
+                FakeModuleAvailability.AllAvailable(),
+                TestActorProvider.Admin());
+            int profileFactoryCalls = 0;
+            var vm = CreateVm(
+                host,
+                cycle,
+                Cards(cycle),
+                new StubPrompts(),
+                navigation: navigation);
+            vm.StudentCode = "G11";
+            vm.SchoolYear = year;
+            await vm.LoadAsync();
+            navigation.RegisterFactory("dirty", () => new DirtyPage());
+            navigation.RegisterFactory("student-profile-prototype", () =>
+            {
+                profileFactoryCalls++;
+                return new object();
+            });
+            Assert.True(await navigation.NavigateAsync("dirty"));
+
+            int eventCalls = 0;
+            vm.FullProfileRequested += _ => eventCalls++;
+            IAsyncRelayCommand command =
+                Assert.IsAssignableFrom<IAsyncRelayCommand>(vm.OpenFullProfileCommand);
+
+            await command.ExecuteAsync(null);
+
+            Assert.Equal(1, messages.ConfirmCalls);
+            Assert.Equal(0, profileFactoryCalls);
+            Assert.Equal(0, eventCalls);
+            Assert.Equal("dirty", navigation.CurrentPageId);
+
+            messages.ConfirmAnswer = true;
+            await command.ExecuteAsync(null);
+
+            Assert.Equal(2, messages.ConfirmCalls);
+            Assert.Equal(1, profileFactoryCalls);
+            Assert.Equal(1, eventCalls);
+            Assert.Equal("student-profile-prototype", navigation.CurrentPageId);
+        }
+    }
+
+    private sealed class DirtyPage : IDirtyAware
+    {
+        public bool IsDirty => true;
+        public string DirtyMessageKey => "Nav.UnsavedMessage";
+    }
+
+    private sealed class RouterMessages : IMessageService
+    {
+        public bool ConfirmAnswer { get; set; } = true;
+        public int ConfirmCalls { get; private set; }
+
+        public void Toast(
+            string message,
+            MessageSeverity severity = MessageSeverity.Info)
+        {
+        }
+
+        public ILoadingHandle Loading(string message) =>
+            throw new NotImplementedException();
+
+        public Task<ConfirmResult> ConfirmAsync(
+            ConfirmRequest request,
+            CancellationToken ct = default)
+        {
+            ConfirmCalls++;
+            return Task.FromResult(new ConfirmResult(ConfirmAnswer, null, false));
+        }
+
+        public Task<int> ActionAsync(
+            ActionRequest request,
+            CancellationToken ct = default) =>
+            Task.FromResult(-1);
+
+        public void ReportValidation(IEnumerable<FieldValidation> issues)
+        {
+        }
+
+        public event EventHandler<(string Message, MessageSeverity Severity)>? ToastRaised
+        {
+            add { }
+            remove { }
+        }
+
+        public event EventHandler<IReadOnlyList<FieldValidation>>? ValidationReported
+        {
+            add { }
+            remove { }
         }
     }
 }

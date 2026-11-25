@@ -4,6 +4,7 @@ using System.Windows.Data;
 using System.Windows.Media;
 using Pencil2.Domain.Profile;
 using Pencil2.UI.Controls;
+using Pencil2.UI.Theming;
 
 namespace Pencil2.App.StudentProfile.Views;
 
@@ -37,6 +38,54 @@ public sealed class ProfileRiskChipStyleConverter : IValueConverter
     {
         string key = value is not RiskLevel ? "Ui.Chip.Neutral" : value is RiskLevel.Critical ? "Ui.Chip.Danger"
             : value is RiskLevel.Risk ? "Ui.Chip.Warning" : "Ui.Chip.Success";
+        return System.Windows.Application.Current?.TryFindResource(key) ?? DependencyProperty.UnsetValue;
+    }
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+public sealed class ProfileRiskBrushConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        (string key, Color fallback) = value switch
+        {
+            RiskLevel.Critical => ("Pencil.Danger", Color.FromRgb(0xB9, 0x1C, 0x47)),
+            RiskLevel.Risk => ("Pencil.Warning", Color.FromRgb(0x9A, 0x4A, 0x12)),
+            RiskLevel.Normal => ("Pencil.Success", Color.FromRgb(0x0F, 0x76, 0x6E)),
+            _ => ("Pencil.Neutral", Color.FromRgb(0x47, 0x55, 0x69)),
+        };
+        return ThemeBrushes.Get(key, fallback);
+    }
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+public sealed class ProfileStatusChipStyleConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        string key = (value as string) switch
+        {
+            "active" => "Ui.Chip.Success",
+            "dropout" or "expelled" => "Ui.Chip.Danger",
+            "not_enrolled" or "inactive" => "Ui.Chip.Warning",
+            "transferred_in" => "Ui.Chip.Info",
+            _ => "Ui.Chip.Neutral",
+        };
+        return System.Windows.Application.Current?.TryFindResource(key) ?? DependencyProperty.UnsetValue;
+    }
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();
+}
+
+public sealed class ProfilePassingChipStyleConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        string key = (value as string) switch
+        {
+            "ناجح" => "Ui.Chip.Success",
+            "غير ناجح" => "Ui.Chip.Danger",
+            _ => "Ui.Chip.Neutral",
+        };
         return System.Windows.Application.Current?.TryFindResource(key) ?? DependencyProperty.UnsetValue;
     }
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) => throw new NotSupportedException();

@@ -124,38 +124,24 @@ public sealed class StudentCardQuery : IStudentCardQuery
             Comparer<string> arabicOrder = Comparer<string>.Create(
                 (a, b) => compare.Compare(a, b, CompareOptions.IgnoreCase));
 
-            List<(string Subject, double Avg)> subjectAvgs = [];
+            StudentAveragesResult averages = StudentAverages.ComputeStudentAverages(grades, branch, context);
+            IReadOnlyDictionary<string, double> annualSubjects =
+                StudentAverages.ComputeAnnualSubjectAverages(grades, branch, context);
+
             List<StudentCardSubject> subjects = [];
-            bool weightMissing = false;
             foreach (string name in groups.Keys.OrderBy(n => n, arabicOrder))
             {
                 List<GradeRecord> group = groups[name];
-                // Fail closed: a subject whose exam/activity split has no rule shows no
-                // average (and blocks the general one) instead of a 75/25 guess.
-                SubjectAverageResult average = SubjectAveraging.ComputeOfficialSubjectAverage(
-                    name, group.Select(g => ((string?)g.Subject, (object?)g.Grade)), context);
-                if (average is { Ok: true, Value: { } value })
-                {
-                    subjectAvgs.Add((name, value));
-                }
-                else
-                {
-                    weightMissing = true;
-                }
-
                 subjects.Add(new StudentCardSubject(
-                    name, average.Ok ? average.Value : null, StudentGradeGrouping.BuildSemesterGroups(group), StudentGradeGrouping.ShowSemesterHeaders(group)));
+                    name,
+                    annualSubjects.TryGetValue(name, out double subjectAverage) ? subjectAverage : null,
+                    StudentGradeGrouping.BuildSemesterGroups(group),
+                    StudentGradeGrouping.ShowSemesterHeaders(group)));
             }
 
-            TermAverageResult resolution =
-                StudentAverages.ComputeWeightedGeneralAverage(subjectAvgs, branch, context);
-            double? general = !weightMissing && resolution is { Ok: true, Value: { } generalValue }
-                ? GradeValues.Round2(generalValue)
-                : null;
-
             StudentCardGradeKpis kpis = new(
-                general,
-                weightMissing || !resolution.Ok,
+                averages.General,
+                averages.Incomplete || averages.Metadata.OfficialExportBlocked,
                 groups.Count,
                 grades.Count,
                 grades.Max(g => g.Grade!.Value),

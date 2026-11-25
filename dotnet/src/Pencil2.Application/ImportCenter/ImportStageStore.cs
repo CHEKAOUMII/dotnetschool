@@ -1,8 +1,6 @@
 // Task 19 (N18): preview stages are held server-side, never trusted from the caller.
 // The token is opaque; rows, the bound context, the file digest and the review all
 // stay in this singleton until a commit claims them or they expire.
-using System.Collections.Concurrent;
-
 namespace Pencil2.Application.ImportCenter;
 
 /// <summary>Opaque handle to a validated preview. Never carries rows or context itself.</summary>
@@ -13,7 +11,6 @@ public enum ImportStageStatus
 {
     Pending,
     Committing,
-    Committed,
 }
 
 /// <summary>Server-side state for one previewed file.</summary>
@@ -31,24 +28,59 @@ public sealed record ImportStage(
     IReadOnlyDictionary<string, string?>? Metadata = null,
     long ContextRevision = 0);
 
+public sealed record ImportStageBudgetOptions(
+    int MaxLiveStages = 600,
+    int MaxTotalRows = 250_000,
+    long MaxTotalEstimatedBytes = 128L * 1024 * 1024)
+{
+    public static ImportStageBudgetOptions Default { get; } = new();
+
+    internal void Validate()
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(MaxLiveStages);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(MaxTotalRows);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(MaxTotalEstimatedBytes);
+    }
+}
+
+public readonly record struct ImportStageUsage(
+    int LiveStages,
+    int LiveRows,
+    long LiveEstimatedBytes,
+    int CommittedTombstones);
+
 /// <summary>
 /// Singleton stage registry. All operations are atomic; a token can be claimed by
-/// exactly one commit at a time and expires 30 minutes after the preview.
+/// exactly one commit at a time, with bounded live payloads and lightweight
+/// completion tombstones.
 /// </summary>
 public sealed class ImportStageStore
 {
     public static readonly TimeSpan DefaultLifetime = TimeSpan.FromMinutes(30);
 
-    private readonly ConcurrentDictionary<string, ImportStage> _stages = new(StringComparer.Ordinal);
+    private const int MaxCommittedTombstones = 4096;
+
+    private readonly Dictionary<string, StagedEntry> _activeStages = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, DateTimeOffset> _committedTombstones = new(StringComparer.Ordinal);
     private readonly TimeProvider _clock;
     private readonly TimeSpan _lifetime;
+    private readonly ImportStageBudgetOptions _budget;
     private readonly Lock _gate = new();
     private long _contextRevision;
+    private int _liveRows;
+    private long _liveEstimatedBytes;
 
-    public ImportStageStore(TimeProvider? clock = null, TimeSpan? lifetime = null)
+    private sealed record StagedEntry(ImportStage Stage, int RowCount, long EstimatedBytes);
+
+    public ImportStageStore(
+        TimeProvider? clock = null,
+        TimeSpan? lifetime = null,
+        ImportStageBudgetOptions? budget = null)
     {
         _clock = clock ?? TimeProvider.System;
         _lifetime = lifetime ?? DefaultLifetime;
+        _budget = budget ?? ImportStageBudgetOptions.Default;
+        _budget.Validate();
     }
 
     public long ContextRevision
@@ -59,6 +91,18 @@ public sealed class ImportStageStore
             {
                 return _contextRevision;
             }
+        }
+    }
+
+    public ImportStageUsage GetUsage()
+    {
+        lock (_gate)
+        {
+            return new ImportStageUsage(
+                _activeStages.Count,
+                _liveRows,
+                _liveEstimatedBytes,
+                _committedTombstones.Count);
         }
     }
 
@@ -73,32 +117,78 @@ public sealed class ImportStageStore
         IReadOnlyDictionary<string, string?>? metadata = null,
         long? contextRevision = null)
     {
+        if (!TryRegister(
+            kind,
+            fileName,
+            sourcePath,
+            sourceSha256,
+            rows,
+            review,
+            context,
+            out ImportStageToken? token,
+            out string? errorCode,
+            metadata,
+            contextRevision))
+        {
+            throw new InvalidOperationException(errorCode ?? ImportErrorCodes.StageCapacityExceeded);
+        }
+
+        return token!;
+    }
+
+    public bool TryRegister(
+        ImportKind kind,
+        string fileName,
+        string sourcePath,
+        string? sourceSha256,
+        IReadOnlyList<ImportRow> rows,
+        ImportReviewReport review,
+        ImportContext context,
+        out ImportStageToken? token,
+        out string? errorCode,
+        IReadOnlyDictionary<string, string?>? metadata = null,
+        long? contextRevision = null)
+    {
         ArgumentNullException.ThrowIfNull(rows);
         ArgumentNullException.ThrowIfNull(review);
         ArgumentNullException.ThrowIfNull(context);
 
+        int rowCount = rows.Count;
+        long estimatedBytes = EstimateStageBytes(fileName, sourcePath, sourceSha256, rows, review, metadata);
         DateTimeOffset now = _clock.GetUtcNow();
-        PurgeExpired(now);
-        var token = new ImportStageToken(Guid.NewGuid().ToString("N"));
+        var candidateToken = new ImportStageToken(Guid.NewGuid().ToString("N"));
+
         lock (_gate)
         {
+            PurgeExpiredLocked(now);
             long revision = contextRevision ?? _contextRevision;
-            // A preview that outlives its destination returns an expired handle.
+            // A preview that outlives its destination returns an unregistered handle without charging budget.
             if (revision != _contextRevision)
             {
-                return token;
+                token = candidateToken;
+                errorCode = null;
+                return true;
+            }
+
+            if (_activeStages.Count >= _budget.MaxLiveStages
+                || rowCount > _budget.MaxTotalRows - _liveRows
+                || estimatedBytes > _budget.MaxTotalEstimatedBytes - _liveEstimatedBytes)
+            {
+                token = null;
+                errorCode = ImportErrorCodes.StageCapacityExceeded;
+                return false;
             }
 
             var stage = new ImportStage(
-                token, kind, fileName, sourcePath, sourceSha256, rows, review, context,
+                candidateToken, kind, fileName, sourcePath, sourceSha256, rows, review, context,
                 now.Add(_lifetime), ImportStageStatus.Pending, metadata, revision);
-            if (!_stages.TryAdd(token.Id, stage))
-            {
-                throw new InvalidOperationException("Could not register the import stage.");
-            }
+            _activeStages.Add(candidateToken.Id, new StagedEntry(stage, rowCount, estimatedBytes));
+            _liveRows += rowCount;
+            _liveEstimatedBytes += estimatedBytes;
+            token = candidateToken;
+            errorCode = null;
+            return true;
         }
-
-        return token;
     }
 
     /// <summary>
@@ -111,33 +201,41 @@ public sealed class ImportStageStore
         errorCode = null;
         lock (_gate)
         {
-            if (!_stages.TryGetValue(token.Id, out ImportStage? stage))
+            DateTimeOffset now = _clock.GetUtcNow();
+            if (_committedTombstones.TryGetValue(token.Id, out DateTimeOffset tombstoneExpiry))
+            {
+                if (tombstoneExpiry > now)
+                {
+                    errorCode = ImportErrorCodes.AlreadyCommitted;
+                    return null;
+                }
+
+                _committedTombstones.Remove(token.Id);
+                errorCode = ImportErrorCodes.StageExpired;
+                return null;
+            }
+
+            if (!_activeStages.TryGetValue(token.Id, out StagedEntry? entry))
             {
                 errorCode = ImportErrorCodes.StageExpired;
                 return null;
             }
 
-            if (stage.Status == ImportStageStatus.Committed)
+            if (entry.Stage.Status == ImportStageStatus.Committing)
             {
                 errorCode = ImportErrorCodes.AlreadyCommitted;
                 return null;
             }
 
-            if (stage.Status == ImportStageStatus.Committing)
+            if (entry.Stage.ContextRevision != _contextRevision || entry.Stage.ExpiresAtUtc <= now)
             {
-                errorCode = ImportErrorCodes.AlreadyCommitted;
-                return null;
-            }
-
-            if (stage.ContextRevision != _contextRevision || stage.ExpiresAtUtc <= _clock.GetUtcNow())
-            {
-                _stages.TryRemove(token.Id, out _);
+                RemoveActiveLocked(token.Id, entry);
                 errorCode = ImportErrorCodes.StageExpired;
                 return null;
             }
 
-            ImportStage claimed = stage with { Status = ImportStageStatus.Committing };
-            _stages[token.Id] = claimed;
+            ImportStage claimed = entry.Stage with { Status = ImportStageStatus.Committing };
+            _activeStages[token.Id] = entry with { Stage = claimed };
             return claimed;
         }
     }
@@ -152,10 +250,10 @@ public sealed class ImportStageStore
 
         lock (_gate)
         {
-            if (_stages.TryGetValue(token.Id, out ImportStage? stage)
-                && stage.Status != ImportStageStatus.Committing)
+            if (_activeStages.TryGetValue(token.Id, out StagedEntry? entry)
+                && entry.Stage.Status != ImportStageStatus.Committing)
             {
-                _stages.TryRemove(token.Id, out _);
+                RemoveActiveLocked(token.Id, entry);
             }
         }
     }
@@ -170,14 +268,12 @@ public sealed class ImportStageStore
         lock (_gate)
         {
             _contextRevision++;
-            foreach (var (id, stage) in _stages)
+            foreach (var (id, entry) in _activeStages.ToArray())
             {
-                if (stage.Status == ImportStageStatus.Pending)
+                if (entry.Stage.Status == ImportStageStatus.Pending)
                 {
-                    if (_stages.TryRemove(id, out _))
-                    {
-                        count++;
-                    }
+                    RemoveActiveLocked(id, entry);
+                    count++;
                 }
             }
         }
@@ -191,9 +287,16 @@ public sealed class ImportStageStore
         ArgumentNullException.ThrowIfNull(token);
         lock (_gate)
         {
-            if (_stages.TryGetValue(token.Id, out ImportStage? stage))
+            if (_activeStages.TryGetValue(token.Id, out StagedEntry? entry)
+                && entry.Stage.Status == ImportStageStatus.Committing)
             {
-                _stages[token.Id] = stage with { Status = ImportStageStatus.Committed };
+                RemoveActiveLocked(token.Id, entry);
+                DateTimeOffset now = _clock.GetUtcNow();
+                DateTimeOffset tombstoneExpiresAt = entry.Stage.ExpiresAtUtc > now
+                    ? entry.Stage.ExpiresAtUtc
+                    : now.Add(_lifetime);
+                _committedTombstones[token.Id] = tombstoneExpiresAt;
+                TrimTombstonesLocked(now);
             }
         }
     }
@@ -204,32 +307,123 @@ public sealed class ImportStageStore
         ArgumentNullException.ThrowIfNull(token);
         lock (_gate)
         {
-            if (_stages.TryGetValue(token.Id, out ImportStage? stage)
-                && stage.Status == ImportStageStatus.Committing)
+            if (_activeStages.TryGetValue(token.Id, out StagedEntry? entry)
+                && entry.Stage.Status == ImportStageStatus.Committing)
             {
-                if (stage.ContextRevision != _contextRevision)
+                if (entry.Stage.ContextRevision != _contextRevision)
                 {
-                    _stages.TryRemove(token.Id, out _);
+                    RemoveActiveLocked(token.Id, entry);
                 }
                 else
                 {
-                    _stages[token.Id] = stage with { Status = ImportStageStatus.Pending };
+                    _activeStages[token.Id] =
+                        entry with { Stage = entry.Stage with { Status = ImportStageStatus.Pending } };
                 }
             }
         }
     }
 
-    private void PurgeExpired(DateTimeOffset now)
+    private void RemoveActiveLocked(string id, StagedEntry entry)
     {
-        lock (_gate)
+        if (_activeStages.Remove(id))
         {
-            foreach (var (id, stage) in _stages)
+            _liveRows -= entry.RowCount;
+            _liveEstimatedBytes -= entry.EstimatedBytes;
+        }
+    }
+
+    private void PurgeExpiredLocked(DateTimeOffset now)
+    {
+        foreach (var (id, entry) in _activeStages.ToArray())
+        {
+            if (entry.Stage.Status != ImportStageStatus.Committing
+                && entry.Stage.ExpiresAtUtc <= now)
             {
-                if (stage.Status != ImportStageStatus.Committing && stage.ExpiresAtUtc <= now)
-                {
-                    _stages.TryRemove(id, out _);
-                }
+                RemoveActiveLocked(id, entry);
             }
         }
+
+        TrimTombstonesLocked(now);
+    }
+
+    private void TrimTombstonesLocked(DateTimeOffset now)
+    {
+        foreach (var (id, expiresAtUtc) in _committedTombstones.ToArray())
+        {
+            if (expiresAtUtc <= now)
+            {
+                _committedTombstones.Remove(id);
+            }
+        }
+
+        while (_committedTombstones.Count > MaxCommittedTombstones)
+        {
+            string? oldestId = null;
+            DateTimeOffset oldestExpiry = DateTimeOffset.MaxValue;
+            foreach (var (id, expiresAtUtc) in _committedTombstones)
+            {
+                if (oldestId is null
+                    || expiresAtUtc < oldestExpiry
+                    || (expiresAtUtc == oldestExpiry
+                        && string.CompareOrdinal(id, oldestId) < 0))
+                {
+                    oldestId = id;
+                    oldestExpiry = expiresAtUtc;
+                }
+            }
+
+            if (oldestId is null)
+            {
+                return;
+            }
+
+            _committedTombstones.Remove(oldestId);
+        }
+    }
+
+    private static long EstimateStageBytes(
+        string fileName,
+        string sourcePath,
+        string? sourceSha256,
+        IReadOnlyList<ImportRow> rows,
+        ImportReviewReport review,
+        IReadOnlyDictionary<string, string?>? metadata)
+    {
+        long bytes = 256L
+            + ((long)fileName.Length + sourcePath.Length + (sourceSha256?.Length ?? 0)) * 2L;
+
+        for (int i = 0; i < rows.Count; i++)
+        {
+            bytes += 64L;
+            foreach (var (key, value) in rows[i].Values)
+            {
+                bytes += 32L + ((long)key.Length + (value?.Length ?? 0)) * 2L;
+            }
+        }
+
+        if (metadata is not null)
+        {
+            foreach (var (key, value) in metadata)
+            {
+                bytes += 32L + ((long)key.Length + (value?.Length ?? 0)) * 2L;
+            }
+        }
+
+        bytes += EstimateRejectsBytes(review.Rejects);
+        bytes += EstimateRejectsBytes(review.Warnings);
+        return bytes;
+    }
+
+    private static long EstimateRejectsBytes(IReadOnlyList<RowReject> items)
+    {
+        long bytes = 0;
+        for (int i = 0; i < items.Count; i++)
+        {
+            RowReject item = items[i];
+            bytes += 64L
+                + ((long)item.Code.Length + (item.Detail?.Length ?? 0) + (item.Field?.Length ?? 0)) * 2L;
+        }
+
+        return bytes;
     }
 }

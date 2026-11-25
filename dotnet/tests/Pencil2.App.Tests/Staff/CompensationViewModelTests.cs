@@ -22,6 +22,10 @@ public sealed class CompensationViewModelTests
 
     private sealed class FakeCompensationService : ICompensationService
     {
+        public Task<CompensationSeedOutcome> SeedCalculatedSessionsAsync(
+            string schoolYear, IReadOnlyList<CompensationSession> rows, CancellationToken ct = default) =>
+            Task.FromResult(new CompensationSeedOutcome(rows.Count, 0));
+
         public List<(DateOnly From, DateOnly To)> SeedCalls { get; } = [];
         public List<CompensationFilter> QueryCalls { get; } = [];
         public List<(IReadOnlyList<int> Ids, bool Done)> SetDoneCalls { get; } = [];

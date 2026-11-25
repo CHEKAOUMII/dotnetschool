@@ -12,7 +12,7 @@ public sealed class RecoveryKeyWindow : Window
 {
     private readonly TextBox _keyBox;
 
-    public RecoveryKeyWindow(ILocalizer localizer)
+    public RecoveryKeyWindow(ILocalizer localizer, string? guidance = null)
     {
         ArgumentNullException.ThrowIfNull(localizer);
         Title = localizer.GetString("Backup.RecoveryKeyTitle");
@@ -25,7 +25,7 @@ public sealed class RecoveryKeyWindow : Window
         var panel = new StackPanel { Margin = new Thickness(24) };
         panel.Children.Add(new TextBlock
         {
-            Text = localizer.GetString("Backup.RecoveryKeyMessage"),
+            Text = guidance ?? localizer.GetString("Backup.RecoveryKeyMessage"),
             TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 0, 0, 12),
         });
@@ -37,7 +37,7 @@ public sealed class RecoveryKeyWindow : Window
         _keyBox = new TextBox { Height = 32, Margin = new Thickness(0, 0, 0, 16) };
         panel.Children.Add(_keyBox);
 
-        var buttons = new StackPanel { Orientation = Orientation.Horizontal };
+        var buttons = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
         var accept = new Button
         {
             Content = localizer.GetString("DialogConfirmInfo"),

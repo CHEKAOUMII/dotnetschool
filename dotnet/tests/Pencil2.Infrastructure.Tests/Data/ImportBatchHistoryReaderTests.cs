@@ -283,6 +283,25 @@ public sealed class ImportBatchHistoryReaderTests
             await using (Pencil2DbContext context = factory.CreateDbContext())
             {
                 await context.Database.MigrateAsync();
+                context.Cycles.AddRange(
+                    new Pencil2.Domain.Lookups.Cycle { Code = Cycle, LabelAr = "إعدادي", IsActive = true },
+                    new Pencil2.Domain.Lookups.Cycle { Code = OtherCycle, LabelAr = "ابتدائي", IsActive = true });
+                context.EducationSubjects.Add(new Pencil2.Domain.Lookups.EducationSubject
+                {
+                    SubjectCode = "MATH", LabelAr = "الرياضيات", IsActive = true,
+                });
+                context.GradeImportBatches.Add(new Pencil2.Domain.Grading.GradeImportBatch
+                {
+                    Id = 42,
+                    SchoolYear = Year,
+                    CycleCode = Cycle,
+                    Section = "1/1",
+                    SubjectCode = "MATH",
+                    Semester = "1",
+                    FileName = "grades.xlsx",
+                    SourceSha256 = "hash",
+                });
+                await context.SaveChangesAsync();
             }
 
             return new TestDatabase(factory, dbPath, key);

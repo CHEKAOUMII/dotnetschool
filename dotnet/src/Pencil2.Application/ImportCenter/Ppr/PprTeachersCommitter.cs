@@ -2,6 +2,7 @@ using System.Globalization;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
 using Pencil2.Application.Teachers;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Teachers;
 
@@ -275,8 +276,7 @@ public sealed class PprTeachersCommitter : IImportCommitter
             .ConfigureAwait(false);
         if (failure is not null)
         {
-            throw new InvalidOperationException(
-                $"PPR affiliation import failed ({failure.Code}): {failure.Message}");
+            throw new BusinessRuleException(failure.Message, failure.Code);
         }
     }
 

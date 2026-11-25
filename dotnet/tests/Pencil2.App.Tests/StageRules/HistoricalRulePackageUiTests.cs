@@ -236,17 +236,17 @@ public sealed class HistoricalRulePackageUiTests
             {
                 RuleProvisionResult provision = await RuleProvisioner.EnsureYearAsync(seed, HistoryYear);
                 seed.CycleProfiles.AddRange(
-                    new Pencil2.Domain.Lookups.CycleProfile { CycleCode = "qualifiant", ProfileVersion = "v1" },
+                    new Pencil2.Domain.Lookups.CycleProfile { CycleCode = CycleCodes.Qualifiant, ProfileVersion = "v1" },
                     new Pencil2.Domain.Lookups.CycleProfile { CycleCode = CycleCodes.Collegial, ProfileVersion = "v1" });
                 seed.CycleProfileAssignments.AddRange(
-                    new Pencil2.Domain.Lookups.CycleProfileAssignment { SchoolYear = HistoryYear, CycleCode = "qualifiant", ProfileVersion = "v1", RuleSetId = provision.RuleSetId },
+                    new Pencil2.Domain.Lookups.CycleProfileAssignment { SchoolYear = HistoryYear, CycleCode = CycleCodes.Qualifiant, ProfileVersion = "v1", RuleSetId = provision.RuleSetId },
                     new Pencil2.Domain.Lookups.CycleProfileAssignment { SchoolYear = HistoryYear, CycleCode = CycleCodes.Collegial, ProfileVersion = "v1", RuleSetId = provision.RuleSetId });
                 string grading = JsonSerializer.Serialize(new RulePackageGrading(10, 20,
                     [new RulePackageBand("all", "All", 0, 20)], [new RulePackageBand("all", "All", 0, 20)]));
                 await seed.Database.ExecuteSqlInterpolatedAsync($"""
                     INSERT INTO rule_cycle_policies
                     (rule_set_id, cycle_code, algorithm, effective_from, effective_to, source_kind, memo_ref, grading_json, created_at, updated_at)
-                    VALUES ({provision.RuleSetId}, {"qualifiant"}, {"pencil2.stage-rules/current-v1"}, {"2025-08-01"},
+                    VALUES ({provision.RuleSetId}, {CycleCodes.Qualifiant}, {"pencil2.stage-rules/current-v1"}, {"2025-08-01"},
                         {"2026-07-31"}, {"custom"}, {"historical-memo"}, {grading}, {"2026-01-01T00:00:00.000Z"}, {"2026-01-01T00:00:00.000Z"})
                     """);
                 await seed.Database.ExecuteSqlInterpolatedAsync($"""

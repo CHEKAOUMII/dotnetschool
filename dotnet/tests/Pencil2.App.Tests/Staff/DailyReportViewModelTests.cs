@@ -238,6 +238,48 @@ public sealed class DailyReportViewModelTests
     }
 
     [Fact]
+    public async Task CompensationPersistenceOutcomeIsExposedAsText()
+    {
+        FakeDailyReportService service = new();
+        service.Handler = (day, _) => Report(day) with
+        {
+            CompensationPersistence = DailyReportCompensationPersistence.Seeded(4, 1),
+        };
+        DailyReportViewModel vm = CreateViewModel(
+            service, new FakeTagNoteService(), new FakeMentionIndex(), new FakePrintService(),
+            new FakeUserPrompts(), new RecordingErrorSink());
+
+        await vm.ActivateAsync();
+
+        Assert.True(vm.HasCompensationPersistence);
+        Assert.Equal(DailyReportPersistenceStatus.Seeded, vm.CompensationPersistence?.Status);
+        Assert.Contains("4", vm.CompensationPersistenceText, StringComparison.Ordinal);
+
+        service.Handler = (day, _) => Report(day) with
+        {
+            CompensationPersistence = DailyReportCompensationPersistence.Skipped(DailyReportService.AdministrativeSkipCode),
+        };
+        FakeTimeProvider time = new(Now);
+        vm = CreateViewModel(
+            service, new FakeTagNoteService(), new FakeMentionIndex(), new FakePrintService(),
+            new FakeUserPrompts(), new RecordingErrorSink(), timeProvider: time);
+        await vm.ActivateAsync();
+        Assert.Equal(DailyReportPersistenceStatus.Skipped, vm.CompensationPersistence?.Status);
+        Assert.False(string.IsNullOrEmpty(vm.CompensationPersistenceText));
+
+        service.Handler = (day, _) => Report(day) with
+        {
+            CompensationPersistence = DailyReportCompensationPersistence.Failed("boom"),
+        };
+        vm = CreateViewModel(
+            service, new FakeTagNoteService(), new FakeMentionIndex(), new FakePrintService(),
+            new FakeUserPrompts(), new RecordingErrorSink(), timeProvider: new FakeTimeProvider(Now));
+        await vm.ActivateAsync();
+        Assert.Equal(DailyReportPersistenceStatus.Failed, vm.CompensationPersistence?.Status);
+        Assert.False(string.IsNullOrEmpty(vm.CompensationPersistenceText));
+    }
+
+    [Fact]
     public async Task AdministrativeContextIsPassedToTheService()
     {
         FakeDailyReportService service = new();
@@ -303,8 +345,10 @@ public sealed class DailyReportViewModelTests
 
         await vm.ActivateAsync();
 
+        Assert.True(vm.HasError);
         Assert.Contains("تعذر تحميل التقرير", vm.ErrorMessage, StringComparison.Ordinal);
-        Assert.Single(errors.Reported);
+        Assert.Single(errors.Described);
+        Assert.Empty(errors.Reported);
     }
 
     [Fact]

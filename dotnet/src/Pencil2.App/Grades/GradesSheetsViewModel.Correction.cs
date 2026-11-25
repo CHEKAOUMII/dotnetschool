@@ -45,7 +45,8 @@ public sealed partial class GradesSheetsViewModel
         get
         {
             if (correctionDisposed || corrections is null || correctionSession is null || messages is null
-                || !IsReadOnly || SelectedRow is not { Id: > 0 } row || !Rows.Contains(row))
+                || !IsReadOnly || !LoadedScopeMatches
+                || SelectedRow is not { Id: > 0 } row || !Rows.Contains(row))
             {
                 return false;
             }

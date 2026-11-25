@@ -100,7 +100,7 @@ public sealed class StudentCommandStatusValidationTests
             1, new Dictionary<string, object?> { ["status"] = "inactive" });
 
         Assert.False(successInactive);
-        Assert.Equal("INVALID_STATUS", errorInactive);
+        Assert.Equal("وضعية التلميذ غير صالحة.", errorInactive);
         Assert.Equal(0, updatedInactive);
         Assert.Null(repo.LastUpdates);
 
@@ -108,7 +108,7 @@ public sealed class StudentCommandStatusValidationTests
             1, new Dictionary<string, object?> { ["status"] = "unknown_status" });
 
         Assert.False(successInvalid);
-        Assert.Equal("INVALID_STATUS", errorInvalid);
+        Assert.Equal("وضعية التلميذ غير صالحة.", errorInvalid);
         Assert.Equal(0, updatedInvalid);
         Assert.Null(repo.LastUpdates);
 

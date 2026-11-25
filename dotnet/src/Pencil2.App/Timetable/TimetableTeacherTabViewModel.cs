@@ -2,8 +2,11 @@ using System.Collections.ObjectModel;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Services;
 using Pencil2.App.Timetable.Views;
 using Pencil2.Application.Timetable;
+using Pencil2.UI.Controls;
 
 namespace Pencil2.App.Timetable;
 
@@ -11,13 +14,15 @@ namespace Pencil2.App.Timetable;
 /// ViewModel managing the Teacher Tab timetable grid, safe moves, multi-cell selection,
 /// working Clear, stable teacher binding, and edit mode lifecycle.
 /// </summary>
-public sealed partial class TimetableTeacherTabViewModel : ObservableObject, IDisposable
+public sealed class TimetableTeacherTabViewModel : ObservableObject, IDisposable
 {
     private static readonly IReadOnlyList<DayPeriod> HalfDays = [DayPeriod.Morning, DayPeriod.Afternoon];
     private static readonly IReadOnlyList<string> HalfDaySlots = ["H1", "H2", "H3", "H4"];
 
     private readonly TimetableUiDispatcher _uiDispatcher = new();
     private readonly ITimetableWorkspace _workspace;
+    private readonly ICommandErrorSink? _errorSink;
+    private readonly IMessageService? _messages;
     private bool _isEditMode;
     private readonly HashSet<string> _selectedActivityIds = new(StringComparer.Ordinal);
 
@@ -176,13 +181,28 @@ public sealed partial class TimetableTeacherTabViewModel : ObservableObject, IDi
     private bool CanToggleEditMode => CanWrite && !_workspace.IsSaving;
     private bool CanAddLesson => CanEdit && _selectedTeacher is not null;
 
-    [RelayCommand(CanExecute = nameof(CanToggleEditMode))]
+    public IRelayCommand ToggleEditModeCommand { get; }
+    public IRelayCommand StartMoveCommand { get; }
+    public IRelayCommand ConfirmMoveCommand { get; }
+    public IRelayCommand OpenAddLessonCommand { get; }
+    public IRelayCommand ClearSelectedLessonsCommand { get; }
+    public IRelayCommand CancelMoveCommand { get; }
+
     private void ToggleEditMode() => IsEditMode = !IsEditMode;
 
-    [RelayCommand(CanExecute = nameof(CanStartMove))]
-    private void StartMove() => StartMove(_workspace.DraftDocument.Activities.Single(a => _selectedActivityIds.Contains(a.Id)));
+    private void StartMove()
+    {
+        TimetableActivity? selected = _workspace.DraftDocument.Activities
+            .FirstOrDefault(a => _selectedActivityIds.Contains(a.Id));
+        if (selected is null)
+        {
+            ClearSelection();
+            return;
+        }
 
-    [RelayCommand(CanExecute = nameof(CanConfirmMove))]
+        StartMove(selected);
+    }
+
     private void ConfirmMove()
     {
         if (MovePreview?.TargetSpan is { } target)
@@ -191,13 +211,25 @@ public sealed partial class TimetableTeacherTabViewModel : ObservableObject, IDi
         }
     }
 
-    [RelayCommand(CanExecute = nameof(CanAddLesson))]
     private void OpenAddLesson() => OpenAddLessonDialog(null);
 
-    public TimetableTeacherTabViewModel(ITimetableWorkspace workspace, bool canWrite)
+    public TimetableTeacherTabViewModel(
+        ITimetableWorkspace workspace,
+        bool canWrite,
+        ICommandErrorSink? errorSink = null,
+        IMessageService? messages = null)
     {
         _workspace = workspace ?? throw new ArgumentNullException(nameof(workspace));
         CanWrite = canWrite;
+        _errorSink = errorSink;
+        _messages = messages;
+
+        ToggleEditModeCommand = PageViewModel.CreateGuardedSyncCommand(_errorSink, ToggleEditMode, () => CanToggleEditMode);
+        StartMoveCommand = PageViewModel.CreateGuardedSyncCommand(_errorSink, StartMove, () => CanStartMove);
+        ConfirmMoveCommand = PageViewModel.CreateGuardedSyncCommand(_errorSink, ConfirmMove, () => CanConfirmMove);
+        OpenAddLessonCommand = PageViewModel.CreateGuardedSyncCommand(_errorSink, OpenAddLesson, () => CanAddLesson);
+        ClearSelectedLessonsCommand = PageViewModel.CreateGuardedSyncCommand(_errorSink, ClearSelectedLessons, () => CanClearSelectedLessons);
+        CancelMoveCommand = PageViewModel.CreateGuardedSyncCommand(_errorSink, CancelMove, () => IsMoving);
 
         BuildGridCells();
         PopulateTeachersAndSubjects();
@@ -483,7 +515,6 @@ public sealed partial class TimetableTeacherTabViewModel : ObservableObject, IDi
         NotifyEditingCommandsCanExecute();
     }
 
-    [RelayCommand(CanExecute = nameof(CanClearSelectedLessons))]
     public void ClearSelectedLessons()
     {
         if (!CanEdit || SelectedCells.Count == 0 || _selectedTeacher is null)
@@ -697,7 +728,6 @@ public sealed partial class TimetableTeacherTabViewModel : ObservableObject, IDi
         return result;
     }
 
-    [RelayCommand(CanExecute = nameof(IsMoving))]
     public void CancelMove()
     {
         _releasedDragRejection = null;
@@ -729,7 +759,9 @@ public sealed partial class TimetableTeacherTabViewModel : ObservableObject, IDi
             existingActivity: null,
             initialDay: initialCell?.Day,
             initialPeriod: initialCell?.Period,
-            initialSlot: initialCell?.SlotKey);
+            initialSlot: initialCell?.SlotKey,
+            errorSink: _errorSink,
+            messages: _messages);
 
         bool confirmed = ShowDialog(vm);
         if (confirmed)
@@ -753,7 +785,10 @@ public sealed partial class TimetableTeacherTabViewModel : ObservableObject, IDi
             workspace: _workspace,
             teacherKey: activity.TeacherKey,
             teacher: teacher,
-            existingActivity: activity);
+            existingActivity: activity,
+            errorSink: _errorSink,
+            messages: _messages,
+            confirmDelete: _messages is null && DialogOpener is null ? ConfirmDeleteWithDialog : null);
 
         bool confirmed = ShowDialog(vm);
         if (confirmed)
@@ -761,6 +796,30 @@ public sealed partial class TimetableTeacherTabViewModel : ObservableObject, IDi
             RefreshGrid();
         }
         return confirmed;
+    }
+
+    private static bool ConfirmDeleteWithDialog()
+    {
+        Window? owner = System.Windows.Application.Current?.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive)
+            ?? (System.Windows.Application.Current?.MainWindow is { IsVisible: true } main ? main : null);
+        DialogWindow dialog = new()
+        {
+            Owner = owner,
+            WindowStartupLocation = owner is null ? WindowStartupLocation.CenterScreen : WindowStartupLocation.CenterOwner,
+        };
+        dialog.Configure(
+            title: "حذف الحصة",
+            message: "هل تريد حذف هذه الحصة من جدول الحصص؟",
+            detail: null,
+            severity: DialogSeverity.Danger,
+            wide: false,
+            buttons:
+            [
+                new DialogButton("حذف الحصة", Danger: true, IsDefault: true),
+                new DialogButton("إلغاء", IsCancel: true),
+            ]);
+        dialog.ShowDialog();
+        return dialog.SelectedButtonIndex == 0;
     }
 
     public bool DeleteLesson(TimetableActivity activity)

@@ -16,6 +16,7 @@ using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
 using Pencil2.Domain.Absences;
 using Pencil2.Domain.Common;
+using Pencil2.UI.Behaviors;
 using Xunit;
 
 namespace Pencil2.App.Tests.Absences;
@@ -310,7 +311,11 @@ public sealed class DailyAbsenceCorrectionUiTests
         {
             using Harness harness = new();
             Assert.True(harness.Vm.IsReadOnly);
-            harness.AddStudent(2, "S2", "تلميذ ثانٍ");
+            DailyAbsenceStudentRow firstStudent = harness.Vm.Students[0];
+            DailyAbsenceStudentRow secondStudent = harness.AddStudent(2, "S2", "تلميذ ثانٍ");
+            firstStudent.Slots[1].IsTimetableActive = false;
+            secondStudent.Slots[1].IsTimetableActive = false;
+            secondStudent.Slots[1].IsChecked = true;
             var view = new DailyAbsencesView { DataContext = harness.Vm };
             var window = new Window
             {
@@ -333,6 +338,9 @@ public sealed class DailyAbsenceCorrectionUiTests
                 window.UpdateLayout();
 
                 Assert.True(grid.IsReadOnly);
+                Assert.Equal(FlowDirection.RightToLeft, grid.FlowDirection);
+                Assert.Equal(3, grid.FrozenColumnCount);
+                Assert.Equal("الرقم", grid.Columns[0].Header);
                 Assert.Same(harness.Vm.Students[1], grid.SelectedItem);
                 Assert.Same(harness.Vm.Students[1], harness.Vm.SelectedCorrectionStudent);
 
@@ -353,6 +361,17 @@ public sealed class DailyAbsenceCorrectionUiTests
                     .ToList();
                 Assert.Equal(2, slotControls.Count);
                 Assert.All(slotControls, control => Assert.False(control.IsEnabled));
+
+                TextBlock unscheduled = Assert.Single(FindVisualChildren<TextBlock>(grid),
+                    label => label.Name == "NoScheduledClass" && label.IsVisible);
+                Assert.Contains(firstStudent.Slots[1].AccessibleName, AutomationProperties.GetName(unscheduled));
+
+                CheckBox savedMark = Assert.Single(FindVisualChildren<CheckBox>(grid),
+                    candidate => candidate.IsVisible
+                        && AutomationProperties.GetName(candidate) == secondStudent.Slots[1].AccessibleName);
+                Assert.True(savedMark.IsChecked);
+                Assert.Equal(1, RovingGridBehavior.GetColumnIndex(savedMark));
+                Assert.Equal(1, SlotRangeBehavior.GetColumnIndex(savedMark));
 
                 Button correction = Assert.Single(FindVisualChildren<Button>(view),
                     candidate => AutomationProperties.GetName(candidate) == "تصحيح غياب طالب في يوم سابق");

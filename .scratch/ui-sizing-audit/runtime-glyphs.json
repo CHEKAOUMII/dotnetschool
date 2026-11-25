@@ -1,0 +1,192 @@
+[
+  {
+    "Name": "Search",
+    "Glyph": "\uE721",
+    "Supported": true
+  },
+  {
+    "Name": "Refresh",
+    "Glyph": "\uE72C",
+    "Supported": true
+  },
+  {
+    "Name": "Add",
+    "Glyph": "\uE710",
+    "Supported": true
+  },
+  {
+    "Name": "Filter",
+    "Glyph": "\uE71C",
+    "Supported": true
+  },
+  {
+    "Name": "Edit",
+    "Glyph": "\uE70F",
+    "Supported": true
+  },
+  {
+    "Name": "Close",
+    "Glyph": "\uE711",
+    "Supported": true
+  },
+  {
+    "Name": "Delete",
+    "Glyph": "\uE74D",
+    "Supported": true
+  },
+  {
+    "Name": "More",
+    "Glyph": "\uE712",
+    "Supported": true
+  },
+  {
+    "Name": "Save",
+    "Glyph": "\uE74E",
+    "Supported": true
+  },
+  {
+    "Name": "Menu",
+    "Glyph": "\uE700",
+    "Supported": true
+  },
+  {
+    "Name": "Print",
+    "Glyph": "\uE749",
+    "Supported": true
+  },
+  {
+    "Name": "Settings",
+    "Glyph": "\uE713",
+    "Supported": true
+  },
+  {
+    "Name": "Import",
+    "Glyph": "\uE896",
+    "Supported": true
+  },
+  {
+    "Name": "People",
+    "Glyph": "\uE716",
+    "Supported": true
+  },
+  {
+    "Name": "Export",
+    "Glyph": "\uE898",
+    "Supported": true
+  },
+  {
+    "Name": "Calendar",
+    "Glyph": "\uE787",
+    "Supported": true
+  },
+  {
+    "Name": "Document",
+    "Glyph": "\uE8A5",
+    "Supported": true
+  },
+  {
+    "Name": "Theme",
+    "Glyph": "\uE706",
+    "Supported": true
+  },
+  {
+    "Name": "Info",
+    "Glyph": "\uE946",
+    "Supported": true
+  },
+  {
+    "Name": "Warning",
+    "Glyph": "\uE7BA",
+    "Supported": true
+  },
+  {
+    "Name": "Error",
+    "Glyph": "\uEA39",
+    "Supported": true
+  },
+  {
+    "Name": "Success",
+    "Glyph": "\uE930",
+    "Supported": true
+  },
+  {
+    "Name": "CheckMark",
+    "Glyph": "\uE73E",
+    "Supported": true
+  },
+  {
+    "Name": "ChevronDown",
+    "Glyph": "\uE70D",
+    "Supported": true
+  },
+  {
+    "Name": "ChevronUp",
+    "Glyph": "\uE70E",
+    "Supported": true
+  },
+  {
+    "Name": "Education",
+    "Glyph": "\uE7BE",
+    "Supported": true
+  },
+  {
+    "Name": "Shield",
+    "Glyph": "\uEA18",
+    "Supported": true
+  },
+  {
+    "Name": "Sparkles",
+    "Glyph": "\uE734",
+    "Supported": true
+  },
+  {
+    "Name": "TrendUp",
+    "Glyph": "\uE9D9",
+    "Supported": true
+  },
+  {
+    "Name": "Layers",
+    "Glyph": "\uE81E",
+    "Supported": true
+  },
+  {
+    "Name": "Book",
+    "Glyph": "\uE82D",
+    "Supported": true
+  },
+  {
+    "Name": "Sliders",
+    "Glyph": "\uE9E9",
+    "Supported": true
+  },
+  {
+    "Name": "Next",
+    "Glyph": "\uE76B",
+    "Supported": true
+  },
+  {
+    "Name": "Previous",
+    "Glyph": "\uE76C",
+    "Supported": true
+  },
+  {
+    "Name": "First",
+    "Glyph": "\uE76C\uE76C",
+    "Supported": true
+  },
+  {
+    "Name": "Last",
+    "Glyph": "\uE76B\uE76B",
+    "Supported": true
+  },
+  {
+    "Name": "Back",
+    "Glyph": "\uE72A",
+    "Supported": true
+  },
+  {
+    "Name": "Forward",
+    "Glyph": "\uE72B",
+    "Supported": true
+  }
+]

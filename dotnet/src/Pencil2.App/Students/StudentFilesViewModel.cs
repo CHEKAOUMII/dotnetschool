@@ -5,6 +5,7 @@
 
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
@@ -510,13 +511,20 @@ public sealed partial class StudentFilesViewModel : PageViewModel, IPageActivati
         {
             StatusMessage = "أُلغي التصحيح بسبب تغيير وجهة العمل أو إلغاء العملية.";
         }
-        catch (BusinessRuleException ex) when (ex.Code == "CONCURRENT_CHANGE" || ex.Code == AcademicWriteGuardErrorCodes.NonCurrentYear)
+        catch (OperationCanceledException)
+        {
+        }
+        catch (BusinessRuleException ex) when (ex.Code == "CONCURRENT_CHANGE")
         {
             StatusMessage = "تم تعديل هذا السجل في جلسة أخرى؛ يرجى إعادة التحميل.";
         }
         catch (Exception ex)
         {
-            StatusMessage = DescribeError(ex).Message;
+            UserError error = DescribeError(ex);
+            if (error.Kind != ErrorKind.Cancelled)
+            {
+                StatusMessage = error.Message;
+            }
         }
     }
 

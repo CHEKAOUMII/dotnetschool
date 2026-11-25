@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Threading;
 using Pencil2.UI.Controls;
 
 namespace Pencil2.App.ImportCenter.Views;
@@ -9,6 +10,16 @@ public partial class ImportCenterView : UserControl
     public ImportCenterView()
     {
         InitializeComponent();
+    }
+
+    private void RevealFileChooser(object sender, RoutedEventArgs e)
+    {
+        // Let the button command update the selected import type before moving focus.
+        Dispatcher.InvokeAsync(() =>
+        {
+            FileDropZone.BringIntoView();
+            PickImportFileButton.Focus();
+        }, DispatcherPriority.Input);
     }
 
     private void DropZone_DragEnter(object sender, DragEventArgs e)
@@ -34,13 +45,18 @@ public partial class ImportCenterView : UserControl
             Selection.SetIsSelected(d, false);
         }
 
-        if (e.Data.GetDataPresent(DataFormats.FileDrop))
+        try
         {
-            string[] files = (string[])e.Data.GetData(DataFormats.FileDrop);
-            if (DataContext is ImportCenterViewModel vm)
+            if (e.Data.GetDataPresent(DataFormats.FileDrop)
+                && e.Data.GetData(DataFormats.FileDrop) is string[] { Length: > 0 } files
+                && DataContext is ImportCenterViewModel vm)
             {
                 vm.HandleFileDrop(files);
             }
+        }
+        catch (System.Runtime.InteropServices.COMException ex)
+        {
+            Serilog.Log.Warning(ex, "OLE drag-and-drop payload could not be read in Import Center");
         }
     }
 

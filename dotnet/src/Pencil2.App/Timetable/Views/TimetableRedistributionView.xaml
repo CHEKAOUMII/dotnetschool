@@ -10,11 +10,13 @@
   </UserControl.Resources>
 
   <ui:PageScaffold Title="إعادة توزيع أقسام المادة"
-                   Subtitle="إعادة توزيع حصص المواد بين أساتذة التخصص في نفس الشبكة الزمنية">
+                   Subtitle="إعادة توزيع حصص المواد بين أساتذة التخصص في نفس الشبكة الزمنية"
+                   Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
 
     <!-- Actions / Toolbar Buttons -->
     <ui:PageScaffold.Actions>
       <WrapPanel VerticalAlignment="Center">
+        <Button Style="{StaticResource Ui.Button.Toolbar}" Command="{Binding PdfPreviewCommand}" Content="معاينة PDF" />
         <Button Style="{StaticResource Ui.Button.Toolbar}" Command="{Binding PrintCommand}" Content="طباعة" />
         <Button Style="{StaticResource Ui.Button.Toolbar}" Command="{Binding ExportXmlCommand}" Content="XML" />
         <Button Style="{StaticResource Ui.Button.Toolbar}" Command="{Binding ExportCsvCommand}" Content="CSV" />
@@ -144,7 +146,7 @@
         <!-- Validation Conflicts Banner -->
         <Border Grid.Row="0"
                 Visibility="{Binding HasValidationConflicts, Converter={StaticResource Ui.BoolToVisibility}}"
-                Background="{DynamicResource Pencil.DangerBg}"
+                Background="{DynamicResource Pencil.DangerSoft}"
                 BorderBrush="{DynamicResource Pencil.Danger}"
                 BorderThickness="1"
                 CornerRadius="{DynamicResource Pencil.RadiusMd}"
@@ -159,7 +161,7 @@
               <ItemsControl.ItemTemplate>
                 <DataTemplate>
                   <TextBlock Text="{Binding}"
-                             Foreground="{DynamicResource Pencil.DangerText}"
+                             Foreground="{DynamicResource Pencil.Danger}"
                              Margin="8,0,0,0" />
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
@@ -286,7 +288,7 @@
                       Margin="0,0,4,0"
                       ToolTip="الصفحة الأولى"
                       AutomationProperties.Name="الصفحة الأولى">
-                <TextBlock Text="«" FontSize="{DynamicResource Pencil.FontSize.Body}" FontWeight="Bold" />
+                <TextBlock Text="{x:Static ui:Icons.First}" Style="{StaticResource Ui.Icon}" FontSize="{DynamicResource Pencil.IconSize.Small}" />
               </Button>
 
               <Button Style="{StaticResource Ui.Button.Toolbar}"
@@ -295,7 +297,7 @@
                       Margin="0,0,8,0"
                       ToolTip="الصفحة السابقة"
                       AutomationProperties.Name="الصفحة السابقة">
-                <TextBlock Text="‹" FontSize="{DynamicResource Pencil.FontSize.Body}" FontWeight="Bold" />
+                <TextBlock Text="{x:Static ui:Icons.Previous}" Style="{StaticResource Ui.Icon}" FontSize="{DynamicResource Pencil.IconSize.Small}" />
               </Button>
 
               <TextBlock Text="{Binding PageIndicator}"
@@ -309,7 +311,7 @@
                       Margin="8,0,4,0"
                       ToolTip="الصفحة التالية"
                       AutomationProperties.Name="الصفحة التالية">
-                <TextBlock Text="›" FontSize="{DynamicResource Pencil.FontSize.Body}" FontWeight="Bold" />
+                <TextBlock Text="{x:Static ui:Icons.Next}" Style="{StaticResource Ui.Icon}" FontSize="{DynamicResource Pencil.IconSize.Small}" />
               </Button>
 
               <Button Style="{StaticResource Ui.Button.Toolbar}"
@@ -317,7 +319,7 @@
                       IsEnabled="{Binding CanGoLast}"
                       ToolTip="الصفحة الأخيرة"
                       AutomationProperties.Name="الصفحة الأخيرة">
-                <TextBlock Text="»" FontSize="{DynamicResource Pencil.FontSize.Body}" FontWeight="Bold" />
+                <TextBlock Text="{x:Static ui:Icons.Last}" Style="{StaticResource Ui.Icon}" FontSize="{DynamicResource Pencil.IconSize.Small}" />
               </Button>
             </StackPanel>
 

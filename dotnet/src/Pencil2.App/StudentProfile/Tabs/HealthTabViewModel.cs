@@ -1,13 +1,14 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.Domain.Profile;
 
 namespace Pencil2.App.StudentProfile.Tabs;
 
 public sealed class HealthTabViewModel : ProfileTabViewModel
 {
-    public HealthTabViewModel() : base("health", "learning_disorders", "substances", "psych_symptoms") { }
+    public HealthTabViewModel(ICommandErrorSink? errorSink = null) : base("health", errorSink, "learning_disorders", "substances", "psych_symptoms") { }
 
     public string? HealthGen
     {

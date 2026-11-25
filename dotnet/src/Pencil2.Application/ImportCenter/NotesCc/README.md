@@ -28,12 +28,13 @@ Metadata, identity probe abstraction, and resolution rules for Massar continuous
 - `[NotesCcCycleSemesterYear.cs:NotesCcSemester.Resolve]` — Checks normalized Arabic substrings (`"الاولي"` / `"الاولى"` maps to `"1"`, `"الثانيه"` / `"الثانية"` maps to `"2"`), returning `null` when unrecognized.
 - `[NotesCcCycleSemesterYear.cs:NotesCcYear.Resolve]` — `yearLabel` (`D13`) is authoritative for school year; `yearId` (`M5`) is validated against `startYear - YearIdOffset (2007)`.
 - `[NotesCcAssessments.cs:NotesCcAssessments.HeaderMatches]` — Row-15 marker is authoritative over row-16 header; ignored notes block (`#100#`) always returns `true`.
+- `[NotesCcMetadata.cs:NotesCcMetadata.ReadAssessmentColumns]` — Requires non-null `metadata` (`ArgumentNullException.ThrowIfNull`), keeps the first occurrence of duplicate columns, and returns empty if no valid marker pairs exist.
 - `[NotesCcSubjectResolver.cs:NotesCcSubjectResolver.Resolve]` — Massar subject code `K5` is authoritative and normalized to 4 digits; `subjectLabel` (`O11`) is a fallback and generates `LabelMismatch` when differing from K5.
-- `[NotesCcIdentity.cs:NotesCcIdentity.FromMetadata]` — Requires non-null `metadata` (`ArgumentNullException.ThrowIfNull`), reading required identity strings or defaulting to empty strings.
 
 ## Side Effects
 
-- None
+- `[INotesCcIdentityProbe.cs:INotesCcIdentityProbe.ReadIdentityAsync]` — Contract reads identity metadata from the file at `path`.
+- `[NotesCcSubjectResolver.cs:NotesCcSubjectResolver.K5Codes]` — Lazily loads embedded resource `Pencil2.Application.ImportCenter.NotesCc.massar-subject-codes.json` on first `ResolveK5` call (throwing `InvalidOperationException` if missing or empty); otherwise no persistent side effects.
 
 ## Verification
 

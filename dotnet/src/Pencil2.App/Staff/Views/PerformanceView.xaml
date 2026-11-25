@@ -4,12 +4,18 @@
              xmlns:ui="urn:pencil2-ui"
              FlowDirection="RightToLeft"
              FontFamily="{DynamicResource Pencil.FontMain}"
-             Background="{DynamicResource Pencil.SurfaceBg}">
+             Background="{DynamicResource Pencil.Background}">
   <ui:PageScaffold Title="متابعة الأداء"
                    Subtitle="معدلات الأساتذة ونسب النجاح والتعويض والدعم والزيارات"
-                   Badge="{Binding SchoolYear}">
+                   Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
     <ui:PageScaffold.Actions>
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <CheckBox Content="طابع المؤسسة"
+                  IsChecked="{Binding ShowSeal, Mode=TwoWay}"
+                  VerticalAlignment="Center"
+                  Margin="0,0,8,0"
+                  AutomationProperties.Name="إظهار طابع المؤسسة عند الطباعة"
+                  ToolTip="إظهار طابع المؤسسة في التقرير المطبوع" />
         <Button Style="{StaticResource Ui.Button.Toolbar}"
                 Command="{Binding PrintCommand}"
                 Margin="0,0,8,0"

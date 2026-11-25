@@ -1,0 +1,263 @@
+<UserControl x:Class="Pencil2.App.Staff.Views.PerformanceView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="urn:pencil2-ui"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}"
+             Background="{DynamicResource Pencil.SurfaceBg}">
+  <ui:PageScaffold Title="متابعة الأداء"
+                   Subtitle="معدلات الأساتذة ونسب النجاح والتعويض والدعم والزيارات"
+                   Badge="{Binding SchoolYear}">
+    <ui:PageScaffold.Actions>
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <CheckBox Content="طابع المؤسسة"
+                  IsChecked="{Binding ShowSeal, Mode=TwoWay}"
+                  VerticalAlignment="Center"
+                  Margin="0,0,8,0"
+                  AutomationProperties.Name="إظهار طابع المؤسسة عند الطباعة"
+                  ToolTip="إظهار طابع المؤسسة في التقرير المطبوع" />
+        <Button Style="{StaticResource Ui.Button.Toolbar}"
+                Command="{Binding PrintCommand}"
+                Margin="0,0,8,0"
+                AutomationProperties.Name="طباعة تقرير الأداء"
+                ToolTip="طباعة المؤشرات وجدول الترتيب والتوقيع">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static ui:Icons.Print}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+            <TextBlock Text="طباعة" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Style="{StaticResource Ui.Button.Toolbar}"
+                Command="{Binding ExportCsvCommand}"
+                Margin="0,0,8,0"
+                AutomationProperties.Name="تصدير بيانات الأداء CSV"
+                ToolTip="تصدير الجدول بصيغة CSV (UTF-8 مع BOM)">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static ui:Icons.Export}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+            <TextBlock Text="تصدير CSV" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Style="{StaticResource Ui.Button.Toolbar}"
+                Command="{Binding RefreshCommand}"
+                AutomationProperties.Name="تحديث تحليل الأداء">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static ui:Icons.Refresh}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+            <TextBlock Text="تحديث" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </ui:PageScaffold.Actions>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel>
+        <!-- Filters -->
+        <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,12">
+          <WrapPanel VerticalAlignment="Center">
+            <ui:FormField Label="المادة" Width="220" Margin="0,0,8,0">
+              <ComboBox ItemsSource="{Binding SubjectOptions}"
+                        SelectedValue="{Binding SelectedSubject}"
+                        AutomationProperties.Name="تصفية حسب المادة" />
+            </ui:FormField>
+            <ui:FormField Label="الدورة" Width="160" Margin="0,0,8,0">
+              <ComboBox ItemsSource="{Binding SemesterOptions}"
+                        SelectedValue="{Binding SelectedSemester}"
+                        AutomationProperties.Name="تصفية حسب الدورة" />
+            </ui:FormField>
+            <ui:FormField Label="الأستاذ(ة)" Width="240" Margin="0,0,8,0">
+              <ComboBox ItemsSource="{Binding TeacherOptions}"
+                        DisplayMemberPath="Name"
+                        SelectedItem="{Binding SelectedTeacher}"
+                        AutomationProperties.Name="اختيار الأستاذ" />
+            </ui:FormField>
+            <Border Style="{StaticResource Ui.Chip.Neutral}" VerticalAlignment="Bottom" Margin="0,0,0,8">
+              <TextBlock Style="{StaticResource Ui.Chip.Text}" Text="{Binding ContextLabel}" />
+            </Border>
+          </WrapPanel>
+        </Border>
+
+        <!-- KPIs -->
+        <UniformGrid Columns="4" Margin="0,0,0,12">
+          <ui:StatCard Glyph="{x:Static ui:Icons.People}" Value="{Binding TeacherCount}"
+                       Label="أساتذة" Severity="Primary" Margin="0,0,8,0" />
+          <ui:StatCard Glyph="{x:Static ui:Icons.Document}" Value="{Binding Average}"
+                       Label="المعدل العام" Severity="Info" Margin="0,0,8,0" />
+          <ui:StatCard Glyph="{x:Static ui:Icons.Success}" Value="{Binding PassRate}"
+                       Label="نسبة النجاح" Severity="Success" Margin="0,0,8,0" />
+          <ui:StatCard Glyph="{x:Static ui:Icons.People}" Value="{Binding StudentsCount}"
+                       Label="تلاميذ" Severity="Neutral" />
+        </UniformGrid>
+
+        <ui:InfoBar Severity="Warning" Message="{Binding WarningsText}" Margin="0,0,0,12"
+                    Visibility="{Binding WarningsText, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
+                    AutomationProperties.LiveSetting="Polite" />
+        <ui:InfoBar Severity="Danger" Message="{Binding ErrorMessage}" Margin="0,0,0,12"
+                    Visibility="{Binding ErrorMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
+                    AutomationProperties.LiveSetting="Assertive" />
+
+        <!-- Ranking table -->
+        <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,12">
+          <StackPanel>
+            <TextBlock Text="ترتيب الأساتذة" Style="{StaticResource Ui.Text.Subtitle}"
+                       Margin="0,0,0,8" AutomationProperties.HeadingLevel="Level2" />
+            <DataGrid Style="{StaticResource Ui.DataGrid.Comfortable}"
+                      ItemsSource="{Binding Rows}"
+                      SelectedItem="{Binding SelectedRow}"
+                      AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                      CanUserSortColumns="False" MaxHeight="280"
+                      AutomationProperties.Name="جدول ترتيب الأساتذة">
+              <DataGrid.Columns>
+                <DataGridTextColumn Binding="{Binding Rank}" Width="60" Header="الرتبة" />
+                <DataGridTextColumn Binding="{Binding TeacherName}" Width="*" Header="الأستاذ(ة)" />
+                <DataGridTextColumn Binding="{Binding Subject}" Width="140" Header="المادة" />
+                <DataGridTextColumn Binding="{Binding Sections.Count}" Width="90" Header="الأقسام" />
+                <DataGridTextColumn Binding="{Binding StudentsCount}" Width="90" Header="التلاميذ" />
+                <DataGridTextColumn Binding="{Binding Average, StringFormat={}{0:0.00}}" Width="90" Header="المعدل" />
+                <DataGridTextColumn Binding="{Binding PassRate, StringFormat={}{0:0.0}%}" Width="90" Header="النجاح" />
+                <DataGridTemplateColumn Width="110" Header="التصنيف">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate>
+                      <Border x:Name="RatingBadge" Style="{StaticResource Ui.Chip.Neutral}" HorizontalAlignment="Center">
+                        <TextBlock Style="{StaticResource Ui.Chip.Text}" Text="{Binding Rating}" />
+                      </Border>
+                      <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Rating}" Value="ممتاز">
+                          <Setter TargetName="RatingBadge" Property="Background"
+                                  Value="{DynamicResource Pencil.SuccessSoft}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Rating}" Value="جيد">
+                          <Setter TargetName="RatingBadge" Property="Background"
+                                  Value="{DynamicResource Pencil.PrimaryMist}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Rating}" Value="يحتاج دعم">
+                          <Setter TargetName="RatingBadge" Property="Background"
+                                  Value="{DynamicResource Pencil.DangerSoft}" />
+                        </DataTrigger>
+                      </DataTemplate.Triggers>
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+                <DataGridTextColumn Binding="{Binding BenchmarkPercent}" Width="90" Header="المؤشر" />
+                <DataGridTemplateColumn Width="100" Header="الاتجاه">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate>
+                      <TextBlock x:Name="TrendText" Style="{StaticResource Ui.Text.Caption}"
+                                 Text="{Binding Trend}" HorizontalAlignment="Center" />
+                      <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding Trend}" Value="تحسّن">
+                          <Setter TargetName="TrendText" Property="Foreground"
+                                  Value="{DynamicResource Pencil.Success}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding Trend}" Value="تراجع">
+                          <Setter TargetName="TrendText" Property="Foreground"
+                                  Value="{DynamicResource Pencil.Danger}" />
+                        </DataTrigger>
+                      </DataTemplate.Triggers>
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+              </DataGrid.Columns>
+            </DataGrid>
+          </StackPanel>
+        </Border>
+
+        <!-- Four Q8 charts -->
+        <Grid Margin="0,0,0,12">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+
+          <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource Ui.Card}" Margin="0,0,8,12">
+            <StackPanel>
+              <TextBlock Text="توزيع النقط" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,4" />
+              <ui:DoughnutChart ItemsSource="{Binding DistributionPoints}" Height="220"
+                                AutomationProperties.Name="مخطط توزيع النقط" />
+              <ItemsControl ItemsSource="{Binding DistributionPoints}" Margin="0,4,0,0">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <DockPanel Margin="0,0,0,4">
+                      <TextBlock DockPanel.Dock="Left" Style="{StaticResource Ui.Text.Caption}"
+                                 Text="{Binding Value, StringFormat={}{0:0}}" />
+                      <TextBlock Style="{StaticResource Ui.Text.Caption}" Text="{Binding Label}" />
+                    </DockPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </Border>
+
+          <Border Grid.Row="0" Grid.Column="1" Style="{StaticResource Ui.Card}" Margin="0,0,0,12">
+            <StackPanel>
+              <TextBlock Text="معدلات الأقسام" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,4" />
+              <ui:BarChart ItemsSource="{Binding SectionPoints}" MaxValue="20" ValueFormat="0.00"
+                           Height="240" AutomationProperties.Name="مخطط معدلات الأقسام" />
+            </StackPanel>
+          </Border>
+
+          <Border Grid.Row="1" Grid.Column="0" Style="{StaticResource Ui.Card}" Margin="0,0,8,0">
+            <StackPanel>
+              <TextBlock Text="مقارنة الدورتين" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,4" />
+              <ui:GroupedBarChart Labels="{Binding SemesterLabels}" Series="{Binding SemesterSeries}"
+                                  MaxValue="20" Height="240" AutomationProperties.Name="مخطط الدورتين" />
+            </StackPanel>
+          </Border>
+
+          <Border Grid.Row="1" Grid.Column="1" Style="{StaticResource Ui.Card}">
+            <StackPanel>
+              <TextBlock Text="مؤشرات الأداء" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,4" />
+              <ui:RadarChart Values="{Binding RadarValues}" AxisLabels="{Binding RadarLabels}"
+                             Height="240" AutomationProperties.Name="مخطط مؤشرات الأداء" />
+            </StackPanel>
+          </Border>
+        </Grid>
+
+        <!-- Compensation & support -->
+        <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,12">
+          <StackPanel>
+            <TextBlock Text="التعويض والدعم" Style="{StaticResource Ui.Text.Subtitle}"
+                       Margin="0,0,0,8" AutomationProperties.HeadingLevel="Level2" />
+            <UniformGrid Columns="4" Margin="0,0,0,8">
+              <ui:StatCard Glyph="{x:Static ui:Icons.Success}"
+                           Value="{Binding CompSupport.CompletionPercent, TargetNullValue=0}"
+                           Label="نسبة التعويض %" Severity="Success" Margin="0,0,8,0" />
+              <ui:StatCard Glyph="{x:Static ui:Icons.Warning}"
+                           Value="{Binding CompSupport.Pending, TargetNullValue=0}"
+                           Label="حصص قيد الانتظار" Severity="Warning" Margin="0,0,8,0" />
+              <ui:StatCard Glyph="{x:Static ui:Icons.People}"
+                           Value="{Binding CompSupport.SupportSessions, TargetNullValue=0}"
+                           Label="حصص الدعم" Severity="Info" Margin="0,0,8,0" />
+              <ui:StatCard Glyph="{x:Static ui:Icons.Calendar}"
+                           Value="{Binding CompSupport.SupportHours, TargetNullValue=0}"
+                           Label="ساعات الدعم" Severity="Primary" />
+            </UniformGrid>
+            <ui:BarChart ItemsSource="{Binding SupportPoints}" ValueFormat="0.0"
+                         Height="160" AutomationProperties.Name="مخطط ساعات الدعم حسب القسم" />
+          </StackPanel>
+        </Border>
+
+        <!-- Inspections & activities -->
+        <Border Style="{StaticResource Ui.Card}">
+          <StackPanel>
+            <TextBlock Text="الزيارات والأنشطة" Style="{StaticResource Ui.Text.Subtitle}"
+                       Margin="0,0,0,8" AutomationProperties.HeadingLevel="Level2" />
+            <DataGrid Style="{StaticResource Ui.DataGrid.Comfortable}"
+                      ItemsSource="{Binding ActivityRows}"
+                      AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                      CanUserSortColumns="False" MaxHeight="220"
+                      AutomationProperties.Name="جدول الزيارات والأنشطة">
+              <DataGrid.Columns>
+                <DataGridTextColumn Binding="{Binding DateText}" Width="110" Header="التاريخ" />
+                <DataGridTextColumn Binding="{Binding KindLabel}" Width="110" Header="النوع" />
+                <DataGridTextColumn Binding="{Binding TitleText}" Width="*" Header="العنوان" />
+                <DataGridTextColumn Binding="{Binding DetailsText}" Width="*" Header="التفاصيل" />
+              </DataGrid.Columns>
+            </DataGrid>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </ScrollViewer>
+  </ui:PageScaffold>
+</UserControl>

@@ -28,6 +28,7 @@ public sealed class StaffAttendanceViewModelTests
         public List<int> DeleteCalls { get; } = [];
         public List<StaffAttendanceEntryFilter> QueryCalls { get; } = [];
         public List<string?> TeacherOptionSubjects { get; } = [];
+        public int GetSubjectOptionsCalls { get; private set; }
 
         public StaffAttendanceMonthStats Stats { get; set; } = new(0, 0, 0);
         public bool HasTimetable { get; set; } = true;
@@ -36,6 +37,7 @@ public sealed class StaffAttendanceViewModelTests
 
         public Func<StaffAttendanceSaveRequest, StaffAttendanceSaveOutcome>? SaveHandler { get; set; }
         public Func<StaffAttendanceEntryFilter, StaffAttendancePage>? QueryHandler { get; set; }
+        public Func<string?, Task<IReadOnlyList<StaffTeacherOption>>>? TeacherOptionsHandler { get; set; }
 
         public Task<StaffAttendanceSaveOutcome> SaveAsync(
             StaffAttendanceSaveRequest request, CancellationToken ct = default)
@@ -71,6 +73,11 @@ public sealed class StaffAttendanceViewModelTests
             string? subject, CancellationToken ct = default)
         {
             TeacherOptionSubjects.Add(subject);
+            if (TeacherOptionsHandler is not null)
+            {
+                return TeacherOptionsHandler(subject);
+            }
+
             IReadOnlyList<StaffTeacherOption> rows = TeacherOptions;
             if (!string.IsNullOrWhiteSpace(subject))
             {
@@ -81,8 +88,11 @@ public sealed class StaffAttendanceViewModelTests
             return Task.FromResult(rows);
         }
 
-        public Task<IReadOnlyList<string>> GetSubjectOptionsAsync(CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyList<string>>(SubjectOptions);
+        public Task<IReadOnlyList<string>> GetSubjectOptionsAsync(CancellationToken ct = default)
+        {
+            GetSubjectOptionsCalls++;
+            return Task.FromResult<IReadOnlyList<string>>(SubjectOptions);
+        }
 
         public Task<bool> HasTimetableDataAsync(CancellationToken ct = default) =>
             Task.FromResult(HasTimetable);
@@ -132,16 +142,28 @@ public sealed class StaffAttendanceViewModelTests
     private sealed class FakeUserPrompts : IUserPrompts
     {
         public bool ConfirmResult { get; set; } = true;
+        public Func<string, string, Task<bool>>? ConfirmHandler { get; set; }
         public List<(string Title, string Message)> ConfirmCalls { get; } = [];
         public List<(string Message, bool IsError)> ToastCalls { get; } = [];
 
         public Task<bool> ConfirmAsync(string title, string message, CancellationToken ct = default)
         {
             ConfirmCalls.Add((title, message));
-            return Task.FromResult(ConfirmResult);
+            return ConfirmHandler is not null
+                ? ConfirmHandler(title, message)
+                : Task.FromResult(ConfirmResult);
         }
 
         public void Toast(string message, bool isError = false) => ToastCalls.Add((message, isError));
+    }
+
+    private sealed class RefusingWriteGuard(string reason) : IAcademicWriteGuard
+    {
+        public AcademicWriteDecision Evaluate(AcademicWriteIntent intent) =>
+            AcademicWriteDecision.Refused(AcademicWriteGuardErrorCodes.YearClosed, reason);
+
+        public string Require(AcademicWriteIntent intent) =>
+            throw new InvalidOperationException(reason);
     }
 
     private sealed class FakeSchoolYearProvider : ISchoolYearProvider
@@ -169,7 +191,8 @@ public sealed class StaffAttendanceViewModelTests
         RecordingErrorSink errors,
         IActorProvider? actor = null,
         ISchoolYearProvider? schoolYears = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IAcademicWriteGuard? writeGuard = null)
     {
         return new StaffAttendanceViewModel(
             service,
@@ -178,7 +201,8 @@ public sealed class StaffAttendanceViewModelTests
             prompts,
             actor ?? TestActorProvider.Admin(),
             schoolYears,
-            timeProvider ?? new FakeTimeProvider(Now));
+            timeProvider ?? new FakeTimeProvider(Now),
+            writeGuard: writeGuard);
     }
 
     private static StaffAttendanceRecord MakeRecord(
@@ -265,12 +289,13 @@ public sealed class StaffAttendanceViewModelTests
         Assert.False(vm.ShowNoTimetable);
         Assert.Single(vm.Rows);
         Assert.Equal(1, vm.Rows[0].Index);
-        Assert.Equal("2025-10-14", vm.Rows[0].DateText);
+        Assert.Equal("14/10/2025", vm.Rows[0].DateText);
         Assert.Equal("غياب", vm.Rows[0].TypeLabel);
         Assert.Equal("يوم كامل", vm.Rows[0].PeriodLabel);
-        Assert.Equal("1AS، 2AS", vm.Rows[0].SectionsText);
-        Assert.Equal("08:30-10:30، 14:30-15:30", vm.Rows[0].TimeText);
-        Assert.Equal("2025-10-15", vm.FromDate);
+        Assert.Equal("1AS, 2AS", vm.Rows[0].SectionsText);
+        Assert.Equal("08:30-10:30, 14:30-15:30", vm.Rows[0].TimeText);
+        Assert.Equal("15/10/2025", vm.FromDate);
+        Assert.Equal(0, service.GetSubjectOptionsCalls);
         Assert.Contains("عدد السجلات: 1", vm.CounterText, StringComparison.Ordinal);
         Assert.Empty(errors.Reported);
     }
@@ -367,7 +392,7 @@ public sealed class StaffAttendanceViewModelTests
         Assert.Contains("تم حفظ 3 سجل", prompts.ToastCalls.Single().Message, StringComparison.Ordinal);
         Assert.Null(vm.FormError);
         Assert.Null(vm.SelectedTeacher);
-        Assert.Equal("2025-10-15", vm.ToDate);
+        Assert.Equal("15/10/2025", vm.ToDate);
         Assert.True(service.QueryCalls.Count >= 2);
     }
 
@@ -485,13 +510,16 @@ public sealed class StaffAttendanceViewModelTests
 
         Assert.True(vm.IsEditing);
         Assert.Equal<int?>(7, vm.EditingId);
-        Assert.Equal("2025-10-01", vm.FromDate);
-        Assert.Equal("2025-10-01", vm.ToDate);
+        Assert.Equal("01/10/2025", vm.FromDate);
+        Assert.Equal("01/10/2025", vm.ToDate);
         Assert.Equal(AbsencePeriod.Morning, vm.SelectedPeriod);
         Assert.Equal("medical", vm.SelectedReason);
         Assert.Contains(vm.ReasonOptions, option =>
             option.Value == "medical" && option.Label == "شهادة طبية");
         Assert.False(vm.CanEditRange);
+        Assert.Equal("التاريخ", vm.DateFieldLabel);
+        Assert.Equal("حفظ التعديلات", vm.SaveButtonText);
+        Assert.True(vm.Rows[0].IsBeingEdited);
         Assert.Contains("تعديل:", vm.FormTitle, StringComparison.Ordinal);
 
         await ExecuteAsync(vm.SaveCommand);
@@ -978,9 +1006,11 @@ public sealed class StaffAttendanceViewModelTests
     }
 
     [Fact]
-    public async Task InvalidFilterDateSetsFilterDateErrorAndAvoidsQueryingAllRecords()
+    public async Task InvalidFilterDateSetsInlineErrorWithoutWipingRowsOrQueryingAllRecords()
     {
         FakeStaffAttendanceService service = new();
+        StaffAttendanceRecord existing = MakeRecord(1, new DateOnly(2025, 10, 14));
+        service.QueryHandler = _ => new StaffAttendancePage(1, [new StaffAttendanceRow(existing, [])]);
         FakeTimeProvider time = new(Now);
         StaffAttendanceViewModel vm = CreateViewModel(
             service, new FakeUserPrompts(), new RecordingErrorSink(),
@@ -993,10 +1023,11 @@ public sealed class StaffAttendanceViewModelTests
         time.Advance(TimeSpan.FromMilliseconds(StaffAttendanceViewModel.DebounceMs + 50));
 
         Assert.True(vm.HasFilterDateError);
-        Assert.Equal("تاريخ التصفية غير صحيح (الصيغة: YYYY-MM-DD)", vm.FilterDateError);
-        Assert.Equal("تاريخ التصفية غير صحيح (الصيغة: YYYY-MM-DD)", vm.ErrorMessage);
-        Assert.Empty(vm.Rows);
-        Assert.Equal(0, vm.Total);
+        Assert.Equal("تاريخ التصفية غير صحيح (الصيغة: dd/MM/yyyy)", vm.FilterDateError);
+        // Does NOT wipe existing rows or hijack StateView with a page-level error while typing:
+        Assert.Null(vm.ErrorMessage);
+        Assert.Single(vm.Rows);
+        Assert.Equal(1, vm.Total);
         // Did NOT query all records silently:
         Assert.Equal(queryCountAfterActivate, service.QueryCalls.Count);
 
@@ -1028,8 +1059,267 @@ public sealed class StaffAttendanceViewModelTests
         // Switch to historical school year
         vm.SchoolYear = "2020/2021";
         Assert.False(vm.IsCurrentYearSelected);
-        Assert.Contains("سنة السجل: 2020/2021", vm.AbsencesStatHint, StringComparison.Ordinal);
-        Assert.Contains("سنة السجل: 2020/2021", vm.LatesStatHint, StringComparison.Ordinal);
+        Assert.Contains("سنة البيانات: 2020/2021", vm.AbsencesStatHint, StringComparison.Ordinal);
+        Assert.Contains("سنة البيانات: 2020/2021", vm.LatesStatHint, StringComparison.Ordinal);
         Assert.Contains("2020/2021", vm.YearTotalStatHint, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DayMonthYearDatesParseWithoutSwappingAndRejectUsOrder()
+    {
+        FakeStaffAttendanceService service = new() { TeacherOptions = [Teacher(1, "أحمد العلمي")] };
+        StaffAttendanceViewModel vm = CreateViewModel(
+            service, new FakeUserPrompts(), new RecordingErrorSink(),
+            schoolYears: new FakeSchoolYearProvider());
+        await vm.ActivateAsync();
+
+        vm.SelectedTeacher = service.TeacherOptions[0];
+        vm.FromDate = "05/11/2025";
+        vm.ToDate = "07/11/2025";
+        await ExecuteAsync(vm.SaveCommand);
+
+        StaffAttendanceSaveRequest saved = Assert.Single(service.SaveCalls);
+        Assert.Equal(new DateOnly(2025, 11, 5), saved.From);
+        Assert.Equal(new DateOnly(2025, 11, 7), saved.To);
+
+        // US-ordered MM/dd/yyyy where day > 12 must be rejected, never silently swapped
+        vm.SelectedTeacher = service.TeacherOptions[0];
+        vm.FromDate = "11/25/2025";
+        await ExecuteAsync(vm.SaveCommand);
+
+        Assert.Single(service.SaveCalls);
+        Assert.Contains("تاريخ غير صحيح", vm.DateError, StringComparison.Ordinal);
+        Assert.False(vm.ShowFormErrorBanner);
+    }
+
+    [Fact]
+    public async Task FilterDateValueAndTeacherQuerySyncAndDistinguishEmptyStates()
+    {
+        FakeStaffAttendanceService service = new();
+        FakeTimeProvider time = new(Now);
+        StaffAttendanceViewModel vm = CreateViewModel(
+            service, new FakeUserPrompts(), new RecordingErrorSink(),
+            schoolYears: new FakeSchoolYearProvider(), timeProvider: time);
+        await vm.ActivateAsync();
+
+        Assert.False(vm.HasActiveFilters);
+        Assert.Equal("لا توجد سجلات حضور وغياب بعد", vm.EmptyTitle);
+        Assert.False(vm.ShowEmptyClearFilters);
+        Assert.True(vm.ShowEmptyAddAction);
+
+        vm.FilterDateValue = new DateTime(2025, 10, 5);
+        Assert.Equal("05/10/2025", vm.FilterDate);
+        vm.FilterTeacherQuery = "أحمد";
+        time.Advance(TimeSpan.FromMilliseconds(StaffAttendanceViewModel.DebounceMs + 50));
+        await vm.FilterDebouncePending;
+
+        Assert.True(vm.HasActiveFilters);
+        Assert.Equal("لا توجد سجلات مطابقة", vm.EmptyTitle);
+        Assert.True(vm.ShowEmptyClearFilters);
+        Assert.False(vm.ShowEmptyAddAction);
+
+        StaffAttendanceEntryFilter filter = service.QueryCalls[^1];
+        Assert.Equal<DateOnly?>(new DateOnly(2025, 10, 5), filter.From);
+        Assert.Equal<DateOnly?>(new DateOnly(2025, 10, 5), filter.To);
+        Assert.Equal("أحمد", filter.TeacherQuery);
+    }
+
+    [Fact]
+    public async Task OlderSubjectResultCannotReplaceTeachersForCurrentSubject()
+    {
+        StaffTeacherOption mathTeacher = Teacher(1, "أحمد العلمي", "رياضيات");
+        StaffTeacherOption physicsTeacher = Teacher(2, "ليلى الإدريسي", "الفيزياء");
+        var mathRequestStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var mathResult = new TaskCompletionSource<IReadOnlyList<StaffTeacherOption>>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        FakeStaffAttendanceService service = new()
+        {
+            TeacherOptionsHandler = subject =>
+            {
+                if (subject == "رياضيات")
+                {
+                    mathRequestStarted.SetResult();
+                    return mathResult.Task;
+                }
+
+                return Task.FromResult<IReadOnlyList<StaffTeacherOption>>(
+                    subject is null ? [mathTeacher, physicsTeacher] : [physicsTeacher]);
+            },
+        };
+        FakeTimeProvider time = new(Now);
+        using StaffAttendanceViewModel vm = CreateViewModel(
+            service, new FakeUserPrompts(), new RecordingErrorSink(),
+            schoolYears: new FakeSchoolYearProvider(), timeProvider: time);
+        await vm.ActivateAsync();
+
+        vm.SubjectFilter = "رياضيات";
+        time.Advance(TimeSpan.FromMilliseconds(StaffAttendanceViewModel.DebounceMs));
+        await mathRequestStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Task olderRequest = vm.SubjectDebouncePending;
+
+        vm.SubjectFilter = "الفيزياء";
+        time.Advance(TimeSpan.FromMilliseconds(StaffAttendanceViewModel.DebounceMs));
+        await vm.SubjectDebouncePending;
+        vm.SelectedTeacher = physicsTeacher;
+
+        mathResult.SetResult([mathTeacher]);
+        await olderRequest;
+
+        Assert.Equal(physicsTeacher, Assert.Single(vm.TeacherOptions));
+        Assert.Equal(physicsTeacher, vm.SelectedTeacher);
+    }
+
+    [Fact]
+    public async Task EditRowAndResetFormRestoreFullTeacherOptionsAfterSubjectFilter()
+    {
+        StaffTeacherOption mathTeacher = Teacher(1, "أحمد العلمي", "رياضيات");
+        StaffTeacherOption frenchTeacher = Teacher(2, "هاجر الكاموس", "اللغة الفرنسية");
+        FakeStaffAttendanceService service = new()
+        {
+            TeacherOptions = [mathTeacher, frenchTeacher],
+        };
+        StaffAttendanceRecord frenchRecord = MakeRecord(
+            10, new DateOnly(2025, 10, 10), teacherId: 2, teacherName: "هاجر الكاموس", subject: "اللغة الفرنسية");
+        service.QueryHandler = _ => new StaffAttendancePage(1, [new StaffAttendanceRow(frenchRecord, [])]);
+        FakeTimeProvider time = new(Now);
+        StaffAttendanceViewModel vm = CreateViewModel(
+            service, new FakeUserPrompts(), new RecordingErrorSink(),
+            schoolYears: new FakeSchoolYearProvider(), timeProvider: time);
+        await vm.ActivateAsync();
+
+        // Filter form teachers down to Math only
+        vm.SubjectFilter = "رياضيات";
+        time.Advance(TimeSpan.FromMilliseconds(StaffAttendanceViewModel.DebounceMs + 50));
+        await vm.SubjectDebouncePending;
+        Assert.Single(vm.TeacherOptions);
+
+        // Collapse form, then click Edit on French teacher's record
+        vm.IsFormExpanded = false;
+        await ExecuteAsync(vm.EditRowCommand, vm.Rows[0]);
+
+        Assert.True(vm.IsFormExpanded);
+        Assert.Equal(string.Empty, vm.SubjectFilter);
+        Assert.Equal(2, vm.TeacherOptions.Count);
+        Assert.Equal(frenchTeacher.Id, vm.SelectedTeacher?.Id);
+
+        // Cancelling edit keeps full teacher options intact and clears row editing badge
+        await ExecuteAsync(vm.CancelEditCommand);
+        Assert.Equal(2, vm.TeacherOptions.Count);
+        Assert.False(vm.Rows[0].IsBeingEdited);
+    }
+
+    [Fact]
+    public async Task DeletingLastRowOnPageTwoClampsPageBeforeNumberingRows()
+    {
+        List<StaffAttendanceRecord> stored =
+        [
+            .. Enumerable.Range(1, 21).Select(i => MakeRecord(i, new DateOnly(2025, 10, 1).AddDays(i % 20))),
+        ];
+        FakeStaffAttendanceService service = new()
+        {
+            QueryHandler = filter =>
+            {
+                int total = stored.Count;
+                int totalPages = Math.Max(1, (int)Math.Ceiling((double)total / filter.PageSize));
+                int page = Math.Clamp(filter.Page, 1, totalPages);
+                List<StaffAttendanceRow> rows = stored
+                    .Skip((page - 1) * filter.PageSize)
+                    .Take(filter.PageSize)
+                    .Select(r => new StaffAttendanceRow(r, []))
+                    .ToList();
+                return new StaffAttendancePage(total, rows);
+            },
+        };
+        StaffAttendanceViewModel vm = CreateViewModel(
+            service, new FakeUserPrompts { ConfirmResult = true }, new RecordingErrorSink(),
+            schoolYears: new FakeSchoolYearProvider());
+        await vm.ActivateAsync();
+
+        await ExecuteAsync(vm.NextPageCommand);
+        Assert.Equal(2, vm.Page);
+        Assert.Single(vm.Rows);
+        Assert.Equal(21, vm.Rows[0].Index);
+
+        // Simulate deleting the only record on page 2
+        stored.RemoveAt(20);
+        await ExecuteAsync(vm.DeleteRowCommand, vm.Rows[0]);
+
+        Assert.Equal(1, vm.Page);
+        Assert.Equal(20, vm.Rows.Count);
+        Assert.Equal(1, vm.Rows[0].Index);
+        Assert.Equal(20, vm.Rows[^1].Index);
+    }
+
+    [Fact]
+    public async Task DeleteConfirmationKeepsListVisibleInsteadOfShowingListSpinner()
+    {
+        FakeStaffAttendanceService service = new();
+        StaffAttendanceRecord record = MakeRecord(11, new DateOnly(2025, 10, 3));
+        service.QueryHandler = _ => new StaffAttendancePage(1, [new StaffAttendanceRow(record, [])]);
+
+        bool? loadingDuringConfirm = null;
+        FakeUserPrompts prompts = new();
+        StaffAttendanceViewModel vm = CreateViewModel(
+            service, prompts, new RecordingErrorSink(), schoolYears: new FakeSchoolYearProvider());
+        prompts.ConfirmHandler = (_, _) =>
+        {
+            loadingDuringConfirm = vm.IsLoadingList;
+            return Task.FromResult(false);
+        };
+
+        await vm.ActivateAsync();
+        await ExecuteAsync(vm.DeleteRowCommand, vm.Rows[0]);
+
+        Assert.Equal(false, loadingDuringConfirm);
+    }
+
+    [Fact]
+    public async Task ClosedSchoolYearGuardDisablesWritesAndCollapsesFormWithReason()
+    {
+        const string closedReason = "السنة الدراسية مغلقة للقراءة فقط.";
+        FakeStaffAttendanceService service = new() { TeacherOptions = [Teacher(1, "أحمد العلمي")] };
+        StaffAttendanceViewModel vm = CreateViewModel(
+            service,
+            new FakeUserPrompts(),
+            new RecordingErrorSink(),
+            schoolYears: new FakeSchoolYearProvider { ActiveYear = "2024/2025" },
+            writeGuard: new RefusingWriteGuard(closedReason));
+
+        await vm.ActivateAsync();
+
+        Assert.True(vm.IsReadOnlyYear);
+        Assert.True(vm.HasReadOnlyReason);
+        Assert.Equal(closedReason, vm.ReadOnlyReason);
+        Assert.False(vm.CanWrite);
+        Assert.False(vm.ShowFormCard);
+        Assert.False(vm.ShowHeaderAddAction);
+        Assert.False(vm.SaveCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task MultipleFieldErrorsShowSummaryBannerAndRequestFocusOnFirstInvalidField()
+    {
+        FakeStaffAttendanceService service = new() { TeacherOptions = [Teacher(1, "أحمد العلمي")] };
+        StaffAttendanceViewModel vm = CreateViewModel(
+            service, new FakeUserPrompts(), new RecordingErrorSink(),
+            schoolYears: new FakeSchoolYearProvider());
+        await vm.ActivateAsync();
+
+        string? focusedField = null;
+        vm.FocusFieldRequested += (_, field) => focusedField = field;
+
+        vm.TypeCode = AttendanceTypeCodes.Late;
+        vm.SelectedTeacher = null;
+        vm.ArrivalTime = string.Empty;
+        vm.LateMinutesText = "999";
+
+        await ExecuteAsync(vm.SaveCommand);
+
+        Assert.NotNull(vm.TeacherError);
+        Assert.NotNull(vm.ArrivalTimeError);
+        Assert.NotNull(vm.LateMinutesError);
+        Assert.True(vm.ShowFormErrorBanner);
+        Assert.Equal("Teacher", focusedField);
+        Assert.Empty(service.SaveCalls);
     }
 }

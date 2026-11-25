@@ -1,0 +1,1193 @@
+{
+  "xaml_files": [
+    {
+      "file": "dotnet/src/Pencil2.App/Absences/Views/AbsenceAnalyticsView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Refresh glyph + StateView consistent; PageScaffold layout correct.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 2,
+      "sha256": "734034d7b1a3825dd4f19dd36448e0a41fbb32b5ca0d69f877565a6fbc803d93"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Absences/Views/AbsenceWeeklyView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Refresh glyph + StateView consistent.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 2,
+      "sha256": "d220683bb82bdbadbb389e0aa1335ac83ac1540e20b300ce26b20c3dc9fab396"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Absences/Views/AbsencesView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Refresh glyph + StateView consistent.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 2,
+      "sha256": "cb1947e056c3ae38f72df0e58b537fd33af42f9be6bf4ae39a6d15d47358be1f"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Absences/Views/DailyAbsencesView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Finding (a): unstyled DatePicker at :57 renders default WPF chrome. Icon rows consistent.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 3,
+      "sha256": "42123b65b1a25e82c64e58c3615bc48362eec337940971fe6e56f3e32e74cd19"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/App.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Resource-dictionary merges only; no UI elements.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 0,
+      "sha256": "5f45e5a87655e0e065e7885f44cbf1683c6d61a9b53bf2fe0e4adbc3816145de"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Common/Documents/PdfPreviewView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Finding (h): :31-43 local Padding=12,8 action buttons ~37px tall (expected 32/28). Glyphs themselves consistent.",
+      "parent_checked_changes": true,
+      "current_icon_occurrences": 2,
+      "sha256": "5706f2917ed080ab58330f5708ccef964a9c7f90d7c568d7aeb2fb7745ed2728"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Correspondence/Views/CorrespondenceView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Refresh glyph + StateView consistent.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 2,
+      "sha256": "4eae9c482b1553e624afa4b977b6d42a131d9891d3f4697098f186367e0d961a"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Dashboard/Views/DashboardView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Mostly consistent (StatCards, IconBadge 40x40, filter chips). One large decorative Theme glyph (:409) is an intentional variant. Preserved fix (n2) verified: age-preview close uses Ui.Button.Icon (:550).",
+      "parent_checked_changes": true,
+      "current_icon_occurrences": 14,
+      "sha256": "296bbce3702437677db31d2004c5cf943b9896708850be86ccf51d214bf0eda9"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Exams/Views/ExamsRoomsView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Finding (i): filter FormFields Margin 0,0,12,12 vs the horizontal-row pattern 0,0,12,0 used by ExamsSchedule/Reports.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 2,
+      "sha256": "8f19b513063d1857c5adb71eee77cef4d93db83e1e03fdd43f1729be6537e529"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Exams/Views/ExamsScheduleView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "FormField horizontal margins follow the 0,0,12,0 pattern.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 2,
+      "sha256": "1eff542d2a6fd410bc8df8c2f33857a2a4d6946d6c5f756c7bd78384721dc2dd"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Exams/Views/ProctorsView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "StateView consistent.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 1,
+      "sha256": "8e0028820fdcb5043311c450dd0201bc99deecbe202abc6fd22c79dade17aa54"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Grades/Views/GradeTeacherCorrectionEditorView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "No icon rows; FormField-based editor, sizing consistent.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 0,
+      "sha256": "c0fd95772229da226830ed58eebf5e7b72231fd9a977b41ea3a72ee02d91406d"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Grades/Views/GradesResultsView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "CheckMark glyph + StateView consistent.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 2,
+      "sha256": "f8f817e94931e4410e77bfe1d8facda96609633ca6e6bd1615ac12d6197079f0"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Grades/Views/GradesSheetsView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Refresh/Save glyphs + StateView consistent.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 3,
+      "sha256": "60bdaeb4529eef80dd87d5bf93faeabe4ba4138e2b2c851ac92199d0ce8a74f2"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/ImportCenter/Views/ImportCenterView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Full 1168-line read. Findings (q) implicit step-nav buttons :817-824/:930-937/:1007-1014, (r) hand-rolled stepper tabs :635-682 instead of FilterPill, (s) DataGrids missing Ui.DataGrid.Comfortable, (t) undo button Padding=8,0 :1148. Icon row itself consistent.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 1,
+      "sha256": "8469b3d9f3efd1add4e322589d4a336dff584fe52adfac71f44b7fe150f2a168"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Reports/Views/ReportsView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Print glyph consistent; correct horizontal FormField margin pattern (0,0,12,0).",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 1,
+      "sha256": "0db523fe21067fdc3da8f204daba7743137f453b490e5b7732f1d0b73b490e11"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Settings/Views/SchoolIdentityView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Refresh/Save glyphs consistent.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 2,
+      "sha256": "68d8ee4f17d4f4683be3b21fca8b96378bc725c6caaf30e6f4dc83abd3c6bfb8"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Settings/Views/SetupView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Finding (f): :87 implicit-style button among Toolbar/Primary siblings. Glyph rows consistent.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 4,
+      "sha256": "504cc4646ec279c9eb313c137124d96839e409b47f850bf33a9a5d4a70bb11e4"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Settings/Views/UsersAdminView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Refresh/Add glyphs consistent.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 2,
+      "sha256": "5c5de104d7c6e762fee527a644f0d15de6ee7a95a08cdb7aab7b76fd1e964abb"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Shell/ShellWindow.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Preserved fixes (n1) verified: Menu :169 and theme :213 use Ui.Button.Icon 32x32. Chevron fs12 and rail glyph fs16 are intentional variants (INFO l). SidebarMenu.cs glyph data reviewed — MDL2 constants are the same icon system.",
+      "parent_checked_changes": true,
+      "current_icon_occurrences": 7,
+      "sha256": "e5ec1609f10433a9e6018f6ecaf262100d693357d978ad18343b55200830d777"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Staff/Views/CompensationView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Print/Refresh glyphs, 3 StatCards, StateView — all consistent.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 6,
+      "sha256": "524e20fdff3efa14f08671eb5b5a4b7f50ca7f2cd2f1b0b9e160b610157c5b99"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Staff/Views/DailyReportView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Findings: (a) DatePicker :53, (b) chips Height=30 :78,:90, (c) emoji quick-add :317-340, (d) text arrows :47-70, (e) إغلاق ✕ :357 / ✓ :177. StatCards/Save glyph consistent.",
+      "parent_checked_changes": true,
+      "current_icon_occurrences": 17,
+      "sha256": "fa34d7a8148ccbe33aa9e05b9379f28539f1c5e99cf86d06840d94adece37394"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Staff/Views/InspectorsView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Finding (j): notes TextBox AcceptsReturn Height=32 cramped (:~notes section). Glyphs, StatCards, StateView consistent.",
+      "parent_checked_changes": true,
+      "current_icon_occurrences": 8,
+      "sha256": "6fd26f3c5cc6bd6036eb0532d0dba02570b4d1b9043bcb5191aca02ce400df42"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Staff/Views/PerformanceView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Print/Export/Refresh glyphs + 8 StatCards consistent.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 11,
+      "sha256": "be3f20c9f91d21703d3a91ca4b38872341ac4b525629218e427f4596f683c12f"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Staff/Views/StaffAttendanceView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Refresh glyph, 3 StatCards, Save glyph, StateView consistent.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 6,
+      "sha256": "3894578dd5677d905c50d8426615f0f8f8ffa33a9e7f9045e2b364e8abe810f8"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/StageRules/Views/StageRulesView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "No icon rows; chips (:380-385) use Ui.Chip consistently.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 1,
+      "sha256": "95af4daab6cbdeccc473e8a96c6b6f6a743053124a4ab1aadf62adb31df6d697"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Startup/LoginWindow.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Startup large controls (ControlHeightLarge 40) intentional.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 0,
+      "sha256": "f03586ff354bf0641afe8d233b87ecbf29b3f753c6294db103d17a7dafebf43d"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Startup/SetupWindow.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Startup large controls intentional.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 0,
+      "sha256": "d76a25514d18f4cb8e8834b69b9576ea011397c528b7c44a3ee3be6c416b078a"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Startup/UnlockWindow.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Startup large controls intentional.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 0,
+      "sha256": "88641142b2fc4da086e7665fcd03e758baeb87fd9504b10feadca227c789a878"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/StudentProfile/Views/HealthProfileSectionView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Expander header glyphs consistent.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 2,
+      "sha256": "b817f87c3a0a4c73dbf2548166c9283f181abaff8c64e6388f3d2e4ae796f109"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/StudentProfile/Views/ProfileTabCorrectionEditorView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "No icon rows; FormField sizing consistent.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 0,
+      "sha256": "6ef95094b76c043dc5d167780df0541eaa3cb6f62757030af2c22f819d833d94"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/StudentProfile/Views/StudentProfileIssuanceHistoryDialog.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "No icon rows; dialog layout consistent.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 0,
+      "sha256": "ea3095999688e4860003e709e92bb396bff23ea5cae23ab31e850a4dd370f478"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/StudentProfile/Views/StudentProfileView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Full 780-line read. Finding (w): six local 38x38 badges (:289,:340,:421,:505,:603,:664) near-duplicate Ui.IconBadge 40x40 → 6 fix_needed icon rows. Tab-header glyphs consistent.",
+      "parent_checked_changes": true,
+      "current_icon_occurrences": 18,
+      "sha256": "e5eea48e097a740f685c5bc02c896ca3e3c4b4b3e55a57332c34d3c2d186b088"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Students/Views/StudentCardDialog.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Finding (x): grade pills :168-178 raw Borders Padding 8,4 RadiusPill instead of Ui.Chip. 56x56 initials badge is a legitimate avatar size.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 0,
+      "sha256": "216d8a2385a2af40f42936e55e9e47e053bf7f19bf6539573c14040c51f03b8c"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Students/Views/StudentEditorView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Add/Save glyphs consistent.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 2,
+      "sha256": "4a5cef3d36ec376695e7b5d20cbcc543128003fce51d07e1fec626867b8aef73"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Students/Views/StudentFileCorrectionEditorView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "No icon rows; FormField sizing consistent.",
+      "parent_checked_changes": true,
+      "current_icon_occurrences": 0,
+      "sha256": "7bf14a80997a88e75d8863c7f14e1e227fd62c8170fd93c10d36eabdc12fa4d5"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Students/Views/StudentFilesView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Refresh glyph + StateView consistent.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 2,
+      "sha256": "6c74e46768649ac8f47b2a88a11396297a94b180a844da8b85e307c02edd15ba"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Students/Views/StudentMovementCorrectionEditorView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Finding (o): :124 references undefined token Pencil.Destructive (silent DynamicResource fallback).",
+      "parent_checked_changes": true,
+      "current_icon_occurrences": 0,
+      "sha256": "282e62a7d3db1f0c3251b82ef0a37725bf60e3f64f2ebc496c051000ca11b28f"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Students/Views/StudentMovementsView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Edit/Refresh/Add glyphs + StateView consistent.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 4,
+      "sha256": "5241b6a00dc7969253658a067d1a78e096bf56aaf4d9c9d77eb74c9d9b6a47be"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Students/Views/StudentSortHeader.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Small sort-header control; uses themed sort glyph pattern.",
+      "parent_checked_changes": true,
+      "current_icon_occurrences": 1,
+      "sha256": "0480587e89ae8f2e475e6b173253e81f28db840c2b2d932a3006a2cea7965c61"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Students/Views/StudentsListView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Print/Import glyphs, StateView, close glyph consistent; 34x34/52x52 avatars legitimate.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 4,
+      "sha256": "649d1fe4bdf180963b50f85b773244056df7d960d947eaf1dbbff3089e0274c8"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Students/Views/StudentsStatusView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Refresh/Export glyphs + StateView consistent.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 3,
+      "sha256": "dfdacd70ac7b4c3b42b5c9645da8e5be3a58971aac8852608cf8bd5aae11122f"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Teachers/Views/TeacherAffiliationCorrectionEditorView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Finding (v): default RadioButton/CheckBox instead of Ui.Profile.Radio/Toggle pattern (MinHeight 32).",
+      "parent_checked_changes": true,
+      "current_icon_occurrences": 0,
+      "sha256": "20eb70a0cfc6cee2a10aa3ffcc1d2162167166d0891d65a408f1c2fc724e9c9f"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Teachers/Views/TeacherAssignmentCorrectionEditorView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Finding (v): default RadioButton/CheckBox instead of Ui.Profile.Radio/Toggle pattern.",
+      "parent_checked_changes": true,
+      "current_icon_occurrences": 0,
+      "sha256": "869f64c16e1db11f7b5584ce4fa9221f74423818accf183e3dabfe425fc3523e"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Teachers/Views/TeacherDetailView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "StateView consistent; 56x56 initials badge legitimate avatar.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 1,
+      "sha256": "edc3b3ad82f47fb67f377041ac4b75c574cd1a8296d96ce92a3f70fff3d645d5"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Teachers/Views/TeacherEditorView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Add/Save glyphs consistent.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 2,
+      "sha256": "786564370ec7d027af53fe47e289a5af577ed519c822b7af4e20e49171449d48"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Teachers/Views/TeachersView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Structural note (non-sizing): :138-391 double-nested DetailDrawer. StatCard filter tile (:178) is a designed capability. Glyphs/StateView consistent.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 9,
+      "sha256": "71bc0d77a343b70dc571d557c24f1d192ae834cbd26e855d284ea8111068a44f"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Timetable/Views/TimetableRedistributionView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Findings: (o) undefined tokens Pencil.DangerBg/DangerText :148,:163; (p) text-glyph pagination « ‹ › » :284-322; (q) implicit buttons :72,:125; (s) DataGrid :172 missing themed style. Back/Forward/Save glyphs and compact StatCards consistent.",
+      "parent_checked_changes": true,
+      "current_icon_occurrences": 10,
+      "sha256": "0c4993f84e2fcdad08cfe6d6fbe7c478665385c9a8879e55174055e30770d621"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Timetable/Views/TimetableTeacherEditDialog.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Finding (u): raw ⚠️ emoji :36 and hand-rolled StackPanel+Label fields instead of FormField. Uses Ui.Button.Secondary/Danger correctly.",
+      "parent_checked_changes": true,
+      "current_icon_occurrences": 1,
+      "sha256": "2b4ff2d6c131a326f75942219f83e84d8e39bbdd71893239c8ddbeb77509ce39"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Timetable/Views/TimetableView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Findings: (k) ▾ embedded in content :37,:230; (z) implicit default buttons :33-37,:130-198. Preserved fix (n3) verified: Ui.Chip.FilterSummary rows :79-97,:334-350,:459-478 bottom-aligned beside filters with zero bottom margin on last FormField.",
+      "parent_checked_changes": true,
+      "current_icon_occurrences": 3,
+      "sha256": "98bcdda4efce8a88bce233a14ca469d21cabb6d0ba4db17a432f8948f92c809e"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Timetable/Views/WeeklyTimetableGrid.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Dense cell cards/badges with local Padding 4,0 caption chips — intentional dense-grid variant (INFO y), internally consistent.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 0,
+      "sha256": "bce00652e849d381aa07e401d75d8d900c75e55746f2c1c0c21094725b4fcf5c"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/UnresolvedWorklist/UnresolvedWorklistView.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Finding (g): :21 implicit-style button vs Toolbar sibling. Refresh glyph + StateView consistent.",
+      "parent_checked_changes": true,
+      "current_icon_occurrences": 2,
+      "sha256": "b04b4e6ef66b8929789d01d83522abaa720e217b645a50fa9d7285e37fd54fa5"
+    },
+    {
+      "file": "dotnet/src/Pencil2.UI/Controls/DialogWindow.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Severity glyph FontSize 20 matches role; code-behind buttons (DialogWindow.xaml.cs:111) MinWidth 88, severity mapping :175-177 reviewed — consistent.",
+      "parent_checked_changes": true,
+      "current_icon_occurrences": 1,
+      "sha256": "ebd8b8729b4285ee8f2095bb5f8d316fb41e4ca29b7409313cee952933c399dc"
+    },
+    {
+      "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Design-gallery showcase. FontSize 14/28/32 icon samples are intentional demo states (INFO m); one row (:178) is a heading matched by the inventory heuristic, not a glyph.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 9,
+      "sha256": "bb6c0de00c4ccf3a64f3ed6858f6bc774a89583480981186fb11ba3d0f2c901e"
+    },
+    {
+      "file": "dotnet/src/Pencil2.UI/Themes/Colors.Dark.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Palette definitions reviewed; confirms findings (o): Pencil.DangerBg/DangerText/Destructive absent from dark palette (they are absent from the light palette too).",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 0,
+      "sha256": "08dd81326ad798894acecc4a72fb89c9fe4cddad05cd8ade3b0631b719f63da9"
+    },
+    {
+      "file": "dotnet/src/Pencil2.UI/Themes/Colors.Light.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Palette definitions reviewed; confirms findings (o): the three referenced tokens are not defined.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 0,
+      "sha256": "88860f0d7ecdde60745106b51c9aa587382f73642b3bcd1507d44980087dd128"
+    },
+    {
+      "file": "dotnet/src/Pencil2.UI/Themes/Components.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Chip styles, IconBadge 40x40 (:56), Toast glyphs, Ui.Profile.Radio/Toggle/ScaleItem, Panel.Accent, DropZone, RosterCell — canonical definitions, internally consistent.",
+      "parent_checked_changes": true,
+      "current_icon_occurrences": 7,
+      "sha256": "d8ef7d05b7fd5c978e381b63c9e8d953ac42349197f01e467d05fda98d96501a"
+    },
+    {
+      "file": "dotnet/src/Pencil2.UI/Themes/Controls.Buttons.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Button variants verified: Icon 32x32, Toolbar 28, Secondary :65, Danger :91, FilterPill :191, Card :237; template check-mark glyph fs12 consistent.",
+      "parent_checked_changes": true,
+      "current_icon_occurrences": 1,
+      "sha256": "080314240791b067ce1cb8a9524ec19c2990da813f4a0fc82fc7c3788b4966b7"
+    },
+    {
+      "file": "dotnet/src/Pencil2.UI/Themes/Controls.Containers.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Expander chevron fs12 consistent; panel/container styles canonical.",
+      "parent_checked_changes": true,
+      "current_icon_occurrences": 1,
+      "sha256": "5305655eb49c757862e29f8de571f3f8883a1cb8749dc30c863ab5b5b24da4d8"
+    },
+    {
+      "file": "dotnet/src/Pencil2.UI/Themes/Controls.Data.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Sort glyph fs10 intentional smaller variant; row heights 36 / Comfortable 44 canonical.",
+      "parent_checked_changes": true,
+      "current_icon_occurrences": 3,
+      "sha256": "40ebd374683d21e1340dbf46e97b687b475271150cedb97066107c482a80c7a2"
+    },
+    {
+      "file": "dotnet/src/Pencil2.UI/Themes/Controls.Inputs.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "ComboBox chevron fs12 consistent; input heights canonical (32). Confirms absence of implicit DatePicker style (finding a).",
+      "parent_checked_changes": true,
+      "current_icon_occurrences": 2,
+      "sha256": "6d9e6134d36eee174171daca2151e2ae4207e1f6f3f62019a5b86df404dc536f"
+    },
+    {
+      "file": "dotnet/src/Pencil2.UI/Themes/Controls.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Aggregator dictionary (merged dictionaries only).",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 0,
+      "sha256": "ae98e7328d916b145625d194005dd5b49347b84832c8ab1946e35852570dadf2"
+    },
+    {
+      "file": "dotnet/src/Pencil2.UI/Themes/Converters.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Converter declarations only.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 0,
+      "sha256": "e5c1d157fe3dd44e7e1c77fd5811b4241a4412d0dad1a5ca026a19a025c5467f"
+    },
+    {
+      "file": "dotnet/src/Pencil2.UI/Themes/Focus.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Focus-visual resources only.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 0,
+      "sha256": "ca22f99abd680dee7172d6758cee5730c42c4b86ff5f11a6981cea62e13c3af4"
+    },
+    {
+      "file": "dotnet/src/Pencil2.UI/Themes/Generic.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Custom-control theme lookup; merges Templates.Layout.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 0,
+      "sha256": "75f99e7fc9991f2f22381dd33c3430c7aa4945b67630ccbfa5820adb973130d3"
+    },
+    {
+      "file": "dotnet/src/Pencil2.UI/Themes/Pencil.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Palette aggregator.",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 0,
+      "sha256": "f8292391c7750e86a947807e6fe094b657f038613f5f165483ad55430fa8f041"
+    },
+    {
+      "file": "dotnet/src/Pencil2.UI/Themes/ProfileForms.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Profile radio/toggle/scale-item styles canonical (MinHeight 32; ScaleItem MinWidth 42).",
+      "parent_checked_changes": false,
+      "current_icon_occurrences": 0,
+      "sha256": "79bb95cbfa0fb14e8f38e1b64000195e92c6ff21a9ef3cd69cb75b9dadbd6b9f"
+    },
+    {
+      "file": "dotnet/src/Pencil2.UI/Themes/Templates.Layout.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Templates verified: StateView empty 24/52 + error 32, InfoBar severity 20, FormField (default Margin = StackGap 0,0,0,12), SearchBox, PagerControl (prev/next fs12), DetailDrawer, StatCard badge 20/44, DateRangePicker, Ui.Timetable.EmptyCell — all canonical roles.",
+      "parent_checked_changes": true,
+      "current_icon_occurrences": 16,
+      "sha256": "399b2a3e8ccfbdc10951fad9c2b8f434c5c5c3480726ba7ec0dc56ecb1d91f99"
+    },
+    {
+      "file": "dotnet/src/Pencil2.UI/Themes/Tokens.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Size tokens verified: ControlHeight 32, Compact 28, Large 40, FontIcons family, font sizes.",
+      "parent_checked_changes": true,
+      "current_icon_occurrences": 1,
+      "sha256": "39bdb81356f9525b98cb3d6142bf09bcfc2754e85056bf2e0983789fc5898c6c"
+    },
+    {
+      "file": "dotnet/src/Pencil2.UI/Themes/Typography.xaml",
+      "reviewed": true,
+      "initial_opencode_verdict": "Ui.Icon style (default 16) canonical; text styles consistent.",
+      "parent_checked_changes": true,
+      "current_icon_occurrences": 2,
+      "sha256": "50edc90bbeb662d412093fb7583d12ceed4f16556452cbd5e335a888d692d5b1"
+    }
+  ],
+  "csharp_files": [
+    {
+      "file": "dotnet/src/Pencil2.App/Absences/AbsenceAnalyticsViewModel.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "18892a31006395f01507f96ab5d3f7a7f41dbb386ca51bcd06eaeb9f2c422dac"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Absences/AbsenceWeeklyViewModel.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "e695599f67f6fd11bbb2fbdfd5553e187c3a165968dacd92b3ebede0f904a166"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Absences/DailyAbsencesViewModel.Correction.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "2a9967c10bdacecbc436799a0e148ec8fc1d60297f288c0580ebf9c12a863698"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Common/Documents/FlowDocumentBrandingBuilder.cs",
+      "reviewed": true,
+      "hits": 6,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "b2ff3290dbd48dfe79a6bd7d3eab8060d5c4bd6be62eb52f1981230422066433"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Common/SharedConverters.cs",
+      "reviewed": true,
+      "hits": 2,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "48ec11763fb6daaa8a89aa7fedcc67ecc339579fe785bb8b06b4277e2ae0c122"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Dashboard/DashboardViewModel.cs",
+      "reviewed": true,
+      "hits": 7,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "bc40c2831b69ee60317c2ce008e611b8b10400f5d70a71955eb9ffd13b57c812"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Dashboard/JourneyModels.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "2bf45918777f7d3a2bbf7dc253305efc9149bad4d79c49ab495d9b5eed0aa54b"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/ImportCenter/ImportCenterViewModel.Fet.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "29d9609b99cd18120f0e593a2122c439dcb7a65ce017014e9740c00be079cf57"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Settings/WpfSchoolIdentityImageService.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "7cc257d1e4dbaff2041ed901da8d4c21fd438a272e3422774245971998e14a8d"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Shell/ShellViewModel.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "2b4d02b4db6517a2e5b3f599272fa428f5d31b5aaf8c7f56d2e6b992d0bad595"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Shell/SidebarMenu.cs",
+      "reviewed": true,
+      "hits": 11,
+      "reason": "Semantic/private-use glyph source; all 40 distinct private-use code points verified against installed icon fonts.",
+      "sha256": "9b3583649cf241c893329094e6b7dd4a659cad74b8b7ca534295ae8f21a5b9d8"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Staff/CompensationViewModel.cs",
+      "reviewed": true,
+      "hits": 9,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "4b4aef25d7092eb073c77108007762011da537ff18db6d6434500c3eadc19210"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Staff/DailyReportPrintService.cs",
+      "reviewed": true,
+      "hits": 2,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "4dde7130bbd376feba039a42218b881717056a560a90cadebe638b2c73492731"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Staff/DailyReportViewModel.cs",
+      "reviewed": true,
+      "hits": 11,
+      "reason": "Legacy TagRowView.Icon property is not consumed by the live grid; live quick-action glyphs are normalized in XAML.",
+      "sha256": "f4c06f4cf8070ae7d145cfed809c5bb6ab924a2648a054ba6270be7c79969b5a"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Staff/InspectorsViewModel.cs",
+      "reviewed": true,
+      "hits": 8,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "8aea436ceece79ed3d5c3f6a131f054025fde4f2d195bb28095804e678fc97e1"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Staff/PerformanceViewModel.cs",
+      "reviewed": true,
+      "hits": 8,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "fecb935b2bbfce6cb983227e89548f8d277b2d749d20cae0db99557c0706f473"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Staff/StaffAttendanceViewModel.cs",
+      "reviewed": true,
+      "hits": 9,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "d3155e29d5bb8d1d37f489ef15966f3d40bc6cccef3bc75d9057cfec9210dbfb"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/StageRules/StageRulesRows.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "b7f9c39cf9f6e4b5ab64125ce4ffa37e45ad46b5fa7ff0643f2049cc560c5799"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Startup/RecoveryKeyWindow.cs",
+      "reviewed": true,
+      "hits": 5,
+      "reason": "Documented resource-independent recovery window: existing 32-high key entry and default-sized actions retained.",
+      "sha256": "66929329b83f25c971a37f51a7b6215835811fdc016979cfb40553745e6e6766"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/StudentProfile/ProfilePrintPreview.cs",
+      "reviewed": true,
+      "hits": 3,
+      "reason": "Preview toolbar sizing and window font reviewed; preview buttons use the shared primary/secondary styles.",
+      "sha256": "94fafe0098a46980110363c20a09f01d370b57f8dc6ae5197f8285bc332c23d3"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/StudentProfile/StudentProfilePrintService.cs",
+      "reviewed": true,
+      "hits": 3,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "69fe33734fd4457311a09a1be868f757a88b017318cca011bd76eb91680306b7"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Students/StudentEditorViewModel.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "1a40556eefa1bd3819d95f5afeec7382f7592f5eaf653e1cb9d84516e5314d6b"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Students/StudentsListConverters.cs",
+      "reviewed": true,
+      "hits": 7,
+      "reason": "SortGlyphConverter now emits semantic chevrons; StudentSortHeader uses Ui.Icon with the Sort size token.",
+      "sha256": "c3b45fb937257a89d3755d8b66c066f0e362e9f2c3631547d53354473259547e"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Students/StudentsListViewModel.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "9c95bd8feb330634cd7cfb3d5f8eed094cb1137d3565604278c928389804e3bc"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Teachers/TeacherAffiliationCorrectionEditorViewModel.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "8d0652c752f2979a9d9de663290bf16845e2ce694ced2f7ed6a8e1946d87433e"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Teachers/TeacherAssignmentCorrectionEditorViewModel.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "d8aec8eeba8136691c6e5a085367f631095973dffebfff4f63e43acc43d72933"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Teachers/TeacherFormValidation.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "c5e2a9b7d38873d0f17d3718aeaa36475a696522fcc9274d2ea9ae5e58437ac5"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Timetable/Output/FlowDocumentTimetablePrintService.cs",
+      "reviewed": true,
+      "hits": 2,
+      "reason": "Preview toolbar sizing and window font reviewed; preview buttons use the shared primary/secondary styles.",
+      "sha256": "c708f6c79f0cfdef2ac0176e1eacbf6b3d8a7b46da3848b5e2c2689426801510"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Timetable/Output/TimetablePrintDocumentBuilder.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "30b47b48c01e7bcd4a17c113c3a5208ee91755509fba2184358cbd99022e2870"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Timetable/TimetableGridModel.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "0ccd791cd927cc57ec6df8bdcd0794d0470a023ead2100366a13b4ac6fb02599"
+    },
+    {
+      "file": "dotnet/src/Pencil2.App/Timetable/TimetableRedistributionViewModel.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "1ea1d94bc9a6907ee7c99be5cd472dd747d406c03366bc1b21ab1da726605af1"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Application/Absences/IAbsenceRepository.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "71a66045081b5b4414ba925df22237bf8c2b6b296e2a4f1dc63f35f6d4cc9a0d"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Application/Auth/LoginService.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "fe33723a06cadbc19817253fec702df4bb6e6f9692091781fa2bb09cc82ada99"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Application/Auth/PageAccess.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "b7c4256fb3dc557ca1864846ac13e3128818684a0b02bb203b5b7af093c9cb08"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Application/Auth/RoleCapabilities.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "8455fca83a63834c4e2f515591389546f2a9df5beccb729c35caf236d8938fa0"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Application/Grades/StudentAverages.cs",
+      "reviewed": true,
+      "hits": 4,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "76ea97b75bde57a9ed00fa9facc284d3f1db1a9c7c4e6aa61406c08db3dc4d53"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Application/Grades/SubjectAveraging.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "9b9a455c0110dd71b24d634638607bf2f8249f96c49e856f5042819544d0ffd1"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Application/ImportCenter/ImportBatchOutcomes.cs",
+      "reviewed": true,
+      "hits": 4,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "600dcb27d98a9c81896d5ec668ef7d2109f4fddfe381993317e4c7ef3c9e53c3"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Application/ImportCenter/Ministry/MinistryLabels.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "0873d70ea2c7a563673c7a7add734002683d26f41037b638f2522e4a9e1da143"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Application/ImportCenter/NotesCc/NotesCcCycleSemesterYear.cs",
+      "reviewed": true,
+      "hits": 2,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "db24ebe5f7aefe760931eb4a91b6c97c108e39a6f82825679af38d7d03150cf7"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Application/ImportCenter/NotesCc/NotesCcSubjectResolver.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "a8fee854262339b5da54b46eb25fbdc84b60ccd19d35d8f41a1141db4df696ad"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Application/ImportCenter/StudentsValidator.cs",
+      "reviewed": true,
+      "hits": 5,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "a8d4cc95fa96c0b3c84e9e7957515f76f14212173595363ffcc61c7653b6509e"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Application/Profile/BmScoringEngine.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "546191715b3ac6b3f57baa9dc89edaa5f55303f6f63802a78e12148439cb569c"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Application/SettingsMin/SchoolIdentityImageInspector.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "f8c9a1d09607bb0725b858d5f19d75a08b5c0a11f2c05aafd882c6d014bcacbb"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Application/Staff/CompensationMerge.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "c626d548ea7bd8399eba0556ace1a165a2eb702c00e51d5c9d4c06c6a8ce4f4e"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Application/Staff/CompensationService.cs",
+      "reviewed": true,
+      "hits": 3,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "f097e4bff4a6429574531377b69c7f593d1eb3f87dd196d69f72c677368b8cd9"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Application/Staff/CsvExporter.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "0776c67aa58b98a941c446fe100711fe1b651ffbdb249b57cb4b5829311396ac"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Application/Staff/DailyReportService.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "0807645ad056c55ef90db0548c025f509a076c878873d39cd837f7afff945445"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Application/Staff/InspectorService.cs",
+      "reviewed": true,
+      "hits": 3,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "e31d8e899a0c84ff542601267e78c858943aba3a4440f894b00d8739c2e4b8c4"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Application/Staff/StaffAttendanceService.cs",
+      "reviewed": true,
+      "hits": 5,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "ae29cb24ae377ed40649da2b197e3c874e3ad130e9a2f947df72d53bbc35d444"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Application/Staff/StaffPorts.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "82e6f59cb987fae4d6509545637ec6865cd9e61fb93999a4fc89bb56fb177a43"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Application/Staff/StaffServiceContracts.cs",
+      "reviewed": true,
+      "hits": 5,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "d83781e480bc7e84ecc91496839d05784aa7a1cb80aa31883c3253f346388a49"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Application/Staff/StaffTimetable.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "b0ea08bfe7bffd1f287e454d39ff87ff126244390283c39f491264daff985e91"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Application/Staff/SystemTagCatalog.cs",
+      "reviewed": true,
+      "hits": 20,
+      "reason": "Legacy tag emoji metadata retained. Live DailyReport grid renders Source.TagLabel; TagRowView.Icon has no XAML consumer.",
+      "sha256": "e658dd5eaec2766c8af4dba4627a651a3fcfd4862bec2f3611201e26984d83c8"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Application/Staff/TeacherPerformanceService.cs",
+      "reviewed": true,
+      "hits": 17,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "59c21b55cb6925e6999e218d4050768b1a7dbbd7616adfc0e3750ddede478af0"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Application/StageRules/BranchDetection.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "10b7fcfa94e02b870971e7193dd8dbef8b14f38728cb16c8f18944b8bddc0699"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Application/StageRules/StageRuleResolver.cs",
+      "reviewed": true,
+      "hits": 4,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "c41b5f52d50cbf8f2eb56bc75c1b55485578d860498a52d16a3c352a68894936"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Application/Students/StudentListQuery.cs",
+      "reviewed": true,
+      "hits": 8,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "3c1a9cfd47bca623805c94fc60fc6a5883682e2aea4c4f69f1e3b6382b44b6d0"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Application/Teachers/TeacherService.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "145dd561c16021933a9ad959fdf07c69ef707b9e14ed986513b96586cc4df517"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Domain/Absences/AbsenceAnalytics.cs",
+      "reviewed": true,
+      "hits": 4,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "b67ef26eb49c256e5bff51f683e0f1ad6ba3909cf62786b77d679fce4798145c"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Domain/Grading/GradeValues.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "a1713f43fff2756321a3e21b2f3f508fbb998f57c2d00885df945bebaa6261a5"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Domain/Grading/StageRuleEntities.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "529d996fda51b627ba0758fd73b6be28ce3375f3577e2163e19b03d784cd6219"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Domain/Grading/SubjectCatalog.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "24e8d14ad5c2122d0bc296361f79af4ffdbd33b055563355af1b333b62c0fd2a"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Domain/Lookups/LookupCatalogs.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "58cfd657ff6877ca3393b31423a91de11ada5b6e9b86a560bdba552aa9b38a3d"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Domain/Lookups/LookupProfiles.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "2944da872a16c70de444e886a917ed2dd94aaf37eb06c212106d840d947b0be5"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Infrastructure/Data/Lookups/ReferenceDataLoader.cs",
+      "reviewed": true,
+      "hits": 3,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "35754f830cf70553b4c8967dc2cf6c76a3f1fccd6a3491bfaf35963d2682c96c"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Infrastructure/Data/StageRules/EfReferenceDataService.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "ea0bd2aefeef4449fb9ee019f693cf47bea05be8f815d5499c108b345fea32f5"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Infrastructure/Data/StageRules/RuleProvisioner.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "6adcd35941dd2070365e7dc870b5cb1e579ecb4d0b9fbe5462aa636861da8b20"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Infrastructure/ImportCenter/Readers/CsvReader.cs",
+      "reviewed": true,
+      "hits": 4,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "b0283178b38dd07190fcf7f4ebca99a1bca0a2bc23bb3cf55f7e4e5aec536e24"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/AliasMigration.cs",
+      "reviewed": true,
+      "hits": 4,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "98239edfe220befda84344b26e9c7b3802d8dd70ebbbb75e5bb991c8cc83a121"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/LookupResolvePolicy.cs",
+      "reviewed": true,
+      "hits": 9,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "bc78a9423b0d67e2c33d4a46deb18b86a0a53e68ab1a24c9714baad615a124b7"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/LookupResolveStage.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "bec6fd1b5c2547ad26680d82d1dc5333192ec77e71d001919459ce15b4b3b95a"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/LookupValueResolver.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "0c2718fccb1d3d74911a34c045906a459eda25c784320cb8e948ec6b404c9c77"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/MappingReport.cs",
+      "reviewed": true,
+      "hits": 2,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "2ab18edc78eec28e112032e17bb1c63f373288920374de72dc3e9894ff19d110"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/SectionLevelBackfill.cs",
+      "reviewed": true,
+      "hits": 3,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "6f42de7d98eed8eec3f10f94d673a53ef30ec615053a472ba1b4c66357cc9ca4"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/SqliteLookupCatalogLoader.cs",
+      "reviewed": true,
+      "hits": 5,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "61ccd984f9ace83e6f2413f27bbc2a3a1be08feafd0639cb5d201d7eb2dbc8ab"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/UnresolvedReferenceStore.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "46b1cabb8d5eebb0d262217f166d9f26ce5704c8347fd5e4423009eddb41dd8f"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Infrastructure/Repositories/EfGradeStore.cs",
+      "reviewed": true,
+      "hits": 4,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "bc7a44eb592ab5f378846dab4b90bcfa31f1cd2e232ce3b70c23e493b78eaf3a"
+    },
+    {
+      "file": "dotnet/src/Pencil2.Infrastructure/Repositories/JsonStaffTimetableReader.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "bc9748d6d11c901bd7bb977e47cb39a27a4eecebf6c4b99f2c3d67149c70e12c"
+    },
+    {
+      "file": "dotnet/src/Pencil2.UI/Controls/DialogWindow.xaml.cs",
+      "reviewed": true,
+      "hits": 4,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "7afb8fb33db3d5c274d4fb7751a54f299e36091307384e4e539d252f7e593783"
+    },
+    {
+      "file": "dotnet/src/Pencil2.UI/Controls/PagerControl.cs",
+      "reviewed": true,
+      "hits": 2,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "e348a2e7065d42ef5d5bdbccc9f0990f82d6b03487c92005630799817139e0ff"
+    },
+    {
+      "file": "dotnet/src/Pencil2.UI/Controls/StatCard.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "e4c9461b8631dd782fe1dea46d37d4de570b7e0dee5c977dacfd36c719ee0b8e"
+    },
+    {
+      "file": "dotnet/src/Pencil2.UI/Controls/StateView.cs",
+      "reviewed": true,
+      "hits": 1,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "a591dc0ce5d4a31729ae15609a55ed949184ecc71e887f5027f009d23331e62b"
+    },
+    {
+      "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+      "reviewed": true,
+      "hits": 33,
+      "reason": "Supplementary hit review: code comment/operator, textual status/comparison marker, print content, or shared template data. No unnormalized standalone icon control found.",
+      "sha256": "273b3cf3f34399f208b3c1276e351488f8bcd56b94e4fa1ff2ee8d819724ab5b"
+    },
+    {
+      "file": "dotnet/src/Pencil2.UI/Icons.cs",
+      "reviewed": true,
+      "hits": 37,
+      "reason": "Semantic/private-use glyph source; all 40 distinct private-use code points verified against installed icon fonts.",
+      "sha256": "f9176f5d8b38be415f43692575487e11c75c50434cfdbeb8f14848a4c182c29a"
+    }
+  ],
+  "changed_xaml": [
+    "dotnet/src/Pencil2.App/Common/Documents/PdfPreviewView.xaml",
+    "dotnet/src/Pencil2.App/Dashboard/Views/DashboardView.xaml",
+    "dotnet/src/Pencil2.App/Shell/ShellWindow.xaml",
+    "dotnet/src/Pencil2.App/Staff/Views/DailyReportView.xaml",
+    "dotnet/src/Pencil2.App/Staff/Views/InspectorsView.xaml",
+    "dotnet/src/Pencil2.App/StudentProfile/Views/StudentProfileView.xaml",
+    "dotnet/src/Pencil2.App/Students/Views/StudentFileCorrectionEditorView.xaml",
+    "dotnet/src/Pencil2.App/Students/Views/StudentMovementCorrectionEditorView.xaml",
+    "dotnet/src/Pencil2.App/Students/Views/StudentSortHeader.xaml",
+    "dotnet/src/Pencil2.App/Teachers/Views/TeacherAffiliationCorrectionEditorView.xaml",
+    "dotnet/src/Pencil2.App/Teachers/Views/TeacherAssignmentCorrectionEditorView.xaml",
+    "dotnet/src/Pencil2.App/Timetable/Views/TimetableRedistributionView.xaml",
+    "dotnet/src/Pencil2.App/Timetable/Views/TimetableTeacherEditDialog.xaml",
+    "dotnet/src/Pencil2.App/Timetable/Views/TimetableView.xaml",
+    "dotnet/src/Pencil2.App/UnresolvedWorklist/UnresolvedWorklistView.xaml",
+    "dotnet/src/Pencil2.UI/Controls/DialogWindow.xaml",
+    "dotnet/src/Pencil2.UI/Themes/Components.xaml",
+    "dotnet/src/Pencil2.UI/Themes/Controls.Buttons.xaml",
+    "dotnet/src/Pencil2.UI/Themes/Controls.Containers.xaml",
+    "dotnet/src/Pencil2.UI/Themes/Controls.Data.xaml",
+    "dotnet/src/Pencil2.UI/Themes/Controls.Inputs.xaml",
+    "dotnet/src/Pencil2.UI/Themes/Templates.Layout.xaml",
+    "dotnet/src/Pencil2.UI/Themes/Tokens.xaml",
+    "dotnet/src/Pencil2.UI/Themes/Typography.xaml"
+  ],
+  "changed_csharp": [
+    "dotnet/src/Pencil2.App/StudentProfile/ProfilePrintPreview.cs",
+    "dotnet/src/Pencil2.App/Students/StudentsListConverters.cs",
+    "dotnet/src/Pencil2.App/Timetable/Output/FlowDocumentTimetablePrintService.cs",
+    "dotnet/src/Pencil2.UI/Icons.cs"
+  ]
+}

@@ -124,6 +124,7 @@ public sealed class DailyReportServiceTests
     {
         public List<(DateOnly From, DateOnly To)> Seeds { get; } = [];
 
+        public List<(string SchoolYear, IReadOnlyList<CompensationSession> Rows)> SeedCalculatedCalls { get; } = [];
         public Func<DateOnly, DateOnly, IReadOnlyList<CompensationSession>>? SeedRows { get; set; }
         public Exception? SeedThrows { get; set; }
 
@@ -138,6 +139,19 @@ public sealed class DailyReportServiceTests
             Seeds.Add((from, to));
             IReadOnlyList<CompensationSession> rows =
                 SeedRows?.Invoke(from, to) ?? [];
+            return Task.FromResult(new CompensationSeedOutcome(rows.Count, 0));
+        }
+
+        public Task<CompensationSeedOutcome> SeedCalculatedSessionsAsync(
+            string schoolYear, IReadOnlyList<CompensationSession> rows, CancellationToken ct = default)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (SeedThrows is not null)
+            {
+                throw SeedThrows;
+            }
+
+            SeedCalculatedCalls.Add((schoolYear, rows));
             return Task.FromResult(new CompensationSeedOutcome(rows.Count, 0));
         }
 
@@ -189,6 +203,14 @@ public sealed class DailyReportServiceTests
     {
         public Task<string?> GetActiveAsync(CancellationToken ct = default) =>
             Task.FromResult<string?>(Year);
+    }
+
+    private sealed class FixedClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() =>
+            new(new DateTime(2025, 10, 14, 12, 0, 0, DateTimeKind.Utc), TimeSpan.Zero);
+
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
     }
 
     private sealed class ActorStub(ActorContext actor) : IActorProvider
@@ -331,10 +353,12 @@ public sealed class DailyReportServiceTests
         Action<Exception, DateOnly, int>? reportSeedFailure = null,
         IAbsenceRepository? studentAbsences = null,
         IStudentRepository? students = null,
-        ITeacherRepository? teachers = null) =>
+        ITeacherRepository? teachers = null,
+        TimeProvider? clock = null,
+        IAcademicWriteGuard? guard = null) =>
         new(attendance, timetable, compensationRows, compensationService, tags, actor,
             new FakeSchoolYear(), options, compensationOptions, reportSeedFailure,
-            studentAbsences, students, teachers);
+            studentAbsences, students, teachers, clock ?? new FixedClock(), guard);
 
     [Fact]
     public async Task MorningAndAfternoonWithTheSameLocalSlotAndSectionRemainDistinct()
@@ -531,6 +555,9 @@ public sealed class DailyReportServiceTests
         DailyReportDto report = await service.BuildAsync(Monday, administrative: true);
 
         Assert.Empty(seed.Seeds);
+        Assert.Empty(seed.SeedCalculatedCalls);
+        Assert.Equal(DailyReportPersistenceStatus.Skipped, report.CompensationPersistence?.Status);
+        Assert.Equal(DailyReportService.AdministrativeSkipCode, report.CompensationPersistence?.Code);
         Assert.Equal(0, report.CompensatedDone);
         Assert.Equal(0, report.CompensatedTotal);
         Assert.False(report.SessionsNeedingCompensation[0].Persisted);
@@ -556,7 +583,21 @@ public sealed class DailyReportServiceTests
 
         DailyReportDto report = await service.BuildAsync(Monday);
 
-        Assert.Equal((Monday, Monday), Assert.Single(seed.Seeds));
+        // Seeding used the exact calculated candidates (not a recompute), in the captured scope.
+        (string seededYear, IReadOnlyList<CompensationSession> seededRows) = Assert.Single(seed.SeedCalculatedCalls);
+        Assert.Equal(Year, seededYear);
+        CompensationSession seeded = Assert.Single(seededRows);
+        Assert.Equal(Monday, seeded.AbsenceDate);
+        Assert.Equal(1, seeded.TeacherId);
+        Assert.Equal("أحمد العلمي", seeded.TeacherName);
+        Assert.Equal("1AS", seeded.Section);
+        Assert.Equal("h1", seeded.PeriodSlot);
+        Assert.Equal("رياضيات", seeded.Subject);
+        Assert.Equal(Year, seeded.SchoolYear);
+        Assert.Equal(CycleCodes.Collegial, seeded.CycleCode);
+
+        Assert.Equal(DailyReportPersistenceStatus.Seeded, report.CompensationPersistence?.Status);
+        Assert.Equal(1, report.CompensationPersistence?.Inserted);
         Assert.True(report.SessionsNeedingCompensation[0].Persisted);
         Assert.Equal(1, report.CompensatedDone);
         Assert.Equal(1, report.CompensatedTotal);
@@ -577,6 +618,9 @@ public sealed class DailyReportServiceTests
         DailyReportDto report = await service.BuildAsync(Monday);
 
         Assert.Empty(seed.Seeds);
+        Assert.Empty(seed.SeedCalculatedCalls);
+        Assert.Equal(DailyReportPersistenceStatus.Skipped, report.CompensationPersistence?.Status);
+        Assert.Equal(AuthorizationErrorCodes.Forbidden, report.CompensationPersistence?.Code);
         Assert.Single(report.SessionsNeedingCompensation);
     }
 
@@ -651,7 +695,7 @@ public sealed class DailyReportServiceTests
         DailyReportService service = new(
             attendance, timetable, new FakeCompensationRepository(),
             compensation, new FakeTagNoteService(), Admin(),
-            new FakeSchoolYear(), null, null, callback);
+            new FakeSchoolYear(), null, null, callback, clock: new FixedClock());
 
         DailyReportDto report = await service.BuildAsync(Monday);
 
@@ -660,6 +704,107 @@ public sealed class DailyReportServiceTests
         Assert.Equal("boom", recordedEx.Message);
         Assert.Equal(Monday, recordedDate);
         Assert.Equal(1, recordedCount);
+        // A genuine seed failure is exposed as failed; the report still renders.
+        Assert.Equal(DailyReportPersistenceStatus.Failed, report.CompensationPersistence?.Status);
+        Assert.Equal("boom", report.CompensationPersistence?.Error);
+        Assert.Single(report.SessionsNeedingCompensation);
+        Assert.False(report.SessionsNeedingCompensation[0].Persisted);
+    }
+
+    [Fact]
+    public async Task HistoricalSessionYearSkipsSeedingWithGuardRefusalCode()
+    {
+        FakeAttendanceRepository attendance = new();
+        attendance.Absences.Add(Absence());
+        FakeTimetable timetable = new();
+        timetable.LessonsByTeacher["1"] = [Lesson("1AS", "h1", 1)];
+        FakeCompensationService seed = new();
+        // Clock inside 2026/2027 makes the report year 2025/2026 a non-current (historical) year.
+        TimeProvider futureClock = new FutureClock();
+
+        DailyReportService service = CreateService(
+            attendance, timetable, new FakeCompensationRepository(),
+            seed, new FakeTagNoteService(), Admin(), clock: futureClock);
+
+        DailyReportDto report = await service.BuildAsync(Monday);
+
+        Assert.Empty(seed.SeedCalculatedCalls);
+        Assert.Equal(DailyReportPersistenceStatus.Skipped, report.CompensationPersistence?.Status);
+        Assert.Equal(AcademicWriteGuardErrorCodes.NonCurrentYear, report.CompensationPersistence?.Code);
+        Assert.Single(report.SessionsNeedingCompensation);
+    }
+
+    [Fact]
+    public async Task ClosedYearSkipsSeedingWithYearClosedCode()
+    {
+        FakeAttendanceRepository attendance = new();
+        attendance.Absences.Add(Absence());
+        FakeTimetable timetable = new();
+        timetable.LessonsByTeacher["1"] = [Lesson("1AS", "h1", 1)];
+        FakeCompensationService seed = new();
+        var guard = new AcademicWriteGuard(Admin(), new ClosedYearSnapshot());
+
+        DailyReportService service = CreateService(
+            attendance, timetable, new FakeCompensationRepository(),
+            seed, new FakeTagNoteService(), Admin(), guard: guard);
+
+        DailyReportDto report = await service.BuildAsync(Monday);
+
+        Assert.Empty(seed.SeedCalculatedCalls);
+        Assert.Equal(DailyReportPersistenceStatus.Skipped, report.CompensationPersistence?.Status);
+        Assert.Equal(AcademicWriteGuardErrorCodes.YearClosed, report.CompensationPersistence?.Code);
+        Assert.Single(report.SessionsNeedingCompensation);
+    }
+
+    [Fact]
+    public async Task SeedCancellationPropagatesOutOfBuildAsync()
+    {
+        FakeAttendanceRepository attendance = new();
+        attendance.Absences.Add(Absence());
+        FakeTimetable timetable = new();
+        timetable.LessonsByTeacher["1"] = [Lesson("1AS", "h1", 1)];
+        FakeCompensationService seed = new() { SeedThrows = new OperationCanceledException() };
+
+        DailyReportService service = CreateService(
+            attendance, timetable, new FakeCompensationRepository(),
+            seed, new FakeTagNoteService(), Admin());
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.BuildAsync(Monday));
+    }
+
+    [Fact]
+    public async Task WritableReportWithNoCandidatesReportsSeededWithoutCallingTheSeedPort()
+    {
+        FakeAttendanceRepository attendance = new();
+        attendance.Lates.Add(Absence(type: AttendanceType.Late)); // lates never seed
+        FakeTimetable timetable = new();
+        timetable.LessonsByTeacher["1"] = [Lesson("1AS", "h1", 1)];
+        FakeCompensationService seed = new();
+
+        DailyReportService service = CreateService(
+            attendance, timetable, new FakeCompensationRepository(),
+            seed, new FakeTagNoteService(), Admin());
+
+        DailyReportDto report = await service.BuildAsync(Monday);
+
+        Assert.Empty(seed.SeedCalculatedCalls);
+        Assert.Equal(DailyReportPersistenceStatus.Seeded, report.CompensationPersistence?.Status);
+        Assert.Equal(0, report.CompensationPersistence?.Inserted);
+        Assert.Empty(report.SessionsNeedingCompensation);
+    }
+
+    private sealed class FutureClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() =>
+            new(new DateTime(2026, 11, 23, 12, 0, 0, DateTimeKind.Utc), TimeSpan.Zero);
+
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
+
+    private sealed class ClosedYearSnapshot : Pencil2.Application.Calendar.ISchoolYearCalendarSnapshot
+    {
+        public bool IsClosed(string schoolYear) =>
+            string.Equals(schoolYear, Year, StringComparison.OrdinalIgnoreCase);
     }
 
     [Theory]

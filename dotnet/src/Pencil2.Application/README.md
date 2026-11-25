@@ -19,12 +19,24 @@ Core application service layer for Pencil2, coordinating domain use cases, secur
 - Issuance: [Issuance/README.md](./Issuance/README.md) - Durable calculation issuance snapshots, fingerprinting, and audit evidence access control.
 - Levels: [Levels/README.md](./Levels/README.md) - Educational cycle inference and Qualifiant track level matching.
 - Profile: [Profile/README.md](./Profile/README.md) - Student profile tabs, risk indicators, guidance scoring, and stage transitions.
-- SettingsMin: [SettingsMin/README.md](./SettingsMin/README.md) - Key-value system settings, school identity, and user account administration.
-- Staff: [Staff/README.md](./Staff/README.md) - Staff attendance, inspectors, compensation tracking, daily reports, and tag notes.
-- StageRules: [StageRules/README.md](./StageRules/README.md) - Educational stage rules, coefficient/weight resolutions, and offline rule package lifecycles.
-- Students: [Students/README.md](./Students/README.md) - Student roster CQRS handlers, multi-criteria list filtering, movements, and administrative file tracking.
+- SettingsMin: [SettingsMin/README.md](./SettingsMin/README.md) - Key-value system settings, school identity, document branding snapshots, image validation, and user account administration.
+- Staff: [Staff/README.md](./Staff/README.md) - Staff attendance, inspectors, compensation tracking, daily reports, teacher performance analytics, and tag notes.
+- StageRules: [StageRules/README.md](./StageRules/README.md) - Educational stage rules, coefficient/weight resolutions, calculation policy, and offline rule package lifecycles.
+- Students: [Students/README.md](./Students/README.md) - Student roster queries/commands, student cards, multi-criteria list filtering, movements, and administrative file tracking.
 - Teachers: [Teachers/README.md](./Teachers/README.md) - Teacher registry, cycle affiliations, assignment reviews, and historical corrections.
 - Timetable: [Timetable/README.md](./Timetable/README.md) - Interactive timetable workspace, collision detection, move simulation, and grade sync.
+
+## Global Invariants
+
+- `[Auth/AccessPolicy.cs:AccessPolicy.Require]` & `[Auth/AcademicWriteGuard.cs:AcademicWriteGuard.Require]` — Every application mutation enforces capability authorization, non-empty session `CycleCode` scoping, and open-year / `ConfirmedCorrection` write guards (`YearClosed`, `NonCurrentYear`).
+- `[Data/IUnitOfWork.cs:IUnitOfWork.ExecuteAsync]` — Multi-step application mutations execute inside an ambient unit-of-work transaction that joins nested scopes and rolls back atomically on failure.
+- `[Grades/StudentAverages.cs:StudentAverages.ComputeSemesterFirstAnnualAverage]` & `[StageRules/StageRuleResolver.cs:StageRuleResolver]` — Academic averages compute semesters independently before combining, and official weighted/stage-rule calculations fail closed (`RulesUnavailable` / `MissingRule` / `OfficialExportBlocked`) without inventing defaults.
+- `[ImportCenter/ImportPipeline.cs:ImportPipeline]` — Import previews and commits bind `CycleCode` and `ActorUserId` from `IActorProvider`, enforce SHA-256 source/companion integrity and preflight guards, and isolate staging tokens per context revision.
+
+## Global Side Effects
+
+- Domain services across `Absences`, `Calendar`, `Grades`, `ImportCenter`, `Issuance`, `Profile`, `SettingsMin`, `Staff`, `StageRules`, `Students`, `Teachers`, and `Timetable` mutate persistent records and audit logs exclusively through injected repository/store/sink port interfaces inside `IUnitOfWork` boundaries.
+- `[ImportCenter/ImportPipeline.cs:ImportPipeline]` & `[Timetable/TimetableXmlExporter.cs:TimetableXmlExporter]` (plus CSV/JSON change report exporters) — Perform disk file reads (hashing/parsing imports) and stream/file exports.
 
 ## Verification
 

@@ -2,7 +2,7 @@
 
 ## Overview
 
-Teacher roster entities, cycle affiliations, ministry function classifications, staff attendance and absence records, compensation and support sessions, timetable rows, and auxiliary school operations entities (`Pencil2.Domain.Teachers`).
+Teacher roster entities, cycle affiliations, ministry function classifications, annual personal-form profile data, staff attendance and absence records, compensation and support sessions, timetable rows, and auxiliary school operations entities (`Pencil2.Domain.Teachers`).
 
 ## Interface
 
@@ -16,10 +16,13 @@ Teacher roster entities, cycle affiliations, ministry function classifications, 
 - `[StaffOperations.cs:CompensationSession]` — `public sealed class CompensationSession : AuditableEntity` and `[StaffOperations.cs:SupportSession]` (`public sealed class SupportSession`).
 - `[StaffRecords.cs:TeacherAbsence]` — `public sealed class TeacherAbsence` (`Id`, `TeacherId`, `SchoolYear`, `Date`, `Hours`, `Justified`, `Reason`, `CertificateRef`).
 - `[TimetableDataRow.cs:TimetableDataRow]` — `public sealed class TimetableDataRow` (`Id`, `SchoolYear`, `CycleCode`, `DataJson`, `UpdatedAt`, `Revision`, `GenerationId`, `PolicyJson`).
+- `[TeacherProfileDetails.cs:TeacherProfileDetails]` — Annual personal-form aggregate (`TeacherId`, `SchoolYear`, nullable personal/professional/family/evaluation fields, manual weekly support/activity hours, optional reference workload) with ordered qualifications and service-history children.
+- `[TeacherProfileDetails.cs:TeacherQualification]` / `TeacherPostingRecord` — Plain child rows for further qualifications and service/postings history.
+- `[TeacherProfileDetails.cs:TeacherWorkloadReference]` — `PreparatoryWeeklyHours = 24`, `QualifyingWeeklyHours = 21`, `ForCycle`, and `IsValid`.
 
 ## Invariants
 
-- `[Teacher.cs:Teacher]` — Only entity in `Pencil2.Domain.Teachers` implementing `IAudited` alongside `AuditableEntity`; defaults `Active` to `true`.
+- `[Teacher.cs:Teacher]` — Implements `IAudited` alongside `AuditableEntity`; defaults `Active` to `true`. `[TeacherProfileDetails.cs:TeacherProfileDetails]` is also audited and keeps nullable answers distinct from `0`/`false`.
 - `[Teacher.cs:TeacherCycleAffiliation]` — Defaults `IsActive` to `true`; `[Teacher.cs:AffiliationErrors]` fixes `ManualNoteMaxLength = 500`.
 - `[SmallDomains.cs:Inspector.FullName]` — Computed read-only concatenation `string.Concat(LastName, " ", FirstName)`; `Status` defaults to `"نشط"`.
 - `[StaffOperations.cs:StaffAttendanceRecord]` — Defaults `Type` to `AttendanceType.Absence` and `AbsencePeriod` to `AbsencePeriod.FullDay`; `[StaffOperations.cs:SupportSession]` defaults `AttendanceStatus` to `"full"`.

@@ -198,7 +198,34 @@ public sealed class GradeReassignmentReviewService
                 Reason: "Grade rows do not have an automatic subgroup-membership model. Synchronizing grades for a subgroup without proven student attribution is disabled to prevent whole-class corruption. Timetable redistribution remains available.");
         }
 
-        // 5. Query matching grade records for preview
+        // 5. Verify target teacher is active in the data school year and actively affiliated with the education cycle
+        bool isTargetEligible = await _gradeStore.IsTeacherEligibleForCycleAsync(
+            newTeacherId.Value,
+            schoolYear.Trim(),
+            cycleCode.Trim(),
+            ct).ConfigureAwait(false);
+        if (!isTargetEligible)
+        {
+            return new GradeSyncReviewItem(
+                ClassName: className,
+                SubjectCode: subjectCode ?? string.Empty,
+                SubjectName: subjectName,
+                OldTeacherKey: oldTeacherKey ?? string.Empty,
+                OldTeacherId: oldTeacherId,
+                OldTeacherName: oldTeacherName,
+                NewTeacherKey: newTeacherKey ?? string.Empty,
+                NewTeacherId: newTeacherId,
+                NewTeacherName: newTeacherName,
+                SelectedSemesters: semesters,
+                MatchedRecordsCount: 0,
+                PreviewedGradeIds: [],
+                CanSync: false,
+                IsSubgroupAmbiguous: false,
+                IsPermissionDenied: false,
+                Reason: "الأستاذ المستهدف غير نشط أو غير منتسب لهذا السلك في هذه السنة الدراسية.");
+        }
+
+        // 6. Query matching grade records for preview
         string subject = !string.IsNullOrWhiteSpace(subjectCode) ? subjectCode : (subjectName ?? string.Empty);
         var previewRequest = new ReassignGradeTeacherRequest(
             SchoolYear: schoolYear,

@@ -2,8 +2,6 @@
 // top-bar stage switcher contract from js/sidebar.js (buildCycleSwitcherOptions).
 using System.Collections.Concurrent;
 using Pencil2.Application.Auth;
-using Pencil2.Application.Timetable;
-using Pencil2.App.Timetable;
 
 namespace Pencil2.App.Navigation;
 
@@ -78,10 +76,13 @@ public sealed class PageRegistry
 
     public static string ResolveRole(string role) => Roles.ResolveRole(role);
 
-    public static string NormalizePageId(string pageId) =>
-        pageId.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
-            ? pageId[..^5].ToLowerInvariant()
-            : pageId.ToLowerInvariant();
+    public static string NormalizePageId(string pageId)
+    {
+        string trimmed = pageId.Trim();
+        return trimmed.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
+            ? trimmed[..^5].ToLowerInvariant()
+            : trimmed.ToLowerInvariant();
+    }
 
     public bool CanAccess(string role, string pageId)
     {
@@ -93,6 +94,20 @@ public sealed class PageRegistry
         }
 
         return GetEffectiveRoles(NormalizePageId(pageId)).Contains(r);
+    }
+
+    public bool CanAccess(IReadOnlyCollection<string> roles, string pageId)
+    {
+        ArgumentNullException.ThrowIfNull(roles);
+        foreach (string role in roles)
+        {
+            if (CanAccess(role, pageId))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     public async Task<bool> CanAccessAsync(string role, string pageId, CancellationToken ct = default)
@@ -203,6 +218,32 @@ public interface IDirtyAware
     string DirtyMessageKey { get; }
 }
 
+/// <summary>Result of evaluating a workflow-specific navigation leave guard.</summary>
+public enum NavigationLeaveDecision
+{
+    /// <summary>Guard does not claim this transition; continue to remaining guards and IDirtyAware.</summary>
+    Continue,
+    /// <summary>Guard explicitly permits leaving without running the default IDirtyAware prompt.</summary>
+    Allow,
+    /// <summary>Guard blocked leaving; cancel the navigation or context switch.</summary>
+    Block,
+}
+
+/// <summary>Transition details supplied to <see cref="INavigationLeaveGuard"/>.</summary>
+public sealed record NavigationLeaveContext(
+    string? CurrentPageId,
+    object? CurrentViewModel,
+    string? DestinationPageId,
+    string? ResolvedDestinationPageId);
+
+/// <summary>Workflow leave guard consulted before leaving a page, switching session context, or closing.</summary>
+public interface INavigationLeaveGuard
+{
+    Task<NavigationLeaveDecision> EvaluateAsync(
+        NavigationLeaveContext context,
+        CancellationToken ct = default);
+}
+
 /// <summary>Navigation with a dirty-page guard (IDirtyAware + Confirm dialog).</summary>
 public interface INavigationService
 {
@@ -245,25 +286,37 @@ public enum StageSwitcherState
 }
 
 /// <summary>
-/// Default navigation: resolves the view-model from a registered factory and
-/// exposes the dirty-page guard as <see cref="CanLeaveAsync"/> so the shell can
-/// ask before switching context, navigating or closing.
+/// Checked application page router: enforces page access policies and module availability
+/// before evaluating custom leave guards and <see cref="IDirtyAware"/> prompts, tracks back-stack
+/// history for <see cref="GoBackAsync"/>, and disposes replaced view-models on transition.
 /// </summary>
 public sealed class NavigationService : INavigationService
 {
     private readonly Services.IMessageService _messages;
     private readonly Services.ILocalizer _localizer;
-    private readonly ITimetableWorkspaceSession? _timetableSession;
+    private readonly PageRegistry _registry;
+    private readonly Services.IModuleAvailability _availability;
+    private readonly IActorProvider _actorProvider;
+    private readonly IReadOnlyList<INavigationLeaveGuard> _leaveGuards;
     private readonly Dictionary<string, Func<object>> _factories = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, (string TargetId, object? Parameter)> _aliases = new(StringComparer.OrdinalIgnoreCase);
+    private string? _currentRequestedPageId;
     private (string PageId, object? Parameter)? _previous;
 
-    public NavigationService(Services.IMessageService messages, Services.ILocalizer localizer,
-        ITimetableWorkspaceSession? timetableSession = null)
+    public NavigationService(
+        Services.IMessageService messages,
+        Services.ILocalizer localizer,
+        PageRegistry registry,
+        Services.IModuleAvailability availability,
+        IActorProvider actorProvider,
+        IEnumerable<INavigationLeaveGuard>? leaveGuards = null)
     {
-        _messages = messages;
-        _localizer = localizer;
-        _timetableSession = timetableSession;
+        _messages = messages ?? throw new ArgumentNullException(nameof(messages));
+        _localizer = localizer ?? throw new ArgumentNullException(nameof(localizer));
+        _registry = registry ?? throw new ArgumentNullException(nameof(registry));
+        _availability = availability ?? throw new ArgumentNullException(nameof(availability));
+        _actorProvider = actorProvider ?? throw new ArgumentNullException(nameof(actorProvider));
+        _leaveGuards = leaveGuards?.ToArray() ?? [];
     }
 
     public string? CurrentPageId { get; private set; }
@@ -281,14 +334,50 @@ public sealed class NavigationService : INavigationService
     public void RegisterAlias(string aliasPageId, string targetPageId, object? parameter = null) =>
         _aliases[PageRegistry.NormalizePageId(aliasPageId)] = (PageRegistry.NormalizePageId(targetPageId), parameter);
 
-    public async Task<bool> CanLeaveAsync(CancellationToken ct = default)
+    public Task<bool> CanLeaveAsync(CancellationToken ct = default) =>
+        CanLeaveCoreAsync(destinationPageId: null, resolvedDestinationPageId: null, ct);
+
+    public Task<bool> CanNavigateToAsync(string pageId, CancellationToken ct = default)
     {
-        if (_timetableSession?.IsDirty == true
-            && !await TimetableExitDialogHelper.ConfirmExitWithDialogAsync(_timetableSession, _messages, _localizer, ct).ConfigureAwait(true))
+        if (string.IsNullOrWhiteSpace(pageId))
         {
-            return false;
+            return CanLeaveAsync(ct);
         }
-        if (CurrentViewModel is IDirtyAware dirty && dirty.IsDirty)
+
+        string requestedId = PageRegistry.NormalizePageId(pageId);
+        string targetId = _aliases.TryGetValue(requestedId, out var alias)
+            ? alias.TargetId
+            : requestedId;
+        return CanLeaveCoreAsync(requestedId, targetId, ct);
+    }
+
+    private async Task<bool> CanLeaveCoreAsync(
+        string? destinationPageId,
+        string? resolvedDestinationPageId,
+        CancellationToken ct)
+    {
+        var context = new NavigationLeaveContext(
+            CurrentPageId,
+            CurrentViewModel,
+            destinationPageId,
+            resolvedDestinationPageId);
+        foreach (INavigationLeaveGuard guard in _leaveGuards)
+        {
+            NavigationLeaveDecision decision = await guard
+                .EvaluateAsync(context, ct)
+                .ConfigureAwait(true);
+            if (decision == NavigationLeaveDecision.Block)
+            {
+                return false;
+            }
+
+            if (decision == NavigationLeaveDecision.Allow)
+            {
+                return true;
+            }
+        }
+
+        if (CurrentViewModel is IDirtyAware { IsDirty: true } dirty)
         {
             var answer = await _messages.ConfirmAsync(new Services.ConfirmRequest(
                 _localizer.GetString("Nav.UnsavedTitle"),
@@ -300,14 +389,6 @@ public sealed class NavigationService : INavigationService
         return true;
     }
 
-    public Task<bool> CanNavigateToAsync(string pageId, CancellationToken ct = default)
-    {
-        return _timetableSession?.IsInternalDestination(CurrentPageId) == true
-            && _timetableSession.IsInternalDestination(pageId)
-            ? Task.FromResult(true)
-            : CanLeaveAsync(ct);
-    }
-
     public Task<bool> RefreshAsync(CancellationToken ct = default)
     {
         if (CurrentPageId is null)
@@ -315,50 +396,103 @@ public sealed class NavigationService : INavigationService
             return Task.FromResult(false);
         }
 
+        string pageId = _currentRequestedPageId ?? CurrentPageId;
         object? parameter = (CurrentViewModel as INavigationTarget)?.NavigationParameter;
-        return NavigateCoreAsync(CurrentPageId, parameter, forceRecreate: true, ct);
+        return NavigateCoreAsync(pageId, parameter, forceRecreate: true, checkLeave: false, ct);
     }
 
     public Task<bool> NavigateAsync(string pageId, CancellationToken ct = default) => NavigateAsync(pageId, null, ct);
 
     public Task<bool> NavigateAsync(string pageId, object? parameter, CancellationToken ct = default) =>
-        NavigateCoreAsync(pageId, parameter, forceRecreate: false, ct);
+        NavigateCoreAsync(pageId, parameter, forceRecreate: false, checkLeave: true, ct);
 
-    private Task<bool> NavigateCoreAsync(string pageId, object? parameter, bool forceRecreate, CancellationToken ct)
+    private async Task<bool> NavigateCoreAsync(
+        string pageId,
+        object? parameter,
+        bool forceRecreate,
+        bool checkLeave,
+        CancellationToken ct)
     {
-        string id = PageRegistry.NormalizePageId(pageId);
-        if (_aliases.TryGetValue(id, out var alias))
+        if (string.IsNullOrWhiteSpace(pageId))
         {
-            id = alias.TargetId;
-            parameter ??= alias.Parameter;
+            _messages.Toast(
+                _localizer.GetString("Nav.AccessDenied"),
+                Services.MessageSeverity.Warning);
+            return false;
+        }
+
+        string requestedId = PageRegistry.NormalizePageId(pageId);
+        if (!TryGetActiveRoles(out IReadOnlyCollection<string> roles)
+            || !_registry.CanAccess(roles, requestedId))
+        {
+            _messages.Toast(
+                _localizer.GetString("Nav.AccessDenied"),
+                Services.MessageSeverity.Warning);
+            return false;
+        }
+
+        string targetId = requestedId;
+        object? targetParameter = parameter;
+        if (_aliases.TryGetValue(requestedId, out var alias))
+        {
+            targetId = alias.TargetId;
+            targetParameter ??= alias.Parameter;
+        }
+
+        if (!string.Equals(targetId, requestedId, StringComparison.OrdinalIgnoreCase)
+            && !_registry.CanAccess(roles, targetId))
+        {
+            _messages.Toast(
+                _localizer.GetString("Nav.AccessDenied"),
+                Services.MessageSeverity.Warning);
+            return false;
+        }
+
+        if (!PageRegistrations.IsPageAvailable(targetId, _availability)
+            || !_factories.TryGetValue(targetId, out var factory))
+        {
+            _messages.Toast(
+                _localizer.GetString("Nav.PageUnavailable"),
+                Services.MessageSeverity.Warning);
+            return false;
         }
 
         if (!forceRecreate
             && CurrentPageId is not null
-            && string.Equals(CurrentPageId, id, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(CurrentPageId, targetId, StringComparison.OrdinalIgnoreCase)
             && CurrentViewModel is INavigationTarget currentTarget)
         {
-            currentTarget.SetNavigationParameter(parameter);
-            return Task.FromResult(true);
+            currentTarget.SetNavigationParameter(targetParameter);
+            _currentRequestedPageId = requestedId;
+            return true;
         }
-        if (!_factories.TryGetValue(id, out var factory))
+
+        if (checkLeave
+            && !await CanLeaveCoreAsync(requestedId, targetId, ct).ConfigureAwait(true))
         {
-            return Task.FromResult(false);
+            return false;
         }
 
         object? previous = CurrentViewModel;
         object next = factory();
         if (next is INavigationTarget target)
         {
-            target.SetNavigationParameter(parameter);
+            target.SetNavigationParameter(targetParameter);
         }
-        if (!forceRecreate && CurrentPageId is not null && !string.Equals(CurrentPageId, id, StringComparison.OrdinalIgnoreCase))
+
+        if (!forceRecreate
+            && CurrentPageId is not null
+            && !string.Equals(CurrentPageId, targetId, StringComparison.OrdinalIgnoreCase))
         {
-            _previous = (CurrentPageId, (previous as INavigationTarget)?.NavigationParameter);
+            _previous = (
+                _currentRequestedPageId ?? CurrentPageId,
+                (previous as INavigationTarget)?.NavigationParameter);
         }
+
         CurrentViewModel = next;
-        CurrentPageId = id;
-        Navigated?.Invoke(this, id);
+        CurrentPageId = targetId;
+        _currentRequestedPageId = requestedId;
+        Navigated?.Invoke(this, targetId);
 
         // The replaced page is unreachable from now on: release its pending
         // loads / subscriptions instead of leaving them alive in the background.
@@ -367,16 +501,37 @@ public sealed class NavigationService : INavigationService
             disposable.Dispose();
         }
 
-        return Task.FromResult(true);
+        return true;
     }
 
-    public async Task<bool> GoBackAsync(CancellationToken ct = default)
+    public Task<bool> GoBackAsync(CancellationToken ct = default)
     {
-        if (_previous is not { } previous || !await CanNavigateToAsync(previous.PageId, ct).ConfigureAwait(true))
+        if (_previous is not { } previous)
         {
-            return false;
+            return Task.FromResult(false);
         }
-        return await NavigateAsync(previous.PageId, previous.Parameter, ct).ConfigureAwait(true);
+
+        return NavigateAsync(previous.PageId, previous.Parameter, ct);
+    }
+
+    private bool TryGetActiveRoles(out IReadOnlyCollection<string> roles)
+    {
+        try
+        {
+            IReadOnlySet<string> actorRoles = _actorProvider.Current.Roles;
+            if (actorRoles.Count > 0)
+            {
+                roles = actorRoles;
+                return true;
+            }
+        }
+        catch (AuthorizationException)
+        {
+            // Unauthenticated actor: fail closed.
+        }
+
+        roles = [];
+        return false;
     }
 }
 

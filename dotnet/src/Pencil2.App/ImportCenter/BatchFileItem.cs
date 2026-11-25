@@ -34,7 +34,6 @@ public sealed class BatchFileItem : ObservableObject
     private string? _errorMessage;
     private string _resultText = string.Empty;
     private ImportReviewReport? _review;
-    private IReadOnlyList<ImportRow> _rows = Array.Empty<ImportRow>();
     private ImportStageToken? _token;
     private ImportFailure? _previewFailure;
     private ImportCommitResult? _result;
@@ -60,6 +59,18 @@ public sealed class BatchFileItem : ObservableObject
         get => _identity;
         private set => SetProperty(ref _identity, value);
     }
+
+    /// <summary>
+    /// The workbook fingerprint captured by the identity probe. A preview is accepted
+    /// only when its source fingerprint matches this value.
+    /// </summary>
+    public string? SourceSha256
+    {
+        get => _sourceSha256;
+        private set => SetProperty(ref _sourceSha256, value);
+    }
+
+    private string? _sourceSha256;
 
     public BatchFileStatus Status
     {
@@ -184,12 +195,6 @@ public sealed class BatchFileItem : ObservableObject
         }
     }
 
-    public IReadOnlyList<ImportRow> Rows
-    {
-        get => _rows;
-        private set => SetProperty(ref _rows, value);
-    }
-
     public ImportStageToken? Token
     {
         get => _token;
@@ -239,10 +244,25 @@ public sealed class BatchFileItem : ObservableObject
         _ => string.Empty,
     };
 
-    public void SetIdentity(NotesCcIdentity identity)
+    public void SetIdentity(NotesCcIdentity identity, string? sourceSha256)
     {
         ArgumentNullException.ThrowIfNull(identity);
         Identity = identity;
+        SourceSha256 = sourceSha256;
+    }
+
+    /// <summary>
+    /// Clears an obsolete routing decision and preview after the stage is discarded.
+    /// </summary>
+    public void ResetToPending()
+    {
+        DuplicateOfPath = null;
+        Review = null;
+        Token = null;
+        PreviewFailure = null;
+        Detail = null;
+        ErrorMessage = null;
+        Status = BatchFileStatus.Pending;
     }
 
     public void SetGroup(
@@ -262,7 +282,6 @@ public sealed class BatchFileItem : ObservableObject
     public void ApplyProbeFailure(string code, string message)
     {
         Review = null;
-        Rows = Array.Empty<ImportRow>();
         Token = null;
         PreviewFailure = null;
         ErrorMessage = message;
@@ -274,7 +293,6 @@ public sealed class BatchFileItem : ObservableObject
     {
         Token = null;
         Review = null;
-        Rows = Array.Empty<ImportRow>();
         ErrorMessage = message;
         Detail = code;
         Status = BatchFileStatus.Blocked;
@@ -286,21 +304,17 @@ public sealed class BatchFileItem : ObservableObject
         DuplicateOfPath = newest.Path;
         Detail = detail;
         Review = null;
-        Rows = Array.Empty<ImportRow>();
         Token = null;
         Status = BatchFileStatus.Duplicate;
     }
 
     public void ApplyPreview(
         ImportReviewReport review,
-        IReadOnlyList<ImportRow> rows,
         ImportStageToken? token)
     {
         ArgumentNullException.ThrowIfNull(review);
-        ArgumentNullException.ThrowIfNull(rows);
 
         Review = review;
-        Rows = rows;
         Token = token;
         PreviewFailure = null;
         ErrorMessage = null;
@@ -319,7 +333,6 @@ public sealed class BatchFileItem : ObservableObject
         ArgumentNullException.ThrowIfNull(failure);
 
         Review = null;
-        Rows = Array.Empty<ImportRow>();
         Token = null;
         PreviewFailure = failure;
         ErrorMessage = message;
@@ -335,6 +348,7 @@ public sealed class BatchFileItem : ObservableObject
         CommitFailure = null;
         ResultText = message;
         ErrorMessage = null;
+        Token = null;
         Status = BatchFileStatus.Committed;
     }
 
@@ -346,6 +360,8 @@ public sealed class BatchFileItem : ObservableObject
         ErrorMessage = message;
         Status = BatchFileStatus.Failed;
     }
+
+    public void ClearStageToken() => Token = null;
 
     private void NotifyCounts()
     {

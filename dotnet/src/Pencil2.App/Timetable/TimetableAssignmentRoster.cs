@@ -16,22 +16,23 @@ internal static class TimetableAssignmentRoster
             .Order(StringComparer.OrdinalIgnoreCase));
 
     public static IReadOnlyList<IReadOnlyList<SubjectTeacherAssignment>> ClassRows(
-        IEnumerable<TimetableActivity> lessons, TimetableDocument document)
-    {
-        var assignments = lessons
+        IEnumerable<TimetableActivity> lessons, TimetableDocument document) =>
+        ArrangeColumns(ClassAssignments(lessons, document));
+
+    public static IReadOnlyList<SubjectTeacherAssignment> ClassAssignments(
+        IEnumerable<TimetableActivity> lessons, TimetableDocument document) =>
+        lessons
             .DistinctBy(lesson => (
                 Subject: (lesson.Subject.SubjectCode ?? lesson.Subject.SubjectName).ToUpperInvariant(),
                 Teacher: lesson.TeacherKey.ToUpperInvariant()))
             .Select(lesson => new SubjectTeacherAssignment(lesson.Subject.SubjectName,
-                document.ResolveTeacher(lesson.TeacherKey).GetSafeDisplayName()))
+                (lesson.Teacher ?? document.ResolveTeacher(lesson.TeacherKey)).GetSafeDisplayName()))
             .OrderBy(assignment => assignment.Subject, StringComparer.OrdinalIgnoreCase)
             .ThenBy(assignment => assignment.Teacher, StringComparer.OrdinalIgnoreCase)
             .ToList();
-        return ArrangeColumns(assignments);
-    }
 
-    private static List<IReadOnlyList<SubjectTeacherAssignment>> ArrangeColumns(
-        List<SubjectTeacherAssignment> assignments)
+    public static IReadOnlyList<IReadOnlyList<SubjectTeacherAssignment>> ArrangeColumns(
+        IReadOnlyList<SubjectTeacherAssignment> assignments)
     {
         int rowCount = (assignments.Count + ColumnPairCount - 1) / ColumnPairCount;
         var rows = new List<IReadOnlyList<SubjectTeacherAssignment>>(rowCount);

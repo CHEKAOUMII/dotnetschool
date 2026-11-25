@@ -83,10 +83,12 @@ public sealed class EfProfileRepository : IProfileRepository
         }
         catch (DbUpdateConcurrencyException)
         {
+            db.Entry(row).State = EntityState.Detached;
             return new SaveTabOutcome(SaveTabStatus.Conflict, null);
         }
-        catch (DbUpdateException ex) when (DbFailureClassifier.Classify(ex) is DbFailure.Duplicate or DbFailure.ConcurrentChange)
+        catch (DbUpdateException ex) when (DbFailureClassifier.ClassifyChain(ex) is DbFailure.Duplicate or DbFailure.ConcurrentChange)
         {
+            db.Entry(row).State = EntityState.Detached;
             return new SaveTabOutcome(SaveTabStatus.Conflict, null);
         }
     }

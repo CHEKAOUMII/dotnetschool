@@ -6,11 +6,20 @@
              xmlns:ui="urn:pencil2-ui"
              FlowDirection="RightToLeft"
              FontFamily="{DynamicResource Pencil.FontMain}">
-  <ui:PageScaffold Title="قائمة الأساتذة"
+  <Grid>
+  <ui:PageScaffold x:Name="DirectoryPage" Title="قائمة الأساتذة"
+                   Visibility="{Binding IsWorkspaceOpen, Converter={StaticResource Ui.InverseBoolToVisibility}}"
                    Subtitle="بحث وتصفية ومتابعة قائمة الأساتذة وحالات الفائض"
-                   Badge="{Binding SchoolYear}">
+                   Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
     <ui:PageScaffold.Actions>
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <CheckBox Content="طابع المؤسسة"
+                  IsChecked="{Binding ShowSeal, Mode=TwoWay}"
+                  VerticalAlignment="Center"
+                  Margin="0,0,8,0"
+                  AutomationProperties.Name="إظهار طابع المؤسسة عند الطباعة"
+                  ToolTip="إظهار طابع المؤسسة عند الطباعة (بمعاينة PDF يمكن التحكم فيه داخل المعاينة)" />
+        <Button Style="{StaticResource Ui.Button.Toolbar}" Content="معاينة PDF" Command="{Binding PdfPreviewCommand}" Margin="0,0,8,0" AutomationProperties.Name="معاينة قائمة الأساتذة وحفظ PDF" />
         <Button Style="{StaticResource Ui.Button.Primary}" Content="إضافة أستاذ" Command="{Binding AddTeacherCommand}" Margin="0,0,8,0" AutomationProperties.Name="إضافة أستاذ" />
         <Button Style="{StaticResource Ui.Button.Toolbar}"
                 Command="{Binding OpenImportCommand}"
@@ -129,10 +138,6 @@
     </ui:PageScaffold.Footer>
 
     <ui:DetailDrawer IsOpen="{Binding IsEditorOpen}" Title="بيانات الأستاذ" DrawerWidth="720">
-      <ui:DetailDrawer.Content>
-    <ui:DetailDrawer IsOpen="{Binding Detail.IsOpen}"
-                     Title="{Binding Detail.FullName}"
-                     DrawerWidth="520">
       <ui:DetailDrawer.Content>
     <Grid>
       <Grid.RowDefinitions>
@@ -273,6 +278,7 @@
                   IsReadOnly="True"
                   CanUserSortColumns="False"
                   SelectionMode="Single"
+                  ScrollViewer.HorizontalScrollBarVisibility="Auto"
                   AutomationProperties.Name="جدول الأساتذة">
           <DataGrid.RowStyle>
             <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
@@ -286,70 +292,83 @@
           <DataGrid.Columns>
             <DataGridTextColumn Binding="{Binding RowNumber}"
                                 ElementStyle="{StaticResource Ui.Cell.NumberMuted}"
+                                HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
                                 CanUserSort="False" Width="44" Header="#" />
             <DataGridTextColumn Binding="{Binding Teacher.Ppr, TargetNullValue=-}"
                                 ElementStyle="{StaticResource Ui.Cell.Number}"
-                                CanUserSort="False" Width="100" Header="ر.ت" />
-            <DataGridTemplateColumn CanUserSort="False" Width="*" Header="الاسم الكامل">
+                                HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
+                                CanUserSort="False" Width="0.85*" MinWidth="88" Header="ر.ت" />
+            <DataGridTemplateColumn CanUserSort="False" Width="2.8*" MinWidth="240" Header="الاسم الكامل">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
-                  <StackPanel Orientation="Horizontal">
+                  <DockPanel HorizontalAlignment="Left">
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                      <Border Style="{StaticResource Ui.Chip.Primary}"
+                              Margin="8,0,0,0"
+                              Visibility="{Binding Teacher.IsInstitutionWide, Converter={StaticResource Ui.BoolToVisibility}}">
+                        <TextBlock Text="مشترك على مستوى المؤسسة" Style="{StaticResource Ui.Chip.Text}" />
+                      </Border>
+                      <Border Style="{StaticResource Ui.Chip.Warning}"
+                              Margin="4,0,0,0"
+                              Visibility="{Binding Teacher.IsAssigned, Converter={StaticResource Ui.BoolToVisibility}}">
+                        <TextBlock Text="مكلَّف"
+                                   Style="{StaticResource Ui.Chip.Text}"
+                                   ToolTip="مكلَّف مؤقتاً (تكليف من الوزارة)" />
+                      </Border>
+                      <TextBlock VerticalAlignment="Center" Margin="8,0,0,0">
+                        <TextBlock.Style>
+                          <Style TargetType="TextBlock" BasedOn="{StaticResource Ui.Text.Caption}">
+                            <Setter Property="Text" Value="" />
+                            <Style.Triggers>
+                              <DataTrigger Binding="{Binding Teacher.GenderKind}"
+                                           Value="{x:Static app:TeacherGenderKind.Female}">
+                                <Setter Property="Text" Value="أنثى" />
+                              </DataTrigger>
+                              <DataTrigger Binding="{Binding Teacher.GenderKind}"
+                                           Value="{x:Static app:TeacherGenderKind.Male}">
+                                <Setter Property="Text" Value="ذكر" />
+                              </DataTrigger>
+                            </Style.Triggers>
+                          </Style>
+                        </TextBlock.Style>
+                      </TextBlock>
+                    </StackPanel>
                     <TextBlock Text="{Binding Teacher.FullName}"
                                Style="{StaticResource Ui.Text.BodyStrong}"
+                               TextTrimming="CharacterEllipsis"
+                               ToolTip="{Binding Teacher.FullName}"
                                VerticalAlignment="Center" />
-                    <Border Style="{StaticResource Ui.Chip.Primary}"
-                            Margin="8,0,0,0"
-                            Visibility="{Binding Teacher.IsInstitutionWide, Converter={StaticResource Ui.BoolToVisibility}}">
-                      <TextBlock Text="مشترك على مستوى المؤسسة" Style="{StaticResource Ui.Chip.Text}" />
-                    </Border>
-                    <Border Style="{StaticResource Ui.Chip.Warning}"
-                            Margin="4,0,0,0"
-                            Visibility="{Binding Teacher.IsAssigned, Converter={StaticResource Ui.BoolToVisibility}}">
-                      <TextBlock Text="مكلَّف"
-                                 Style="{StaticResource Ui.Chip.Text}"
-                                 ToolTip="مكلَّف مؤقتاً (تكليف من الوزارة)" />
-                    </Border>
-                    <TextBlock VerticalAlignment="Center" Margin="8,0,0,0">
-                      <TextBlock.Style>
-                        <Style TargetType="TextBlock" BasedOn="{StaticResource Ui.Text.Caption}">
-                          <Setter Property="Text" Value="" />
-                          <Style.Triggers>
-                            <DataTrigger Binding="{Binding Teacher.GenderKind}"
-                                         Value="{x:Static app:TeacherGenderKind.Female}">
-                              <Setter Property="Text" Value="أنثى" />
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding Teacher.GenderKind}"
-                                         Value="{x:Static app:TeacherGenderKind.Male}">
-                              <Setter Property="Text" Value="ذكر" />
-                            </DataTrigger>
-                          </Style.Triggers>
-                        </Style>
-                      </TextBlock.Style>
-                    </TextBlock>
-                  </StackPanel>
+                  </DockPanel>
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
             <DataGridTextColumn Binding="{Binding Teacher.SubjectLabel, TargetNullValue=-}"
-                                CanUserSort="False" Width="130" Header="المادة" />
+                                ElementStyle="{StaticResource Ui.Cell.Ellipsis}"
+                                CanUserSort="False" Width="1.4*" MinWidth="112" Header="المادة" />
             <DataGridTextColumn Binding="{Binding Teacher.Cadre, TargetNullValue=-}"
-                                CanUserSort="False" Width="130" Header="الإطار" />
+                                ElementStyle="{StaticResource Ui.Cell.Ellipsis}"
+                                CanUserSort="False" Width="2*" MinWidth="152" Header="الإطار" />
             <DataGridTextColumn Binding="{Binding Teacher.Grade, TargetNullValue=-}"
-                                ElementStyle="{StaticResource Ui.Cell.Center}"
-                                CanUserSort="False" Width="80" Header="الدرجة" />
+                                ElementStyle="{StaticResource Ui.Cell.EllipsisCenterLtr}"
+                                HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
+                                CanUserSort="False" Width="1.4*" MinWidth="96" Header="الدرجة" />
             <DataGridTextColumn Binding="{Binding Teacher.Echelon, TargetNullValue=-}"
                                 ElementStyle="{StaticResource Ui.Cell.Center}"
-                                CanUserSort="False" Width="80" Header="الرتبة" />
+                                HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
+                                CanUserSort="False" Width="0.65*" MinWidth="64" Header="الرتبة" />
             <DataGridTextColumn Binding="{Binding Teacher.Phone, TargetNullValue=-}"
                                 ElementStyle="{StaticResource Ui.Cell.Number}"
-                                CanUserSort="False" Width="130" Header="الهاتف" />
+                                HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
+                                CanUserSort="False" Width="*" MinWidth="112" Header="الهاتف" />
             <DataGridTextColumn Binding="{Binding Teacher.SourceLabel}"
-                                CanUserSort="False" Width="100" Header="المصدر" />
-            <DataGridTemplateColumn CanUserSort="False" Width="88" Header="إجراء">
+                                CanUserSort="False" Width="0.8*" MinWidth="80" Header="المصدر" />
+            <DataGridTemplateColumn CanUserSort="False" Width="0.7*" MinWidth="88" Header="إجراء"
+                                    HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <Button Style="{StaticResource Ui.Button.Toolbar}"
                           Content="عرض"
+                          HorizontalAlignment="Center"
                           Command="{Binding DataContext.OpenRowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                           CommandParameter="{Binding}"
                           ToolTip="عرض بطاقة الأستاذ"
@@ -357,11 +376,13 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTemplateColumn CanUserSort="False" Width="88" Header="تصحيح">
+            <DataGridTemplateColumn CanUserSort="False" Width="0.7*" MinWidth="88" Header="تصحيح"
+                                    HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <Button Style="{StaticResource Ui.Button.Toolbar}"
                           Content="تصحيح"
+                          HorizontalAlignment="Center"
                           Command="{Binding DataContext.BeginAffiliationCorrectionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                           CommandParameter="{Binding}"
                           ToolTip="تصحيح انتماء الأستاذ"
@@ -375,12 +396,12 @@
       </ui:StateView>
     </Grid>
       </ui:DetailDrawer.Content>
-      <ui:DetailDrawer.DrawerContent>
-        <teachers:TeacherDetailView DataContext="{Binding Detail}" />
-      </ui:DetailDrawer.DrawerContent>
-    </ui:DetailDrawer>
-      </ui:DetailDrawer.Content>
       <ui:DetailDrawer.DrawerContent><teachers:TeacherEditorView DataContext="{Binding Editor}" /></ui:DetailDrawer.DrawerContent>
     </ui:DetailDrawer>
   </ui:PageScaffold>
+    <Border x:Name="WorkspaceHost"
+            Visibility="{Binding IsWorkspaceOpen, Converter={StaticResource Ui.BoolToVisibility}}">
+      <teachers:TeacherWorkspaceView DataContext="{Binding Workspace}" />
+    </Border>
+  </Grid>
 </UserControl>

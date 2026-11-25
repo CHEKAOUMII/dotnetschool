@@ -1,0 +1,87 @@
+<UserControl x:Class="Pencil2.App.UnresolvedWorklist.UnresolvedWorklistView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="urn:pencil2-ui"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}">
+  <ui:PageScaffold Title="العناصر غير المحلولة"
+                   Subtitle="مراجعة العناصر التي تعذّر حلّها تلقائياً قبل اعتماد الاستيراد"
+                   Badge="{Binding PendingCount}">
+    <ui:PageScaffold.Actions>
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <Button Style="{StaticResource Ui.Button.Toolbar}"
+                Command="{Binding RefreshCommand}"
+                Margin="0,0,8,0"
+                AutomationProperties.Name="تحديث العناصر غير المحلولة">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static ui:Icons.Refresh}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+            <TextBlock Text="تحديث" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Style="{StaticResource Ui.Button.Toolbar}" Content="إعادة المحاولة"
+                Command="{Binding ReResolveCommand}"
+                AutomationProperties.Name="إعادة محاولة حل العناصر" />
+      </StackPanel>
+    </ui:PageScaffold.Actions>
+
+    <ui:StateView IsBusy="{Binding IsBusy}"
+                  BusyText="جارٍ تحميل العناصر غير المحلولة…"
+                  IsEmpty="{Binding IsEmpty}"
+                  EmptyIcon="{x:Static ui:Icons.CheckMark}"
+                  EmptyTitle="لا توجد عناصر غير محلولة"
+                  EmptyText="تمت معالجة جميع العناصر المعلّقة. لا حاجة إلى أي إجراء الآن.">
+      <DataGrid ItemsSource="{Binding Items}"
+                AutoGenerateColumns="False"
+                IsReadOnly="True"
+                CanUserAddRows="False"
+                SelectionMode="Single"
+                AutomationProperties.Name="جدول العناصر غير المحلولة">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="الكيان" Binding="{Binding EntityType}"
+                              ElementStyle="{StaticResource Ui.Text.Body}" />
+          <DataGridTextColumn Header="السطر" Binding="{Binding EntityRowId}"
+                              ElementStyle="{StaticResource Ui.Cell.Number}" />
+          <DataGridTextColumn Header="العمود" Binding="{Binding ColumnName}"
+                              ElementStyle="{StaticResource Ui.Text.Body}" />
+          <DataGridTextColumn Header="النص الأصلي" Binding="{Binding RawText}" Width="*"
+                              ElementStyle="{StaticResource Ui.Text.Body}" />
+          <DataGridTextColumn Header="الاقتراح" Binding="{Binding SuggestedCanonical}"
+                              ElementStyle="{StaticResource Ui.Text.Body}" />
+          <DataGridTextColumn Header="الدرجة" Binding="{Binding Score, StringFormat=F3}"
+                              ElementStyle="{StaticResource Ui.Cell.Number}" />
+          <DataGridTemplateColumn Header="نطاق السلك">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <TextBox Text="{Binding ScopeCycle, UpdateSourceTrigger=PropertyChanged}" MinWidth="140" />
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+          <DataGridTemplateColumn Header="الإجراءات">
+            <DataGridTemplateColumn.CellTemplate>
+              <DataTemplate>
+                <StackPanel Orientation="Horizontal">
+                  <Button Content="قبول"
+                          Style="{StaticResource Ui.Button.Toolbar}"
+                          Margin="0,0,8,0"
+                          Command="{Binding DataContext.AcceptCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="{Binding}" />
+                  <Button Content="رفض"
+                          Style="{StaticResource Ui.Button.Toolbar}"
+                          Command="{Binding DataContext.RejectCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="{Binding}" />
+                </StackPanel>
+              </DataTemplate>
+            </DataGridTemplateColumn.CellTemplate>
+          </DataGridTemplateColumn>
+        </DataGrid.Columns>
+      </DataGrid>
+    </ui:StateView>
+
+    <ui:PageScaffold.Footer>
+      <ui:InfoBar Message="{Binding StatusMessage}"
+                  Visibility="{Binding StatusMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
+                  AutomationProperties.LiveSetting="Polite"
+                  Margin="0" />
+    </ui:PageScaffold.Footer>
+  </ui:PageScaffold>
+</UserControl>

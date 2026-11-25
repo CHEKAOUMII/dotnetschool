@@ -4,6 +4,7 @@
 // over the scoped set loaded by RefreshAsync; there is no server sort/paging.
 
 using System.ComponentModel;
+using Pencil2.App.Common.Documents;
 using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
@@ -12,6 +13,7 @@ using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.Application.Auth;
+using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Teachers;
 using Pencil2.Domain.Teachers;
 
@@ -23,7 +25,7 @@ public sealed record TeacherGridRow(int RowNumber, TeacherListItem Teacher);
 /// <summary>One filter dropdown entry: stored value plus Arabic label.</summary>
 public sealed record TeacherFilterOption(string Value, string Label);
 
-public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IPageActivation, IDisposable
+public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IPageActivation, IDirtyAware, IDisposable
 {
     internal const int SearchDebounceMs = 150;
     private const string LoadErrorMessage = "تعذر تحميل قائمة الأساتذة. حاول مرة أخرى.";
@@ -34,14 +36,24 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
     private readonly ISchoolYearProvider? _schoolYears;
     private readonly INavigationService? _navigation;
     private readonly ITeacherListPrintService? _printer;
+    private readonly IDocumentOutputService? _documents;
+    private readonly ISchoolIdentityStore? _identityStore;
+    private readonly IActorProvider? _documentActor;
+    private readonly IAsyncRelayCommand _pdfPreviewCommand;
+    private string _loadedCycle = string.Empty;
+    private bool _loadedReviewOnly;
+    private bool _hasPendingSearch;
+    private bool _showSeal;
     private readonly TimeProvider _clock;
-    private readonly TeacherDetailViewModel? _detail;
+    private readonly TeacherWorkspaceViewModel? _workspace;
+    private readonly IAsyncRelayCommand _returnToListCommand;
+    private bool _isWorkspaceOpen;
     private readonly TeacherEditorViewModel? _editor;
     private IReadOnlyList<TeacherListItem> _resolveTeacherOptions = [];
     private bool _isEditorOpen;
     private string _schoolYear = string.Empty;
     private readonly AssignmentReviewService? _assignmentReview;
-    private readonly Debouncer _detailDebouncer;
+
     private readonly Debouncer _searchDebouncer;
 
     /// <summary>Task 22: the pending debounce run, so tests await it instead of sleeping.</summary>
@@ -91,11 +103,13 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
         TimeProvider? timeProvider = null,
         INavigationService? navigation = null,
         ITeacherListPrintService? printer = null,
-        TeacherDetailViewModel? detail = null,
+        TeacherWorkspaceViewModel? workspace = null,
         AssignmentReviewService? assignmentReview = null,
         TeacherEditorViewModel? editor = null,
         Pencil2.Application.Auth.IActorProvider? actorProvider = null,
-        CorrectionExecution? corrections = null)
+        CorrectionExecution? corrections = null,
+        IDocumentOutputService? documentOutput = null,
+        ISchoolIdentityStore? identityStore = null)
         : base(errors)
     {
         _teachers = teachers;
@@ -104,20 +118,16 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
         _schoolYears = schoolYears;
         _navigation = navigation;
         _printer = printer;
-        _detail = detail;
+        _documents = documentOutput;
+        _identityStore = identityStore;
+        _documentActor = actorProvider;
+        _workspace = workspace;
         _editor = editor;
         InitializeCorrection(actorProvider, schoolYears, corrections, timeProvider);
-        if (_detail is not null)
-        {
-            _detail.Deleted += OnDetailDeleted;
-            _detail.EditRequested += OnEditRequested;
-            _detail.PropertyChanged += OnDetailPropertyChanged;
-        }
         if (_editor is not null) { _editor.Saved += OnEditorSaved; }
         if (_schoolYears is not null) { _schoolYears.ActiveYearChanged += OnSchoolYearChanged; }
         _assignmentReview = assignmentReview;
         _clock = timeProvider ?? TimeProvider.System;
-        _detailDebouncer = new Debouncer(TimeSpan.FromMilliseconds(50), errors.Report, timeProvider);
         _searchDebouncer = new Debouncer(TimeSpan.FromMilliseconds(SearchDebounceMs), errors.Report, timeProvider);
         _refreshCommand = GuardedCommand(ct => RefreshAsync(ct), () => !IsBusy);
         RefreshCommand = _refreshCommand;
@@ -149,19 +159,24 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
         _printCommand = GuardedCommand(
             ct => PrintAsync(ct), () => !IsBusy && _filteredItems.Count > 0);
         PrintCommand = _printCommand;
+        _pdfPreviewCommand = GuardedCommand(PreviewPdfAsync, () => _documents is not null && !IsBusy && _filteredItems.Count > 0);
+        PdfPreviewCommand = _pdfPreviewCommand;
         _resolveGradeCommand = GuardedCommand<UnresolvedGradeGroup>(
             (row, ct) => ResolveGradeAsync(row, ct),
             row => !IsBusy && CanReviewGrades && row is not null && SelectedResolveTeacher is not null);
         ResolveGradeCommand = _resolveGradeCommand;
         ClearFiltersCommand = GuardedSyncCommand(ClearFilters);
         AddTeacherCommand = GuardedSyncCommand(() => { _editor?.BeginNew(SchoolYear); IsEditorOpen = _editor is not null; });
-        OpenRowCommand = GuardedSyncCommand<object?>(p => { if (p is TeacherGridRow row) { TriggerDetailLoad(row.Teacher.Id); } });
+        OpenRowCommand = GuardedCommand<object?>((p, ct) => OpenTeacherAsync(p, ct), _ => !IsBusy);
         EditTeacherCommand = GuardedCommand<int>((id, ct) => OpenEditorAsync(id, ct));
+        _returnToListCommand = GuardedCommand(ReturnToListAsync);
+        if (_workspace is not null) { _workspace.CloseRequested += OnWorkspaceCloseRequested; }
     }
 
     public IRelayCommand OpenImportCommand { get; }
 
     public IRelayCommand PrintCommand { get; }
+    public IRelayCommand PdfPreviewCommand { get; }
 
     public IRelayCommand ResolveGradeCommand { get; }
 
@@ -191,12 +206,20 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
     public bool HasUnresolvedGroups => UnresolvedGroups.Count > 0;
 
     /// <summary>Detail drawer view-model (null when the host did not supply one).</summary>
-    public TeacherDetailViewModel? Detail => _detail;
 
-    internal Task DetailDebouncePending => _detailDebouncer.Pending;
+
+
 
     public string SchoolYear { get => _schoolYear; set => SetProperty(ref _schoolYear, value); }
     public TeacherEditorViewModel? Editor => _editor;
+    public TeacherWorkspaceViewModel? Workspace => _workspace;
+    bool IDirtyAware.IsDirty => base.IsDirty || (IsWorkspaceOpen && _workspace?.HasPendingChanges == true);
+    public bool IsWorkspaceOpen
+    {
+        get => _isWorkspaceOpen;
+        private set => SetProperty(ref _isWorkspaceOpen, value);
+    }
+    internal Task ReturnToListPending => _returnToListCommand.ExecutionTask ?? Task.CompletedTask;
     public bool IsEditorOpen { get => _isEditorOpen; set => SetProperty(ref _isEditorOpen, value); }
     public ICommand AddTeacherCommand { get; }
     public ICommand OpenRowCommand { get; }
@@ -206,26 +229,45 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
     {
         if (_editor is not null && await _editor.BeginEditAsync(id, ct).ConfigureAwait(true))
         {
-            _detail?.Close();
+
             IsEditorOpen = true;
         }
     }
-    private void OnEditRequested(object? sender, int id) => EditTeacherCommand.Execute(id);
-    private void OnDetailPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    private async Task OpenTeacherAsync(object? parameter, CancellationToken ct)
     {
-        if (e.PropertyName == nameof(TeacherDetailViewModel.IsOpen) && _detail?.IsOpen == false)
+        if (parameter is not TeacherGridRow row)
         {
-            _detailDebouncer.Cancel();
-            SelectedRow = null;
+            return;
         }
+        SelectedRow = row;
+        if (_workspace is null)
+        {
+            StatusMessage = "عرض بيانات الأستاذ غير متاح في هذا التشغيل.";
+            return;
+        }
+        string year = _loadedSchoolYear ?? SchoolYear;
+        string cycle = _loadedCycle;
+        IsWorkspaceOpen = true;
+        await _workspace.LoadAsync(row.Teacher.Id, year, cycle, ct).ConfigureAwait(true);
     }
-    private void OnDetailDeleted(object? sender, int id) { SelectedRow = null; _refreshCommand.Execute(null); }
+
+    private void OnWorkspaceCloseRequested(object? sender, EventArgs e) =>
+        _returnToListCommand.Execute(null);
+
+    private async Task ReturnToListAsync(CancellationToken ct)
+    {
+        int? teacherId = _workspace?.HasTeacher == true ? _workspace.TeacherId : SelectedRow?.Teacher.Id;
+        IsWorkspaceOpen = false;
+        await RefreshAsync(ct).ConfigureAwait(true);
+        SelectedRow = PagedRows.FirstOrDefault(row => row.Teacher.Id == teacherId);
+    }
+
     private void OnEditorSaved(object? sender, TeacherSavedEventArgs e) { IsEditorOpen = false; SelectedRow = null; _refreshCommand.Execute(null); }
     private void OnSchoolYearChanged(string year)
     {
         SchoolYear = year;
         SelectedRow = null;
-        _detail?.Close();
+
         _editor?.Cancel();
         IsEditorOpen = false;
         _refreshCommand.Execute(null);
@@ -237,6 +279,10 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
+        if (e.PropertyName == nameof(IsBusy))
+        {
+            _pdfPreviewCommand?.NotifyCanExecuteChanged();
+        }
         if (e.PropertyName is nameof(SelectedTeacher) or nameof(SchoolYear) or nameof(IsBusy))
         {
             RaiseCorrectionState();
@@ -269,16 +315,14 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
     /// <summary>Cancels a pending debounced search. The shell disposes pages on navigation.</summary>
     public override void Dispose()
     {
-        if (_detail is not null)
+        if (_workspace is not null)
         {
-            _detail.Deleted -= OnDetailDeleted;
-            _detail.EditRequested -= OnEditRequested;
-            _detail.PropertyChanged -= OnDetailPropertyChanged;
+            _workspace.CloseRequested -= OnWorkspaceCloseRequested;
+            _workspace.Dispose();
         }
         if (_editor is not null) { _editor.Saved -= OnEditorSaved; }
         if (_schoolYears is not null) { _schoolYears.ActiveYearChanged -= OnSchoolYearChanged; }
         _searchDebouncer.Dispose();
-        _detailDebouncer.Dispose();
         DisposeCorrection();
         base.Dispose();
     }
@@ -326,24 +370,8 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
         get => _selectedTeacher;
         set
         {
-            if (SetProperty(ref _selectedTeacher, value) && value is not null)
-            {
-                TriggerDetailLoad(value.Id);
-            }
+            SetProperty(ref _selectedTeacher, value);
         }
-    }
-
-    private void TriggerDetailLoad(int teacherId)
-    {
-        if (_detail is null)
-        {
-            return;
-        }
-
-        _detailDebouncer.Debounce(async ct =>
-        {
-            await _detail.LoadAsync(teacherId, ct).ConfigureAwait(true);
-        });
     }
 
     public TeacherGridRow? SelectedRow
@@ -407,9 +435,12 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
         try
         {
             string year = SchoolYear;
+            string cycle = _documentActor?.Current.CycleCode ?? string.Empty;
             bool reviewOnly = _showReviewQueueOnly;
             var items = await Task.Run(() => _teachers.List(year, ct), ct).ConfigureAwait(true);
             _loadedSchoolYear = year;
+            _loadedCycle = cycle;
+            _loadedReviewOnly = reviewOnly;
             _resolveTeacherOptions = items;
             SelectedResolveTeacher = null;
             _allItems = (reviewOnly ? items.Where(t => t.NeedsReview) : items).ToList();
@@ -428,11 +459,19 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
         {
             // Keep the page usable and show friendly copy instead of the raw store error.
             var error = DescribeError(ex);
+            if (error.Kind == ErrorKind.Cancelled)
+            {
+                return;
+            }
             _allItems = [];
             _stats = new TeacherStats(0, 0, 0, 0, 0);
             OnPropertyChanged(nameof(Stats));
             ApplyFilters();
-            ErrorMessage = error.Kind == ErrorKind.Expected ? error.Message : LoadErrorMessage + error.ReferenceSuffix;
+            ErrorMessage = error.Kind == ErrorKind.Cancelled
+                ? ErrorMessage
+                : error.Kind is ErrorKind.Expected or ErrorKind.Known
+                    ? error.Message
+                    : LoadErrorMessage + error.ReferenceSuffix;
         }
     }
 
@@ -597,6 +636,7 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
     /// </summary>
     public void ApplyFilters()
     {
+        _hasPendingSearch = false;
         var query = new TeacherQuery(
             Text: _searchText,
             Gender: _genderFilter,
@@ -628,6 +668,7 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
         OnPropertyChanged(nameof(HasNoResults));
         OnPropertyChanged(nameof(ShowPager));
         _printCommand.NotifyCanExecuteChanged();
+        _pdfPreviewCommand.NotifyCanExecuteChanged();
     }
 
     /// <summary>Opens the Import Center (legacy agent-xml import shortcut).</summary>
@@ -641,39 +682,95 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
         await _navigation.NavigateAsync("settings-imports", ct).ConfigureAwait(true);
     }
 
+    public bool ShowSeal
+    {
+        get => _showSeal;
+        set => SetProperty(ref _showSeal, value);
+    }
+
     /// <summary>Prints every filtered teacher grouped by specialty (legacy full-list print).</summary>
     public async Task PrintAsync(CancellationToken ct = default)
     {
-        if (_printer is null || _filteredItems.Count == 0)
+        if (_printer is null)
         {
             return;
         }
 
-        List<TeacherPrintRow> rows = _filteredItems
-            .Select(teacher => new TeacherPrintRow(
-                teacher.FullName,
-                teacher.Ppr,
-                teacher.Subject,
-                teacher.Cadre,
-                teacher.Grade,
-                teacher.Phone,
-                teacher.SurplusFlag))
-            .ToList();
-        bool filtered = HasAnyFilter();
-        string label = filtered ? "نتائج التصفية الحالية" : "كل الأساتذة";
-        await _printer.PrintAsync(
-            new TeacherPrintRequest(rows, _loadedSchoolYear ?? SchoolYear, label, _clock.GetLocalNow().DateTime),
-            ct).ConfigureAwait(true);
+        TeacherListDocumentSnapshot? snapshot = await PrepareDocumentSnapshotAsync(
+            DocumentOutputTarget.Print, ct).ConfigureAwait(true);
+        if (snapshot is null)
+        {
+            return;
+        }
+
+        await _printer.PrintAsync(snapshot.ToPrintRequest(), ct).ConfigureAwait(true);
     }
 
-    private bool HasAnyFilter() =>
-        _searchText.Trim().Length > 0
-        || _genderFilter.Length > 0
-        || _subjectFilter.Length > 0
-        || _cadreFilter.Length > 0
-        || _sourceFilter.Length > 0
-        || _functionFilter.Length > 0
-        || _surplusOnly;
+    public async Task PreviewPdfAsync(CancellationToken ct = default)
+    {
+        if (_documents is null)
+        {
+            return;
+        }
+
+        using CancellationTokenSource admission = CancellationTokenSource.CreateLinkedTokenSource(ct, PageToken);
+        TeacherListDocumentSnapshot? snapshot = await PrepareDocumentSnapshotAsync(
+            DocumentOutputTarget.Pdf, admission.Token).ConfigureAwait(true);
+        if (snapshot is null)
+        {
+            return;
+        }
+
+        var document = snapshot.ToPdfDocument();
+        PdfDocumentMetadata metadata = document.Metadata;
+        PreviewAdmission result = await _documents.TryOpenPreviewAsync(
+            new(metadata, document, document.InputSize),
+            admission.Token).ConfigureAwait(true);
+        DocumentPreviewFeedback.NotifyIfClosing(result, _messages, message => StatusMessage = message);
+    }
+
+    private Task<TeacherListDocumentSnapshot?> PrepareDocumentSnapshotAsync(
+        DocumentOutputTarget target, CancellationToken ct) =>
+        DocumentSnapshotFactory.PrepareAsync(target, new DocumentSnapshotPreparation<TeacherListDocumentSnapshot>
+        {
+            ResolveSelectionAsync = EnsureSelectionFreshAsync,
+            CaptureSelection = CaptureDocumentSnapshot,
+            IdentityStore = _identityStore,
+            AttachBranding = static (snapshot, branding) => snapshot with { Branding = branding },
+        }, ct);
+
+    private Task EnsureSelectionFreshAsync(CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        _searchDebouncer.Cancel();
+        if (_hasPendingSearch)
+        {
+            ResetAndApply();
+        }
+        else
+        {
+            ApplyFilters();
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private TeacherListDocumentSnapshot CaptureDocumentSnapshot() =>
+        TeacherListDocumentSnapshot.Capture(new TeacherListDocumentSelection
+        {
+            Rows = _filteredItems,
+            DocumentSchoolYear = _loadedSchoolYear ?? SchoolYear,
+            Cycle = _loadedCycle,
+            SearchText = _searchText,
+            GenderFilter = _genderFilter,
+            SubjectFilter = _subjectFilter,
+            CadreFilter = _cadreFilter,
+            SourceFilter = _sourceFilter,
+            FunctionFilter = _functionFilter,
+            SurplusOnly = _surplusOnly,
+            ReviewOnly = _loadedReviewOnly
+        },
+            _clock.GetLocalNow(), ShowSeal);
 
     /// <summary>Resets the search, dropdown filters and surplus toggle without reloading.</summary>
     public void ClearFilters()
@@ -741,6 +838,7 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
 
     private void DebouncedApply()
     {
+        _hasPendingSearch = true;
         _searchDebouncer.Debounce(_ =>
         {
             ResetAndApply();

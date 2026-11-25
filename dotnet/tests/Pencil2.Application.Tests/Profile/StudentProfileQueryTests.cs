@@ -38,6 +38,58 @@ public sealed class StudentProfileQueryTests
     }
 
     [Fact]
+    public async Task MonthlyAbsenceGroupingRespectsAugustThroughJulyBoundariesInChronologicalOrder()
+    {
+        var proxy = DispatchProxy.Create<IStudentRepository, StudentRepositoryProxy>();
+        ((StudentRepositoryProxy)proxy).Rows = [Student("2026/2027", "C")];
+        var absences = new AbsenceStore(
+        [
+            new(1, null, "M1", null, null, null, "7", AbsenceType.Justified, 1, 0, null, "2026/2027", "C"),
+            new(2, null, "M1", null, null, null, "1", AbsenceType.Unjustified, 2, 0, null, "2026/2027", "C"),
+            new(3, null, "M1", null, null, null, "9", AbsenceType.Justified, 3, 0, null, "2026/2027", "C"),
+            new(4, null, "M1", null, null, null, "8", AbsenceType.Unjustified, 4, 0, null, "2026/2027", "C"),
+            new(5, null, "M1", null, null, null, "غشت", AbsenceType.Justified, 1.5, 0, null, "2026/2027", "C"),
+            new(6, null, "M1", null, null, null, "يوليوز", AbsenceType.Unjustified, 2.5, 0, null, "2026/2027", "C"),
+            new(7, null, "M1", null, null, null, "شتنبر", AbsenceType.Unjustified, 0.5, 0, null, "2026/2027", "C"),
+            new(8, null, "M1", null, null, null, "يناير", AbsenceType.Justified, 1, 0, null, "2026/2027", "C"),
+        ]);
+        var query = new StudentProfileQuery(Actor(), proxy, absences: absences);
+
+        StudentProfileDto result = await query.BuildAsync("M1", "2026/2027");
+
+        Assert.Equal(["2026-08", "2026-09", "2027-01", "2027-07"], result.AbsenceMonths.Select(x => x.Key));
+        Assert.Equal(new ProfileAbsenceMonth("2026-08", 1.5, 4), result.AbsenceMonths[0]);
+        Assert.Equal(new ProfileAbsenceMonth("2026-09", 3, 0.5), result.AbsenceMonths[1]);
+        Assert.Equal(new ProfileAbsenceMonth("2027-01", 1, 2), result.AbsenceMonths[2]);
+        Assert.Equal(new ProfileAbsenceMonth("2027-07", 1, 2.5), result.AbsenceMonths[3]);
+    }
+
+    [Fact]
+    public async Task MonthlyAbsenceGroupingPreservesExplicitDatedAndYearQualifiedMonthsAndInvalidFallbacks()
+    {
+        var proxy = DispatchProxy.Create<IStudentRepository, StudentRepositoryProxy>();
+        ((StudentRepositoryProxy)proxy).Rows = [Student("2026/2027", "C")];
+        var absences = new AbsenceStore(
+        [
+            new(1, null, "M1", null, null, new DateOnly(2026, 8, 15), "8", AbsenceType.Justified, 2, 0, null, "2026/2027", "C"),
+            new(2, null, "M1", null, null, null, "2026-08", AbsenceType.Unjustified, 1, 0, null, "2026/2027", "C"),
+            new(3, null, "M1", null, null, null, "08/2026", AbsenceType.Justified, 3, 0, null, "2026/2027", "C"),
+            new(4, null, "M1", null, null, null, "2026-13", AbsenceType.Unjustified, 1, 0, null, "2026/2027", "C"),
+            new(5, null, "M1", null, null, null, "", AbsenceType.Justified, 0.5, 0, null, "2026/2027", "C"),
+        ]);
+        var query = new StudentProfileQuery(Actor(), proxy, absences: absences);
+
+        StudentProfileDto result = await query.BuildAsync("M1", "2026/2027");
+
+        Assert.Contains(new ProfileAbsenceMonth("2026-08", 5, 1), result.AbsenceMonths);
+        Assert.Contains(new ProfileAbsenceMonth("2026-13", 0, 1), result.AbsenceMonths);
+        Assert.Contains(new ProfileAbsenceMonth("غير محدد", 0.5, 0), result.AbsenceMonths);
+
+        Assert.Equal("m-08", StudentProfileQuery.MonthKey(Absence("8", AbsenceType.Justified, 1), "invalid-year"));
+        Assert.Equal("غشت", StudentProfileQuery.MonthKey(Absence("غشت", AbsenceType.Justified, 1), "invalid-year"));
+    }
+
+    [Fact]
     public async Task MissingRulesKeepGradesAndMarkAverageIncomplete()
     {
         var proxy = DispatchProxy.Create<IStudentRepository, StudentRepositoryProxy>();

@@ -19,6 +19,14 @@
   <sys:Double x:Key="Pencil.FontSize.Body">14</sys:Double>
   <sys:Double x:Key="Pencil.FontSize.Caption">12</sys:Double>
 
+  <!-- Icon roles stay independent of Arabic text typography. -->
+  <sys:Double x:Key="Pencil.IconSize.Sort">10</sys:Double>
+  <sys:Double x:Key="Pencil.IconSize.Small">12</sys:Double>
+  <sys:Double x:Key="Pencil.IconSize.Default">16</sys:Double>
+  <sys:Double x:Key="Pencil.IconSize.Accent">20</sys:Double>
+  <sys:Double x:Key="Pencil.IconSize.Empty">24</sys:Double>
+  <sys:Double x:Key="Pencil.IconSize.Hero">32</sys:Double>
+
   <!-- Spacing scale -->
   <sys:Double x:Key="Pencil.Space.1">4</sys:Double>
   <sys:Double x:Key="Pencil.Space.2">8</sys:Double>
@@ -34,14 +42,15 @@
   <Thickness x:Key="Pencil.InlineGap">0,0,8,0</Thickness>
 
   <!-- Control and row sizes -->
+  <sys:Double x:Key="Pencil.ControlHeightInline">24</sys:Double>
   <sys:Double x:Key="Pencil.ControlHeight">32</sys:Double>
   <sys:Double x:Key="Pencil.ControlHeightCompact">28</sys:Double>
   <sys:Double x:Key="Pencil.ControlHeightLarge">40</sys:Double>
   <sys:Double x:Key="Pencil.RowHeight">36</sys:Double>
   <sys:Double x:Key="Pencil.RowHeightComfortable">44</sys:Double>
 
-  <!-- Radii -->
+  <!-- Radii (RadiusPill uses 6 instead of 999 because WPF Border clamps X/Y radii independently into an ellipse) -->
   <CornerRadius x:Key="Pencil.RadiusSm">8</CornerRadius>
   <CornerRadius x:Key="Pencil.RadiusMd">12</CornerRadius>
-  <CornerRadius x:Key="Pencil.RadiusPill">999</CornerRadius>
+  <CornerRadius x:Key="Pencil.RadiusPill">6</CornerRadius>
 </ResourceDictionary>

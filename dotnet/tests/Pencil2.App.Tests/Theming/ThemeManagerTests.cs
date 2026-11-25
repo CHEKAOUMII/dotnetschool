@@ -25,24 +25,32 @@ public sealed class ThemeManagerTests
             {
                 var themes = new ThemeManager(path);
                 var resources = new ResourceDictionary();
+                Color lightSurface = Surface(new ResourceDictionary
+                {
+                    Source = new Uri("pack://application:,,,/Pencil2.UI;component/Themes/Colors.Light.xaml"),
+                });
+                Color darkSurface = Surface(new ResourceDictionary
+                {
+                    Source = new Uri("pack://application:,,,/Pencil2.UI;component/Themes/Colors.Dark.xaml"),
+                });
                 try
                 {
                     themes.Apply(resources);
                     Assert.Single(resources.MergedDictionaries);
-                    Assert.Equal(Color.FromRgb(0x1E, 0x29, 0x3B), Surface(resources));
+                    Assert.Equal(darkSurface, Surface(resources));
 
                     themes.Toggle();
                     var other = new ResourceDictionary();
                     resources.MergedDictionaries.Add(other);
                     themes.Apply(resources);
-                    Assert.Equal(Color.FromRgb(0xFF, 0xFE, 0xFB), Surface(resources));
+                    Assert.Equal(lightSurface, Surface(resources));
 
                     // Swapping keeps the dictionary at the same index.
                     themes.Toggle();
                     themes.Apply(resources);
                     Assert.Equal(2, resources.MergedDictionaries.Count);
                     Assert.Same(other, resources.MergedDictionaries[1]);
-                    Assert.Equal(Color.FromRgb(0x1E, 0x29, 0x3B), Surface(resources));
+                    Assert.Equal(darkSurface, Surface(resources));
                 }
                 finally
                 {

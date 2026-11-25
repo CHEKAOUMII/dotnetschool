@@ -22,7 +22,7 @@ public static class SidebarMenu
     [
         new("students", "\uE77B",
             ["students-list", "students-files", "students-register", "students-movement",
-             "students-status", "students-orientation", "student-profile-prototype", "student-support"]),
+             "students-status", "student-profile-prototype", "student-support"]),
         new("sessions", "\uE121",
             ["timetable", "timetable-redistribution"]),
 
@@ -31,7 +31,8 @@ public static class SidebarMenu
         new("exams", "\uE70F",
             ["exams-schedule", "exams-rooms", "exams-proctors", "exams-tests", "exam-papers"]),
         new("results", "\uE8A5",
-            ["grades-sheets", "grades-results", "results-hub"]),
+            ["grades-sheets", "periodic-grade-sheets", "exam-paper-tracking", "grades-results",
+             "class-council", "students-orientation", "results-hub"]),
         new("staff", "\uE716",
             ["teachers-list", "inspectors", "tracking-teachers-performance", "staff-attendance",
              "staff-daily-report", "compensation-tracking"]),

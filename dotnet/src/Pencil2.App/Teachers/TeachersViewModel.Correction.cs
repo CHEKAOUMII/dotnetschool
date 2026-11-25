@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Errors;
 using Pencil2.App.Services;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Teachers;
@@ -46,10 +47,17 @@ public sealed partial class TeachersViewModel
                 return false;
             }
 
-            return CorrectionEligibility.CanCorrectHistoricalYear(
-                _correctionActorProvider.Current,
-                AcademicWriteIntent.ForYear(Capability.TeachersWrite, SchoolYear),
-                _correctionClock);
+            try
+            {
+                return CorrectionEligibility.CanCorrectHistoricalYear(
+                    _correctionActorProvider.Current,
+                    AcademicWriteIntent.ForYear(Capability.TeachersWrite, SchoolYear),
+                    _correctionClock);
+            }
+            catch (Exception ex) when (ex is AuthorizationException or ArgumentException)
+            {
+                return false;
+            }
         }
     }
 
@@ -342,6 +350,9 @@ public sealed partial class TeachersViewModel
                 _messages.Toast("تم تصحيح الانتماء وحفظ سجل التدقيق.", MessageSeverity.Success);
             }
         }
+        catch (OperationCanceledException)
+        {
+        }
         catch (BusinessRuleException ex)
         {
             var error = DescribeError(ex);
@@ -350,7 +361,11 @@ public sealed partial class TeachersViewModel
         }
         catch (Exception ex)
         {
-            StatusMessage = DescribeError(ex).Message;
+            var error = DescribeError(ex);
+            if (error.Kind != ErrorKind.Cancelled)
+            {
+                StatusMessage = error.Message;
+            }
         }
     }
 

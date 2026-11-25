@@ -52,6 +52,36 @@ public sealed class TimetableSaveServiceTests
     }
 
     [Fact]
+    public async Task ExpectedActorAuthorizationFailureMapsToUnauthorized()
+    {
+        var fixture = new TestHarness(Roles.Principal, Cycle,
+            actorProvider: new ThrowingActorProvider(
+                new AuthorizationException(AuthorizationErrorCodes.AuthRequired, string.Empty)));
+
+        TimetableSaveResult result = await fixture.Service.SaveAsync(
+            new TimetableSaveRequest(Year, Cycle, CreateValidDocument()));
+
+        Assert.Equal(TimetableSaveStatus.Unauthorized, result.Status);
+        Assert.False(result.Success);
+        Assert.Null(await fixture.DataStore.GetAsync(Year, Cycle));
+        Assert.Empty(fixture.AuditSink.RecordedEntries);
+    }
+
+    [Fact]
+    public async Task UnexpectedActorProviderFailurePropagatesInsteadOfReportingUnauthorized()
+    {
+        var fixture = new TestHarness(Roles.Principal, Cycle,
+            actorProvider: new ThrowingActorProvider(new InvalidOperationException("session store unavailable")));
+
+        InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => fixture.Service.SaveAsync(new TimetableSaveRequest(Year, Cycle, CreateValidDocument())));
+
+        Assert.Equal("session store unavailable", ex.Message);
+        Assert.Null(await fixture.DataStore.GetAsync(Year, Cycle));
+        Assert.Empty(fixture.AuditSink.RecordedEntries);
+    }
+
+    [Fact]
     public async Task UnauthorizedWhenActorLacksTimetableWriteCapability()
     {
         var fixture = new TestHarness(Roles.Viewer, Cycle);
@@ -62,7 +92,7 @@ public sealed class TimetableSaveServiceTests
 
         Assert.Equal(TimetableSaveStatus.Unauthorized, result.Status);
         Assert.False(result.Success);
-        Assert.Contains("TimetableWrite", result.ErrorMessage);
+        Assert.Contains("صلاحية", result.ErrorMessage);
     }
 
     [Fact]
@@ -76,7 +106,7 @@ public sealed class TimetableSaveServiceTests
 
         Assert.Equal(TimetableSaveStatus.Unauthorized, result.Status);
         Assert.False(result.Success);
-        Assert.Contains("does not match", result.ErrorMessage);
+        Assert.Contains("لا يطابق", result.ErrorMessage);
     }
 
     [Fact]
@@ -103,7 +133,7 @@ public sealed class TimetableSaveServiceTests
         var result = await fixture.Service.SaveAsync(request);
 
         Assert.Equal(TimetableSaveStatus.Unauthorized, result.Status);
-        Assert.Contains("redistribution", result.ErrorMessage);
+        Assert.Contains("إعادة توزيع", result.ErrorMessage);
     }
 
     [Theory]
@@ -157,7 +187,7 @@ public sealed class TimetableSaveServiceTests
         var result = await fixture.Service.SaveAsync(request);
 
         Assert.Equal(TimetableSaveStatus.StaleRevision, result.Status);
-        Assert.Contains("Expected 1, actual 2", result.ErrorMessage);
+        Assert.Contains("المتوقعة 1، الحالية 2", result.ErrorMessage);
     }
 
     [Fact]
@@ -182,7 +212,7 @@ public sealed class TimetableSaveServiceTests
         var staleResult = await fixture.Service.SaveAsync(staleRequest);
 
         Assert.Equal(TimetableSaveStatus.StaleRevision, staleResult.Status);
-        Assert.Contains("generation mismatch", staleResult.ErrorMessage);
+        Assert.Contains("استبدال جدول الحصص", staleResult.ErrorMessage);
     }
 
     [Fact]
@@ -242,7 +272,44 @@ public sealed class TimetableSaveServiceTests
 
         Assert.Equal(TimetableSaveStatus.AuditFailed, result.Status);
         Assert.False(result.Success);
-        Assert.Contains("Simulated audit disk failure", result.ErrorMessage);
+        Assert.Equal("تعذر تسجيل أثر التدقيق لحفظ جدول الحصص. لم يتم حفظ التعديلات.", result.ErrorMessage);
+        Assert.DoesNotContain("Simulated audit disk failure", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.NotNull(result.FailureException);
+    }
+
+    [Fact]
+    public async Task GradeRollbackAndEmptyAuthorizationMessagesReturnCleanArabicWithoutRawLeaks()
+    {
+        List<Exception> captured = [];
+        var actor = new ActorContext(1, Cycle, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Principal });
+        var store = new MemoryTimetableStore();
+        var service = new TimetableSaveService(
+            new FakeUnitOfWork(),
+            store,
+            new TimetableValidator(),
+            new StubWriteGuard(isClosed: false),
+            new StubActorProvider(actor),
+            new FakeAuditSink(),
+            onUnexpectedFailure: captured.Add);
+
+        var rollbackParticipant = new ThrowingParticipant(
+            new GradeReassignmentRollbackException("SQLITE_ERROR: raw internal grade failure"));
+        TimetableSaveResult gradeResult = await service.SaveAsync(
+            new TimetableSaveRequest(Year, Cycle, CreateValidDocument(), Participant: rollbackParticipant));
+
+        Assert.Equal(TimetableSaveStatus.GradeReassignmentFailed, gradeResult.Status);
+        Assert.Equal("تعذر تحديث إسناد الأساتذة في مسك النقط المرتبط بجدول الحصص.", gradeResult.ErrorMessage);
+        Assert.DoesNotContain("SQLITE_ERROR", gradeResult.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Single(captured);
+        Assert.NotNull(gradeResult.FailureException);
+
+        var forbiddenParticipant = new ThrowingParticipant(
+            new AuthorizationException(AuthorizationErrorCodes.Forbidden, string.Empty));
+        TimetableSaveResult authResult = await service.SaveAsync(
+            new TimetableSaveRequest(Year, Cycle, CreateValidDocument(), Participant: forbiddenParticipant));
+
+        Assert.Equal(TimetableSaveStatus.Unauthorized, authResult.Status);
+        Assert.Equal("ليست لديك صلاحية لحفظ جدول الحصص أو مزامنة النقط.", authResult.ErrorMessage);
     }
 
     [Fact]
@@ -494,6 +561,12 @@ public sealed class TimetableSaveServiceTests
         }
     }
 
+    private sealed class ThrowingParticipant(Exception exception) : ITimetableSaveParticipant
+    {
+        public Task ExecuteAsync(TimetableSaveParticipantContext context, CancellationToken ct = default) =>
+            throw exception;
+    }
+
     private sealed class TestHarness
     {
         public MemoryTimetableStore DataStore { get; } = new();
@@ -501,10 +574,10 @@ public sealed class TimetableSaveServiceTests
         public FakeAuditSink AuditSink { get; }
 
         public TestHarness(string role, string cycle, bool isYearClosed = false, bool failAudit = false,
-            ITimetableGradeSyncParticipantFactory? gradeFactory = null)
+            ITimetableGradeSyncParticipantFactory? gradeFactory = null, IActorProvider? actorProvider = null)
         {
             var actor = new ActorContext(1, cycle, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { role });
-            var actorProvider = new StubActorProvider(actor);
+            var resolvedProvider = actorProvider ?? new StubActorProvider(actor);
             var writeGuard = new StubWriteGuard(isYearClosed);
             var validator = new TimetableValidator();
             var unitOfWork = new FakeUnitOfWork();
@@ -515,7 +588,7 @@ public sealed class TimetableSaveServiceTests
                 DataStore,
                 validator,
                 writeGuard,
-                actorProvider,
+                resolvedProvider,
                 AuditSink, gradeFactory);
         }
     }
@@ -538,6 +611,18 @@ public sealed class TimetableSaveServiceTests
         {
             Current = actor;
         }
+    }
+
+    private sealed class ThrowingActorProvider : IActorProvider
+    {
+        private readonly Exception _failure;
+
+        public ThrowingActorProvider(Exception failure)
+        {
+            _failure = failure;
+        }
+
+        public ActorContext Current => throw _failure;
     }
 
     private sealed class StubWriteGuard : IAcademicWriteGuard

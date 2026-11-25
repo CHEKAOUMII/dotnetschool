@@ -57,10 +57,10 @@ internal static class RulePackageReader
         {
             document = JsonDocument.Parse(json, RulePackageJson.StrictOptions);
         }
-        catch (JsonException ex)
+        catch (JsonException)
         {
             Add(diagnostics, new RulePackageDiagnostic(
-                RulePackageDiagnosticCodes.MalformedJson, "$", $"Malformed JSON: {ex.Message}"));
+                RulePackageDiagnosticCodes.MalformedJson, "$", "ملف الحزمة غير صالح (صيغة JSON غير سليمة)."));
             return RulePackageResult.Failure(diagnostics);
         }
 

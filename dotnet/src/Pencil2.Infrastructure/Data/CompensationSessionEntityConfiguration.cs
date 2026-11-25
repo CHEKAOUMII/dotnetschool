@@ -8,6 +8,7 @@
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Teachers;
 
 namespace Pencil2.Infrastructure.Data;
@@ -51,5 +52,15 @@ public sealed class CompensationSessionEntityConfiguration : IEntityTypeConfigur
 
         // Legacy idx_compensation_year_teacher.
         builder.HasIndex(e => new { e.SchoolYear, e.TeacherId });
+        builder.HasOne<Teacher>().WithMany()
+            .HasForeignKey(e => new { e.TeacherId, e.SchoolYear })
+            .HasPrincipalKey(t => new { t.Id, t.SchoolYear })
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Cycle>().WithMany()
+            .HasForeignKey(e => e.CycleCode)
+            .HasPrincipalKey(c => c.Code)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

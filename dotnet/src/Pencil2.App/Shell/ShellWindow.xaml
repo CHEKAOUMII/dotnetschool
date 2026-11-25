@@ -86,7 +86,7 @@
             <TextBlock Grid.Column="1" Text="{Binding Title}" Style="{DynamicResource Ui.Text.Body}"
                        VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
             <TextBlock x:Name="Chevron" Grid.Column="2" Text="{x:Static ui:Icons.ChevronDown}"
-                       Style="{DynamicResource Ui.Icon}" FontSize="{DynamicResource Pencil.FontSize.Caption}"
+                       Style="{DynamicResource Ui.Icon}" FontSize="{DynamicResource Pencil.IconSize.Small}"
                        Margin="4,0" Opacity="0.7" />
           </Grid>
         </Button>
@@ -123,7 +123,7 @@
               AutomationProperties.Name="{Binding Title}">
         <StackPanel HorizontalAlignment="Center">
           <TextBlock Text="{Binding Glyph}" Style="{DynamicResource Ui.Icon}"
-                     FontSize="{DynamicResource Pencil.FontSize.Subtitle}" HorizontalAlignment="Center" />
+                     FontSize="{DynamicResource Pencil.IconSize.Default}" HorizontalAlignment="Center" />
           <TextBlock Text="{Binding ShortTitle}" Style="{DynamicResource Ui.Text.Caption}"
                      Margin="0,4,0,0" HorizontalAlignment="Center"
                      TextTrimming="CharacterEllipsis" MaxWidth="52" />
@@ -153,7 +153,7 @@
       <ColumnDefinition Width="Auto" />
     </Grid.ColumnDefinitions>
 
-    <!-- Top bar: sidebar toggle, school identity, stage switcher, theme toggle -->
+    <!-- Top bar: sidebar toggle, school identity, stage switcher, backup export, theme toggle -->
     <Border Grid.Row="0" Grid.ColumnSpan="2" FlowDirection="RightToLeft"
             Background="{DynamicResource Pencil.Sidebar}"
             BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="0,0,0,1"
@@ -165,8 +165,10 @@
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
-        <Button Grid.Column="0" Command="{Binding ToggleSidebarCommand}" Margin="0,0,12,0" Padding="12,8"
+        <Button Grid.Column="0" Style="{StaticResource Ui.Button.Icon}"
+                Command="{Binding ToggleSidebarCommand}" Margin="0,0,12,0"
                 ToolTip="{Binding ToggleSidebarLabel}"
                 AutomationProperties.Name="{Binding ToggleSidebarLabel}">
           <TextBlock Text="{x:Static ui:Icons.Menu}" Style="{DynamicResource Ui.Icon}" />
@@ -202,17 +204,47 @@
           <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
             <TextBlock Text="{Binding SwitcherLabel, FallbackValue='السلك'}" Style="{DynamicResource Ui.Text.Muted}"
                        VerticalAlignment="Center" Margin="0,0,8,0" />
-            <ComboBox x:Name="CycleSwitch" Width="220"
+            <ComboBox x:Name="CycleSwitch" Width="168"
                       ItemsSource="{Binding CycleOptions}"
                       SelectedItem="{Binding SelectedCycle, Mode=OneWay}"
                       DisplayMemberPath="Label"
                       SelectionChanged="CycleSwitch_SelectionChanged" />
           </StackPanel>
         </StackPanel>
-        <Button Grid.Column="4" Command="{Binding ToggleThemeCommand}" Margin="8,0,0,0" Padding="12,4"
+        <Button x:Name="BackupButton" Grid.Column="4" Style="{StaticResource Ui.Button.Toolbar}"
+                Command="{Binding BackupCommand}" Margin="8,0,0,0"
+                ToolTip="{Binding BackupButtonTooltip}"
+                AutomationProperties.Name="{Binding BackupButtonLabel}"
+                Visibility="{Binding CanBackup, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBlock Text="{x:Static ui:Icons.Save}" Style="{DynamicResource Ui.Icon}"
+                       VerticalAlignment="Center" Margin="0,0,8,0" />
+            <TextBlock Text="{Binding BackupButtonLabel}" Style="{DynamicResource Ui.Text.Body}"
+                       VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Grid.Column="5" Style="{StaticResource Ui.Button.Icon}"
+                Command="{Binding ToggleThemeCommand}" Margin="8,0,0,0"
                 ToolTip="{x:Static ui:UiText.ThemeTooltip}"
                 AutomationProperties.Name="{x:Static ui:UiText.ThemeTooltip}">
-          <TextBlock Text="{Binding ThemeGlyph, FallbackValue='◐'}" Style="{DynamicResource Ui.Icon}" />
+          <Button.ContextMenu>
+            <ContextMenu FlowDirection="RightToLeft"
+                         DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+              <MenuItem Header="مريح للعين (افتراضي)"
+                        Command="{Binding SelectEyeCareThemeCommand}"
+                        IsCheckable="True"
+                        IsChecked="{Binding IsEyeCareTheme, Mode=OneWay}" />
+              <MenuItem Header="ليلي دافئ"
+                        Command="{Binding SelectWarmDarkThemeCommand}"
+                        IsCheckable="True"
+                        IsChecked="{Binding IsWarmDarkTheme, Mode=OneWay}" />
+              <MenuItem Header="قياسي"
+                        Command="{Binding SelectStandardThemeCommand}"
+                        IsCheckable="True"
+                        IsChecked="{Binding IsStandardTheme, Mode=OneWay}" />
+            </ContextMenu>
+          </Button.ContextMenu>
+          <TextBlock Text="{Binding ThemeGlyph, FallbackValue={x:Static ui:Icons.Theme}}" Style="{DynamicResource Ui.Icon}" />
         </Button>
       </Grid>
     </Border>
@@ -229,9 +261,9 @@
                 Visibility="{Binding IsSidebarCollapsed, Converter={StaticResource Ui.InverseBoolToVisibility}}">
           <DockPanel>
             <Border DockPanel.Dock="Left" Style="{StaticResource Ui.Chip.Success}">
-              <TextBlock Text="100%" Style="{StaticResource Ui.Chip.Text}" />
+              <TextBlock Text="محلي" Style="{StaticResource Ui.Chip.Text}" />
             </Border>
-            <TextBlock Text="حالة النظام: متصل" Style="{DynamicResource Ui.Text.Caption}" VerticalAlignment="Center" />
+            <TextBlock Text="قاعدة البيانات المحلية نشطة" Style="{DynamicResource Ui.Text.Caption}" VerticalAlignment="Center" />
           </DockPanel>
         </Border>
 
@@ -245,7 +277,16 @@
 
     <!-- Toast area + page content -->
     <Grid Grid.Row="1" Grid.Column="0" FlowDirection="RightToLeft">
-      <ContentControl Content="{Binding CurrentContent}" Margin="0" />
+      <!-- Collapse without replacing the page: filters, selection and scrolling survive. -->
+      <ContentControl x:Name="PageContent" Content="{Binding CurrentContent}" Margin="0"
+                      IsEnabled="{Binding IsPageInteractionEnabled}"
+                      Visibility="{Binding DocumentPreview.IsPreviewVisible, Converter={StaticResource Ui.InverseBoolToVisibility}, FallbackValue=Visible}" />
+      <ContentControl x:Name="DocumentPreviewContent" Content="{Binding DocumentPreview.ActivePreview}"
+                      IsEnabled="{Binding IsPageInteractionEnabled}"
+                      Visibility="{Binding DocumentPreview.IsPreviewVisible, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}" />
+      <Button Content="إعادة تحميل الصفحة" Command="{Binding RetryDestinationRefreshCommand}"
+              HorizontalAlignment="Center" VerticalAlignment="Center"
+              Visibility="{Binding DestinationRefreshPending, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}" />
       <ItemsControl ItemsSource="{Binding Toasts}" VerticalAlignment="Bottom"
                     HorizontalAlignment="Left" Margin="16"
                     ItemTemplate="{StaticResource Ui.Toast}" />

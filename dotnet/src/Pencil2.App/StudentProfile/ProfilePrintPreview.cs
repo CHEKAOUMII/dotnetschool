@@ -1,10 +1,12 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using Pencil2.App.Common.Documents;
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Issuance;
+using Pencil2.Application.SettingsMin;
 
 namespace Pencil2.App.StudentProfile;
 
@@ -51,6 +53,8 @@ internal sealed class ProfilePrintPreviewController : IDisposable
     private readonly IActorProvider? _actor;
     private readonly ICommandErrorSink _errorSink;
     private readonly Action<string, string>? _feedback;
+    private readonly DocumentBrandingSnapshot? _branding;
+    private readonly DateTimeOffset _capturedAt;
 
     private readonly ProfilePreviewSubmissionGate _gate = new();
     private readonly CancellationTokenSource _lifetimeCts = new();
@@ -68,6 +72,22 @@ internal sealed class ProfilePrintPreviewController : IDisposable
         ICommandErrorSink errorSink,
         Action<string, string>? feedback = null,
         CancellationToken callerCt = default)
+        : this(document, request, frame, coordinator, issuanceStore, actor, errorSink, feedback, null, null, callerCt)
+    {
+    }
+
+    internal ProfilePrintPreviewController(
+        FlowDocument document,
+        StudentProfilePrintRequest request,
+        ProfilePrintPreviewFrame frame,
+        IStudentProfilePrintCoordinator? coordinator,
+        ICalculationIssuanceStore? issuanceStore,
+        IActorProvider? actor,
+        ICommandErrorSink errorSink,
+        Action<string, string>? feedback,
+        DocumentBrandingSnapshot? branding,
+        DateTimeOffset? capturedAt,
+        CancellationToken callerCt = default)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(request);
@@ -83,6 +103,8 @@ internal sealed class ProfilePrintPreviewController : IDisposable
         _actor = actor;
         _errorSink = errorSink;
         _feedback = feedback;
+        _branding = branding;
+        _capturedAt = capturedAt ?? TimeProvider.System.GetLocalNow();
 
         Viewer = new ProfilePrintPreviewViewer { Document = document };
         Viewer.PrintRequested += (_, _) => RequestPrint();
@@ -91,12 +113,28 @@ internal sealed class ProfilePrintPreviewController : IDisposable
         {
             Content = "طباعة",
             Margin = new Thickness(8),
-            Padding = new Thickness(18, 6, 18, 6),
         };
+        PrintButton.SetResourceReference(FrameworkElement.StyleProperty, "Ui.Button.Primary");
         PrintButton.Click += (_, _) => RequestPrint();
 
         WrapPanel actionsPanel = new();
         actionsPanel.Children.Add(PrintButton);
+
+        if (_branding is { HasSeal: true })
+        {
+            CheckBox sealBox = new()
+            {
+                Content = "إظهار طابع المؤسسة",
+                IsChecked = _branding.ShowSeal,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(12, 8, 8, 8),
+            };
+            System.Windows.Automation.AutomationProperties.SetName(sealBox, "إظهار طابع المؤسسة");
+            sealBox.Checked += (_, _) => ToggleSeal(true);
+            sealBox.Unchecked += (_, _) => ToggleSeal(false);
+            ShowSealCheckBox = sealBox;
+            actionsPanel.Children.Add(sealBox);
+        }
 
         if (_issuanceStore is not null
             && _frame.StudentCode is { } studentCode
@@ -106,8 +144,8 @@ internal sealed class ProfilePrintPreviewController : IDisposable
             {
                 Content = "سجل الإصدارات",
                 Margin = new Thickness(8),
-                Padding = new Thickness(14, 6, 14, 6),
             };
+            historyButton.SetResourceReference(FrameworkElement.StyleProperty, "Ui.Button.Secondary");
             historyButton.Click += (_, _) => OpenHistory();
             HistoryButton = historyButton;
             actionsPanel.Children.Add(historyButton);
@@ -127,6 +165,7 @@ internal sealed class ProfilePrintPreviewController : IDisposable
             WindowStartupLocation = WindowStartupLocation.CenterOwner,
             Content = content,
         };
+        _window.SetResourceReference(FrameworkElement.StyleProperty, "Ui.Window");
         _window.Closed += OnWindowClosed;
         if (System.Windows.Application.Current?.MainWindow is { IsVisible: true } owner)
         {
@@ -137,6 +176,8 @@ internal sealed class ProfilePrintPreviewController : IDisposable
     public ProfilePrintPreviewViewer Viewer { get; }
 
     public Button PrintButton { get; }
+
+    public CheckBox? ShowSealCheckBox { get; }
 
     public Button? HistoryButton { get; }
 
@@ -186,6 +227,16 @@ internal sealed class ProfilePrintPreviewController : IDisposable
         _lifetimeCts.Cancel();
     }
 
+    private void ToggleSeal(bool showSeal)
+    {
+        if (_disposed || _submitted || _branding is null)
+        {
+            return;
+        }
+
+        StudentProfilePrintService.UpdateApprovalFooter(_document, _branding, _capturedAt, showSeal);
+    }
+
     private void RequestPrint()
     {
         if (_disposed || _lifetimeCts.IsCancellationRequested)
@@ -213,6 +264,10 @@ internal sealed class ProfilePrintPreviewController : IDisposable
     private async Task SubmitAsync()
     {
         PrintButton.IsEnabled = false;
+        if (ShowSealCheckBox is not null)
+        {
+            ShowSealCheckBox.IsEnabled = false;
+        }
         using CancellationTokenSource submission =
             CancellationTokenSource.CreateLinkedTokenSource(_callerCt, _lifetimeCts.Token);
 
@@ -221,6 +276,10 @@ internal sealed class ProfilePrintPreviewController : IDisposable
             // Missing coordinator: no printing at all, and no unmanaged fallback.
             Notify("تنبيه الطباعة", "تعذر إجراء الطباعة لعدم توفر خدمة تسجيل الإصدارات.");
             PrintButton.IsEnabled = true;
+            if (ShowSealCheckBox is not null)
+            {
+                ShowSealCheckBox.IsEnabled = true;
+            }
             return;
         }
 
@@ -238,6 +297,10 @@ internal sealed class ProfilePrintPreviewController : IDisposable
             // real sink and only its safe text reaches the preview. Cancelled
             // failures stay silent, as the sink defines no user text for them.
             PrintButton.IsEnabled = true;
+            if (ShowSealCheckBox is not null)
+            {
+                ShowSealCheckBox.IsEnabled = true;
+            }
             UserError presented = _errorSink.Describe(failure);
             if (IsPreviewActive && presented.Kind != ErrorKind.Cancelled
                 && !string.IsNullOrWhiteSpace(presented.Message))
@@ -254,6 +317,10 @@ internal sealed class ProfilePrintPreviewController : IDisposable
         if (result.SubmittedToPrinter)
         {
             _submitted = true;
+            if (ShowSealCheckBox is not null)
+            {
+                ShowSealCheckBox.IsEnabled = false;
+            }
             PrintButton.Content = result.Issuance is { } issuance
                 ? $"تم الإرسال للطابعة ({issuance.IssuanceKey})"
                 : "تم الإرسال للطابعة";
@@ -261,13 +328,19 @@ internal sealed class ProfilePrintPreviewController : IDisposable
             {
                 Notify(
                     "تنبيه تأكيد التسجيل",
-                    "وصل المستند إلى قائمة انتظار الطباعة، لكن تعذر تأكيد ذلك في قاعدة البيانات. بقي سجل التجهيز محفوظاً، وحالة الطباعة الفعلية غير مؤكدة.");
+                    !string.IsNullOrWhiteSpace(result.ErrorMessage)
+                        ? result.ErrorMessage
+                        : "وصل المستند إلى قائمة انتظار الطباعة، لكن تعذر تأكيد ذلك في قاعدة البيانات. بقي سجل التجهيز محفوظاً، وحالة الطباعة الفعلية غير مؤكدة.");
             }
 
             return;
         }
 
         PrintButton.IsEnabled = true;
+        if (ShowSealCheckBox is not null)
+        {
+            ShowSealCheckBox.IsEnabled = true;
+        }
         if (!string.IsNullOrWhiteSpace(result.ErrorMessage) && IsPreviewActive)
         {
             Notify("تنبيه الطباعة", result.ErrorMessage);
@@ -284,7 +357,28 @@ internal sealed class ProfilePrintPreviewController : IDisposable
             return;
         }
 
-        MessageBox.Show(message, title, MessageBoxButton.OK, MessageBoxImage.Warning);
+        const MessageBoxOptions rtlOptions = MessageBoxOptions.RtlReading | MessageBoxOptions.RightAlign;
+        if (_window.IsVisible)
+        {
+            MessageBox.Show(
+                _window,
+                message,
+                title,
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning,
+                MessageBoxResult.OK,
+                rtlOptions);
+        }
+        else
+        {
+            MessageBox.Show(
+                message,
+                title,
+                MessageBoxButton.OK,
+                MessageBoxImage.Warning,
+                MessageBoxResult.OK,
+                rtlOptions);
+        }
     }
 
     private void OpenHistory()

@@ -26,7 +26,6 @@ public sealed class AbsenceBatchItem : ObservableObject
     private int _rejectedCount;
     private string? _note;
     private ImportReviewReport? _review;
-    private IReadOnlyList<ImportRow> _rows = Array.Empty<ImportRow>();
     private ImportStageToken? _stageToken;
     private ImportFailure? _failure;
     private ImportCommitResult? _commitResult;
@@ -124,12 +123,6 @@ public sealed class AbsenceBatchItem : ObservableObject
     {
         get => _review;
         set => SetProperty(ref _review, value);
-    }
-
-    public IReadOnlyList<ImportRow> Rows
-    {
-        get => _rows;
-        set => SetProperty(ref _rows, value);
     }
 
     public ImportStageToken? StageToken

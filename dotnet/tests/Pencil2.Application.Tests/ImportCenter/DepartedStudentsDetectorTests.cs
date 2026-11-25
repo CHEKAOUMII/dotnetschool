@@ -59,4 +59,37 @@ public sealed class DepartedStudentsDetectorTests
 
         Assert.Empty(DepartedStudentsDetector.Find(new[] { Row(1, null, "1AC-1") }, db));
     }
+
+    [Fact]
+    public void FindFromTypedCoverageMatchesRowBasedDetectionIncludingRejectedRows()
+    {
+        var file = new[]
+        {
+            Row(1, " g100000001 ", "1AC-1"),
+            Row(2, "g100000002", " 1AC-1 "), // A rejected row's code still protects the active student.
+            Row(3, "G100000001", "1AC-1"),
+        };
+        var db = new[]
+        {
+            Active(1, "G100000001", "1AC-1"),
+            Active(2, "G100000002", "1AC-1"),
+            Active(3, "G100000003", "1AC-1"),
+            Active(4, "G200000004", "2AC-1"),
+        };
+
+        StudentRosterCoverage coverage = DepartedStudentsDetector.ExtractCoverage(file);
+
+        Assert.Equal(2, coverage.FileCodes.Count);
+        Assert.Contains("G100000001", coverage.FileCodes);
+        Assert.Contains("G100000002", coverage.FileCodes);
+        Assert.Equal(["1ac1"], coverage.CoveredSections);
+
+        IReadOnlyList<Student> rowBased = DepartedStudentsDetector.Find(file, db);
+        IReadOnlyList<Student> typed = DepartedStudentsDetector.Find(coverage, db);
+
+        Assert.Equal(
+            rowBased.Select(student => student.Code),
+            typed.Select(student => student.Code));
+        Assert.Equal("G100000003", Assert.Single(typed).Code);
+    }
 }

@@ -7,13 +7,20 @@
 //   per-section lost-hours table;
 // - the cycle label is the linked session cycle (localized for standard cycle codes),
 //   else the legacy fallback text;
-// - detailed sessions are auto-persisted through compensation seeding unless the report
-//   context is administrative (or the actor cannot write), then read back for the
-//   done/total stat card, the "already persisted" flag, and sessions compensated today;
+// - lost sessions come from the shared AbsenceImpactCalculator over ONE scoped batch
+//   timetable read (review plan §3, candidates 04/08), so preview, report, seeding and
+//   reconciliation agree;
+// - detailed sessions are auto-persisted through compensation seeding of the exact
+//   calculated candidates unless the report context is administrative or the academic
+//   write guard refuses the captured scope (viewer / historical / closed year); the
+//   outcome is exposed as a typed seeded/skipped/failed contract and the rows are read
+//   back from actual persistence for the done/total stat card, the "already persisted"
+//   flag, and sessions compensated today;
 // - student daily absences and unheld class sessions aggregated by section;
 // - tags are read through ITagNoteService (read-only here).
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Calendar;
 using Pencil2.Application.Students;
 using Pencil2.Application.Teachers;
 using Pencil2.Application.Timetable;
@@ -35,6 +42,9 @@ public sealed class DailyReportService : IDailyReportService
     /// <summary>Honest Arabic display label when a teacher ID has no resolved or stored name.</summary>
     public const string MissingTeacherNameLabel = "أستاذ بدون اسم";
 
+    /// <summary><see cref="DailyReportCompensationPersistence"/> skip code for the administrative context.</summary>
+    public const string AdministrativeSkipCode = "ADMINISTRATIVE";
+
     private readonly IStaffAttendanceRepository _attendance;
     private readonly IStaffTimetableReader _timetable;
     private readonly ICompensationRepository _compensation;
@@ -48,6 +58,8 @@ public sealed class DailyReportService : IDailyReportService
     private readonly IAbsenceRepository? _studentAbsences;
     private readonly IStudentRepository? _students;
     private readonly ITeacherRepository? _teachers;
+    private readonly TimeProvider _clock;
+    private readonly IAcademicWriteGuard _guard;
 
     public DailyReportService(
         IStaffAttendanceRepository attendance,
@@ -62,7 +74,9 @@ public sealed class DailyReportService : IDailyReportService
         Action<Exception, DateOnly, int>? reportSeedFailure = null,
         IAbsenceRepository? studentAbsences = null,
         IStudentRepository? students = null,
-        ITeacherRepository? teachers = null)
+        ITeacherRepository? teachers = null,
+        TimeProvider? clock = null,
+        IAcademicWriteGuard? guard = null)
     {
         ArgumentNullException.ThrowIfNull(attendance);
         ArgumentNullException.ThrowIfNull(timetable);
@@ -85,6 +99,8 @@ public sealed class DailyReportService : IDailyReportService
         _studentAbsences = studentAbsences;
         _students = students;
         _teachers = teachers;
+        _clock = clock ?? TimeProvider.System;
+        _guard = guard ?? new AcademicWriteGuard(actor, () => PermissiveSchoolYearCalendarSnapshot.Instance, _clock);
     }
 
     /// <summary>Translates canonical cycle codes to their Arabic labels while keeping custom codes intact.</summary>
@@ -100,10 +116,18 @@ public sealed class DailyReportService : IDailyReportService
         };
     }
 
-    [ReadOnlyOperation]
+    /// <summary>
+    /// Builds the day report. The lost sessions come from the shared
+    /// <see cref="AbsenceImpactCalculator"/> over one scoped batch timetable read; the
+    /// compensation auto-seed is an explicit, guarded step whose outcome is exposed as
+    /// <see cref="DailyReportDto.CompensationPersistence"/> (seeded / skipped / failed).
+    /// This method can write (the guarded seed), so it is not a read-only operation.
+    /// </summary>
     public async Task<DailyReportDto> BuildAsync(
         DateOnly day, bool administrative = false, CancellationToken ct = default)
     {
+        // Captured scope: the calculation, the guard evaluation, and the persistence all
+        // run against this one data school year + session cycle pair.
         string cycle = AccessPolicy.RequireCycle(_actor.Current);
         string year = await _schoolYears.RequireActiveAsync(ct).ConfigureAwait(false);
         bool hasTimetable = await _timetable.HasTimetableDataAsync(year, cycle, ct).ConfigureAwait(false);
@@ -122,44 +146,53 @@ public sealed class DailyReportService : IDailyReportService
                 : string.Concat("name:", (a.TeacherName ?? string.Empty).Trim(), "::subject:", (a.Subject ?? string.Empty).Trim()),
                 StringComparer.Ordinal);
 
-        List<DailyReportAbsenceRow> absenceRows = new();
-        List<SessionCandidate> sessions = [];
-        Dictionary<string, (double Hours, HashSet<string> Teachers)> hours =
-            new(StringComparer.Ordinal);
-        HashSet<string> sessionKeys = new(StringComparer.Ordinal);
-
+        // Resolve each group's lookup name/identity, then read the whole scope's
+        // timetable in ONE scoped batch call shared by the display rows and the
+        // lost-session calculation.
+        List<(List<StaffAttendanceRecord> Records, string DisplayName, TeacherIdentity Identity)> groups = new();
         foreach (var group in absencesByTeacher)
         {
-            var records = group.ToList();
-            StaffAttendanceRecord first = records[0];
-
+            List<StaffAttendanceRecord> records = [.. group];
             string lookupName = ResolveTeacherName(records, year, ct);
-            string name = lookupName.Length == 0 ? MissingTeacherNameLabel : lookupName;
+            string displayName = lookupName.Length == 0 ? MissingTeacherNameLabel : lookupName;
+            groups.Add((records, displayName, TeacherIdentity.Normalize(records[0].TeacherId, lookupName)));
+        }
+
+        IReadOnlyDictionary<TeacherIdentity, IReadOnlyList<StaffLesson>> lessonsByTeacher =
+            groups.Count == 0
+                ? new Dictionary<TeacherIdentity, IReadOnlyList<StaffLesson>>()
+                : await _timetable.GetTeachersLessonsBatchAsync(
+                    [.. groups.Select(group => group.Identity).Distinct()], year, cycle, ct)
+                    .ConfigureAwait(false);
+
+        bool honorPeriod = _compensationOptions.HonorAbsencePeriod;
+
+        // The shared absence-impact calculation — the exact candidates the report
+        // displays, seeds, and reconciles with (preview/seeding/reconciliation agree).
+        IReadOnlyList<LostSessionCandidate> candidates = AbsenceImpactCalculator.Calculate(
+            [.. groups.Select(group => new TeacherAbsenceImpact(group.Identity, group.Records))],
+            lessonsByTeacher,
+            new AbsenceImpactOptions(
+                HonorAbsencePeriod: honorPeriod,
+                DedupeSessions: _options.DedupeSessions));
+
+        List<DailyReportAbsenceRow> absenceRows = new(groups.Count);
+        Dictionary<string, (double Hours, HashSet<string> Teachers)> hours =
+            new(StringComparer.Ordinal);
+
+        foreach (var (records, displayName, identity) in groups)
+        {
+            StaffAttendanceRecord first = records[0];
+            IReadOnlyList<StaffLesson> lessons = lessonsByTeacher.TryGetValue(identity, out IReadOnlyList<StaffLesson>? found)
+                ? found
+                : [];
 
             string subject = records
                 .Select(r => (r.Subject ?? string.Empty).Trim())
                 .FirstOrDefault(s => s.Length > 0) ?? string.Empty;
 
-            bool hasFullDay = records.Any(r => r.AbsencePeriod == AbsencePeriod.FullDay);
-            bool hasMorning = records.Any(r => r.AbsencePeriod == AbsencePeriod.Morning);
-            bool hasAfternoon = records.Any(r => r.AbsencePeriod == AbsencePeriod.Afternoon);
-
-            AbsencePeriod period;
-            if (!_compensationOptions.HonorAbsencePeriod || hasFullDay || (hasMorning && hasAfternoon))
-            {
-                period = AbsencePeriod.FullDay;
-            }
-            else if (hasMorning)
-            {
-                period = AbsencePeriod.Morning;
-            }
-            else
-            {
-                period = AbsencePeriod.Afternoon;
-            }
-
-            IReadOnlyList<StaffLesson> lessons = await _timetable.GetTeacherLessonsAsync(
-                first.TeacherId, lookupName, year, cycle, ct).ConfigureAwait(false);
+            AbsencePeriod period = AbsenceImpactCalculator.CombinePeriods(
+                records.Select(r => r.AbsencePeriod), honorPeriod);
 
             string cycleLabel = ResolveCycleLabel(lessons, day);
 
@@ -183,70 +216,51 @@ public sealed class DailyReportService : IDailyReportService
 
             absenceRows.Add(new DailyReportAbsenceRow(
                 first.TeacherId,
-                name,
+                displayName,
                 subject,
                 AffectedSectionsResolver.GetScheduleForDay(lessons, day.DayOfWeek, period),
                 reason,
                 AffectedSectionsResolver.GetSectionsForDay(lessons, day.DayOfWeek, period),
                 cycleLabel,
                 notes));
-
-            foreach (StaffLesson lesson in lessons)
-            {
-                if (lesson.Day != day.DayOfWeek
-                    || !AffectedSectionsResolver.MatchesPeriod(lesson.Period, period))
-                {
-                    continue;
-                }
-
-                string section = SectionNameNormalizer.Normalize(lesson.Section);
-                if (section.Length == 0)
-                {
-                    continue;
-                }
-
-                string sessionKey = SessionKey(first.TeacherId, name, section, StaffSessionIdentity.SlotKey(lesson));
-                if (_options.DedupeSessions && !sessionKeys.Add(sessionKey))
-                {
-                    continue;
-                }
-
-                sessions.Add(new SessionCandidate(
-                    first.TeacherId,
-                    name,
-                    section,
-                    lesson,
-                    string.IsNullOrWhiteSpace(lesson.Subject)
-                        ? subject
-                        : lesson.Subject.Trim()));
-
-                if (!hours.TryGetValue(section, out (double Hours, HashSet<string> Teachers) bucket))
-                {
-                    bucket = (0, new HashSet<string>(StringComparer.Ordinal));
-                }
-
-                bucket.Hours += 1;
-                bucket.Teachers.Add(name);
-                hours[section] = bucket;
-            }
         }
 
-        HashSet<string> persisted = await PersistAndReadCompensationAsync(
-            day, year, administrative, sessions, ct).ConfigureAwait(false);
+        // Lost hours per section come from the exact calculated candidates (1 slot = 1 hour).
+        foreach (LostSessionCandidate candidate in candidates)
+        {
+            if (!hours.TryGetValue(candidate.Section, out (double Hours, HashSet<string> Teachers) bucket))
+            {
+                bucket = (0, new HashSet<string>(StringComparer.Ordinal));
+            }
 
-        List<DailyReportSessionRow> sessionRows = sessions
-            .OrderBy(session => session.Lesson.Period)
-            .ThenBy(session => session.Lesson.SlotOrder)
+            bucket.Hours += 1;
+            bucket.Teachers.Add(DisplayNameOf(candidate.Teacher));
+            hours[candidate.Section] = bucket;
+        }
+
+        // Explicit persistence contract. The capability check happens here; the academic
+        // write guard is evaluated against the same captured scope inside the helper.
+        bool writer = AccessPolicy.IsAllowed(_actor.Current, Capability.StaffWrite);
+        (DailyReportCompensationPersistence persistence, HashSet<string> persisted) =
+            await PersistAndReadCompensationAsync(
+                day, year, cycle, administrative, writer, candidates, ct).ConfigureAwait(false);
+
+        List<DailyReportSessionRow> sessionRows = candidates
+            .OrderBy(session => session.Period)
+            .ThenBy(session => session.SlotOrder)
             .ThenBy(session => session.Section, StringComparer.Ordinal)
-            .Select(session => new DailyReportSessionRow(
-                day,
-                session.TeacherName,
-                session.Section,
-                StaffSessionIdentity.SlotKey(session.Lesson),
-                TimetableSlots.SlotLabel(session.Lesson.SlotKey, session.Lesson.Period),
-                session.Subject,
-                persisted.Contains(SessionKey(
-                    session.TeacherId, session.TeacherName, session.Section, StaffSessionIdentity.SlotKey(session.Lesson)))))
+            .Select(session =>
+            {
+                string teacherName = DisplayNameOf(session.Teacher);
+                return new DailyReportSessionRow(
+                    day,
+                    teacherName,
+                    session.Section,
+                    session.SlotKey,
+                    session.PeriodTime,
+                    session.Subject,
+                    persisted.Contains(SessionKey(session.Teacher.Id, teacherName, session.Section, session.SlotKey)));
+            })
             .ToList();
 
         (int compensatedDone, int compensatedTotal, IReadOnlyList<DailyReportCompensatedSessionRow> compensatedToday) = administrative
@@ -302,7 +316,8 @@ public sealed class DailyReportService : IDailyReportService
             AbsentStudents: absentStudents,
             StudentUnjustifiedHours: unjustifiedHours,
             StudentJustifiedHours: justifiedHours,
-            StudentSections: studentSections);
+            StudentSections: studentSections,
+            CompensationPersistence: persistence);
     }
 
     // ── Helpers ──
@@ -311,19 +326,11 @@ public sealed class DailyReportService : IDailyReportService
     {
         string? storedName = records.Select(row => row.TeacherName?.Trim())
             .FirstOrDefault(name => !string.IsNullOrEmpty(name));
-        if (storedName is not null)
-        {
-            return storedName;
-        }
-
         int? teacherId = records[0].TeacherId;
         Teacher? teacher = teacherId is > 0
             ? _teachers?.Find(teacherId.Value, ct)
             : null;
-        return teacher is { DeletedAt: null }
-            && string.Equals(teacher.SchoolYear, year, StringComparison.Ordinal)
-            ? teacher.FullName.Trim()
-            : string.Empty;
+        return StaffAbsenceTeacherName.Resolve(teacher, year, storedName ?? string.Empty);
     }
 
     private static string SessionKey(
@@ -331,6 +338,9 @@ public sealed class DailyReportService : IDailyReportService
         teacherId is > 0
             ? $"id:{teacherId}|{section}|{slot}"
             : string.Concat("name:", teacherName.Trim(), "|", section, "|", slot);
+
+    private static string DisplayNameOf(TeacherIdentity teacher) =>
+        teacher.Name.Length == 0 ? MissingTeacherNameLabel : teacher.Name;
 
     private static string ResolveCycleLabel(IReadOnlyList<StaffLesson> lessons, DateOnly day)
     {
@@ -345,26 +355,56 @@ public sealed class DailyReportService : IDailyReportService
         return UnlinkedCycleLabel;
     }
 
-    private async Task<HashSet<string>> PersistAndReadCompensationAsync(
+    /// <summary>
+    /// The report's visible persistence contract. Administrative context performs zero
+    /// compensation reads/writes; otherwise the academic write guard is evaluated against
+    /// the same captured <paramref name="year"/> scope used for the calculation — an
+    /// expected refusal (viewer, historical or closed year) counts as skipped with zero
+    /// writes. When allowed, seeding uses the exact calculated candidates (no recompute),
+    /// and the persisted flags are read back from actual persistence afterwards. Ordinary
+    /// seed failures are reported as failed and the report still renders; cancellation
+    /// propagates.
+    /// </summary>
+    private async Task<(DailyReportCompensationPersistence Persistence, HashSet<string> Persisted)> PersistAndReadCompensationAsync(
         DateOnly day,
         string year,
+        string cycle,
         bool administrative,
-        IReadOnlyList<SessionCandidate> sessions,
+        bool writer,
+        IReadOnlyList<LostSessionCandidate> candidates,
         CancellationToken ct)
     {
-        HashSet<string> persisted = new(StringComparer.Ordinal);
         if (administrative)
         {
-            return persisted;
+            return (DailyReportCompensationPersistence.Skipped(AdministrativeSkipCode),
+                new HashSet<string>(StringComparer.Ordinal));
         }
 
-        if (sessions.Count > 0
-            && AccessPolicy.IsAllowed(_actor.Current, Capability.StaffWrite))
+        AcademicWriteDecision seedDecision = writer
+            ? _guard.Evaluate(AcademicWriteIntent.ForYear(Capability.StaffWrite, year))
+            : AcademicWriteDecision.Refused(AuthorizationErrorCodes.Forbidden, AcademicWriteGuard.DefaultForbiddenReason);
+
+        DailyReportCompensationPersistence persistence;
+        if (seedDecision.IsRefused)
+        {
+            persistence = DailyReportCompensationPersistence.Skipped(seedDecision.Code);
+        }
+        else if (candidates.Count == 0)
+        {
+            persistence = DailyReportCompensationPersistence.Seeded(0, 0);
+        }
+        else
         {
             try
             {
-                // Legacy saveBatch: idempotent insert-ignore, one row per detailed session.
-                await _compensationService.SeedFromAttendanceAsync(day, day, ct).ConfigureAwait(false);
+                // Seed from the exact calculated candidates instead of recomputing them;
+                // the insert stays idempotent (unique legacy key + insert-ignore).
+                List<CompensationSession> rows = candidates
+                    .Select(candidate => AbsenceImpactCalculator.ToCompensationSession(candidate, year, cycle))
+                    .ToList();
+                CompensationSeedOutcome seed = await _compensationService
+                    .SeedCalculatedSessionsAsync(year, rows, ct).ConfigureAwait(false);
+                persistence = DailyReportCompensationPersistence.Seeded(seed.Inserted, seed.Ignored);
             }
             catch (OperationCanceledException)
             {
@@ -373,15 +413,19 @@ public sealed class DailyReportService : IDailyReportService
             catch (Exception ex)
             {
                 // Legacy warns and keeps rendering the report when the auto-save fails.
-                _reportSeedFailure?.Invoke(ex, day, sessions.Count);
+                _reportSeedFailure?.Invoke(ex, day, candidates.Count);
+                persistence = DailyReportCompensationPersistence.Failed(ex.Message);
             }
         }
 
-        IReadOnlyList<CompensationSession> rows = await _compensation.QueryAsync(
+        // Read the stored compensation back from actual persistence; the persisted flags
+        // of the session rows come only from this read-back.
+        HashSet<string> persisted = new(StringComparer.Ordinal);
+        IReadOnlyList<CompensationSession> stored = await _compensation.QueryAsync(
             new CompensationFilter(
                 year, day, day, Section: null, Subject: null, TeacherName: null, Done: null,
                 Page: 1, PageSize: int.MaxValue), ct).ConfigureAwait(false);
-        foreach (CompensationSession row in rows)
+        foreach (CompensationSession row in stored)
         {
             if (row.AbsenceDate == day)
             {
@@ -389,7 +433,7 @@ public sealed class DailyReportService : IDailyReportService
             }
         }
 
-        return persisted;
+        return (persistence, persisted);
     }
 
     private async Task<(int Done, int Total, IReadOnlyList<DailyReportCompensatedSessionRow> CompensatedToday)> CountAndListCompensationAsync(
@@ -559,11 +603,4 @@ public sealed class DailyReportService : IDailyReportService
         public HashSet<string> FullDayNames { get; } = new(StringComparer.Ordinal);
         public List<string> UnheldSlots { get; } = [];
     }
-
-    private sealed record SessionCandidate(
-        int? TeacherId,
-        string TeacherName,
-        string Section,
-        StaffLesson Lesson,
-        string Subject);
 }

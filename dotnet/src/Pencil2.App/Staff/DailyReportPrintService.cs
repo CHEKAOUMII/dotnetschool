@@ -7,6 +7,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
+using Pencil2.App.Common.Documents;
+using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Staff;
 using Pencil2.UI.Theming;
 
@@ -15,7 +17,11 @@ namespace Pencil2.App.Staff;
 public sealed record DailyReportPrintRequest(
     DailyReportDto Report,
     string ContextLabel,
-    DateTime PrintedAt);
+    DateTime PrintedAt)
+{
+    public DocumentBrandingSnapshot? Branding { get; init; }
+    public bool ShowSeal { get; init; }
+}
 
 public interface IDailyReportPrintService
 {
@@ -24,11 +30,29 @@ public interface IDailyReportPrintService
 
 public sealed class FlowDocumentDailyReportPrintService : IDailyReportPrintService
 {
-    public Task PrintAsync(DailyReportPrintRequest request, CancellationToken ct = default)
+    private readonly ISchoolIdentityStore? _identityStore;
+
+    public FlowDocumentDailyReportPrintService(ISchoolIdentityStore? identityStore = null)
+    {
+        _identityStore = identityStore;
+    }
+
+    public async Task PrintAsync(DailyReportPrintRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         ct.ThrowIfCancellationRequested();
-        FlowDocument document = BuildDocument(request);
+
+        DocumentBrandingSnapshot? branding = request.Branding;
+        if (branding is null && _identityStore is not null)
+        {
+            SchoolIdentity identity = await _identityStore.GetAsync(ct).ConfigureAwait(true);
+            branding = DocumentBrandingSnapshot.FromIdentity(
+                identity,
+                documentSchoolYear: request.Report.SchoolYear,
+                showSeal: request.ShowSeal);
+        }
+
+        FlowDocument document = BuildDocument(request, branding);
         PrintDialog dialog = new();
         if (dialog.ShowDialog() == true)
         {
@@ -37,12 +61,13 @@ public sealed class FlowDocumentDailyReportPrintService : IDailyReportPrintServi
             dialog.PrintDocument(
                 ((IDocumentPaginatorSource)document).DocumentPaginator, "التقرير اليومي");
         }
-
-        return Task.CompletedTask;
     }
 
-    internal static FlowDocument BuildDocument(DailyReportPrintRequest request)
+    internal static FlowDocument BuildDocument(
+        DailyReportPrintRequest request,
+        DocumentBrandingSnapshot? branding = null)
     {
+        DocumentBrandingSnapshot? effectiveBranding = branding ?? request.Branding;
         DailyReportDto report = request.Report;
         CultureInfo arabic = CultureInfo.GetCultureInfo("ar-MA");
         string dateText = report.Date.ToString("dd/MM/yyyy", arabic);
@@ -58,7 +83,17 @@ public sealed class FlowDocumentDailyReportPrintService : IDailyReportPrintServi
             FontFamily = font,
             FontSize = 12,
             PagePadding = new Thickness(42),
+            Foreground = ThemeBrushes.Get("Pencil.Print.Text", SystemColors.WindowTextColor),
         };
+
+        if (effectiveBranding is not null)
+        {
+            FlowDocumentBrandingBuilder.AddLetterhead(
+                document,
+                effectiveBranding,
+                document.Foreground,
+                documentSchoolYear: report.SchoolYear);
+        }
 
         document.Blocks.Add(new Paragraph(new Run("التقرير اليومي للمؤسسة"))
         {
@@ -68,7 +103,7 @@ public sealed class FlowDocumentDailyReportPrintService : IDailyReportPrintServi
             Margin = new Thickness(0, 0, 0, 4),
         });
         document.Blocks.Add(new Paragraph(new Run(
-            $"التاريخ: {dateText}    السلك: {contextText}    السنة الدراسية: {report.SchoolYear}"))
+            $"التاريخ: {dateText}    السلك: {contextText}    سنة الوثيقة: {report.SchoolYear}"))
         {
             FontSize = 13,
             TextAlignment = TextAlignment.Center,
@@ -226,25 +261,45 @@ public sealed class FlowDocumentDailyReportPrintService : IDailyReportPrintServi
             }
         }
 
-        Table signature = new() { CellSpacing = 0, Margin = new Thickness(0, 24, 0, 0) };
+        Table signature = new() { CellSpacing = 0, Margin = new Thickness(0, 20, 0, 0) };
         signature.Columns.Add(new TableColumn { Width = new GridLength(1, GridUnitType.Star) });
-        signature.Columns.Add(new TableColumn { Width = new GridLength(1, GridUnitType.Star) });
+        if (effectiveBranding is null)
+        {
+            signature.Columns.Add(new TableColumn { Width = new GridLength(1, GridUnitType.Star) });
+        }
+
         TableRow signatureRow = new();
         signatureRow.Cells.Add(SignatureCell("الناظر(ة) / الحارس(ة) العام(ة)", font));
-        signatureRow.Cells.Add(SignatureCell("المدير(ة)", font));
+        if (effectiveBranding is null)
+        {
+            signatureRow.Cells.Add(SignatureCell("المدير(ة)", font));
+        }
+
         TableRowGroup group = new();
         group.Rows.Add(signatureRow);
         signature.RowGroups.Add(group);
         document.Blocks.Add(signature);
 
-        document.Blocks.Add(new Paragraph(new Run(
-            $"تاريخ الطباعة: {printedAt}   برنامج التدبير المدرسي — {report.SchoolYear}"))
+        if (effectiveBranding is not null)
         {
-            FontSize = 9,
-            TextAlignment = TextAlignment.Center,
-            Margin = new Thickness(0, 16, 0, 0),
-            Foreground = ThemeBrushes.Get("Pencil.TextMuted", Colors.DimGray),
-        });
+            FlowDocumentBrandingBuilder.AddApprovalFooter(
+                document,
+                effectiveBranding,
+                new DateTimeOffset(request.PrintedAt),
+                request.ShowSeal || effectiveBranding.ShowSeal,
+                document.Foreground);
+        }
+        else
+        {
+            document.Blocks.Add(new Paragraph(new Run(
+                $"تاريخ الطباعة: {printedAt}   برنامج التدبير المدرسي — {report.SchoolYear}"))
+            {
+                FontSize = 9,
+                TextAlignment = TextAlignment.Center,
+                Margin = new Thickness(0, 16, 0, 0),
+                Foreground = ThemeBrushes.Get("Pencil.TextMuted", Colors.DimGray),
+            });
+        }
 
         return document;
     }

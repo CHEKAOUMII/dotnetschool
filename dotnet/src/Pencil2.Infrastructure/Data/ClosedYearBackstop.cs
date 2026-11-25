@@ -34,9 +34,11 @@ namespace Pencil2.Infrastructure.Data;
 /// <list type="bullet">
 /// <item><c>SchoolYearRow</c> (the <c>school_years</c> table itself): close, reopen,
 /// date, and expiry writes must land even when the year they describe is closed.</item>
-/// <item><c>AuditLogEntry</c> (the <c>audit_log</c> table and the retention purge): audit
-/// rows carry no <c>SchoolYear</c> property, so the backstop never inspects them; the
-/// retention purge only deletes those rows.</item>
+/// <item><c>AuditLogEntry</c> (the <c>audit_log</c> table and the retention purge):
+/// ordinary, non-correction audit rows carry no <c>SchoolYear</c> property and are
+/// not inspected by the year check. During a confirmed correction, every audit-row
+/// write fails closed unless an explicit correction plan authorizes it or pass 2 of
+/// <see cref="AuditSaveChangesInterceptor"/> owns it.</item>
 /// <item>First-run setup: creates users, identity, and settings rows, none of which
 /// carries a <c>SchoolYear</c> property.</item>
 /// <item>Restore: swaps the database file on disk (<c>EncryptedBackupService</c>) and
@@ -84,18 +86,6 @@ public static class ClosedYearBackstop
             }
 
             if (ConfirmedCorrection.Current is { } correction
-                && (entry.Entity is not AuditLogEntry
-                    || correction.Operation.Name == RuleCorrection.Operation
-                    || correction.Operation.Name == RulePackageCorrection.Operation
-                    || FetMappingCorrection.IsMappingOperation(correction.Operation.Name)
-                    || correction.Operation.Name == GradeCorrection.Operation
-                    || correction.Operation.Name == GradeTeacherCorrection.Operation
-                    || correction.Operation.Name == StudentMovementCorrection.Operation
-                    || correction.Operation.Name == AbsenceCorrection.Operation
-                    || correction.Operation.Name == StudentFileCorrection.Operation
-                    || correction.Operation.Name == ProfileCorrection.Operation
-                    || correction.Operation.Name == AffiliationCorrection.Operation
-                    || correction.Operation.Name == AssignmentCorrection.Operation)
                 && !IsConfirmedEffect(context, entry, correction))
             {
                 throw new BusinessRuleException(
@@ -237,6 +227,11 @@ public static class ClosedYearBackstop
             return false;
         }
 
+        if (entry.Entity is AuditLogEntry)
+        {
+            return AuditSaveChangesInterceptor.IsOwnedPassTwoAudit(context, entry, correction);
+        }
+
         if (entry.Entity is Student student && entry.State == EntityState.Modified)
         {
             return student.Id.ToString(System.Globalization.CultureInfo.InvariantCulture) == operation.Target.EntityId
@@ -285,10 +280,10 @@ public static class ClosedYearBackstop
         {
             year = SchoolYearCalendar.ValidateSchoolYear(year);
         }
-        catch (ArgumentException)
+        catch (ArgumentException ex)
         {
             throw new BusinessRuleException(
-                AcademicWriteGuard.DefaultYearRequiredReason, AcademicWriteGuardErrorCodes.InvalidSchoolYear);
+                AcademicWriteGuard.DefaultYearRequiredReason, AcademicWriteGuardErrorCodes.InvalidSchoolYear, ex);
         }
 
         string currentYear = SchoolYearCalendar.FromTimeProvider(clock);

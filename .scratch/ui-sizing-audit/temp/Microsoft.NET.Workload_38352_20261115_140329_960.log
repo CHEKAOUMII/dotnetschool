@@ -1,0 +1,14 @@
+[2026-11-15 14:03:29.963] [000095D0] === Logging started ===
+[2026-11-15 14:03:29.972] [000095D0] Executing: "C:\Program Files\dotnet\dotnet.exe" test dotnet/tests/Pencil2.App.Tests/Pencil2.App.Tests.csproj --artifacts-path .scratch/icon-sizing-build --no-build --no-restore --filter FullyQualifiedName~ViewSmokeTests|FullyQualifiedName~StudentSortHeaderTests|FullyQualifiedName~XamlDesignRulesTests|FullyQualifiedName~TokenParityTests --verbosity quiet, PID: 38352, PPID: 35660
+[2026-11-15 14:03:29.973] [000095D0] IsElevated: False
+[2026-11-15 14:03:29.973] [000095D0] Is64BitProcess: True
+[2026-11-15 14:03:29.973] [000095D0] RebootPending: False
+[2026-11-15 14:03:29.973] [000095D0] ProcessorArchitecture: amd64
+[2026-11-15 14:03:29.973] [000095D0] HostArchitecture: x64
+[2026-11-15 14:03:29.973] [000095D0] SdkDirectory: 10.0.404
+[2026-11-15 14:03:29.973] [000095D0] VerifySignatures: False
+[2026-11-15 14:03:29.973] [000095D0] SDK feature band: 10.0.400
+[2026-11-15 14:03:32.605] [000095D0] Shutting down
+[2026-11-15 14:03:32.605] [000095D0] Shutdown completed.
+[2026-11-15 14:03:32.605] [000095D0] Restart required: False
+[2026-11-15 14:03:32.606] [000095D0] === Logging ended ===

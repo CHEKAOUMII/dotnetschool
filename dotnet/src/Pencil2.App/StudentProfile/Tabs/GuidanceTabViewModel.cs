@@ -1,3 +1,4 @@
+using Pencil2.App.Common.Mvvm;
 using Pencil2.Application.Profile;
 
 namespace Pencil2.App.StudentProfile.Tabs;
@@ -6,7 +7,7 @@ public sealed class GuidanceTabViewModel : ProfileTabViewModel
 {
     private bool _linkingGrades;
 
-    public GuidanceTabViewModel() : base("guidance")
+    public GuidanceTabViewModel(ICommandErrorSink? errorSink = null) : base("guidance", errorSink)
     {
         PropertyChanged += (_, e) => ClearEditedSource(e.PropertyName);
     }

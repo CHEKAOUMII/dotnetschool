@@ -1,0 +1,128 @@
+<UserControl x:Class="Pencil2.App.Settings.Views.SetupView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="urn:pencil2-ui"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}">
+  <ui:PageScaffold Title="الإعداد الأولي"
+                   Subtitle="تهيئة حساب المدير ومفتاح الاسترداد لإتمام أول تشغيل">
+    <ui:PageScaffold.Actions>
+      <Button Style="{StaticResource Ui.Button.Toolbar}"
+              Command="{Binding CheckRequiredCommand}"
+              AutomationProperties.Name="فحص حالة الإعداد"
+              ToolTip="إعادة فحص مرحلة الإعداد المطلوبة">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Text="{x:Static ui:Icons.Refresh}" Style="{StaticResource Ui.Icon}"
+                     Margin="0,0,8,0" />
+          <TextBlock Text="فحص الحالة" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+    </ui:PageScaffold.Actions>
+
+    <ui:StateView IsBusy="{Binding IsBusy}"
+                  BusyText="جارٍ تنفيذ الإعداد…">
+      <ScrollViewer VerticalScrollBarVisibility="Auto"
+                    HorizontalScrollBarVisibility="Disabled">
+        <StackPanel>
+          <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,16">
+            <StackPanel>
+              <TextBlock Text="حالة الإعداد"
+                         Style="{StaticResource Ui.Text.Subtitle}" />
+              <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                <TextBlock Text="المرحلة الحالية:"
+                           Style="{StaticResource Ui.Text.Muted}"
+                           Margin="0,0,8,0"
+                           VerticalAlignment="Center" />
+                <TextBlock Text="{Binding Step}"
+                           Style="{StaticResource Ui.Text.BodyStrong}"
+                           VerticalAlignment="Center" />
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,16">
+            <StackPanel>
+              <TextBlock Text="إنشاء حساب المدير"
+                         Style="{StaticResource Ui.Text.Subtitle}"
+                         Margin="0,0,0,12" />
+
+              <ui:FormField Label="اسم المدير" IsRequired="True">
+                <TextBox Text="{Binding AdminName, UpdateSourceTrigger=PropertyChanged}"
+                         AutomationProperties.Name="اسم المدير" />
+              </ui:FormField>
+
+              <ui:FormField Label="البريد الإلكتروني" IsRequired="True"
+                            Hint="مثال: name@example.ma">
+                <TextBox Text="{Binding AdminEmail, UpdateSourceTrigger=PropertyChanged}"
+                         FlowDirection="LeftToRight"
+                         AutomationProperties.Name="البريد الإلكتروني" />
+              </ui:FormField>
+
+              <ui:FormField Label="كلمة المرور" IsRequired="True">
+                <PasswordBox PasswordChanged="AdminPassword_Changed"
+                             ui:Placeholder.Text="كلمة مرور قوية"
+                             AutomationProperties.Name="كلمة المرور" />
+              </ui:FormField>
+
+              <Button Style="{StaticResource Ui.Button.Primary}"
+                      Command="{Binding CreateAdminCommand}"
+                      HorizontalAlignment="Left"
+                      Margin="0,4,0,0"
+                      AutomationProperties.Name="إنشاء حساب المدير">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="{x:Static ui:Icons.Add}" Style="{StaticResource Ui.Icon}"
+                             Margin="0,0,8,0" />
+                  <TextBlock Text="إنشاء حساب المدير" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Border>
+
+          <Border Style="{StaticResource Ui.Card}">
+            <StackPanel>
+              <TextBlock Text="مفتاح الاسترداد"
+                         Style="{StaticResource Ui.Text.Subtitle}"
+                         Margin="0,0,0,12" />
+
+              <Button Command="{Binding GenerateKeyCommand}"
+                      HorizontalAlignment="Left"
+                      Margin="0,0,0,12"
+                      AutomationProperties.Name="توليد مفتاح الاسترداد"
+                      ToolTip="توليد مفتاح استرداد جديد">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="{x:Static ui:Icons.Refresh}" Style="{StaticResource Ui.Icon}"
+                             Margin="0,0,8,0" />
+                  <TextBlock Text="توليد المفتاح" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+
+              <Border Style="{StaticResource Ui.Card.Tile}"
+                      Margin="0,0,0,12"
+                      Visibility="{Binding RecoveryKey, Converter={StaticResource Ui.NullOrEmptyToVisibility}}">
+                <TextBlock Text="{Binding RecoveryKey}"
+                           Style="{StaticResource Ui.Text.BodyStrong}"
+                           TextWrapping="Wrap"
+                           AutomationProperties.Name="مفتاح الاسترداد" />
+              </Border>
+
+              <CheckBox Content="تم حفظ مفتاح الاسترداد"
+                        IsChecked="{Binding RecoveryKeySaved}"
+                        Margin="0,0,0,12" />
+
+              <Button Style="{StaticResource Ui.Button.Primary}"
+                      Command="{Binding ConfirmKeySavedCommand}"
+                      HorizontalAlignment="Left"
+                      AutomationProperties.Name="تأكيد حفظ مفتاح الاسترداد وإنهاء الإعداد">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="{x:Static ui:Icons.CheckMark}" Style="{StaticResource Ui.Icon}"
+                             Margin="0,0,8,0" />
+                  <TextBlock Text="تأكيد الحفظ وإنهاء الإعداد" VerticalAlignment="Center" />
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </ScrollViewer>
+    </ui:StateView>
+  </ui:PageScaffold>
+</UserControl>

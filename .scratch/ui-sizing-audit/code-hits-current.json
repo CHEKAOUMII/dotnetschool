@@ -1,0 +1,1662 @@
+[
+  {
+    "file": "dotnet/src/Pencil2.App/Absences/AbsenceAnalyticsViewModel.cs",
+    "line": 11,
+    "text": "/// with the legacy max−0.01 band ladder available for continuous scales)."
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Absences/AbsenceWeeklyViewModel.cs",
+    "line": 22,
+    "text": "/// (the Electron H1/H2→time mapping bug from absence-weekly-audit.md is not ported)."
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Absences/DailyAbsencesViewModel.Correction.cs",
+    "line": 284,
+    "text": "+ $\"{row.OldDays} يوم/{row.OldHours} ساعة ← {row.NewDays} يوم/{row.NewHours} ساعة\"));"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Common/Documents/FlowDocumentBrandingBuilder.cs",
+    "line": 178,
+    "text": "var dateBlock = new TextBlock"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Common/Documents/FlowDocumentBrandingBuilder.cs",
+    "line": 212,
+    "text": "sigStack.Children.Add(new TextBlock"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Common/Documents/FlowDocumentBrandingBuilder.cs",
+    "line": 235,
+    "text": "sigStack.Children.Add(new TextBlock"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Common/Documents/FlowDocumentBrandingBuilder.cs",
+    "line": 251,
+    "text": "root.Children.Add(new TextBlock"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Common/Documents/FlowDocumentBrandingBuilder.cs",
+    "line": 366,
+    "text": "var image = new Image"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Common/Documents/FlowDocumentBrandingBuilder.cs",
+    "line": 391,
+    "text": "stack.Children.Add(new TextBlock"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Common/SharedConverters.cs",
+    "line": 15,
+    "text": "/// Grade colour bands (§5.1: ≥16 / ≥14 / ≥12 / ≥10 / else). Accepts double,"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Common/SharedConverters.cs",
+    "line": 59,
+    "text": "/// <summary>Gender code to Arabic label (§5.1: M→ذكر, F→أنثى, unknown→\"-\").</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Dashboard/DashboardViewModel.cs",
+    "line": 107,
+    "text": "private string _genderBalanceStatusText = \"مؤشر متوازن ✓\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Dashboard/DashboardViewModel.cs",
+    "line": 108,
+    "text": "private string _femalesLegendText = \"● إناث: 0 (0%)\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Dashboard/DashboardViewModel.cs",
+    "line": 109,
+    "text": "private string _malesLegendText = \"● ذكور: 0 (0%)\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Dashboard/DashboardViewModel.cs",
+    "line": 474,
+    "text": "? \"✓ استقرار تام (0 حالات حرجة)\""
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Dashboard/DashboardViewModel.cs",
+    "line": 650,
+    "text": "? \"مؤشر متوازن ✓\""
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Dashboard/DashboardViewModel.cs",
+    "line": 652,
+    "text": "FemalesLegendText = $\"● إناث: {FemalesCount} ({FemalePercentage}%)\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Dashboard/DashboardViewModel.cs",
+    "line": 653,
+    "text": "MalesLegendText = $\"● ذكور: {MalesCount} ({MalePercentage}%)\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Dashboard/JourneyModels.cs",
+    "line": 1,
+    "text": "// Home page (\"index.html\" → Student Journey bento) data contract. Mirrors the"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/ImportCenter/ImportCenterViewModel.Fet.cs",
+    "line": 1549,
+    "text": "display = $\"{candidate.FullName} ★ ({localizer.GetString(\"Import_Fet_Step2_SuggestedBadge\")})\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Settings/WpfSchoolIdentityImageService.cs",
+    "line": 90,
+    "text": "return new(false, string.Empty, [], width, height, \"أبعاد الصورة تتجاوز الحد الأقصى المسموح به (4096 × 4096 بكسل).\");"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Shell/ShellViewModel.cs",
+    "line": 255,
+    "text": "public string ThemeGlyph => Icons.Theme;"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Shell/SidebarMenu.cs",
+    "line": 12,
+    "text": "/// <summary>One accordion section: icon (Segoe MDL2 glyph) and its ordered page ids.</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Shell/SidebarMenu.cs",
+    "line": 18,
+    "text": "public const string HomeGlyph = \"\\uE80F\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Shell/SidebarMenu.cs",
+    "line": 23,
+    "text": "new(\"students\", \"\\uE77B\","
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Shell/SidebarMenu.cs",
+    "line": 26,
+    "text": "new(\"sessions\", \"\\uE121\","
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Shell/SidebarMenu.cs",
+    "line": 29,
+    "text": "new(\"absences\", \"\\uE7BA\","
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Shell/SidebarMenu.cs",
+    "line": 31,
+    "text": "new(\"exams\", \"\\uE70F\","
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Shell/SidebarMenu.cs",
+    "line": 33,
+    "text": "new(\"results\", \"\\uE8A5\","
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Shell/SidebarMenu.cs",
+    "line": 35,
+    "text": "new(\"staff\", \"\\uE716\","
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Shell/SidebarMenu.cs",
+    "line": 38,
+    "text": "new(\"reports\", \"\\uE8F1\","
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Shell/SidebarMenu.cs",
+    "line": 40,
+    "text": "new(\"settings\", \"\\uE713\","
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Shell/SidebarMenu.cs",
+    "line": 69,
+    "text": "result.Add(new SidebarSection(OtherSectionId, \"\\uE712\", orphans));"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/CompensationViewModel.cs",
+    "line": 163,
+    "text": "// ── School year & state ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/CompensationViewModel.cs",
+    "line": 206,
+    "text": "// ── Stat cards (computed before the status filter) ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/CompensationViewModel.cs",
+    "line": 256,
+    "text": "// ── Filters ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/CompensationViewModel.cs",
+    "line": 363,
+    "text": "// ── Grid & pager ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/CompensationViewModel.cs",
+    "line": 434,
+    "text": "// ── Commands ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/CompensationViewModel.cs",
+    "line": 444,
+    "text": "// ── Lifecycle ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/CompensationViewModel.cs",
+    "line": 511,
+    "text": "// ── Core load ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/CompensationViewModel.cs",
+    "line": 848,
+    "text": "/// <summary>Legacy merged block text: start of the first slot → end of the last"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/CompensationViewModel.cs",
+    "line": 849,
+    "text": "/// (e.g. h1 08:30-09:30 + h2 09:30-10:30 → 08:30-10:30).</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/DailyReportPrintService.cs",
+    "line": 125,
+    "text": "AddParagraph(document, \"✓ لا توجد غيابات للأساتذة مسجلة في هذا اليوم.\", font);"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/DailyReportPrintService.cs",
+    "line": 199,
+    "text": "AddParagraph(document, \"✓ لم يُسجّل غياب للتلاميذ في هذا اليوم.\", font);"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/DailyReportViewModel.cs",
+    "line": 62,
+    "text": "string Icon = \"📌\");"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/DailyReportViewModel.cs",
+    "line": 176,
+    "text": "// ── Controls ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/DailyReportViewModel.cs",
+    "line": 263,
+    "text": "// ── Report state ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/DailyReportViewModel.cs",
+    "line": 442,
+    "text": "// ── Day log (tags) ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/DailyReportViewModel.cs",
+    "line": 473,
+    "text": "SystemTagTypes.Find(row.TagKey)?.Icon ?? \"📌\"))"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/DailyReportViewModel.cs",
+    "line": 587,
+    "text": "// ── Commands ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/DailyReportViewModel.cs",
+    "line": 601,
+    "text": "// ── Lifecycle ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/DailyReportViewModel.cs",
+    "line": 641,
+    "text": "// ── Loading ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/DailyReportViewModel.cs",
+    "line": 747,
+    "text": "// ── Tag note editor ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/DailyReportViewModel.cs",
+    "line": 877,
+    "text": "// ── Mentions ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/DailyReportViewModel.cs",
+    "line": 955,
+    "text": "// ── Helpers ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/InspectorsViewModel.cs",
+    "line": 131,
+    "text": "// ── School Year & State ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/InspectorsViewModel.cs",
+    "line": 170,
+    "text": "// ── Backend Stats Cards ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/InspectorsViewModel.cs",
+    "line": 195,
+    "text": "// ── Inline Form ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/InspectorsViewModel.cs",
+    "line": 298,
+    "text": "// ── Search & Filters ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/InspectorsViewModel.cs",
+    "line": 345,
+    "text": "// ── Pager & Grid Rows ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/InspectorsViewModel.cs",
+    "line": 410,
+    "text": "// ── Public Commands ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/InspectorsViewModel.cs",
+    "line": 422,
+    "text": "// ── Public Lifecycle & Methods ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/InspectorsViewModel.cs",
+    "line": 560,
+    "text": "// ── Command Handlers & Internal Logic ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/PerformanceViewModel.cs",
+    "line": 3,
+    "text": "// subject → semester → teacher cascade, KPI cards, teacher ranking table, the four"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/PerformanceViewModel.cs",
+    "line": 135,
+    "text": "// ── Filters ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/PerformanceViewModel.cs",
+    "line": 193,
+    "text": "// ── Analysis state ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/PerformanceViewModel.cs",
+    "line": 272,
+    "text": "// ── Chart data ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/PerformanceViewModel.cs",
+    "line": 316,
+    "text": "// ── Commands ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/PerformanceViewModel.cs",
+    "line": 322,
+    "text": "// ── Lifecycle ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/PerformanceViewModel.cs",
+    "line": 344,
+    "text": "// ── Loading ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/PerformanceViewModel.cs",
+    "line": 520,
+    "text": "// ── Export / print ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/StaffAttendanceViewModel.cs",
+    "line": 230,
+    "text": "// ── School year & state ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/StaffAttendanceViewModel.cs",
+    "line": 275,
+    "text": "// ── Stat cards (PQ-A1: month-scoped absences/lates, year-scoped total) ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/StaffAttendanceViewModel.cs",
+    "line": 364,
+    "text": "// ── Form ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/StaffAttendanceViewModel.cs",
+    "line": 593,
+    "text": "// ── Absence impact (affected sections / lost sessions to compensate) ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/StaffAttendanceViewModel.cs",
+    "line": 648,
+    "text": "// ── List filters ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/StaffAttendanceViewModel.cs",
+    "line": 694,
+    "text": "// ── Grid & pager ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/StaffAttendanceViewModel.cs",
+    "line": 759,
+    "text": "// ── Commands ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/StaffAttendanceViewModel.cs",
+    "line": 771,
+    "text": "// ── Lifecycle ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Staff/StaffAttendanceViewModel.cs",
+    "line": 935,
+    "text": "// ── Handlers ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/StageRules/StageRulesRows.cs",
+    "line": 78,
+    "text": "public string DriftMarker => IsDrifted ? \"⚠ منحرف\" : string.Empty;"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Startup/RecoveryKeyWindow.cs",
+    "line": 26,
+    "text": "panel.Children.Add(new TextBlock"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Startup/RecoveryKeyWindow.cs",
+    "line": 32,
+    "text": "panel.Children.Add(new TextBlock"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Startup/RecoveryKeyWindow.cs",
+    "line": 37,
+    "text": "_keyBox = new TextBox { Height = 32, Margin = new Thickness(0, 0, 0, 16) };"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Startup/RecoveryKeyWindow.cs",
+    "line": 41,
+    "text": "var accept = new Button"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Startup/RecoveryKeyWindow.cs",
+    "line": 49,
+    "text": "var cancel = new Button"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/StudentProfile/ProfilePrintPreview.cs",
+    "line": 112,
+    "text": "PrintButton = new Button"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/StudentProfile/ProfilePrintPreview.cs",
+    "line": 143,
+    "text": "Button historyButton = new()"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/StudentProfile/ProfilePrintPreview.cs",
+    "line": 159,
+    "text": "_window = new Window"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/StudentProfile/StudentProfilePrintService.cs",
+    "line": 309,
+    "text": "value = string.Join(\"   \", options.Select(o => \"○ \" + o.LabelAr));"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/StudentProfile/StudentProfilePrintService.cs",
+    "line": 314,
+    "text": "value = \"○ 1   ○ 2   ○ 3   ○ 4   ○ 5  (\" + hint + \")\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/StudentProfile/StudentProfilePrintService.cs",
+    "line": 363,
+    "text": "Paragraph p = new(new Run(label + \":  \" + (string.IsNullOrWhiteSpace(value) ? \"□ ............................................................\" : value)))"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Students/StudentEditorViewModel.cs",
+    "line": 424,
+    "text": "/// (unknown/blank → empty string)."
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Students/StudentsListConverters.cs",
+    "line": 16,
+    "text": "/// <summary>Grade value → theme brush per the legacy ≥16/≥14/≥12/≥10 thresholds.</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Students/StudentsListConverters.cs",
+    "line": 59,
+    "text": "/// <summary>Student name → stable avatar brush (legacy name-hash palette).</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Students/StudentsListConverters.cs",
+    "line": 93,
+    "text": "/// <summary>Full name → first-letter initial (legacy getInitial).</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Students/StudentsListConverters.cs",
+    "line": 113,
+    "text": "/// <summary>Empty option value → placeholder label (ComboBox \"all\" rows).</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Students/StudentsListConverters.cs",
+    "line": 127,
+    "text": "/// Level code (1APIC, TCS, 2BAC…) → full Arabic level name, e.g. \"الأولى إعدادي مسار دولي\"."
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Students/StudentsListConverters.cs",
+    "line": 162,
+    "text": "return descending ? Pencil2.UI.Icons.ChevronDown : Pencil2.UI.Icons.ChevronUp;"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Students/StudentsListConverters.cs",
+    "line": 169,
+    "text": "/// <summary>Card → grades footnote: stored note, default unavailable text, or empty while loading.</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Students/StudentsListViewModel.cs",
+    "line": 715,
+    "text": "/// <summary>Legacy renderStudents(): filter → sort → slice, all client-side.</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Teachers/TeacherAffiliationCorrectionEditorViewModel.cs",
+    "line": 316,
+    "text": "return $\"تعديل الانتماء اليدوي: نشط ({oldActive} ← {newActive})، ملاحظة ({oldNote} ← {newNote}). سبب الانتماء اليدوي الأصلي ({OldReasonText}) غير قابل للتعديل.\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Teachers/TeacherAssignmentCorrectionEditorViewModel.cs",
+    "line": 264,
+    "text": "return $\"تعديل حالة التعيين: ({oldConf} ← {newConf}).{moveSentence} {activeSentence}\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Teachers/TeacherFormValidation.cs",
+    "line": 65,
+    "text": "/// <summary>Builds the service upsert from validated fields (blanks → null).</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Timetable/Output/FlowDocumentTimetablePrintService.cs",
+    "line": 55,
+    "text": "Window preview = new()"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Timetable/Output/FlowDocumentTimetablePrintService.cs",
+    "line": 74,
+    "text": "Button print = new()"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Timetable/Output/TimetablePrintDocumentBuilder.cs",
+    "line": 221,
+    "text": "text += \"\\n⚠ تعارض\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Timetable/TimetableGridModel.cs",
+    "line": 564,
+    "text": "tooltip += \"\\n⚠️ تنبيه: توجد حصة أخرى متداخلة في نفس التوقيت!\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.App/Timetable/TimetableRedistributionViewModel.cs",
+    "line": 947,
+    "text": "GradeReviewMessages.Add($\"{review.ClassName} — {review.SubjectName}: {review.OldTeacherName} ← {review.NewTeacherName}؛ {review.MatchedRecordsCount} سجل؛ {review.Reason ?? \"جاهز للمزامنة عند الحفظ\"}\");"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Absences/IAbsenceRepository.cs",
+    "line": 43,
+    "text": "/// <returns>1 when applied, 0 when the stored row's cycle drifted (upsert guard → skip).</returns>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Auth/LoginService.cs",
+    "line": 93,
+    "text": "/// Login orchestration: lockout check → scrypt/PBKDF2 verify → rehash-on-login."
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Auth/PageAccess.cs",
+    "line": 84,
+    "text": "/// Page key → allowed roles for pages with rows in <c>page_role_access</c>."
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Auth/RoleCapabilities.cs",
+    "line": 6,
+    "text": "/// The single role → capability matrix (D-RF2). Page visibility and service"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Grades/StudentAverages.cs",
+    "line": 3,
+    "text": "// dedup by subject||semester → group by base subject → per-subject averages →"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Grades/StudentAverages.cs",
+    "line": 4,
+    "text": "// weighted general average Σ(avg×coef)/Σ(coef). Partition rule: semester == 1"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Grades/StudentAverages.cs",
+    "line": 5,
+    "text": "// → term 1, semester == 2 → term 2, everything else excluded from both."
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Grades/StudentAverages.cs",
+    "line": 6,
+    "text": "// General rule: both terms → mean, one term → that term, none → null; then"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Grades/SubjectAveraging.cs",
+    "line": 61,
+    "text": "/// Only entered grades count; no activities → exam mean; no exams → activity mean."
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/ImportCenter/ImportBatchOutcomes.cs",
+    "line": 19,
+    "text": "/// <item>explicit valid <c>IsNoOp</c> → <see cref=\"ImportBatchStatus.NoOp\"/> (skipped/all-unchanged input may be reported; committed or rejected input is contradictory and refused)</item>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/ImportCenter/ImportBatchOutcomes.cs",
+    "line": 20,
+    "text": "/// <item>writes, with skipped rows, rejected rows or a PartiallySaved state → <see cref=\"ImportBatchStatus.Partial\"/></item>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/ImportCenter/ImportBatchOutcomes.cs",
+    "line": 21,
+    "text": "/// <item>writes otherwise → <see cref=\"ImportBatchStatus.Succeeded\"/></item>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/ImportCenter/ImportBatchOutcomes.cs",
+    "line": 22,
+    "text": "/// <item>zero writes without explicit unchanged proof → <see cref=\"ImportBatchStatus.Rejected\"/>, never NoOp</item>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/ImportCenter/Ministry/MinistryLabels.cs",
+    "line": 11,
+    "text": "/// French → Arabic fallbacks for ministry lookups whose <c>LA_*</c> column is"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/ImportCenter/NotesCc/NotesCcCycleSemesterYear.cs",
+    "line": 65,
+    "text": "/// <summary>D11 → the stored semester key (\"1\"/\"2\"); null when unrecognized.</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/ImportCenter/NotesCc/NotesCcCycleSemesterYear.cs",
+    "line": 93,
+    "text": "/// <summary>M5 = start year − 2007 (18 ↔ 2025/2026, 19 ↔ 2026/2027).</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/ImportCenter/NotesCc/NotesCcSubjectResolver.cs",
+    "line": 1,
+    "text": "// Pencil2 — K5 → SubjectCatalog mapping (design §3.1). K5 is the authoritative"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/ImportCenter/StudentsValidator.cs",
+    "line": 30,
+    "text": "// Fetch live code → cycle pairs to report students already present in another"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/ImportCenter/StudentsValidator.cs",
+    "line": 87,
+    "text": "if (resolvedName.Contains('\\uFFFD')"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/ImportCenter/StudentsValidator.cs",
+    "line": 88,
+    "text": "|| (fullName is not null && fullName.Contains('\\uFFFD'))"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/ImportCenter/StudentsValidator.cs",
+    "line": 89,
+    "text": "|| (firstName is not null && firstName.Contains('\\uFFFD'))"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/ImportCenter/StudentsValidator.cs",
+    "line": 90,
+    "text": "|| (familyName is not null && familyName.Contains('\\uFFFD')))"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Profile/BmScoringEngine.cs",
+    "line": 361,
+    "text": "// JS MOOD_POINTS[x] is undefined (→0) for non-integer x; match that."
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/SettingsMin/SchoolIdentityImageInspector.cs",
+    "line": 129,
+    "text": "return new(false, format, width, height, \"أبعاد الصورة تتجاوز الحد الأقصى المسموح به (4096 × 4096 بكسل).\");"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/CompensationMerge.cs",
+    "line": 4,
+    "text": "// js/utils.js (h1→h2, h2→h3, h3→h4, h5→h6, h6→h7, h7→h8 — no h4→h5: the morning and"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/CompensationService.cs",
+    "line": 3,
+    "text": "// (absences in range → one row per timetable lesson, INSERT OR IGNORE — lates never"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/CompensationService.cs",
+    "line": 100,
+    "text": "// key match → no rows (a no-lesson teacher produces nothing)."
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/CompensationService.cs",
+    "line": 213,
+    "text": "// ── Helpers ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/CsvExporter.cs",
+    "line": 42,
+    "text": "builder.Append('\\uFEFF');"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/DailyReportService.cs",
+    "line": 308,
+    "text": "// ── Helpers ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/InspectorService.cs",
+    "line": 49,
+    "text": "// ── Queries ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/InspectorService.cs",
+    "line": 136,
+    "text": "// ── Writes (legacy inline form; every write requires InspectorsWrite) ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/InspectorService.cs",
+    "line": 205,
+    "text": "// ── Helpers ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/StaffAttendanceService.cs",
+    "line": 79,
+    "text": "// ── Writes ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/StaffAttendanceService.cs",
+    "line": 245,
+    "text": "// ── Queries ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/StaffAttendanceService.cs",
+    "line": 249,
+    "text": "/// (absence → its stored period, late → full day), normalized/deduped/sorted.</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/StaffAttendanceService.cs",
+    "line": 292,
+    "text": "// ── Form options ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/StaffAttendanceService.cs",
+    "line": 503,
+    "text": "// ── Helpers ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/StaffPorts.cs",
+    "line": 145,
+    "text": "/// → compensationRepo.listByYear). ADDITIVE member (§5.7 work package):"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/StaffServiceContracts.cs",
+    "line": 315,
+    "text": "/// <summary>One note = one general row + one row per @mention (teachers ≤ 8, inspectors ≤ 4,"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/StaffServiceContracts.cs",
+    "line": 316,
+    "text": "/// subjects ≤ 4, all sections); only mentions still present in the text are saved;"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/StaffServiceContracts.cs",
+    "line": 344,
+    "text": "/// averages + diff, rating (Excellent ≥14 & ≥85 etc.), rank + benchmark among peers,"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/StaffServiceContracts.cs",
+    "line": 345,
+    "text": "/// improvement/decline trend (±0.5 on the student mean of last−first exam deltas)."
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/StaffServiceContracts.cs",
+    "line": 372,
+    "text": "/// <summary>Radar 0–100: average·5, pass rate, consistency (1−σ/10)·100, sections·20, semester progress 50+diff·10.</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/StaffTimetable.cs",
+    "line": 33,
+    "text": "/// (ID → exact → normalized → partial) with <see cref=\"TeacherKeyResolver\"/>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/SystemTagCatalog.cs",
+    "line": 6,
+    "text": "// (tag_key == 'inspection' → inspection, any other key → activity)."
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/SystemTagCatalog.cs",
+    "line": 20,
+    "text": "new(\"educational_activity\", \"نشاط تربوي\", \"🎓\"),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/SystemTagCatalog.cs",
+    "line": 21,
+    "text": "new(\"meeting\", \"اجتماع\", \"📋\"),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/SystemTagCatalog.cs",
+    "line": 22,
+    "text": "new(\"competition\", \"مسابقة\", \"🏆\"),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/SystemTagCatalog.cs",
+    "line": 23,
+    "text": "new(\"training\", \"تكوين / ورشة\", \"📝\"),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/SystemTagCatalog.cs",
+    "line": 24,
+    "text": "new(\"inspection\", \"زيارة تفتيشية\", \"🔍\"),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/SystemTagCatalog.cs",
+    "line": 25,
+    "text": "new(\"field_trip\", \"خرجة دراسية\", \"📍\"),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/SystemTagCatalog.cs",
+    "line": 26,
+    "text": "new(\"early_release\", \"خروج مبكر\", \"⏰\"),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/SystemTagCatalog.cs",
+    "line": 27,
+    "text": "new(\"short_session\", \"حصة ناقصة\", \"📉\"),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/SystemTagCatalog.cs",
+    "line": 28,
+    "text": "new(\"cancelled_session\", \"إلغاء حصة\", \"🚫\"),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/SystemTagCatalog.cs",
+    "line": 29,
+    "text": "new(\"cultural_activity\", \"نشاط ثقافي\", \"🎭\"),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/SystemTagCatalog.cs",
+    "line": 30,
+    "text": "new(\"sports_activity\", \"نشاط رياضي\", \"🏃\"),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/SystemTagCatalog.cs",
+    "line": 31,
+    "text": "new(\"disciplinary_council\", \"مجلس انضباطي\", \"⚖️\"),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/SystemTagCatalog.cs",
+    "line": 32,
+    "text": "new(\"school_incident\", \"حادثة مدرسية\", \"🚨\"),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/SystemTagCatalog.cs",
+    "line": 33,
+    "text": "new(\"holiday\", \"عطلة / توقف\", \"🏖️\"),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/SystemTagCatalog.cs",
+    "line": 34,
+    "text": "new(\"strike\", \"إضراب\", \"✊\"),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/SystemTagCatalog.cs",
+    "line": 35,
+    "text": "new(\"exam\", \"امتحان\", \"📝\"),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/SystemTagCatalog.cs",
+    "line": 36,
+    "text": "new(\"official_visit\", \"زيارة رسمية\", \"🏛️\"),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/SystemTagCatalog.cs",
+    "line": 37,
+    "text": "new(\"other\", \"أخرى\", \"📌\"),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/SystemTagCatalog.cs",
+    "line": 92,
+    "text": "/// No time ⇒ the details column carries the title only; no title and no time ⇒ null."
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/TeacherPerformanceService.cs",
+    "line": 122,
+    "text": "/// report): the legacy cascade is subject → semester → teacher, and the semester"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/TeacherPerformanceService.cs",
+    "line": 236,
+    "text": "builder.Append('\\uFEFF');"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/TeacherPerformanceService.cs",
+    "line": 256,
+    "text": "// ───────────────────────── Row building (buildTeacherRows) ─────────────────────────"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/TeacherPerformanceService.cs",
+    "line": 506,
+    "text": "// ───────────────────────── Formulas (§5.7) ─────────────────────────"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/TeacherPerformanceService.cs",
+    "line": 508,
+    "text": "/// <summary>getTeacherRating: Excellent ≥14 &amp; ≥85, Good ≥12 &amp; ≥70,"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/TeacherPerformanceService.cs",
+    "line": 509,
+    "text": "/// Acceptable ≥10 &amp; ≥50, else needs support. Legacy label «يحتاج دعم».</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/TeacherPerformanceService.cs",
+    "line": 620,
+    "text": "/// (1−σ/10)·100 clamped (population σ), sections·20, semester progress"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/TeacherPerformanceService.cs",
+    "line": 639,
+    "text": "/// keep subjects with ≥2 numbered exams (فرض N), order by exam number (then the"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/TeacherPerformanceService.cs",
+    "line": 641,
+    "text": "/// of last−first deltas: &gt;+0.5 تحسّن, &lt;−0.5 تراجع, else مستقر. The row delta"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/TeacherPerformanceService.cs",
+    "line": 708,
+    "text": "/// <summary>studentIdentity: student_id → student_code → «غير محدد» (JS truthiness:"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/TeacherPerformanceService.cs",
+    "line": 739,
+    "text": "/// <summary>toLatinDigits: Arabic-Indic ٠-٩ → 0-9.</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/TeacherPerformanceService.cs",
+    "line": 767,
+    "text": "// ───────────────────────── Subject options ─────────────────────────"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/TeacherPerformanceService.cs",
+    "line": 873,
+    "text": "// ───────────────────────── Compensation & support ─────────────────────────"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/TeacherPerformanceService.cs",
+    "line": 876,
+    "text": "/// compensation and support rows; no selection → the legacy page shows ALL"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/TeacherPerformanceService.cs",
+    "line": 938,
+    "text": "// ───────────────────────── Inspections & activities ─────────────────────────"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/TeacherPerformanceService.cs",
+    "line": 1011,
+    "text": "/// <summary>_parseTagDetails: \"time::HH:MM|title\" → (time, title); any other"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Staff/TeacherPerformanceService.cs",
+    "line": 1032,
+    "text": "// ───────────────────────── Scope binding ─────────────────────────"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/StageRules/BranchDetection.cs",
+    "line": 10,
+    "text": "/// <summary>Detects the branch code; null when unrecognized (collegial sections → null).</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/StageRules/StageRuleResolver.cs",
+    "line": 3,
+    "text": "// coefficients 4-step (exact → stream '*' → level '*' → level '*' + stream '*'),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/StageRules/StageRuleResolver.cs",
+    "line": 4,
+    "text": "// exam counts 2-step (exact level → level '*'), weights exact (cycle, subject)."
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/StageRules/StageRuleResolver.cs",
+    "line": 6,
+    "text": "// within one key. Missing cycle or rule set → RULES_UNAVAILABLE; no row at any"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/StageRules/StageRuleResolver.cs",
+    "line": 7,
+    "text": "// step → MISSING_RULE. No silent fallback to constants, ever."
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Students/StudentListQuery.cs",
+    "line": 4,
+    "text": "// filter (official level, else section→level map), M/F gender filter"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Students/StudentListQuery.cs",
+    "line": 57,
+    "text": "/// <summary>Legacy client filter: M → male, F → female, anything else → all rows.</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Students/StudentListQuery.cs",
+    "line": 81,
+    "text": "/// <summary>Thresholds: ≥16 excellent, ≥14 good, ≥12 average, ≥10 pass, else poor. Delegates to domain GradeBands (D-SF7).</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Students/StudentListQuery.cs",
+    "line": 106,
+    "text": "/// Section → level map from the sections table (Step 3 read-time derivation),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Students/StudentListQuery.cs",
+    "line": 131,
+    "text": "/// match (else section→level map), M/F gender match."
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Students/StudentListQuery.cs",
+    "line": 207,
+    "text": "/// <summary>section → level map from roster rows (first non-empty level wins).</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Students/StudentListQuery.cs",
+    "line": 226,
+    "text": "/// Builds a section → level map from <c>sections</c> rows (Step 3: level is"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Students/StudentListQuery.cs",
+    "line": 362,
+    "text": "/// Returns section_code → level_code pairs scoped by year + cycle. The"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Application/Teachers/TeacherService.cs",
+    "line": 222,
+    "text": "// ── Async, unit-of-work write API (plan §6.1 gap 5) ──"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Domain/Absences/AbsenceAnalytics.cs",
+    "line": 11,
+    "text": "/// <item><b>Preserved quirk:</b> band max = previous band min − 0.01"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Domain/Absences/AbsenceAnalytics.cs",
+    "line": 22,
+    "text": "/// keeps <paramref name=\"scaleMax\"/>; every lower rung gets max = previous min − 0.01."
+  },
+  {
+    "file": "dotnet/src/Pencil2.Domain/Absences/AbsenceAnalytics.cs",
+    "line": 51,
+    "text": "/// <summary>Legacy-compatible display label: top band shows the scale max, others show (max − 0.01).</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Domain/Absences/AbsenceAnalytics.cs",
+    "line": 89,
+    "text": "/// <summary>Zero-absence count guard: max(0, pool − absent) (absence-analytics.js).</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Domain/Grading/GradeValues.cs",
+    "line": 46,
+    "text": "/// <summary>JS Math.round(x*100)/100 parity: half-up (towards +∞).</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Domain/Grading/StageRuleEntities.cs",
+    "line": 79,
+    "text": "/// <summary>Year+cycle → profile+rule-set binding (cycle_profile_assignments).</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Domain/Grading/SubjectCatalog.cs",
+    "line": 7,
+    "text": "/// <summary>Canonical subject-code catalog (code → Arabic label) with reverse lookup.</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Domain/Lookups/LookupCatalogs.cs",
+    "line": 13,
+    "text": "/// rename institution_cycles → cycles. Step-3 FKs target cycles(code)."
+  },
+  {
+    "file": "dotnet/src/Pencil2.Domain/Lookups/LookupProfiles.cs",
+    "line": 25,
+    "text": "/// <summary>Year+cycle → profile+rule-set binding (cycle_profile_assignments).</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Data/Lookups/ReferenceDataLoader.cs",
+    "line": 222,
+    "text": "// (BranchDetection: TCS → TC, 2BACSP → 2BAC), so each must start with one."
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Data/Lookups/ReferenceDataLoader.cs",
+    "line": 278,
+    "text": "// Qualifiant stream codes carry their level prefix (TCS → TC, 2BACSP → 2BAC);"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Data/Lookups/ReferenceDataLoader.cs",
+    "line": 388,
+    "text": "if (text.Length > 0 && text[0] == '\\uFEFF')"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Data/StageRules/EfReferenceDataService.cs",
+    "line": 1420,
+    "text": "/// Qualifiant stream codes carry their level prefix (TCS → TC, 2BACSP → 2BAC), so a"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Data/StageRules/RuleProvisioner.cs",
+    "line": 230,
+    "text": "\"تحديث البذور v{0}→v{1}\","
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/ImportCenter/Readers/CsvReader.cs",
+    "line": 107,
+    "text": "if (text.Contains('\\uFFFD'))"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/ImportCenter/Readers/CsvReader.cs",
+    "line": 109,
+    "text": "Encoding win1256 = Encoding.GetEncoding(1256, new EncoderReplacementFallback(\"\\uFFFD\"), new DecoderReplacementFallback(\"\\uFFFD\"));"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/ImportCenter/Readers/CsvReader.cs",
+    "line": 113,
+    "text": "if (text.Contains('\\uFFFD') || text.Contains('\\0'))"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/ImportCenter/Readers/CsvReader.cs",
+    "line": 120,
+    "text": "if (text.StartsWith('\\uFEFF'))"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/AliasMigration.cs",
+    "line": 609,
+    "text": "reviewedSubjects.Add($\"dangling: '{raw}' → {subject} (unknown code)\");"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/AliasMigration.cs",
+    "line": 619,
+    "text": "reviewedSubjects.Add($\"(legacy NULL-cycle) '{raw}' → {subject}\");"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/AliasMigration.cs",
+    "line": 631,
+    "text": "reviewedSubjects.Add($\"'{raw}' → {subject}\");"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/AliasMigration.cs",
+    "line": 1015,
+    "text": "/// Computes the subject-usage map (normalized raw → cycles) from grades +"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/LookupResolvePolicy.cs",
+    "line": 18,
+    "text": "/// <summary>Explicit extra section alias seed: (cycle, raw alias) → section code.</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/LookupResolvePolicy.cs",
+    "line": 33,
+    "text": "/// Subject alias (C1-normalized) → cycles of observed usage (grades +"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/LookupResolvePolicy.cs",
+    "line": 35,
+    "text": "/// no entry are unused → reviewed list."
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/LookupResolvePolicy.cs",
+    "line": 40,
+    "text": "/// <summary>Winning canonical for a colliding level alias: CollisionKey → level_code.</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/LookupResolvePolicy.cs",
+    "line": 44,
+    "text": "/// <summary>Winning canonical for a colliding subject alias: CollisionKey → subject_code.</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/LookupResolvePolicy.cs",
+    "line": 48,
+    "text": "/// <summary>Winning canonical for a colliding section alias: CollisionKey → section_code.</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/LookupResolvePolicy.cs",
+    "line": 52,
+    "text": "/// <summary>Explicit section_code → level_code backfill map (highest precedence).</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/LookupResolvePolicy.cs",
+    "line": 57,
+    "text": "/// name_aliases entity_type → home alias table (\"teacher_aliases\","
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/LookupResolvePolicy.cs",
+    "line": 70,
+    "text": "/// Human-reviewed unresolvables: \"table.column\" → raw values that map to NULL"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/LookupResolveStage.cs",
+    "line": 4,
+    "text": "// (exact → alias → normalized auto-apply; fuzzy never auto-applies), unresolved"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/LookupValueResolver.cs",
+    "line": 1,
+    "text": "// Step 2b: exact → alias → normalized auto-apply over the existing NameResolver"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/MappingReport.cs",
+    "line": 1,
+    "text": "// Step 2b: raw→resolved→rule mapping report for human sign-off, plus the"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/MappingReport.cs",
+    "line": 9,
+    "text": "/// <summary>One resolved cell: raw value → resolved code → rule applied.</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/SectionLevelBackfill.cs",
+    "line": 2,
+    "text": "// + FK lands in step 3). Precedence: explicit policy map → section-code matcher"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/SectionLevelBackfill.cs",
+    "line": 3,
+    "text": "// (QualifiantLevels, consumed as-is, validated against the catalog) → level-label"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/SectionLevelBackfill.cs",
+    "line": 122,
+    "text": "// Catalog: per-cycle codes (upper → canonical) + label index (norm → codes)."
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/SqliteLookupCatalogLoader.cs",
+    "line": 2,
+    "text": "// Missing tables/columns → empty indexes (fail closed, noted in the result)."
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/SqliteLookupCatalogLoader.cs",
+    "line": 327,
+    "text": "notes.Add($\"dangling level_aliases row skipped: '{raw}' → '{level}' ({cycle})\");"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/SqliteLookupCatalogLoader.cs",
+    "line": 370,
+    "text": "notes.Add($\"dangling subject_aliases row skipped: '{raw}' → '{subject}'\");"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/SqliteLookupCatalogLoader.cs",
+    "line": 387,
+    "text": "// Legacy global row → cycles by usage; unused ones to the reviewed list."
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/SqliteLookupCatalogLoader.cs",
+    "line": 390,
+    "text": "reviewedSubjects.Add($\"'{raw}' → {subject}\");"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/UnresolvedReferenceStore.cs",
+    "line": 14,
+    "text": "/// <summary>Detached unresolved_reference row (store ↔ stage ↔ worklist).</summary>"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Repositories/EfGradeStore.cs",
+    "line": 6,
+    "text": "// (main/repos/student-cycle.js resolveStudentForCycle: unknown code → Arabic error,"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Repositories/EfGradeStore.cs",
+    "line": 7,
+    "text": "// foreign cycle → refused) and upsert on the legacy key"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Repositories/EfGradeStore.cs",
+    "line": 35,
+    "text": "// Legacy normalizePagination (main/ipc/validation.js): page ≥ 1,"
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Repositories/EfGradeStore.cs",
+    "line": 157,
+    "text": "// Legacy getZeroStudents page clamp: pageSize 5..200 (default 25), page ≥ 1."
+  },
+  {
+    "file": "dotnet/src/Pencil2.Infrastructure/Repositories/JsonStaffTimetableReader.cs",
+    "line": 5,
+    "text": "// Teacher resolution ports ttResolveTeacherKeys (id → exact → normalized → partial);"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Controls/DialogWindow.xaml.cs",
+    "line": 111,
+    "text": "var button = new Button"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Controls/DialogWindow.xaml.cs",
+    "line": 175,
+    "text": "DialogSeverity.Warning => Icons.Warning,"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Controls/DialogWindow.xaml.cs",
+    "line": 176,
+    "text": "DialogSeverity.Danger => Icons.Error,"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Controls/DialogWindow.xaml.cs",
+    "line": 177,
+    "text": "_ => Icons.Info,"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Controls/PagerControl.cs",
+    "line": 143,
+    "text": "var gap = new TextBlock { Text = \"…\", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4, 0, 4, 0) };"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Controls/PagerControl.cs",
+    "line": 150,
+    "text": "var button = new Button"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Controls/StatCard.cs",
+    "line": 37,
+    "text": "nameof(Glyph), typeof(string), typeof(StatCard), new PropertyMetadata(Icons.Document));"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Controls/StateView.cs",
+    "line": 43,
+    "text": "nameof(EmptyIcon), typeof(string), typeof(StateView), new PropertyMetadata(Icons.Document));"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 70,
+    "text": "new(\"Search\", Icons.Search),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 71,
+    "text": "new(\"Refresh\", Icons.Refresh),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 72,
+    "text": "new(\"Add\", Icons.Add),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 73,
+    "text": "new(\"Filter\", Icons.Filter),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 74,
+    "text": "new(\"Edit\", Icons.Edit),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 75,
+    "text": "new(\"Close\", Icons.Close),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 76,
+    "text": "new(\"Delete\", Icons.Delete),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 77,
+    "text": "new(\"More\", Icons.More),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 78,
+    "text": "new(\"Save\", Icons.Save),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 79,
+    "text": "new(\"Menu\", Icons.Menu),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 80,
+    "text": "new(\"Print\", Icons.Print),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 81,
+    "text": "new(\"Settings\", Icons.Settings),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 82,
+    "text": "new(\"Import\", Icons.Import),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 83,
+    "text": "new(\"People\", Icons.People),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 84,
+    "text": "new(\"Export\", Icons.Export),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 85,
+    "text": "new(\"Calendar\", Icons.Calendar),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 86,
+    "text": "new(\"Document\", Icons.Document),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 87,
+    "text": "new(\"Theme\", Icons.Theme),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 88,
+    "text": "new(\"Info\", Icons.Info),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 89,
+    "text": "new(\"Warning\", Icons.Warning),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 90,
+    "text": "new(\"Error\", Icons.Error),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 91,
+    "text": "new(\"Success\", Icons.Success),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 92,
+    "text": "new(\"CheckMark\", Icons.CheckMark),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 93,
+    "text": "new(\"ChevronDown\", Icons.ChevronDown),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 94,
+    "text": "new(\"ChevronUp\", Icons.ChevronUp),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 95,
+    "text": "new(\"Next\", Icons.Next),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 96,
+    "text": "new(\"Previous\", Icons.Previous),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 97,
+    "text": "new(\"Back\", Icons.Back),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 98,
+    "text": "new(\"Forward\", Icons.Forward),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 112,
+    "text": "new(Icons.People, \"842\", \"التلاميذ\", \"السنة الدراسية الحالية\", StatSeverity.Primary),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 113,
+    "text": "new(Icons.CheckMark, \"96%\", \"الحضور\", \"هذا الشهر\", StatSeverity.Success),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 114,
+    "text": "new(Icons.Warning, \"18\", \"غياب غير مبرر\", \"يتطلب متابعة\", StatSeverity.Warning),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Gallery/GalleryWindow.xaml.cs",
+    "line": 115,
+    "text": "new(Icons.Document, \"24\", \"ملفات ناقصة\", \"وثائق التلميذ\", StatSeverity.Danger),"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 4,
+    "text": "/// Semantic icon names mapped to Segoe Fluent Icons / Segoe MDL2 Assets code points."
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 10,
+    "text": "public const string Search = \"\\uE721\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 11,
+    "text": "public const string Refresh = \"\\uE72C\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 12,
+    "text": "public const string Add = \"\\uE710\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 13,
+    "text": "public const string Filter = \"\\uE71C\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 14,
+    "text": "public const string Edit = \"\\uE70F\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 15,
+    "text": "public const string Close = \"\\uE711\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 16,
+    "text": "public const string Delete = \"\\uE74D\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 17,
+    "text": "public const string More = \"\\uE712\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 18,
+    "text": "public const string Save = \"\\uE74E\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 19,
+    "text": "public const string Menu = \"\\uE700\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 20,
+    "text": "public const string Print = \"\\uE749\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 21,
+    "text": "public const string Settings = \"\\uE713\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 22,
+    "text": "public const string Import = \"\\uE896\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 23,
+    "text": "public const string People = \"\\uE716\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 24,
+    "text": "public const string Export = \"\\uE898\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 25,
+    "text": "public const string Calendar = \"\\uE787\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 26,
+    "text": "public const string Document = \"\\uE8A5\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 27,
+    "text": "public const string Theme = \"\\uE706\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 28,
+    "text": "public const string Info = \"\\uE946\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 29,
+    "text": "public const string Warning = \"\\uE7BA\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 30,
+    "text": "public const string Error = \"\\uEA39\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 31,
+    "text": "public const string Success = \"\\uE930\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 32,
+    "text": "public const string CheckMark = \"\\uE73E\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 33,
+    "text": "public const string ChevronDown = \"\\uE70D\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 34,
+    "text": "public const string ChevronUp = \"\\uE70E\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 37,
+    "text": "public const string Education = \"\\uE7BE\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 38,
+    "text": "public const string Shield = \"\\uEA18\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 39,
+    "text": "public const string Sparkles = \"\\uE734\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 40,
+    "text": "public const string TrendUp = \"\\uE9D9\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 41,
+    "text": "public const string Layers = \"\\uE81E\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 42,
+    "text": "public const string Book = \"\\uE82D\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 43,
+    "text": "public const string Sliders = \"\\uE9E9\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 46,
+    "text": "public const string Next = \"\\uE76B\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 49,
+    "text": "public const string Previous = \"\\uE76C\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 55,
+    "text": "public const string Back = \"\\uE72A\";"
+  },
+  {
+    "file": "dotnet/src/Pencil2.UI/Icons.cs",
+    "line": 57,
+    "text": "public const string Forward = \"\\uE72B\";"
+  }
+]

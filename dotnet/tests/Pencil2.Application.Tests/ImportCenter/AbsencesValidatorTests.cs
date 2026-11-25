@@ -504,4 +504,81 @@ public sealed class AbsencesValidatorTests
         Assert.Equal(0, change.NewHours); // Defaults to 0!
         Assert.Equal(AbsenceChangeKind.New, change.Kind);
     }
+
+    [Fact]
+    public async Task ValidateAsyncPopulatesTypedSectionMonthAndLayoutOnAbsenceDiff()
+    {
+        var validator = new AbsencesValidator(new FakeStudentRepo(), new FakeAbsenceRepo());
+        ImportRow row = MakeRow(
+            1,
+            "UNKNOWN999",
+            month: "10",
+            section: "Row Section");
+
+        foreach (string metadataLayout in new[] { "L1", "L2", "L3" })
+        {
+            var metadata = new Dictionary<string, string?>
+            {
+                ["section"] = "Metadata Section",
+                ["absence.month"] = "9",
+                ["absence.layout"] = metadataLayout,
+            };
+
+            ImportReviewReport review =
+                await validator.ValidateAsync([row], "unrelated.xlsx", Context, metadata);
+            AbsenceDiff diff = Assert.IsType<AbsenceDiff>(review.AbsenceDiff);
+
+            Assert.Equal("Metadata Section", diff.Section);
+            Assert.Equal("9", diff.Month);
+            Assert.Equal(metadataLayout, diff.Layout);
+            Assert.Single(review.Rejects);
+        }
+
+        (string FileName, string Layout, string RowMonth, string ExpectedMonth)[] fallbackCases =
+        [
+            ("export_abs_mois_10.xlsx", "L1", "10", "10"),
+            ("export_abs_classe_guid_mois_10.xlsx", "L2", "10", "10"),
+            ("export_abs_classe_guid_mois_.xlsx", "L3", "", "سنوي"),
+            ("export_abs_etab_guid_mois_10.xlsx", "L4", "10", "10"),
+            ("massar.xlsx", "Massar", "10", "10"),
+        ];
+
+        foreach ((string fileName, string layout, string rowMonth, string expectedMonth) in fallbackCases)
+        {
+            ImportRow rejectedRow = MakeRow(
+                1,
+                "UNKNOWN999",
+                month: rowMonth,
+                section: "Row Section");
+
+            ImportReviewReport review =
+                await validator.ValidateAsync([rejectedRow], fileName, Context);
+            AbsenceDiff diff = Assert.IsType<AbsenceDiff>(review.AbsenceDiff);
+
+            Assert.Equal("Row Section", diff.Section);
+            Assert.Equal(expectedMonth, diff.Month);
+            Assert.Equal(layout, diff.Layout);
+            Assert.Single(review.Rejects);
+        }
+
+        // Real L3 yearly export sets absence.layout="L3", absence.month=null, and per-month rows ("9", "10").
+        var realL3Metadata = new Dictionary<string, string?>
+        {
+            ["section"] = "Metadata Section",
+            ["absence.month"] = null,
+            ["absence.layout"] = "L3",
+        };
+        ImportReviewReport realL3Review = await validator.ValidateAsync(
+        [
+            MakeRow(1, "UNKNOWN999", month: "9", section: "Metadata Section"),
+            MakeRow(2, "UNKNOWN999", month: "10", section: "Metadata Section"),
+        ],
+            "export_abs_classe_guid_mois_.xlsx",
+            Context,
+            realL3Metadata);
+        AbsenceDiff realL3Diff = Assert.IsType<AbsenceDiff>(realL3Review.AbsenceDiff);
+        Assert.Equal("Metadata Section", realL3Diff.Section);
+        Assert.Equal("L3", realL3Diff.Layout);
+        Assert.Equal("سنوي", realL3Diff.Month);
+    }
 }

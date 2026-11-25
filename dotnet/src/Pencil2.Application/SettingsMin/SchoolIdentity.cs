@@ -2,6 +2,8 @@
 // Electron sources: settings-school page, main/reports/identity.js defaults,
 // school_identity table (key/value). Keys and Arabic defaults preserved verbatim.
 
+using System.Globalization;
+
 namespace Pencil2.Application.SettingsMin;
 
 public static class SchoolIdentityKeys
@@ -20,13 +22,20 @@ public static class SchoolIdentityKeys
     public const string LogoScale = "logo_scale";
     public const string SealScale = "seal_scale";
     public const string SignatureScale = "signature_scale";
+    public const string MinistryLogoScale = "ministry_logo_scale";
+    public const string MinistryLogoBase64 = "ministry_logo_base64";
+    public const string LogoBase64 = "logo_base64";
+    public const string SealBase64 = "seal_base64";
+    public const string SignatureBase64 = "signature_base64";
     public const string FooterText = "footer_text";
 
     public static readonly IReadOnlyList<string> All = new[]
     {
         Country, Ministry, Academy, Directorate, SchoolName, SchoolCode,
         DirectorName, DirectorTitle, City, Commune, SchoolYear,
-        LogoScale, SealScale, SignatureScale, FooterText,
+        LogoScale, SealScale, SignatureScale, MinistryLogoScale,
+        MinistryLogoBase64, LogoBase64, SealBase64, SignatureBase64,
+        FooterText,
     };
 }
 
@@ -48,6 +57,19 @@ public sealed record SchoolIdentity(
     int SignatureScale,
     string FooterText)
 {
+    public const int DefaultScale = 100;
+    public const int MinScale = 30;
+    public const int MaxScale = 250;
+
+    public int MinistryLogoScale { get; init; } = DefaultScale;
+    public string MinistryLogoBase64 { get; init; } = string.Empty;
+    public string LogoBase64 { get; init; } = string.Empty;
+    public string SealBase64 { get; init; } = string.Empty;
+    public string SignatureBase64 { get; init; } = string.Empty;
+
+    public static int ClampScale(int scale) =>
+        scale <= 0 ? DefaultScale : Math.Clamp(scale, MinScale, MaxScale);
+
     public static SchoolIdentity Defaults { get; } = new(
         Country: "المملكة المغربية",
         Ministry: "وزارة التربية الوطنية والتعليم الأولي والرياضة",
@@ -60,9 +82,9 @@ public sealed record SchoolIdentity(
         City: string.Empty,
         Commune: string.Empty,
         SchoolYear: string.Empty,
-        LogoScale: 100,
-        SealScale: 100,
-        SignatureScale: 100,
+        LogoScale: DefaultScale,
+        SealScale: DefaultScale,
+        SignatureScale: DefaultScale,
         FooterText: "سلمت هذه الوثيقة للمعني(ة) بالأمر قصد الاستعمال فيما يقتضيه.");
 
     public IReadOnlyDictionary<string, string> ToMap() => new Dictionary<string, string>
@@ -78,9 +100,14 @@ public sealed record SchoolIdentity(
         [SchoolIdentityKeys.City] = City,
         [SchoolIdentityKeys.Commune] = Commune,
         [SchoolIdentityKeys.SchoolYear] = SchoolYear,
-        [SchoolIdentityKeys.LogoScale] = LogoScale.ToString(System.Globalization.CultureInfo.InvariantCulture),
-        [SchoolIdentityKeys.SealScale] = SealScale.ToString(System.Globalization.CultureInfo.InvariantCulture),
-        [SchoolIdentityKeys.SignatureScale] = SignatureScale.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        [SchoolIdentityKeys.LogoScale] = ClampScale(LogoScale).ToString(CultureInfo.InvariantCulture),
+        [SchoolIdentityKeys.SealScale] = ClampScale(SealScale).ToString(CultureInfo.InvariantCulture),
+        [SchoolIdentityKeys.SignatureScale] = ClampScale(SignatureScale).ToString(CultureInfo.InvariantCulture),
+        [SchoolIdentityKeys.MinistryLogoScale] = ClampScale(MinistryLogoScale).ToString(CultureInfo.InvariantCulture),
+        [SchoolIdentityKeys.MinistryLogoBase64] = MinistryLogoBase64 ?? string.Empty,
+        [SchoolIdentityKeys.LogoBase64] = LogoBase64 ?? string.Empty,
+        [SchoolIdentityKeys.SealBase64] = SealBase64 ?? string.Empty,
+        [SchoolIdentityKeys.SignatureBase64] = SignatureBase64 ?? string.Empty,
         [SchoolIdentityKeys.FooterText] = FooterText,
     };
 
@@ -91,12 +118,14 @@ public sealed record SchoolIdentity(
             map.TryGetValue(key, out string? v) && v is not null ? v : fallback;
         int GetScale(string key)
         {
-            if (map.TryGetValue(key, out string? v) && int.TryParse(v, out int n) && n > 0)
+            if (map.TryGetValue(key, out string? v)
+                && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n)
+                && n > 0)
             {
-                return n;
+                return Math.Clamp(n, MinScale, MaxScale);
             }
 
-            return 100;
+            return DefaultScale;
         }
 
         return new SchoolIdentity(
@@ -114,13 +143,13 @@ public sealed record SchoolIdentity(
             GetScale(SchoolIdentityKeys.LogoScale),
             GetScale(SchoolIdentityKeys.SealScale),
             GetScale(SchoolIdentityKeys.SignatureScale),
-            Get(SchoolIdentityKeys.FooterText, d.FooterText));
+            Get(SchoolIdentityKeys.FooterText, d.FooterText))
+        {
+            MinistryLogoScale = GetScale(SchoolIdentityKeys.MinistryLogoScale),
+            MinistryLogoBase64 = Get(SchoolIdentityKeys.MinistryLogoBase64, string.Empty),
+            LogoBase64 = Get(SchoolIdentityKeys.LogoBase64, string.Empty),
+            SealBase64 = Get(SchoolIdentityKeys.SealBase64, string.Empty),
+            SignatureBase64 = Get(SchoolIdentityKeys.SignatureBase64, string.Empty),
+        };
     }
-}
-
-/// <summary>Key/value persistence for the school_identity table.</summary>
-public interface ISchoolIdentityStore
-{
-    Task<SchoolIdentity> GetAsync(CancellationToken ct = default);
-    Task SaveAsync(SchoolIdentity identity, CancellationToken ct = default);
 }

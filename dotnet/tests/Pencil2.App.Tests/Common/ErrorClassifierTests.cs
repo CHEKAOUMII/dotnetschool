@@ -1,4 +1,5 @@
 using System.IO;
+using System.Printing;
 using System.Reflection;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
@@ -103,6 +104,29 @@ public sealed class ErrorClassifierTests
     }
 
     [Fact]
+    public void MixedAggregateExceptionChoosesHighestSeverity()
+    {
+        var expected = new StudentValidationException("invalid student");
+#pragma warning disable CA2201 // test input
+        var unexpected = new NullReferenceException("boom");
+#pragma warning restore CA2201
+        var aggWithUnexpected = new AggregateException(new OperationCanceledException(), expected, unexpected);
+
+        ErrorClassification unexpectedResult = ErrorClassifier.Classify(aggWithUnexpected);
+        Assert.Equal(ErrorKind.Unexpected, unexpectedResult.Kind);
+        Assert.Same(unexpected, unexpectedResult.Root);
+        Assert.Null(unexpectedResult.MessageKey);
+
+        var known = new IOException("disk full", unchecked((int)0x80070070));
+        var aggWithKnown = new AggregateException(expected, known);
+
+        ErrorClassification knownResult = ErrorClassifier.Classify(aggWithKnown);
+        Assert.Equal(ErrorKind.Known, knownResult.Kind);
+        Assert.Same(known, knownResult.Root);
+        Assert.Equal(KnownFailureKeys.DiskFull, knownResult.MessageKey);
+    }
+
+    [Fact]
     public void BusinessRuleExceptionWrappingSqliteExceptionClassifiesAsExpected()
     {
         var sqlite = new SqliteException("busy", 5);
@@ -187,6 +211,76 @@ public sealed class ErrorClassifierTests
         Assert.Equal(ErrorKind.Known, classification.Kind);
         Assert.Same(authEx, classification.Root);
         Assert.Equal(KnownFailureKeys.FileAccessDenied, classification.MessageKey);
+    }
+
+    public static TheoryData<Exception> FileNotFoundExceptions => new()
+    {
+        new FileNotFoundException("missing.xlsx"),
+        new DirectoryNotFoundException("missing dir"),
+        new PathTooLongException("path too long"),
+        new IOException("win32 file not found", unchecked((int)0x80070002)),
+        new IOException("win32 path not found", unchecked((int)0x80070003)),
+        new IOException("win32 filename range", unchecked((int)0x800700CE)),
+    };
+
+    [Theory]
+    [MemberData(nameof(FileNotFoundExceptions))]
+    public void MissingFileAndPathExceptionsClassifyAsFileNotFound(Exception ex)
+    {
+        ErrorClassification classification = ErrorClassifier.Classify(ex);
+
+        Assert.Equal(ErrorKind.Known, classification.Kind);
+        Assert.Same(ex, classification.Root);
+        Assert.Equal(KnownFailureKeys.FileNotFound, classification.MessageKey);
+    }
+
+    [Theory]
+    [InlineData(unchecked((int)0x80070005))]
+    [InlineData(unchecked((int)0x80070013))]
+    public void IOExceptionAccessDeniedAndWriteProtectClassifyAsFileAccessDenied(int hresult)
+    {
+        var ioEx = new IOException("denied", hresult);
+
+        ErrorClassification classification = ErrorClassifier.Classify(ioEx);
+
+        Assert.Equal(ErrorKind.Known, classification.Kind);
+        Assert.Same(ioEx, classification.Root);
+        Assert.Equal(KnownFailureKeys.FileAccessDenied, classification.MessageKey);
+    }
+
+    [Fact]
+    public void IOExceptionHandleDiskFullClassifiesAsDiskFull()
+    {
+        var ioEx = new IOException("handle disk full", unchecked((int)0x80070027)); // Win32 code 39
+
+        ErrorClassification classification = ErrorClassifier.Classify(ioEx);
+
+        Assert.Equal(ErrorKind.Known, classification.Kind);
+        Assert.Same(ioEx, classification.Root);
+        Assert.Equal(KnownFailureKeys.DiskFull, classification.MessageKey);
+    }
+
+    [Fact]
+    public void NonWin32FacilityIOExceptionDoesNotMisclassifyByLowWord()
+    {
+        var ioEx = new IOException("non-win32 facility", unchecked((int)0x80130020));
+
+        ErrorClassification classification = ErrorClassifier.Classify(ioEx);
+
+        Assert.Equal(ErrorKind.Unexpected, classification.Kind);
+        Assert.Null(classification.MessageKey);
+    }
+
+    [Fact]
+    public void PrintSystemExceptionClassifiesAsPrintFailed()
+    {
+        var printEx = new PrintSystemException();
+
+        ErrorClassification classification = ErrorClassifier.Classify(printEx);
+
+        Assert.Equal(ErrorKind.Known, classification.Kind);
+        Assert.Same(printEx, classification.Root);
+        Assert.Equal(KnownFailureKeys.PrintFailed, classification.MessageKey);
     }
 
     [Fact]

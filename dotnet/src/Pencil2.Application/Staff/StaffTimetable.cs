@@ -9,7 +9,15 @@ using Pencil2.Application.Timetable;
 namespace Pencil2.Application.Staff;
 
 /// <summary>Teacher identity as the staff pages know it (DB id plus display name).</summary>
-public sealed record TeacherIdentity(int? Id, string Name);
+public sealed record TeacherIdentity(int? Id, string Name)
+{
+    /// <summary>
+    /// Canonical key form used by batch timetable lookups: preserves <paramref name="id"/>
+    /// and trims <paramref name="name"/> (coalescing <c>null</c> to <see cref="string.Empty"/>).
+    /// </summary>
+    public static TeacherIdentity Normalize(int? id, string? name) =>
+        new(id, (name ?? string.Empty).Trim());
+}
 
 /// <summary>
 /// One weekly timetable lesson for a teacher. <see cref="Day"/> uses
@@ -25,7 +33,9 @@ public sealed record StaffLesson(
     string Section,
     string Subject,
     string TeacherKey,
-    string? CycleCode = null);
+    string? CycleCode = null,
+    string? Room = null,
+    string? ActivityId = null);
 
 /// <summary>
 /// Timetable read port for the staff pages, scoped to a school year and session cycle.
@@ -47,6 +57,35 @@ public interface IStaffTimetableReader
     Task<IReadOnlyList<StaffLesson>> GetTeacherLessonsAsync(
         int? teacherId, string teacherName, string schoolYear, string cycleCode,
         CancellationToken ct = default);
+
+    /// <summary>
+    /// Weekly lessons for a batch of teachers in one call. Implementations backed by a
+    /// shared store (such as <c>JsonStaffTimetableReader</c>) load and decode the timetable
+    /// once per batch instead of once per teacher. Keys in the returned dictionary are
+    /// normalized via <see cref="TeacherIdentity.Normalize(int?, string?)"/>.
+    /// </summary>
+    async Task<IReadOnlyDictionary<TeacherIdentity, IReadOnlyList<StaffLesson>>> GetTeachersLessonsBatchAsync(
+        IReadOnlyCollection<TeacherIdentity> teachers,
+        string schoolYear,
+        string cycleCode,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(teachers);
+        Dictionary<TeacherIdentity, IReadOnlyList<StaffLesson>> result = new();
+        foreach (TeacherIdentity teacher in teachers)
+        {
+            TeacherIdentity key = TeacherIdentity.Normalize(teacher.Id, teacher.Name);
+            if (result.ContainsKey(key))
+            {
+                continue;
+            }
+
+            result[key] = await GetTeacherLessonsAsync(key.Id, key.Name, schoolYear, cycleCode, ct)
+                .ConfigureAwait(false);
+        }
+
+        return result;
+    }
 }
 
 /// <summary>
@@ -66,4 +105,21 @@ public sealed class NullStaffTimetableReader : IStaffTimetableReader
         int? teacherId, string teacherName, string schoolYear, string cycleCode,
         CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<StaffLesson>>(Array.Empty<StaffLesson>());
+
+    public Task<IReadOnlyDictionary<TeacherIdentity, IReadOnlyList<StaffLesson>>> GetTeachersLessonsBatchAsync(
+        IReadOnlyCollection<TeacherIdentity> teachers,
+        string schoolYear,
+        string cycleCode,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(teachers);
+        Dictionary<TeacherIdentity, IReadOnlyList<StaffLesson>> result = new();
+        foreach (TeacherIdentity teacher in teachers)
+        {
+            TeacherIdentity key = TeacherIdentity.Normalize(teacher.Id, teacher.Name);
+            result[key] = Array.Empty<StaffLesson>();
+        }
+
+        return Task.FromResult<IReadOnlyDictionary<TeacherIdentity, IReadOnlyList<StaffLesson>>>(result);
+    }
 }

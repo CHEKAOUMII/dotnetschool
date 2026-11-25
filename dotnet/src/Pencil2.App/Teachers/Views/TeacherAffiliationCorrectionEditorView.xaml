@@ -66,12 +66,12 @@
             <TextBlock Text="التعديل المقترح للانتماء:" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8" />
 
             <StackPanel Margin="0,0,0,8" Visibility="{Binding Exists, Converter={StaticResource Ui.BoolToVisibility}}">
-              <RadioButton Content="إبقاء الانتماء وتعديل حالته / ملاحظته"
+              <RadioButton Style="{StaticResource Ui.Profile.Radio}" Content="إبقاء الانتماء وتعديل حالته / ملاحظته"
                            IsChecked="{Binding ProposedShouldExist, Mode=TwoWay}"
                            GroupName="AffiliationExistenceGroup"
                            Margin="0,0,0,8"
                            AutomationProperties.Name="إبقاء الانتماء اليدوي" />
-              <RadioButton Content="حذف الانتماء اليدوي كلياً من السلك"
+              <RadioButton Style="{StaticResource Ui.Profile.Radio}" Content="حذف الانتماء اليدوي كلياً من السلك"
                            IsChecked="{Binding ProposedShouldExist, Converter={StaticResource Ui.InverseBoolean}, Mode=TwoWay}"
                            GroupName="AffiliationExistenceGroup"
                            Margin="0,0,0,8"

@@ -4,12 +4,18 @@
              xmlns:ui="urn:pencil2-ui"
              FlowDirection="RightToLeft"
              FontFamily="{DynamicResource Pencil.FontMain}"
-             Background="{DynamicResource Pencil.SurfaceBg}">
+             Background="{DynamicResource Pencil.Background}">
   <ui:PageScaffold Title="الحصص التعويضية"
                    Subtitle="متابعة الحصص المفقودة بسبب الغياب وتسجيل تعويضها"
-                   Badge="{Binding SchoolYear}">
+                   Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
     <ui:PageScaffold.Actions>
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <CheckBox Content="طابع المؤسسة"
+                  IsChecked="{Binding ShowSeal, Mode=TwoWay}"
+                  VerticalAlignment="Center"
+                  Margin="0,0,8,0"
+                  AutomationProperties.Name="إظهار طابع المؤسسة عند الطباعة"
+                  ToolTip="إظهار طابع المؤسسة في التقرير المطبوع" />
         <Button Style="{StaticResource Ui.Button.Ghost}"
                 Command="{Binding ClearFiltersCommand}"
                 Content="مسح التصفية"

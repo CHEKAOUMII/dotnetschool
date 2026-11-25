@@ -1,0 +1,402 @@
+<UserControl x:Class="Pencil2.App.Staff.Views.InspectorsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:students="clr-namespace:Pencil2.App.Students"
+             xmlns:ui="urn:pencil2-ui"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}"
+             Background="{DynamicResource Pencil.SurfaceBg}">
+  <UserControl.Resources>
+    <students:AvatarBrushConverter x:Key="AvatarBrush" />
+    <students:InitialConverter x:Key="Initial" />
+  </UserControl.Resources>
+
+  <ui:PageScaffold Title="المفتشون"
+                   Subtitle="إدارة وتتبع قائمة المفتشين والزيارات والتخصصات"
+                   Badge="{Binding SchoolYear}">
+    <ui:PageScaffold.Actions>
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <Button Style="{StaticResource Ui.Button.Ghost}"
+                Command="{Binding ClearFiltersCommand}"
+                Content="مسح التصفية"
+                Margin="0,0,8,0"
+                AutomationProperties.Name="مسح كل الفلاتر"
+                ToolTip="مسح البحث وكل الفلاتر المحددة" />
+        <Button Style="{StaticResource Ui.Button.Toolbar}"
+                Command="{Binding RefreshCommand}"
+                AutomationProperties.Name="تحديث قائمة المفتشين"
+                ToolTip="إعادة تحميل قائمة المفتشين">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static ui:Icons.Refresh}" Style="{StaticResource Ui.Icon}"
+                       Margin="0,0,8,0" />
+            <TextBlock Text="تحديث" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </ui:PageScaffold.Actions>
+
+    <ui:PageScaffold.Footer>
+      <ui:PagerControl Page="{Binding Page}"
+                       TotalPages="{Binding TotalPages}"
+                       Total="{Binding Total}"
+                       PageSize="{Binding PageSize}"
+                       PrevCommand="{Binding PrevPageCommand}"
+                       NextCommand="{Binding NextPageCommand}"
+                       GoToPageCommand="{Binding GoToPageCommand}"
+                       AutomationProperties.Name="ترقيم صفحات المفتشين" />
+    </ui:PageScaffold.Footer>
+
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+      </Grid.RowDefinitions>
+
+      <!-- Top 4 StatCards in UniformGrid Columns=4 -->
+      <UniformGrid Grid.Row="0" Columns="4" Margin="0,0,0,12">
+        <ui:StatCard Glyph="{x:Static ui:Icons.People}"
+                     Value="{Binding TotalCount}"
+                     Label="إجمالي المفتشين"
+                     Severity="Primary"
+                     Margin="0,0,8,0"
+                     AutomationProperties.Name="{Binding TotalCount, StringFormat=إجمالي المفتشين: {0}}" />
+        <ui:StatCard Glyph="{x:Static ui:Icons.Success}"
+                     Value="{Binding ActiveCount}"
+                     Label="نشطون"
+                     Severity="Info"
+                     Margin="0,0,8,0"
+                     AutomationProperties.Name="{Binding ActiveCount, StringFormat=نشطون: {0}}" />
+        <ui:StatCard Glyph="{x:Static ui:Icons.Document}"
+                     Value="{Binding SpecialtiesCount}"
+                     Label="التخصصات"
+                     Severity="Neutral"
+                     Margin="0,0,8,0"
+                     AutomationProperties.Name="{Binding SpecialtiesCount, StringFormat=التخصصات: {0}}" />
+        <ui:StatCard Glyph="{x:Static ui:Icons.Calendar}"
+                     Value="{Binding VisitsThisMonthCount}"
+                     Label="زيارات هذا الشهر"
+                     Severity="Warning"
+                     AutomationProperties.Name="{Binding VisitsThisMonthCount, StringFormat=زيارات هذا الشهر: {0}}" />
+      </UniformGrid>
+
+      <!-- Inline Form Card -->
+      <Border Grid.Row="1" Style="{StaticResource Ui.Card}" Margin="0,0,0,12"
+              IsEnabled="{Binding CanWrite}">
+        <StackPanel>
+          <DockPanel LastChildFill="False" Margin="0,0,0,12">
+            <TextBlock Text="{Binding FormTitle}"
+                       Style="{StaticResource Ui.Text.Subtitle}"
+                       VerticalAlignment="Center"
+                       AutomationProperties.HeadingLevel="Level2" />
+            <Button DockPanel.Dock="Right"
+                    Style="{StaticResource Ui.Button.Ghost}"
+                    Content="إلغاء التعديل"
+                    Command="{Binding CancelEditCommand}"
+                    Visibility="{Binding IsEditing, Converter={StaticResource Ui.BoolToVisibility}}"
+                    AutomationProperties.Name="إلغاء التعديل" />
+          </DockPanel>
+
+          <!-- Form Error Banner -->
+          <Border Background="{DynamicResource Pencil.DangerSoft}"
+                  BorderBrush="{DynamicResource Pencil.Danger}"
+                  BorderThickness="1"
+                  CornerRadius="{DynamicResource Pencil.RadiusSm}"
+                  Padding="12,8"
+                  Margin="0,0,0,12"
+                  Visibility="{Binding HasFormError, Converter={StaticResource Ui.BoolToVisibility}}">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="{x:Static ui:Icons.Error}"
+                         Style="{StaticResource Ui.Icon}"
+                         Foreground="{DynamicResource Pencil.Danger}"
+                         Margin="0,0,8,0" />
+              <TextBlock Text="{Binding FormError}"
+                         Style="{StaticResource Ui.Text.Body}"
+                         Foreground="{DynamicResource Pencil.Danger}"
+                         VerticalAlignment="Center"
+                         AutomationProperties.LiveSetting="Assertive" />
+            </StackPanel>
+          </Border>
+
+          <!-- Form Fields Grid -->
+          <Grid>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <ui:FormField Grid.Row="0" Grid.Column="0" Label="الاسم العائلي" IsRequired="True" Margin="0,0,8,8">
+              <TextBox Text="{Binding LastName, UpdateSourceTrigger=PropertyChanged}"
+                       AutomationProperties.Name="الاسم العائلي للمفتش" />
+            </ui:FormField>
+
+            <ui:FormField Grid.Row="0" Grid.Column="1" Label="الاسم الشخصي" IsRequired="True" Margin="0,0,8,8">
+              <TextBox Text="{Binding FirstName, UpdateSourceTrigger=PropertyChanged}"
+                       AutomationProperties.Name="الاسم الشخصي للمفتش" />
+            </ui:FormField>
+
+            <ui:FormField Grid.Row="0" Grid.Column="2" Label="التخصص" IsRequired="True" Margin="0,0,8,8">
+              <ComboBox ItemsSource="{Binding SpecialtyOptions}"
+                        SelectedValue="{Binding Specialty}"
+                        AutomationProperties.Name="تخصص المفتش" />
+            </ui:FormField>
+
+            <ui:FormField Grid.Row="0" Grid.Column="3" Label="الحالة" Margin="0,0,0,8">
+              <ComboBox ItemsSource="{Binding StatusOptions}"
+                        SelectedValue="{Binding Status}"
+                        AutomationProperties.Name="حالة المفتش" />
+            </ui:FormField>
+
+            <ui:FormField Grid.Row="1" Grid.Column="0" Label="الهاتف" Margin="0,0,8,8">
+              <TextBox Text="{Binding Phone, UpdateSourceTrigger=PropertyChanged}"
+                       FlowDirection="LeftToRight"
+                       AutomationProperties.Name="هاتف المفتش" />
+            </ui:FormField>
+
+            <ui:FormField Grid.Row="1" Grid.Column="1" Label="البريد الإلكتروني" Margin="0,0,8,8">
+              <TextBox Text="{Binding Email, UpdateSourceTrigger=PropertyChanged}"
+                       FlowDirection="LeftToRight"
+                       AutomationProperties.Name="البريد الإلكتروني للمفتش" />
+            </ui:FormField>
+
+            <ui:FormField Grid.Row="1" Grid.Column="2" Label="تاريخ آخر زيارة" Margin="0,0,8,8">
+              <TextBox Text="{Binding LastVisitDate, UpdateSourceTrigger=PropertyChanged}"
+                       FlowDirection="LeftToRight"
+                       ToolTip="YYYY-MM-DD"
+                       AutomationProperties.Name="تاريخ آخر زيارة" />
+            </ui:FormField>
+
+            <ui:FormField Grid.Row="1" Grid.Column="3" Label="ملاحظات" Margin="0,0,0,8">
+              <TextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}"
+                       TextWrapping="Wrap"
+                       AcceptsReturn="True"
+                       MinHeight="80" MaxHeight="160" VerticalScrollBarVisibility="Auto"
+                       AutomationProperties.Name="ملاحظات حول المفتش" />
+            </ui:FormField>
+          </Grid>
+
+          <!-- Form Actions -->
+          <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+            <Button Style="{StaticResource Ui.Button.Primary}"
+                    Command="{Binding SaveCommand}"
+                    AutomationProperties.Name="حفظ بيانات المفتش">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{x:Static ui:Icons.Save}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+                <TextBlock Text="حفظ" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Style="{StaticResource Ui.Button.Ghost}"
+                    Content="إلغاء التعديل"
+                    Command="{Binding CancelEditCommand}"
+                    Visibility="{Binding IsEditing, Converter={StaticResource Ui.BoolToVisibility}}"
+                    Margin="8,0,0,0"
+                    AutomationProperties.Name="إلغاء التعديل" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <!-- Filter bar -->
+      <Border Grid.Row="2" Style="{StaticResource Ui.FilterPanel}">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+
+          <WrapPanel VerticalAlignment="Center">
+            <ui:FormField Label="البحث" Width="260" Margin="0,0,12,0">
+              <ui:SearchBox x:Name="SearchBox"
+                            Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                            Placeholder="الاسم، التخصص، البريد الإلكتروني…"
+                            DelayMs="0"
+                            AutomationProperties.Name="البحث في قائمة المفتشين" />
+            </ui:FormField>
+
+            <ui:FormField Label="الحالة" Width="140" Margin="0,0,12,0">
+              <ComboBox SelectedValue="{Binding StatusFilter}"
+                        SelectedValuePath="Tag"
+                        AutomationProperties.Name="تصفية حسب الحالة">
+                <ComboBoxItem Content="كل الحالات" Tag="" IsSelected="True" />
+                <ComboBoxItem Content="نشط" Tag="نشط" />
+                <ComboBoxItem Content="غير نشط" Tag="غير نشط" />
+              </ComboBox>
+            </ui:FormField>
+
+            <ui:FormField Label="التخصص" Width="180" Margin="0,0,12,0">
+              <ComboBox ItemsSource="{Binding FilterSpecialties}"
+                        SelectedValue="{Binding SpecialtyFilter}"
+                        AutomationProperties.Name="تصفية حسب التخصص" />
+            </ui:FormField>
+
+            <Button Style="{StaticResource Ui.Button.Ghost}"
+                    Content="مسح التصفية"
+                    Command="{Binding ClearFiltersCommand}"
+                    VerticalAlignment="Bottom"
+                    Margin="0,0,12,0"
+                    AutomationProperties.Name="مسح كل الفلاتر"
+                    ToolTip="مسح البحث وكل الفلاتر المحددة" />
+          </WrapPanel>
+
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+            <Border Style="{StaticResource Ui.Chip.Primary}" Margin="0,0,8,0">
+              <TextBlock Text="{Binding CounterText}"
+                         Style="{StaticResource Ui.Chip.Text}"
+                         AutomationProperties.LiveSetting="Polite"
+                         AutomationProperties.Name="عدد المفتشين" />
+            </Border>
+            <Border Style="{StaticResource Ui.Chip.Neutral}">
+              <TextBlock Text="{Binding RangeText}"
+                         Style="{StaticResource Ui.Chip.Text}"
+                         AutomationProperties.LiveSetting="Polite"
+                         AutomationProperties.Name="نطاق العرض" />
+            </Border>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- StateView + DataGrid -->
+      <ui:StateView Grid.Row="3"
+                    IsBusy="{Binding IsBusy}"
+                    BusyText="جارٍ تحميل قائمة المفتشين…"
+                    IsEmpty="{Binding HasNoResults}"
+                    EmptyIcon="{x:Static ui:Icons.People}"
+                    EmptyTitle="لا توجد نتائج مطابقة"
+                    EmptyText="جرّب تغيير معايير البحث أو تصفية الحالة والتخصص."
+                    ErrorText="{Binding ErrorMessage}"
+                    RetryCommand="{Binding RefreshCommand}"
+                    AutomationProperties.Name="حالة قائمة المفتشين">
+        <ui:StateView.EmptyAction>
+          <Button Style="{StaticResource Ui.Button.Ghost}"
+                  Content="مسح التصفية"
+                  HorizontalAlignment="Center"
+                  Command="{Binding ClearFiltersCommand}"
+                  AutomationProperties.Name="مسح كل الفلاتر" />
+        </ui:StateView.EmptyAction>
+
+        <DataGrid Style="{StaticResource Ui.DataGrid.Comfortable}"
+                  ItemsSource="{Binding Rows}"
+                  SelectedItem="{Binding SelectedRow}"
+                  AutoGenerateColumns="False"
+                  CanUserAddRows="False"
+                  IsReadOnly="True"
+                  CanUserSortColumns="False"
+                  SelectionMode="Single"
+                  AutomationProperties.Name="جدول المفتشين">
+          <DataGrid.Columns>
+            <!-- 1. #: RowNumber -->
+            <DataGridTextColumn Binding="{Binding RowNumber}"
+                                ElementStyle="{StaticResource Ui.Cell.NumberMuted}"
+                                CanUserSort="False" Width="44" Header="#" />
+
+            <!-- 2. الاسم الكامل: Full name with initials avatar + Notes subline -->
+            <DataGridTemplateColumn CanUserSort="False" Width="*" Header="الاسم الكامل">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <StackPanel Orientation="Horizontal" Margin="4,4">
+                    <Grid Width="34" Height="34" Margin="0,0,8,0">
+                      <Ellipse Fill="{Binding Inspector.FullName, Converter={StaticResource AvatarBrush}}" />
+                      <TextBlock Style="{StaticResource Ui.Text.BodyStrong}"
+                                 Foreground="{DynamicResource Pencil.OnPrimary}"
+                                 HorizontalAlignment="Center" VerticalAlignment="Center"
+                                 Text="{Binding Inspector.FullName, Converter={StaticResource Initial}}" />
+                    </Grid>
+                    <StackPanel VerticalAlignment="Center">
+                      <TextBlock Style="{StaticResource Ui.Text.BodyStrong}"
+                                 Text="{Binding Inspector.FullName}" />
+                      <TextBlock Style="{StaticResource Ui.Text.Caption}"
+                                 Text="{Binding Inspector.Notes}" />
+                    </StackPanel>
+                  </StackPanel>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+
+            <!-- 3. التخصص: Specialty (badge) -->
+            <DataGridTemplateColumn CanUserSort="False" Width="140" Header="التخصص">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <Border Style="{StaticResource Ui.Chip.Primary}" HorizontalAlignment="Center">
+                    <TextBlock Style="{StaticResource Ui.Chip.Text}"
+                               Text="{Binding Inspector.Specialty}" />
+                  </Border>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+
+            <!-- 4. الهاتف: Phone (LTR, Ui.Cell.Number) -->
+            <DataGridTemplateColumn CanUserSort="False" Width="130" Header="الهاتف">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <TextBlock Style="{StaticResource Ui.Cell.Number}"
+                             Text="{Binding Inspector.Phone, TargetNullValue='-'}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+
+            <!-- 5. البريد الإلكتروني: Email (LTR, Ui.Cell.Number) -->
+            <DataGridTemplateColumn CanUserSort="False" Width="180" Header="البريد الإلكتروني">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <TextBlock Style="{StaticResource Ui.Cell.Number}"
+                             Text="{Binding Inspector.Email, TargetNullValue='-'}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+
+            <!-- 6. الحالة: Status (badge: green if "نشط", danger otherwise) -->
+            <DataGridTemplateColumn CanUserSort="False" Width="110" Header="الحالة">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <Border x:Name="StatusBadge" Style="{StaticResource Ui.Chip.Danger}" HorizontalAlignment="Center">
+                    <TextBlock Style="{StaticResource Ui.Chip.Text}"
+                               Text="{Binding Inspector.Status}" />
+                  </Border>
+                  <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Inspector.Status}" Value="نشط">
+                      <Setter TargetName="StatusBadge" Property="Background" Value="{DynamicResource Pencil.SuccessSoft}" />
+                      <Setter TargetName="StatusBadge" Property="TextElement.Foreground" Value="{DynamicResource Pencil.Success}" />
+                    </DataTrigger>
+                  </DataTemplate.Triggers>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+
+            <!-- 7. الإجراءات: Edit button, Delete button -->
+            <DataGridTemplateColumn CanUserSort="False" Width="140" Header="الإجراءات">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                    <Button Style="{StaticResource Ui.Button.Toolbar}"
+                            Content="تعديل"
+                            Command="{Binding DataContext.EditRowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding}"
+                            IsEnabled="{Binding DataContext.CanWrite, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            Visibility="{Binding DataContext.CanWrite, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Ui.BoolToVisibility}}"
+                            Margin="0,0,8,0"
+                            ToolTip="تعديل بيانات المفتش"
+                            AutomationProperties.Name="تعديل بيانات المفتش" />
+                    <Button Style="{StaticResource Ui.Button.DangerOutline}"
+                            Content="حذف"
+                            Command="{Binding DataContext.DeleteRowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding}"
+                            IsEnabled="{Binding DataContext.CanWrite, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            Visibility="{Binding DataContext.CanWrite, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Ui.BoolToVisibility}}"
+                            ToolTip="حذف المفتش"
+                            AutomationProperties.Name="حذف المفتش" />
+                  </StackPanel>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+          </DataGrid.Columns>
+        </DataGrid>
+      </ui:StateView>
+    </Grid>
+  </ui:PageScaffold>
+</UserControl>

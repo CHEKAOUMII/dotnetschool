@@ -5,6 +5,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Pencil2.Domain.Absences;
+using Pencil2.Domain.Lookups;
 
 namespace Pencil2.Infrastructure.Data;
 
@@ -26,5 +27,10 @@ public sealed class CorrespondenceLetterEntityConfiguration : IEntityTypeConfigu
         builder.Property(e => e.CreatedAt).HasColumnName("created_at");
         builder.Property(e => e.DeletedAt).HasColumnName("deleted_at");
         builder.HasIndex(e => new { e.SchoolYear, e.CycleCode });
+        builder.HasOne<Cycle>().WithMany()
+            .HasForeignKey(e => e.CycleCode)
+            .HasPrincipalKey(c => c.Code)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

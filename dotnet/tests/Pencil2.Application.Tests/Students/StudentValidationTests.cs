@@ -32,4 +32,27 @@ public sealed class StudentValidationTests
             CultureInfo.CurrentCulture = original;
         }
     }
+
+    [Fact]
+    public void ValidationErrorsUseArabicLabelsAndDayMonthYearHint()
+    {
+        var fields = new Dictionary<string, object?>
+        {
+            ["code"] = "",
+            ["full_name"] = "أحمد",
+            ["school_year"] = null,
+        };
+
+        var missingEx = Assert.Throws<Pencil2.Domain.Students.StudentValidationException>(
+            () => StudentValidation.RequireFields(fields, "code", "full_name", "school_year"));
+        Assert.Equal("الحقول المطلوبة ناقصة: رمز مسار، السنة الدراسية", missingEx.Message);
+
+        var requiredDateEx = Assert.Throws<Pencil2.Domain.Students.StudentValidationException>(
+            () => StudentValidation.RequireDate("birth_date", ""));
+        Assert.Equal("تاريخ الازدياد: التاريخ مطلوب.", requiredDateEx.Message);
+
+        var badFormatEx = Assert.Throws<Pencil2.Domain.Students.StudentValidationException>(
+            () => StudentValidation.RequireDate("movement_date", "not-a-date"));
+        Assert.Equal("تاريخ الحركة: صيغة التاريخ غير صحيحة (dd/MM/yyyy).", badFormatEx.Message);
+    }
 }

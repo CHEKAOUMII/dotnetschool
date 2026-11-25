@@ -1,0 +1,11 @@
+<DsAgentExport xmlns="http://tempuri.org/DsAgentExport.xsd" xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <NewDataSet>
+    <R_GRADE><CD_GRADE>G1</CD_GRADE><LL_GRADE>PROF. DE L ENS. SECOND. QUALIFIE 1ER GR.</LL_GRADE><LA_GRADE> </LA_GRADE></R_GRADE>
+    <R_CADRE><CD_CADRE>C1</CD_CADRE><LL_CADRE>PROFESSEUR DE L ENS SECONDAIRE QUALIFIE</LL_CADRE><LA_CADRE></LA_CADRE></R_CADRE>
+    <R_SitFam><Sit_Fam>2</Sit_Fam><LL_SitFam>MARIE</LL_SitFam><LA_SitFam> </LA_SitFam></R_SitFam>
+    <DATAIDENTIFPERSONNEL>
+      <PPR>100010</PPR><NOMA>اسم تجريبي</NOMA><PRENOMA>أستاذ</PRENOMA>
+      <CD_GRADE>G1</CD_GRADE><CD_CADRE>C1</CD_CADRE><SIT_FAM>2</SIT_FAM>
+    </DATAIDENTIFPERSONNEL>
+  </NewDataSet>
+</DsAgentExport>

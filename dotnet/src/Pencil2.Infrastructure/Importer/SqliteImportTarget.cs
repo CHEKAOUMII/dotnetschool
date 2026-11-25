@@ -18,6 +18,7 @@
 using System.Data.Common;
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata;
@@ -35,6 +36,30 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
     private const ulong FnvOffsetBasis = 14695981039346656037UL;
     private const ulong FnvPrime = 1099511628211UL;
 
+    private static readonly HashSet<string> TeacherAssignmentNullSafeColumns =
+        new(StringComparer.Ordinal) { "level_code", "section", "subject_code" };
+
+    private static readonly string[] TeacherAssignmentNaturalKeyColumns =
+        ["teacher_id", "school_year", "cycle_code", "level_code", "section", "subject_code"];
+
+    private static readonly Regex FilterAndSplitter = new(
+        @"\s+AND\s+", RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+    private static readonly Regex FilterOrDetector = new(
+        @"\bOR\b", RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+    private static readonly Regex FilterIsNotNull = new(
+        @"^(?<col>""[^""]+""|\[[^\]]+\]|[A-Za-z_][A-Za-z0-9_]*)\s+IS\s+NOT\s+NULL$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+    private static readonly Regex FilterIsNull = new(
+        @"^(?<col>""[^""]+""|\[[^\]]+\]|[A-Za-z_][A-Za-z0-9_]*)\s+IS\s+NULL$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+    private static readonly Regex FilterNotEmptyString = new(
+        @"^(?<col>""[^""]+""|\[[^\]]+\]|[A-Za-z_][A-Za-z0-9_]*)\s*(?:<>|!=)\s*''$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
     private readonly IDbContextFactory<Pencil2DbContext> _factory;
     private readonly string _importTime;
     private readonly TimeProvider _clock;
@@ -50,6 +75,7 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
     private readonly Dictionary<string, IReadOnlyDictionary<string, ImportColumnKind>> _columnKinds =
         new(StringComparer.Ordinal);
     private readonly Dictionary<string, long> _nullCoercions = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, long> _orphanedFkCoercions = new(StringComparer.Ordinal);
     private bool _skipCurrent;
     private readonly Dictionary<string, long> _skippedTables = new(StringComparer.Ordinal);
     private readonly Dictionary<string, List<string>> _droppedColumns = new(StringComparer.Ordinal);
@@ -66,6 +92,10 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
     private DbCommand? _studentCycleLookupCommand;
     private readonly Dictionary<(string Code, string Year), string?> _studentCycleCache = new();
     private readonly Dictionary<IReadOnlyDictionary<string, object?>, string> _resolvedRowCycles = new(ReferenceEqualityComparer.Instance);
+    private HashSet<(long Id, string SchoolYear)>? _existingStudents;
+    private HashSet<(long Id, string SchoolYear)>? _existingTeachers;
+    private HashSet<string>? _existingSubjectCodes;
+    private HashSet<string>? _existingCycleCodes;
     // LOOKUP-COERCION-2B-START (step 2b owns this field + property + the WriteBatch
     // guard below: lookup-bound NULLs quarantine, never neutrally coerce)
     private readonly Dictionary<string, long> _lookupQuarantinedRows = new(StringComparer.Ordinal);
@@ -91,6 +121,12 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
     /// target columns, plus blank values in nullable FK columns written as NULL.
     /// </summary>
     public IReadOnlyDictionary<string, long> NullCoercions => _nullCoercions;
+
+    /// <summary>
+    /// Per table: non-empty optional FK references (missing parents or unrecognized
+    /// optional cycle codes) coerced to NULL prior to insert.
+    /// </summary>
+    public IReadOnlyDictionary<string, long> OrphanedFkCoercions => _orphanedFkCoercions;
 
     /// <summary>Per table: source columns that have no target column (data not carried over).</summary>
     public IReadOnlyDictionary<string, List<string>> DroppedColumns => _droppedColumns;
@@ -191,6 +227,7 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
             _droppedColumns[table] = dropped;
         }
 
+        await LoadParentKeyCachesAsync(ct).ConfigureAwait(false);
         await PrepareTableCommandsAsync(ct).ConfigureAwait(false);
     }
 
@@ -305,9 +342,16 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
             catch (SqliteException ex)
             {
                 // H23: one bad row is a report entry, not an aborted school-wide import.
+                string reason = DbFailureClassifier.Classify(ex) switch
+                {
+                    DbFailure.Duplicate => "رفضت قاعدة البيانات المستهدفة السجل لتكرار قيمة فريدة.",
+                    DbFailure.RelatedRecord => "رفضت قاعدة البيانات المستهدفة السجل لعدم توفر سجل مرتبط.",
+                    DbFailure.InvalidData => "رفضت قاعدة البيانات المستهدفة السجل لمخالفة قيود البيانات.",
+                    _ => "رفضت قاعدة البيانات المستهدفة السجل.",
+                };
                 rejects.Add(new ImportReject(
                     table,
-                    $"target rejected row: {ex.Message}",
+                    reason,
                     LegacyKey(row),
                     $"sqlite={ex.SqliteErrorCode}"));
             }
@@ -446,13 +490,13 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
 
             foreach (NaturalKey key in _naturalKeys)
             {
-                if (!key.Columns.All(_writeColumns.Contains))
+                if (!key.Columns.All(c => _writeColumns.Contains(c) || (key.IsNullSafe(c) && _targetColumns.Contains(c))))
                 {
                     continue;
                 }
 
                 string where = string.Join(" AND ", key.Columns.Select(
-                    (c, i) => $"{Quote(c)} = $k{i.ToString(CultureInfo.InvariantCulture)}"));
+                    (c, i) => $"{Quote(c)} {(key.IsNullSafe(c) ? "IS" : "=")} $k{i.ToString(CultureInfo.InvariantCulture)}"));
                 string sql = $"SELECT {string.Join(", ", _pkColumns.Select(Quote))} FROM {Quote(_targetTable)} " +
                              $"WHERE {where}{(key.Filter is null ? string.Empty : $" AND ({key.Filter})")} LIMIT 1;";
                 DbCommand probe = await CreatePreparedCommandAsync(sql, key.Columns.Count, "$k", ct)
@@ -506,6 +550,10 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
         }
 
         _probeCommands.Clear();
+        _existingStudents = null;
+        _existingTeachers = null;
+        _existingSubjectCodes = null;
+        _existingCycleCodes = null;
     }
 
     /// <summary>
@@ -606,6 +654,7 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
             ["skippedTables"] = _skippedTables.Count,
             ["skippedRows"] = _skippedTables.Values.Sum(),
             ["nullCoercions"] = _nullCoercions.Values.Sum(),
+            ["orphanedFkCoercions"] = _orphanedFkCoercions.Values.Sum(),
             ["droppedColumns"] = _droppedColumns.Values.Sum(columns => (long)columns.Count),
         };
 
@@ -733,19 +782,59 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
         if (string.Equals(_targetTable, "absences", StringComparison.Ordinal)
             && string.Equals(targetColumn, "cycle_code", StringComparison.Ordinal))
         {
-            if (value is not null && value is string s && !string.IsNullOrWhiteSpace(s))
+            string? rawCycle = value is null ? null : Convert.ToString(value, CultureInfo.InvariantCulture);
+            if (!string.IsNullOrWhiteSpace(rawCycle))
             {
-                return value;
+                return ImportTables.MapLegacyCycleCode(rawCycle);
             }
 
             if (_resolvedRowCycles.TryGetValue(row, out string? resolved))
             {
-                return resolved;
+                return string.IsNullOrWhiteSpace(resolved) ? resolved : ImportTables.MapLegacyCycleCode(resolved);
             }
+        }
+
+        if ((string.Equals(_targetTable, "correspondence", StringComparison.Ordinal)
+                || string.Equals(_targetTable, "compensation_tracking", StringComparison.Ordinal))
+            && string.Equals(targetColumn, "cycle_code", StringComparison.Ordinal))
+        {
+            if (value is null)
+            {
+                return null;
+            }
+
+            string? rawCycle = Convert.ToString(value, CultureInfo.InvariantCulture);
+            if (string.IsNullOrWhiteSpace(rawCycle))
+            {
+                return null;
+            }
+
+            string mapped = ImportTables.MapLegacyCycleCode(rawCycle);
+            if (_existingCycleCodes is not null && !_existingCycleCodes.Contains(mapped))
+            {
+                if (countCoercion)
+                {
+                    _orphanedFkCoercions[table] = _orphanedFkCoercions.GetValueOrDefault(table) + 1;
+                }
+
+                return null;
+            }
+
+            return mapped;
         }
 
         if (value is not null)
         {
+            if (IsOrphanedOptionalForeignKey(table, targetColumn, value, row))
+            {
+                if (countCoercion)
+                {
+                    _orphanedFkCoercions[table] = _orphanedFkCoercions.GetValueOrDefault(table) + 1;
+                }
+
+                return null;
+            }
+
             return value;
         }
 
@@ -852,22 +941,31 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
         foreach (PreparedProbe probe in _probeCommands)
         {
             NaturalKey key = probe.Key;
+            if (!MatchesFilter(table, key.Filter, row))
+            {
+                continue;
+            }
+
             object?[] values = new object?[key.Columns.Count];
             bool hasNull = false;
             for (int i = 0; i < key.Columns.Count; i++)
             {
-                values[i] = ResolveValue(table, key.Columns[i], row, countCoercion: false);
-                hasNull |= values[i] is null;
+                string col = key.Columns[i];
+                values[i] = ResolveValue(table, col, row, countCoercion: false);
+                if (!key.IsNullSafe(col) && values[i] is null)
+                {
+                    hasNull = true;
+                }
             }
 
             if (hasNull)
             {
-                continue; // SQLite treats NULLs in a unique key as distinct.
+                continue; // SQLite treats NULLs in a standard unique key as distinct.
             }
 
             for (int i = 0; i < values.Length; i++)
             {
-                probe.Command.Parameters[i].Value = values[i]!;
+                probe.Command.Parameters[i].Value = values[i] ?? DBNull.Value;
             }
 
             await using DbDataReader reader = await probe.Command.ExecuteReaderAsync(ct).ConfigureAwait(false);
@@ -904,6 +1002,224 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
         }
 
         return null;
+    }
+
+    private async Task LoadParentKeyCachesAsync(CancellationToken ct)
+    {
+        bool isGrades = string.Equals(_targetTable, "grades", StringComparison.Ordinal);
+        bool isStaffAttendance = string.Equals(_targetTable, "staff_attendance", StringComparison.Ordinal);
+        bool isCompensation = string.Equals(_targetTable, "compensation_tracking", StringComparison.Ordinal);
+        bool isCorrespondence = string.Equals(_targetTable, "correspondence", StringComparison.Ordinal);
+
+        if (isGrades && _writeColumns.Contains("student_id"))
+        {
+            // Include soft-deleted parents: SQLite FKs still reference soft-deleted rows.
+            _existingStudents = await LoadIdYearSetAsync("students", ct).ConfigureAwait(false);
+        }
+
+        if ((isGrades || isStaffAttendance || isCompensation) && _writeColumns.Contains("teacher_id"))
+        {
+            _existingTeachers = await LoadIdYearSetAsync("teachers", ct).ConfigureAwait(false);
+        }
+
+        if (isGrades && _writeColumns.Contains("subject_code"))
+        {
+            _existingSubjectCodes = await LoadStringSetAsync("education_subjects", ct).ConfigureAwait(false);
+        }
+
+        if ((isCorrespondence || isCompensation) && _writeColumns.Contains("cycle_code"))
+        {
+            _existingCycleCodes = await LoadStringSetAsync("cycles", ct).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<HashSet<(long Id, string SchoolYear)>> LoadIdYearSetAsync(
+        string parentTable, CancellationToken ct)
+    {
+        var set = new HashSet<(long Id, string SchoolYear)>();
+        await using DbCommand cmd = _db!.Database.GetDbConnection().CreateCommand();
+        cmd.Transaction = _tx!.GetDbTransaction();
+        cmd.CommandText = string.Equals(parentTable, "students", StringComparison.Ordinal)
+            ? "SELECT id, school_year FROM students WHERE school_year IS NOT NULL;"
+            : "SELECT id, school_year FROM teachers WHERE school_year IS NOT NULL;";
+        await using DbDataReader reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            if (!reader.IsDBNull(0) && !reader.IsDBNull(1))
+            {
+                set.Add((reader.GetInt64(0), reader.GetString(1)));
+            }
+        }
+
+        return set;
+    }
+
+    private async Task<HashSet<string>> LoadStringSetAsync(string parentTable, CancellationToken ct)
+    {
+        var set = new HashSet<string>(StringComparer.Ordinal);
+        await using DbCommand cmd = _db!.Database.GetDbConnection().CreateCommand();
+        cmd.Transaction = _tx!.GetDbTransaction();
+        cmd.CommandText = string.Equals(parentTable, "cycles", StringComparison.Ordinal)
+            ? "SELECT code FROM cycles;"
+            : "SELECT subject_code FROM education_subjects;";
+        await using DbDataReader reader = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            if (!reader.IsDBNull(0))
+            {
+                set.Add(reader.GetString(0));
+            }
+        }
+
+        return set;
+    }
+
+    private bool IsOrphanedOptionalForeignKey(
+        string table, string targetColumn, object value, IReadOnlyDictionary<string, object?> row)
+    {
+        if (string.Equals(_targetTable, "grades", StringComparison.Ordinal)
+            && string.Equals(targetColumn, "student_id", StringComparison.Ordinal)
+            && _existingStudents is not null)
+        {
+            string? schoolYear = Convert.ToString(
+                ResolveValue(table, "school_year", row, countCoercion: false),
+                CultureInfo.InvariantCulture);
+            return !TryParseInt64(value, out long studentId)
+                || string.IsNullOrEmpty(schoolYear)
+                || !_existingStudents.Contains((studentId, schoolYear));
+        }
+
+        if ((string.Equals(_targetTable, "grades", StringComparison.Ordinal)
+                || string.Equals(_targetTable, "staff_attendance", StringComparison.Ordinal)
+                || string.Equals(_targetTable, "compensation_tracking", StringComparison.Ordinal))
+            && string.Equals(targetColumn, "teacher_id", StringComparison.Ordinal)
+            && _existingTeachers is not null)
+        {
+            string? schoolYear = Convert.ToString(
+                ResolveValue(table, "school_year", row, countCoercion: false),
+                CultureInfo.InvariantCulture);
+            return !TryParseInt64(value, out long teacherId)
+                || string.IsNullOrEmpty(schoolYear)
+                || !_existingTeachers.Contains((teacherId, schoolYear));
+        }
+
+        if (string.Equals(_targetTable, "grades", StringComparison.Ordinal)
+            && string.Equals(targetColumn, "subject_code", StringComparison.Ordinal)
+            && _existingSubjectCodes is not null)
+        {
+            string? subjectCode = Convert.ToString(value, CultureInfo.InvariantCulture);
+            return string.IsNullOrEmpty(subjectCode) || !_existingSubjectCodes.Contains(subjectCode);
+        }
+
+        return false;
+    }
+
+    private bool MatchesFilter(string table, string? filter, IReadOnlyDictionary<string, object?> row)
+    {
+        if (string.IsNullOrWhiteSpace(filter) || FilterOrDetector.IsMatch(filter))
+        {
+            return true;
+        }
+
+        foreach (string rawClause in FilterAndSplitter.Split(filter))
+        {
+            string clause = rawClause.Trim();
+            while (clause.StartsWith('(') && clause.EndsWith(')'))
+            {
+                clause = clause[1..^1].Trim();
+            }
+
+            if (clause.Length == 0)
+            {
+                continue;
+            }
+
+            Match notNullMatch = FilterIsNotNull.Match(clause);
+            if (notNullMatch.Success)
+            {
+                string col = UnquoteIdentifier(notNullMatch.Groups["col"].Value);
+                if (ResolveValue(table, col, row, countCoercion: false) is null)
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            Match nullMatch = FilterIsNull.Match(clause);
+            if (nullMatch.Success)
+            {
+                string col = UnquoteIdentifier(nullMatch.Groups["col"].Value);
+                if (ResolveValue(table, col, row, countCoercion: false) is not null)
+                {
+                    return false;
+                }
+
+                continue;
+            }
+
+            Match notEmptyMatch = FilterNotEmptyString.Match(clause);
+            if (notEmptyMatch.Success)
+            {
+                string col = UnquoteIdentifier(notEmptyMatch.Groups["col"].Value);
+                object? val = ResolveValue(table, col, row, countCoercion: false);
+                if (val is null || string.Equals(Convert.ToString(val, CultureInfo.InvariantCulture), string.Empty, StringComparison.Ordinal))
+                {
+                    return false;
+                }
+
+                continue;
+            }
+        }
+
+        return true;
+    }
+
+    private static string UnquoteIdentifier(string identifier)
+    {
+        if ((identifier.StartsWith('"') && identifier.EndsWith('"'))
+            || (identifier.StartsWith('[') && identifier.EndsWith(']')))
+        {
+            return identifier[1..^1].Replace("\"\"", "\"", StringComparison.Ordinal);
+        }
+
+        return identifier;
+    }
+
+    private static bool TryParseInt64(object value, out long result)
+    {
+        switch (value)
+        {
+            case long l:
+                result = l;
+                return true;
+            case int i:
+                result = i;
+                return true;
+            case short s:
+                result = s;
+                return true;
+            case byte b:
+                result = b;
+                return true;
+            case sbyte sb:
+                result = sb;
+                return true;
+            case uint ui:
+                result = ui;
+                return true;
+            case ushort us:
+                result = us;
+                return true;
+            case ulong ul when ul <= long.MaxValue:
+                result = (long)ul;
+                return true;
+            case string str:
+                return long.TryParse(str.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out result);
+            default:
+                result = 0;
+                return false;
+        }
     }
 
     private void MarkQuarantined(string table, IReadOnlyDictionary<string, object?> row)
@@ -1110,7 +1426,7 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
         }
 
         IEntityType? entity = FindEntityType(table);
-        List<NaturalKey> naturalKeys = ReadNaturalKeys(entity, pk);
+        List<NaturalKey> naturalKeys = ReadNaturalKeys(table, entity, pk);
         Dictionary<string, EnumDomain> enumDomains = ReadEnumDomains(entity);
         return new TargetMetadata(
             columns,
@@ -1126,16 +1442,31 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
         _db!.Model.GetEntityTypes().FirstOrDefault(
             e => string.Equals(e.GetTableName(), table, StringComparison.Ordinal));
 
-    private static List<NaturalKey> ReadNaturalKeys(IEntityType? entity, List<(string Name, int Order)> pk)
+    private static List<NaturalKey> ReadNaturalKeys(
+        string table, IEntityType? entity, List<(string Name, int Order)> pk)
     {
         var result = new List<NaturalKey>();
+        var pkColumns = new HashSet<string>(pk.Select(p => p.Name), StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        // SQLite enforces ix_teacher_teaching_assignments_unique_scope via IFNULL(col, char(0))
+        // rather than an EF HasIndex definition; register its NULL-safe probe explicitly.
+        if (string.Equals(table, "teacher_teaching_assignments", StringComparison.Ordinal))
+        {
+            AddNaturalKey(
+                result,
+                seen,
+                TeacherAssignmentNaturalKeyColumns,
+                filter: null,
+                pkColumns,
+                TeacherAssignmentNullSafeColumns);
+        }
+
         if (entity is null)
         {
             return result;
         }
 
-        var pkColumns = new HashSet<string>(pk.Select(p => p.Name), StringComparer.Ordinal);
-        var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (IKey key in entity.GetKeys())
         {
             if (key.IsPrimaryKey())
@@ -1165,18 +1496,21 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
         HashSet<string> seen,
         IEnumerable<string> columns,
         string? filter,
-        HashSet<string> pkColumns)
+        HashSet<string> pkColumns,
+        IReadOnlySet<string>? nullSafeColumns = null)
     {
         List<string> list = columns.ToList();
-        if (list.Count == 0 || list.All(pkColumns.Contains))
+        if (list.Count == 0
+            || list.All(pkColumns.Contains)
+            || (pkColumns.Count > 0 && pkColumns.IsSubsetOf(list)))
         {
-            return; // The primary key already guarantees this uniqueness.
+            return; // The primary key already guarantees this uniqueness (e.g. (id, school_year) alternate keys).
         }
 
         string fingerprint = string.Join("\0", list) + "|" + (filter ?? string.Empty);
         if (seen.Add(fingerprint))
         {
-            result.Add(new NaturalKey(list, filter));
+            result.Add(new NaturalKey(list, filter, nullSafeColumns));
         }
     }
 
@@ -1222,7 +1556,14 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
         return result;
     }
 
-    private sealed record NaturalKey(IReadOnlyList<string> Columns, string? Filter);
+    private sealed record NaturalKey(
+        IReadOnlyList<string> Columns,
+        string? Filter,
+        IReadOnlySet<string>? NullSafeColumns = null)
+    {
+        public bool IsNullSafe(string column) =>
+            NullSafeColumns is not null && NullSafeColumns.Contains(column);
+    }
 
     private sealed record PreparedProbe(NaturalKey Key, DbCommand Command);
 

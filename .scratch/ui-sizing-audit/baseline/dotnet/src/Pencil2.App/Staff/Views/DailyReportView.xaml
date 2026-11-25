@@ -1,0 +1,501 @@
+<UserControl x:Class="Pencil2.App.Staff.Views.DailyReportView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="urn:pencil2-ui"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}"
+             Background="{DynamicResource Pencil.SurfaceBg}">
+  <ui:PageScaffold Title="التقرير اليومي للمؤسسة"
+                   Subtitle="ملخص شامل لحضور الأساتذة، غياب التلاميذ، الحصص التعويضية، وسجل الأنشطة والزيارات"
+                   Badge="{Binding SchoolYear}">
+    <ui:PageScaffold.Actions>
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <CheckBox Content="طابع المؤسسة"
+                  IsChecked="{Binding ShowSeal, Mode=TwoWay}"
+                  VerticalAlignment="Center"
+                  Margin="0,0,8,0"
+                  AutomationProperties.Name="إظهار طابع المؤسسة عند الطباعة"
+                  ToolTip="إظهار طابع المؤسسة في التقرير المطبوع" />
+        <Button Style="{StaticResource Ui.Button.Toolbar}"
+                Command="{Binding PrintCommand}"
+                Margin="0,0,8,0"
+                AutomationProperties.Name="طباعة التقرير اليومي"
+                ToolTip="طباعة التقرير الرسمي (A4) مع خانتي التوقيع">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static ui:Icons.Print}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+            <TextBlock Text="طباعة التقرير" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Style="{StaticResource Ui.Button.Toolbar}"
+                Command="{Binding RefreshCommand}"
+                AutomationProperties.Name="تحديث التقرير اليومي"
+                ToolTip="إعادة تحميل تقرير اليوم">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static ui:Icons.Refresh}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+            <TextBlock Text="تحديث" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </ui:PageScaffold.Actions>
+
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel>
+        <!-- Compact Header / Date & Context Bar -->
+        <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,12">
+          <WrapPanel VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,4">
+              <Button Style="{StaticResource Ui.Button.Toolbar}"
+                      Content="◀"
+                      Command="{Binding PreviousDayCommand}"
+                      ToolTip="اليوم السابق"
+                      Margin="0,0,4,0"
+                      AutomationProperties.Name="اليوم السابق" />
+              <DatePicker SelectedDate="{Binding SelectedDate, Mode=TwoWay}"
+                          Width="135"
+                          VerticalAlignment="Center"
+                          Margin="0,0,4,0"
+                          AutomationProperties.Name="منتقي تاريخ التقرير" />
+              <TextBox Text="{Binding ReportDate, UpdateSourceTrigger=PropertyChanged}"
+                       Width="105"
+                       FlowDirection="LeftToRight"
+                       VerticalAlignment="Center"
+                       ToolTip="YYYY-MM-DD"
+                       Margin="0,0,4,0"
+                       AutomationProperties.Name="تاريخ التقرير" />
+              <Button Style="{StaticResource Ui.Button.Toolbar}"
+                      Content="▶"
+                      Command="{Binding NextDayCommand}"
+                      ToolTip="اليوم الموالي"
+                      Margin="0,0,4,0"
+                      AutomationProperties.Name="اليوم الموالي" />
+              <Button Style="{StaticResource Ui.Button.Ghost}"
+                      Content="اليوم"
+                      Command="{Binding TodayCommand}"
+                      ToolTip="العودة إلى تاريخ اليوم"
+                      AutomationProperties.Name="تاريخ اليوم" />
+            </StackPanel>
+
+            <Border Style="{StaticResource Ui.Chip.Neutral}" VerticalAlignment="Center" Height="30" Margin="0,0,8,4">
+              <TextBlock Style="{StaticResource Ui.Chip.Text}"
+                         Text="{Binding ContextLabel, StringFormat=السلك: {0}}"
+                         VerticalAlignment="Center" />
+            </Border>
+
+            <CheckBox Content="سياق إداري (بدون توليد تعويضات)"
+                      IsChecked="{Binding IsAdministrative}"
+                      VerticalAlignment="Center"
+                      Margin="0,0,12,4"
+                      AutomationProperties.Name="سياق إداري" />
+
+            <Border Style="{StaticResource Ui.Chip.Primary}" VerticalAlignment="Center" Height="30" Margin="0,0,8,4">
+              <TextBlock Style="{StaticResource Ui.Chip.Text}"
+                         Text="{Binding CompensationSummaryText}"
+                         VerticalAlignment="Center"
+                         AutomationProperties.Name="ملخص التعويض" />
+            </Border>
+          </WrapPanel>
+        </Border>
+
+        <!-- Error / Warning Banners -->
+        <Border Background="{DynamicResource Pencil.DangerSoft}"
+                BorderBrush="{DynamicResource Pencil.Danger}"
+                BorderThickness="1"
+                CornerRadius="{DynamicResource Pencil.RadiusSm}"
+                Margin="0,0,0,12"
+                Visibility="{Binding ErrorMessage, Converter={StaticResource Ui.BoolToVisibility}}">
+          <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource Ui.Text.Body}"
+                     Foreground="{DynamicResource Pencil.Danger}" Margin="12,8"
+                     AutomationProperties.LiveSetting="Assertive" />
+        </Border>
+
+        <ui:InfoBar Severity="Warning"
+                    Title="لا توجد بيانات لجدول الحصص"
+                    Message="{Binding NoTimetableText}"
+                    Margin="0,0,0,12"
+                    Visibility="{Binding ShowNoTimetable, Converter={StaticResource Ui.BoolToVisibility}}"
+                    AutomationProperties.LiveSetting="Polite" />
+
+        <!-- 4 Institutional KPI Stat Cards -->
+        <UniformGrid Columns="4" Margin="0,0,0,12">
+          <ui:StatCard Glyph="{x:Static ui:Icons.People}"
+                       Value="{Binding AbsentTeachers}"
+                       Label="أساتذة غائبون اليوم"
+                       Severity="Danger"
+                       Margin="0,0,8,0" />
+          <ui:StatCard Glyph="{x:Static ui:Icons.Document}"
+                       Value="{Binding AbsentStudents}"
+                       Label="تلاميذ غائبون اليوم"
+                       Severity="Warning"
+                       Margin="0,0,8,0" />
+          <ui:StatCard Glyph="{x:Static ui:Icons.Success}"
+                       Value="{Binding CompensatedTodayCount}"
+                       Label="حصص معوّضة منجزة اليوم"
+                       Severity="Success"
+                       Margin="0,0,8,0" />
+          <ui:StatCard Glyph="{x:Static ui:Icons.Calendar}"
+                       Value="{Binding TagsCount}"
+                       Label="أنشطة وزيارات مسجلة"
+                       Severity="Info" />
+        </UniformGrid>
+
+        <!-- Two-Column At-a-Glance Main Layout (No Tabs, No Redundant Tables) -->
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="1.15*" />
+            <ColumnDefinition Width="12" />
+            <ColumnDefinition Width="1*" />
+          </Grid.ColumnDefinitions>
+
+          <!-- RIGHT COLUMN: Attendance & Classes (Teachers + Students) -->
+          <StackPanel Grid.Column="0">
+            <!-- 1. Unified Teacher Absences, Impacted Sessions, Tardiness & Compensations -->
+            <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,12">
+              <StackPanel>
+                <DockPanel LastChildFill="False" Margin="0,0,0,8">
+                  <TextBlock Text="الأساتذة: الغياب والحصص المتضررة"
+                             Style="{StaticResource Ui.Text.Subtitle}"
+                             VerticalAlignment="Center"
+                             AutomationProperties.HeadingLevel="Level2" />
+                  <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                    <Border Style="{StaticResource Ui.Chip.Neutral}" Margin="0,0,8,0">
+                      <TextBlock Style="{StaticResource Ui.Chip.Text}"
+                                 Text="{Binding AffectedSections, StringFormat=أقسام متضررة: {0}}" />
+                    </Border>
+                    <Border Style="{StaticResource Ui.Chip.Neutral}">
+                      <TextBlock Style="{StaticResource Ui.Chip.Text}"
+                                 Text="{Binding LostHours, StringFormat=ساعات ضائعة: {0:0}}" />
+                    </Border>
+                  </StackPanel>
+                </DockPanel>
+
+                <!-- Calm Empty State when 0 Absent Teachers -->
+                <Border Background="{DynamicResource Pencil.SurfaceAlt}"
+                        CornerRadius="{DynamicResource Pencil.RadiusSm}"
+                        Padding="12,8"
+                        Margin="0,0,0,8"
+                        Visibility="{Binding HasNoAbsences, Converter={StaticResource Ui.BoolToVisibility}}">
+                  <TextBlock Text="✓ لا توجد غيابات للأساتذة مسجلة في هذا اليوم."
+                             Style="{StaticResource Ui.Text.Body}"
+                             Foreground="{DynamicResource Pencil.TextMuted}" />
+                </Border>
+
+                <!-- Unified Absent Teachers + Impacted Sessions Grid -->
+                <DataGrid Style="{StaticResource Ui.DataGrid.Comfortable}"
+                          ItemsSource="{Binding AbsenceRows}"
+                          Visibility="{Binding HasAbsences, Converter={StaticResource Ui.BoolToVisibility}}"
+                          AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                          CanUserSortColumns="False" MaxHeight="240"
+                          Margin="0,0,0,8"
+                          AutomationProperties.Name="جدول الأساتذة الغائبين والحصص المتضررة">
+                  <DataGrid.Columns>
+                    <DataGridTextColumn Binding="{Binding Source.TeacherName}" Width="1.2*" Header="الأستاذ(ة)" />
+                    <DataGridTextColumn Binding="{Binding SubjectText}" Width="95" Header="المادة" />
+                    <DataGridTextColumn Binding="{Binding ImpactedSessionsText}" Width="1.6*" Header="الحصص والأقسام المتضررة" />
+                    <DataGridTextColumn Binding="{Binding LostHoursText}" Width="65" Header="الضائع" />
+                    <DataGridTextColumn Binding="{Binding ReasonText}" Width="95" Header="السبب" />
+                    <DataGridTemplateColumn Width="115" Header="التعويض">
+                      <DataGridTemplateColumn.CellTemplate>
+                        <DataTemplate>
+                          <Border Style="{StaticResource Ui.Chip.Success}" HorizontalAlignment="Center">
+                            <TextBlock Style="{StaticResource Ui.Chip.Text}" Text="{Binding StatusLabel}" />
+                          </Border>
+                        </DataTemplate>
+                      </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                  </DataGrid.Columns>
+                </DataGrid>
+
+                <!-- Tardiness Section (Calm Single Line when 0, Compact Grid when > 0) -->
+                <Border Background="{DynamicResource Pencil.SurfaceAlt}"
+                        CornerRadius="{DynamicResource Pencil.RadiusSm}"
+                        Padding="12,8"
+                        Visibility="{Binding HasNoTardiness, Converter={StaticResource Ui.BoolToVisibility}}">
+                  <TextBlock Text="✓ لا توجد تأخرات مسجلة للأساتذة في هذا اليوم."
+                             Style="{StaticResource Ui.Text.Caption}"
+                             Foreground="{DynamicResource Pencil.TextMuted}" />
+                </Border>
+
+                <StackPanel Visibility="{Binding HasTardiness, Converter={StaticResource Ui.BoolToVisibility}}"
+                            Margin="0,4,0,0">
+                  <TextBlock Text="تأخرات الأساتذة المسجلة اليوم"
+                             Style="{StaticResource Ui.Text.Label}"
+                             Margin="0,0,0,4" />
+                  <DataGrid Style="{StaticResource Ui.DataGrid.Comfortable}"
+                            ItemsSource="{Binding Tardiness}"
+                            AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                            CanUserSortColumns="False" MaxHeight="150"
+                            AutomationProperties.Name="جدول التأخرات">
+                    <DataGrid.Columns>
+                      <DataGridTextColumn Binding="{Binding TeacherName}" Width="*" Header="الأستاذ(ة)" />
+                      <DataGridTextColumn Binding="{Binding ArrivalTime}" Width="95" Header="وقت الوصول" />
+                      <DataGridTextColumn Binding="{Binding LateDuration}" Width="85" Header="المدة (د)" />
+                      <DataGridTextColumn Binding="{Binding Reason}" Width="130" Header="السبب" />
+                    </DataGrid.Columns>
+                  </DataGrid>
+                </StackPanel>
+
+                <!-- Compensated Sessions Completed Today (Shown when > 0) -->
+                <StackPanel Visibility="{Binding HasCompensatedToday, Converter={StaticResource Ui.BoolToVisibility}}"
+                            Margin="0,8,0,0">
+                  <TextBlock Text="الحصص التعويضية المنجزة اليوم"
+                             Style="{StaticResource Ui.Text.Label}"
+                             Margin="0,0,0,4" />
+                  <DataGrid Style="{StaticResource Ui.DataGrid.Comfortable}"
+                            ItemsSource="{Binding CompensatedTodayRows}"
+                            AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                            CanUserSortColumns="False" MaxHeight="150"
+                            AutomationProperties.Name="جدول الحصص المعوضة اليوم">
+                    <DataGrid.Columns>
+                      <DataGridTextColumn Binding="{Binding Source.TeacherName}" Width="*" Header="الأستاذ(ة)" />
+                      <DataGridTextColumn Binding="{Binding Source.Section}" Width="90" Header="القسم" />
+                      <DataGridTextColumn Binding="{Binding SlotAndTimeText}" Width="120" Header="الحصة" />
+                      <DataGridTextColumn Binding="{Binding AbsenceDateText}" Width="105" Header="عن غياب بتاريخ" />
+                    </DataGrid.Columns>
+                  </DataGrid>
+                </StackPanel>
+              </StackPanel>
+            </Border>
+
+            <!-- 2. Student Daily Absences & Unheld Sessions by Section -->
+            <Border Style="{StaticResource Ui.Card}">
+              <StackPanel>
+                <DockPanel LastChildFill="False" Margin="0,0,0,8">
+                  <TextBlock Text="التلاميذ: ملخص الغياب والحصص اليومي حسب الأقسام"
+                             Style="{StaticResource Ui.Text.Subtitle}"
+                             VerticalAlignment="Center"
+                             AutomationProperties.HeadingLevel="Level2" />
+                  <Border DockPanel.Dock="Left" Style="{StaticResource Ui.Chip.Neutral}">
+                    <TextBlock Style="{StaticResource Ui.Chip.Text}" Text="{Binding StudentHoursSummaryText}" />
+                  </Border>
+                </DockPanel>
+
+                <Border Background="{DynamicResource Pencil.SurfaceAlt}"
+                        CornerRadius="{DynamicResource Pencil.RadiusSm}"
+                        Padding="12,8"
+                        Visibility="{Binding HasNoStudentAbsences, Converter={StaticResource Ui.BoolToVisibility}}">
+                  <TextBlock Text="✓ لم يُسجّل غياب للتلاميذ أو حصص غير منجزة في هذا اليوم."
+                             Style="{StaticResource Ui.Text.Body}"
+                             Foreground="{DynamicResource Pencil.TextMuted}" />
+                </Border>
+
+                <DataGrid Style="{StaticResource Ui.DataGrid.Comfortable}"
+                          ItemsSource="{Binding StudentSectionRows}"
+                          Visibility="{Binding HasStudentAbsences, Converter={StaticResource Ui.BoolToVisibility}}"
+                          AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                          CanUserSortColumns="False" MaxHeight="240"
+                          AutomationProperties.Name="جدول ملخص غياب التلاميذ حسب القسم">
+                  <DataGrid.Columns>
+                    <DataGridTextColumn Binding="{Binding Source.Section}" Width="90" Header="القسم" />
+                    <DataGridTextColumn Binding="{Binding Source.AbsentStudents}" Width="75" Header="الغائبون" />
+                    <DataGridTextColumn Binding="{Binding UnjustifiedText}" Width="85" Header="غير مبرر" />
+                    <DataGridTextColumn Binding="{Binding JustifiedText}" Width="75" Header="مبرر" />
+                    <DataGridTextColumn Binding="{Binding HighlightsText}" Width="*" Header="أبرز الحالات / حصص غير منجزة" />
+                  </DataGrid.Columns>
+                </DataGrid>
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <!-- LEFT COLUMN: Daily Log (Activities, Visits & Incidents) -->
+          <Border Grid.Column="2" Style="{StaticResource Ui.Card}" VerticalAlignment="Top">
+            <StackPanel>
+              <DockPanel LastChildFill="False" Margin="0,0,0,8">
+                <TextBlock Text="سجل اليوم: الأنشطة والزيارات والوقائع"
+                           Style="{StaticResource Ui.Text.Subtitle}"
+                           VerticalAlignment="Center"
+                           AutomationProperties.HeadingLevel="Level2" />
+                <Border DockPanel.Dock="Left" Style="{StaticResource Ui.Chip.Neutral}">
+                  <TextBlock Style="{StaticResource Ui.Chip.Text}"
+                             Text="{Binding TagsCount, StringFormat={}{0} وقائع}" />
+                </Border>
+              </DockPanel>
+
+              <!-- Quick-Add Category Bar -->
+              <WrapPanel Margin="0,0,0,8"
+                         IsEnabled="{Binding CanWrite}"
+                         Visibility="{Binding CanWrite, Converter={StaticResource Ui.BoolToVisibility}}">
+                <Button Style="{StaticResource Ui.Button.Toolbar}"
+                        Content="🎓 + نشاط تربوي/ثقافي"
+                        Command="{Binding OpenQuickNoteCommand}"
+                        CommandParameter="educational_activity"
+                        Margin="0,0,8,8"
+                        AutomationProperties.Name="إضافة نشاط تربوي" />
+                <Button Style="{StaticResource Ui.Button.Toolbar}"
+                        Content="🔍 + زيارة / تفتيش"
+                        Command="{Binding OpenQuickNoteCommand}"
+                        CommandParameter="inspection"
+                        Margin="0,0,8,8"
+                        AutomationProperties.Name="إضافة زيارة تفتيشية" />
+                <Button Style="{StaticResource Ui.Button.Toolbar}"
+                        Content="⚖️ + انضباط / حادثة"
+                        Command="{Binding OpenQuickNoteCommand}"
+                        CommandParameter="disciplinary_council"
+                        Margin="0,0,8,8"
+                        AutomationProperties.Name="إضافة مجلس انضباطي أو حادثة" />
+                <Button Style="{StaticResource Ui.Button.Toolbar}"
+                        Content="📋 + اجتماع / إداري"
+                        Command="{Binding OpenQuickNoteCommand}"
+                        CommandParameter="meeting"
+                        Margin="0,0,0,8"
+                        AutomationProperties.Name="إضافة اجتماع أو وسم إداري" />
+              </WrapPanel>
+
+              <!-- Contextual Note Editor (Opens on Quick-Add or Edit) -->
+              <Border Background="{DynamicResource Pencil.SurfaceAlt}"
+                      CornerRadius="{DynamicResource Pencil.RadiusSm}"
+                      Padding="12"
+                      Margin="0,0,0,12"
+                      IsEnabled="{Binding CanWrite}"
+                      Visibility="{Binding IsNoteEditorOpen, Converter={StaticResource Ui.BoolToVisibility}}">
+                <StackPanel>
+                  <DockPanel LastChildFill="False" Margin="0,0,0,8">
+                    <TextBlock Text="{Binding NoteFormTitle}"
+                               Style="{StaticResource Ui.Text.Label}"
+                               VerticalAlignment="Center" />
+                    <Button DockPanel.Dock="Left"
+                            Style="{StaticResource Ui.Button.Ghost}"
+                            Content="إغلاق ✕"
+                            Command="{Binding CancelNoteCommand}"
+                            AutomationProperties.Name="إلغاء تعديل الوسم" />
+                  </DockPanel>
+
+                  <Border Background="{DynamicResource Pencil.DangerSoft}"
+                          BorderBrush="{DynamicResource Pencil.Danger}"
+                          BorderThickness="1"
+                          CornerRadius="{DynamicResource Pencil.RadiusSm}"
+                          Margin="0,0,0,8"
+                          Visibility="{Binding HasNoteError, Converter={StaticResource Ui.BoolToVisibility}}">
+                    <TextBlock Text="{Binding NoteError}" Style="{StaticResource Ui.Text.Body}"
+                               Foreground="{DynamicResource Pencil.Danger}" Margin="12,8"
+                               AutomationProperties.LiveSetting="Assertive" />
+                  </Border>
+
+                  <Grid Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="1.2*" />
+                      <ColumnDefinition Width="95" />
+                      <ColumnDefinition Width="1.3*" />
+                    </Grid.ColumnDefinitions>
+                    <ui:FormField Grid.Column="0" Label="نوع الوسم" Margin="0,0,8,0">
+                      <ComboBox ItemsSource="{Binding TagTypeOptions}"
+                                DisplayMemberPath="Label"
+                                SelectedValuePath="Key"
+                                SelectedValue="{Binding SelectedTagKey}"
+                                AutomationProperties.Name="نوع الوسم" />
+                    </ui:FormField>
+                    <ui:FormField Grid.Column="1" Label="الوقت" Margin="0,0,8,0">
+                      <TextBox Text="{Binding NoteEventTime, UpdateSourceTrigger=PropertyChanged}"
+                               FlowDirection="LeftToRight" ToolTip="HH:MM"
+                               AutomationProperties.Name="وقت الحدث" />
+                    </ui:FormField>
+                    <ui:FormField Grid.Column="2" Label="{Binding TagDetailLabel}">
+                      <TextBox Text="{Binding NoteTitle, UpdateSourceTrigger=PropertyChanged}"
+                               ToolTip="{Binding TagDetailPlaceholder}"
+                               AutomationProperties.Name="تفاصيل الوسم" />
+                    </ui:FormField>
+                  </Grid>
+
+                  <!-- Mention Autocomplete (Teachers, Inspectors, Students, Subjects, Sections) -->
+                  <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,8"
+                          Visibility="{Binding HasMentionSuggestions, Converter={StaticResource Ui.BoolToVisibility}}">
+                    <StackPanel>
+                      <TextBlock Text="إشارات مقترحة (اختر للإدراج):" Style="{StaticResource Ui.Text.Caption}"
+                                 Margin="0,0,0,4" />
+                      <ItemsControl ItemsSource="{Binding MentionSuggestions}">
+                        <ItemsControl.ItemsPanel>
+                          <ItemsPanelTemplate>
+                            <WrapPanel />
+                          </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate>
+                            <Button Style="{StaticResource Ui.Button.Ghost}"
+                                    Content="{Binding Display}"
+                                    ToolTip="{Binding TypeLabel}"
+                                    Command="{Binding DataContext.InsertMentionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                    CommandParameter="{Binding}"
+                                    Margin="0,0,8,4"
+                                    AutomationProperties.Name="{Binding Display}" />
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </Border>
+
+                  <TextBlock Text="الملاحظة (اكتب @ للإشارة إلى أستاذ أو مفتش أو تلميذ أو مادة أو قسم)"
+                             Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+                  <TextBox Text="{Binding NoteText, UpdateSourceTrigger=PropertyChanged}"
+                           TextWrapping="Wrap" AcceptsReturn="True" Height="64" Margin="0,0,0,8"
+                           AutomationProperties.Name="نص الملاحظة الطويلة" />
+
+                  <StackPanel Orientation="Horizontal">
+                    <Button Style="{StaticResource Ui.Button.Primary}"
+                            Command="{Binding SaveNoteCommand}"
+                            Margin="0,0,8,0"
+                            AutomationProperties.Name="حفظ الوسم">
+                      <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{x:Static ui:Icons.Save}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+                        <TextBlock Text="حفظ في سجل اليوم" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
+                    <Button Style="{StaticResource Ui.Button.Ghost}"
+                            Content="إلغاء"
+                            Command="{Binding CancelNoteCommand}" />
+                  </StackPanel>
+                </StackPanel>
+              </Border>
+
+              <!-- Empty State when 0 Tags -->
+              <Border Background="{DynamicResource Pencil.SurfaceAlt}"
+                      CornerRadius="{DynamicResource Pencil.RadiusSm}"
+                      Padding="12,8"
+                      Visibility="{Binding HasNoTags, Converter={StaticResource Ui.BoolToVisibility}}">
+                <TextBlock Text="لا توجد أنشطة أو زيارات أو وقائع مسجلة في هذا اليوم. استخدم أزرار التصنيف السريع أعلاه لتوثيق نشاط أو زيارة مفتش أو واقعة مدرسية."
+                           Style="{StaticResource Ui.Text.Body}"
+                           TextWrapping="Wrap"
+                           Foreground="{DynamicResource Pencil.TextMuted}" />
+              </Border>
+
+              <!-- Day Log Table (Visible when Tags exist) -->
+              <DataGrid Style="{StaticResource Ui.DataGrid.Comfortable}"
+                        ItemsSource="{Binding TagRows}"
+                        Visibility="{Binding HasTags, Converter={StaticResource Ui.BoolToVisibility}}"
+                        AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
+                        CanUserSortColumns="False" MaxHeight="380"
+                        AutomationProperties.Name="جدول سجل اليوم">
+                <DataGrid.Columns>
+                  <DataGridTextColumn Binding="{Binding Source.TagLabel}" Width="110" Header="النوع" />
+                  <DataGridTextColumn Binding="{Binding EventText}" Width="65" Header="الوقت" />
+                  <DataGridTextColumn Binding="{Binding TitleText}" Width="120" Header="التفاصيل" />
+                  <DataGridTextColumn Binding="{Binding NoteText}" Width="*" Header="الملاحظة" />
+                  <DataGridTextColumn Binding="{Binding MentionsText}" Width="120" Header="الإشارات" />
+                  <DataGridTemplateColumn Width="125" Header="الإجراءات">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                          <Button Style="{StaticResource Ui.Button.Toolbar}" Content="تعديل"
+                                  Command="{Binding DataContext.EditNoteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                  CommandParameter="{Binding Source}"
+                                  IsEnabled="{Binding DataContext.CanWrite, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                  Visibility="{Binding DataContext.CanWrite, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Ui.BoolToVisibility}}"
+                                  Margin="0,0,8,0"
+                                  AutomationProperties.Name="تعديل الوسم" />
+                          <Button Style="{StaticResource Ui.Button.DangerOutline}" Content="حذف"
+                                  Command="{Binding DataContext.DeleteNoteCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                  CommandParameter="{Binding Source}"
+                                  IsEnabled="{Binding DataContext.CanWrite, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                  Visibility="{Binding DataContext.CanWrite, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Ui.BoolToVisibility}}"
+                                  AutomationProperties.Name="حذف الوسم" />
+                        </StackPanel>
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                </DataGrid.Columns>
+              </DataGrid>
+            </StackPanel>
+          </Border>
+        </Grid>
+      </StackPanel>
+    </ScrollViewer>
+  </ui:PageScaffold>
+</UserControl>

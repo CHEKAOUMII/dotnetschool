@@ -1,0 +1,20 @@
+TpTrace Verbose: 0 : 37652, 2, 2026/11/14, 17:23:57.887, 214707797078, testhost.dll, Version: 18.10.1 Current process architecture: X64
+TpTrace Verbose: 0 : 37652, 2, 2026/11/14, 17:23:57.890, 214707829442, testhost.dll, Runtime location: C:\Program Files\dotnet\shared\Microsoft.NETCore.App\10.0.15
+TpTrace Information: 0 : 37652, 2, 2026/11/14, 17:23:57.893, 214707859619, testhost.dll, DefaultEngineInvoker.Invoke: Testhost process started with args :[--port, 58760],[--endpoint, 127.0.0.1:058760],[--role, client],[--parentprocessid, 37116],[--diag, D:\Projects\dotnetschool\.scratch\quality-critique-2026-11-14\app-test-diagnostics.host.26-11-14_17-23-57_61485_5.log],[--tracelevel, 4],[--telemetryoptedin, false]
+TpTrace Information: 0 : 37652, 2, 2026/11/14, 17:23:57.896, 214707888155, testhost.dll, Setting up debug trace listener.
+TpTrace Verbose: 0 : 37652, 2, 2026/11/14, 17:23:57.896, 214707890161, testhost.dll, TestPlatformTraceListener.Setup: Replacing listener System.Diagnostics.DefaultTraceListener with TestHostTraceListener.
+TpTrace Verbose: 0 : 37652, 2, 2026/11/14, 17:23:57.896, 214707891340, testhost.dll, TestPlatformTraceListener.Setup: Added test platform trace listener.
+TpTrace Information: 0 : 37652, 2, 2026/11/14, 17:23:57.896, 214707895218, testhost.dll, DefaultEngineInvoker.SetParentProcessExitCallback: Monitoring parent process with id: '37116'
+TpTrace Error: 0 : 37652, 2, 2026/11/14, 17:23:57.913, 214708064595, testhost.dll, TestHost: Error occurred during initialization of TestHost : System.ComponentModel.Win32Exception (5): Access is denied.
+   at System.Diagnostics.ProcessManager.OpenProcess(Int32 processId, Int32 access, Boolean throwIfExited)
+   at System.Diagnostics.Process.GetProcessHandle(Int32 access, Boolean throwIfExited)
+   at System.Diagnostics.Process.GetOrOpenProcessHandle()
+   at System.Diagnostics.Process.EnsureWatchingForExit()
+   at System.Diagnostics.Process.set_EnableRaisingEvents(Boolean value)
+   at Microsoft.VisualStudio.TestPlatform.PlatformAbstractions.ProcessHelper.SetExitCallback(Int32 processId, Action`1 callbackAction) in /_/src/Microsoft.TestPlatform.PlatformAbstractions/common/System/ProcessHelper.cs:line 331
+   at Microsoft.VisualStudio.TestPlatform.TestHost.DefaultEngineInvoker.SetParentProcessExitCallback(IDictionary`2 argsDictionary) in /_/src/testhost.x86/DefaultEngineInvoker.cs:line 242
+   at Microsoft.VisualStudio.TestPlatform.TestHost.DefaultEngineInvoker.Invoke(IDictionary`2 argsDictionary) in /_/src/testhost.x86/DefaultEngineInvoker.cs:line 138
+   at Microsoft.VisualStudio.TestPlatform.TestHost.Program.Run(String[] args, UiLanguageOverride uiLanguageOverride) in /_/src/testhost.x86/Program.cs:line 65
+   at Microsoft.VisualStudio.TestPlatform.TestHost.Program.Run(String[] args) in /_/src/testhost.x86/Program.cs:line 54
+   at Microsoft.VisualStudio.TestPlatform.TestHost.Program.Main(String[] args) in /_/src/testhost.x86/Program.cs:line 37
+TpTrace Information: 0 : 37652, 2, 2026/11/14, 17:23:57.916, 214708089318, testhost.dll, Testhost process exiting.

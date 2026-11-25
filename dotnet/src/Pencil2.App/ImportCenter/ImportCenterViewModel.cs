@@ -83,11 +83,11 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
     private string _switchNotAllowedText = string.Empty;
 
     private ImportTypeCardViewModel? _selectedCard;
+    private ImportTypeCardViewModel? _recommendedCard;
     private string _filePath = string.Empty;
     private ImportReviewReport? _review;
-    private IReadOnlyList<ImportRow> _keptRows = Array.Empty<ImportRow>();
     private ImportStageToken? _stageToken;
-    private bool _presetForTesting;
+    private long _singlePreviewRevision;
 
     private string _statusKey = "Import_Idle";
     private string? _failureMessage;
@@ -312,6 +312,7 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
                 {
                     c.IsSelected = (c == value);
                 }
+                DiscardSingleStage();
                 ClearBatch();
                 ClearAbsenceBatch();
                 IsStaleFileWarningVisible = false;
@@ -328,6 +329,12 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         }
     }
 
+    public ImportTypeCardViewModel? RecommendedCard
+    {
+        get => _recommendedCard;
+        private set => SetProperty(ref _recommendedCard, value);
+    }
+
     /// <summary>The folder/multi-file controls only apply to the Grades card.</summary>
     public bool IsGradesCard => SelectedCard?.Kind == ImportKind.Grades;
     public bool IsAbsencesCard => SelectedCard?.Kind == ImportKind.Absences;
@@ -341,7 +348,13 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
     public string FilePath
     {
         get => _filePath;
-        set => SetProperty(ref _filePath, value);
+        set
+        {
+            if (SetProperty(ref _filePath, value))
+            {
+                DiscardSingleStage();
+            }
+        }
     }
 
     public ImportReviewReport? Review
@@ -373,18 +386,31 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
 
     internal void SetPreviewForTesting(ImportReviewReport review, IReadOnlyList<ImportRow>? rows = null)
     {
+        DiscardSingleStage();
         Review = review;
-        _keptRows = rows ?? Array.Empty<ImportRow>();
-        _stageToken = null;
-        _presetForTesting = true;
+        _stageToken = rows is not null
+            ? _pipeline.RegisterStageForTesting(review.Kind, review.FileName, rows, review, Context)
+            : null;
         ChangesConfirmed = false;
         ClearSwitchBanner();
         OnPropertyChanged(nameof(CanCommit));
     }
 
+    private void DiscardSingleStage()
+    {
+        _singlePreviewRevision++;
+        ImportStageToken? token = _stageToken;
+        _stageToken = null;
+        if (token is not null)
+        {
+            _pipeline.DiscardStage(token);
+            OnPropertyChanged(nameof(CanCommit));
+            _commitCommand.NotifyCanExecuteChanged();
+        }
+    }
 
-
-    internal ImportStageToken? StageTokenForTesting => _stageToken;
+    internal ImportStageToken? StageTokenForTesting =>
+        _stageToken ?? SelectedBatchFile?.Token ?? SelectedAbsenceBatchFile?.StageToken;
 
     private ImportContext _context = new(string.Empty, string.Empty, string.Empty, 0);
     public ImportContext Context
@@ -394,6 +420,10 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         {
             if (SetProperty(ref _context, value))
             {
+                DiscardSingleStage();
+                RecommendedCard = null;
+                OnPropertyChanged(nameof(HasImportDestination));
+                OnPropertyChanged(nameof(DestinationCycleLabel));
                 OnPropertyChanged(nameof(IsHistoricalYear));
                 OnPropertyChanged(nameof(IsFutureYear));
                 OnPropertyChanged(nameof(CanCorrectMappings));
@@ -417,6 +447,11 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
     }
 
     public string StatusText => _localizer.GetString(StatusKey);
+
+    public bool HasImportDestination =>
+        !string.IsNullOrWhiteSpace(Context.SchoolYear) && !string.IsNullOrWhiteSpace(Context.CycleCode);
+
+    public string DestinationCycleLabel => AppSession.GetCycleLabel(Context.CycleCode) ?? "غير محدد";
 
     public string RecommendedOrderText => _localizer.GetString("Import_RecommendedOrder");
 
@@ -572,6 +607,7 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
     public bool CanCommit => !IsBusy && CanCommitCore;
 
     private bool CanCommitCore => !HasBatch &&
+                                  _stageToken is not null &&
                                   CanWrite &&
                                   Review?.CanCommit == true &&
                                   (!RequiresChangeConfirmation || ChangesConfirmed) &&
@@ -722,51 +758,29 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         catch (Exception ex)
         {
             ct.ThrowIfCancellationRequested();
+            UserError error = DescribeError(ex);
+            if (error.Kind == ErrorKind.Cancelled)
+            {
+                return;
+            }
+
             // The destination itself is valid; a repository/refresh failure must not
             // be reported as DESTINATION_CONTEXT_UNAVAILABLE.
-            Log.Error(ex, "Failed to refresh Import Center for {SchoolYear} {CycleCode}",
-                Context.SchoolYear, Context.CycleCode);
             StatusKey = "Import_Failed";
-            FailureMessage = _localizer.GetString("Import_Error_IMPORT_UNAVAILABLE");
+            FailureMessage = error.Kind is ErrorKind.Expected or ErrorKind.Known
+                ? error.Message
+                : _localizer.GetString("Import_Error_IMPORT_UNAVAILABLE") + error.ReferenceSuffix;
         }
     }
 
     private void InvalidatePendingPreview()
     {
         _pipeline.InvalidatePendingStages();
-
-        if (_stageToken is not null)
-        {
-            _pipeline.DiscardStage(_stageToken);
-            _stageToken = null;
-        }
-
-        if (BatchFiles.Count > 0)
-        {
-            foreach (BatchFileItem file in BatchFiles)
-            {
-                if (file.Token is not null)
-                {
-                    _pipeline.DiscardStage(file.Token);
-                }
-            }
-            ClearBatch();
-        }
-
-        if (AbsenceBatchFiles.Count > 0)
-        {
-            foreach (AbsenceBatchItem file in AbsenceBatchFiles)
-            {
-                if (file.StageToken is not null)
-                {
-                    _pipeline.DiscardStage(file.StageToken);
-                }
-            }
-            ClearAbsenceBatch();
-        }
+        DiscardSingleStage();
+        ClearBatch();
+        ClearAbsenceBatch();
 
         Review = null;
-        _keptRows = Array.Empty<ImportRow>();
         Rejects.Clear();
         ReviewWarnings.Clear();
         FilteredRejects.Clear();
@@ -804,12 +818,19 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         catch (Exception ex)
         {
             ct.ThrowIfCancellationRequested();
+            UserError error = DescribeError(ex);
+            if (error.Kind == ErrorKind.Cancelled)
+            {
+                return false;
+            }
+
             // Fail closed: preview/commit report DESTINATION_CONTEXT_UNAVAILABLE.
-            Log.Error(ex, "Failed to determine the Import Center destination");
             Context = new ImportContext(string.Empty, string.Empty, string.Empty, 0);
             _destinationContextFailed = true;
             StatusKey = "Import_Failed";
-            FailureMessage = _localizer.GetString("Import_Error_DESTINATION_CONTEXT_UNAVAILABLE");
+            FailureMessage = error.Kind is ErrorKind.Expected or ErrorKind.Known
+                ? error.Message
+                : _localizer.GetString("Import_Error_DESTINATION_CONTEXT_UNAVAILABLE") + error.ReferenceSuffix;
             foreach (var card in Cards)
             {
                 card.IsEnabled = false;
@@ -906,6 +927,11 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         }
 
         ApplyCommitterAvailability();
+
+        RecommendedCard = Cards.FirstOrDefault(card =>
+            card.IsEnabled && card.Status == ImportCardStatus.NotImported
+            && card.Kind is (ImportKind.MassarStudents or ImportKind.PprTeachers or ImportKind.FetTimetable
+                or ImportKind.Grades or ImportKind.Absences));
 
         await RefreshRecentImportsIfVisibleAsync(allowUndo: true, ct).ConfigureAwait(true);
     }
@@ -1135,8 +1161,16 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
     /// counts the target students for the advisory note (R4.6). Failures keep the
     /// switch available unless the cycle itself is refused.
     /// </summary>
-    private async Task PrepareSwitchBannerAsync(DestinationSwitch target, CancellationToken ct)
+    private async Task PrepareSwitchBannerAsync(
+        DestinationSwitch target,
+        CancellationToken ct,
+        Func<bool>? isCurrent = null)
     {
+        if (isCurrent?.Invoke() == false)
+        {
+            return;
+        }
+
         ShowSwitchBanner(target);
         if (_cycleProvider is null)
         {
@@ -1148,6 +1182,11 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         {
             IReadOnlyList<(string CycleCode, string LabelAr, bool IsActive, string Capability)> cycles =
                 await _cycleProvider.ListAsync(ct).ConfigureAwait(true);
+            if (isCurrent?.Invoke() == false)
+            {
+                return;
+            }
+
             string targetCycle = string.IsNullOrWhiteSpace(target.TargetCycleCode)
                 ? Context.CycleCode.Trim()
                 : target.TargetCycleCode.Trim();
@@ -1172,7 +1211,7 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
             try
             {
                 int count = await _studentRepo.CountTotalAsync(targetYear, targetCycle, ct).ConfigureAwait(true);
-                if (count == 0)
+                if (count == 0 && isCurrent?.Invoke() != false)
                 {
                     SwitchStudentsNote = _localizer.GetString("Import_Switch_NoStudents", SwitchTargetText);
                 }
@@ -1181,19 +1220,31 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
             {
                 throw;
             }
-            catch (Exception)
+            catch (Exception ex)
             {
                 // The count is an advisory; the switch itself is still valid.
+                Log.Warning(ex, "Failed to count students for switch target {SchoolYear} {CycleCode}", targetYear, targetCycle);
             }
         }
         catch (OperationCanceledException)
         {
             throw;
         }
-        catch (Exception)
+        catch (Exception ex)
         {
-            CanSwitch = false;
-            SwitchNotAllowedText = _localizer.GetString("Import_Switch_CycleNotAllowed");
+            UserError error = DescribeError(ex);
+            if (error.Kind == ErrorKind.Cancelled)
+            {
+                return;
+            }
+
+            if (isCurrent?.Invoke() != false)
+            {
+                CanSwitch = false;
+                SwitchNotAllowedText = error.Kind is ErrorKind.Expected or ErrorKind.Known
+                    ? error.Message
+                    : _localizer.GetString("Import_Switch_CycleNotAllowed") + error.ReferenceSuffix;
+            }
         }
     }
 
@@ -1325,7 +1376,9 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
 
     public async Task PreviewAsync(CancellationToken ct)
     {
-        if (SelectedCard is null || string.IsNullOrWhiteSpace(FilePath))
+        ImportTypeCardViewModel? selectedCard = SelectedCard;
+        string filePath = FilePath;
+        if (selectedCard is null || string.IsNullOrWhiteSpace(filePath))
         {
             return;
         }
@@ -1334,36 +1387,73 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         // takes the same probe/group/duplicate/review path as a full folder.
         if (CanBatchGrades)
         {
-            await LoadBatchAsync([FilePath], ct).ConfigureAwait(true);
+            await LoadBatchAsync([filePath], ct).ConfigureAwait(true);
             return;
         }
 
+        if (HasAbsenceBatch)
+        {
+            ClearAbsenceBatch();
+        }
+
+        ImportKind previewKind = selectedCard.Kind;
+        ImportContext previewContext = Context;
+        DiscardSingleStage();
+        long previewRevision = _singlePreviewRevision;
         using IDisposable busy = BeginBusy();
         IsStaleFileWarningVisible = false;
         AcknowledgeStaleFile = false;
         ClearSwitchBanner();
         FailureMessage = null;
-        _stageToken = null;
-        _presetForTesting = false;
         ChangesConfirmed = false;
 
+        ImportPreview? preview = null;
         try
         {
-            ImportPreview preview = await _pipeline.PreviewWithRowsAsync(SelectedCard.Kind, FilePath, Context, ct)
+            preview = await _pipeline.PreviewAsync(previewKind, filePath, previewContext, ct)
                 .ConfigureAwait(true);
-            if (ct.IsCancellationRequested)
+            if (ct.IsCancellationRequested
+                || !IsCurrentSinglePreview(previewRevision, previewKind, filePath, previewContext))
             {
-                if (preview.Token is not null)
-                {
-                    _pipeline.DiscardStage(preview.Token);
-                }
+                _pipeline.DiscardStage(preview.Token);
                 return;
             }
 
             var review = preview.Review;
             var failure = preview.Failure;
-            _keptRows = preview.Rows;
-            _stageToken = preview.Token;
+
+            if (review is not null && previewKind == ImportKind.FetTimetable)
+            {
+                await PrepareFetCycleSwitchAsync(
+                    review,
+                    ct,
+                    () => IsCurrentSinglePreview(previewRevision, previewKind, filePath, previewContext))
+                    .ConfigureAwait(true);
+            }
+            else if (failure?.Switch is not null)
+            {
+                await PrepareSwitchBannerAsync(
+                    failure.Switch,
+                    ct,
+                    () => IsCurrentSinglePreview(previewRevision, previewKind, filePath, previewContext))
+                    .ConfigureAwait(true);
+            }
+
+            if (ct.IsCancellationRequested
+                || !IsCurrentSinglePreview(previewRevision, previewKind, filePath, previewContext))
+            {
+                _pipeline.DiscardStage(preview.Token);
+                return;
+            }
+
+            ImportStageToken? retainedToken = preview.Token;
+            if (retainedToken is not null && (review is null || !review.CanCommit))
+            {
+                _pipeline.DiscardStage(retainedToken);
+                retainedToken = null;
+            }
+
+            _stageToken = retainedToken;
             Review = review;
             Rejects.Clear();
             ReviewWarnings.Clear();
@@ -1393,37 +1483,38 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
                 }
 
                 ApplyRejectFilter();
-                if (SelectedCard.Kind == ImportKind.FetTimetable)
-                {
-                    await PrepareFetCycleSwitchAsync(review, _keptRows, ct).ConfigureAwait(true);
-                }
-
                 StatusKey = review.CanCommit ? "Import_ReviewReady" : "Import_ReviewBlocked";
                 FailureMessage = null;
             }
             else if (failure is not null)
             {
-                _keptRows = Array.Empty<ImportRow>();
                 StatusKey = "Import_Failed";
                 FailureMessage = _localizer.GetString(ImportErrorCodes.MessageKey(failure.Code));
                 if (failure.Details.Count > 0)
                 {
                     FailureMessage += "\n" + string.Join("\n", failure.Details);
                 }
-
-                if (failure.Switch is not null)
-                {
-                    await PrepareSwitchBannerAsync(failure.Switch, ct).ConfigureAwait(true);
-                }
             }
         }
         catch (Exception ex)
         {
-            UserError error = DescribeError(ex);
-            if (error.Kind != ErrorKind.Cancelled)
+            if (preview?.Token is { } token)
             {
-                StatusKey = "Import_Failed";
-                FailureMessage = error.Message;
+                _pipeline.DiscardStage(token);
+                if (_stageToken == token)
+                {
+                    _stageToken = null;
+                }
+            }
+
+            if (IsCurrentSinglePreview(previewRevision, previewKind, filePath, previewContext))
+            {
+                UserError error = DescribeError(ex);
+                if (error.Kind != ErrorKind.Cancelled)
+                {
+                    StatusKey = "Import_Failed";
+                    FailureMessage = error.Message;
+                }
             }
         }
         finally
@@ -1432,26 +1523,42 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         }
     }
 
+    private bool IsCurrentSinglePreview(
+        long revision,
+        ImportKind kind,
+        string filePath,
+        ImportContext context) =>
+        revision == _singlePreviewRevision
+        && SelectedCard?.Kind == kind
+        && string.Equals(FilePath, filePath, StringComparison.Ordinal)
+        && Context == context;
+
     public async Task CommitAsync(CancellationToken ct)
     {
-        if (SelectedCard is null || Review is null || !CanCommitCore)
+        if (SelectedCard is null || Review is null || _stageToken is null || !CanCommitCore)
         {
             return;
         }
 
         ImportKind committedKind = SelectedCard.Kind;
         ImportReviewReport committedReview = Review;
+        ImportStageToken stageToken = _stageToken;
+        string committedFilePath = FilePath;
+        ImportContext committedContext = Context;
+        long commitRevision = _singlePreviewRevision;
+        bool IsCurrentCommit() =>
+            IsCurrentSinglePreview(commitRevision, committedKind, committedFilePath, committedContext);
         using IDisposable busy = BeginBusy();
         try
         {
-            _stageToken ??= _presetForTesting
-                ? _pipeline.RegisterStageForTesting(
-                    Review.Kind, Review.FileName, _keptRows, Review, Context)
-                : null;
-
             var (result, failure) = await _pipeline
-                .CommitAsync(_stageToken!, ChangesConfirmed, ct)
+                .CommitAsync(stageToken, ChangesConfirmed, ct)
                 .ConfigureAwait(true);
+
+            if (!IsCurrentCommit() || _stageToken != stageToken)
+            {
+                return;
+            }
 
             if (result is not null)
             {
@@ -1462,13 +1569,18 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
                 }
 
                 ChangesConfirmed = false;
+                StatusKey = "Import_Committed";
+                FailureMessage = null;
                 _prompts.Toast(_localizer.GetString("Import_Committed"));
 
                 // The import is already saved: a failed count/mapping refresh must
                 // never turn the success into a failure message.
-                await RefreshAfterCommitAsync(committedKind, committedReview, ct).ConfigureAwait(true);
-                StatusKey = "Import_Committed";
-                FailureMessage = null;
+                await RefreshAfterCommitAsync(committedReview, result, IsCurrentCommit, ct).ConfigureAwait(true);
+                if (IsCurrentCommit())
+                {
+                    StatusKey = "Import_Committed";
+                    FailureMessage = null;
+                }
             }
             else if (failure is not null)
             {
@@ -1484,32 +1596,52 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         }
         catch (Exception ex)
         {
-            UserError error = DescribeError(ex);
-            if (error.Kind != ErrorKind.Cancelled)
+            if (IsCurrentCommit())
             {
-                StatusKey = "Import_Failed";
-                FailureMessage = error.Message;
-                _prompts.Toast(error.Message, isError: true);
+                UserError error = DescribeError(ex);
+                if (error.Kind != ErrorKind.Cancelled)
+                {
+                    StatusKey = "Import_Failed";
+                    FailureMessage = error.Message;
+                    _prompts.Toast(error.Message, isError: true);
+                }
             }
         }
         finally
         {
+            if (!IsCurrentCommit())
+            {
+                // The pipeline may have released a failed claim after its preview was replaced.
+                _pipeline.DiscardStage(stageToken);
+            }
             OnPropertyChanged(nameof(CanCommit));
         }
     }
 
     private async Task RefreshAfterCommitAsync(
-        ImportKind committedKind,
         ImportReviewReport committedReview,
+        ImportCommitResult commitResult,
+        Func<bool> isCurrent,
         CancellationToken ct)
     {
+        ImportKind committedKind = committedReview.Kind;
         try
         {
             await RefreshStateAsync(ct).ConfigureAwait(true);
         }
-        catch (Exception)
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (Exception ex)
         {
             // Best effort: the commit already succeeded.
+            Log.Warning(ex, "Post-commit state refresh failed for {ImportKind}", committedKind);
+        }
+
+        if (!isCurrent())
+        {
+            return;
         }
 
         try
@@ -1517,29 +1649,43 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
             // Phase C.2: Check for departed students if MassarStudents was committed
             if (committedKind == ImportKind.MassarStudents)
             {
-                await CheckDepartedStudentsAsync(_keptRows, ct).ConfigureAwait(true);
+                await CheckDepartedStudentsAsync(
+                    commitResult.StudentCoverage ?? committedReview.StudentCoverage,
+                    isCurrent,
+                    ct).ConfigureAwait(true);
             }
             else if (committedKind == ImportKind.FetTimetable)
             {
-                await PrepareFetCycleSwitchAsync(committedReview, _keptRows, ct).ConfigureAwait(true);
-                await RefreshFetMappingsAsync(openWhenUnresolved: true, ct).ConfigureAwait(true);
+                await PrepareFetCycleSwitchAsync(committedReview, ct, isCurrent).ConfigureAwait(true);
+                if (isCurrent())
+                {
+                    await RefreshFetMappingsAsync(openWhenUnresolved: true, ct).ConfigureAwait(true);
+                }
             }
         }
-        catch (Exception)
+        catch (OperationCanceledException)
+        {
+        }
+        catch (Exception ex)
         {
             // Same: post-commit hints are optional.
+            Log.Warning(ex, "Post-commit follow-up refresh failed for {ImportKind}", committedKind);
         }
     }
 
-    private async Task CheckDepartedStudentsAsync(IReadOnlyList<ImportRow> importedRows, CancellationToken ct)
+    private async Task CheckDepartedStudentsAsync(
+        StudentRosterCoverage? coverage, Func<bool> isCurrent, CancellationToken ct)
     {
-        DepartedStudents.Clear();
-
         var existingActive = await _studentRepo.GetActiveCodesAsync(Context.SchoolYear, Context.CycleCode, ct)
             .ConfigureAwait(true);
 
-        // importedRows = every row of the file (rejected ones included); see DepartedStudentsDetector.
-        foreach (var student in DepartedStudentsDetector.Find(importedRows, existingActive))
+        if (!isCurrent())
+        {
+            return;
+        }
+
+        DepartedStudents.Clear();
+        foreach (var student in DepartedStudentsDetector.Find(coverage, existingActive))
         {
             DepartedStudents.Add(new DepartedStudentItem(
                 id: student.Id,
@@ -1603,7 +1749,13 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         string title = _localizer.GetString("Import_Clear_ConfirmTitle");
         string message = _localizer.GetString("Import_Clear_ConfirmMessage", SelectedCard.Title);
 
-        bool confirmed = await _prompts.ConfirmAsync(title, message, ct).ConfigureAwait(true);
+        bool confirmed = _messages is not null
+            ? (await _messages.ConfirmAsync(new ConfirmRequest(
+                title,
+                message,
+                ConfirmType.Danger,
+                ConfirmText: "مسح البيانات"), ct).ConfigureAwait(true)).Confirmed
+            : await _prompts.ConfirmAsync(title, message, ct).ConfigureAwait(true);
         if (!confirmed)
         {
             return;
@@ -1621,10 +1773,12 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         }
 
         await RefreshStateAsync(ct).ConfigureAwait(true);
+        DiscardSingleStage();
         Review = null;
         Rejects.Clear();
         ReviewWarnings.Clear();
         FilteredRejects.Clear();
+        UnmappableCodes.Clear();
     }
 
     private void ApplyRejectFilter()
@@ -1743,7 +1897,7 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         catch (System.Runtime.InteropServices.COMException)
         {
             // Clipboard can be locked by another process; never crash the page.
-            _prompts.Toast("تعذر النسخ إلى الحافظة. حاول مرة أخرى.");
+            _prompts.Toast("تعذر النسخ إلى الحافظة. حاول مرة أخرى.", isError: true);
         }
     }
 }

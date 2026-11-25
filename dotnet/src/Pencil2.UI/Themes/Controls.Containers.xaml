@@ -105,7 +105,7 @@
                                 TextElement.FontSize="{DynamicResource Pencil.FontSize.Subtitle}"
                                 TextElement.FontWeight="SemiBold" />
               <TextBlock x:Name="Chevron" Grid.Column="1" Text="&#xE70D;"
-                         FontFamily="{DynamicResource Pencil.FontIcons}" FontSize="12"
+                         FontFamily="{DynamicResource Pencil.FontIcons}" FontSize="{DynamicResource Pencil.IconSize.Small}"
                          Foreground="{DynamicResource Pencil.TextMuted}"
                          VerticalAlignment="Center" Margin="8,0"
                          RenderTransformOrigin="0.5,0.5">

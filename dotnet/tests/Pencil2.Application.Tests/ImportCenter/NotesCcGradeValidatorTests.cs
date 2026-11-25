@@ -539,6 +539,36 @@ public sealed class NotesCcGradeValidatorTests
     }
 
     [Fact]
+    public async Task TheDiffCarriesTheCanonicalAssessmentCodeNextToTheLabel()
+    {
+        (GradesValidator validator, _, _) = Create();
+
+        ImportReviewReport report = await validator.ValidateAsync(
+            new[]
+            {
+                Row(18, Code1, cells: [("mark.EXAM_1", "12"), ("mark.EXAM_2", "14")]),
+            },
+            NotesFileName,
+            Context,
+            Metadata());
+
+        GradeDiff diff = Assert.IsType<GradeDiff>(report.Diff);
+        Assert.Equal(2, diff.Changes.Count);
+        Assert.Collection(
+            diff.Changes.OrderBy(change => change.AssessmentCode, StringComparer.Ordinal),
+            first =>
+            {
+                Assert.Equal("EXAM_1", first.AssessmentCode);
+                Assert.Equal("الفرض الأول", first.Assessment);
+            },
+            second =>
+            {
+                Assert.Equal("EXAM_2", second.AssessmentCode);
+                Assert.Equal("الفرض الثاني", second.Assessment);
+            });
+    }
+
+    [Fact]
     public async Task TheDiffCarriesTheDestinationAndAssessmentLabels()
     {
         (GradesValidator validator, _, _) = Create();

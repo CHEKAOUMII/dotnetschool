@@ -1,0 +1,31 @@
+name: dotnet
+
+on:
+  push:
+    branches: [master, "code-review-*"]
+  pull_request:
+    branches: [master]
+
+jobs:
+  build-test:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: dotnet
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Restore
+        run: dotnet restore Pencil2.sln
+      - name: Build
+        run: dotnet build Pencil2.sln --no-restore -c Release
+      - name: Test
+        run: dotnet test Pencil2.sln --no-build -c Release --logger "trx;LogFileName=results.trx"
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: dotnet/**/TestResults/*.trx

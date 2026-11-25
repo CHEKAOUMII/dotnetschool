@@ -55,7 +55,7 @@ public sealed class SettingsMinService
         AccessPolicy.Require(_actor.Current, Capability.SchoolSettingsWrite);
         if (!AllowedSettingsKeys.All.Contains(key))
         {
-            throw new ApplicationValidationException("Invalid setting key");
+            throw new ApplicationValidationException("مفتاح الإعداد غير صالح.");
         }
 
         if (string.Equals(key, AllowedSettingsKeys.SystemLogsRetentionDays, StringComparison.Ordinal))
@@ -65,7 +65,7 @@ public sealed class SettingsMinService
                 || retentionDays > 3650)
             {
                 throw new ApplicationValidationException(
-                    "System logs retention days must be an integer between 365 and 3650.",
+                    "يجب أن تكون مدة الاحتفاظ بسجلات النظام عددًا صحيحًا بين 365 و 3650 يومًا.",
                     "SETTING_OUT_OF_RANGE");
             }
         }

@@ -54,7 +54,10 @@ public sealed record ReportData(
     string SchoolYear,
     string? CycleCode);
 
-/// <summary>QuestPDF-backed renderer (H1: Arabic shaping/RTL/bidi numbers verified).</summary>
+/// <summary>
+/// Report renderer port. No production implementation is registered: the
+/// reports-forms page is hidden until a renderer supplies verified output.
+/// </summary>
 public interface IReportRenderer
 {
     Task<byte[]> RenderPdfAsync(ReportData data, CancellationToken ct = default);

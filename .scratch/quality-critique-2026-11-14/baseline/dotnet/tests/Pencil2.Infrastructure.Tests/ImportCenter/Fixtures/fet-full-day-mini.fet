@@ -1,0 +1,28 @@
+<fet version="test">
+  <Mode>Standard</Mode>
+  <Days_List><Day><Name>Monday</Name></Day></Days_List>
+  <Hours_List>
+    <Hour><Name>H1</Name></Hour><Hour><Name>H2</Name></Hour>
+    <Hour><Name>H3</Name></Hour><Hour><Name>H4</Name></Hour>
+    <Hour><Name>H5</Name></Hour><Hour><Name>H6</Name></Hour>
+    <Hour><Name>H7</Name></Hour><Hour><Name>H8</Name></Hour>
+  </Hours_List>
+  <Teachers_List><Teacher><Name>Teacher</Name></Teacher></Teachers_List>
+  <Subjects_List><Subject><Name>Math</Name></Subject></Subjects_List>
+  <Students_List />
+  <Activities_List>
+    <Activity><Id>301</Id><Teacher>Teacher</Teacher><Subject>Math</Subject><Students>Class</Students><Duration>1</Duration></Activity>
+    <Activity><Id>302</Id><Teacher>Teacher</Teacher><Subject>Math</Subject><Students>Class</Students><Duration>1</Duration></Activity>
+  </Activities_List>
+  <Time_Constraints_List>
+    <ConstraintActivityPreferredStartingTime>
+      <Weight_Percentage>100</Weight_Percentage><Activity_Id>301</Activity_Id>
+      <Preferred_Day>Monday</Preferred_Day><Preferred_Hour>H5</Preferred_Hour>
+    </ConstraintActivityPreferredStartingTime>
+    <ConstraintActivityPreferredStartingTime>
+      <Weight_Percentage>100</Weight_Percentage><Activity_Id>302</Activity_Id>
+      <Preferred_Day>Monday</Preferred_Day><Preferred_Hour>H8</Preferred_Hour>
+    </ConstraintActivityPreferredStartingTime>
+  </Time_Constraints_List>
+  <Space_Constraints_List />
+</fet>

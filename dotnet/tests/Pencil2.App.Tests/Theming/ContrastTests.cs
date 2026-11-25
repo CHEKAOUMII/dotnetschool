@@ -107,4 +107,36 @@ public sealed class ContrastTests
             failures.Count == 0,
             theme + " contrast failures:" + Environment.NewLine + string.Join(Environment.NewLine, failures));
     }
+
+    [Theory]
+    [MemberData(nameof(Themes))]
+    public void TimetableCategoryPairsMeetAccessibleContrast(string theme)
+    {
+        Dictionary<string, Rgba> t = Load(theme);
+        List<string> failures = [];
+        HashSet<string> prefixes =
+        [
+            .. t.Keys
+                .Where(k => k.StartsWith("Timetable.", StringComparison.Ordinal)
+                    && k.EndsWith(".Background", StringComparison.Ordinal))
+                .Select(k => k[..^".Background".Length])
+        ];
+
+        Assert.NotEmpty(prefixes);
+        foreach (string prefix in prefixes)
+        {
+            string background = prefix + ".Background";
+            string border = prefix + ".Border";
+            string text = prefix + ".Text";
+            Assert.True(t.ContainsKey(background) && t.ContainsKey(border) && t.ContainsKey(text),
+                $"Incomplete timetable token triplet '{prefix}'.");
+
+            Pair(t, text, background, 4.5, failures);
+            Pair(t, border, background, 3, failures);
+        }
+
+        Assert.True(
+            failures.Count == 0,
+            theme + " timetable contrast failures:" + Environment.NewLine + string.Join(Environment.NewLine, failures));
+    }
 }

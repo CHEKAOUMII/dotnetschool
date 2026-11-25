@@ -25,7 +25,11 @@ public sealed class StudentProfileDataConfiguration : IEntityTypeConfiguration<S
         builder.Property(x => x.UpdatedAt).HasColumnName("updated_at").IsConcurrencyToken();
         builder.Property(x => x.DeletedAt).HasColumnName("deleted_at");
         builder.HasIndex(x => new { x.StudentCode, x.TabKey, x.SchoolYear }).IsUnique().HasFilter("deleted_at IS NULL");
-        builder.HasOne<Student>().WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Student>().WithMany()
+            .HasForeignKey(x => new { x.StudentId, x.SchoolYear })
+            .HasPrincipalKey(s => new { s.Id, s.SchoolYear })
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -46,6 +50,10 @@ public sealed class StudentRiskSnapshotConfiguration : IEntityTypeConfiguration<
         builder.Property(x => x.UpdatedAt).HasColumnName("updated_at");
         builder.Property(x => x.DeletedAt).HasColumnName("deleted_at");
         builder.HasIndex(x => new { x.StudentCode, x.SchoolYear }).IsUnique().HasFilter("deleted_at IS NULL");
-        builder.HasOne<Student>().WithMany().HasForeignKey(x => x.StudentId).OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Student>().WithMany()
+            .HasForeignKey(x => new { x.StudentId, x.SchoolYear })
+            .HasPrincipalKey(s => new { s.Id, s.SchoolYear })
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

@@ -302,20 +302,33 @@ public sealed class ImportBatchPersistenceTests
 
         try
         {
-            await using (Pencil2DbContext migrate = factory.CreateDbContext())
+            var setupFactory = new Pencil2DbContextFactory(
+                dbPath, () => (byte[])key.Clone(), encryptionEnabled: true);
+            await using (Pencil2DbContext migrate = setupFactory.CreateDbContext())
             {
                 await migrate.Database.MigrateAsync();
+                migrate.Set<Cycle>().Add(new Cycle { Code = CycleCode, LabelAr = "C" });
+                migrate.EducationSubjects.Add(new EducationSubject
+                {
+                    SubjectCode = "MATH", LabelAr = "الرياضيات", IsActive = true,
+                });
+                migrate.GradeImportBatches.Add(new Pencil2.Domain.Grading.GradeImportBatch
+                {
+                    Id = 42,
+                    SchoolYear = ClosedYear,
+                    CycleCode = CycleCode,
+                    Section = "1/1",
+                    SubjectCode = "MATH",
+                    Semester = "1",
+                    FileName = "grades.xlsx",
+                    SourceSha256 = "hash",
+                });
+                await migrate.SaveChangesAsync();
             }
 
             var store = new EfImportBatchStore(factory);
             long id = await store.CreateStartedAsync(NewBatch(ClosedYear));
             Assert.True(await store.CompleteAsync(id, Completed()));
-
-            await using (Pencil2DbContext seed = factory.CreateDbContext())
-            {
-                seed.Set<Cycle>().Add(new Cycle { Code = CycleCode, LabelAr = "C" });
-                await seed.SaveChangesAsync();
-            }
 
             await using (Pencil2DbContext academic = factory.CreateDbContext())
             {
@@ -390,6 +403,23 @@ public sealed class ImportBatchPersistenceTests
             await using (Pencil2DbContext context = factory.CreateDbContext())
             {
                 await context.Database.MigrateAsync();
+                context.Cycles.Add(new Cycle { Code = CycleCode, LabelAr = "إعدادي", IsActive = true });
+                context.EducationSubjects.Add(new EducationSubject
+                {
+                    SubjectCode = "MATH", LabelAr = "الرياضيات", IsActive = true,
+                });
+                context.GradeImportBatches.Add(new Pencil2.Domain.Grading.GradeImportBatch
+                {
+                    Id = 42,
+                    SchoolYear = Year,
+                    CycleCode = CycleCode,
+                    Section = "1/1",
+                    SubjectCode = "MATH",
+                    Semester = "1",
+                    FileName = "grades.xlsx",
+                    SourceSha256 = "hash",
+                });
+                await context.SaveChangesAsync();
             }
 
             var scope = new AmbientDbScope(factory);

@@ -23,12 +23,12 @@ namespace Pencil2.App.Tests.StudentProfile;
 public sealed class StudentProfileViewTests
 {
     [Fact]
-    public void SeededPageRendersAllTabsAndReflowsInBothThemes()
+    public async Task SeededPageRendersAllTabsAndReflowsInBothThemes()
     {
         string settingsPath = Path.Combine(Path.GetTempPath(), "profile-theme-" + Guid.NewGuid().ToString("N") + ".json");
         try
         {
-            WpfTestApp.Run(() =>
+            await WpfTestApp.Run(async () =>
             {
                 ThemeManager themes = new(settingsPath);
                 try
@@ -36,7 +36,7 @@ public sealed class StudentProfileViewTests
                     foreach (AppTheme theme in new[] { AppTheme.Light, AppTheme.Dark })
                     {
                         themes.SetTheme(theme);
-                        AssertPage();
+                        await AssertPageAsync();
                     }
                 }
                 finally
@@ -54,7 +54,7 @@ public sealed class StudentProfileViewTests
         }
     }
 
-    private static void AssertPage()
+    private static async Task AssertPageAsync()
     {
         var actor = TestActorProvider.Admin(CycleCodes.Qualifiant);
         var vm = new StudentProfileViewModel(new ProfileTabService(new EmptyRepository(), actor), actor,
@@ -62,7 +62,7 @@ public sealed class StudentProfileViewTests
         {
             StudentCode = "TEST", SchoolYear = "2025/2026",
         };
-        vm.LoadAsync().GetAwaiter().GetResult();
+        await vm.LoadAsync();
         StudentProfileView view = new() { DataContext = vm };
         Window window = new() { Content = view, Width = 1400, Height = 900, ShowInTaskbar = false };
         try
@@ -132,7 +132,128 @@ public sealed class StudentProfileViewTests
         finally
         {
             window.Close();
+            vm.Dispose();
         }
+    }
+
+    [Fact]
+    public async Task EmptyGradesSuppressFalseLegacyWarningAndShowEmptySubjectMessage()
+    {
+        await WpfTestApp.Run(async () =>
+        {
+            var actor = TestActorProvider.Admin(CycleCodes.Collegial);
+            using var vm = new StudentProfileViewModel(
+                new ProfileTabService(new EmptyRepository(), actor),
+                actor,
+                new RecordingErrorSink(),
+                new EmptyGradesLegacyPolicyQuery())
+            {
+                StudentCode = "G202063844",
+                SchoolYear = "2026/2027",
+            };
+            await vm.LoadAsync();
+
+            Assert.False(vm.Profile!.HasSubjects);
+            Assert.False(vm.Profile.ShowLegacyPolicyWarning);
+            Assert.False(vm.Profile.ShowIncompleteRulesWarning);
+
+            StudentProfileView view = new() { DataContext = vm };
+            Window window = new() { Content = view, Width = 1400, Height = 900, ShowInTaskbar = false };
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+                Assert.Contains(
+                    Descendants<TextBlock>(view),
+                    tb => tb.IsVisible && tb.Text == "لا توجد نقط مرصودة بعد");
+                Assert.DoesNotContain(
+                    Descendants<Pencil2.UI.Controls.InfoBar>(view),
+                    bar => bar.IsVisible && bar.Message == "القيم الافتراضية القديمة — غير مثبتة رسمياً.");
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task TabEditsTogglePerTabDirtyIndicatorsAndClearOnSave()
+    {
+        var actor = TestActorProvider.Admin(CycleCodes.Qualifiant);
+        using var vm = new StudentProfileViewModel(
+            new ProfileTabService(new EmptyRepository(), actor),
+            actor,
+            new RecordingErrorSink(),
+            new SeededQuery())
+        {
+            StudentCode = "TEST",
+            SchoolYear = "2026/2027",
+        };
+        await vm.LoadAsync();
+
+        Assert.False(vm.IsGuidanceDirty);
+        Assert.False(vm.IsSocioEconomicDirty);
+        Assert.False(vm.IsHealthDirty);
+        Assert.False(vm.IsFollowupDirty);
+
+        vm.Economic.EcoStatus = "poor";
+        Assert.True(vm.IsSocioEconomicDirty);
+        Assert.False(vm.IsGuidanceDirty);
+
+        vm.Guidance.Notes = "توصية توجيهية";
+        Assert.True(vm.IsGuidanceDirty);
+
+        await vm.SaveAllTabsAsync();
+        Assert.False(vm.IsSocioEconomicDirty);
+        Assert.False(vm.IsGuidanceDirty);
+        Assert.False(vm.HasUnsavedChanges);
+    }
+
+    [Fact]
+    public async Task EconomicAndSocialRadioGroupsExposeClearCommandsAndRecordedLabels()
+    {
+        await WpfTestApp.Run(async () =>
+        {
+            var actor = TestActorProvider.Admin(CycleCodes.Qualifiant);
+            using var vm = new StudentProfileViewModel(
+                new ProfileTabService(new EmptyRepository(), actor),
+                actor,
+                new RecordingErrorSink(),
+                new SeededQuery())
+            {
+                StudentCode = "TEST",
+                SchoolYear = "2025/2026",
+            };
+            await vm.LoadAsync();
+
+            StudentProfileView view = new() { DataContext = vm };
+            Window window = new() { Content = view, Width = 1400, Height = 900, ShowInTaskbar = false };
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+                var tabs = Assert.IsType<TabControl>(view.FindName("MainContent"));
+                tabs.SelectedIndex = 2;
+                window.UpdateLayout();
+
+                Assert.Equal("لم تسجل المعلومة بعد", vm.Economic.RadioSelectionLabels["eco_status"]);
+                vm.Economic.EcoStatus = "poor";
+                window.UpdateLayout();
+                Assert.Equal("هش", vm.Economic.RadioSelectionLabels["eco_status"]);
+
+                var clearEco = Descendants<Button>(tabs)
+                    .Single(b => AutomationProperties.GetName(b) == "مسح إجابة الوضع الاقتصادي العام");
+                Assert.True(clearEco.Command.CanExecute(clearEco.CommandParameter));
+                clearEco.Command.Execute(clearEco.CommandParameter);
+                Assert.Null(vm.Economic.EcoStatus);
+                Assert.Equal("لم تسجل المعلومة بعد", vm.Economic.RadioSelectionLabels["eco_status"]);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
     }
 
     private static IEnumerable<T> Descendants<T>(DependencyObject root) where T : DependencyObject
@@ -167,6 +288,19 @@ public sealed class StudentProfileViewTests
             return Task.FromResult(new StudentProfileDto(student, true, averages, [],
                 new Dictionary<string, double> { ["اللغة العربية"] = 12, ["الرياضيات"] = 14 },
                 true, true, false, 1, 2, [], true, [new ProfileEnrollment(schoolYear, "2BACSP1", "2BAC")], true));
+        }
+    }
+
+    private sealed class EmptyGradesLegacyPolicyQuery : IStudentProfileQuery
+    {
+        public Task<StudentProfileDto> BuildAsync(string studentCode, string schoolYear, CancellationToken ct = default)
+        {
+            StudentDto student = new(2, studentCode, "آدم بنخير", null, "2014-08-01", "الخميسات", "m", "1APIC-5", "1APIC", "مدرسة", schoolYear, "active", "new", CycleCodes.Collegial);
+            var legacyPolicy = Pencil2.Application.StageRules.CalculationPolicy.Legacy(1, 1, CycleCodes.Collegial);
+            var refDate = new Pencil2.Application.StageRules.CalculationReferenceDateSelection(new DateOnly(2026, 11, 17), "today", "تاريخ اليوم", false, false);
+            StudentAveragesResult averages = new(null, null, null, true, new("legacy", false, [], Policy: legacyPolicy));
+            return Task.FromResult(new StudentProfileDto(student, true, averages, [],
+                new Dictionary<string, double>(), true, false, false, 0, 0, [], true, [], true, refDate));
         }
     }
 }

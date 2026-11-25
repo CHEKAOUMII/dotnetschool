@@ -1,0 +1,130 @@
+﻿<fet version="7.10.1">
+  <Mode>Mornings_Afternoons</Mode>
+  <Institution_Name>مدرسة تجريبية</Institution_Name>
+  <Comments>14007Z</Comments>
+  <Days_List>
+    <Day><Name>lundi_m</Name></Day><Day><Name>lundi_s</Name></Day>
+    <Day><Name>Mardi_m</Name></Day><Day><Name>Mardi_s</Name></Day>
+    <Day><Name>Mercredi_m</Name></Day><Day><Name>Mercredi_s</Name></Day>
+    <Day><Name>Jeudi_m</Name></Day><Day><Name>Jeudi_s</Name></Day>
+    <Day><Name>Vendredi_m</Name></Day><Day><Name>Vendredi_s</Name></Day>
+    <Day><Name>Samedi_m</Name></Day><Day><Name>Samedi_s</Name></Day>
+  </Days_List>
+  <Real_Days_List>
+    <Day><Name>lundi</Name></Day><Day><Name>Mardi</Name></Day>
+    <Day><Name>Mercredi</Name></Day><Day><Name>Jeudi</Name></Day>
+    <Day><Name>Vendredi</Name></Day><Day><Name>Samedi</Name></Day>
+  </Real_Days_List>
+  <Hours_List>
+    <Hour><Name>H1</Name></Hour><Hour><Name>H2</Name></Hour>
+    <Hour><Name>H3</Name></Hour><Hour><Name>H4</Name></Hour>
+  </Hours_List>
+  <Teachers_List>
+    <Teacher><Name>أستاذ ألف</Name></Teacher>
+    <Teacher><Name>أستاذ باء</Name></Teacher>
+    <Teacher><Name>أستاذ جيم</Name></Teacher>
+    <Teacher><Name>MATH01</Name></Teacher>
+  </Teachers_List>
+  <Subjects_List>
+    <Subject><Name>الرياضيات</Name></Subject>
+    <Subject><Name>0014</Name></Subject>
+    <Subject><Name>التربية البدنية</Name></Subject>
+  </Subjects_List>
+  <Rooms_List>
+    <Room><Name>قاعة 1</Name></Room>
+    <Room><Name>قاعة 2</Name></Room>
+  </Rooms_List>
+  <Students_List>
+    <Year>
+      <Name>TCSF</Name>
+      <Group>
+        <Name>TCSF-1</Name>
+        <Subgroup><Name>TCSF-1:G1</Name></Subgroup>
+        <Subgroup><Name>TCSF-1:G2</Name></Subgroup>
+      </Group>
+    </Year>
+    <Year>
+      <Name>3APIC</Name>
+      <Group><Name>1APIC-1</Name></Group>
+    </Year>
+  </Students_List>
+  <Activities_List>
+    <Activity>
+      <Id>101</Id><Teacher>أستاذ ألف</Teacher><Teacher>أستاذ باء</Teacher>
+      <Subject>0014</Subject><Activity_Tag>عملي</Activity_Tag>
+      <Students>TCSF-1:G1</Students><Students>TCSF-1:G2</Students>
+      <Duration>2</Duration><Activity_Group_Id>42</Activity_Group_Id>
+      <Active>true</Active>
+    </Activity>
+    <Activity>
+      <Id>102</Id><Teacher>أستاذ باء</Teacher><Subject>الرياضيات</Subject>
+      <Students>TCSF-1:A</Students><Duration>1</Duration><Activity_Group_Id>700</Activity_Group_Id>
+    </Activity>
+    <Activity>
+      <Id>103</Id><Teacher>MATH01</Teacher><Subject>0014</Subject>
+      <Students>TCSF-1:B</Students><Duration>1</Duration><Activity_Group_Id>700</Activity_Group_Id>
+    </Activity>
+    <Activity>
+      <Id>104</Id><Teacher>أستاذ جيم</Teacher><Subject>الرياضيات</Subject>
+      <Students>TCSF-1:G2</Students><Duration>1</Duration><Active>false</Active>
+    </Activity>
+    <Activity>
+      <Id>105</Id><Teacher>أستاذ جيم</Teacher><Subject>التربية البدنية</Subject>
+      <Students>1APIC-1</Students><Duration>1</Duration>
+    </Activity>
+    <Activity>
+      <Id>106</Id><Teacher>أستاذ جيم</Teacher><Subject>0014</Subject>
+      <Students>1APIC-1:G1</Students><Duration>1</Duration>
+    </Activity>
+    <Activity>
+      <Id>107</Id><Teacher>أستاذ ألف</Teacher><Subject>0014</Subject>
+      <Students>TCSF-1:C</Students><Duration>1</Duration><Activity_Group_Id>700</Activity_Group_Id>
+    </Activity>
+  </Activities_List>
+  <Time_Constraints_List>
+    <ConstraintActivityPreferredStartingTime>
+      <Weight_Percentage>100</Weight_Percentage><Activity_Id>101</Activity_Id>
+      <Preferred_Day>lundi_m</Preferred_Day><Preferred_Hour>H1</Preferred_Hour>
+      <Active>true</Active>
+    </ConstraintActivityPreferredStartingTime>
+    <ConstraintActivityPreferredStartingTime>
+      <Weight_Percentage>100</Weight_Percentage><Activity_Id>102</Activity_Id>
+      <Preferred_Day>Mardi_s</Preferred_Day><Preferred_Hour>H1</Preferred_Hour>
+    </ConstraintActivityPreferredStartingTime>
+    <ConstraintActivityPreferredStartingTime>
+      <Weight_Percentage>100</Weight_Percentage><Activity_Id>103</Activity_Id>
+      <Preferred_Day>Mardi_s</Preferred_Day><Preferred_Hour>H2</Preferred_Hour>
+    </ConstraintActivityPreferredStartingTime>
+    <ConstraintActivityPreferredStartingTime>
+      <Weight_Percentage>100</Weight_Percentage><Activity_Id>105</Activity_Id>
+      <Preferred_Day>Jeudi_m</Preferred_Day><Preferred_Hour>H1</Preferred_Hour>
+    </ConstraintActivityPreferredStartingTime>
+    <ConstraintActivityPreferredStartingTime>
+      <Weight_Percentage>100</Weight_Percentage><Activity_Id>106</Activity_Id>
+      <Preferred_Day>Samedi_s</Preferred_Day><Preferred_Hour>H4</Preferred_Hour>
+    </ConstraintActivityPreferredStartingTime>
+    <ConstraintActivityPreferredStartingTime>
+      <Weight_Percentage>100</Weight_Percentage><Activity_Id>106</Activity_Id>
+      <Preferred_Day>Vendredi_m</Preferred_Day><Preferred_Hour>H1</Preferred_Hour>
+      <Active>false</Active>
+    </ConstraintActivityPreferredStartingTime>
+    <ConstraintActivityPreferredStartingTime>
+      <Weight_Percentage>90</Weight_Percentage><Activity_Id>107</Activity_Id>
+      <Preferred_Day>Mardi_s</Preferred_Day><Preferred_Hour>H4</Preferred_Hour>
+    </ConstraintActivityPreferredStartingTime>
+    <ConstraintActivityPreferredStartingTime>
+      <Weight_Percentage>100</Weight_Percentage><Activity_Id>107</Activity_Id>
+      <Preferred_Day>Mardi_s</Preferred_Day><Preferred_Hour>H3</Preferred_Hour>
+    </ConstraintActivityPreferredStartingTime>
+  </Time_Constraints_List>
+  <Space_Constraints_List>
+    <ConstraintActivityPreferredRoom>
+      <Weight_Percentage>100</Weight_Percentage><Activity_Id>101</Activity_Id>
+      <Preferred_Room>قاعة 1</Preferred_Room>
+    </ConstraintActivityPreferredRoom>
+    <ConstraintActivityPreferredRoom>
+      <Weight_Percentage>100</Weight_Percentage><Activity_Id>102</Activity_Id>
+      <Preferred_Room>قاعة 2</Preferred_Room>
+    </ConstraintActivityPreferredRoom>
+  </Space_Constraints_List>
+</fet>

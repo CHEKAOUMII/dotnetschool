@@ -112,14 +112,14 @@ public sealed class Student : AuditableEntity, IAudited
     /// </summary>
     public string CycleCode { get; set; } = string.Empty;
 
-    /// <summary>Fields a field-edit may touch. cycle_code is deliberately excluded.</summary>
+    /// <summary>Fields a field-edit may touch. cycle_code and school_year are deliberately excluded.</summary>
     // --- STEP3-LEVEL-FREEZE (owned by Step 3; keep at merge): "level" removed —
     // students.level is derived from sections at read time; the column stays
     // read-only (the importer still populates it during transition).
     public static readonly IReadOnlySet<string> UpdatableFields = new HashSet<string>
     {
         "code", "full_name", "family_name", "birth_date", "birth_place", "gender",
-        "section", "school_name", "school_year", "status", "registration_type",
+        "section", "school_name", "status", "registration_type",
     };
 
     /// <summary>students:addBulk batch ceiling (Electron: 5000).</summary>

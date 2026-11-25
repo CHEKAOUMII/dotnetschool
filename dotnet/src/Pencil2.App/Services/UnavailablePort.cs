@@ -10,7 +10,7 @@ namespace Pencil2.App.Services;
 public sealed class ModuleNotAvailableException : UserFacingException
 {
     public ModuleNotAvailableException(string port)
-        : base($"الوحدة غير متاحة بعد: {port} (لم يتم تنفيذ طبقة البيانات).")
+        : base("هذه الوحدة غير متاحة بعد في هذا الإصدار.")
     {
         Port = port;
     }

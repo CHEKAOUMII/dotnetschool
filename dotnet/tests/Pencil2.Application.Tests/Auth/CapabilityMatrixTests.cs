@@ -17,11 +17,15 @@ public sealed class CapabilityMatrixTests
         Capability.AbsencesWrite,
         Capability.CorrespondenceWrite,
         Capability.GradesWrite,
+        Capability.ExamPaperReceiptWrite,
+        Capability.ClassCouncilReview,
+        Capability.ClassCouncilApprove,
         Capability.TeachersWrite,
         Capability.TeachersDelete,
         Capability.StaffWrite,
         Capability.ProfileWrite,
         Capability.OrientationWrite,
+        Capability.OrientationApprove,
         Capability.ImportWrite,
         Capability.SchoolSettingsWrite,
         Capability.UserAdmin,
@@ -31,8 +35,9 @@ public sealed class CapabilityMatrixTests
     private static readonly string[] AllFixedCapabilities =
     [
         "StudentsWrite", "StudentFilesWrite", "AbsencesWrite", "CorrespondenceWrite",
-        "GradesWrite", "TeachersWrite", "TeachersDelete", "StaffWrite", "ProfileWrite",
-        "OrientationWrite", "ImportWrite", "SchoolSettingsWrite", "UserAdmin", "RuleEdit",
+        "GradesWrite", "ExamPaperReceiptWrite", "ClassCouncilReview", "ClassCouncilApprove",
+        "TeachersWrite", "TeachersDelete", "StaffWrite", "ProfileWrite",
+        "OrientationWrite", "OrientationApprove", "ImportWrite", "SchoolSettingsWrite", "UserAdmin", "RuleEdit",
     ];
 
     private static readonly string[] NonViewerStaff =
@@ -48,19 +53,22 @@ public sealed class CapabilityMatrixTests
             ["principal"] =
             [
                 "StudentsWrite", "StudentFilesWrite", "AbsencesWrite", "CorrespondenceWrite",
-                "GradesWrite", "TeachersWrite", "StaffWrite", "ProfileWrite", "OrientationWrite",
+                "GradesWrite", "ExamPaperReceiptWrite", "ClassCouncilReview", "ClassCouncilApprove",
+                "TeachersWrite", "StaffWrite", "ProfileWrite", "OrientationWrite", "OrientationApprove",
                 "ImportWrite", "SchoolSettingsWrite", "RuleEdit",
             ],
             ["supervisor"] =
             [
                 "StudentsWrite", "StudentFilesWrite", "AbsencesWrite", "CorrespondenceWrite",
-                "GradesWrite", "TeachersWrite", "StaffWrite", "ProfileWrite", "OrientationWrite",
+                "GradesWrite", "ExamPaperReceiptWrite", "ClassCouncilReview", "ClassCouncilApprove",
+                "TeachersWrite", "StaffWrite", "ProfileWrite", "OrientationWrite", "OrientationApprove",
                 "ImportWrite",
             ],
             ["external-guardian"] =
             [
                 "StudentsWrite", "StudentFilesWrite", "AbsencesWrite", "CorrespondenceWrite",
-                "GradesWrite", "TeachersWrite", "StaffWrite", "ProfileWrite", "OrientationWrite",
+                "GradesWrite", "ExamPaperReceiptWrite", "ClassCouncilReview",
+                "TeachersWrite", "StaffWrite", "ProfileWrite", "OrientationWrite",
                 "ImportWrite",
             ],
             ["internal-guardian"] =
@@ -71,11 +79,12 @@ public sealed class CapabilityMatrixTests
             ["admin-assistant"] =
             [
                 "StudentsWrite", "StudentFilesWrite", "AbsencesWrite", "CorrespondenceWrite",
+                "ExamPaperReceiptWrite", "ClassCouncilReview",
                 "TeachersWrite", "StaffWrite", "ProfileWrite", "OrientationWrite",
             ],
             ["educational-specialist"] =
             [
-                "StudentFilesWrite", "AbsencesWrite", "GradesWrite", "ProfileWrite", "OrientationWrite",
+                "StudentFilesWrite", "AbsencesWrite", "GradesWrite", "ClassCouncilReview", "ProfileWrite", "OrientationWrite",
             ],
             ["social-specialist"] = NonViewerStaff,
             ["teacher"] =

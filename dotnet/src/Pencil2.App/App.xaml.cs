@@ -16,6 +16,9 @@ using Pencil2.Infrastructure.Audit;
 using Pencil2.Infrastructure.Backup;
 using Pencil2.Infrastructure.Encryption;
 using Serilog;
+#if DEBUG
+using Pencil2.App.Diagnostics;
+#endif
 
 namespace Pencil2.App;
 
@@ -27,12 +30,26 @@ public partial class App : System.Windows.Application
     private IHost? _host;
     private SingleInstanceService? _singleInstance;
     private ShutdownCoordinator? _shutdown;
+    private ProcessAppRestart? _pendingRestart;
+    private bool _recoveryMode;
+#if DEBUG
+    private AgentUiBridge? _agentUiBridge;
+#endif
+
+    internal static bool IsFatalOrFailedShutdown
+    {
+        get => AppHostFactory.IsFatalOrFailedShutdown;
+        set => AppHostFactory.IsFatalOrFailedShutdown = value;
+    }
 
     protected override async void OnStartup(StartupEventArgs e)
     {
+        IsFatalOrFailedShutdown = false;
+        _recoveryMode = e.Args.Any(StartupRecovery.IsSwitch);
+        string[] hostArgs = _recoveryMode ? e.Args.Where(arg => !StartupRecovery.IsSwitch(arg)).ToArray() : e.Args;
         try
         {
-            Log.Logger = AppLogging.CreateBootstrapLogger(e.Args);
+            Log.Logger = AppLogging.CreateBootstrapLogger(hostArgs);
         }
         catch
         {
@@ -47,18 +64,23 @@ public partial class App : System.Windows.Application
             SqliteConnectionFactory.EnsureInitialized();
             SqliteConnectionFactory.AssertCipherProvider();
 
-            _host = AppHostFactory.Create(e.Args);
+            _host = AppHostFactory.Create(hostArgs);
             Pencil2Options options = _host.Services.GetRequiredService<Pencil2Options>();
 
             // M13: refuse a second copy before it can open the same database.
             _singleInstance = new SingleInstanceService(options);
-            if (!_singleInstance.TryAcquire(e.Args))
+            if (!_singleInstance.TryAcquire(hostArgs))
             {
+                if (_recoveryMode)
+                {
+                    StartupRecovery.ShowInUse(_host.Services.GetRequiredService<ILocalizer>());
+                }
+
                 _singleInstance.Dispose();
                 _singleInstance = null;
                 _host.Dispose();
                 _host = null;
-                Shutdown();
+                Shutdown(_recoveryMode ? 1 : 0);
                 return;
             }
 
@@ -66,11 +88,14 @@ public partial class App : System.Windows.Application
             if (services.GetRequiredService<IAppRestart>() is ProcessAppRestart restart)
             {
                 restart.BeforeLaunch = ReleaseSingleInstance;
+                restart.DeferLaunchUntilExit = true;
+                _pendingRestart = restart;
             }
 
             IMessageService messages = services.GetRequiredService<IMessageService>();
             ILocalizer localizer = services.GetRequiredService<ILocalizer>();
-            AppHostFactory.AttachGlobalHandlers(this, services.GetRequiredService<ICommandErrorSink>(), localizer);
+            ICommandErrorSink errors = services.GetRequiredService<ICommandErrorSink>();
+            AppHostFactory.AttachGlobalHandlers(this, errors, localizer);
             if (messages is WpfMessageService wpf)
             {
                 wpf.EnableDialogFallback();
@@ -78,6 +103,13 @@ public partial class App : System.Windows.Application
 
             // M1: apply the persisted theme before any window (unlock/setup/login/shell) renders.
             services.GetRequiredService<ThemeManager>().Apply(Resources);
+
+            if (_recoveryMode)
+            {
+                int exitCode = await StartupRecovery.RunAsync(services).ConfigureAwait(true);
+                Shutdown(exitCode);
+                return;
+            }
 
             if (!await StartSessionAsync(services).ConfigureAwait(true))
             {
@@ -92,28 +124,45 @@ public partial class App : System.Windows.Application
 
             AppSession session = services.GetRequiredService<AppSession>();
             DatabaseLifecycle lifecycle = services.GetRequiredService<DatabaseLifecycle>();
+            IBackupService backupService = services.GetRequiredService<IBackupService>();
             ShellViewModel shellViewModel = new(
                 services.GetRequiredService<PageRegistry>(),
                 navigation,
                 messages,
                 services.GetRequiredService<ThemeManager>(),
                 localizer,
-                services.GetRequiredService<Pencil2.App.Common.Mvvm.ICommandErrorSink>(),
+                errors,
                 services.GetRequiredService<IModuleAvailability>(),
                 session,
                 session,
                 session.User?.Role ?? "viewer",
-                databaseLifecycle: lifecycle);
+                databaseLifecycle: lifecycle,
+                documentPreview: services.GetRequiredService<Common.Documents.IDocumentPreviewPresentation>(),
+                backupService: backupService);
             services.GetRequiredService<DestinationSwitchBridge>().Attach(shellViewModel);
             _shutdown = new ShutdownCoordinator(
-                services.GetRequiredService<IBackupService>(),
+                backupService,
                 visible => shellViewModel.IsShutdownBusy = visible,
                 ex => Log.Error(ex, "Backup on exit failed"),
-                lifecycle);
-            ShellWindow window = new(_shutdown, navigation) { DataContext = shellViewModel };
+                lifecycle,
+                presentBackupFailure: ex =>
+                    ShutdownFailurePresenter.PresentAsync(ex, errors, messages, localizer));
+            ShellWindow window = new(
+                _shutdown,
+                navigation,
+                _host.Services.GetRequiredService<Common.Documents.IDocumentOutputService>(),
+                lifecycle,
+                errors)
+            {
+                DataContext = shellViewModel,
+            };
             MainWindow = window;
             ShutdownMode = ShutdownMode.OnMainWindowClose;
             window.Show();
+#if DEBUG
+            _agentUiBridge = services.GetService<AgentUiBridge>();
+            _agentUiBridge?.Start(window, shellViewModel, session, localizer);
+#endif
             await shellViewModel.LoadCyclesAsync().ConfigureAwait(true);
             await shellViewModel.LoadSchoolYearsAsync().ConfigureAwait(true);
 
@@ -127,6 +176,7 @@ public partial class App : System.Windows.Application
         }
         catch (Exception ex)
         {
+            IsFatalOrFailedShutdown = true;
             ILocalizer localizer = _host?.Services.GetService<ILocalizer>() ?? new ResxLocalizer();
             UserError error = ErrorPresenter.Present(ex, localizer, Log.Logger, CommandErrorSink.NewErrorId);
             Log.Fatal("Startup failed {ErrorId}", error.ErrorId);
@@ -172,8 +222,9 @@ public partial class App : System.Windows.Application
     {
         StartupCoordinator startup = services.GetRequiredService<StartupCoordinator>();
         IFirstRunSetup setup = services.GetRequiredService<IFirstRunSetup>();
+        ILocalizer localizer = services.GetRequiredService<ILocalizer>();
 
-        if (!await startup.UnlockAsync(PromptUnlockAsync).ConfigureAwait(true))
+        if (!await startup.UnlockAsync(error => PromptUnlockAsync(error, localizer)).ConfigureAwait(true))
         {
             return false;
         }
@@ -214,9 +265,9 @@ public partial class App : System.Windows.Application
         return true;
     }
 
-    private static Task<UnlockAttempt?> PromptUnlockAsync(string? error)
+    private static Task<UnlockAttempt?> PromptUnlockAsync(string? error, ILocalizer localizer)
     {
-        UnlockWindow dialog = new(error);
+        UnlockWindow dialog = new(error, localizer);
         return Task.FromResult(dialog.ShowDialog() == true ? dialog.Result : null);
     }
 
@@ -275,7 +326,10 @@ public partial class App : System.Windows.Application
             }
             else
             {
-                await shutdown.RequestCloseAsync(static () => { }, ShutdownCoordinator.ExitBackupTimeout)
+                // Windows is ending the session: stay bounded and skip an
+                // interactive warning that would wait for the user.
+                await shutdown.RequestCloseAsync(
+                    static () => { }, ShutdownCoordinator.ExitBackupTimeout, presentFailure: false)
                     .ConfigureAwait(true);
             }
         }
@@ -291,6 +345,10 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+#if DEBUG
+        _agentUiBridge?.Stop();
+        _agentUiBridge = null;
+#endif
         if (_host is not null)
         {
             // The shell Closing path records the backup task as soon as it starts.
@@ -307,7 +365,7 @@ public partial class App : System.Windows.Application
                         ShutdownCoordinator.ExitBackupTimeout);
                 }
             }
-            else if (lifecycle?.State != DatabaseLifecycleState.Closing)
+            else if (AppHostFactory.ShouldRunExitBackup(_recoveryMode, IsFatalOrFailedShutdown, lifecycle?.State))
             {
                 BackupOnExit(_host.Services);
             }
@@ -321,6 +379,8 @@ public partial class App : System.Windows.Application
         _singleInstance = null;
 
         Log.CloseAndFlush();
+        _pendingRestart?.CompleteDeferredLaunch();
+        _pendingRestart = null;
         base.OnExit(e);
     }
 

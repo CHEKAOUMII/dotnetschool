@@ -4,12 +4,18 @@
              xmlns:ui="urn:pencil2-ui"
              FlowDirection="RightToLeft"
              FontFamily="{DynamicResource Pencil.FontMain}"
-             Background="{DynamicResource Pencil.SurfaceBg}">
+             Background="{DynamicResource Pencil.Background}">
   <ui:PageScaffold Title="التقرير اليومي للمؤسسة"
                    Subtitle="ملخص شامل لحضور الأساتذة، غياب التلاميذ، الحصص التعويضية، وسجل الأنشطة والزيارات"
-                   Badge="{Binding SchoolYear}">
+                   Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
     <ui:PageScaffold.Actions>
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <CheckBox Content="طابع المؤسسة"
+                  IsChecked="{Binding ShowSeal, Mode=TwoWay}"
+                  VerticalAlignment="Center"
+                  Margin="0,0,8,0"
+                  AutomationProperties.Name="إظهار طابع المؤسسة عند الطباعة"
+                  ToolTip="إظهار طابع المؤسسة في التقرير المطبوع" />
         <Button Style="{StaticResource Ui.Button.Toolbar}"
                 Command="{Binding PrintCommand}"
                 Margin="0,0,8,0"
@@ -38,12 +44,13 @@
         <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,12">
           <WrapPanel VerticalAlignment="Center">
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,4">
-              <Button Style="{StaticResource Ui.Button.Toolbar}"
-                      Content="◀"
+              <Button Style="{StaticResource Ui.Button.Icon}"
                       Command="{Binding PreviousDayCommand}"
                       ToolTip="اليوم السابق"
                       Margin="0,0,4,0"
-                      AutomationProperties.Name="اليوم السابق" />
+                      AutomationProperties.Name="اليوم السابق">
+                <TextBlock Text="{x:Static ui:Icons.Previous}" Style="{StaticResource Ui.Icon}" />
+              </Button>
               <DatePicker SelectedDate="{Binding SelectedDate, Mode=TwoWay}"
                           Width="135"
                           VerticalAlignment="Center"
@@ -56,12 +63,13 @@
                        ToolTip="YYYY-MM-DD"
                        Margin="0,0,4,0"
                        AutomationProperties.Name="تاريخ التقرير" />
-              <Button Style="{StaticResource Ui.Button.Toolbar}"
-                      Content="▶"
+              <Button Style="{StaticResource Ui.Button.Icon}"
                       Command="{Binding NextDayCommand}"
                       ToolTip="اليوم الموالي"
                       Margin="0,0,4,0"
-                      AutomationProperties.Name="اليوم الموالي" />
+                      AutomationProperties.Name="اليوم الموالي">
+                <TextBlock Text="{x:Static ui:Icons.Next}" Style="{StaticResource Ui.Icon}" />
+              </Button>
               <Button Style="{StaticResource Ui.Button.Ghost}"
                       Content="اليوم"
                       Command="{Binding TodayCommand}"
@@ -69,8 +77,8 @@
                       AutomationProperties.Name="تاريخ اليوم" />
             </StackPanel>
 
-            <Border Style="{StaticResource Ui.Chip.Neutral}" VerticalAlignment="Center" Height="30" Margin="0,0,8,4">
-              <TextBlock Style="{StaticResource Ui.Chip.Text}"
+            <Border Style="{StaticResource Ui.Chip.FilterSummary}" Background="{DynamicResource Pencil.SurfaceAlt}" Margin="0,0,8,4">
+              <TextBlock Style="{StaticResource Ui.Chip.FilterSummary.Text}" Foreground="{DynamicResource Pencil.Neutral}"
                          Text="{Binding ContextLabel, StringFormat=السلك: {0}}"
                          VerticalAlignment="Center" />
             </Border>
@@ -81,11 +89,19 @@
                       Margin="0,0,12,4"
                       AutomationProperties.Name="سياق إداري" />
 
-            <Border Style="{StaticResource Ui.Chip.Primary}" VerticalAlignment="Center" Height="30" Margin="0,0,8,4">
-              <TextBlock Style="{StaticResource Ui.Chip.Text}"
+            <Border Style="{StaticResource Ui.Chip.FilterSummary}" Background="{DynamicResource Pencil.PrimaryMist}" BorderBrush="{DynamicResource Pencil.Primary}" Margin="0,0,8,4">
+              <TextBlock Style="{StaticResource Ui.Chip.FilterSummary.Text}" Foreground="{DynamicResource Pencil.Primary}"
                          Text="{Binding CompensationSummaryText}"
                          VerticalAlignment="Center"
                          AutomationProperties.Name="ملخص التعويض" />
+            </Border>
+
+            <Border Style="{StaticResource Ui.Chip.FilterSummary}" Background="{DynamicResource Pencil.SurfaceAlt}" Margin="0,0,8,4"
+                    Visibility="{Binding HasCompensationPersistence, Converter={StaticResource Ui.BoolToVisibility}}">
+              <TextBlock Style="{StaticResource Ui.Chip.FilterSummary.Text}" Foreground="{DynamicResource Pencil.Neutral}"
+                         Text="{Binding CompensationPersistenceText}"
+                         VerticalAlignment="Center"
+                         AutomationProperties.Name="حالة حفظ التعويضات" />
             </Border>
           </WrapPanel>
         </Border>
@@ -96,7 +112,7 @@
                 BorderThickness="1"
                 CornerRadius="{DynamicResource Pencil.RadiusSm}"
                 Margin="0,0,0,12"
-                Visibility="{Binding ErrorMessage, Converter={StaticResource Ui.BoolToVisibility}}">
+                Visibility="{Binding HasError, Converter={StaticResource Ui.BoolToVisibility}}">
           <TextBlock Text="{Binding ErrorMessage}" Style="{StaticResource Ui.Text.Body}"
                      Foreground="{DynamicResource Pencil.Danger}" Margin="12,8"
                      AutomationProperties.LiveSetting="Assertive" />
@@ -168,9 +184,13 @@
                         Padding="12,8"
                         Margin="0,0,0,8"
                         Visibility="{Binding HasNoAbsences, Converter={StaticResource Ui.BoolToVisibility}}">
-                  <TextBlock Text="✓ لا توجد غيابات للأساتذة مسجلة في هذا اليوم."
-                             Style="{StaticResource Ui.Text.Body}"
-                             Foreground="{DynamicResource Pencil.TextMuted}" />
+                  <DockPanel>
+                    <TextBlock Text="{x:Static ui:Icons.CheckMark}" Style="{StaticResource Ui.Icon}"
+                               Foreground="{DynamicResource Pencil.Success}" Margin="0,0,8,0" />
+                    <TextBlock Text="لا توجد غيابات للأساتذة مسجلة في هذا اليوم."
+                               Style="{StaticResource Ui.Text.Body}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource Pencil.TextMuted}" />
+                  </DockPanel>
                 </Border>
 
                 <!-- Unified Absent Teachers + Impacted Sessions Grid -->
@@ -204,9 +224,13 @@
                         CornerRadius="{DynamicResource Pencil.RadiusSm}"
                         Padding="12,8"
                         Visibility="{Binding HasNoTardiness, Converter={StaticResource Ui.BoolToVisibility}}">
-                  <TextBlock Text="✓ لا توجد تأخرات مسجلة للأساتذة في هذا اليوم."
-                             Style="{StaticResource Ui.Text.Caption}"
-                             Foreground="{DynamicResource Pencil.TextMuted}" />
+                  <DockPanel>
+                    <TextBlock Text="{x:Static ui:Icons.CheckMark}" Style="{StaticResource Ui.Icon}"
+                               FontSize="{DynamicResource Pencil.IconSize.Small}" Foreground="{DynamicResource Pencil.Success}" Margin="0,0,8,0" />
+                    <TextBlock Text="لا توجد تأخرات مسجلة للأساتذة في هذا اليوم."
+                               Style="{StaticResource Ui.Text.Caption}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource Pencil.TextMuted}" />
+                  </DockPanel>
                 </Border>
 
                 <StackPanel Visibility="{Binding HasTardiness, Converter={StaticResource Ui.BoolToVisibility}}"
@@ -267,9 +291,13 @@
                         CornerRadius="{DynamicResource Pencil.RadiusSm}"
                         Padding="12,8"
                         Visibility="{Binding HasNoStudentAbsences, Converter={StaticResource Ui.BoolToVisibility}}">
-                  <TextBlock Text="✓ لم يُسجّل غياب للتلاميذ أو حصص غير منجزة في هذا اليوم."
-                             Style="{StaticResource Ui.Text.Body}"
-                             Foreground="{DynamicResource Pencil.TextMuted}" />
+                  <DockPanel>
+                    <TextBlock Text="{x:Static ui:Icons.CheckMark}" Style="{StaticResource Ui.Icon}"
+                               Foreground="{DynamicResource Pencil.Success}" Margin="0,0,8,0" />
+                    <TextBlock Text="لم يُسجّل غياب للتلاميذ أو حصص غير منجزة في هذا اليوم."
+                               Style="{StaticResource Ui.Text.Body}" TextWrapping="Wrap"
+                               Foreground="{DynamicResource Pencil.TextMuted}" />
+                  </DockPanel>
                 </Border>
 
                 <DataGrid Style="{StaticResource Ui.DataGrid.Comfortable}"
@@ -309,29 +337,45 @@
                          IsEnabled="{Binding CanWrite}"
                          Visibility="{Binding CanWrite, Converter={StaticResource Ui.BoolToVisibility}}">
                 <Button Style="{StaticResource Ui.Button.Toolbar}"
-                        Content="🎓 + نشاط تربوي/ثقافي"
                         Command="{Binding OpenQuickNoteCommand}"
                         CommandParameter="educational_activity"
                         Margin="0,0,8,8"
-                        AutomationProperties.Name="إضافة نشاط تربوي" />
+                        AutomationProperties.Name="إضافة نشاط تربوي">
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="{x:Static ui:Icons.Education}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+                    <TextBlock Text="+ نشاط تربوي/ثقافي" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
                 <Button Style="{StaticResource Ui.Button.Toolbar}"
-                        Content="🔍 + زيارة / تفتيش"
                         Command="{Binding OpenQuickNoteCommand}"
                         CommandParameter="inspection"
                         Margin="0,0,8,8"
-                        AutomationProperties.Name="إضافة زيارة تفتيشية" />
+                        AutomationProperties.Name="إضافة زيارة تفتيشية">
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="{x:Static ui:Icons.Search}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+                    <TextBlock Text="+ زيارة / تفتيش" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
                 <Button Style="{StaticResource Ui.Button.Toolbar}"
-                        Content="⚖️ + انضباط / حادثة"
                         Command="{Binding OpenQuickNoteCommand}"
                         CommandParameter="disciplinary_council"
                         Margin="0,0,8,8"
-                        AutomationProperties.Name="إضافة مجلس انضباطي أو حادثة" />
+                        AutomationProperties.Name="إضافة مجلس انضباطي أو حادثة">
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="{x:Static ui:Icons.Shield}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+                    <TextBlock Text="+ انضباط / حادثة" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
                 <Button Style="{StaticResource Ui.Button.Toolbar}"
-                        Content="📋 + اجتماع / إداري"
                         Command="{Binding OpenQuickNoteCommand}"
                         CommandParameter="meeting"
                         Margin="0,0,0,8"
-                        AutomationProperties.Name="إضافة اجتماع أو وسم إداري" />
+                        AutomationProperties.Name="إضافة اجتماع أو وسم إداري">
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="{x:Static ui:Icons.Document}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+                    <TextBlock Text="+ اجتماع / إداري" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
               </WrapPanel>
 
               <!-- Contextual Note Editor (Opens on Quick-Add or Edit) -->
@@ -348,9 +392,13 @@
                                VerticalAlignment="Center" />
                     <Button DockPanel.Dock="Left"
                             Style="{StaticResource Ui.Button.Ghost}"
-                            Content="إغلاق ✕"
                             Command="{Binding CancelNoteCommand}"
-                            AutomationProperties.Name="إلغاء تعديل الوسم" />
+                            AutomationProperties.Name="إلغاء تعديل الوسم">
+                      <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="{x:Static ui:Icons.Close}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+                        <TextBlock Text="إغلاق" VerticalAlignment="Center" />
+                      </StackPanel>
+                    </Button>
                   </DockPanel>
 
                   <Border Background="{DynamicResource Pencil.DangerSoft}"

@@ -1,4 +1,6 @@
 using Pencil2.App.Common;
+using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Services;
 using Pencil2.Application.SettingsMin;
 using Pencil2.App.Tests.TestDoubles;
 using Pencil2.Infrastructure.Reporting;
@@ -135,5 +137,41 @@ public sealed class PrintPreviewServiceTests
 
         Assert.False(outcome.Ok);
         Assert.NotNull(outcome.Error);
+    }
+
+    [Fact]
+    public async Task DirectAndWrappedCancellationsReturnCancelledOutcomeWithoutErrorText()
+    {
+        var sink = new CommandErrorSink(new WpfMessageService(new ResxLocalizer()), new ResxLocalizer());
+
+        // 1. Pre-cancelled token
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        var service1 = new PrintPreviewService(new StubRenderer(), new StubIdentity(), sink);
+        PrintPreviewOutcome directCancel = await service1.PreviewAsync(Request(), cts.Token);
+        Assert.False(directCancel.Ok);
+        Assert.True(directCancel.IsCancelled);
+        Assert.Null(directCancel.Error);
+
+        // 2. Renderer throwing AggregateException wrapping OperationCanceledException
+        var service2 = new PrintPreviewService(new AggregateCancellingRenderer(), new StubIdentity(), sink);
+        PrintPreviewOutcome wrappedPreviewCancel = await service2.PreviewAsync(Request());
+        Assert.False(wrappedPreviewCancel.Ok);
+        Assert.True(wrappedPreviewCancel.IsCancelled);
+        Assert.Null(wrappedPreviewCancel.Error);
+
+        PrintPreviewOutcome wrappedExportCancel = await service2.ExportPdfAsync(Request());
+        Assert.False(wrappedExportCancel.Ok);
+        Assert.True(wrappedExportCancel.IsCancelled);
+        Assert.Null(wrappedExportCancel.Error);
+    }
+
+    private sealed class AggregateCancellingRenderer : IReportRenderer
+    {
+        public Task<byte[]> RenderPdfAsync(ReportData data, CancellationToken ct = default) =>
+            throw new AggregateException(new OperationCanceledException());
+
+        public Task<byte[]> RenderPreviewAsync(ReportData data, int maxPages, CancellationToken ct = default) =>
+            throw new AggregateException(new OperationCanceledException());
     }
 }

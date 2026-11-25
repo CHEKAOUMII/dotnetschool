@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
 using Pencil2.Infrastructure.Data;
+using Pencil2.Infrastructure.Data.Lookups;
 using Pencil2.Infrastructure.Encryption;
 using Pencil2.Infrastructure.Importer;
 using Pencil2.Infrastructure.Importer.LookupResolve;
@@ -88,13 +89,14 @@ public sealed class LegacyEdgeCaseImportTests : IDisposable
 
         // H23: per-row context, never a bare abort.
         Assert.Contains(report.Rejects, r =>
-            r.Table == "sections" && r.Reason.Contains("target rejected row", StringComparison.Ordinal));
+            r.Table == "sections" && r.Reason.Contains("لعدم توفر سجل مرتبط", StringComparison.Ordinal));
         Assert.Contains(report.Rejects, r =>
             r.Table == "students" && r.Reason.Contains("invalid converted value for 'status'", StringComparison.Ordinal));
         Assert.Contains(report.Rejects, r =>
             r.Table == "students" && r.Reason.Contains("Unparseable date", StringComparison.Ordinal));
         Assert.Contains(report.Rejects, r =>
-            r.Table == "student_files" && r.Reason.Contains("student_files.school_year", StringComparison.Ordinal));
+            r.Table == "student_files" && (r.Reason.Contains("لمخالفة قيود البيانات", StringComparison.Ordinal)
+                || r.Reason.Contains("school_year", StringComparison.Ordinal)));
         Assert.Contains(report.Rejects, r =>
             r.Table == "student_movements" && r.Reason.Contains("invalid converted value for 'movement_type'", StringComparison.Ordinal));
         Assert.Contains(report.Rejects, r =>
@@ -110,6 +112,91 @@ public sealed class LegacyEdgeCaseImportTests : IDisposable
 
         Assert.True(File.Exists(Path.Combine(reportDir, "import-report.json")));
         Assert.True(File.Exists(Path.Combine(reportDir, "mapping-report.json")));
+    }
+
+    [Fact]
+    public async Task AnnualChildrenRejectCrossYearParentLinksWithoutLosingValidRows()
+    {
+        Pencil2DbContextFactory factory = await CreateAnnualParentFixtureAsync("annual-children.db");
+        await using var target = new SqliteImportTarget(factory, TimeProvider.System);
+        (string Table, Dictionary<string, object?> Fields)[] cases =
+        [
+            ("student_files", new() { ["student_id"] = 20, ["doc_key"] = "photo", ["is_present"] = 1, ["cycle_code"] = Collegial }),
+            ("student_movements", new() { ["student_id"] = 20, ["movement_type"] = "arrival", ["movement_date"] = "2025-09-01", ["cycle_code"] = Collegial }),
+            ("teacher_aliases", new() { ["teacher_id"] = 10, ["alias_name"] = "Teacher Alias", ["alias_normalized"] = "teacher alias", ["normalizer_version"] = 1 }),
+            ("teacher_cycle_affiliations", new() { ["teacher_id"] = 10, ["cycle_code"] = Collegial, ["source"] = "manual", ["is_active"] = 1 }),
+            ("teacher_teaching_assignments", new() { ["teacher_id"] = 10, ["cycle_code"] = Collegial, ["source"] = "manual", ["is_active"] = 1 }),
+        ];
+
+        foreach ((string table, Dictionary<string, object?> fields) in cases)
+        {
+            var wrongYear = new Dictionary<string, object?>(fields) { ["id"] = 1, ["school_year"] = "2026/2027" };
+            var matchingYear = new Dictionary<string, object?>(fields) { ["id"] = 2, ["school_year"] = Year };
+            await target.BeginTableAsync(table, wrongYear.Keys.ToArray());
+            ImportBatchResult batch = await target.WriteBatchAsync(table, [wrongYear, matchingYear]);
+            Assert.Equal(1, batch.WrittenRows);
+            ImportReject rejection = Assert.Single(batch.Rejects);
+            Assert.Equal(table, rejection.Table);
+            Assert.Equal("1", rejection.LegacyKey);
+            Assert.Contains("لعدم توفر سجل مرتبط", rejection.Reason, StringComparison.Ordinal);
+            await target.CompleteTableAsync(table);
+        }
+
+        await target.CommitAsync();
+        await using Pencil2DbContext db = factory.CreateDbContext();
+        foreach ((string table, _) in cases)
+        {
+            string idsQuery = $"""SELECT id AS Value FROM "{table}" """;
+            long[] ids = await db.Database.SqlQueryRaw<long>(idsQuery).ToArrayAsync();
+            Assert.Equal([2L], ids);
+        }
+    }
+
+    [Fact]
+    public async Task GradesKeepOptionalLinksToSoftDeletedParentsInTheSameYear()
+    {
+        Pencil2DbContextFactory factory = await CreateAnnualParentFixtureAsync("annual-soft-deleted.db");
+        await using var target = new SqliteImportTarget(factory, TimeProvider.System);
+        var grade = new Dictionary<string, object?>
+        {
+            ["id"] = 1,
+            ["school_year"] = Year,
+            ["cycle_code"] = Collegial,
+            ["student_id"] = 20,
+            ["student_code"] = "S20",
+            ["subject"] = "MATH",
+            ["subject_code"] = "MATH",
+            ["teacher_id"] = 10,
+        };
+        await target.BeginTableAsync("grades", grade.Keys.ToArray());
+        ImportBatchResult batch = await target.WriteBatchAsync("grades", [grade]);
+        await target.CompleteTableAsync("grades");
+        await target.CommitAsync();
+        Assert.Equal(1, batch.WrittenRows);
+        Assert.Empty(batch.Rejects);
+        Assert.Equal(0, target.OrphanedFkCoercions.GetValueOrDefault("grades"));
+
+        await using Pencil2DbContext db = factory.CreateDbContext();
+        Assert.Equal(20L, await db.Database.SqlQueryRaw<long>("SELECT student_id AS Value FROM grades").SingleAsync());
+        Assert.Equal(10L, await db.Database.SqlQueryRaw<long>("SELECT teacher_id AS Value FROM grades").SingleAsync());
+    }
+
+    private async Task<Pencil2DbContextFactory> CreateAnnualParentFixtureAsync(string name)
+    {
+        Pencil2DbContextFactory factory = Factory(name);
+        await using Pencil2DbContext db = factory.CreateDbContext();
+        await db.Database.MigrateAsync();
+        await LookupSeeder.SeedAsync(db);
+        await db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO students (id, code, full_name, birth_place, registration_type, school_name, school_year,
+                status, cycle_code, level, created_at, updated_at, deleted_at)
+            VALUES (20, 'S20', 'Student 20', '', 'new', '', {Year}, 'active', {Collegial}, '',
+                '2025-09-01T00:00:00.000Z', '2025-09-01T00:00:00.000Z', '2025-09-02T00:00:00.000Z');
+            INSERT INTO teachers (id, school_year, full_name, is_surplus, is_assigned, active, created_at, updated_at, deleted_at)
+            VALUES (10, {Year}, 'Teacher 10', 0, 1, 0, '2025-09-01T00:00:00.000Z',
+                '2025-09-01T00:00:00.000Z', '2025-09-02T00:00:00.000Z');
+            """);
+        return factory;
     }
 
     private static void AssertCounts(ImportReport report, string table, long sourceRows, long imported, long rejected)

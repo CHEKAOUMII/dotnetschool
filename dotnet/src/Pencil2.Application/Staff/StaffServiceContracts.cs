@@ -182,6 +182,16 @@ public interface ICompensationService
     /// </summary>
     Task<CompensationSeedOutcome> SeedFromAttendanceAsync(DateOnly from, DateOnly through, CancellationToken ct = default);
 
+    /// <summary>
+    /// Seeds exactly the given pre-calculated compensation rows (the shared
+    /// absence-impact candidates of <see cref="AbsenceImpactCalculator"/>) instead of
+    /// recomputing them. The write guard is evaluated against the captured
+    /// <paramref name="schoolYear"/> scope; every row must belong to that scope.
+    /// Idempotent insert-ignore; reports inserted vs ignored.
+    /// </summary>
+    Task<CompensationSeedOutcome> SeedCalculatedSessionsAsync(
+        string schoolYear, IReadOnlyList<CompensationSession> rows, CancellationToken ct = default);
+
     /// <summary>Pending rows always, completed rows in range (60-day cap); consecutive slots
     /// of the same teacher/date/section/subject merged into one group (CONSECUTIVE_SLOT_MAP).</summary>
     Task<CompensationPage> QueryAsync(CompensationFilter filter, CancellationToken ct = default);
@@ -202,6 +212,45 @@ public interface ICompensationService
 #endregion
 
 #region Daily report (§5.6) — slice 7a aggregates + print; slice 7b tags + mentions
+
+/// <summary>Terminal states of the daily report's compensation persistence step.</summary>
+public enum DailyReportPersistenceStatus
+{
+    /// <summary>Seeding was attempted (guard allowed) and completed; rows were read back.</summary>
+    Seeded,
+
+    /// <summary>No write was attempted: administrative context, viewer, or an expected
+    /// academic-write-guard refusal (historical/closed year). Carries the refusal code.</summary>
+    Skipped,
+
+    /// <summary>Seeding was attempted but failed; the report still renders.</summary>
+    Failed,
+}
+
+/// <summary>
+/// Visible persistence contract of one daily-report build: what happened to the
+/// auto-seeded compensation candidates of the day — <see cref="DailyReportPersistenceStatus.Seeded"/>
+/// (with inserted/ignored counts), <see cref="DailyReportPersistenceStatus.Skipped"/>
+/// (with the guard/administrative code), or <see cref="DailyReportPersistenceStatus.Failed"/>
+/// (with the error message). Session rows are marked persisted only from the actual
+/// read-back of stored compensation rows.
+/// </summary>
+public sealed record DailyReportCompensationPersistence(
+    DailyReportPersistenceStatus Status,
+    int Inserted = 0,
+    int Ignored = 0,
+    string? Code = null,
+    string? Error = null)
+{
+    public static DailyReportCompensationPersistence Seeded(int inserted, int ignored) =>
+        new(DailyReportPersistenceStatus.Seeded, inserted, ignored);
+
+    public static DailyReportCompensationPersistence Skipped(string? code) =>
+        new(DailyReportPersistenceStatus.Skipped, Code: code);
+
+    public static DailyReportCompensationPersistence Failed(string error) =>
+        new(DailyReportPersistenceStatus.Failed, Error: error);
+}
 
 public sealed record DailyReportAbsenceRow(
     int? TeacherId,
@@ -278,16 +327,19 @@ public sealed record DailyReportDto(
     int AbsentStudents = 0,
     double StudentUnjustifiedHours = 0,
     double StudentJustifiedHours = 0,
-    IReadOnlyList<DailyReportStudentSectionRow>? StudentSections = null);
+    IReadOnlyList<DailyReportStudentSectionRow>? StudentSections = null,
+    DailyReportCompensationPersistence? CompensationPersistence = null);
 
 public interface IDailyReportService
 {
     /// <summary>
     /// Builds the whole day report: dedupe absences by teacher id or name+subject,
-    /// lost hours per section (1 slot = 1 hour), auto-persists detailed sessions
-    /// through compensation seeding unless <paramref name="administrative"/> (legacy
-    /// reportContext.administrative) or the actor lacks StaffWrite, cycle-label
-    /// fallback «غير محدد — لم تُربط الحصة بسلك في جدول الحصص».
+    /// lost hours per section (1 slot = 1 hour), auto-persists the exactly calculated
+    /// detailed sessions through compensation seeding unless <paramref name="administrative"/>
+    /// (legacy reportContext.administrative) or the academic write guard refuses the captured
+    /// scope (viewer, historical or closed year) — the outcome is exposed as
+    /// <see cref="DailyReportDto.CompensationPersistence"/> (seeded / skipped / failed),
+    /// cycle-label fallback «غير محدد — لم تُربط الحصة بسلك في جدول الحصص».
     /// DailyReportOptions.DedupeSessions (default true) toggles PF-D1.
     /// </summary>
     Task<DailyReportDto> BuildAsync(

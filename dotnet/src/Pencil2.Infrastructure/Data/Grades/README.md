@@ -11,11 +11,13 @@ Idempotent backfill migration utility populating canonical subject codes and ass
 
 ## Invariants
 
-- `[GradeAssessmentBackfill.cs:GradeAssessmentBackfill.RunAsync]` — Enforces non-null `db` argument via `ArgumentNullException.ThrowIfNull(db)`; operates idempotently on rows where `SubjectCode == null`; resolves canonical codes via `MassarSubjectAliases.ResolveCode(SubjectAveraging.BaseSubject(row.Subject))`; defaults assessment to `EXAM_1` only when the candidate is the student's unique row for that subject and semester; bypasses key collisions to preserve legacy access.
+- `[GradeAssessmentBackfill.cs:GradeAssessmentBackfill.RunAsync]` — Enforces non-null `db` argument via `ArgumentNullException.ThrowIfNull(db)`; rolls back to a named savepoint (`grade_backfill_<guid>`) if an outer transaction exists (throwing `AggregateException` if rollback also fails).
+- `[GradeAssessmentBackfill.cs:GradeAssessmentBackfill.BackfillWithinTransactionAsync]` — Operates idempotently on rows where `SubjectCode == null` (`subject_code IS NULL AND deleted_at IS NULL`); resolves canonical codes via `MassarSubjectAliases.ResolveCode(SubjectAveraging.BaseSubject(row.Subject))`; defaults `assessment` to `"EXAM_1"` only when the candidate has no assessment suffix and is the student's unique row for that subject and semester; excludes candidates colliding with stored keys or duplicate batch keys to preserve legacy access.
 
 ## Side Effects
 
-- `[GradeAssessmentBackfill.cs:GradeAssessmentBackfill.RunAsync]` — Mutates `GradeRecord` entities and commits updates to the database via `db.SaveChangesAsync`.
+- `[GradeAssessmentBackfill.cs:GradeAssessmentBackfill.RunAsync]` — Begins and commits a database transaction via `db.Database.BeginTransactionAsync` when no current transaction exists, or creates/releases a savepoint on `db.Database.CurrentTransaction`.
+- `[GradeAssessmentBackfill.cs:GradeAssessmentBackfill.BackfillWithinTransactionAsync]` — Executes raw SQL `UPDATE` commands on `grades` modifying `subject_code` and `assessment` for resolved rows.
 
 ## Verification
 

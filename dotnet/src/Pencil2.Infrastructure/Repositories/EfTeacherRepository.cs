@@ -34,6 +34,14 @@ public sealed class EfTeacherRepository : ITeacherRepository
             .ToList();
     }
 
+    public IReadOnlyList<Teacher> ListActiveForCycle(string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        using DbContextLease lease = _db.Lease();
+        return TeacherCycleEligibilityQueries
+            .QueryActiveAffiliatedTeachers(lease.Context, schoolYear, cycleCode)
+            .ToList();
+    }
+
     public Teacher? Find(int id, CancellationToken ct = default)
     {
         using DbContextLease lease = _db.Lease();

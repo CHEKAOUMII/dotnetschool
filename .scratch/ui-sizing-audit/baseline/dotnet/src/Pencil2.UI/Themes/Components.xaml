@@ -1,0 +1,517 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:ctl="clr-namespace:Pencil2.UI.Controls"
+                    xmlns:ui="clr-namespace:Pencil2.UI">
+  <!-- Card, chip, filter panel, drop zone and toast styles. Styles of other dictionaries are referenced
+       with DynamicResource so this file stays independent of merge order. -->
+
+  <!-- ===== Cards ===== -->
+  <Style x:Key="Ui.Card" TargetType="Border">
+    <Setter Property="Background" Value="{DynamicResource Pencil.Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource Pencil.RadiusMd}" />
+    <Setter Property="Padding" Value="{DynamicResource Pencil.CardPadding}" />
+    <Style.Triggers>
+      <Trigger Property="ctl:Selection.IsSelected" Value="True">
+        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+        <Setter Property="BorderThickness" Value="2" />
+        <Setter Property="Background" Value="{DynamicResource Pencil.PrimaryMist}" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
+  <!-- Compact KPI/stat tile used inside cards and detail surfaces. -->
+  <Style x:Key="Ui.Card.Tile" TargetType="Border" BasedOn="{StaticResource Ui.Card}">
+    <Setter Property="Background" Value="{DynamicResource Pencil.SurfaceAlt}" />
+    <Setter Property="Padding" Value="12" />
+    <Setter Property="Margin" Value="4" />
+  </Style>
+
+  <Style x:Key="Ui.Card.Subtle" TargetType="Border" BasedOn="{StaticResource Ui.Card}">
+    <Setter Property="Background" Value="{DynamicResource Pencil.Secondary}" />
+    <Setter Property="Padding" Value="12" />
+  </Style>
+
+  <Style x:Key="Ui.Card.Dashed" TargetType="Border" BasedOn="{StaticResource Ui.Card}">
+    <Setter Property="Background" Value="{DynamicResource Pencil.Secondary}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.BorderStrong}" />
+    <Setter Property="Padding" Value="24" />
+  </Style>
+
+  <Style x:Key="Ui.Card.Interactive" TargetType="Border" BasedOn="{StaticResource Ui.Card}">
+    <Setter Property="Cursor" Value="Hand" />
+    <Style.Triggers>
+      <Trigger Property="IsMouseOver" Value="True">
+        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.BorderStrong}" />
+      </Trigger>
+      <Trigger Property="ctl:Selection.IsSelected" Value="True">
+        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+        <Setter Property="BorderThickness" Value="2" />
+        <Setter Property="Background" Value="{DynamicResource Pencil.PrimaryMist}" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
+  <Style x:Key="Ui.IconBadge" TargetType="Border">
+    <Setter Property="Width" Value="40" />
+    <Setter Property="Height" Value="40" />
+    <Setter Property="CornerRadius" Value="{DynamicResource Pencil.RadiusMd}" />
+    <Setter Property="Background" Value="{DynamicResource Pencil.PrimaryMist}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style x:Key="Ui.FilterPanel" TargetType="Border">
+    <Setter Property="Background" Value="{DynamicResource Pencil.Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource Pencil.RadiusMd}" />
+    <Setter Property="Padding" Value="16,12" />
+    <Setter Property="Margin" Value="0,0,0,12" />
+  </Style>
+
+  <!-- ===== Chips: pill, soft background, semantic text (TextElement.Foreground is inherited by the text) ===== -->
+  <Style x:Key="Ui.Chip" TargetType="Border">
+    <Setter Property="Background" Value="{DynamicResource Pencil.SurfaceAlt}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource Pencil.RadiusPill}" />
+    <Setter Property="Padding" Value="10,3" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource Pencil.Neutral}" />
+  </Style>
+  <Style x:Key="Ui.Chip.Neutral" TargetType="Border" BasedOn="{StaticResource Ui.Chip}" />
+  <Style x:Key="Ui.Chip.Primary" TargetType="Border" BasedOn="{StaticResource Ui.Chip}">
+    <Setter Property="Background" Value="{DynamicResource Pencil.PrimaryMist}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource Pencil.Primary}" />
+  </Style>
+  <Style x:Key="Ui.Chip.Success" TargetType="Border" BasedOn="{StaticResource Ui.Chip}">
+    <Setter Property="Background" Value="{DynamicResource Pencil.SuccessSoft}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Success}" />
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource Pencil.Success}" />
+  </Style>
+  <Style x:Key="Ui.Chip.Warning" TargetType="Border" BasedOn="{StaticResource Ui.Chip}">
+    <Setter Property="Background" Value="{DynamicResource Pencil.WarningSoft}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Warning}" />
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource Pencil.Warning}" />
+  </Style>
+  <Style x:Key="Ui.Chip.Danger" TargetType="Border" BasedOn="{StaticResource Ui.Chip}">
+    <Setter Property="Background" Value="{DynamicResource Pencil.DangerSoft}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Danger}" />
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource Pencil.Danger}" />
+  </Style>
+  <Style x:Key="Ui.Chip.Info" TargetType="Border" BasedOn="{StaticResource Ui.Chip}">
+    <Setter Property="Background" Value="{DynamicResource Pencil.InfoSoft}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Info}" />
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource Pencil.Info}" />
+  </Style>
+  <Style x:Key="Ui.Chip.Text" TargetType="TextBlock">
+    <Setter Property="FontSize" Value="{DynamicResource Pencil.FontSize.Caption}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
+  <Style x:Key="Ui.Chip.FilterSummary" TargetType="Border" BasedOn="{StaticResource Ui.Chip}">
+    <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeight}" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="CornerRadius" Value="{DynamicResource Pencil.RadiusSm}" />
+    <Setter Property="TextElement.Foreground" Value="{DynamicResource Pencil.TextMain}" />
+  </Style>
+  <Style x:Key="Ui.Chip.FilterSummary.Text" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{DynamicResource Pencil.FontMain}" />
+    <Setter Property="FontSize" Value="{DynamicResource Pencil.FontSize.Body}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <Style x:Key="Ui.Panel.Accent" TargetType="Border">
+    <Setter Property="BorderThickness" Value="4,0,0,0" />
+    <Setter Property="CornerRadius" Value="8" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Margin" Value="0,0,0,12" />
+  </Style>
+  <Style x:Key="Ui.Panel.Accent.Blue" TargetType="Border" BasedOn="{StaticResource Ui.Panel.Accent}">
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Panel.Blue}" />
+    <Setter Property="Background" Value="{DynamicResource Pencil.Panel.BlueSoft}" />
+  </Style>
+  <Style x:Key="Ui.Panel.Accent.Teal" TargetType="Border" BasedOn="{StaticResource Ui.Panel.Accent}">
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Panel.Teal}" />
+    <Setter Property="Background" Value="{DynamicResource Pencil.Panel.TealSoft}" />
+  </Style>
+  <Style x:Key="Ui.Panel.Accent.Amber" TargetType="Border" BasedOn="{StaticResource Ui.Panel.Accent}">
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Panel.Amber}" />
+    <Setter Property="Background" Value="{DynamicResource Pencil.Panel.AmberSoft}" />
+  </Style>
+  <Style x:Key="Ui.Panel.Accent.Green" TargetType="Border" BasedOn="{StaticResource Ui.Panel.Accent}">
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Panel.Green}" />
+    <Setter Property="Background" Value="{DynamicResource Pencil.Panel.GreenSoft}" />
+  </Style>
+  <Style x:Key="Ui.Panel.Accent.Purple" TargetType="Border" BasedOn="{StaticResource Ui.Panel.Accent}">
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Panel.Purple}" />
+    <Setter Property="Background" Value="{DynamicResource Pencil.Panel.PurpleSoft}" />
+  </Style>
+  <!-- ===== Profile Radio: circular 18 DIP indicator, distinct checked dot, whole-label target ===== -->
+  <Style x:Key="Ui.Profile.Radio" TargetType="RadioButton">
+    <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeight}" />
+    <Setter Property="Margin" Value="0,0,12,8" />
+    <Setter Property="Padding" Value="0" />
+    <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
+    <Setter Property="Background" Value="{DynamicResource Pencil.Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.BorderStrong}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="FocusVisualStyle" Value="{DynamicResource Ui.FocusVisual}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="RadioButton">
+          <Grid Background="Transparent" SnapsToDevicePixels="True">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Border x:Name="Circle" Width="18" Height="18" CornerRadius="9"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    VerticalAlignment="Center">
+              <Ellipse x:Name="Dot" Width="8" Height="8"
+                       Fill="{DynamicResource Pencil.OnPrimary}"
+                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                       Visibility="Collapsed" />
+            </Border>
+            <ContentPresenter Grid.Column="1" Margin="8,0,0,0"
+                              Content="{TemplateBinding Content}"
+                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                              ContentStringFormat="{TemplateBinding ContentStringFormat}"
+                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                              RecognizesAccessKey="True" />
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="Circle" Property="Background" Value="{DynamicResource Pencil.Primary}" />
+              <Setter TargetName="Circle" Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+              <Setter TargetName="Dot" Property="Visibility" Value="Visible" />
+            </Trigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property="IsMouseOver" Value="True" />
+                <Condition Property="IsChecked" Value="False" />
+                <Condition Property="IsEnabled" Value="True" />
+              </MultiTrigger.Conditions>
+              <Setter TargetName="Circle" Property="Background" Value="{DynamicResource Pencil.SurfaceAlt}" />
+              <Setter TargetName="Circle" Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+            </MultiTrigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property="IsMouseOver" Value="True" />
+                <Condition Property="IsChecked" Value="True" />
+                <Condition Property="IsEnabled" Value="True" />
+              </MultiTrigger.Conditions>
+              <Setter TargetName="Circle" Property="Background" Value="{DynamicResource Pencil.PrimaryDark}" />
+              <Setter TargetName="Circle" Property="BorderBrush" Value="{DynamicResource Pencil.PrimaryDark}" />
+            </MultiTrigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.45" />
+              <Setter Property="Cursor" Value="Arrow" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <MultiTrigger>
+        <MultiTrigger.Conditions>
+          <Condition Property="IsKeyboardFocused" Value="True" />
+          <Condition Property="IsChecked" Value="False" />
+        </MultiTrigger.Conditions>
+        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+      </MultiTrigger>
+    </Style.Triggers>
+  </Style>
+
+  <Style x:Key="Ui.Profile.Toggle" TargetType="ToggleButton">
+    <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeight}" />
+    <Setter Property="Margin" Value="0,0,8,8" />
+    <Setter Property="Padding" Value="12,4" />
+    <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
+    <Setter Property="Background" Value="{DynamicResource Pencil.Surface}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.BorderStrong}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="FocusVisualStyle" Value="{DynamicResource Ui.FocusVisual}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ToggleButton">
+          <Border x:Name="Root" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="12" Padding="{TemplateBinding Padding}"
+                  SnapsToDevicePixels="True">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+              <TextBlock x:Name="CheckGlyph"
+                         Text="&#xE73E;"
+                         FontFamily="{DynamicResource Pencil.FontIcons}"
+                         FontSize="12"
+                         FlowDirection="LeftToRight"
+                         Foreground="{TemplateBinding Foreground}"
+                         VerticalAlignment="Center"
+                         Margin="0,0,4,0"
+                         AutomationProperties.Name=""
+                         Visibility="Hidden" />
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                RecognizesAccessKey="True" />
+            </StackPanel>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="CheckGlyph" Property="Visibility" Value="Visible" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <Trigger Property="IsEnabled" Value="False">
+        <Setter Property="Opacity" Value="0.45" />
+        <Setter Property="Cursor" Value="Arrow" />
+      </Trigger>
+      <MultiTrigger>
+        <MultiTrigger.Conditions>
+          <Condition Property="IsMouseOver" Value="True" />
+          <Condition Property="IsChecked" Value="False" />
+          <Condition Property="IsEnabled" Value="True" />
+        </MultiTrigger.Conditions>
+        <Setter Property="Background" Value="{DynamicResource Pencil.SurfaceAlt}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.BorderStrong}" />
+      </MultiTrigger>
+      <Trigger Property="IsChecked" Value="True">
+        <Setter Property="Background" Value="{DynamicResource Pencil.PrimaryMist}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+        <Setter Property="Foreground" Value="{DynamicResource Pencil.Primary}" />
+      </Trigger>
+      <MultiDataTrigger>
+        <MultiDataTrigger.Conditions>
+          <Condition Binding="{Binding IsSelected}" Value="True" />
+          <Condition Binding="{Binding Option.Tone}" Value="red" />
+        </MultiDataTrigger.Conditions>
+        <Setter Property="Background" Value="{DynamicResource Pencil.DangerSoft}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Danger}" />
+        <Setter Property="Foreground" Value="{DynamicResource Pencil.Danger}" />
+      </MultiDataTrigger>
+      <MultiDataTrigger>
+        <MultiDataTrigger.Conditions>
+          <Condition Binding="{Binding IsSelected}" Value="True" />
+          <Condition Binding="{Binding Option.Tone}" Value="amber" />
+        </MultiDataTrigger.Conditions>
+        <Setter Property="Background" Value="{DynamicResource Pencil.Panel.AmberSoft}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Panel.Amber}" />
+        <Setter Property="Foreground" Value="{DynamicResource Pencil.Panel.Amber}" />
+      </MultiDataTrigger>
+      <MultiDataTrigger>
+        <MultiDataTrigger.Conditions>
+          <Condition Binding="{Binding IsSelected}" Value="True" />
+          <Condition Binding="{Binding Option.Tone}" Value="blue" />
+        </MultiDataTrigger.Conditions>
+        <Setter Property="Background" Value="{DynamicResource Pencil.Panel.BlueSoft}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Panel.Blue}" />
+        <Setter Property="Foreground" Value="{DynamicResource Pencil.Panel.Blue}" />
+      </MultiDataTrigger>
+      <MultiDataTrigger>
+        <MultiDataTrigger.Conditions>
+          <Condition Binding="{Binding IsSelected}" Value="True" />
+          <Condition Binding="{Binding Option.Tone}" Value="teal" />
+        </MultiDataTrigger.Conditions>
+        <Setter Property="Background" Value="{DynamicResource Pencil.Panel.TealSoft}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Panel.Teal}" />
+        <Setter Property="Foreground" Value="{DynamicResource Pencil.Panel.Teal}" />
+      </MultiDataTrigger>
+      <MultiDataTrigger>
+        <MultiDataTrigger.Conditions>
+          <Condition Binding="{Binding IsSelected}" Value="True" />
+          <Condition Binding="{Binding Option.Tone}" Value="purple" />
+        </MultiDataTrigger.Conditions>
+        <Setter Property="Background" Value="{DynamicResource Pencil.Panel.PurpleSoft}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Panel.Purple}" />
+        <Setter Property="Foreground" Value="{DynamicResource Pencil.Panel.Purple}" />
+      </MultiDataTrigger>
+      <Trigger Property="IsKeyboardFocused" Value="True">
+        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
+  <Style x:Key="Ui.Guidance.GaugeArc" TargetType="Path">
+    <Setter Property="Stroke" Value="{DynamicResource Pencil.BorderStrong}" />
+    <Setter Property="StrokeThickness" Value="10" />
+    <Setter Property="StrokeStartLineCap" Value="Round" />
+    <Setter Property="StrokeEndLineCap" Value="Round" />
+    <Style.Triggers>
+      <DataTrigger Binding="{Binding GuidanceResult.Tone}" Value="good"><Setter Property="Stroke" Value="{DynamicResource Pencil.Panel.Green}" /></DataTrigger>
+      <DataTrigger Binding="{Binding GuidanceResult.Tone}" Value="ok"><Setter Property="Stroke" Value="{DynamicResource Pencil.Panel.Blue}" /></DataTrigger>
+      <DataTrigger Binding="{Binding GuidanceResult.Tone}" Value="warn"><Setter Property="Stroke" Value="{DynamicResource Pencil.Panel.Amber}" /></DataTrigger>
+      <DataTrigger Binding="{Binding GuidanceResult.Tone}" Value="danger"><Setter Property="Stroke" Value="{DynamicResource Pencil.Danger}" /></DataTrigger>
+    </Style.Triggers>
+  </Style>
+
+  <Style x:Key="Ui.Profile.ScaleItem" TargetType="ListBoxItem">
+    <Setter Property="MinWidth" Value="42" />
+    <Setter Property="Padding" Value="12,4" />
+    <Setter Property="Margin" Value="0,0,4,0" />
+    <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
+    <Setter Property="Background" Value="{DynamicResource Pencil.Surface}" />
+    <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="FocusVisualStyle" Value="{DynamicResource Ui.FocusVisual}" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ListBoxItem">
+          <Border x:Name="Root" Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="4" Padding="{TemplateBinding Padding}"
+                  SnapsToDevicePixels="True">
+            <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+              <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}"
+                                ContentStringFormat="{TemplateBinding ContentStringFormat}" />
+              <Border x:Name="SelectionBar"
+                      Grid.Row="1"
+                      Height="3"
+                      Margin="0,4,0,0"
+                      CornerRadius="1"
+                      Background="{DynamicResource Pencil.Primary}"
+                      Visibility="Hidden" />
+            </Grid>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="SelectionBar" Property="Visibility" Value="Visible" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+    <Style.Triggers>
+      <Trigger Property="IsEnabled" Value="False">
+        <Setter Property="Opacity" Value="0.45" />
+        <Setter Property="Cursor" Value="Arrow" />
+      </Trigger>
+      <MultiTrigger>
+        <MultiTrigger.Conditions>
+          <Condition Property="IsMouseOver" Value="True" />
+          <Condition Property="IsSelected" Value="False" />
+          <Condition Property="IsEnabled" Value="True" />
+        </MultiTrigger.Conditions>
+        <Setter Property="Background" Value="{DynamicResource Pencil.SurfaceAlt}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.BorderStrong}" />
+      </MultiTrigger>
+      <Trigger Property="IsSelected" Value="True">
+        <Setter Property="Background" Value="{DynamicResource Pencil.PrimaryMist}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+        <Setter Property="Foreground" Value="{DynamicResource Pencil.Primary}" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+      </Trigger>
+      <Trigger Property="IsKeyboardFocused" Value="True">
+        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+      </Trigger>
+    </Style.Triggers>
+  </Style>
+
+  <!-- ===== Drop zone: dashed outline; hover or ui:Selection.IsSelected (drag-over) highlights ===== -->
+  <Style x:Key="Ui.DropZone" TargetType="ContentControl">
+    <Setter Property="AllowDrop" Value="True" />
+    <Setter Property="Padding" Value="24" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ContentControl">
+          <Grid SnapsToDevicePixels="True">
+            <Border x:Name="Fill" Background="Transparent" CornerRadius="{DynamicResource Pencil.RadiusMd}" />
+            <Rectangle x:Name="Dashes" RadiusX="10" RadiusY="10" StrokeThickness="2"
+                       StrokeDashArray="4 3" Stroke="{DynamicResource Pencil.BorderStrong}" />
+            <ContentPresenter Margin="{TemplateBinding Padding}"
+                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Dashes" Property="Stroke" Value="{DynamicResource Pencil.Primary}" />
+              <Setter TargetName="Fill" Property="Background" Value="{DynamicResource Pencil.PrimaryMist}" />
+            </Trigger>
+            <Trigger Property="ctl:Selection.IsSelected" Value="True">
+              <Setter TargetName="Dashes" Property="Stroke" Value="{DynamicResource Pencil.Primary}" />
+              <Setter TargetName="Fill" Property="Background" Value="{DynamicResource Pencil.PrimaryMist}" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- ===== Toast: severity bar + icon + message + close. Host DataContext must expose
+       DismissToastCommand; the item exposes Message and Severity (Info/Success/Warning/Error). ===== -->
+  <DataTemplate x:Key="Ui.Toast">
+    <Border x:Name="Card" MaxWidth="420" Margin="0,4"
+            Background="{DynamicResource Pencil.Surface}"
+            BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="1"
+            CornerRadius="{DynamicResource Pencil.RadiusMd}"
+            AutomationProperties.LiveSetting="Polite">
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="4" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <Border x:Name="Bar" Background="{DynamicResource Pencil.Info}" CornerRadius="10,0,0,10" />
+        <TextBlock x:Name="Glyph" Grid.Column="1" Style="{DynamicResource Ui.Icon}"
+                   Text="&#xE946;" FontSize="20" Margin="12,0,4,0"
+                   Foreground="{DynamicResource Pencil.Info}" />
+        <TextBlock Grid.Column="2" Text="{Binding Message}" TextWrapping="Wrap"
+                   Style="{DynamicResource Ui.Text.Body}" VerticalAlignment="Center" Margin="8,12" />
+        <Button Grid.Column="3" Style="{DynamicResource Ui.Button.Icon}" Margin="4"
+                VerticalAlignment="Top"
+                Command="{Binding DataContext.DismissToastCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                CommandParameter="{Binding}"
+                ToolTip="{x:Static ui:UiText.Close}" AutomationProperties.Name="{x:Static ui:UiText.Close}">
+          <TextBlock Style="{DynamicResource Ui.Icon}" Text="&#xE711;" FontSize="12" />
+        </Button>
+      </Grid>
+    </Border>
+    <DataTemplate.Triggers>
+      <DataTrigger Binding="{Binding Severity}" Value="Success">
+        <Setter TargetName="Bar" Property="Background" Value="{DynamicResource Pencil.Success}" />
+        <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource Pencil.Success}" />
+        <Setter TargetName="Glyph" Property="Text" Value="&#xE930;" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding Severity}" Value="Warning">
+        <Setter TargetName="Bar" Property="Background" Value="{DynamicResource Pencil.Warning}" />
+        <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource Pencil.Warning}" />
+        <Setter TargetName="Glyph" Property="Text" Value="&#xE7BA;" />
+      </DataTrigger>
+      <DataTrigger Binding="{Binding Severity}" Value="Error">
+        <Setter TargetName="Bar" Property="Background" Value="{DynamicResource Pencil.Danger}" />
+        <Setter TargetName="Glyph" Property="Foreground" Value="{DynamicResource Pencil.Danger}" />
+        <Setter TargetName="Glyph" Property="Text" Value="&#xEA39;" />
+        <Setter TargetName="Card" Property="AutomationProperties.LiveSetting" Value="Assertive" />
+      </DataTrigger>
+    </DataTemplate.Triggers>
+  </DataTemplate>
+
+  <!-- ===== Roster Cell ===== -->
+  <Style x:Key="Ui.RosterCell" TargetType="Border">
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Border}" />
+    <Setter Property="BorderThickness" Value="0.5" />
+    <Setter Property="Padding" Value="8,4" />
+    <Setter Property="TextBlock.TextAlignment" Value="Center" />
+    <Setter Property="TextBlock.Foreground" Value="{DynamicResource Pencil.TextMain}" />
+  </Style>
+</ResourceDictionary>

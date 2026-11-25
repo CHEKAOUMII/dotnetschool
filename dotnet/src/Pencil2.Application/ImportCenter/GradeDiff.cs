@@ -12,6 +12,12 @@ public sealed record GradeDiff(
     int RejectedCells,
     IReadOnlyList<GradeChange> Changes);
 
+/// <summary>
+/// One accepted cell write. <see cref="Assessment"/> is the display label; the canonical
+/// <see cref="AssessmentCode"/> (e.g. EXAM_1) is the write identity, so a display-label
+/// change with the same code cannot redirect or invalidate the write. The committer
+/// resolves the code first; the label alone is a legacy fallback for known producers.
+/// </summary>
 public sealed record GradeChange(
     int RowNumber,
     string StudentCode,
@@ -20,4 +26,5 @@ public sealed record GradeChange(
     double? OldGrade,
     string? OldAbsence,
     double? NewGrade,
-    string? NewAbsence);
+    string? NewAbsence,
+    string AssessmentCode = "");

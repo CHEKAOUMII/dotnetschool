@@ -14,8 +14,8 @@ Clean-room concept-level mapping and import service contracts for legacy Attadbi
 
 ## Invariants
 
-- `[AttadbirImportService.cs:IAttadbirImportService.CommitAsync]` — Requires explicit owner sign-off (`ownerSignedOff == true`) before committing imported data.
-- `[AttadbirImportService.cs:AttadbirConceptMapping.Maps]` — Enforces clean-room concept mapping from legacy French Access columns to target domain entities (`Student`, `Enrollment`, `Grade`, `TimetableEntry`, `Correspondence`).
+- `[AttadbirImportService.cs:AttadbirConceptMapping.Maps]` — Defines clean-room concept mapping from legacy French Access columns to target domain entities (`Student`, `Enrollment`, `Grade`, `TimetableEntry`, `Correspondence`).
+- `[AttadbirImportService.cs:IAttadbirImportService]` — Defines the two-step reconcile-then-commit contract (`ReconcileAsync` followed by `CommitAsync(csvFolder, ownerSignedOff, ct)`); no runtime implementation exists in this directory (`None` runtime-enforced invariants).
 
 ## Side Effects
 

@@ -54,7 +54,7 @@ public sealed class GradeReassignmentSaveParticipant : ITimetableSaveParticipant
         {
             throw new AuthorizationException(
                 AuthorizationErrorCodes.Forbidden,
-                "Actor lacks GradesWrite capability for grade synchronization.");
+                "ليست لديك صلاحية مزامنة النقط المرتبطة بجدول الحصص.");
         }
 
         // 2. Term locks check via AcademicWriteGuard for each affected section/subject/semester
@@ -71,8 +71,11 @@ public sealed class GradeReassignmentSaveParticipant : ITimetableSaveParticipant
                 AcademicWriteDecision decision = _writeGuard.Evaluate(writeIntent);
                 if (decision.IsRefused)
                 {
+                    string reason = !string.IsNullOrWhiteSpace(decision.Reason) && ContainsArabic(decision.Reason)
+                        ? decision.Reason
+                        : "الفترة الدراسية مغلقة أمام تعديل النقط.";
                     throw new BusinessRuleException(
-                        decision.Reason ?? "Academic term is closed for grade modifications.",
+                        reason,
                         decision.Code ?? AcademicWriteGuardErrorCodes.TermClosed);
                 }
             }
@@ -120,7 +123,7 @@ public sealed class GradeReassignmentSaveParticipant : ITimetableSaveParticipant
                 || intent.PreviewedGradeIds.Any(id => id <= 0)
                 || intent.PreviewedGradeIds.Distinct().Count() != intent.RecordsCount)
             {
-                throw new GradeReassignmentRollbackException("Grade synchronization requires a valid, reviewed assignment and preview.");
+                throw new GradeReassignmentRollbackException("مزامنة النقط تتطلب مراجعة صالحة ومعتمدة للإسنادات قبل الحفظ.");
             }
 
             list.Add(new ReassignGradeTeacherRequest(
@@ -138,5 +141,18 @@ public sealed class GradeReassignmentSaveParticipant : ITimetableSaveParticipant
         }
 
         return list;
+    }
+
+    private static bool ContainsArabic(string text)
+    {
+        foreach (char c in text)
+        {
+            if (c is >= '\u0600' and <= '\u06FF')
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 }

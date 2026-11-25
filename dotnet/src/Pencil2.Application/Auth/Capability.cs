@@ -32,6 +32,12 @@ public readonly record struct Capability
 
     public static Capability GradesWrite { get; } = new(nameof(GradesWrite), null);
 
+    public static Capability ExamPaperReceiptWrite { get; } = new(nameof(ExamPaperReceiptWrite), null);
+
+    public static Capability ClassCouncilReview { get; } = new(nameof(ClassCouncilReview), null);
+
+    public static Capability ClassCouncilApprove { get; } = new(nameof(ClassCouncilApprove), null);
+
     public static Capability TeachersWrite { get; } = new(nameof(TeachersWrite), null);
 
     public static Capability TeachersDelete { get; } = new(nameof(TeachersDelete), null);
@@ -49,6 +55,8 @@ public readonly record struct Capability
     public static Capability ProfileWrite { get; } = new(nameof(ProfileWrite), null);
 
     public static Capability OrientationWrite { get; } = new(nameof(OrientationWrite), null);
+
+    public static Capability OrientationApprove { get; } = new(nameof(OrientationApprove), null);
 
     public static Capability ImportWrite { get; } = new(nameof(ImportWrite), null);
 

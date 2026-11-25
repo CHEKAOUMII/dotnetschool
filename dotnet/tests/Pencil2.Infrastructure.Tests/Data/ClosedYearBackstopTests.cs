@@ -105,13 +105,19 @@ public sealed class ClosedYearBackstopTests
             await using (Pencil2DbContext db = factory.CreateDbContext())
             {
                 await SeedCycleAsync(db);
-                db.Set<Student>().Add(NewStudent("S1", ActiveYear));
+                db.Absences.Add(new Pencil2.Domain.Absences.Absence
+                {
+                    StudentCode = "S1",
+                    Month = "2026-10",
+                    SchoolYear = ActiveYear,
+                    CycleCode = "C",
+                });
                 await db.SaveChangesAsync();
             }
 
             await using (Pencil2DbContext db = factory.CreateDbContext())
             {
-                Student row = await db.Set<Student>().SingleAsync(s => s.Code == "S1");
+                Pencil2.Domain.Absences.Absence row = await db.Absences.SingleAsync(a => a.StudentCode == "S1");
                 row.SchoolYear = ClosedYear;
 
                 BusinessRuleException ex = await Assert.ThrowsAsync<BusinessRuleException>(() =>
@@ -139,13 +145,19 @@ public sealed class ClosedYearBackstopTests
             await using (Pencil2DbContext db = unwatched.CreateDbContext())
             {
                 await SeedCycleAsync(db);
-                db.Set<Student>().Add(NewStudent("S1", ClosedYear));
+                db.Absences.Add(new Pencil2.Domain.Absences.Absence
+                {
+                    StudentCode = "S1",
+                    Month = "2025-10",
+                    SchoolYear = ClosedYear,
+                    CycleCode = "C",
+                });
                 await db.SaveChangesAsync();
             }
 
             await using (Pencil2DbContext db = watched.CreateDbContext())
             {
-                Student row = await db.Set<Student>().SingleAsync(s => s.Code == "S1");
+                Pencil2.Domain.Absences.Absence row = await db.Absences.SingleAsync(a => a.StudentCode == "S1");
                 row.SchoolYear = ActiveYear;
 
                 BusinessRuleException ex = await Assert.ThrowsAsync<BusinessRuleException>(() =>
@@ -228,7 +240,7 @@ public sealed class ClosedYearBackstopTests
                 db.Set<SchoolYearRow>().Add(new SchoolYearRow
                 {
                     SchoolYear = ClosedYear,
-                    State = "closed",
+                    State = SchoolYearState.Closed,
                     StartDate = new DateOnly(2025, 9, 1),
                     EndDate = new DateOnly(2026, 7, 31),
                     ClosedAt = new DateTime(2026, 8, 1, 0, 0, 0, DateTimeKind.Utc),
@@ -240,7 +252,7 @@ public sealed class ClosedYearBackstopTests
             {
                 SchoolYearRow row = await db.Set<SchoolYearRow>().AsNoTracking()
                     .SingleAsync(r => r.SchoolYear == ClosedYear);
-                Assert.Equal("closed", row.State);
+                Assert.Equal(SchoolYearState.Closed, row.State);
             }
         }
         finally

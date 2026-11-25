@@ -6,12 +6,14 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common;
+using Pencil2.App.Common.Documents;
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Common.Session;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.Application.Auth;
+using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Staff;
 using Pencil2.Domain.Teachers;
 using ISchoolYearProvider = Pencil2.App.Common.Session.ISchoolYearProvider;
@@ -55,6 +57,7 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
     private readonly IUserPrompts _prompts;
     private readonly IActorProvider _actor;
     private readonly ISchoolYearProvider? _schoolYears;
+    private readonly ISchoolIdentityStore? _identityStore;
     private readonly TimeProvider _clock;
     private readonly Debouncer _rangeDebouncer;
     private readonly Debouncer _filterDebouncer;
@@ -68,6 +71,7 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
     private readonly IAsyncRelayCommand<int> _goToPageCommand;
 
     private bool _isActivated;
+    private bool _showSeal;
     private string _schoolYear = string.Empty;
     private string? _loadedSchoolYear;
     private string? _errorMessage;
@@ -100,7 +104,8 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
         IUserPrompts prompts,
         IActorProvider actor,
         ISchoolYearProvider? schoolYears = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        ISchoolIdentityStore? identityStore = null)
         : base(errors)
     {
         ArgumentNullException.ThrowIfNull(service);
@@ -115,6 +120,7 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
         _prompts = prompts;
         _actor = actor;
         _schoolYears = schoolYears;
+        _identityStore = identityStore;
         _clock = timeProvider ?? TimeProvider.System;
         _rangeDebouncer = new Debouncer(TimeSpan.FromMilliseconds(DebounceMs), errors.Report, timeProvider);
         _filterDebouncer = new Debouncer(TimeSpan.FromMilliseconds(DebounceMs), errors.Report, timeProvider);
@@ -554,8 +560,7 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
         }
         catch (Exception ex)
         {
-            ErrorMessage = _localizer.GetString("Compensation.LoadError");
-            ReportError(ex);
+            SetLoadError(ex);
         }
     }
 
@@ -655,10 +660,14 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
         }
         catch (Exception ex)
         {
-            UserError userError = DescribeError(ex);
-            _prompts.Toast(userError.Message, isError: true);
             ReportError(ex);
         }
+    }
+
+    public bool ShowSeal
+    {
+        get => _showSeal;
+        set => SetProperty(ref _showSeal, value);
     }
 
     private async Task PrintAsync(CancellationToken ct)
@@ -679,12 +688,24 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
                 row.IsDone)),
         ];
 
+        string documentYear = _loadedSchoolYear ?? SchoolYear;
         string filterLabel = _localizer.GetString("Compensation.PrintRange", FromDate, ToDate);
         try
         {
+            DocumentBrandingSnapshot? branding = _identityStore is null
+                ? null
+                : DocumentBrandingSnapshot.FromIdentity(
+                    await _identityStore.GetAsync(ct).ConfigureAwait(true),
+                    documentSchoolYear: documentYear,
+                    showSeal: ShowSeal);
+
             await _printer.PrintAsync(
-                new CompensationPrintRequest(rows, filterLabel, _loadedSchoolYear ?? SchoolYear,
-                    _clock.GetLocalNow().DateTime),
+                new CompensationPrintRequest(rows, filterLabel, documentYear,
+                    _clock.GetLocalNow().DateTime)
+                {
+                    Branding = branding,
+                    ShowSeal = ShowSeal,
+                },
                 ct).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
@@ -745,8 +766,7 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
         }
         catch (Exception ex)
         {
-            ErrorMessage = _localizer.GetString("Compensation.LoadError");
-            ReportError(ex);
+            SetLoadError(ex);
         }
     }
 
@@ -789,10 +809,22 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
             }
             catch (Exception ex)
             {
-                ErrorMessage = _localizer.GetString("Compensation.LoadError");
-                ReportError(ex);
+                SetLoadError(ex);
             }
         });
+    }
+
+    private void SetLoadError(Exception ex)
+    {
+        UserError error = DescribeError(ex);
+        if (error.Kind == ErrorKind.Cancelled)
+        {
+            return;
+        }
+
+        ErrorMessage = error.Kind is ErrorKind.Expected or ErrorKind.Known
+            ? error.Message
+            : _localizer.GetString("Compensation.LoadError") + error.ReferenceSuffix;
     }
 
     private void UpdateRangeAndCounter()

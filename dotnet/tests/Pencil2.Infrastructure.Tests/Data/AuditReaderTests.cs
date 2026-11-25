@@ -24,6 +24,12 @@ public sealed class AuditReaderTests
             await using (Pencil2DbContext db = factory.CreateDbContext())
             {
                 await db.Database.MigrateAsync();
+                db.Cycles.Add(new Pencil2.Domain.Lookups.Cycle
+                {
+                    Code = "secondary_qualifiant",
+                    LabelAr = "الثانوي التأهيلي",
+                    IsActive = true,
+                });
                 Absence absence = new()
                 {
                     StudentCode = "S-LONG",

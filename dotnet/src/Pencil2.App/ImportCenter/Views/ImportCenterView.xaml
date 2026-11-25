@@ -11,9 +11,17 @@
       <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
           <ui:InfoBar Severity="Info"
-                      Title="الترتيب الموصى به"
-                      Message="{Binding RecommendedOrderText}"
-                      Margin="0,0,0,16" />
+                      Title="الاستيراد المقترح الآن"
+                      Message="{Binding RecommendedCard.Title}"
+                      ToolTip="{Binding RecommendedOrderText}"
+                      Visibility="{Binding RecommendedCard, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
+                      Margin="0,0,0,16">
+            <Button Content="اختيار النوع المقترح"
+                    Style="{StaticResource Ui.Button.Toolbar}"
+                    Command="{Binding SelectCardCommand}"
+                    CommandParameter="{Binding RecommendedCard}"
+                    Click="RevealFileChooser" />
+          </ui:InfoBar>
 
           <TextBlock Text="اختر نوع البيانات للاستيراد:"
                      Style="{StaticResource Ui.Text.BodyStrong}"
@@ -75,20 +83,30 @@
             </ItemsControl.ItemTemplate>
           </ItemsControl>
 
-          <ContentControl Style="{StaticResource Ui.DropZone}"
+          <ContentControl x:Name="FileDropZone" Style="{StaticResource Ui.DropZone}"
                           Margin="0,8,0,16"
                           Drop="DropZone_Drop"
                           DragOver="DropZone_DragOver"
                           DragEnter="DropZone_DragEnter"
                           DragLeave="DropZone_DragLeave">
             <StackPanel HorizontalAlignment="Center">
-              <TextBlock Text="اسحب وأفلت ملف البيانات هنا، أو انقر لاختياره من الجهاز"
+              <TextBlock Text="{Binding SelectedCard.Title, StringFormat='ملف الاستيراد: {0}'}"
                          Style="{StaticResource Ui.Text.BodyStrong}"
                          HorizontalAlignment="Center"
                          TextWrapping="Wrap"
-                         Margin="0,0,0,8" />
-              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,8">
-                <Button Style="{StaticResource Ui.Button.Primary}"
+                         Margin="0,0,0,4" />
+              <WrapPanel HorizontalAlignment="Center" Margin="0,0,0,8"
+                         Visibility="{Binding HasImportDestination, Converter={StaticResource Ui.BoolToVisibility}}">
+                <TextBlock Text="{Binding Context.SchoolYear, StringFormat='سنة البيانات: {0}'}"
+                           Style="{StaticResource Ui.Text.Body}" Margin="0,0,12,0" />
+                <TextBlock Text="{Binding DestinationCycleLabel, StringFormat='السلك: {0}'}"
+                           Style="{StaticResource Ui.Text.Body}" />
+              </WrapPanel>
+              <TextBlock Text="اسحب الملف إلى هنا أو اختره من الجهاز."
+                         Style="{StaticResource Ui.Text.Caption}" HorizontalAlignment="Center"
+                         TextWrapping="Wrap" Margin="0,0,0,8" />
+              <WrapPanel HorizontalAlignment="Center" Margin="0,0,0,8">
+                <Button x:Name="PickImportFileButton" Style="{StaticResource Ui.Button.Primary}"
                         Command="{Binding PickFileCommand}"
                         AutomationProperties.Name="اختيار ملف أو عدة ملفات"
                         Margin="0,0,8,0">
@@ -116,7 +134,7 @@
                         Command="{Binding ClearCommand}"
                         AutomationProperties.Name="{Binding ClearButtonText}"
                         Visibility="{Binding IsClearVisible, Converter={StaticResource Ui.BoolToVisibility}}" />
-              </StackPanel>
+              </WrapPanel>
               <TextBlock Text="{Binding FilePath}"
                          Style="{StaticResource Ui.Text.Caption}"
                          HorizontalAlignment="Center"
@@ -619,399 +637,348 @@
                     <Setter Property="ContentTemplate">
                       <Setter.Value>
                         <DataTemplate>
-                          <Border Style="{StaticResource Ui.Card}"
-                                  Margin="0,0,0,16"
-                                  Visibility="{Binding IsMappingPanelVisible, Converter={StaticResource Ui.BoolToVisibility}}">
-                            <StackPanel>
-                              <!-- Stepper Tabs -->
-                              <Grid Margin="0,0,0,16">
-                                <Grid.ColumnDefinitions>
-                                  <ColumnDefinition Width="*" />
-                                  <ColumnDefinition Width="12" />
-                                  <ColumnDefinition Width="*" />
-                                  <ColumnDefinition Width="12" />
-                                  <ColumnDefinition Width="*" />
-                                </Grid.ColumnDefinitions>
-                                <Button Grid.Column="0"
-                                        Content="{Binding Step1TabText}"
-                                        Command="{Binding GoToStep1Command}"
-                                        AutomationProperties.Name="{Binding Step1TabText}">
-                                  <Button.Style>
-                                    <Style TargetType="Button" BasedOn="{StaticResource Ui.Button}">
-                                      <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsStep1Active}" Value="True">
-                                          <Setter Property="Background" Value="{DynamicResource Pencil.Primary}" />
-                                          <Setter Property="Foreground" Value="{DynamicResource Pencil.OnPrimary}" />
-                                          <Setter Property="FontWeight" Value="SemiBold" />
-                                        </DataTrigger>
-                                      </Style.Triggers>
-                                    </Style>
-                                  </Button.Style>
-                                </Button>
-                                <Button Grid.Column="2"
-                                        Content="{Binding Step2TabText}"
-                                        Command="{Binding GoToStep2Command}"
-                                        AutomationProperties.Name="{Binding Step2TabText}">
-                                  <Button.Style>
-                                    <Style TargetType="Button" BasedOn="{StaticResource Ui.Button}">
-                                      <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsStep2Active}" Value="True">
-                                          <Setter Property="Background" Value="{DynamicResource Pencil.Primary}" />
-                                          <Setter Property="Foreground" Value="{DynamicResource Pencil.OnPrimary}" />
-                                          <Setter Property="FontWeight" Value="SemiBold" />
-                                        </DataTrigger>
-                                      </Style.Triggers>
-                                    </Style>
-                                  </Button.Style>
-                                </Button>
-                                <Button Grid.Column="4"
-                                        Content="{Binding Step3TabText}"
-                                        Command="{Binding GoToStep3Command}"
-                                        AutomationProperties.Name="{Binding Step3TabText}">
-                                  <Button.Style>
-                                    <Style TargetType="Button" BasedOn="{StaticResource Ui.Button}">
-                                      <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsStep3Active}" Value="True">
-                                          <Setter Property="Background" Value="{DynamicResource Pencil.Primary}" />
-                                          <Setter Property="Foreground" Value="{DynamicResource Pencil.OnPrimary}" />
-                                          <Setter Property="FontWeight" Value="SemiBold" />
-                                        </DataTrigger>
-                                      </Style.Triggers>
-                                    </Style>
-                                  </Button.Style>
-                                </Button>
-                              </Grid>
-
-                              <!-- Step 1: Subjects -->
-                              <StackPanel Visibility="{Binding IsStep1Active, Converter={StaticResource Ui.BoolToVisibility}}">
-                                <TextBlock Text="{Binding Step1TitleText}"
-                                           Style="{StaticResource Ui.Text.BodyStrong}"
-                                           Margin="0,0,0,8" />
-                                <TextBlock Text="{Binding Step1DescriptionText}"
-                                           Style="{StaticResource Ui.Text.Caption}"
-                                           TextWrapping="Wrap"
-                                           Margin="0,0,0,8" />
-                                <Grid Margin="0,0,0,8">
+                          <DataTemplate.Resources>
+                            <DataTemplate x:Key="FetMappingStepLabel">
+                              <TextBlock Text="{Binding}" TextWrapping="Wrap" TextAlignment="Center" />
+                            </DataTemplate>
+                            <DataTemplate x:Key="FetMappingStatus">
+                              <Border x:Name="StatusBadge" Style="{StaticResource Ui.Chip.Neutral}" Padding="8,0">
+                                <TextBlock Text="{Binding StatusText}" Style="{StaticResource Ui.Chip.Text}" TextWrapping="Wrap" />
+                              </Border>
+                              <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding MatchStatus}" Value="unmatched">
+                                  <Setter TargetName="StatusBadge" Property="Style" Value="{StaticResource Ui.Chip.Warning}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding MatchStatus}" Value="ambiguous">
+                                  <Setter TargetName="StatusBadge" Property="Style" Value="{StaticResource Ui.Chip.Warning}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding MatchStatus}" Value="stale">
+                                  <Setter TargetName="StatusBadge" Property="Style" Value="{StaticResource Ui.Chip.Danger}" />
+                                </DataTrigger>
+                              </DataTemplate.Triggers>
+                            </DataTemplate>
+                            <DataTemplate x:Key="FetSubjectMappingRow" DataType="{x:Type local:FetSubjectMappingItem}">
+                              <Border BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="0,0,0,1" Padding="12,8">
+                                <Grid>
                                   <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="2*" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="2*" />
+                                    <ColumnDefinition Width="2.35*" />
+                                    <ColumnDefinition Width="2.2*" />
                                   </Grid.ColumnDefinitions>
-                                  <TextBlock Text="{Binding MappingTeacherHeaderText}" Style="{StaticResource Ui.Text.Caption}" />
-                                  <TextBlock Grid.Column="1" Text="{Binding Step1ContextHeaderText}" Style="{StaticResource Ui.Text.Caption}" />
-                                  <TextBlock Grid.Column="2" Text="{Binding MappingStatusHeaderText}" Style="{StaticResource Ui.Text.Caption}" />
-                                  <TextBlock Grid.Column="3" Text="{Binding MappingChoiceHeaderText}" Style="{StaticResource Ui.Text.Caption}" />
+                                  <StackPanel Margin="0,0,16,0">
+                                    <WrapPanel MinHeight="{DynamicResource Pencil.ControlHeight}">
+                                      <TextBlock Text="{Binding SourceName}" Style="{StaticResource Ui.Text.BodyStrong}"
+                                                 TextWrapping="Wrap" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                      <ContentControl Content="{Binding}" ContentTemplate="{StaticResource FetMappingStatus}"
+                                                      Focusable="False" IsTabStop="False"
+                                                      VerticalAlignment="Center" />
+                                    </WrapPanel>
+                                    <TextBlock Text="{Binding ContextText}" Style="{StaticResource Ui.Text.Caption}" TextWrapping="Wrap" />
+                                  </StackPanel>
+                                  <ComboBox Grid.Column="1" VerticalAlignment="Top"
+                                            ItemsSource="{Binding CatalogOptions}" SelectedValuePath="Code"
+                                            SelectedValue="{Binding SelectedSubjectCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                            DisplayMemberPath="DisplayText" AutomationProperties.Name="{Binding AutomationName}"
+                                            ui:Placeholder.Text="{Binding DataContext.MappingChoicePlaceholderText, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            IsTextSearchEnabled="True" ScrollViewer.CanContentScroll="False"
+                                            VirtualizingPanel.IsVirtualizing="False">
+                                    <ComboBox.GroupStyle>
+                                      <GroupStyle>
+                                        <GroupStyle.HeaderTemplate>
+                                          <DataTemplate>
+                                            <TextBlock Text="{Binding Name}" Style="{StaticResource Ui.Text.Label}" Margin="4,4" />
+                                          </DataTemplate>
+                                        </GroupStyle.HeaderTemplate>
+                                      </GroupStyle>
+                                    </ComboBox.GroupStyle>
+                                  </ComboBox>
                                 </Grid>
+                              </Border>
+                            </DataTemplate>
+                          </DataTemplate.Resources>
+                          <Border Style="{StaticResource Ui.Card}" Padding="0" Margin="0,0,0,16">
+                            <StackPanel>
+                              <Border Background="{DynamicResource Pencil.SurfaceAlt}"
+                                      BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="0,0,0,1"
+                                      CornerRadius="{DynamicResource Pencil.RadiusMd}" Padding="16">
+                                <StackPanel>
+                                  <TextBlock Text="{Binding MappingTitleText}" Style="{StaticResource Ui.Text.Subtitle}"
+                                             TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2" />
+                                  <TextBlock Text="{Binding MappingDescriptionText}" Style="{StaticResource Ui.Text.Muted}"
+                                             TextWrapping="Wrap" Margin="0,4,0,12" />
+                                  <Grid>
+                                    <Grid.ColumnDefinitions>
+                                      <ColumnDefinition Width="*" />
+                                      <ColumnDefinition Width="8" />
+                                      <ColumnDefinition Width="*" />
+                                      <ColumnDefinition Width="8" />
+                                      <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Button Grid.Column="0"
+                                            Content="{Binding Step1TabText}" ContentTemplate="{StaticResource FetMappingStepLabel}"
+                                            Command="{Binding GoToStep1Command}"
+                                            AutomationProperties.Name="{Binding Step1TabText}"
+                                            Padding="8,8">
+                                      <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource Ui.Button}">
+                                          <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsStep1Active}" Value="True">
+                                              <Setter Property="Background" Value="{DynamicResource Pencil.PrimaryMist}" />
+                                              <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+                                              <Setter Property="Foreground" Value="{DynamicResource Pencil.Primary}" />
+                                              <Setter Property="FontWeight" Value="SemiBold" />
+                                              <Setter Property="Opacity" Value="1" />
+                                            </DataTrigger>
+                                          </Style.Triggers>
+                                        </Style>
+                                      </Button.Style>
+                                    </Button>
+                                    <Button Grid.Column="2"
+                                            Content="{Binding Step2TabText}" ContentTemplate="{StaticResource FetMappingStepLabel}"
+                                            Command="{Binding GoToStep2Command}"
+                                            AutomationProperties.Name="{Binding Step2TabText}"
+                                            Padding="8,8">
+                                      <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource Ui.Button}">
+                                          <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsStep2Active}" Value="True">
+                                              <Setter Property="Background" Value="{DynamicResource Pencil.PrimaryMist}" />
+                                              <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+                                              <Setter Property="Foreground" Value="{DynamicResource Pencil.Primary}" />
+                                              <Setter Property="FontWeight" Value="SemiBold" />
+                                              <Setter Property="Opacity" Value="1" />
+                                            </DataTrigger>
+                                          </Style.Triggers>
+                                        </Style>
+                                      </Button.Style>
+                                    </Button>
+                                    <Button Grid.Column="4"
+                                            Content="{Binding Step3TabText}" ContentTemplate="{StaticResource FetMappingStepLabel}"
+                                            Command="{Binding GoToStep3Command}"
+                                            AutomationProperties.Name="{Binding Step3TabText}"
+                                            Padding="8,8">
+                                      <Button.Style>
+                                        <Style TargetType="Button" BasedOn="{StaticResource Ui.Button}">
+                                          <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsStep3Active}" Value="True">
+                                              <Setter Property="Background" Value="{DynamicResource Pencil.PrimaryMist}" />
+                                              <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+                                              <Setter Property="Foreground" Value="{DynamicResource Pencil.Primary}" />
+                                              <Setter Property="FontWeight" Value="SemiBold" />
+                                              <Setter Property="Opacity" Value="1" />
+                                            </DataTrigger>
+                                          </Style.Triggers>
+                                        </Style>
+                                      </Button.Style>
+                                    </Button>
+                                  </Grid>
+                                </StackPanel>
+                              </Border>
+                              <StackPanel Margin="16,12,16,16">
+                                <StackPanel Visibility="{Binding IsStep1Active, Converter={StaticResource Ui.BoolToVisibility}}">
+                                  <TextBlock Text="{Binding Step1TitleText}" Style="{StaticResource Ui.Text.BodyStrong}"
+                                             TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level3" />
+                                  <TextBlock Text="{Binding Step1DescriptionText}" Style="{StaticResource Ui.Text.Caption}"
+                                             TextWrapping="Wrap" Margin="0,4,0,12" />
+                                  <Border Background="{DynamicResource Pencil.SurfaceAlt}"
+                                          CornerRadius="{DynamicResource Pencil.RadiusSm}" Padding="12,8">
+                                    <Grid>
+                                      <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="2.35*" />
+                                        <ColumnDefinition Width="2.2*" />
+                                      </Grid.ColumnDefinitions>
+                                      <TextBlock Text="{Binding MappingTeacherHeaderText}" Style="{StaticResource Ui.Text.Label}" TextWrapping="Wrap" />
+                                      <TextBlock Grid.Column="1" Text="{Binding MappingChoiceHeaderText}" Style="{StaticResource Ui.Text.Label}" TextWrapping="Wrap" />
+                                    </Grid>
+                                  </Border>
+                                  <ItemsControl ItemsSource="{Binding UnmatchedSubjectMappings}" ItemTemplate="{StaticResource FetSubjectMappingRow}" />
+                                  <Expander Header="{Binding ShowMatchedSubjectsText}" IsExpanded="{Binding ShowMatchedSubjects, Mode=TwoWay}"
+                                            HorizontalContentAlignment="Stretch" Margin="0,8,0,0">
+                                    <ItemsControl ItemsSource="{Binding MatchedSubjectMappings}" ItemTemplate="{StaticResource FetSubjectMappingRow}" />
+                                  </Expander>
+                                  <Border BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="0,1,0,0"
+                                          Padding="0,12,0,0" Margin="0,12,0,0">
+                                    <WrapPanel HorizontalAlignment="Right">
+                                      <Button Content="{Binding SkipMappingsText}" Command="{Binding SkipMappingsCommand}"
+                                              AutomationProperties.Name="{Binding SkipMappingsText}"
+                                              Style="{StaticResource Ui.Button.Ghost}" Margin="0,0,8,4" />
+                                      <Button Content="{Binding Step2TabText}" Command="{Binding GoToStep2Command}"
+                                              ContentTemplate="{StaticResource FetMappingStepLabel}"
+                                              AutomationProperties.Name="{Binding Step2TabText}" Margin="0,0,8,4" />
+                                      <Button Content="{Binding SaveSubjectMappingsText}" Command="{Binding SaveSubjectMappingsCommand}"
+                                              AutomationProperties.Name="{Binding SaveSubjectMappingsText}"
+                                              Style="{StaticResource Ui.Button.Primary}" Margin="0,0,0,4" />
+                                    </WrapPanel>
+                                  </Border>
+                                </StackPanel>
 
-                                <!-- Unmatched / Suggested Subjects -->
-                                <ItemsControl ItemsSource="{Binding UnmatchedSubjectMappings}">
-                                  <ItemsControl.ItemTemplate>
-                                    <DataTemplate DataType="{x:Type local:FetSubjectMappingItem}">
-                                      <Grid Margin="0,0,0,8">
-                                        <Grid.ColumnDefinitions>
-                                          <ColumnDefinition Width="2*" />
-                                          <ColumnDefinition Width="*" />
-                                          <ColumnDefinition Width="*" />
-                                          <ColumnDefinition Width="2*" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{Binding SourceName}"
-                                                   Style="{StaticResource Ui.Text.BodyStrong}"
-                                                   VerticalAlignment="Center"
-                                                   TextWrapping="Wrap" />
-                                        <TextBlock Grid.Column="1"
-                                                   Text="{Binding ContextText}"
-                                                   Style="{StaticResource Ui.Text.Caption}"
-                                                   VerticalAlignment="Center"
-                                                   TextWrapping="Wrap" />
-                                        <TextBlock Grid.Column="2"
-                                                   Text="{Binding StatusText}"
-                                                   Style="{StaticResource Ui.Text.Caption}"
-                                                   VerticalAlignment="Center"
-                                                   TextWrapping="Wrap" />
-                                        <ComboBox Grid.Column="3"
-                                                  ItemsSource="{Binding CatalogOptions}"
-                                                  SelectedValuePath="Code"
-                                                  SelectedValue="{Binding SelectedSubjectCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                  DisplayMemberPath="DisplayText"
-                                                  AutomationProperties.Name="{Binding AutomationName}"
-                                                  IsEditable="False"
-                                                  IsTextSearchEnabled="True"
-                                                  ScrollViewer.CanContentScroll="False"
-                                                  VirtualizingPanel.IsVirtualizing="False">
-                                          <ComboBox.GroupStyle>
-                                            <GroupStyle>
-                                              <GroupStyle.HeaderTemplate>
-                                                <DataTemplate>
-                                                  <TextBlock Text="{Binding Name}" Style="{StaticResource Ui.Text.Caption}" FontWeight="SemiBold" Margin="4,4" />
-                                                </DataTemplate>
-                                              </GroupStyle.HeaderTemplate>
-                                            </GroupStyle>
-                                          </ComboBox.GroupStyle>
-                                        </ComboBox>
-                                      </Grid>
-                                    </DataTemplate>
-                                  </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-
-                                <!-- Expander for Already Matched Subjects -->
-                                <Expander Header="{Binding ShowMatchedSubjectsText}"
-                                          IsExpanded="{Binding ShowMatchedSubjects, Mode=TwoWay}"
-                                          Margin="0,8,0,8">
-                                  <ItemsControl ItemsSource="{Binding MatchedSubjectMappings}" Margin="0,8,0,0">
+                                <StackPanel Visibility="{Binding IsStep2Active, Converter={StaticResource Ui.BoolToVisibility}}">
+                                  <ui:InfoBar Severity="Warning" Message="{Binding UnresolvedSubjectsWarningText}" Margin="0,0,0,12"
+                                              Visibility="{Binding HasUnresolvedSubjectsWarning, Converter={StaticResource Ui.BoolToVisibility}}" />
+                                  <ui:InfoBar Severity="Warning" Message="{Binding DuplicateTeacherWarningText}" Margin="0,0,0,12"
+                                              Visibility="{Binding HasDuplicateTeacherSelection, Converter={StaticResource Ui.BoolToVisibility}}" />
+                                  <Border Background="{DynamicResource Pencil.SurfaceAlt}"
+                                          CornerRadius="{DynamicResource Pencil.RadiusSm}" Padding="12,8">
+                                    <Grid>
+                                      <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="2.5*" />
+                                        <ColumnDefinition Width="1.35*" />
+                                        <ColumnDefinition Width="2.2*" />
+                                      </Grid.ColumnDefinitions>
+                                      <TextBlock Text="{Binding MappingTeacherHeaderText}" Style="{StaticResource Ui.Text.Label}" TextWrapping="Wrap" />
+                                      <TextBlock Grid.Column="1" Text="{Binding Step2SubjectHeaderText}" Style="{StaticResource Ui.Text.Label}" TextWrapping="Wrap" />
+                                      <TextBlock Grid.Column="2" Text="{Binding MappingChoiceHeaderText}" Style="{StaticResource Ui.Text.Label}" TextWrapping="Wrap" />
+                                    </Grid>
+                                  </Border>
+                                  <ItemsControl ItemsSource="{Binding FetMappings}">
                                     <ItemsControl.ItemTemplate>
-                                      <DataTemplate DataType="{x:Type local:FetSubjectMappingItem}">
-                                        <Grid Margin="0,0,0,8">
-                                          <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="2*" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="2*" />
-                                          </Grid.ColumnDefinitions>
-                                          <TextBlock Text="{Binding SourceName}"
-                                                     Style="{StaticResource Ui.Text.BodyStrong}"
-                                                     VerticalAlignment="Center"
-                                                     TextWrapping="Wrap" />
-                                          <TextBlock Grid.Column="1"
-                                                     Text="{Binding ContextText}"
-                                                     Style="{StaticResource Ui.Text.Caption}"
-                                                     VerticalAlignment="Center"
-                                                     TextWrapping="Wrap" />
-                                          <TextBlock Grid.Column="2"
-                                                     Text="{Binding StatusText}"
-                                                     Style="{StaticResource Ui.Text.Caption}"
-                                                     VerticalAlignment="Center"
-                                                     TextWrapping="Wrap" />
-                                          <ComboBox Grid.Column="3"
-                                                    ItemsSource="{Binding CatalogOptions}"
-                                                    SelectedValuePath="Code"
-                                                    SelectedValue="{Binding SelectedSubjectCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                    DisplayMemberPath="DisplayText"
-                                                    AutomationProperties.Name="{Binding AutomationName}"
-                                                    IsEditable="False"
-                                                    IsTextSearchEnabled="True"
-                                                    ScrollViewer.CanContentScroll="False"
-                                                    VirtualizingPanel.IsVirtualizing="False">
-                                            <ComboBox.GroupStyle>
-                                              <GroupStyle>
-                                                <GroupStyle.HeaderTemplate>
-                                                  <DataTemplate>
-                                                    <TextBlock Text="{Binding Name}" Style="{StaticResource Ui.Text.Caption}" FontWeight="SemiBold" Margin="4,4" />
-                                                  </DataTemplate>
-                                                </GroupStyle.HeaderTemplate>
-                                              </GroupStyle>
-                                            </ComboBox.GroupStyle>
-                                          </ComboBox>
-                                        </Grid>
+                                      <DataTemplate DataType="{x:Type local:FetTeacherMappingItem}">
+                                        <Border x:Name="TeacherRow" BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="0,0,0,1" Padding="12,8">
+                                          <Grid>
+                                            <Grid.ColumnDefinitions>
+                                              <ColumnDefinition Width="2.5*" />
+                                              <ColumnDefinition Width="1.35*" />
+                                              <ColumnDefinition Width="2.2*" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Margin="0,0,16,0">
+                                              <WrapPanel MinHeight="{DynamicResource Pencil.ControlHeight}">
+                                                <TextBlock Text="{Binding SourceName}" Style="{StaticResource Ui.Text.BodyStrong}"
+                                                           TextWrapping="Wrap" Margin="0,0,8,0" VerticalAlignment="Center"
+                                                           ToolTip="{Binding ContextText}" />
+                                                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource FetMappingStatus}"
+                                                                Focusable="False" IsTabStop="False"
+                                                                VerticalAlignment="Center" />
+                                              </WrapPanel>
+                                              <TextBlock Text="{Binding SourceSubjectsText}" Style="{StaticResource Ui.Text.Caption}" TextWrapping="Wrap" />
+                                              <TextBlock Text="{Binding TemporaryNotice}" Style="{StaticResource Ui.Text.Caption}"
+                                                         Foreground="{DynamicResource Pencil.Warning}" TextWrapping="Wrap"
+                                                         Visibility="{Binding IsTemporaryName, Converter={StaticResource Ui.BoolToVisibility}}" />
+                                              <Expander Visibility="{Binding HasSourceClasses, Converter={StaticResource Ui.BoolToVisibility}}"
+                                                        HorizontalAlignment="Left" HorizontalContentAlignment="Stretch">
+                                                <Expander.Header>
+                                                  <TextBlock Text="{Binding SourceClassesHeading}" Style="{StaticResource Ui.Text.Label}" TextWrapping="Wrap" />
+                                                </Expander.Header>
+                                                <TextBlock Text="{Binding SourceClassesText}" Style="{StaticResource Ui.Text.Caption}"
+                                                           FlowDirection="LeftToRight" Typography.NumeralAlignment="Tabular"
+                                                           TextAlignment="Right" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                              </Expander>
+                                            </StackPanel>
+                                            <ComboBox Grid.Column="1" VerticalAlignment="Top" Margin="0,0,16,0"
+                                                      ItemsSource="{Binding SubjectOptions}" SelectedValuePath="Code"
+                                                      SelectedValue="{Binding SelectedSubjectCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                      DisplayMemberPath="Label"
+                                                      AutomationProperties.Name="{Binding DataContext.Step2SubjectHeaderText, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                            <StackPanel Grid.Column="2">
+                                              <ComboBox ItemsSource="{Binding CandidateOptionsView}" SelectedValuePath="TeacherId"
+                                                        SelectedValue="{Binding SelectedTeacherId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                        DisplayMemberPath="DisplayText" AutomationProperties.Name="{Binding AutomationName}"
+                                                        ui:Placeholder.Text="{Binding DataContext.MappingChoicePlaceholderText, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                        IsTextSearchEnabled="True" ScrollViewer.CanContentScroll="False"
+                                                        VirtualizingPanel.IsVirtualizing="False">
+                                                <ComboBox.GroupStyle>
+                                                  <GroupStyle>
+                                                    <GroupStyle.HeaderTemplate>
+                                                      <DataTemplate>
+                                                        <TextBlock Text="{Binding Name}" Style="{StaticResource Ui.Text.Label}" Margin="4,4" />
+                                                      </DataTemplate>
+                                                    </GroupStyle.HeaderTemplate>
+                                                  </GroupStyle>
+                                                </ComboBox.GroupStyle>
+                                              </ComboBox>
+                                              <CheckBox IsChecked="{Binding ShowAllTeachers, Mode=TwoWay}" Margin="0,4,0,0">
+                                                <TextBlock Text="{Binding DataContext.ShowAllTeachersText, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                           TextWrapping="Wrap" />
+                                              </CheckBox>
+                                            </StackPanel>
+                                          </Grid>
+                                        </Border>
+                                        <DataTemplate.Triggers>
+                                          <DataTrigger Binding="{Binding HasDuplicate}" Value="True">
+                                            <Setter TargetName="TeacherRow" Property="Background" Value="{DynamicResource Pencil.WarningSoft}" />
+                                          </DataTrigger>
+                                        </DataTemplate.Triggers>
                                       </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                   </ItemsControl>
-                                </Expander>
-
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,8,0,0">
-                                  <Button Content="{Binding SaveSubjectMappingsText}"
-                                          Command="{Binding SaveSubjectMappingsCommand}"
-                                          AutomationProperties.Name="{Binding SaveSubjectMappingsText}"
-                                          Style="{StaticResource Ui.Button.Primary}"
-                                          Margin="0,0,8,0" />
-                                  <Button Content="{Binding Step2TabText}"
-                                          Command="{Binding GoToStep2Command}"
-                                          AutomationProperties.Name="{Binding Step2TabText}"
-                                          Margin="0,0,8,0" />
-                                  <Button Content="{Binding SkipMappingsText}"
-                                          Command="{Binding SkipMappingsCommand}"
-                                          AutomationProperties.Name="{Binding SkipMappingsText}"
-                                          IsTabStop="True" />
+                                  <Border BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="0,1,0,0"
+                                          Padding="0,12,0,0" Margin="0,12,0,0">
+                                    <WrapPanel HorizontalAlignment="Right">
+                                      <Button Content="{Binding SkipMappingsText}" Command="{Binding SkipMappingsCommand}"
+                                              AutomationProperties.Name="{Binding SkipMappingsText}"
+                                              Style="{StaticResource Ui.Button.Ghost}" Margin="0,0,8,4" />
+                                      <Button Content="{Binding Step1TabText}" Command="{Binding GoToStep1Command}"
+                                              ContentTemplate="{StaticResource FetMappingStepLabel}"
+                                              AutomationProperties.Name="{Binding Step1TabText}" Margin="0,0,8,4" />
+                                      <Button Content="{Binding SaveMappingsText}" Command="{Binding SaveMappingsCommand}"
+                                              AutomationProperties.Name="{Binding SaveMappingsText}"
+                                              Style="{StaticResource Ui.Button.Primary}" Margin="0,0,0,4" />
+                                    </WrapPanel>
+                                  </Border>
                                 </StackPanel>
-                              </StackPanel>
 
-                              <!-- Step 2: Teachers -->
-                              <StackPanel Visibility="{Binding IsStep2Active, Converter={StaticResource Ui.BoolToVisibility}}">
-                                <ui:InfoBar Severity="Warning"
-                                            Message="{Binding UnresolvedSubjectsWarningText}"
-                                            Margin="0,0,0,12"
-                                            Visibility="{Binding HasUnresolvedSubjectsWarning, Converter={StaticResource Ui.BoolToVisibility}}" />
-
-                                <ui:InfoBar Severity="Warning"
-                                            Message="{Binding DuplicateTeacherWarningText}"
-                                            Margin="0,0,0,12"
-                                            Visibility="{Binding HasDuplicateTeacherSelection, Converter={StaticResource Ui.BoolToVisibility}}" />
-
-                                <TextBlock Text="{Binding MappingTitleText}"
-                                           Style="{StaticResource Ui.Text.BodyStrong}"
-                                           Margin="0,0,0,8" />
-                                <TextBlock Text="{Binding MappingDescriptionText}"
-                                           Style="{StaticResource Ui.Text.Caption}"
-                                           TextWrapping="Wrap"
-                                           Margin="0,0,0,8" />
-                                <Grid Margin="0,0,0,8">
-                                  <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="2*" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="1.5*" />
-                                    <ColumnDefinition Width="2*" />
-                                  </Grid.ColumnDefinitions>
-                                  <TextBlock Text="{Binding MappingTeacherHeaderText}" Style="{StaticResource Ui.Text.Caption}" />
-                                  <TextBlock Grid.Column="1" Text="{Binding MappingStatusHeaderText}" Style="{StaticResource Ui.Text.Caption}" />
-                                  <TextBlock Grid.Column="2" Text="{Binding Step2SubjectHeaderText}" Style="{StaticResource Ui.Text.Caption}" />
-                                  <TextBlock Grid.Column="3" Text="{Binding MappingChoiceHeaderText}" Style="{StaticResource Ui.Text.Caption}" />
-                                </Grid>
-
-                                <ItemsControl ItemsSource="{Binding FetMappings}">
-                                  <ItemsControl.ItemTemplate>
-                                    <DataTemplate DataType="{x:Type local:FetTeacherMappingItem}">
-                                      <Grid Margin="0,0,0,8">
-                                        <Grid.ColumnDefinitions>
-                                          <ColumnDefinition Width="2*" />
-                                          <ColumnDefinition Width="*" />
-                                          <ColumnDefinition Width="1.5*" />
-                                          <ColumnDefinition Width="2*" />
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel VerticalAlignment="Center">
-                                          <TextBlock Text="{Binding SourceName}"
-                                                     Style="{StaticResource Ui.Text.BodyStrong}"
-                                                     TextWrapping="Wrap" />
-                                          <TextBlock Text="{Binding ContextText}"
-                                                     Style="{StaticResource Ui.Text.Caption}"
-                                                     TextWrapping="Wrap" />
-                                          <TextBlock Text="{Binding TemporaryNotice}"
-                                                     Style="{StaticResource Ui.Text.Caption}"
-                                                     Foreground="{DynamicResource Pencil.Warning}"
-                                                     Visibility="{Binding IsTemporaryName, Converter={StaticResource Ui.BoolToVisibility}}"
-                                                     TextWrapping="Wrap" />
-                                        </StackPanel>
-                                        <TextBlock Grid.Column="1"
-                                                   Text="{Binding StatusText}"
-                                                   Style="{StaticResource Ui.Text.Caption}"
-                                                   VerticalAlignment="Center"
-                                                   TextWrapping="Wrap" />
-                                        <ComboBox Grid.Column="2"
-                                                  ItemsSource="{Binding SubjectOptions}"
-                                                  SelectedValuePath="Code"
-                                                  SelectedValue="{Binding SelectedSubjectCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                  DisplayMemberPath="Label"
-                                                  AutomationProperties.Name="{Binding DataContext.Step2SubjectHeaderText, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                  Margin="0,0,8,0"
-                                                  VerticalAlignment="Center" />
-                                        <StackPanel Grid.Column="3" VerticalAlignment="Center">
-                                          <ComboBox ItemsSource="{Binding CandidateOptionsView}"
-                                                    SelectedValuePath="TeacherId"
-                                                    SelectedValue="{Binding SelectedTeacherId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                    DisplayMemberPath="DisplayText"
-                                                    AutomationProperties.Name="{Binding AutomationName}"
-                                                    IsTextSearchEnabled="True"
-                                                    ScrollViewer.CanContentScroll="False"
-                                                    VirtualizingPanel.IsVirtualizing="False">
-                                            <ComboBox.GroupStyle>
-                                              <GroupStyle>
-                                                <GroupStyle.HeaderTemplate>
-                                                  <DataTemplate>
-                                                    <TextBlock Text="{Binding Name}" Style="{StaticResource Ui.Text.Caption}" FontWeight="SemiBold" Margin="4,4" />
-                                                  </DataTemplate>
-                                                </GroupStyle.HeaderTemplate>
-                                              </GroupStyle>
-                                            </ComboBox.GroupStyle>
-                                          </ComboBox>
-                                          <CheckBox Content="{Binding DataContext.ShowAllTeachersText, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                                    IsChecked="{Binding ShowAllTeachers, Mode=TwoWay}"
-                                                    Margin="0,4,0,0" />
-                                        </StackPanel>
-                                      </Grid>
-                                    </DataTemplate>
-                                  </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,8,0,0">
-                                  <Button Content="{Binding SaveMappingsText}"
-                                          Command="{Binding SaveMappingsCommand}"
-                                          AutomationProperties.Name="{Binding SaveMappingsText}"
-                                          Style="{StaticResource Ui.Button.Primary}"
-                                          Margin="0,0,8,0" />
-                                  <Button Content="{Binding Step1TabText}"
-                                          Command="{Binding GoToStep1Command}"
-                                          AutomationProperties.Name="{Binding Step1TabText}"
-                                          Margin="0,0,8,0" />
-                                  <Button Content="{Binding SkipMappingsText}"
-                                          Command="{Binding SkipMappingsCommand}"
-                                          AutomationProperties.Name="{Binding SkipMappingsText}"
-                                          IsTabStop="True" />
-                                </StackPanel>
-                              </StackPanel>
-                              <!-- Step 3: Sections -->
-                              <StackPanel Visibility="{Binding IsStep3Active, Converter={StaticResource Ui.BoolToVisibility}}">
-                                <TextBlock Text="{Binding Step3TitleText}"
-                                           Style="{StaticResource Ui.Text.BodyStrong}"
-                                           Margin="0,0,0,8" />
-                                <TextBlock Text="{Binding Step3DescriptionText}"
-                                           Style="{StaticResource Ui.Text.Caption}"
-                                           TextWrapping="Wrap"
-                                           Margin="0,0,0,8" />
-                                <Grid Margin="0,0,0,8">
-                                  <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="2*" />
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="2*" />
-                                  </Grid.ColumnDefinitions>
-                                  <TextBlock Text="{Binding MappingTeacherHeaderText}" Style="{StaticResource Ui.Text.Caption}" />
-                                  <TextBlock Grid.Column="1" Text="{Binding MappingStatusHeaderText}" Style="{StaticResource Ui.Text.Caption}" />
-                                  <TextBlock Grid.Column="2" Text="{Binding MappingChoiceHeaderText}" Style="{StaticResource Ui.Text.Caption}" />
-                                </Grid>
-
-                                <ItemsControl ItemsSource="{Binding FetSectionMappings}">
-                                  <ItemsControl.ItemTemplate>
-                                    <DataTemplate DataType="{x:Type local:FetSectionMappingItem}">
-                                      <Grid Margin="0,0,0,8">
-                                        <Grid.ColumnDefinitions>
-                                          <ColumnDefinition Width="2*" />
-                                          <ColumnDefinition Width="*" />
-                                          <ColumnDefinition Width="2*" />
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel VerticalAlignment="Center">
-                                          <TextBlock Text="{Binding SourceName}"
-                                                     Style="{StaticResource Ui.Text.BodyStrong}"
-                                                     TextWrapping="Wrap" />
-                                          <TextBlock Text="{Binding ContextText}"
-                                                     Style="{StaticResource Ui.Text.Caption}"
-                                                     TextWrapping="Wrap" />
-                                          <TextBlock Text="{Binding StaleNotice}"
-                                                     Style="{StaticResource Ui.Text.Caption}"
-                                                     Foreground="{DynamicResource Pencil.Warning}"
-                                                     Visibility="{Binding IsStale, Converter={StaticResource Ui.BoolToVisibility}}"
-                                                     TextWrapping="Wrap" />
-                                        </StackPanel>
-                                        <TextBlock Grid.Column="1"
-                                                   Text="{Binding StatusText}"
-                                                   Style="{StaticResource Ui.Text.Caption}"
-                                                   VerticalAlignment="Center"
-                                                   TextWrapping="Wrap" />
-                                        <ComboBox Grid.Column="2"
-                                                  ItemsSource="{Binding SectionOptions}"
-                                                  SelectedValuePath="SectionCode"
-                                                  SelectedValue="{Binding SelectedSectionCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                                                  DisplayMemberPath="DisplayText"
-                                                  AutomationProperties.Name="{Binding AutomationName}"
-                                                  IsTextSearchEnabled="True"
-                                                  ScrollViewer.CanContentScroll="False"
-                                                  VirtualizingPanel.IsVirtualizing="False" />
-                                      </Grid>
-                                    </DataTemplate>
-                                  </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-
-                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,8,0,0">
-                                  <Button Content="{Binding SaveSectionMappingsText}"
-                                          Command="{Binding SaveSectionMappingsCommand}"
-                                          AutomationProperties.Name="{Binding SaveSectionMappingsText}"
-                                          Style="{StaticResource Ui.Button.Primary}"
-                                          Margin="0,0,8,0" />
-                                  <Button Content="{Binding Step2TabText}"
-                                          Command="{Binding GoToStep2Command}"
-                                          AutomationProperties.Name="{Binding Step2TabText}"
-                                          Margin="0,0,8,0" />
-                                  <Button Content="{Binding SkipMappingsText}"
-                                          Command="{Binding SkipMappingsCommand}"
-                                          AutomationProperties.Name="{Binding SkipMappingsText}"
-                                          IsTabStop="True" />
+                                <StackPanel Visibility="{Binding IsStep3Active, Converter={StaticResource Ui.BoolToVisibility}}">
+                                  <TextBlock Text="{Binding Step3TitleText}" Style="{StaticResource Ui.Text.BodyStrong}"
+                                             TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level3" />
+                                  <TextBlock Text="{Binding Step3DescriptionText}" Style="{StaticResource Ui.Text.Caption}"
+                                             TextWrapping="Wrap" Margin="0,4,0,12" />
+                                  <Border Background="{DynamicResource Pencil.SurfaceAlt}"
+                                          CornerRadius="{DynamicResource Pencil.RadiusSm}" Padding="12,8">
+                                    <Grid>
+                                      <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="2.35*" />
+                                        <ColumnDefinition Width="2.2*" />
+                                      </Grid.ColumnDefinitions>
+                                      <TextBlock Text="{Binding MappingTeacherHeaderText}" Style="{StaticResource Ui.Text.Label}" TextWrapping="Wrap" />
+                                      <TextBlock Grid.Column="1" Text="{Binding MappingChoiceHeaderText}" Style="{StaticResource Ui.Text.Label}" TextWrapping="Wrap" />
+                                    </Grid>
+                                  </Border>
+                                  <ItemsControl ItemsSource="{Binding FetSectionMappings}">
+                                    <ItemsControl.ItemTemplate>
+                                      <DataTemplate DataType="{x:Type local:FetSectionMappingItem}">
+                                        <Border BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="0,0,0,1" Padding="12,8">
+                                          <Grid>
+                                            <Grid.ColumnDefinitions>
+                                              <ColumnDefinition Width="2.35*" />
+                                              <ColumnDefinition Width="2.2*" />
+                                            </Grid.ColumnDefinitions>
+                                            <StackPanel Margin="0,0,16,0">
+                                              <WrapPanel MinHeight="{DynamicResource Pencil.ControlHeight}">
+                                                <TextBlock Text="{Binding SourceName}" Style="{StaticResource Ui.Text.BodyStrong}"
+                                                           TextWrapping="Wrap" Margin="0,0,8,0" VerticalAlignment="Center" />
+                                                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource FetMappingStatus}"
+                                                                Focusable="False" IsTabStop="False"
+                                                                VerticalAlignment="Center" />
+                                              </WrapPanel>
+                                              <TextBlock Text="{Binding ContextText}" Style="{StaticResource Ui.Text.Caption}" TextWrapping="Wrap" />
+                                              <TextBlock Text="{Binding StaleNotice}" Style="{StaticResource Ui.Text.Caption}"
+                                                         Foreground="{DynamicResource Pencil.Warning}" TextWrapping="Wrap"
+                                                         Visibility="{Binding IsStale, Converter={StaticResource Ui.BoolToVisibility}}" />
+                                            </StackPanel>
+                                            <ComboBox Grid.Column="1" VerticalAlignment="Top"
+                                                      ItemsSource="{Binding SectionOptions}" SelectedValuePath="SectionCode"
+                                                      SelectedValue="{Binding SelectedSectionCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                      DisplayMemberPath="DisplayText" AutomationProperties.Name="{Binding AutomationName}"
+                                                      ui:Placeholder.Text="{Binding DataContext.MappingChoicePlaceholderText, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                                      IsTextSearchEnabled="True" ScrollViewer.CanContentScroll="False"
+                                                      VirtualizingPanel.IsVirtualizing="False" />
+                                          </Grid>
+                                        </Border>
+                                      </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                  </ItemsControl>
+                                  <Border BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="0,1,0,0"
+                                          Padding="0,12,0,0" Margin="0,12,0,0">
+                                    <WrapPanel HorizontalAlignment="Right">
+                                      <Button Content="{Binding SkipMappingsText}" Command="{Binding SkipMappingsCommand}"
+                                              AutomationProperties.Name="{Binding SkipMappingsText}"
+                                              Style="{StaticResource Ui.Button.Ghost}" Margin="0,0,8,4" />
+                                      <Button Content="{Binding Step2TabText}" Command="{Binding GoToStep2Command}"
+                                              ContentTemplate="{StaticResource FetMappingStepLabel}"
+                                              AutomationProperties.Name="{Binding Step2TabText}" Margin="0,0,8,4" />
+                                      <Button Content="{Binding SaveSectionMappingsText}" Command="{Binding SaveSectionMappingsCommand}"
+                                              AutomationProperties.Name="{Binding SaveSectionMappingsText}"
+                                              Style="{StaticResource Ui.Button.Primary}" Margin="0,0,0,4" />
+                                    </WrapPanel>
+                                  </Border>
                                 </StackPanel>
                               </StackPanel>
                             </StackPanel>

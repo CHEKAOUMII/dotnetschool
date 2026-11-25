@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Documents;
 using System.Windows.Media;
+using Pencil2.App.Common.Documents;
+using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Timetable;
 
 namespace Pencil2.App.Timetable.Output;
@@ -17,9 +19,18 @@ public static class TimetablePrintDocumentBuilder
         TimetableDays.Saturday,
     ];
 
-    public static FlowDocument BuildDocument(TimetablePrintRequest request)
+    public static FlowDocument BuildDocument(TimetablePrintRequest request, DocumentBrandingSnapshot? branding = null)
     {
         ArgumentNullException.ThrowIfNull(request);
+        TimetablePdfSnapshot snapshot = TimetablePdfSnapshot.Capture(
+            request,
+            request.CapturedAt ?? TimeProvider.System.GetLocalNow());
+        return BuildDocument(snapshot, branding);
+    }
+
+    public static FlowDocument BuildDocument(TimetablePdfSnapshot snapshot, DocumentBrandingSnapshot? branding = null)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
         var document = new FlowDocument
         {
             FlowDirection = FlowDirection.RightToLeft,
@@ -30,41 +41,49 @@ public static class TimetablePrintDocumentBuilder
             Background = Brushes.White,
             PageWidth = 1122.52,
             PageHeight = 793.70,
-            PagePadding = new Thickness(36, 40, 36, 36),
+            PagePadding = new Thickness(36, 56, 36, 36),
             ColumnWidth = 1050,
         };
 
-        if (request.Kind == TimetableOutputKind.Redistribution)
+        DocumentBrandingSnapshot? effectiveBranding = branding ?? snapshot.Branding;
+        if (effectiveBranding is not null)
         {
-            AddRedistribution(document, request);
+            FlowDocumentBrandingBuilder.AddLetterhead(
+                document,
+                effectiveBranding,
+                Brushes.Black,
+                documentSchoolYear: snapshot.DocumentSchoolYear);
+        }
+
+        if (snapshot.Kind == TimetableOutputKind.Redistribution)
+        {
+            AddRedistribution(document, snapshot);
         }
         else
         {
-            AddWeeklySchedule(document, request);
+            AddWeeklySchedule(document, snapshot);
+        }
+
+        if (effectiveBranding is not null)
+        {
+            FlowDocumentBrandingBuilder.AddApprovalFooter(
+                document,
+                effectiveBranding,
+                snapshot.CapturedAt,
+                snapshot.ShowSeal || effectiveBranding.ShowSeal,
+                Brushes.Black);
         }
 
         return document;
     }
 
-    private static void AddHeading(FlowDocument document, TimetablePrintRequest request, bool pageBreak, int totalHours = 0)
+    private static void AddHeading(FlowDocument document, TimetablePdfSnapshot snapshot, bool pageBreak)
     {
-        string resourcePrefix = request.Kind switch
-        {
-            TimetableOutputKind.Teacher => "الأستاذ(ة): ",
-            TimetableOutputKind.Class => "القسم: ",
-            TimetableOutputKind.Room => "القاعة: ",
-            _ => string.Empty,
-        };
-
-        string resourceName = request.Kind == TimetableOutputKind.Teacher
-            ? request.Document.ResolveTeacher(request.ResourceLabel).GetSafeDisplayName()
-            : request.ResourceLabel;
-
-        string savedStatus = request.HasUnsavedChanges ? "مسودة غير محفوظة" : "نسخة محفوظة";
-        string hoursText = totalHours > 0 ? $" — إجمالي الحصص: {totalHours} ساعة" : string.Empty;
-
-        string line1 = $"{resourcePrefix}{resourceName} — استعمال الزمن الأسبوعي";
-        string line2 = $"السنة الدراسية: {request.SchoolYear} — السلك: {request.CycleCode} — {savedStatus}{hoursText}";
+        string savedStatus = snapshot.HasUnsavedChanges ? "مسودة غير محفوظة" : TimetablePdfSnapshot.SavedVersion;
+        string hoursText = snapshot.Kind == TimetableOutputKind.Teacher || snapshot.TotalHours > 0
+            ? $" — إجمالي الحصص: {snapshot.TotalHours} ساعة"
+            : string.Empty;
+        string line2 = $"سنة الوثيقة: {snapshot.DocumentSchoolYear} — السلك: {snapshot.CycleCode} — {savedStatus}{hoursText}";
 
         var p = new Paragraph
         {
@@ -72,21 +91,21 @@ public static class TimetablePrintDocumentBuilder
             TextAlignment = TextAlignment.Center,
             Margin = new Thickness(0, 0, 0, 10),
         };
-        p.Inlines.Add(new Run(line1) { FontWeight = FontWeights.Bold, FontSize = 15 });
+        p.Inlines.Add(new Run(snapshot.Title) { FontWeight = FontWeights.Bold, FontSize = 15 });
         p.Inlines.Add(new LineBreak());
         p.Inlines.Add(new Run(line2) { FontSize = 11, Foreground = Brushes.DarkSlateGray });
+        if (!string.IsNullOrWhiteSpace(snapshot.Context))
+        {
+            p.Inlines.Add(new LineBreak());
+            p.Inlines.Add(new Run(snapshot.Context) { FontSize = 10, Foreground = Brushes.DimGray });
+        }
 
         document.Blocks.Add(p);
     }
 
-    private static void AddWeeklySchedule(FlowDocument document, TimetablePrintRequest request)
+    private static void AddWeeklySchedule(FlowDocument document, TimetablePdfSnapshot snapshot)
     {
-        List<TimetableActivity> activities = request.Document.Activities.Where(a => Matches(a, request)).ToList();
-        int totalHours = request.Kind == TimetableOutputKind.Teacher
-            ? activities.Sum(a => a.Span.Duration)
-            : TimetableGridModel.CalculateRoomUtilization(activities).UniqueOccupiedPeriods;
-
-        AddHeading(document, request, false, totalHours);
+        AddHeading(document, snapshot, false);
 
         // Main Weekly Timetable Grid: 10 columns (Day, H1..H4 Morning, Midday, H1..H4 Afternoon)
         // 6 Day rows (Monday to Saturday)
@@ -122,12 +141,15 @@ public static class TimetablePrintDocumentBuilder
         // Day Rows: Monday through Saturday
         foreach (string day in StandardDays)
         {
-            var dayActs = activities.Where(a => string.Equals(a.Span.Day, day, StringComparison.Ordinal)).ToList();
-            var morningActs = dayActs.Where(a => a.Span.Period == DayPeriod.Morning).ToList();
-            var afternoonActs = dayActs.Where(a => a.Span.Period == DayPeriod.Afternoon).ToList();
+            var morningActivities = snapshot.Activities
+                .Where(activity => string.Equals(activity.Day, day, StringComparison.Ordinal)
+                    && activity.DayPeriod == DayPeriod.Morning);
+            var afternoonActivities = snapshot.Activities
+                .Where(activity => string.Equals(activity.Day, day, StringComparison.Ordinal)
+                    && activity.DayPeriod == DayPeriod.Afternoon);
 
-            var morningTracks = AssignActivitiesToTracks(morningActs);
-            var afternoonTracks = AssignActivitiesToTracks(afternoonActs);
+            var morningTracks = TimetablePdfDocument.AssignTracks(morningActivities);
+            var afternoonTracks = TimetablePdfDocument.AssignTracks(afternoonActivities);
             int dayTrackCount = Math.Max(1, Math.Max(morningTracks.Count, afternoonTracks.Count));
 
             for (int t = 0; t < dayTrackCount; t++)
@@ -148,7 +170,7 @@ public static class TimetablePrintDocumentBuilder
                 }
 
                 // Morning slots H1..H4 for track t
-                AddTrackHalfDayCells(dayRow, morningTracks, t, request);
+                AddTrackHalfDayCells(dayRow, morningTracks, t, snapshot);
 
                 // Midday separator cell (added only on row 0 with RowSpan = dayTrackCount)
                 if (t == 0)
@@ -163,7 +185,7 @@ public static class TimetablePrintDocumentBuilder
                 }
 
                 // Afternoon slots H1..H4 for track t
-                AddTrackHalfDayCells(dayRow, afternoonTracks, t, request);
+                AddTrackHalfDayCells(dayRow, afternoonTracks, t, snapshot);
 
                 rowGroup.Rows.Add(dayRow);
             }
@@ -172,29 +194,28 @@ public static class TimetablePrintDocumentBuilder
         document.Blocks.Add(table);
 
         // Contextual Summary Tables below the weekly grid (Phase E.3)
-        AddContextualSummary(document, request, activities, totalHours);
+        AddContextualSummary(document, snapshot);
     }
 
     private static void AddTrackHalfDayCells(
         TableRow dayRow,
-        List<List<TimetableActivity>> tracks,
+        IReadOnlyList<IReadOnlyList<TimetablePdfActivity>> tracks,
         int trackIndex,
-        TimetablePrintRequest request)
+        TimetablePdfSnapshot snapshot)
     {
-        var trackActs = (trackIndex < tracks.Count) ? tracks[trackIndex] : [];
+        IReadOnlyList<TimetablePdfActivity> trackActs = trackIndex < tracks.Count
+            ? tracks[trackIndex]
+            : Array.Empty<TimetablePdfActivity>();
 
         int slot = 1;
         while (slot <= 4)
         {
-            var act = trackActs.FirstOrDefault(a => a.Span.StartPeriodIndex == slot);
+            TimetablePdfActivity? act = trackActs.FirstOrDefault(activity => activity.StartPeriodIndex == slot);
             if (act is not null)
             {
-                int duration = Math.Clamp(act.Span.Duration, 1, 4 - slot + 1);
-                string text = LessonText(act, request.Document, request.Kind);
-                bool hasClash = request.Validation?.Violations.Any(violation =>
-                    violation.Kind is TimetableViolationKind.TeacherOverlap or TimetableViolationKind.StudentGroupOverlap or TimetableViolationKind.RoomOverlap
-                    && (violation.ActivityId == act.Id || violation.ConflictingActivityId == act.Id)) == true;
-                if (hasClash)
+                int duration = Math.Clamp(act.Duration, 1, 4 - slot + 1);
+                string text = snapshot.FormatLessonText(act);
+                if (act.HasClash)
                 {
                     text += "\n⚠ تعارض";
                 }
@@ -209,7 +230,7 @@ public static class TimetablePrintDocumentBuilder
                     BorderBrush = Brushes.Gray,
                     BorderThickness = new Thickness(0.5),
                     Padding = new Thickness(2),
-                    Background = new SolidColorBrush(hasClash ? Color.FromRgb(248, 215, 218) : Color.FromRgb(250, 252, 255)),
+                    Background = new SolidColorBrush(act.HasClash ? Color.FromRgb(248, 215, 218) : Color.FromRgb(250, 252, 255)),
                 };
 
                 dayRow.Cells.Add(cell);
@@ -230,62 +251,32 @@ public static class TimetablePrintDocumentBuilder
         }
     }
 
-    private static List<List<TimetableActivity>> AssignActivitiesToTracks(List<TimetableActivity> list)
+    private static void AddContextualSummary(FlowDocument document, TimetablePdfSnapshot snapshot)
     {
-        var sorted = list.OrderBy(a => a.Span.StartPeriodIndex).ThenByDescending(a => a.Span.Duration).ToList();
-        var tracks = new List<List<TimetableActivity>>();
-
-        foreach (var act in sorted)
-        {
-            bool placed = false;
-            foreach (var track in tracks)
-            {
-                if (!track.Any(existing => existing.Span.Overlaps(act.Span)))
-                {
-                    track.Add(act);
-                    placed = true;
-                    break;
-                }
-            }
-            if (!placed)
-            {
-                tracks.Add([act]);
-            }
-        }
-
-        return tracks;
-    }
-
-    private static void AddContextualSummary(
-        FlowDocument document,
-        TimetablePrintRequest request,
-        List<TimetableActivity> activities,
-        int totalHours)
-    {
-        switch (request.Kind)
+        switch (snapshot.Kind)
         {
             case TimetableOutputKind.Teacher:
-                AddTeacherSummary(document, activities);
+                AddTeacherSummary(document, snapshot);
                 break;
             case TimetableOutputKind.Class:
-                AddClassSummary(document, activities, request.Document);
+                AddClassSummary(document, snapshot);
                 break;
             case TimetableOutputKind.Room:
-                AddRoomSummary(document, activities, request.Document, totalHours);
+                AddRoomSummary(document, snapshot);
                 break;
         }
     }
 
-    private static void AddTeacherSummary(FlowDocument document, List<TimetableActivity> activities)
+    private static void AddTeacherSummary(FlowDocument document, TimetablePdfSnapshot snapshot)
     {
         Table table = CreateTable([TimetableAssignmentRoster.TeacherHeading]);
         table.TextAlignment = TextAlignment.Center;
-        AddRow(table, [TimetableAssignmentRoster.AssignedClasses(activities)]);
+        AddRow(table, [string.Join(" + ", snapshot.TeacherAssignedClasses)]);
         table.RowGroups[0].Rows[1].Cells[0].FlowDirection = FlowDirection.LeftToRight;
         document.Blocks.Add(table);
     }
 
-    private static void AddClassSummary(FlowDocument document, List<TimetableActivity> activities, TimetableDocument doc)
+    private static void AddClassSummary(FlowDocument document, TimetablePdfSnapshot snapshot)
     {
         document.Blocks.Add(new Paragraph(new Run(TimetableAssignmentRoster.ClassHeading))
         {
@@ -302,18 +293,16 @@ public static class TimetablePrintDocumentBuilder
         {
             table.Columns[column].Width = new GridLength(column % 2 == 0 ? 1 : 2, GridUnitType.Star);
         }
-        foreach (var row in TimetableAssignmentRoster.ClassRows(activities, doc))
+        foreach (var row in TimetableAssignmentRoster.ArrangeColumns(snapshot.ClassAssignments))
         {
             AddRow(table, row.SelectMany(assignment => new[] { assignment.Subject, assignment.Teacher }).ToArray());
         }
         document.Blocks.Add(table);
     }
 
-    private static void AddRoomSummary(FlowDocument document, List<TimetableActivity> activities, TimetableDocument doc, int totalHours)
+    private static void AddRoomSummary(FlowDocument document, TimetablePdfSnapshot snapshot)
     {
-        var (occupied, bookings, percentage) = TimetableGridModel.CalculateRoomUtilization(activities);
-
-        document.Blocks.Add(new Paragraph(new Run($"بيانات استغلال القاعة: نسبة الاستغلال {occupied} / 48 ({percentage:F1}%) — الساعات المشغولة: {occupied} ساعة — الحجوزات: {bookings} حجز"))
+        document.Blocks.Add(new Paragraph(new Run(snapshot.RoomUtilizationSummary))
         {
             FontWeight = FontWeights.Bold,
             FontSize = 12,
@@ -321,85 +310,30 @@ public static class TimetablePrintDocumentBuilder
         });
 
         Table table = CreateTable(["القسم والفوج", "المادة", "الأستاذ", "الحصص الأسبوعية"]);
-        var groups = activities
-            .GroupBy(a => (Class: FormatPrintSections(a), Subject: a.Subject.SubjectName, TeacherKey: a.TeacherKey))
-            .OrderBy(g => g.Key.Class, StringComparer.OrdinalIgnoreCase);
-
-        foreach (var g in groups)
+        foreach (RoomBookingSummaryItem booking in snapshot.RoomBookings)
         {
-            string teacher = doc.ResolveTeacher(g.Key.TeacherKey).GetSafeDisplayName();
             AddRow(table,
             [
-                g.Key.Class,
-                g.Key.Subject,
-                teacher,
-                $"{g.Sum(a => a.Span.Duration)} ساعة",
+                booking.ClassGroup,
+                booking.Subject,
+                booking.Teacher,
+                $"{booking.WeeklyHours} ساعة",
             ]);
         }
 
         document.Blocks.Add(table);
     }
 
-    private static string FormatPrintSections(TimetableActivity activity) =>
-        activity.StudentGroups.Count > 0
-            ? string.Join(" + ", activity.StudentGroups.Select(g => g.FormattedLabel))
-            : activity.StudentsLabel;
-
-    private static bool Matches(TimetableActivity activity, TimetablePrintRequest request) => request.Kind switch
+    private static void AddRedistribution(FlowDocument document, TimetablePdfSnapshot snapshot)
     {
-        TimetableOutputKind.Teacher => string.Equals(activity.TeacherKey, request.ResourceLabel, StringComparison.OrdinalIgnoreCase),
-        TimetableOutputKind.Class => activity.StudentGroups.Any(g => g.Overlaps(StudentGroupReference.Parse(request.ResourceLabel))),
-        TimetableOutputKind.Room => activity.Room.NormalizedKey == RoomIdentity.NormalizeRoomKey(request.ResourceLabel),
-        _ => false,
-    };
-
-    private static string LessonText(TimetableActivity activity, TimetableDocument document, TimetableOutputKind kind)
-    {
-        var parts = new List<string> { activity.Subject.SubjectName };
-
-        if (kind != TimetableOutputKind.Class)
-        {
-            parts.Add(FormatPrintSections(activity));
-        }
-        else
-        {
-            parts.AddRange(activity.StudentGroups.Where(group => !group.IsWholeClass)
-                .Select(group => group.Subgroup!).Distinct(StringComparer.OrdinalIgnoreCase));
-        }
-
-        if (kind != TimetableOutputKind.Teacher)
-        {
-            string teacher = (activity.Teacher ?? document.ResolveTeacher(activity.TeacherKey)).GetSafeDisplayName();
-            if (!string.IsNullOrWhiteSpace(teacher))
-            {
-                parts.Add(teacher);
-            }
-        }
-
-        if (kind != TimetableOutputKind.Room && !activity.Room.IsEmpty)
-        {
-            parts.Add(activity.Room.OriginalLabel);
-        }
-
-        if (activity.Span.Duration > 1)
-        {
-            parts.Add($"{activity.Span.Duration} س");
-        }
-
-        return string.Join(" | ", parts);
-    }
-
-    private static void AddRedistribution(FlowDocument document, TimetablePrintRequest request)
-    {
-        var chunks = request.RedistributionRows.Chunk(10).ToList();
+        var chunks = snapshot.RedistributionRows.Chunk(10).ToList();
         if (chunks.Count == 0)
         {
             chunks.Add([]);
         }
         for (int index = 0; index < chunks.Count; index++)
         {
-            AddHeading(document, request, index > 0);
-            document.Blocks.Add(new Paragraph(new Run("إعادة توزيع أقسام المادة")) { FontWeight = FontWeights.Bold });
+            AddHeading(document, snapshot, index > 0);
             Table table = CreateTable(["القسم والمجموعة", "المادة", "الأستاذ الحالي", "الأستاذ المقترح", "الحصص والتوقيت"]);
             foreach (var row in chunks[index])
             {
@@ -408,7 +342,7 @@ public static class TimetablePrintDocumentBuilder
                     row.FormattedGroup,
                     row.SubjectName,
                     row.OriginalTeacherLabel,
-                    row.TargetTeacher?.DisplayName ?? row.AssignedTeacherName ?? "—",
+                    row.TargetTeacher,
                     $"{row.WeeklyPeriodsCount} — {string.Join("، ", row.TimeChips)}",
                 ]);
             }

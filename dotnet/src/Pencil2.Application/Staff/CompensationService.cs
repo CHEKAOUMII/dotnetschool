@@ -6,6 +6,9 @@
 // repository; merge via CompensationMerge; stats computed before the status filter).
 // PF-C1: legacy ignores absence_period when seeding (CompensationOptions.
 // HonorAbsencePeriod=false preserves that; true seeds only the absent half-day).
+// Seeding routes through the shared AbsenceImpactCalculator over one scoped batch
+// timetable read (review plan §3, candidates 04/08); SeedCalculatedSessionsAsync seeds
+// exactly the candidates the daily report already computed.
 // Identity resolution prefers teacher_id (R-name mitigation, legacy
 // resolveTeacherIdentity id-branch returning the canonical full_name).
 using Pencil2.Application.Auth;
@@ -62,15 +65,16 @@ public sealed class CompensationService : ICompensationService
     }
 
     /// <summary>
-    /// Legacy <c>autoSeedFromAttendance</c>: for every absence of the school year in
-    /// range (lates never seed), resolve the teacher identity (teacher_id first),
-    /// read the weekly timetable and emit one row per matching lesson of the
-    /// absence's weekday — all of them when <see cref="CompensationOptions.
-    /// HonorAbsencePeriod"/> is false (explicit legacy mode, PF-C1), only the absent
-    /// half-day's lessons when true. Lessons without a section are skipped
-    /// (<c>if (!sectionName) continue</c>); a teacher with no timetable lessons
-    /// produces nothing. The insert is idempotent (unique legacy key +
-    /// insert-ignore in the repository) and reports inserted vs ignored.
+    /// Legacy <c>autoSeedFromAttendance</c> routed through the shared absence-impact
+    /// calculation (<see cref="AbsenceImpactCalculator"/>): for every absence of the
+    /// school year in range (lates never seed), resolve the teacher identity
+    /// (teacher_id first), read the whole scope's timetable in ONE batch call, and emit
+    /// one row per matching lost session of the absence's weekday — all of them when
+    /// <see cref="CompensationOptions.HonorAbsencePeriod"/> is false (explicit legacy
+    /// mode, PF-C1), only the absent half-day's lessons when true. Lessons without a
+    /// section are skipped; a teacher with no timetable lessons produces nothing. The
+    /// insert is idempotent (unique legacy key + insert-ignore in the repository) and
+    /// reports inserted vs ignored.
     /// </summary>
     public async Task<CompensationSeedOutcome> SeedFromAttendanceAsync(
         DateOnly from, DateOnly through, CancellationToken ct = default)
@@ -83,7 +87,10 @@ public sealed class CompensationService : ICompensationService
             new StaffAttendanceEntryFilter(year, from, through, AttendanceType.Absence), ct)
             .ConfigureAwait(false);
 
-        List<CompensationSession> rows = new();
+        // Group by resolved stable identity (teacher_id first) so same-name teachers stay
+        // distinct candidates here; the name-based persistence key collision is handled
+        // (and documented) at the insert-ignore layer, not by merging identities.
+        Dictionary<TeacherIdentity, List<StaffAttendanceRecord>> byTeacher = new();
         foreach (StaffAttendanceRecord absence in absences)
         {
             if (absence.Type != AttendanceType.Absence)
@@ -92,54 +99,76 @@ public sealed class CompensationService : ICompensationService
             }
 
             (int? teacherId, string teacherName) = ResolveIdentity(absence, year, ct);
-            IReadOnlyList<StaffLesson> lessons = await _timetable.GetTeacherLessonsAsync(
-                teacherId, teacherName, year, cycle, ct).ConfigureAwait(false);
-            if (lessons.Count == 0)
+            TeacherIdentity key = TeacherIdentity.Normalize(teacherId, teacherName);
+            if (!byTeacher.TryGetValue(key, out List<StaffAttendanceRecord>? group))
             {
-                // Legacy getDetailedSessionsForDay: no timetable data or no teacher
-                // key match → no rows (a no-lesson teacher produces nothing).
-                continue;
+                group = [];
+                byTeacher[key] = group;
             }
 
-            foreach (StaffLesson lesson in lessons)
+            group.Add(absence);
+        }
+
+        if (byTeacher.Count == 0)
+        {
+            return new CompensationSeedOutcome(0, 0);
+        }
+
+        // One scoped batch timetable read for all teachers in the scope.
+        IReadOnlyDictionary<TeacherIdentity, IReadOnlyList<StaffLesson>> batch =
+            await _timetable.GetTeachersLessonsBatchAsync([.. byTeacher.Keys], year, cycle, ct)
+                .ConfigureAwait(false);
+
+        IReadOnlyList<LostSessionCandidate> candidates = AbsenceImpactCalculator.Calculate(
+            [.. byTeacher.Select(pair => new TeacherAbsenceImpact(pair.Key, pair.Value))],
+            batch,
+            new AbsenceImpactOptions(HonorAbsencePeriod: _options.HonorAbsencePeriod));
+
+        if (candidates.Count == 0)
+        {
+            // Legacy getDetailedSessionsForDay: no timetable data or no teacher key
+            // match → no rows (a no-lesson teacher produces nothing).
+            return new CompensationSeedOutcome(0, 0);
+        }
+
+        List<CompensationSession> rows = candidates
+            .Select(candidate => AbsenceImpactCalculator.ToCompensationSession(candidate, year, cycle))
+            .ToList();
+        return await _repo.InsertIgnoreBatchAsync(rows, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Seeds exactly the given pre-calculated compensation rows (candidates produced by
+    /// <see cref="AbsenceImpactCalculator"/> for the daily report) instead of
+    /// recomputing them. The write guard is evaluated against the same captured
+    /// <paramref name="schoolYear"/> scope used for the calculation; every row must
+    /// belong to that scope. Idempotent insert-ignore inside the repository.
+    /// </summary>
+    public async Task<CompensationSeedOutcome> SeedCalculatedSessionsAsync(
+        string schoolYear, IReadOnlyList<CompensationSession> rows, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(schoolYear);
+        ArgumentNullException.ThrowIfNull(rows);
+        string cycle = _guard.Require(AcademicWriteIntent.ForYear(Capability.StaffWrite, schoolYear));
+
+        foreach (CompensationSession row in rows)
+        {
+            if (!string.Equals(row.SchoolYear, schoolYear, StringComparison.Ordinal)
+                || (!string.IsNullOrWhiteSpace(row.CycleCode)
+                    && !string.Equals(row.CycleCode.Trim(), cycle, StringComparison.OrdinalIgnoreCase)))
             {
-                if (lesson.Day != absence.AttendanceDate.DayOfWeek)
-                {
-                    continue;
-                }
-
-                if (_options.HonorAbsencePeriod
-                    && !AffectedSectionsResolver.MatchesPeriod(lesson.Period, absence.AbsencePeriod))
-                {
-                    continue; // PF-C1 fix mode: seed only the absent half-day
-                }
-
-                string section = SectionNameNormalizer.Normalize(lesson.Section);
-                if (section.Length == 0)
-                {
-                    continue;
-                }
-
-                rows.Add(new CompensationSession
-                {
-                    AbsenceDate = absence.AttendanceDate,
-                    TeacherId = teacherId,
-                    TeacherName = teacherName,
-                    Section = section,
-                    PeriodSlot = StaffSessionIdentity.SlotKey(lesson),
-                    PeriodTime = TimetableSlots.SlotLabel(lesson.SlotKey, lesson.Period),
-                    Subject = SubjectOf(lesson, absence),
-                    SchoolYear = year,
-                    Reason = absence.Reason,
-                    Notes = absence.Notes,
-                    CycleCode = cycle,
-                });
+                throw new BusinessRuleException("لا يمكن حفظ حصص تعويضية خارج نطاق السنة الدراسية والسلك التعليمي للعملية الحالية.");
             }
         }
 
         if (rows.Count == 0)
         {
             return new CompensationSeedOutcome(0, 0);
+        }
+
+        foreach (CompensationSession row in rows)
+        {
+            row.CycleCode = cycle;
         }
 
         return await _repo.InsertIgnoreBatchAsync(rows, ct).ConfigureAwait(false);
@@ -223,31 +252,10 @@ public sealed class CompensationService : ICompensationService
     private (int? TeacherId, string TeacherName) ResolveIdentity(
         StaffAttendanceRecord absence, string year, CancellationToken ct)
     {
-        string storedName = (absence.TeacherName ?? string.Empty).Trim();
-        if (absence.TeacherId is > 0)
-        {
-            Teacher? teacher = _teachers.Find(absence.TeacherId.Value, ct);
-            if (teacher is not null && !string.IsNullOrWhiteSpace(teacher.FullName))
-            {
-                return (absence.TeacherId, teacher.FullName.Trim());
-            }
-        }
-
-        if (storedName.Length == 0)
-        {
-            return (null, string.Empty);
-        }
-
-        return (absence.TeacherId, storedName);
+        Teacher? teacher = absence.TeacherId is > 0 ? _teachers.Find(absence.TeacherId.Value, ct) : null;
+        string name = StaffAbsenceTeacherName.Resolve(teacher, year, absence.TeacherName ?? string.Empty);
+        return (name.Length == 0 ? null : absence.TeacherId, name);
     }
-
-    /// <summary>Legacy row subject: the lesson's subject when present, else the
-    /// absence record's subject (<c>normalizeSubjectName(lesson.subject) ||
-    /// absence.subject || ''</c>).</summary>
-    private static string SubjectOf(StaffLesson lesson, StaffAttendanceRecord absence) =>
-        !string.IsNullOrWhiteSpace(lesson.Subject)
-            ? lesson.Subject.Trim()
-            : absence.Subject ?? string.Empty;
 
     private DateOnly Today() => DateOnly.FromDateTime(_clock.GetLocalNow().DateTime);
 }

@@ -35,7 +35,13 @@ public sealed class StudentQueryService
         string schoolYear, CancellationToken ct = default)
     {
         string cycle = AccessPolicy.RequireCycle(_actor.Current);
-        var rows = await _repo.ListByYearAsync(StudentValidation.NormalizeYear(schoolYear), cycle, ct);
+        return await ListByYearInScopeAsync(StudentValidation.NormalizeYear(schoolYear), cycle, ct);
+    }
+
+    internal async Task<IReadOnlyList<StudentDto>> ListByYearInScopeAsync(
+        string year, string cycle, CancellationToken ct)
+    {
+        var rows = await _repo.ListByYearAsync(year, cycle, ct).ConfigureAwait(false);
         return rows.Select(StudentMapper.ToDto).ToList();
     }
 

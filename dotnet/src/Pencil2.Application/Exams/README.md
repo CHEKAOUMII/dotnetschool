@@ -18,11 +18,11 @@ Exam session planning, room allocation, proctor invitation tracking, and determi
 - `[ProctorAssignmentService.cs:ProctorNeed]` — `public sealed record ProctorNeed(int SessionId, int RoomId, int RequiredCount)`.
 - `[ProctorAssignmentService.cs:ProctorAssignment]` — `public sealed record ProctorAssignment(int SessionId, int RoomId, int TeacherId, string TeacherKey)`.
 - `[ProctorAssignmentService.cs:ProctorPlan]` — `public sealed record ProctorPlan(ProctorAlgorithmVersion Version, IReadOnlyList<ProctorAssignment> Rows, IReadOnlyList<ProctorNeed> Unfilled)`.
-- `[ProctorAssignmentService.cs:ProctorAssignmentService]` — `public static class ProctorAssignmentService` providing deterministic proctor assignment (`Assign`).
+- `[ProctorAssignmentService.cs:ProctorAssignmentService]` — `public static class ProctorAssignmentService` providing deterministic proctor assignment (`CurrentVersion = ProctorAlgorithmVersion.V3`, `Assign`, `SummarizeLoad`).
 
 ## Invariants
 
-- `[ProctorAssignmentService.cs:ProctorAssignmentService.Assign]` — Selects only available candidates (`c.IsAvailable`), forbids assigning the same teacher more than once in the same session (`(SessionId, TeacherId)` uniqueness), balances proctoring load by prioritizing teachers with fewest prior assignments, uses ordinal `TeacherKey` ordering for deterministic tie-breaking, and logs unmet capacity in `ProctorPlan.Unfilled`.
+- `[ProctorAssignmentService.cs:ProctorAssignmentService.Assign]` — Selects only available candidates (`c.IsAvailable`), processes needs deterministically in ascending `(SessionId, RoomId)` order, forbids assigning the same teacher more than once in the same session (`(SessionId, TeacherId)` uniqueness), balances proctoring load in `V2`/`V3` by prioritizing teachers with fewest prior assignments, uses ordinal `TeacherKey` ordering for deterministic tie-breaking, and records unmet demand in `ProctorPlan.Unfilled`.
 
 ## Side Effects
 

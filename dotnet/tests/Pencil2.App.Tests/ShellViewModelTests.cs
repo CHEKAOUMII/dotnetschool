@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Documents;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
@@ -22,10 +23,65 @@ public sealed class ShellViewModelTests
         ICycleProvider? cycles = null,
         ISchoolYearProvider? years = null,
         string role = "admin",
-        TimeProvider? timeProvider = null) =>
+        TimeProvider? timeProvider = null,
+        IDocumentPreviewPresentation? documentPreview = null,
+        Pencil2.Infrastructure.Backup.IBackupService? backupService = null,
+        Func<string?>? backupFolderPicker = null) =>
         new(registry, navigation, messages, new ThemeManager(), localizer,
             new CommandErrorSink(messages, localizer), FakeModuleAvailability.AllAvailable(),
-            cycles, years, role, timeProvider);
+            cycles, years, role, timeProvider, documentPreview: documentPreview,
+            backupService: backupService, backupFolderPicker: backupFolderPicker);
+
+    private sealed class PreviewPresentation : IDocumentPreviewPresentation
+    {
+        public object? ActivePreview => null;
+        public bool IsPreviewVisible { get; set; }
+        public int BeginCloseCalls { get; private set; }
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+        public void BeginClose()
+        {
+            BeginCloseCalls++;
+            IsPreviewVisible = false;
+            PropertyChanged?.Invoke(this, new(nameof(IsPreviewVisible)));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DestinationSwitchClosesPreviewOnlyAfterDirtyPageAllowsLeaving(bool allowLeaving)
+    {
+        ResxLocalizer localizer = new();
+        TrackingNavigationService navigation = new() { CanLeaveResult = allowLeaving };
+        PreviewPresentation preview = new() { IsPreviewVisible = true };
+        using var shell = NewShell(new PageRegistry(), navigation, new WpfMessageService(localizer), localizer,
+            new TrackingCycleProvider(), new TrackingSchoolYearProvider(), documentPreview: preview);
+        await shell.LoadCyclesAsync();
+        await shell.LoadSchoolYearsAsync();
+
+        bool switched = await shell.SwitchDestinationAsync("2026/2027", null);
+
+        Assert.Equal(allowLeaving, switched);
+        Assert.Equal(!allowLeaving, preview.IsPreviewVisible);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SidebarNavigationClosesPreviewOnlyAfterDirtyPageAllowsLeaving(bool allowLeaving)
+    {
+        ResxLocalizer localizer = new();
+        TrackingNavigationService navigation = new() { CanLeaveResult = allowLeaving };
+        PreviewPresentation preview = new() { IsPreviewVisible = true };
+        using var shell = NewShell(new PageRegistry(), navigation, new WpfMessageService(localizer), localizer,
+            documentPreview: preview);
+
+        await shell.NavigateCommand.ExecuteAsync("students-list");
+
+        Assert.Equal(!allowLeaving, preview.IsPreviewVisible);
+        Assert.Equal(allowLeaving ? "students-list" : null, shell.CurrentPageId);
+        Assert.Equal(allowLeaving ? 1 : 0, preview.BeginCloseCalls);
+    }
 
     private sealed class TrackingSchoolYearProvider : ISchoolYearProvider
     {
@@ -97,8 +153,30 @@ public sealed class ShellViewModelTests
             return Task.FromResult(CanLeaveResult);
         }
 
-        public async Task<bool> NavigateAsync(string pageId, CancellationToken ct = default)
+        public Task<bool> NavigateAsync(
+            string pageId,
+            CancellationToken ct = default) =>
+            NavigateAsync(pageId, parameter: null, ct);
+
+        public async Task<bool> NavigateAsync(
+            string pageId,
+            object? parameter,
+            CancellationToken ct = default)
         {
+            if (!await CanLeaveAsync(ct))
+            {
+                return false;
+            }
+
+            return await NavigateUncheckedAsync(pageId, parameter, ct);
+        }
+
+        private async Task<bool> NavigateUncheckedAsync(
+            string pageId,
+            object? parameter,
+            CancellationToken ct)
+        {
+            LastParameter = parameter;
             bool result = _navigate is null || await _navigate(pageId);
             if (!result)
             {
@@ -112,11 +190,13 @@ public sealed class ShellViewModelTests
             return true;
         }
 
-        public Task<bool> NavigateAsync(string pageId, object? parameter, CancellationToken ct = default)
-        {
-            LastParameter = parameter;
-            return NavigateAsync(pageId, ct);
-        }
+        public Task<bool> RefreshAsync(CancellationToken ct = default) =>
+            CurrentPageId is null
+                ? Task.FromResult(false)
+                : NavigateUncheckedAsync(
+                    CurrentPageId,
+                    (CurrentViewModel as INavigationTarget)?.NavigationParameter,
+                    ct);
     }
 
     private sealed class ParameterPage(object parameter) : INavigationTarget
@@ -229,6 +309,37 @@ public sealed class ShellViewModelTests
     }
 
     [Fact]
+    public async Task RefusedRouteRefreshLeavesOldPageDisabledUntilRetrySucceeds()
+    {
+        ResxLocalizer localizer = new();
+        WpfMessageService messages = new(localizer);
+        PageRegistry registry = new();
+        bool refreshAllowed = true;
+        TrackingNavigationService navigation = new(_ => Task.FromResult(refreshAllowed));
+        TrackingCycleProvider cycles = new();
+        TrackingSchoolYearProvider schoolYears = new();
+        using ShellViewModel vm = NewShell(registry, navigation, messages, localizer, cycles, schoolYears);
+        await vm.LoadCyclesAsync();
+        await vm.LoadSchoolYearsAsync();
+        await vm.NavigateCommand.ExecuteAsync("students-list");
+
+        refreshAllowed = false;
+        Assert.True(await vm.SwitchDestinationAsync("2026/2027", null));
+
+        Assert.Equal("2026/2027", vm.SelectedSchoolYear);
+        Assert.True(vm.DestinationRefreshPending);
+        Assert.False(vm.IsPageInteractionEnabled);
+        Assert.Single(navigation.NavigatedPages);
+
+        refreshAllowed = true;
+        await vm.RetryDestinationRefreshCommand.ExecuteAsync(null);
+
+        Assert.False(vm.DestinationRefreshPending);
+        Assert.True(vm.IsPageInteractionEnabled);
+        Assert.Equal(2, navigation.NavigatedPages.Count);
+    }
+
+    [Fact]
     public async Task SwitchDestinationChangesYearAndCycleWithOnePromptAndOneRefresh()
     {
         ResxLocalizer localizer = new();
@@ -237,20 +348,23 @@ public sealed class ShellViewModelTests
         TrackingNavigationService navigation = new();
         TrackingCycleProvider cycleProvider = new();
         TrackingSchoolYearProvider yearProvider = new();
+        PreviewPresentation preview = new();
 
         ShellViewModel vm = NewShell(
-            registry, navigation, messages, localizer, cycleProvider, yearProvider);
+            registry, navigation, messages, localizer, cycleProvider, yearProvider, documentPreview: preview);
 
         await vm.LoadCyclesAsync();
         await vm.LoadSchoolYearsAsync();
         await vm.NavigateCommand.ExecuteAsync("students-list");
         Assert.Single(navigation.NavigatedPages);
         int promptsBeforeSwitch = navigation.CanLeaveCalls;
+        preview.IsPreviewVisible = true;
 
         bool switched = await vm.SwitchDestinationAsync("2026/2027", "secondary_qualifiant");
 
         Assert.True(switched);
         Assert.Equal(promptsBeforeSwitch + 1, navigation.CanLeaveCalls);
+        Assert.Equal(1, preview.BeginCloseCalls);
         Assert.Equal(1, yearProvider.SetActiveCalls);
         Assert.Equal(1, cycleProvider.SetActiveCalls);
         Assert.Equal("2026/2027", yearProvider.ActiveYear);
@@ -430,9 +544,7 @@ public sealed class ShellViewModelTests
 
     private static async Task<DirtyShell> NewDirtyShellAsync(ConfirmMessages messages, ResxLocalizer localizer)
     {
-        NavigationService navigation = new(messages, localizer);
-        navigation.RegisterFactory("dirty", () => new DirtyPage());
-
+        PageRegistry registry = new();
         SessionContext sessionContext = new();
         sessionContext.SignIn(new SessionUser(1, "admin", "admin@school.test", "admin"));
         TrackingSchoolIdentityStore store = new()
@@ -447,6 +559,13 @@ public sealed class ShellViewModelTests
             studentRepoFactory: null,
             clock: clock);
         await session.InitializeAfterLoginAsync();
+        NavigationService navigation = new(
+            messages,
+            localizer,
+            registry,
+            FakeModuleAvailability.AllAvailable(),
+            session);
+        navigation.RegisterFactory("dirty", () => new DirtyPage());
         ActivationCounter activation = new();
         session.AddActivationHandler((_, _) =>
         {
@@ -455,7 +574,7 @@ public sealed class ShellViewModelTests
         });
 
         ShellViewModel vm = NewShell(
-            new PageRegistry(), navigation, messages, localizer, session, session, timeProvider: clock);
+            registry, navigation, messages, localizer, session, session, timeProvider: clock);
         await vm.LoadCyclesAsync();
         await vm.LoadSchoolYearsAsync();
         await navigation.NavigateAsync("dirty");
@@ -608,11 +727,17 @@ public sealed class ShellViewModelTests
         {
             ResxLocalizer localizer = new();
             WpfMessageService messages = new(localizer);
-            NavigationService navigation = new(messages, localizer);
+            PageRegistry registry = new();
+            NavigationService navigation = new(
+                messages,
+                localizer,
+                registry,
+                FakeModuleAvailability.AllAvailable(),
+                TestActorProvider.Admin());
             List<string> order = [];
             var page = new RecordingActivationPage(() => order.Add("activate"));
             navigation.RegisterFactory("first", () => page);
-            using ShellViewModel vm = NewShell(new PageRegistry(), navigation, messages, localizer);
+            using ShellViewModel vm = NewShell(registry, navigation, messages, localizer);
 
             Task navigationTask = vm.NavigateCommand.ExecuteAsync("first");
             Assert.True(navigationTask.IsCompletedSuccessfully);
@@ -634,11 +759,17 @@ public sealed class ShellViewModelTests
         {
             ResxLocalizer localizer = new();
             WpfMessageService messages = new(localizer);
-            NavigationService navigation = new(messages, localizer);
+            PageRegistry registry = new();
+            NavigationService navigation = new(
+                messages,
+                localizer,
+                registry,
+                FakeModuleAvailability.AllAvailable(),
+                TestActorProvider.Admin());
             List<string> activations = [];
             navigation.RegisterFactory("first", () => new RecordingActivationPage(() => activations.Add("first")));
             navigation.RegisterFactory("second", () => new RecordingActivationPage(() => activations.Add("second")));
-            using ShellViewModel vm = NewShell(new PageRegistry(), navigation, messages, localizer);
+            using ShellViewModel vm = NewShell(registry, navigation, messages, localizer);
 
             await vm.NavigateCommand.ExecuteAsync("first");
             Task firstActivation = vm.ActivatePageCommand.ExecutionTask!;
@@ -664,9 +795,15 @@ public sealed class ShellViewModelTests
     {
         ResxLocalizer localizer = new();
         WpfMessageService messages = new(localizer);
-        NavigationService navigation = new(messages, localizer);
+        PageRegistry registry = new();
+        NavigationService navigation = new(
+            messages,
+            localizer,
+            registry,
+            FakeModuleAvailability.AllAvailable(),
+            TestActorProvider.Admin());
         navigation.RegisterFactory("first", () => new FailingActivationPage());
-        using ShellViewModel vm = NewShell(new PageRegistry(), navigation, messages, localizer);
+        using ShellViewModel vm = NewShell(registry, navigation, messages, localizer);
         List<(string Message, MessageSeverity Severity)> toasts = [];
         messages.ToastRaised += (_, toast) => toasts.Add(toast);
         await vm.NavigateCommand.ExecuteAsync("first");
@@ -684,11 +821,17 @@ public sealed class ShellViewModelTests
     {
         ResxLocalizer localizer = new();
         WpfMessageService messages = new(localizer);
-        NavigationService navigation = new(messages, localizer);
+        PageRegistry registry = new();
+        NavigationService navigation = new(
+            messages,
+            localizer,
+            registry,
+            FakeModuleAvailability.AllAvailable(),
+            TestActorProvider.Admin());
         GatedActivationPage first = new();
         navigation.RegisterFactory("first", () => first);
         navigation.RegisterFactory("second", () => new ImmediateActivationPage());
-        using ShellViewModel vm = NewShell(new PageRegistry(), navigation, messages, localizer);
+        using ShellViewModel vm = NewShell(registry, navigation, messages, localizer);
 
         List<(string Message, MessageSeverity Severity)> toasts = [];
         messages.ToastRaised += (_, toast) => toasts.Add(toast);
@@ -916,5 +1059,437 @@ public sealed class ShellViewModelTests
             Dispose();
             return ValueTask.CompletedTask;
         }
+    }
+
+    [Fact]
+    public async Task BackupCommandOpensFolderPickerExportsToSelectedFolderAndShowsSuccessToast()
+    {
+        ResxLocalizer localizer = new();
+        WpfMessageService messages = new(localizer);
+        var backup = new RecordingBackupService();
+        int pickerCalls = 0;
+        using ShellViewModel vm = NewShell(
+            new PageRegistry(),
+            new TrackingNavigationService(),
+            messages,
+            localizer,
+            role: "principal",
+            backupService: backup,
+            backupFolderPicker: () =>
+            {
+                pickerCalls++;
+                return @"D:\USB\Pencil2Backups";
+            });
+
+        Assert.True(vm.CanBackup);
+        Assert.True(vm.BackupCommand.CanExecute(null));
+
+        await vm.BackupCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, pickerCalls);
+        Assert.Equal([@"D:\USB\Pencil2Backups"], backup.ExportedDestinations);
+        Assert.False(vm.IsBackingUp);
+        ToastItem toast = Assert.Single(vm.Toasts);
+        Assert.Equal(MessageSeverity.Success, toast.Severity);
+        Assert.Contains("pencil2-20261117-180000.db", toast.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task BackupCommandCancelledFolderPickerIsCleanNoOp()
+    {
+        ResxLocalizer localizer = new();
+        WpfMessageService messages = new(localizer);
+        var backup = new RecordingBackupService();
+        int pickerCalls = 0;
+        using ShellViewModel vm = NewShell(
+            new PageRegistry(),
+            new TrackingNavigationService(),
+            messages,
+            localizer,
+            role: "admin",
+            backupService: backup,
+            backupFolderPicker: () =>
+            {
+                pickerCalls++;
+                return null;
+            });
+
+        await vm.BackupCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, pickerCalls);
+        Assert.Empty(backup.ExportedDestinations);
+        Assert.Empty(vm.Toasts);
+        Assert.False(vm.IsBackingUp);
+    }
+
+    [Theory]
+    [InlineData("viewer", false)]
+    [InlineData("teacher", false)]
+    [InlineData("admin-assistant", false)]
+    [InlineData("principal", true)]
+    [InlineData("supervisor", true)]
+    [InlineData("external-guardian", true)]
+    [InlineData("admin", true)]
+    public void BackupCommandRespectsRoleCapabilitiesAndUpdatesWhenRoleChanges(string role, bool expectedCanBackup)
+    {
+        ResxLocalizer localizer = new();
+        WpfMessageService messages = new(localizer);
+        var backup = new RecordingBackupService();
+        using ShellViewModel vm = NewShell(
+            new PageRegistry(),
+            new TrackingNavigationService(),
+            messages,
+            localizer,
+            role: role,
+            backupService: backup,
+            backupFolderPicker: () => @"D:\USB\Pencil2Backups");
+
+        Assert.Equal(expectedCanBackup, vm.CanBackup);
+        Assert.Equal(expectedCanBackup, vm.BackupCommand.CanExecute(null));
+
+        vm.Role = expectedCanBackup ? "viewer" : "principal";
+        Assert.Equal(!expectedCanBackup, vm.CanBackup);
+        Assert.Equal(!expectedCanBackup, vm.BackupCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task BackupCommandReportsClassifiedErrorWithoutLeakingRawExceptionMessage()
+    {
+        ResxLocalizer localizer = new();
+        WpfMessageService messages = new(localizer);
+        var backup = new RecordingBackupService(
+            _ => Task.FromException<Pencil2.Infrastructure.Backup.BackupManifest>(
+                new System.IO.IOException("raw usb secret path details")));
+        using ShellViewModel vm = NewShell(
+            new PageRegistry(),
+            new TrackingNavigationService(),
+            messages,
+            localizer,
+            role: "admin",
+            backupService: backup,
+            backupFolderPicker: () => @"D:\USB\Pencil2Backups");
+
+        List<(string Message, MessageSeverity Severity)> toasts = [];
+        messages.ToastRaised += (_, toast) => toasts.Add(toast);
+
+        await vm.BackupCommand.ExecuteAsync(null);
+
+        Assert.False(vm.IsBackingUp);
+        Assert.Contains(toasts, t =>
+            t.Severity == MessageSeverity.Error
+            && !t.Message.Contains("raw usb secret path details", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ToastOverflowEvictsTransientToastBeforeStickyWarningOrError()
+    {
+        ResxLocalizer localizer = new();
+        WpfMessageService messages = new(localizer);
+        ManualTimeProvider time = new();
+        using ShellViewModel vm = NewShell(
+            new PageRegistry(),
+            new TrackingNavigationService(),
+            messages,
+            localizer,
+            timeProvider: time);
+
+        messages.Toast("sticky-error", MessageSeverity.Error);
+        messages.Toast("sticky-warning", MessageSeverity.Warning);
+        messages.Toast("transient-info", MessageSeverity.Info);
+        messages.Toast("sticky-error-2", MessageSeverity.Error);
+        messages.Toast("sticky-warning-2", MessageSeverity.Warning);
+        messages.Toast("new-info", MessageSeverity.Success);
+
+        Assert.Equal(5, vm.Toasts.Count);
+        Assert.DoesNotContain(vm.Toasts, t => t.Message == "transient-info");
+        Assert.Contains(vm.Toasts, t => t.Message == "sticky-error");
+        Assert.Contains(vm.Toasts, t => t.Message == "sticky-warning");
+        Assert.Contains(vm.Toasts, t => t.Message == "sticky-error-2");
+        Assert.Contains(vm.Toasts, t => t.Message == "sticky-warning-2");
+        Assert.Contains(vm.Toasts, t => t.Message == "new-info");
+    }
+
+    [Fact]
+    public async Task ActivatePageDoesNotHangWhenStaleNonAppDispatcherSyncContextIsInstalled()
+    {
+        SynchronizationContext? previous = SynchronizationContext.Current;
+        var unpumpedDispatcher = Dispatcher.CurrentDispatcher;
+        SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(unpumpedDispatcher));
+        try
+        {
+            ResxLocalizer localizer = new();
+            WpfMessageService messages = new(localizer);
+            PageRegistry registry = new();
+            NavigationService navigation = new(
+                messages,
+                localizer,
+                registry,
+                FakeModuleAvailability.AllAvailable(),
+                TestActorProvider.Admin());
+            bool activated = false;
+            navigation.RegisterFactory("first", () => new RecordingActivationPage(() => activated = true));
+            using ShellViewModel vm = NewShell(registry, navigation, messages, localizer);
+
+            await vm.NavigateCommand.ExecuteAsync("first");
+            await vm.ActivatePageCommand.ExecutionTask!.WaitAsync(TimeSpan.FromSeconds(5));
+
+            Assert.True(activated);
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+    }
+
+    private sealed class GatedCalendar : Pencil2.Application.Calendar.ISchoolCalendar
+    {
+        public TaskCompletionSource? Gate { get; set; }
+        public Exception? Failure { get; set; }
+        public int RefreshCalls { get; private set; }
+        /// <summary>Signalled each time RefreshAsync is entered; tests replace it per phase.</summary>
+        public TaskCompletionSource Entered { get; set; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Pencil2.Application.Calendar.ISchoolYearCalendarSnapshot Snapshot { get; set; } =
+            new Pencil2.Application.Calendar.SchoolYearCalendarSnapshot([]);
+
+        public Task RefreshAsync(CancellationToken ct = default)
+        {
+            RefreshCalls++;
+            Entered.TrySetResult();
+            if (Failure is not null)
+            {
+                return Task.FromException(Failure);
+            }
+
+            TaskCompletionSource? gate = Gate;
+            return gate is null ? Task.CompletedTask : gate.Task.WaitAsync(ct);
+        }
+    }
+
+    private sealed class CalendarShell(
+        ShellViewModel vm,
+        AppSession session,
+        GatedCalendar calendar,
+        ConfirmMessages messages,
+        PreviewPresentation preview,
+        Func<int> pageBuilds)
+    {
+        public ShellViewModel ViewModel { get; } = vm;
+        public AppSession Session { get; } = session;
+        public GatedCalendar Calendar { get; } = calendar;
+        public ConfirmMessages Messages { get; } = messages;
+        public PreviewPresentation Preview { get; } = preview;
+        public int PageBuilds => pageBuilds();
+    }
+
+    private static async Task<CalendarShell> NewCalendarShellAsync(
+        ResxLocalizer localizer, bool confirmAnswer, PreviewPresentation preview, bool previewVisible = true)
+    {
+        ConfirmMessages messages = new() { ConfirmAnswer = confirmAnswer };
+        PageRegistry registry = new();
+        SessionContext sessionContext = new();
+        sessionContext.SignIn(new SessionUser(1, "admin", "admin@school.test", "admin"));
+        SettableTimeProvider clock = new(new DateTimeOffset(2025, 10, 15, 12, 0, 0, TimeSpan.Zero));
+        GatedCalendar calendar = new();
+        AppSession session = new(
+            sessionContext,
+            _ => Task.FromResult<IReadOnlyList<string>>([]),
+            clock: clock,
+            calendar: calendar);
+        await session.InitializeAfterLoginAsync();
+        NavigationService navigation = new(
+            messages, localizer, registry, FakeModuleAvailability.AllAvailable(), session);
+        int pageBuilds = 0;
+        navigation.RegisterFactory("dirty", () =>
+        {
+            pageBuilds++;
+            return new DirtyPage();
+        });
+        ShellViewModel vm = NewShell(
+            registry, navigation, messages, localizer, session, session,
+            timeProvider: clock, documentPreview: preview);
+        await vm.LoadCyclesAsync();
+        await vm.LoadSchoolYearsAsync();
+        await navigation.NavigateAsync("dirty");
+        // Set visibility only after the setup navigation so OnNavigated does not
+        // count as a preview close for the switch under test.
+        preview.IsPreviewVisible = previewVisible;
+        return new CalendarShell(vm, session, calendar, messages, preview, () => pageBuilds);
+    }
+
+    private static async Task WaitUntilRefreshEnteredAsync(GatedCalendar calendar, AppSession session)
+    {
+        await calendar.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.True(session.IsPreparing);
+    }
+
+    [Fact]
+    public async Task CancelledSwitchDuringPreparationKeepsPageSelectorsAndPreview()
+    {
+        ResxLocalizer localizer = new();
+        PreviewPresentation preview = new();
+        CalendarShell shell = await NewCalendarShellAsync(localizer, confirmAnswer: true, preview);
+        using ShellViewModel vm = shell.ViewModel;
+        Assert.Equal(1, shell.PageBuilds);
+        Assert.Equal("2025/2026", vm.SelectedSchoolYear);
+
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        shell.Calendar.Gate = gate;
+        shell.Calendar.Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var cts = new CancellationTokenSource();
+        Task switching = vm.SwitchSchoolYearAsync("2026/2027", cts.Token);
+        await WaitUntilRefreshEnteredAsync(shell.Calendar, shell.Session);
+        // Old destination is still published during preparation.
+        Assert.Equal("2025/2026", shell.Session.ActiveSchoolYear);
+        Assert.False(vm.IsPageInteractionEnabled);
+
+        cts.Cancel();
+        gate.TrySetResult();
+        await switching;
+
+        Assert.Equal("2025/2026", shell.Session.ActiveSchoolYear);
+        Assert.Equal("2025/2026", vm.SelectedSchoolYear);
+        Assert.Equal(1, shell.PageBuilds);
+        Assert.True(preview.IsPreviewVisible);
+        Assert.Equal(0, preview.BeginCloseCalls);
+        Assert.Equal(1, shell.Messages.ConfirmCalls);
+        Assert.True(vm.IsPageInteractionEnabled);
+    }
+
+    [Fact]
+    public async Task AppliedSwitchClosesPreviewRefreshesRouteOnceAndReconcilesSelectors()
+    {
+        ResxLocalizer localizer = new();
+        PreviewPresentation preview = new();
+        CalendarShell shell = await NewCalendarShellAsync(localizer, confirmAnswer: true, preview);
+        using ShellViewModel vm = shell.ViewModel;
+
+        bool switched = await vm.SwitchDestinationAsync("2026/2027", "secondary_qualifiant");
+
+        Assert.True(switched);
+        Assert.Equal(new SessionDestination("2026/2027", "secondary_qualifiant"), shell.Session.PublishedDestination);
+        Assert.Equal("2026/2027", shell.Session.ActiveSchoolYear);
+        Assert.Equal("secondary_qualifiant", shell.Session.ActiveCycle);
+        Assert.Equal("2026/2027", vm.SelectedSchoolYear);
+        Assert.Equal("secondary_qualifiant", vm.SelectedCycle!.CycleCode);
+        Assert.Equal(2, shell.PageBuilds);
+        Assert.Equal(1, preview.BeginCloseCalls);
+        Assert.False(preview.IsPreviewVisible);
+        Assert.Equal(1, shell.Messages.ConfirmCalls);
+        Assert.Equal(2, shell.Calendar.RefreshCalls);
+        Assert.Equal("dirty", vm.CurrentPageId);
+    }
+
+    [Fact]
+    public async Task CallerCancellationAfterPublicationStillRefreshesTheAppliedDestination()
+    {
+        var preview = new PreviewPresentation();
+        CalendarShell shell = await NewCalendarShellAsync(new ResxLocalizer(), confirmAnswer: true, preview);
+        using ShellViewModel vm = shell.ViewModel;
+        using var cancellation = new CancellationTokenSource();
+        shell.Session.ContextChanged += cancellation.Cancel;
+
+        bool switched = await vm.SwitchDestinationAsync("2026/2027", null, cancellation.Token);
+
+        Assert.True(switched);
+        Assert.True(cancellation.IsCancellationRequested);
+        Assert.Equal("2026/2027", vm.SelectedSchoolYear);
+        Assert.Equal(2, shell.PageBuilds);
+        Assert.True(vm.IsPageInteractionEnabled);
+    }
+
+    [Fact]
+    public async Task CalendarFailureDuringSwitchKeepsOriginalPageSelectorsAndPreview()
+    {
+        ResxLocalizer localizer = new();
+        PreviewPresentation preview = new();
+        CalendarShell shell = await NewCalendarShellAsync(localizer, confirmAnswer: true, preview);
+        using ShellViewModel vm = shell.ViewModel;
+        shell.Calendar.Failure = new IOException("calendar unavailable");
+
+        bool switched = await vm.SwitchDestinationAsync("2026/2027", null);
+
+        Assert.False(switched);
+        Assert.Equal("2025/2026", shell.Session.ActiveSchoolYear);
+        Assert.Equal("2025/2026", vm.SelectedSchoolYear);
+        Assert.Equal(1, shell.PageBuilds);
+        Assert.True(preview.IsPreviewVisible);
+        Assert.Equal(0, preview.BeginCloseCalls);
+        Assert.Equal(1, shell.Messages.ConfirmCalls);
+    }
+
+    [Fact]
+    public async Task OverlappingTopBarSwitchesEachRefreshOnceAndReconcileToLastApplied()
+    {
+        ResxLocalizer localizer = new();
+        PreviewPresentation preview = new();
+        CalendarShell shell = await NewCalendarShellAsync(localizer, confirmAnswer: true, preview);
+        using ShellViewModel vm = shell.ViewModel;
+
+        var gate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        shell.Calendar.Gate = gate;
+        shell.Calendar.Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<bool> first = vm.SwitchDestinationAsync("2026/2027", null);
+        await WaitUntilRefreshEnteredAsync(shell.Calendar, shell.Session);
+        Task<bool> second = vm.SwitchDestinationAsync("2024/2025", null);
+        // The first switch holds the shell gate, so the second cannot complete yet.
+        Assert.False(second.IsCompleted);
+
+        gate.TrySetResult();
+        Assert.True(await first);
+        Assert.True(await second);
+
+        Assert.Equal("2024/2025", shell.Session.ActiveSchoolYear);
+        Assert.Equal("2024/2025", vm.SelectedSchoolYear);
+        // One initial page plus exactly one refresh per applied switch.
+        Assert.Equal(3, shell.PageBuilds);
+        Assert.Equal(2, preview.BeginCloseCalls);
+    }
+
+    private sealed class RecordingBackupService(
+        Func<string, Task<Pencil2.Infrastructure.Backup.BackupManifest>>? export = null)
+        : Pencil2.Infrastructure.Backup.IBackupService
+    {
+        public List<string> ExportedDestinations { get; } = [];
+
+        public Task<Pencil2.Infrastructure.Backup.BackupManifest> CreateBackupAsync(CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<Pencil2.Infrastructure.Backup.BackupManifest> CreateBackupAsync(
+            Pencil2.Infrastructure.Backup.BackupReason reason,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<Pencil2.Infrastructure.Backup.BackupManifest> ExportBackupAsync(
+            string destinationDirectory,
+            CancellationToken cancellationToken = default)
+        {
+            ExportedDestinations.Add(destinationDirectory);
+            if (export is not null)
+            {
+                return export(destinationDirectory);
+            }
+
+            return Task.FromResult(new Pencil2.Infrastructure.Backup.BackupManifest(
+                FileName: "pencil2-20261117-180000.db",
+                Sha256: new string('A', 64),
+                CreatedUtc: new DateTime(2026, 11, 17, 18, 0, 0, DateTimeKind.Utc),
+                Encrypted: true,
+                SchemaVersion: "20261101000000_Init",
+                AppVersion: "1.0.0",
+                Sequence: 1,
+                Reason: Pencil2.Infrastructure.Backup.BackupReason.Manual));
+        }
+
+        public Task<Pencil2.Infrastructure.Backup.BackupValidationResult> ValidateBackupAsync(
+            string backupPath,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task RestoreBackupAsync(string backupPath, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public IReadOnlyList<Pencil2.Infrastructure.Backup.BackupManifest> ListBackups() => [];
+
+        public void SweepStaleRestoreStaging() { }
     }
 }

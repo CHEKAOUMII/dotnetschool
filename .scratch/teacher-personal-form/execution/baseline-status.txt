@@ -1,0 +1,203 @@
+ M .gitignore
+ M .impeccable.md
+ M README.md
+ M dotnet/Directory.Packages.props
+ M dotnet/README.md
+ M dotnet/src/Pencil2.App/Absences/DailyAbsencesViewModel.cs
+ M dotnet/src/Pencil2.App/Absences/README.md
+ M dotnet/src/Pencil2.App/App.xaml.cs
+ M dotnet/src/Pencil2.App/Common/Errors/README.md
+ M dotnet/src/Pencil2.App/Common/Mvvm/README.md
+ M dotnet/src/Pencil2.App/Common/README.md
+ M dotnet/src/Pencil2.App/Dashboard/DashboardViewModel.cs
+ M dotnet/src/Pencil2.App/Dashboard/JourneyModels.cs
+ M dotnet/src/Pencil2.App/Dashboard/README.md
+ M dotnet/src/Pencil2.App/Dashboard/StudentDashboardQuery.cs
+ M dotnet/src/Pencil2.App/Dashboard/Views/DashboardView.xaml
+ M dotnet/src/Pencil2.App/Exams/README.md
+ M dotnet/src/Pencil2.App/Grades/README.md
+ M dotnet/src/Pencil2.App/ImportCenter/README.md
+ M dotnet/src/Pencil2.App/ImportCenter/Views/README.md
+ M dotnet/src/Pencil2.App/Navigation/README.md
+ M dotnet/src/Pencil2.App/Pencil2.App.csproj
+ M dotnet/src/Pencil2.App/README.md
+ M dotnet/src/Pencil2.App/Reports/README.md
+ M dotnet/src/Pencil2.App/Services/AppComposition.cs
+ M dotnet/src/Pencil2.App/Services/README.md
+ M dotnet/src/Pencil2.App/Settings/README.md
+ M dotnet/src/Pencil2.App/Settings/SchoolIdentityViewModel.cs
+ M dotnet/src/Pencil2.App/Settings/Views/README.md
+ M dotnet/src/Pencil2.App/Settings/Views/SchoolIdentityView.xaml
+ M dotnet/src/Pencil2.App/Shell/README.md
+ M dotnet/src/Pencil2.App/Shell/ShellViewModel.cs
+ M dotnet/src/Pencil2.App/Shell/ShellWindow.xaml
+ M dotnet/src/Pencil2.App/Shell/ShellWindow.xaml.cs
+ M dotnet/src/Pencil2.App/Staff/CompensationPrintService.cs
+ M dotnet/src/Pencil2.App/Staff/CompensationViewModel.cs
+ M dotnet/src/Pencil2.App/Staff/DailyReportPrintService.cs
+ M dotnet/src/Pencil2.App/Staff/DailyReportViewModel.cs
+ M dotnet/src/Pencil2.App/Staff/PerformancePrintService.cs
+ M dotnet/src/Pencil2.App/Staff/PerformanceViewModel.cs
+ M dotnet/src/Pencil2.App/Staff/README.md
+ M dotnet/src/Pencil2.App/Staff/Views/CompensationView.xaml
+ M dotnet/src/Pencil2.App/Staff/Views/DailyReportView.xaml
+ M dotnet/src/Pencil2.App/Staff/Views/InspectorsView.xaml
+ M dotnet/src/Pencil2.App/Staff/Views/PerformanceView.xaml
+ M dotnet/src/Pencil2.App/Staff/Views/README.md
+ M dotnet/src/Pencil2.App/StageRules/README.md
+ M dotnet/src/Pencil2.App/StageRules/Views/README.md
+ M dotnet/src/Pencil2.App/Startup/README.md
+ M dotnet/src/Pencil2.App/StudentProfile/ProfilePrintPreview.cs
+ M dotnet/src/Pencil2.App/StudentProfile/README.md
+ M dotnet/src/Pencil2.App/StudentProfile/StudentProfilePrintService.cs
+ M dotnet/src/Pencil2.App/StudentProfile/Tabs/README.md
+ M dotnet/src/Pencil2.App/StudentProfile/Views/README.md
+ M dotnet/src/Pencil2.App/StudentProfile/Views/StudentProfileView.xaml
+ M dotnet/src/Pencil2.App/Students/README.md
+ M dotnet/src/Pencil2.App/Students/StudentListPrintService.cs
+ M dotnet/src/Pencil2.App/Students/StudentsListConverters.cs
+ M dotnet/src/Pencil2.App/Students/StudentsListViewModel.cs
+ M dotnet/src/Pencil2.App/Students/Views/README.md
+ M dotnet/src/Pencil2.App/Students/Views/StudentFileCorrectionEditorView.xaml
+ M dotnet/src/Pencil2.App/Students/Views/StudentMovementCorrectionEditorView.xaml
+ M dotnet/src/Pencil2.App/Students/Views/StudentsListView.xaml
+ M dotnet/src/Pencil2.App/Teachers/README.md
+ M dotnet/src/Pencil2.App/Teachers/TeacherListPrintService.cs
+ M dotnet/src/Pencil2.App/Teachers/TeachersViewModel.cs
+ M dotnet/src/Pencil2.App/Teachers/Views/README.md
+ M dotnet/src/Pencil2.App/Teachers/Views/TeacherAffiliationCorrectionEditorView.xaml
+ M dotnet/src/Pencil2.App/Teachers/Views/TeacherAssignmentCorrectionEditorView.xaml
+ M dotnet/src/Pencil2.App/Teachers/Views/TeachersView.xaml
+ M dotnet/src/Pencil2.App/Timetable/Output/FlowDocumentTimetablePrintService.cs
+ M dotnet/src/Pencil2.App/Timetable/Output/README.md
+ M dotnet/src/Pencil2.App/Timetable/Output/TimetablePrintDocumentBuilder.cs
+ M dotnet/src/Pencil2.App/Timetable/Output/TimetablePrintRequest.cs
+ M dotnet/src/Pencil2.App/Timetable/README.md
+ M dotnet/src/Pencil2.App/Timetable/TimetableRedistributionViewModel.cs
+ M dotnet/src/Pencil2.App/Timetable/TimetableViewModel.cs
+ M dotnet/src/Pencil2.App/Timetable/Views/README.md
+ M dotnet/src/Pencil2.App/Timetable/Views/TimetableRedistributionView.xaml
+ M dotnet/src/Pencil2.App/Timetable/Views/TimetableTeacherEditDialog.xaml
+ M dotnet/src/Pencil2.App/Timetable/Views/TimetableView.xaml
+ M dotnet/src/Pencil2.App/UnresolvedWorklist/README.md
+ M dotnet/src/Pencil2.App/UnresolvedWorklist/UnresolvedWorklistView.xaml
+ M dotnet/src/Pencil2.Application/Absences/README.md
+ M dotnet/src/Pencil2.Application/Aliases/README.md
+ M dotnet/src/Pencil2.Application/Auth/README.md
+ M dotnet/src/Pencil2.Application/Calendar/README.md
+ M dotnet/src/Pencil2.Application/Exams/README.md
+ M dotnet/src/Pencil2.Application/Grades/README.md
+ M dotnet/src/Pencil2.Application/Grades/StudentAverages.cs
+ M dotnet/src/Pencil2.Application/Grading/README.md
+ M dotnet/src/Pencil2.Application/ImportCenter/Absences/README.md
+ M dotnet/src/Pencil2.Application/ImportCenter/Fet/README.md
+ M dotnet/src/Pencil2.Application/ImportCenter/Ministry/README.md
+ M dotnet/src/Pencil2.Application/ImportCenter/NotesCc/README.md
+ M dotnet/src/Pencil2.Application/ImportCenter/Ppr/README.md
+ M dotnet/src/Pencil2.Application/ImportCenter/README.md
+ M dotnet/src/Pencil2.Application/Issuance/README.md
+ M dotnet/src/Pencil2.Application/Levels/README.md
+ M dotnet/src/Pencil2.Application/Profile/README.md
+ M dotnet/src/Pencil2.Application/Profile/StudentProfileQuery.cs
+ M dotnet/src/Pencil2.Application/README.md
+ M dotnet/src/Pencil2.Application/SettingsMin/README.md
+ M dotnet/src/Pencil2.Application/SettingsMin/SchoolIdentity.cs
+ M dotnet/src/Pencil2.Application/Staff/README.md
+ M dotnet/src/Pencil2.Application/StageRules/Packages/README.md
+ M dotnet/src/Pencil2.Application/StageRules/README.md
+ M dotnet/src/Pencil2.Application/Students/README.md
+ M dotnet/src/Pencil2.Application/Students/StudentCardQuery.cs
+ M dotnet/src/Pencil2.Application/Teachers/README.md
+ M dotnet/src/Pencil2.Application/Timetable/README.md
+ M dotnet/src/Pencil2.Domain/Calendar/README.md
+ M dotnet/src/Pencil2.Domain/Calendar/SchoolYearCalendar.cs
+ M dotnet/src/Pencil2.Infrastructure/AttadbirImport/README.md
+ M dotnet/src/Pencil2.Infrastructure/Auth/README.md
+ M dotnet/src/Pencil2.Infrastructure/Data/DatabaseHolidayProvider.cs
+ M dotnet/src/Pencil2.Infrastructure/Data/Grades/README.md
+ M dotnet/src/Pencil2.Infrastructure/Data/Lookups/README.md
+ M dotnet/src/Pencil2.Infrastructure/Data/README.md
+ M dotnet/src/Pencil2.Infrastructure/Data/StageRules/README.md
+ M dotnet/src/Pencil2.Infrastructure/Encryption/README.md
+ M dotnet/src/Pencil2.Infrastructure/ImportCenter/Readers/Fet/README.md
+ M dotnet/src/Pencil2.Infrastructure/ImportCenter/Readers/README.md
+ M dotnet/src/Pencil2.Infrastructure/Importer/LookupResolve/README.md
+ M dotnet/src/Pencil2.Infrastructure/Importer/README.md
+ M dotnet/src/Pencil2.Infrastructure/Migrations/README.md
+ M dotnet/src/Pencil2.Infrastructure/README.md
+ M dotnet/src/Pencil2.Infrastructure/Repositories/README.md
+ M dotnet/src/Pencil2.Infrastructure/reference-data/README.md
+ M dotnet/src/Pencil2.UI/Controls/DialogWindow.xaml
+ M dotnet/src/Pencil2.UI/Controls/FormField.cs
+ M dotnet/src/Pencil2.UI/Controls/README.md
+ M dotnet/src/Pencil2.UI/Icons.cs
+ M dotnet/src/Pencil2.UI/README.md
+ M dotnet/src/Pencil2.UI/Themes/Components.xaml
+ M dotnet/src/Pencil2.UI/Themes/Controls.Buttons.xaml
+ M dotnet/src/Pencil2.UI/Themes/Controls.Containers.xaml
+ M dotnet/src/Pencil2.UI/Themes/Controls.Data.xaml
+ M dotnet/src/Pencil2.UI/Themes/Controls.Inputs.xaml
+ M dotnet/src/Pencil2.UI/Themes/Templates.Layout.xaml
+ M dotnet/src/Pencil2.UI/Themes/Tokens.xaml
+ M dotnet/src/Pencil2.UI/Themes/Typography.xaml
+ M dotnet/src/Pencil2.UI/Theming/README.md
+ M dotnet/tests/Pencil2.App.Tests/Absences/DailyAbsencesViewModelTests.cs
+ M dotnet/tests/Pencil2.App.Tests/Architecture/MvvmArchitectureTests.cs
+ M dotnet/tests/Pencil2.App.Tests/Architecture/XamlDesignRulesTests.cs
+ M dotnet/tests/Pencil2.App.Tests/DashboardTests.cs
+ M dotnet/tests/Pencil2.App.Tests/Settings/SchoolIdentityViewModelTests.cs
+ M dotnet/tests/Pencil2.App.Tests/ShellViewModelTests.cs
+ M dotnet/tests/Pencil2.App.Tests/Students/StudentsListViewModelTests.cs
+ M dotnet/tests/Pencil2.App.Tests/Teachers/TeachersViewModelListTests.cs
+ M dotnet/tests/Pencil2.App.Tests/Theming/ThemeManagerTests.cs
+ M dotnet/tests/Pencil2.App.Tests/Theming/ViewSmokeTests.cs
+ M dotnet/tests/Pencil2.Application.Tests/Absences/AbsenceValidationTests.cs
+ M dotnet/tests/Pencil2.Application.Tests/Profile/StudentProfileQueryTests.cs
+ M dotnet/tests/Pencil2.Application.Tests/Students/StudentCardQueryTests.cs
+ M dotnet/tests/Pencil2.Domain.Tests/Calendar/SchoolYearCalendarTests.cs
+ M dotnet/tests/Pencil2.Infrastructure.Tests/Data/SchoolHolidayValidationTests.cs
+ M dotnet/tools/NavPerf/README.md
+ M dotnet/tools/PdfSpike/output/arabic-spike.pdf
+ M dotnet/tools/SyntheticDb/README.md
+?? .commandcode/
+?? .scratch/filter-summary-sizing/
+?? .scratch/icon-sizing-test.err
+?? .scratch/icon-sizing-test.log
+?? .scratch/quality-critique-2026-11-14/
+?? .scratch/school-document-branding/
+?? .scratch/shared-document-output/
+?? .scratch/teacher-personal-form/
+?? .scratch/ui-sizing-audit/
+?? 2026-11-15_DRIFT_REPORT.md
+?? docs/reviews/code-review-2026-11-12.md
+?? docs/reviews/code-review-2026-11-14.md
+?? docs/reviews/codebase-quality-critique-2026-11-14.md
+?? docs/reviews/codebase-quality-implementation-2026-11-14.md
+?? docs/reviews/egm-codebase-2026-11-12/
+?? dotnet/package-win-x64.ps1
+?? dotnet/release/
+?? dotnet/src/Pencil2.App/Common/Documents/
+?? dotnet/src/Pencil2.App/Settings/WpfSchoolIdentityImageService.cs
+?? dotnet/src/Pencil2.App/Students/StudentListDocumentSnapshot.cs
+?? dotnet/src/Pencil2.App/Students/StudentListPdfDocument.cs
+?? dotnet/src/Pencil2.App/Students/Views/StudentSortHeader.xaml
+?? dotnet/src/Pencil2.App/Students/Views/StudentSortHeader.xaml.cs
+?? dotnet/src/Pencil2.App/Teachers/TeacherListDocumentSnapshot.cs
+?? dotnet/src/Pencil2.App/Teachers/TeacherListPdfDocument.cs
+?? dotnet/src/Pencil2.App/Timetable/Output/TimetablePdfDocument.cs
+?? dotnet/src/Pencil2.App/Timetable/Output/TimetablePdfSnapshot.cs
+?? dotnet/src/Pencil2.Application/SettingsMin/DocumentBrandingSnapshot.cs
+?? dotnet/src/Pencil2.Application/SettingsMin/ISchoolIdentityStore.cs
+?? dotnet/src/Pencil2.Application/SettingsMin/SchoolIdentityImageInspector.cs
+?? dotnet/src/Pencil2.Application/SettingsMin/SchoolIdentityService.cs
+?? dotnet/tests/Pencil2.App.Tests/Common/DocumentBrandingTests.cs
+?? dotnet/tests/Pencil2.App.Tests/Common/Documents/
+?? dotnet/tests/Pencil2.App.Tests/Common/PdfListDocumentTests.cs
+?? dotnet/tests/Pencil2.App.Tests/Students/StudentSortHeaderTests.cs
+?? dotnet/tests/Pencil2.App.Tests/Theming/FormFieldValidationTests.cs
+?? dotnet/tests/Pencil2.App.Tests/Timetable/TimetablePdfDocumentTests.cs
+?? dotnet/tests/Pencil2.App.Tests/Timetable/TimetablePdfSnapshotTests.cs
+?? dotnet/tests/Pencil2.Application.Tests/Grades/GradingPolicyAgreementTests.cs
+?? dotnet/tests/Pencil2.Application.Tests/Settings/SchoolIdentityServiceTests.cs
+?? dotnet/tests/Pencil2.Infrastructure.Tests/Settings/
+?? output/

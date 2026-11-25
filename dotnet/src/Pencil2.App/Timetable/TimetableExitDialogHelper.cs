@@ -1,3 +1,5 @@
+using Pencil2.App.Common.Errors;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Services;
 using Pencil2.Application.Timetable;
 
@@ -55,13 +57,39 @@ public static class TimetableExitDialogHelper
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(session);
+        ArgumentNullException.ThrowIfNull(messages);
+        ArgumentNullException.ThrowIfNull(localizer);
 
         if (!session.IsDirty)
         {
             return true;
         }
 
-        return await session.HandleExitAsync(() => PromptExitChoiceAsync(messages, localizer, ct), ct)
-            .ConfigureAwait(true);
+        WorkspaceExitChoice selectedChoice = WorkspaceExitChoice.Stay;
+        bool canExit = await session.HandleExitAsync(
+            async () =>
+            {
+                selectedChoice = await PromptExitChoiceAsync(messages, localizer, ct).ConfigureAwait(true);
+                return selectedChoice;
+            },
+            ct).ConfigureAwait(true);
+
+        if (!canExit && selectedChoice == WorkspaceExitChoice.Save)
+        {
+            TimetableSaveResult? failure = session.LastExitSaveFailure;
+            string errorText = failure?.ErrorMessage ?? "تعذر حفظ جدول الحصص.";
+            if (failure?.FailureException is { } failureEx)
+            {
+                UserError described = ErrorPresenter.Present(failureEx, localizer, Serilog.Log.Logger, CommandErrorSink.NewErrorId);
+                if (!string.IsNullOrEmpty(described.ReferenceSuffix))
+                {
+                    errorText += described.ReferenceSuffix;
+                }
+            }
+
+            messages.Toast(errorText, MessageSeverity.Error);
+        }
+
+        return canExit;
     }
 }

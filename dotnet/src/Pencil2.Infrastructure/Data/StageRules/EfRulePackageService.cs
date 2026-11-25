@@ -92,7 +92,9 @@ public sealed partial class EfRulePackageService : IRulePackageService
 
         if (_reviews.Count >= 128)
         {
-            throw new InvalidOperationException("Too many pending rule package reviews; cancel an existing review.");
+            throw new BusinessRuleException(
+                "يوجد عدد كبير من مراجعات حزم القواعد المعلقة؛ يرجى إلغاء مراجعة سابقة أولاً.",
+                "TOO_MANY_PENDING_REVIEWS");
         }
 
         Guid token = Guid.NewGuid();
@@ -439,7 +441,9 @@ public sealed partial class EfRulePackageService : IRulePackageService
             .OrderByDescending(row => row.Revision)
             .ThenByDescending(row => row.Id)
             .FirstOrDefaultAsync(ct)
-        ?? throw new InvalidOperationException("The requested school year has no published rule revision.");
+        ?? throw new BusinessRuleException(
+            "لا تتوفر نسخة قواعد منشورة للسنة الدراسية المطلوبة.",
+            "NO_PUBLISHED_RULE_REVISION");
 
     private static string CatalogHash(RulePackageValidationContext catalog)
     {

@@ -157,6 +157,269 @@ public sealed class TimetableGradeSyncIntegrationTests
         Assert.Equal("2", updatedGrades[1].Semester);
     }
 
+    [Fact]
+    public async Task ReviewRejectsUnaffiliatedInactiveAndWrongCycleTargetTeachersUpfront()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await using (Pencil2DbContext context = db.Factory.CreateDbContext())
+        {
+            context.Teachers.AddRange(
+                new Teacher { Id = 3, SchoolYear = Year, FullName = "Collegial Only", Active = true },
+                new Teacher { Id = 4, SchoolYear = Year, FullName = "Unaffiliated", Active = true },
+                new Teacher { Id = 5, SchoolYear = Year, FullName = "Inactive Qualifiant", Active = false });
+            context.TeacherCycleAffiliations.AddRange(
+                new TeacherCycleAffiliation { TeacherId = 3, SchoolYear = Year, CycleCode = CycleCodes.Collegial, Source = AffiliationSource.Ministry, IsActive = true },
+                new TeacherCycleAffiliation { TeacherId = 5, SchoolYear = Year, CycleCode = Cycle, Source = AffiliationSource.Ministry, IsActive = true });
+            context.Grades.Add(Grade("1"));
+            await context.SaveChangesAsync();
+        }
+
+        var gradeStore = new EfGradeStore(db.Factory, db.Scope);
+        var actor = new ActorContext(1, Cycle,
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Principal, Capability.GradesWrite.Name });
+        var reviewService = new GradeReassignmentReviewService(gradeStore, new StubAcademicWriteGuard(false));
+
+        foreach ((int id, string name) in new[] { (3, "Collegial Only"), (4, "Unaffiliated"), (5, "Inactive Qualifiant") })
+        {
+            GradeSyncReviewItem review = await reviewService.EvaluateCandidateAsync(
+                Year,
+                Cycle,
+                "TCSF-1",
+                "MATH",
+                "Math",
+                "T1",
+                1,
+                "Old",
+                $"dbteacher:{id}",
+                id,
+                name,
+                [new StudentGroupReference("TCSF-1", null, "TCSF-1")],
+                [1],
+                actor);
+
+            Assert.False(review.CanSync);
+            Assert.Equal(0, review.MatchedRecordsCount);
+            Assert.Empty(review.PreviewedGradeIds);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task RevokingTargetTeacherAffiliationAfterReviewRollsBackGradesTimetableAndCommitsZeroAuditRows(bool deleteAffiliationRow)
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        var store = new EfTimetableDataStore(db.Factory, db.Scope);
+        var guard = new StubAcademicWriteGuard(false);
+        var gradeStore = new EfGradeStore(db.Factory, db.Scope);
+        var actor = new ActorContext(1, Cycle,
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Principal, Capability.GradesWrite.Name });
+        var audit = new EfTimetableAuditSink(db.Factory, db.Scope);
+        var service = new TimetableSaveService(
+            db.Unit,
+            store,
+            new TimetableValidator(),
+            guard,
+            new StubActorProvider(actor),
+            audit,
+            new GradeReassignmentParticipantFactory(gradeStore, guard));
+
+        await using (Pencil2DbContext context = db.Factory.CreateDbContext())
+        {
+            context.Teachers.Add(new Teacher { Id = 3, SchoolYear = Year, FullName = "Revoked Target", Active = true });
+            context.TeacherCycleAffiliations.Add(new TeacherCycleAffiliation
+            {
+                TeacherId = 3,
+                SchoolYear = Year,
+                CycleCode = Cycle,
+                Source = AffiliationSource.Ministry,
+                IsActive = true,
+            });
+            context.Students.Add(new Pencil2.Domain.Students.Student
+            {
+                Code = "S2",
+                FullName = "Synthetic Student 2",
+                SchoolYear = Year,
+                CycleCode = Cycle,
+                Level = "1",
+            });
+            context.Grades.AddRange(
+                Grade("1", section: "TCSF-1", studentCode: "S1"),
+                Grade("1", section: "TCSF-2", studentCode: "S2"));
+            await context.SaveChangesAsync();
+        }
+
+        var oldTeacher = new TeacherIdentity("T1", 1, "Old", "Old", matchStatus: "matched");
+        var teacherTwo = new TeacherIdentity("T2", 2, "New", "New", matchStatus: "matched");
+        var teacherThree = new TeacherIdentity("T3", 3, "Revoked Target", "Revoked Target", matchStatus: "matched");
+        var lessonOne = new TimetableActivity(
+            "act-1", "T1", new SubjectIdentity("MATH", "Math"), "TCSF-1",
+            RoomIdentity.Create("R1"), TimetableSpan.Create("الاثنين", DayPeriod.Morning, "H1", 1), oldTeacher);
+        var lessonTwo = new TimetableActivity(
+            "act-2", "T1", new SubjectIdentity("MATH", "Math"), "TCSF-2",
+            RoomIdentity.Create("R2"), TimetableSpan.Create("الثلاثاء", DayPeriod.Morning, "H1", 1), oldTeacher);
+        var baseline = new TimetableDocument { Activities = [lessonOne, lessonTwo] };
+        await store.UpsertAsync(Year, Cycle, TimetableDocumentCodec.Encode(baseline));
+        var row = (await store.GetAsync(Year, Cycle))!;
+
+        var reviewService = new GradeReassignmentReviewService(gradeStore, guard);
+        GradeSyncReviewItem reviewOne = await reviewService.EvaluateCandidateAsync(
+            Year, Cycle, "TCSF-1", "MATH", "Math", "T1", 1, "Old", "T2", 2, "New",
+            lessonOne.StudentGroups, [1], actor);
+        GradeSyncReviewItem reviewTwo = await reviewService.EvaluateCandidateAsync(
+            Year, Cycle, "TCSF-2", "MATH", "Math", "T1", 1, "Old", "T3", 3, "Revoked Target",
+            lessonTwo.StudentGroups, [1], actor);
+        Assert.True(reviewOne.CanSync);
+        Assert.True(reviewTwo.CanSync);
+
+        var workspace = new TimetableWorkspace(new TimetableValidator(), Year, Cycle);
+        workspace.Initialize(baseline, row.Revision, row.GenerationId);
+        workspace.EditLesson(lessonOne, lessonOne.WithTeacher("T2", teacherTwo));
+        workspace.EditLesson(lessonTwo, lessonTwo.WithTeacher("T3", teacherThree));
+        workspace.RecordGradeSyncIntent(reviewOne.ToGradeSyncIntent());
+        workspace.RecordGradeSyncIntent(reviewTwo.ToGradeSyncIntent());
+
+        await using (Pencil2DbContext revokeContext = db.Factory.CreateDbContext())
+        {
+            TeacherCycleAffiliation affiliation = await revokeContext.TeacherCycleAffiliations
+                .SingleAsync(a => a.TeacherId == 3 && a.SchoolYear == Year && a.CycleCode == Cycle);
+            if (deleteAffiliationRow)
+            {
+                revokeContext.TeacherCycleAffiliations.Remove(affiliation);
+            }
+            else
+            {
+                affiliation.IsActive = false;
+            }
+
+            await revokeContext.SaveChangesAsync();
+        }
+
+        int auditCountBeforeSave;
+        await using (Pencil2DbContext auditBeforeContext = db.Factory.CreateDbContext())
+        {
+            auditCountBeforeSave = await auditBeforeContext.AuditLog.CountAsync();
+        }
+
+        TimetableSaveResult saveResult = await workspace.SaveAsync(service);
+
+        Assert.Equal(TimetableSaveStatus.ConcurrencyConflict, saveResult.Status);
+        Assert.False(saveResult.Success);
+        Assert.True(workspace.IsDirty);
+        Assert.Equal(2, workspace.GradeSyncIntents.Count);
+
+        var stored = (await store.GetAsync(Year, Cycle))!;
+        Assert.Equal(1, stored.Revision);
+        Assert.All(TimetableDocumentCodec.Decode(stored.DataJson).Activities, a => Assert.Equal("T1", a.TeacherKey));
+
+        await using var checkDb = db.Factory.CreateDbContext();
+        var grades = await checkDb.Grades.AsNoTracking().OrderBy(g => g.Section).ToListAsync();
+        Assert.Equal(2, grades.Count);
+        Assert.All(grades, grade =>
+        {
+            Assert.Equal(1, grade.TeacherId);
+            Assert.Equal("Old", grade.TeacherName);
+        });
+        Assert.Equal(auditCountBeforeSave, await checkDb.AuditLog.CountAsync());
+    }
+
+    [Fact]
+    public async Task ReassignTeacherAsyncRejectsNullEmptyInvalidOrDuplicateExpectedGradeIds()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await using (Pencil2DbContext context = db.Factory.CreateDbContext())
+        {
+            context.Grades.Add(Grade("1"));
+            await context.SaveChangesAsync();
+        }
+
+        int gradeId;
+        await using (Pencil2DbContext context = db.Factory.CreateDbContext())
+        {
+            gradeId = await context.Grades.Select(g => g.Id).SingleAsync();
+        }
+
+        var gradeStore = new EfGradeStore(db.Factory, db.Scope);
+        IReadOnlyCollection<int>?[] invalidPayloads =
+        [
+            null,
+            Array.Empty<int>(),
+            new[] { 0 },
+            new[] { -1 },
+            new[] { gradeId, gradeId },
+        ];
+
+        foreach (IReadOnlyCollection<int>? expectedIds in invalidPayloads)
+        {
+            var request = new ReassignGradeTeacherRequest(
+                Year,
+                Cycle,
+                "TCSF-1",
+                "MATH",
+                ["1"],
+                ExpectedOldTeacherId: 1,
+                ExpectedOldTeacherName: "Old",
+                NewTeacherId: 2,
+                NewTeacherName: "New",
+                ExpectedGradeIds: expectedIds);
+
+            await Assert.ThrowsAsync<GradeReassignmentConcurrencyException>(
+                () => gradeStore.ReassignTeacherAsync(request));
+        }
+
+        await using var checkDb = db.Factory.CreateDbContext();
+        GradeRecord stored = await checkDb.Grades.AsNoTracking().SingleAsync();
+        Assert.Equal(1, stored.TeacherId);
+        Assert.Equal("Old", stored.TeacherName);
+    }
+
+    [Fact]
+    public async Task CandidateTeachersProviderReturnsOnlyActiveCycleAffiliatedTeachersFromDatabase()
+    {
+        await using var db = await TestDatabase.CreateAsync();
+        await using (Pencil2DbContext context = db.Factory.CreateDbContext())
+        {
+            context.Teachers.AddRange(
+                new Teacher { Id = 3, SchoolYear = Year, FullName = "Inactive Affiliated", Active = false },
+                new Teacher { Id = 4, SchoolYear = Year, FullName = "Disabled Affiliation", Active = true },
+                new Teacher { Id = 5, SchoolYear = Year, FullName = "Other Cycle Only", Active = true },
+                new Teacher
+                {
+                    Id = 6,
+                    SchoolYear = Year,
+                    FullName = "Soft Deleted",
+                    Active = true,
+                    DeletedAt = new DateTime(2026, 10, 1, 0, 0, 0, DateTimeKind.Utc),
+                });
+            context.TeacherCycleAffiliations.AddRange(
+                new TeacherCycleAffiliation { TeacherId = 3, SchoolYear = Year, CycleCode = Cycle, Source = AffiliationSource.Ministry, IsActive = true },
+                new TeacherCycleAffiliation { TeacherId = 4, SchoolYear = Year, CycleCode = Cycle, Source = AffiliationSource.Ministry, IsActive = false },
+                new TeacherCycleAffiliation { TeacherId = 5, SchoolYear = Year, CycleCode = CycleCodes.Collegial, Source = AffiliationSource.Ministry, IsActive = true },
+                new TeacherCycleAffiliation { TeacherId = 6, SchoolYear = Year, CycleCode = Cycle, Source = AffiliationSource.Ministry, IsActive = true });
+            await context.SaveChangesAsync();
+        }
+
+        var teacherRepo = new EfTeacherRepository(db.Factory, db.Scope);
+        var provider = new TimetableCandidateTeachersProvider(teacherRepo);
+        var doc = new TimetableDocument
+        {
+            Teachers = [new TimetableTeacherMeta { Key = "fet:old", TeacherId = 1, DisplayName = "Old", TeacherName = "Old" }],
+        };
+
+        IReadOnlyList<RedistributionCandidateTeacher> candidates = provider.GetAllCandidateTeachers(Year, Cycle, doc);
+        Assert.Equal([1, 2], candidates.Select(c => c.TeacherId!.Value).OrderBy(id => id).ToArray());
+
+        var correctionStore = new EfGradeTeacherCorrectionStore(
+            db.Scope,
+            db.Unit,
+            new StubActorProvider(new ActorContext(1, Cycle, new HashSet<string> { Roles.Principal })),
+            TimeProvider.System);
+        IReadOnlyList<EligibleTeacherOption> correctionOptions = await correctionStore.ListEligibleTeachersAsync(Year, Cycle);
+        Assert.Equal(
+            candidates.Select(c => c.TeacherId!.Value).OrderBy(id => id).ToArray(),
+            correctionOptions.Select(o => o.TeacherId).OrderBy(id => id).ToArray());
+    }
+
     private static async Task ExerciseReassignmentAsync(bool failAudit, bool legacyZeroTeacher = false)
     {
         await using var db = await TestDatabase.CreateAsync();
@@ -178,7 +441,7 @@ public sealed class TimetableGradeSyncIntegrationTests
         await using (var context = db.Factory.CreateDbContext())
         {
             var selectedGrade = Grade("1");
-            selectedGrade.TeacherId = legacyZeroTeacher ? 0 : 1;
+            selectedGrade.TeacherId = legacyZeroTeacher ? null : 1;
             context.Grades.AddRange(selectedGrade, Grade("2"));
             await context.SaveChangesAsync();
         }
@@ -214,9 +477,9 @@ public sealed class TimetableGradeSyncIntegrationTests
         }
     }
 
-    private static GradeRecord Grade(string semester) => new()
+    private static GradeRecord Grade(string semester, string section = "TCSF-1", string studentCode = "S1") => new()
     {
-        SchoolYear = Year, CycleCode = Cycle, StudentCode = "S1", Section = "TCSF-1",
+        SchoolYear = Year, CycleCode = Cycle, StudentCode = studentCode, Section = section,
         Subject = "MATH", SubjectCode = "MATH", Assessment = "EXAM_1", Semester = semester,
         Grade = 14, Absence = GradeValues.JustifiedAbsence, TeacherId = 1, TeacherName = "Old", TeacherResolution = "resolved",
     };
@@ -316,6 +579,9 @@ public sealed class TimetableGradeSyncIntegrationTests
                 context.Teachers.AddRange(
                     new Teacher { Id = 1, SchoolYear = Year, FullName = "Old" },
                     new Teacher { Id = 2, SchoolYear = Year, FullName = "New" });
+                context.TeacherCycleAffiliations.AddRange(
+                    new TeacherCycleAffiliation { TeacherId = 1, SchoolYear = Year, CycleCode = Cycle, Source = AffiliationSource.Ministry, IsActive = true },
+                    new TeacherCycleAffiliation { TeacherId = 2, SchoolYear = Year, CycleCode = Cycle, Source = AffiliationSource.Ministry, IsActive = true });
                 context.EducationSubjects.Add(new EducationSubject { SubjectCode = "MATH", LabelAr = "Math", IsActive = true });
                 context.Students.Add(new Pencil2.Domain.Students.Student
                 {

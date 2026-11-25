@@ -1,0 +1,357 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>أوراق التنقيط الدورية | تصور الواجهة</title>
+<style>
+  @font-face { font-family: Plex Arabic; src: url('../../dotnet/src/Pencil2.UI/Fonts/IBMPlexSansArabic-Regular.ttf'); font-weight: 400; }
+  @font-face { font-family: Plex Arabic; src: url('../../dotnet/src/Pencil2.UI/Fonts/IBMPlexSansArabic-SemiBold.ttf'); font-weight: 600; }
+  @font-face { font-family: Kufi Arabic; src: url('../../dotnet/src/Pencil2.UI/Fonts/NotoKufiArabic-Bold.ttf'); font-weight: 700; }
+  :root {
+    --ink: #1e293b; --muted: #475569; --primary: #4353b5; --tint: #eaedfa;
+    --line: #e2e8f0; --canvas: #f1f5f9; --surface: #fafbfd;
+    --warning: #9a4a12; --warning-bg: #fef7e6; --paper: #fff;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); background: var(--canvas); font: 15px/1.5 'Plex Arabic', 'Segoe UI', sans-serif; }
+  button, input, select { font: inherit; color: inherit; }
+  button, select, summary { cursor: pointer; }
+  button:disabled { cursor: default; }
+  :is(button, input, select, summary):focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+  h1, h2, h3, p { margin: 0; }
+  [hidden] { display: none !important; }
+  .global { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 64px; padding: 0 24px; background: var(--surface); border-bottom: 1px solid var(--line); }
+  .brand, .context { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .brand strong { font-weight: 600; }
+  .context { color: var(--muted); font-size: 13px; }
+  .context > span { padding: 4px 10px; border: 1px solid var(--line); border-radius: 6px; }
+  .icon { display: inline-block; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.55; stroke-linecap: round; stroke-linejoin: round; flex: none; vertical-align: middle; }
+  .brand-mark { display: grid; place-items: center; width: 34px; height: 34px; color: white; background: var(--primary); border-radius: 8px; }
+  .app { display: grid; grid-template-columns: 226px minmax(0, 1fr); min-height: calc(100vh - 64px); }
+  .sidebar { padding: 22px 12px; background: #f8fafc; border-inline-end: 1px solid var(--line); }
+  .nav-item { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 12px; }
+  .nav-group { font-weight: 600; }
+  .nav-group .icon, .is-current { color: var(--primary); }
+  .nav-child { padding-inline-start: 40px; font-size: 14px; }
+  .is-current { font-weight: 600; background: var(--tint); border-inline-start: 3px solid var(--primary); border-radius: 7px; }
+  .nav-break { border-top: 1px solid var(--line); margin: 14px 12px 8px; }
+  main { width: 100%; max-width: 1632px; margin-inline: auto; padding: 26px 32px 16px; }
+  .heading { display: flex; justify-content: space-between; align-items: end; gap: 16px; margin-bottom: 20px; }
+  .breadcrumb { font-size: 13px; color: var(--muted); margin-bottom: 5px; }
+  h1 { font: 700 clamp(20px, 2vw, 27px)/1.65 'Kufi Arabic', 'Segoe UI', sans-serif; }
+  .subtitle { color: var(--muted); margin-top: 3px; }
+  .year { color: var(--primary); background: var(--tint); padding: 5px 10px; border-radius: 6px; font-size: 13px; white-space: nowrap; }
+  .workspace { display: grid; grid-template-columns: 332px minmax(0, 1fr); gap: 20px; align-items: start; }
+  .panel { border: 1px solid var(--line); border-radius: 12px; background: var(--paper); overflow: hidden; }
+  .panel-header { padding: 17px 20px; border-bottom: 1px solid var(--line); }
+  h2 { font-size: 18px; font-weight: 600; }
+  form { padding: 16px 20px 20px; }
+  fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+  legend, .label { display: block; margin-bottom: 5px; font-weight: 600; font-size: 14px; }
+  .modes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 14px; background: var(--canvas); border-radius: 8px; }
+  .modes label { display: grid; position: relative; cursor: pointer; }
+  .modes input { position: absolute; opacity: 0; }
+  .modes span { text-align: center; border: 1px solid transparent; border-radius: 5px; padding: 6px 2px; font-size: 14px; }
+  .modes input:checked + span { color: var(--primary); background: white; border-color: #ccd3f1; font-weight: 600; }
+  .modes input:focus-visible + span { outline: 2px solid var(--primary); }
+  .fields { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 10px; }
+  .wide { grid-column: 1 / -1; }
+  select, input[type=number] { width: 100%; min-height: 40px; padding: 5px 10px; border: 1px solid #a6b2c4; border-radius: 7px; background: white; }
+  input[type=number] { text-align: right; }
+  .optional { font-weight: 400; color: var(--muted); }
+  .hint { margin-top: 4px; color: var(--muted); font-size: 13px; min-height: 20px; }
+  .hint.required { color: var(--warning); }
+  input[aria-invalid=true] { border-color: var(--warning); }
+  details { margin: 12px 0 16px; border-block: 1px solid var(--line); }
+  summary { padding: 10px 0; font-weight: 600; font-size: 14px; }
+  .checks { display: grid; gap: 8px; padding-bottom: 12px; font-size: 14px; }
+  .checks label { display: flex; align-items: center; gap: 8px; }
+  input[type=checkbox] { width: 16px; height: 16px; margin: 0; accent-color: var(--primary); }
+  .button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 36px; padding: 4px 10px; border: 1px solid #c9d2df; border-radius: 7px; background: white; white-space: nowrap; font-size: 14px; font-weight: 600; }
+  .button:hover { background: var(--canvas); }
+  .primary { width: 100%; min-height: 42px; border-color: var(--primary); color: white; background: var(--primary); }
+  .primary:hover { background: #374499; }
+  .primary:disabled { color: #475569; background: #e8edf4; border-color: #d6dfea; }
+  .preview .panel-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 7px 14px; min-height: 82px; }
+  .preview .meta { color: var(--muted); font-size: 13px; margin-top: 2px; }
+  .outputs { display: flex; flex-wrap: wrap; gap: 6px; }
+  .outputs .icon { width: 15px; height: 15px; }
+  .workspace-paper { min-height: 567px; padding: 26px 24px; background: #e9eef5; }
+  .sheet { max-width: 660px; min-height: 505px; margin: 0 auto; padding: 32px 30px; background: white; border: 1px solid #d8e1ed; box-shadow: 0 4px 14px #23354b0c; color: #162234; }
+  .sheet h3 { text-align: center; font: 700 18px/1.8 'Kufi Arabic', 'Segoe UI', sans-serif; }
+  .sheet .doc-year { text-align: center; color: var(--muted); font-size: 13px; margin: 4px 0 20px; }
+  .document-context { display: flex; flex-wrap: wrap; gap: 8px 20px; padding: 9px 0; border-block: 1px solid #a6b2c4; margin-bottom: 16px; font-size: 13px; }
+  .document-context > span { display: inline-flex; gap: 5px; }
+  .table-scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { border: 1px solid #c9d2df; padding: 5px 9px; text-align: center; height: 32px; white-space: nowrap; }
+  th { background: var(--canvas); font-weight: 600; }
+  :is(th, td):nth-child(3) { text-align: start; width: 38%; }
+  .student-id { font-variant-numeric: tabular-nums; color: var(--muted); }
+  .signatures { display: flex; justify-content: space-between; margin-top: 21px; color: var(--muted); font-size: 13px; }
+  .pending { display: grid; place-items: center; align-content: center; gap: 10px; min-height: 460px; text-align: center; }
+  .pending .icon { width: 32px; height: 32px; color: var(--primary); }
+  .pending p { color: var(--muted); max-width: 360px; }
+  .panel-note { color: var(--primary); font-size: 13px; }
+  .demo-note { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  @media (max-width: 1180px) {
+    .app { grid-template-columns: 184px minmax(0, 1fr); }
+    main { padding-inline: 20px; }
+    .workspace { grid-template-columns: 290px minmax(0, 1fr); gap: 14px; }
+    .workspace-paper { padding-inline: 14px; }
+    .sheet { padding-inline: 16px; }
+  }
+  @media (max-width: 930px) {
+    .app { grid-template-columns: minmax(0, 1fr); }
+    .sidebar { display: none; }
+  }
+  @media (max-width: 700px) {
+    .heading { align-items: start; flex-direction: column; gap: 8px; }
+    .workspace { grid-template-columns: minmax(0, 1fr); }
+    main { padding-inline: 12px; }
+    .global { padding: 10px 12px; flex-wrap: wrap; }
+    .workspace-paper { padding: 12px; }
+  }
+</style>
+<svg xmlns="http://www.w3.org/2000/svg" width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="document" viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6"/></symbol>
+  <symbol id="home" viewBox="0 0 24 24"><path d="m3 11 9-8 9 8M6 10v10h4v-6h4v6h4V10"/></symbol>
+  <symbol id="people" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 5a3 3 0 0 1 0 6m2 3a5 5 0 0 1 3 4v2"/></symbol>
+  <symbol id="calendar" viewBox="0 0 24 24"><rect x="4" y="6" width="16" height="15" rx="2"/><path d="M8 3v6m8-6v6M4 11h16"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></symbol>
+  <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+  <symbol id="print" viewBox="0 0 24 24"><path d="M7 9V3h10v6M7 17H4V9h16v8h-3M7 14h10v7H7z"/></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v12m-4-4 4 4 4-4M5 16v5h14v-5"/></symbol>
+  <symbol id="grid" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 4v16"/></symbol>
+</svg>
+<header class="global">
+  <div class="brand"><span class="brand-mark"><svg class="icon" aria-hidden="true"><use href="#document"/></svg></span><strong>برنامج التدبير المدرسي</strong></div>
+  <div class="context"><span>السنة الدراسية <bdi>2026/2027</bdi></span><span>الثانوي الإعدادي</span></div>
+</header>
+<div class="app">
+  <aside class="sidebar" aria-label="أقسام البرنامج">
+    <div class="nav-item"><svg class="icon" aria-hidden="true"><use href="#home"/></svg>الرئيسية</div>
+    <div class="nav-item"><svg class="icon" aria-hidden="true"><use href="#people"/></svg>تدبير التلاميذ</div>
+    <div class="nav-item"><svg class="icon" aria-hidden="true"><use href="#calendar"/></svg>تدبير الحصص</div>
+    <div class="nav-item"><svg class="icon" aria-hidden="true"><use href="#clock"/></svg>تدبير الغياب</div>
+    <div class="nav-item"><svg class="icon" aria-hidden="true"><use href="#document"/></svg>تدبير الامتحانات</div>
+    <div class="nav-break"></div>
+    <div class="nav-item nav-group"><svg class="icon" aria-hidden="true"><use href="#grid"/></svg>تدبير النتائج</div>
+    <div class="nav-item nav-child">مسك النقط</div>
+    <div class="nav-item nav-child is-current" aria-current="page">أوراق التنقيط الدورية</div>
+    <div class="nav-item nav-child">تتبع أوراق التحرير</div>
+    <div class="nav-item nav-child">نتائج التلاميذ</div>
+    <div class="nav-item nav-child">قرار مجلس القسم</div>
+    <div class="nav-item nav-child">قرار التوجيه</div>
+    <div class="nav-break"></div>
+    <div class="nav-item"><svg class="icon" aria-hidden="true"><use href="#people"/></svg>تدبير الموظفين</div>
+  </aside>
+  <main>
+    <div class="heading">
+      <div>
+        <p class="breadcrumb">تدبير النتائج</p>
+        <h1>أوراق التنقيط الدورية</h1>
+        <p class="subtitle">جهّز ورقة التنقيط من لائحة القسم السنوية، ثم عاينها قبل الطباعة.</p>
+      </div>
+      <span class="year">سنة البيانات <bdi>2026/2027</bdi></span>
+    </div>
+    <div class="workspace">
+      <section class="panel" aria-labelledby="settings-title">
+        <div class="panel-header"><h2 id="settings-title">إعدادات الورقة</h2></div>
+        <form id="settings" novalidate>
+          <fieldset>
+            <legend>نوع الورقة</legend>
+            <div class="modes">
+              <label><input type="radio" name="mode" value="general" checked><span>ورقة عامة فارغة</span></label>
+              <label><input type="radio" name="mode" value="subject"><span>ورقة مخصّصة</span></label>
+            </div>
+          </fieldset>
+          <div class="fields">
+            <label><span class="label">القسم</span><select id="section"><option>1APIC-1</option><option>1APIC-2</option></select></label>
+            <label><span class="label">الدورة</span><select id="semester"><option>الدورة الأولى</option><option>الدورة الثانية</option></select></label>
+            <label class="wide" data-custom hidden><span class="label">المادة</span><select id="subject"><option value="">اختر المادة</option><option data-count="3">الرياضيات</option><option>اللغة العربية</option></select></label>
+            <label class="wide" data-custom hidden><span class="label">الأستاذ(ة) <span class="optional">(اختياري)</span></span><select id="teacher"><option value="">بدون تحديد أستاذ</option><option>أستاذ المادة</option></select></label>
+            <div class="wide">
+              <label class="label" for="count">عدد الفروض</label>
+              <input id="count" type="number" dir="ltr" min="1" max="12" step="1" placeholder="1–12" required aria-describedby="count-hint">
+              <p class="hint required" id="count-hint">أدخل عدد الفروض من 1 إلى 12 لتفعيل المعاينة.</p>
+            </div>
+          </div>
+          <details>
+            <summary>خيارات الورقة</summary>
+            <div class="checks">
+              <label><input id="activities" type="checkbox"> إدراج الأنشطة المندمجة</label>
+              <label><input id="signature" type="checkbox"> إدراج توقيع الحارس العام</label>
+              <label><input id="seal" type="checkbox" checked> إظهار طابع المؤسسة</label>
+            </div>
+          </details>
+          <button class="button primary" id="generate" type="submit" disabled><svg class="icon" aria-hidden="true"><use href="#document"/></svg>معاينة الورقة</button>
+        </form>
+      </section>
+      <section class="panel preview" aria-labelledby="preview-title">
+        <header class="panel-header">
+          <div><h2 id="preview-title">معاينة الورقة</h2><p class="meta" id="preview-meta" hidden></p></div>
+          <div class="outputs" id="outputs" hidden>
+            <button class="button" type="button" data-output="الطباعة"><svg class="icon" aria-hidden="true"><use href="#print"/></svg>طباعة</button>
+            <button class="button" type="button" data-output="الحفظ بصيغة PDF"><svg class="icon" aria-hidden="true"><use href="#download"/></svg>حفظ <bdi>PDF</bdi></button>
+            <button class="button" type="button" data-output="تصدير قالب Excel"><svg class="icon" aria-hidden="true"><use href="#grid"/></svg>قالب <bdi>Excel</bdi></button>
+          </div>
+          <p class="panel-note" id="notice" role="status" hidden></p>
+        </header>
+        <div class="workspace-paper">
+          <div id="pending" class="pending">
+            <svg class="icon" aria-hidden="true"><use href="#document"/></svg>
+            <h3 id="pending-title">الورقة قيد الإعداد</h3>
+            <p id="pending-text">ستظهر هنا لائحة التلاميذ وأعمدة الفروض.</p>
+          </div>
+          <article class="sheet" id="sheet" hidden>
+            <h3>ورقة التنقيط الدورية</h3>
+            <p class="doc-year">السنة الدراسية <bdi>2026/2027</bdi></p>
+            <div class="document-context" id="document-context"></div>
+            <div class="table-scroll"><table id="grade-table" aria-label="جدول التنقيط"></table></div>
+            <div class="signatures" id="signatures"></div>
+          </article>
+        </div>
+      </section>
+    </div>
+    <p class="demo-note">نموذج تصميم ببيانات تجريبية.</p>
+  </main>
+</div>
+<script>
+  const byId = (id) => document.getElementById(id);
+  const form = byId('settings');
+  const section = byId('section');
+  const semester = byId('semester');
+  const subject = byId('subject');
+  const teacher = byId('teacher');
+  const count = byId('count');
+  const hint = byId('count-hint');
+  const generate = byId('generate');
+  const sheet = byId('sheet');
+  const outputs = byId('outputs');
+  const pending = byId('pending');
+  const notice = byId('notice');
+  const customFields = form.querySelectorAll('[data-custom]');
+  const students = ['سلمى العمراني', 'آدم المنصوري', 'ريم الإدريسي', 'ياسين العلوي', 'هدى بنسالم', 'مروان الصديقي'];
+  const isCustom = () => form.elements.mode.value === 'subject';
+  let attempted = false;
+
+  function updateState() {
+    const validCount = count.checkValidity();
+    const needsSubject = isCustom() && !subject.value;
+    const suggestion = isCustom() && subject.selectedOptions[0].dataset.count;
+    const manualHint = isCustom() && subject.value && !suggestion;
+    count.setAttribute('aria-invalid', String(!validCount && (attempted || Boolean(count.value))));
+    hint.classList.toggle('required', !validCount);
+    if (!validCount) {
+      hint.textContent = manualHint ? 'لا توجد قاعدة للمادة. أدخل عددًا من 1 إلى 12.' : 'أدخل عدد الفروض من 1 إلى 12 لتفعيل المعاينة.';
+    } else {
+      hint.textContent = suggestion === count.value ? 'مقترح حسب قواعد السلك. يمكنك تعديله.' : 'العدد المسموح به من 1 إلى 12.';
+    }
+    generate.disabled = !validCount || needsSubject;
+    sheet.hidden = outputs.hidden = notice.hidden = true;
+    pending.hidden = false;
+    byId('preview-meta').hidden = true;
+    byId('pending-title').textContent = 'الورقة قيد الإعداد';
+    if (needsSubject) {
+      byId('pending-text').textContent = 'اختر المادة في إعدادات الورقة.';
+    } else {
+      byId('pending-text').textContent = validCount ? 'اضغط «معاينة الورقة» لعرض جدول التنقيط.' : 'ستظهر هنا لائحة التلاميذ وأعمدة الفروض.';
+    }
+  }
+
+  function resetCount() {
+    count.value = isCustom() ? subject.selectedOptions[0].dataset.count || '' : '';
+    attempted = false;
+  }
+
+  form.addEventListener('change', (event) => {
+    const field = event.target;
+    if (field.name === 'mode') {
+      for (const customField of customFields) customField.hidden = !isCustom();
+      subject.value = '';
+      teacher.value = '';
+      resetCount();
+    }
+    if (field === subject) {
+      teacher.value = '';
+      resetCount();
+    }
+    updateState();
+  });
+  count.addEventListener('input', () => { attempted = true; updateState(); });
+
+  function renderTable() {
+    const table = byId('grade-table');
+    table.replaceChildren();
+    const examColumns = Array.from({ length: Number(count.value) }, (_, index) => `الفرض ${index + 1}`);
+    const activityColumn = byId('activities').checked ? ['الأنشطة المندمجة'] : [];
+    const header = table.createTHead().insertRow();
+    for (const name of ['الرقم', 'رمز مسار', 'الاسم الكامل', ...examColumns, ...activityColumn]) {
+      const cell = document.createElement('th');
+      cell.scope = 'col';
+      cell.textContent = name;
+      header.append(cell);
+    }
+    const body = table.createTBody();
+    students.forEach((student, index) => {
+      const row = body.insertRow();
+      row.insertCell().textContent = index + 1;
+      const code = row.insertCell();
+      code.dir = 'ltr';
+      code.className = 'student-id';
+      code.textContent = `TEST-0${index + 1}`;
+      row.insertCell().textContent = student;
+      for (let i = 0; i < examColumns.length + activityColumn.length; i += 1) row.insertCell();
+    });
+  }
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (generate.disabled) return;
+    pending.hidden = true;
+    sheet.hidden = outputs.hidden = false;
+    const mode = isCustom() ? subject.value : 'ورقة عامة فارغة';
+    byId('preview-meta').textContent = `${section.value} / ${semester.value} / ${mode}`;
+    byId('preview-meta').hidden = false;
+    const docContext = byId('document-context');
+    docContext.replaceChildren();
+    const metadata = [['القسم', section.value], ['الدورة', semester.value], ['المادة', subject.value], ['الأستاذ(ة)', teacher.value]];
+    for (const [label, value] of metadata) {
+      if (!value) continue;
+      const item = document.createElement('span');
+      const text = document.createElement('bdi');
+      text.textContent = value;
+      item.append(`${label} `, text);
+      docContext.append(item);
+    }
+    renderTable();
+    const signatures = byId('signatures');
+    signatures.replaceChildren();
+    const footerLabels = [byId('seal').checked && 'طابع المؤسسة', byId('signature').checked && 'توقيع الحارس العام'];
+    for (const label of footerLabels.filter(Boolean)) {
+      const signature = document.createElement('span');
+      signature.textContent = label;
+      signatures.append(signature);
+    }
+  });
+
+  for (const button of outputs.querySelectorAll('button')) {
+    button.addEventListener('click', () => {
+      notice.hidden = false;
+      notice.textContent = `إجراء تجريبي: ${button.dataset.output}.`;
+    });
+  }
+
+  if (new URLSearchParams(location.search).get('state') === 'preview') {
+    form.elements.mode.value = 'subject';
+    form.elements.mode[1].dispatchEvent(new Event('change', { bubbles: true }));
+    subject.selectedIndex = 1;
+    subject.dispatchEvent(new Event('change', { bubbles: true }));
+    teacher.selectedIndex = 1;
+    form.requestSubmit();
+  } else {
+    updateState();
+  }
+</script>
+</html>

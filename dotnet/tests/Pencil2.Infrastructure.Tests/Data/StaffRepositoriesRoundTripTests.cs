@@ -87,8 +87,11 @@ public sealed class StaffRepositoriesRoundTripTests
         (Pencil2DbContextFactory factory, string path) = CreateFactory();
         try
         {
-            await using (Pencil2DbContext _ = await MigratedContextAsync(factory))
+            await using (Pencil2DbContext db = await MigratedContextAsync(factory))
             {
+                db.Teachers.Add(new Teacher { Id = 7, SchoolYear = Year, FullName = "الحسني" });
+                await db.SaveChangesAsync();
+
                 var repository = new EfStaffAttendanceRepository(factory);
                 DateOnly monday = new(2026, 3, 9);
                 StaffAttendanceRecord morning = Absence(monday, AbsencePeriod.Morning);

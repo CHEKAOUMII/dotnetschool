@@ -1,0 +1,809 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:ctl="clr-namespace:Pencil2.UI.Controls"
+                    xmlns:ui="clr-namespace:Pencil2.UI">
+  <!-- Default templates of the templated controls in Pencil2.UI/Controls. Tokens and styles of the
+       application dictionaries are referenced with DynamicResource. -->
+  <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="pack://application:,,,/Pencil2.UI;component/Themes/Focus.xaml" />
+  </ResourceDictionary.MergedDictionaries>
+
+  <!-- ===== PageScaffold ===== -->
+  <Style TargetType="{x:Type ctl:PageScaffold}">
+    <Setter Property="Background" Value="{DynamicResource Pencil.Background}" />
+    <Setter Property="Padding" Value="{DynamicResource Pencil.PagePadding}" />
+    <Setter Property="IsTabStop" Value="False" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type ctl:PageScaffold}">
+          <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+
+              <Border BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="0,0,0,1" Padding="0,0,0,12" Margin="0,0,0,16">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <StackPanel VerticalAlignment="Center">
+                    <DockPanel LastChildFill="True">
+                      <Border x:Name="BadgeChip" DockPanel.Dock="Left" Style="{DynamicResource Ui.Chip.Primary}" Margin="12,0,0,0">
+                        <TextBlock Text="{TemplateBinding Badge}" Style="{DynamicResource Ui.Chip.Text}" />
+                      </Border>
+                      <TextBlock Text="{TemplateBinding Title}" Style="{DynamicResource Ui.Text.Title}"
+                                 VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                 AutomationProperties.HeadingLevel="Level1" />
+                    </DockPanel>
+                    <TextBlock x:Name="SubtitleText" Text="{TemplateBinding Subtitle}"
+                               Style="{DynamicResource Ui.Text.Muted}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                  </StackPanel>
+                  <ContentPresenter Grid.Column="1" Content="{TemplateBinding Actions}"
+                                    VerticalAlignment="Center" Margin="16,0,0,0" />
+                </Grid>
+              </Border>
+
+              <Border x:Name="FiltersPanel" Grid.Row="1" Style="{DynamicResource Ui.FilterPanel}">
+                <ContentPresenter Content="{TemplateBinding Filters}" />
+              </Border>
+
+              <ContentPresenter Grid.Row="2" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+
+              <ContentPresenter x:Name="FooterHost" Grid.Row="3" Content="{TemplateBinding Footer}" Margin="0,12,0,0" />
+            </Grid>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="Badge" Value="{x:Null}">
+              <Setter TargetName="BadgeChip" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="Badge" Value="">
+              <Setter TargetName="BadgeChip" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="Subtitle" Value="{x:Null}">
+              <Setter TargetName="SubtitleText" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="Subtitle" Value="">
+              <Setter TargetName="SubtitleText" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="Filters" Value="{x:Null}">
+              <Setter TargetName="FiltersPanel" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="Footer" Value="{x:Null}">
+              <Setter TargetName="FooterHost" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="Ui.PageScaffold" TargetType="{x:Type ctl:PageScaffold}" BasedOn="{StaticResource {x:Type ctl:PageScaffold}}" />
+
+  <!-- ===== StateView ===== -->
+  <Style TargetType="{x:Type ctl:StateView}">
+    <Setter Property="IsTabStop" Value="False" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type ctl:StateView}">
+          <Grid>
+            <ContentPresenter x:Name="ContentHost"
+                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+
+            <!-- Overlay mode: scrim above the content -->
+            <Border x:Name="OverlayScrim" Background="{DynamicResource Pencil.Overlay}" Visibility="Collapsed">
+              <Border Background="{DynamicResource Pencil.Surface}" BorderBrush="{DynamicResource Pencil.Border}"
+                      BorderThickness="1" CornerRadius="{DynamicResource Pencil.RadiusMd}" Padding="24,16"
+                      HorizontalAlignment="Center" VerticalAlignment="Center"
+                      AutomationProperties.LiveSetting="Polite">
+                <StackPanel MinWidth="220">
+                  <TextBlock Text="{TemplateBinding BusyText}" Style="{DynamicResource Ui.Text.BodyStrong}"
+                             HorizontalAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,12" />
+                  <ProgressBar IsIndeterminate="True" />
+                </StackPanel>
+              </Border>
+            </Border>
+
+            <!-- Inline mode: busy -->
+            <StackPanel x:Name="BusyPanel" Visibility="Collapsed" MinWidth="220"
+                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                        AutomationProperties.LiveSetting="Polite">
+              <TextBlock Text="{TemplateBinding BusyText}" Style="{DynamicResource Ui.Text.Muted}"
+                         HorizontalAlignment="Center" TextWrapping="Wrap" Margin="0,0,0,12" />
+              <ProgressBar IsIndeterminate="True" />
+            </StackPanel>
+
+            <!-- Empty -->
+            <StackPanel x:Name="EmptyPanel" Visibility="Collapsed" MaxWidth="420" Margin="24"
+                        HorizontalAlignment="Center" VerticalAlignment="Center">
+              <Border Width="52" Height="52" CornerRadius="{DynamicResource Pencil.RadiusMd}"
+                      Background="{DynamicResource Pencil.PrimaryMist}"
+                      BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="1"
+                      HorizontalAlignment="Center">
+                <TextBlock Text="{TemplateBinding EmptyIcon}" Style="{DynamicResource Ui.Icon}" FontSize="24"
+                           Foreground="{DynamicResource Pencil.Primary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+              </Border>
+              <TextBlock Text="{TemplateBinding EmptyTitle}" Style="{DynamicResource Ui.Text.Subtitle}"
+                         HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,12,0,0" />
+              <TextBlock Text="{TemplateBinding EmptyText}" Style="{DynamicResource Ui.Text.Muted}"
+                         HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,4,0,0" />
+              <ContentPresenter Content="{TemplateBinding EmptyAction}" HorizontalAlignment="Center" Margin="0,16,0,0" />
+            </StackPanel>
+
+            <!-- Error -->
+            <StackPanel x:Name="ErrorPanel" Visibility="Collapsed" MaxWidth="420" Margin="24"
+                        HorizontalAlignment="Center" VerticalAlignment="Center"
+                        AutomationProperties.LiveSetting="Assertive">
+              <TextBlock Text="&#xEA39;" Style="{DynamicResource Ui.Icon}" FontSize="32"
+                         Foreground="{DynamicResource Pencil.Danger}" HorizontalAlignment="Center" />
+              <TextBlock Text="{TemplateBinding ErrorText}" Style="{DynamicResource Ui.Text.Body}"
+                         HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,12,0,0" />
+              <Button x:Name="RetryButton" Content="{x:Static ui:UiText.Retry}" Command="{TemplateBinding RetryCommand}"
+                      HorizontalAlignment="Center" Margin="0,16,0,0" />
+            </StackPanel>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="RetryCommand" Value="{x:Null}">
+              <Setter TargetName="RetryButton" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property="State" Value="Busy" />
+                <Condition Property="Mode" Value="Inline" />
+              </MultiTrigger.Conditions>
+              <Setter TargetName="ContentHost" Property="Visibility" Value="Collapsed" />
+              <Setter TargetName="BusyPanel" Property="Visibility" Value="Visible" />
+            </MultiTrigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property="State" Value="Busy" />
+                <Condition Property="Mode" Value="Overlay" />
+              </MultiTrigger.Conditions>
+              <Setter TargetName="OverlayScrim" Property="Visibility" Value="Visible" />
+            </MultiTrigger>
+            <Trigger Property="State" Value="Empty">
+              <Setter TargetName="ContentHost" Property="Visibility" Value="Collapsed" />
+              <Setter TargetName="EmptyPanel" Property="Visibility" Value="Visible" />
+            </Trigger>
+            <Trigger Property="State" Value="Error">
+              <Setter TargetName="ContentHost" Property="Visibility" Value="Collapsed" />
+              <Setter TargetName="ErrorPanel" Property="Visibility" Value="Visible" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="Ui.StateView" TargetType="{x:Type ctl:StateView}" BasedOn="{StaticResource {x:Type ctl:StateView}}" />
+
+  <!-- ===== InfoBar ===== -->
+  <Style TargetType="{x:Type ctl:InfoBar}">
+    <Setter Property="IsTabStop" Value="False" />
+    <Setter Property="Margin" Value="{DynamicResource Pencil.StackGap}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type ctl:InfoBar}">
+          <Border x:Name="Root" Background="{DynamicResource Pencil.InfoSoft}"
+                  BorderBrush="{DynamicResource Pencil.Info}" BorderThickness="1"
+                  CornerRadius="{DynamicResource Pencil.RadiusMd}" Padding="12,10">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBlock x:Name="SeverityIcon" Text="&#xE946;" Style="{DynamicResource Ui.Icon}" FontSize="20"
+                         Foreground="{DynamicResource Pencil.Info}" VerticalAlignment="Top" Margin="0,1,12,0" />
+              <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                <TextBlock x:Name="TitleText" Text="{TemplateBinding Title}" Style="{DynamicResource Ui.Text.BodyStrong}"
+                           TextWrapping="Wrap" />
+                <TextBlock x:Name="MessageText" Text="{TemplateBinding Message}" Style="{DynamicResource Ui.Text.Body}"
+                           TextWrapping="Wrap" />
+              </StackPanel>
+              <ContentPresenter Grid.Column="2" Margin="12,0,0,0" VerticalAlignment="Center" />
+              <Button x:Name="PART_CloseButton" Grid.Column="3" Style="{DynamicResource Ui.Button.Icon}"
+                      Margin="8,-4,-4,-4" VerticalAlignment="Top" Visibility="Collapsed"
+                      ToolTip="{x:Static ui:UiText.Close}" AutomationProperties.Name="{x:Static ui:UiText.Close}">
+                <TextBlock Text="&#xE711;" Style="{DynamicResource Ui.Icon}" FontSize="12" />
+              </Button>
+            </Grid>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="Title" Value="{x:Null}">
+              <Setter TargetName="TitleText" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="Title" Value="">
+              <Setter TargetName="TitleText" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="Message" Value="{x:Null}">
+              <Setter TargetName="MessageText" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="Message" Value="">
+              <Setter TargetName="MessageText" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="IsClosable" Value="True">
+              <Setter TargetName="PART_CloseButton" Property="Visibility" Value="Visible" />
+            </Trigger>
+            <Trigger Property="IsOpen" Value="False">
+              <Setter Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="Severity" Value="Success">
+              <Setter TargetName="Root" Property="Background" Value="{DynamicResource Pencil.SuccessSoft}" />
+              <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Pencil.Success}" />
+              <Setter TargetName="SeverityIcon" Property="Foreground" Value="{DynamicResource Pencil.Success}" />
+              <Setter TargetName="SeverityIcon" Property="Text" Value="&#xE930;" />
+            </Trigger>
+            <Trigger Property="Severity" Value="Warning">
+              <Setter TargetName="Root" Property="Background" Value="{DynamicResource Pencil.WarningSoft}" />
+              <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Pencil.Warning}" />
+              <Setter TargetName="SeverityIcon" Property="Foreground" Value="{DynamicResource Pencil.Warning}" />
+              <Setter TargetName="SeverityIcon" Property="Text" Value="&#xE7BA;" />
+            </Trigger>
+            <Trigger Property="Severity" Value="Danger">
+              <Setter TargetName="Root" Property="Background" Value="{DynamicResource Pencil.DangerSoft}" />
+              <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Pencil.Danger}" />
+              <Setter TargetName="SeverityIcon" Property="Foreground" Value="{DynamicResource Pencil.Danger}" />
+              <Setter TargetName="SeverityIcon" Property="Text" Value="&#xEA39;" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- ===== FormField ===== -->
+  <Style TargetType="{x:Type ctl:FormField}">
+    <Setter Property="LabelStyle" Value="{DynamicResource Ui.Text.Label}" />
+    <Setter Property="IsTabStop" Value="False" />
+    <Setter Property="Margin" Value="{DynamicResource Pencil.StackGap}" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type ctl:FormField}">
+          <StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+              <TextBlock x:Name="FieldLabel" Text="{TemplateBinding Label}" Style="{TemplateBinding LabelStyle}" />
+              <TextBlock x:Name="RequiredMark" Text=" *" Style="{TemplateBinding LabelStyle}"
+                         Foreground="{DynamicResource Pencil.Danger}" Visibility="Collapsed" />
+            </StackPanel>
+            <ContentPresenter x:Name="PART_ContentHost" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+            <TextBlock x:Name="HintText" Text="{TemplateBinding Hint}" Style="{DynamicResource Ui.Text.Caption}"
+                       TextWrapping="Wrap" Margin="0,4,0,0" />
+            <Grid x:Name="ErrorPanel" Margin="0,4,0,0" Visibility="Collapsed"
+                  AutomationProperties.LiveSetting="Assertive">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Text="&#xEA39;" Style="{DynamicResource Ui.Icon}" FontSize="12"
+                         Foreground="{DynamicResource Pencil.Danger}" Margin="0,2,6,0" VerticalAlignment="Top" />
+              <TextBlock x:Name="ErrorText" Grid.Column="1" Text="{TemplateBinding DisplayError}" Style="{DynamicResource Ui.Text.Caption}"
+                         Foreground="{DynamicResource Pencil.Danger}" TextWrapping="Wrap"
+                         AutomationProperties.LiveSetting="Assertive" />
+            </Grid>
+          </StackPanel>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsRequired" Value="True">
+              <Setter TargetName="RequiredMark" Property="Visibility" Value="Visible" />
+            </Trigger>
+            <Trigger Property="Hint" Value="{x:Null}">
+              <Setter TargetName="HintText" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="Hint" Value="">
+              <Setter TargetName="HintText" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="HasError" Value="True">
+              <Setter TargetName="ErrorPanel" Property="Visibility" Value="Visible" />
+              <Setter TargetName="HintText" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <!-- ===== SearchBox ===== -->
+  <Style x:Key="Ui.SearchBox.InnerInput" TargetType="TextBox">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
+    <Setter Property="CaretBrush" Value="{DynamicResource Pencil.TextMain}" />
+    <Setter Property="SelectionBrush" Value="{DynamicResource Pencil.Primary}" />
+    <Setter Property="SelectionTextBrush" Value="{DynamicResource Pencil.OnPrimary}" />
+    <Setter Property="SelectionOpacity" Value="0.55" />
+    <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="TextBox">
+          <ScrollViewer x:Name="PART_ContentHost" Focusable="False"
+                        HorizontalScrollBarVisibility="Hidden"
+                        VerticalScrollBarVisibility="Hidden" />
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType="{x:Type ctl:SearchBox}">
+    <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
+    <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeight}" />
+    <Setter Property="IsTabStop" Value="False" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type ctl:SearchBox}">
+          <Grid SnapsToDevicePixels="True">
+            <Border x:Name="Root" Background="{DynamicResource Pencil.Surface}"
+                    BorderBrush="{DynamicResource Pencil.BorderStrong}" BorderThickness="1"
+                    CornerRadius="{DynamicResource Pencil.RadiusSm}">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{x:Static ui:Icons.Search}" Style="{DynamicResource Ui.Icon}"
+                           Foreground="{DynamicResource Pencil.TextMuted}" Margin="10,0,0,0" />
+                <ctl:DebouncedSearchBox x:Name="PART_Input" Grid.Column="1"
+                                        Style="{StaticResource Ui.SearchBox.InnerInput}" />
+                <TextBlock x:Name="PlaceholderText" Grid.Column="1"
+                           Text="{TemplateBinding Placeholder}"
+                           Style="{DynamicResource Ui.Text.Muted}"
+                           VerticalAlignment="Center" Margin="8,0"
+                           IsHitTestVisible="False" TextTrimming="CharacterEllipsis"
+                           Visibility="Collapsed" />
+                <Button x:Name="PART_Clear" Grid.Column="2" Style="{DynamicResource Ui.Button.Icon}"
+                        Margin="2" Visibility="Visible"
+                        ToolTip="{x:Static ui:UiText.ClearSearch}"
+                        AutomationProperties.Name="{x:Static ui:UiText.ClearSearch}">
+                  <TextBlock Text="{x:Static ui:Icons.Close}" Style="{DynamicResource Ui.Icon}" FontSize="12" />
+                </Button>
+              </Grid>
+            </Border>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <DataTrigger Binding="{Binding Text, ElementName=PART_Input}" Value="">
+              <Setter TargetName="PART_Clear" Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Text, ElementName=PART_Input}" Value="{x:Null}">
+              <Setter TargetName="PART_Clear" Property="Visibility" Value="Collapsed" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Text, ElementName=PART_Input}" Value="">
+              <Setter TargetName="PlaceholderText" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <DataTrigger Binding="{Binding Text, ElementName=PART_Input}" Value="{x:Null}">
+              <Setter TargetName="PlaceholderText" Property="Visibility" Value="Visible" />
+            </DataTrigger>
+            <Trigger Property="Placeholder" Value="{x:Null}">
+              <Setter TargetName="PlaceholderText" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="Placeholder" Value="">
+              <Setter TargetName="PlaceholderText" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+              <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.45" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- ===== PagerControl ===== -->
+  <Style TargetType="{x:Type ctl:PagerControl}">
+    <Setter Property="IsTabStop" Value="False" />
+    <Setter Property="Padding" Value="0,8" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type ctl:PagerControl}">
+          <Grid Margin="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Button x:Name="PART_Previous" Style="{DynamicResource Ui.Button.Toolbar}"
+                    Command="{TemplateBinding PrevCommand}" Margin="0,0,8,0"
+                    ToolTip="{x:Static ui:UiText.Previous}"
+                    AutomationProperties.Name="{x:Static ui:UiText.Previous}">
+              <TextBlock Text="{x:Static ui:Icons.Previous}" Style="{DynamicResource Ui.Icon}" FontSize="12" />
+            </Button>
+            <StackPanel x:Name="PART_Pages" Grid.Column="1" Orientation="Horizontal"
+                        VerticalAlignment="Center" />
+            <Button x:Name="PART_Next" Grid.Column="2" Style="{DynamicResource Ui.Button.Toolbar}"
+                    Command="{TemplateBinding NextCommand}" Margin="8,0,0,0"
+                    ToolTip="{x:Static ui:UiText.Next}"
+                    AutomationProperties.Name="{x:Static ui:UiText.Next}">
+              <TextBlock Text="{x:Static ui:Icons.Next}" Style="{DynamicResource Ui.Icon}" FontSize="12" />
+            </Button>
+            <TextBlock x:Name="PART_Range" Grid.Column="3" Style="{DynamicResource Ui.Text.Caption}"
+                       HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0" />
+          </Grid>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- ===== DetailDrawer: scrim + panel at the physical right edge (start edge in RTL) ===== -->
+  <Style TargetType="{x:Type ctl:DetailDrawer}">
+    <Setter Property="IsTabStop" Value="False" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type ctl:DetailDrawer}">
+          <Grid x:Name="Root">
+            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+            <Border x:Name="PART_Scrim" Background="{DynamicResource Pencil.Overlay}"
+                    Visibility="Collapsed" Opacity="0" />
+            <Border x:Name="Drawer" Width="{TemplateBinding DrawerWidth}" HorizontalAlignment="Left"
+                    Background="{DynamicResource Pencil.Surface}"
+                    BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="1"
+                    CornerRadius="{DynamicResource Pencil.RadiusMd}"
+                    Panel.ZIndex="1" Visibility="Collapsed">
+              <Grid>
+                <Grid.RowDefinitions>
+                  <RowDefinition Height="Auto" />
+                  <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Grid Margin="16,12,16,8">
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <TextBlock Text="{TemplateBinding Title}" Style="{DynamicResource Ui.Text.Subtitle}"
+                             VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                  <Button x:Name="PART_Close" Grid.Column="1" Style="{DynamicResource Ui.Button.Icon}"
+                          ToolTip="{x:Static ui:UiText.Close}"
+                          AutomationProperties.Name="{x:Static ui:UiText.Close}">
+                    <TextBlock Text="{x:Static ui:Icons.Close}" Style="{DynamicResource Ui.Icon}" FontSize="12" />
+                  </Button>
+                </Grid>
+                <ContentPresenter Grid.Row="1" Content="{TemplateBinding DrawerContent}" Margin="16,0,16,16" />
+              </Grid>
+            </Border>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsOpen" Value="True">
+              <Setter TargetName="PART_Scrim" Property="Visibility" Value="Visible" />
+              <Setter TargetName="PART_Scrim" Property="Opacity" Value="1" />
+              <Setter TargetName="Drawer" Property="Visibility" Value="Visible" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- ===== StatCard / StatCardRow ===== -->
+  <Style TargetType="{x:Type ctl:StatCard}">
+    <Setter Property="Background" Value="{DynamicResource Pencil.Surface}" />
+    <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Border}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Padding" Value="{DynamicResource Pencil.CardPadding}" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="FocusVisualStyle" Value="{StaticResource Ui.FocusVisual}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type ctl:StatCard}">
+          <Border x:Name="Root" Background="{TemplateBinding Background}"
+                  BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}"
+                  CornerRadius="{DynamicResource Pencil.RadiusMd}"
+                  Padding="{TemplateBinding Padding}" SnapsToDevicePixels="True">
+            <Grid>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+              <!-- Top row -->
+              <Grid Grid.Row="0">
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                  <TextBlock Text="{TemplateBinding Label}" Style="{DynamicResource Ui.Text.Label}" Margin="0,0,0,4" />
+                  <StackPanel Orientation="Horizontal">
+                    <TextBlock Text="{TemplateBinding Value}" Style="{DynamicResource Ui.Text.Display}" VerticalAlignment="Center" />
+                    <Border x:Name="TrendChip" Style="{DynamicResource Ui.Chip.Success}" Margin="8,0,0,0" VerticalAlignment="Center">
+                      <TextBlock Text="{TemplateBinding BadgeText}" Style="{DynamicResource Ui.Chip.Text}" />
+                    </Border>
+                  </StackPanel>
+                </StackPanel>
+                <Border x:Name="Badge" Grid.Column="1" Width="44" Height="44" CornerRadius="{DynamicResource Pencil.RadiusMd}"
+                        Background="{DynamicResource Pencil.PrimaryMist}" BorderBrush="{DynamicResource Pencil.Border}"
+                        BorderThickness="1" TextElement.Foreground="{DynamicResource Pencil.Primary}"
+                        VerticalAlignment="Top" Margin="12,0,0,0">
+                  <TextBlock Text="{TemplateBinding Glyph}" Style="{DynamicResource Ui.Icon}" FontSize="20"
+                             Foreground="{Binding (TextElement.Foreground), ElementName=Badge}"
+                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+              </Grid>
+              <!-- Bottom row -->
+              <Border x:Name="FooterRow" Grid.Row="1" BorderBrush="{DynamicResource Pencil.Border}"
+                      BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,8,0,0">
+                <DockPanel LastChildFill="True">
+                  <TextBlock x:Name="SecondaryHintText" DockPanel.Dock="Left" Text="{TemplateBinding SecondaryHint}"
+                             Style="{DynamicResource Ui.Text.Caption}" Foreground="{DynamicResource Pencil.Primary}"
+                             FontWeight="SemiBold" Margin="8,0,0,0" />
+                  <TextBlock x:Name="HintText" Text="{TemplateBinding Hint}"
+                             Style="{DynamicResource Ui.Text.Caption}" TextWrapping="Wrap" />
+                </DockPanel>
+              </Border>
+            </Grid>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="BadgeText" Value="{x:Null}">
+              <Setter TargetName="TrendChip" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="BadgeText" Value="">
+              <Setter TargetName="TrendChip" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="SecondaryHint" Value="{x:Null}">
+              <Setter TargetName="SecondaryHintText" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="SecondaryHint" Value="">
+              <Setter TargetName="SecondaryHintText" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="Hint" Value="{x:Null}">
+              <Setter TargetName="HintText" Property="Visibility" Value="Collapsed" />
+              <Setter TargetName="FooterRow" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="Hint" Value="">
+              <Setter TargetName="HintText" Property="Visibility" Value="Collapsed" />
+              <Setter TargetName="FooterRow" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="IsSelected" Value="True">
+              <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+              <Setter TargetName="Root" Property="BorderThickness" Value="2" />
+              <Setter TargetName="Root" Property="Background" Value="{DynamicResource Pencil.PrimaryMist}" />
+            </Trigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property="IsMouseOver" Value="True" />
+                <Condition Property="Command" Value="{x:Null}" />
+              </MultiTrigger.Conditions>
+              <Setter Property="Cursor" Value="Arrow" />
+            </MultiTrigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property="IsMouseOver" Value="True" />
+                <Condition Property="IsEnabled" Value="True" />
+              </MultiTrigger.Conditions>
+              <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Pencil.BorderStrong}" />
+            </MultiTrigger>
+            <Trigger Property="Command" Value="{x:Null}">
+              <Setter Property="Cursor" Value="Arrow" />
+              <Setter Property="Focusable" Value="False" />
+              <Setter Property="IsTabStop" Value="False" />
+            </Trigger>
+            <Trigger Property="Severity" Value="Neutral">
+              <Setter TargetName="Badge" Property="Background" Value="{DynamicResource Pencil.SurfaceAlt}" />
+              <Setter TargetName="Badge" Property="TextElement.Foreground" Value="{DynamicResource Pencil.Neutral}" />
+            </Trigger>
+            <Trigger Property="Severity" Value="Success">
+              <Setter TargetName="Badge" Property="Background" Value="{DynamicResource Pencil.SuccessSoft}" />
+              <Setter TargetName="Badge" Property="TextElement.Foreground" Value="{DynamicResource Pencil.Success}" />
+            </Trigger>
+            <Trigger Property="Severity" Value="Warning">
+              <Setter TargetName="Badge" Property="Background" Value="{DynamicResource Pencil.WarningSoft}" />
+              <Setter TargetName="Badge" Property="TextElement.Foreground" Value="{DynamicResource Pencil.Warning}" />
+            </Trigger>
+            <Trigger Property="Severity" Value="Danger">
+              <Setter TargetName="Badge" Property="Background" Value="{DynamicResource Pencil.DangerSoft}" />
+              <Setter TargetName="Badge" Property="TextElement.Foreground" Value="{DynamicResource Pencil.Danger}" />
+            </Trigger>
+            <Trigger Property="Severity" Value="Info">
+              <Setter TargetName="Badge" Property="Background" Value="{DynamicResource Pencil.InfoSoft}" />
+              <Setter TargetName="Badge" Property="TextElement.Foreground" Value="{DynamicResource Pencil.Info}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.45" />
+              <Setter Property="Cursor" Value="Arrow" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style TargetType="{x:Type ctl:StatCardRow}">
+    <Setter Property="IsTabStop" Value="False" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type ctl:StatCardRow}">
+          <ItemsControl ItemsSource="{TemplateBinding Cards}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <UniformGrid Rows="1" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <ctl:StatCard Glyph="{Binding Glyph}" Value="{Binding Value}" Label="{Binding Label}"
+                               Hint="{Binding Hint}" Severity="{Binding Severity}"
+                               BadgeText="{Binding BadgeText}" SecondaryHint="{Binding SecondaryHint}"
+                               Command="{Binding Command}" IsSelected="{Binding IsSelected}" Margin="4" />
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- ===== DateRangePicker: unified From/To inline inputs + days badge + calendar range popup ===== -->
+  <Style TargetType="{x:Type ctl:DateRangePicker}">
+    <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
+    <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeight}" />
+    <Setter Property="IsTabStop" Value="False" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type ctl:DateRangePicker}">
+          <Grid SnapsToDevicePixels="True">
+            <Border x:Name="Halo" Margin="-2" BorderThickness="2" BorderBrush="Transparent"
+                    CornerRadius="8" IsHitTestVisible="False" />
+            <Border x:Name="Root" Background="{DynamicResource Pencil.Surface}"
+                    BorderBrush="{DynamicResource Pencil.BorderStrong}" BorderThickness="1"
+                    CornerRadius="{DynamicResource Pencil.RadiusSm}">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <UniformGrid Grid.Column="0" Rows="1">
+                  <DockPanel VerticalAlignment="Center">
+                    <TextBlock x:Name="FromPrefix" DockPanel.Dock="Left"
+                               Text="{x:Static ui:UiText.DateRangeFrom}"
+                               Style="{DynamicResource Ui.Text.Caption}"
+                               VerticalAlignment="Center" Margin="8,0,4,0" />
+                    <TextBox x:Name="PART_FromInput"
+                             Style="{StaticResource Ui.SearchBox.InnerInput}"
+                             Text="{Binding FromDate, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             FlowDirection="LeftToRight"
+                             VerticalAlignment="Center"
+                             ToolTip="YYYY-MM-DD"
+                             AutomationProperties.Name="{x:Static ui:UiText.DateRangeStartName}" />
+                  </DockPanel>
+
+                  <DockPanel x:Name="RangeToSegment" VerticalAlignment="Center">
+                    <Border DockPanel.Dock="Left" Width="1" Height="16"
+                            Background="{DynamicResource Pencil.Border}"
+                            VerticalAlignment="Center" Margin="4,0" />
+                    <TextBlock DockPanel.Dock="Left"
+                               Text="{x:Static ui:UiText.DateRangeTo}"
+                               Style="{DynamicResource Ui.Text.Caption}"
+                               VerticalAlignment="Center" Margin="4,0,4,0" />
+                    <TextBox x:Name="PART_ToInput"
+                             Style="{StaticResource Ui.SearchBox.InnerInput}"
+                             Text="{Binding ToDate, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             FlowDirection="LeftToRight"
+                             VerticalAlignment="Center"
+                             ToolTip="YYYY-MM-DD"
+                             AutomationProperties.Name="{x:Static ui:UiText.DateRangeEndName}" />
+                  </DockPanel>
+                </UniformGrid>
+
+                <Border x:Name="BadgeChip" Grid.Column="1"
+                        Style="{DynamicResource Ui.Chip.Primary}"
+                        Margin="4,0" VerticalAlignment="Center">
+                  <TextBlock Text="{TemplateBinding BadgeText}"
+                             Style="{DynamicResource Ui.Chip.Text}"
+                             AutomationProperties.LiveSetting="Polite" />
+                </Border>
+
+                <ToggleButton x:Name="PART_CalendarButton" Grid.Column="2"
+                              Style="{DynamicResource Ui.ToggleButton.Bare}"
+                              Width="32"
+                              IsChecked="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                              ToolTip="{x:Static ui:UiText.DateRangeOpenCalendar}"
+                              AutomationProperties.Name="{x:Static ui:UiText.DateRangeOpenCalendar}">
+                  <TextBlock Text="{x:Static ui:Icons.Calendar}"
+                             Style="{DynamicResource Ui.Icon}"
+                             Foreground="{DynamicResource Pencil.Primary}"
+                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </ToggleButton>
+              </Grid>
+            </Border>
+
+            <Popup x:Name="PART_Popup" Placement="Bottom"
+                   PlacementTarget="{Binding ElementName=Root}"
+                   IsOpen="{Binding IsDropDownOpen, Mode=TwoWay, RelativeSource={RelativeSource TemplatedParent}}"
+                   StaysOpen="False" AllowsTransparency="True"
+                   PopupAnimation="Slide">
+              <Border Margin="0,4,0,0" Padding="12"
+                      Background="{DynamicResource Pencil.Surface}"
+                      BorderBrush="{DynamicResource Pencil.BorderStrong}" BorderThickness="1"
+                      CornerRadius="{DynamicResource Pencil.RadiusMd}"
+                      SnapsToDevicePixels="True">
+                <StackPanel>
+                  <TextBlock Text="{TemplateBinding StatusText}"
+                             Style="{DynamicResource Ui.Text.Caption}"
+                             Foreground="{DynamicResource Pencil.Primary}"
+                             FontWeight="SemiBold"
+                             Margin="0,0,0,8" />
+                  <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                    <Button x:Name="PART_TodayButton"
+                            Style="{DynamicResource Ui.Button.Toolbar}"
+                            Content="{x:Static ui:UiText.DateRangePresetToday}"
+                            Margin="0,0,4,0" />
+                    <Button x:Name="PART_TwoDaysButton"
+                            Style="{DynamicResource Ui.Button.Toolbar}"
+                            Content="{x:Static ui:UiText.DateRangePresetTwoDays}"
+                            Margin="0,0,4,0" />
+                    <Button x:Name="PART_ThreeDaysButton"
+                            Style="{DynamicResource Ui.Button.Toolbar}"
+                            Content="{x:Static ui:UiText.DateRangePresetThreeDays}"
+                            Margin="0,0,4,0" />
+                    <Button x:Name="PART_WeekButton"
+                            Style="{DynamicResource Ui.Button.Toolbar}"
+                            Content="{x:Static ui:UiText.DateRangePresetWeek}" />
+                  </StackPanel>
+                  <Calendar x:Name="PART_Calendar"
+                            SelectionMode="SingleRange"
+                            HorizontalAlignment="Center" />
+                </StackPanel>
+              </Border>
+            </Popup>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="BadgeText" Value="{x:Null}">
+              <Setter TargetName="BadgeChip" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="BadgeText" Value="">
+              <Setter TargetName="BadgeChip" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="IsRangeEnabled" Value="False">
+              <Setter TargetName="FromPrefix" Property="Visibility" Value="Collapsed" />
+              <Setter TargetName="RangeToSegment" Property="Visibility" Value="Collapsed" />
+              <Setter TargetName="PART_TwoDaysButton" Property="Visibility" Value="Collapsed" />
+              <Setter TargetName="PART_ThreeDaysButton" Property="Visibility" Value="Collapsed" />
+              <Setter TargetName="PART_WeekButton" Property="Visibility" Value="Collapsed" />
+            </Trigger>
+            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+              <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+              <Setter TargetName="Halo" Property="BorderBrush" Value="{DynamicResource Pencil.FocusRing}" />
+            </Trigger>
+            <Trigger Property="IsDropDownOpen" Value="True">
+              <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+              <Setter TargetName="Halo" Property="BorderBrush" Value="{DynamicResource Pencil.FocusRing}" />
+            </Trigger>
+            <Trigger Property="ctl:FormField.HasError" Value="True">
+              <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Pencil.Danger}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.45" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+  <Style x:Key="Ui.Timetable.EmptyCell" TargetType="Border">
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Border}" />
+    <Setter Property="BorderThickness" Value="0.5" />
+    <Setter Property="Background" Value="{DynamicResource Pencil.Background}" />
+    <Setter Property="Opacity" Value="0.35" />
+    <Setter Property="Margin" Value="4" />
+    <Setter Property="CornerRadius" Value="{DynamicResource Pencil.RadiusSm}" />
+  </Style>
+</ResourceDictionary>

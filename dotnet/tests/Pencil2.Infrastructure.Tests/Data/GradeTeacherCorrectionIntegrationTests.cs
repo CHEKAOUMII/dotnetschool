@@ -144,7 +144,8 @@ public sealed class GradeTeacherCorrectionIntegrationTests
         seed.EducationSubjects.AddRange(
             new Pencil2.Domain.Lookups.EducationSubject { SubjectCode = "Math EXAM1", LabelAr = "Math first assessment" },
             new Pencil2.Domain.Lookups.EducationSubject { SubjectCode = "Math EXAM2", LabelAr = "Math second assessment" },
-            new Pencil2.Domain.Lookups.EducationSubject { SubjectCode = "Other", LabelAr = "Unreviewed subject" });
+            new Pencil2.Domain.Lookups.EducationSubject { SubjectCode = "Other", LabelAr = "Unreviewed subject" },
+            new Pencil2.Domain.Lookups.EducationSubject { SubjectCode = "FR", LabelAr = "French" });
         seed.GradeImportBatches.Add(new GradeImportBatch
         {
             Id = 10,
@@ -889,5 +890,75 @@ public sealed class GradeTeacherCorrectionIntegrationTests
             .SingleOrDefaultAsync(s => s.SubjectCode == "OUTER_KEEP"));
         GradeRecord grade = await check.Grades.SingleAsync(g => g.Id == gradeId);
         Assert.Equal("Canonical Target Teacher", grade.TeacherName);
+    }
+
+    [Theory]
+    [InlineData("payload")]        // confirmed digest binds a different payload
+    [InlineData("target")]         // different grade record targeted
+    [InlineData("reason")]         // different stated reason
+    [InlineData("actor")]          // a different actor after confirmation
+    [InlineData("session-switch")] // confirmation invalidated after prepare
+    public async Task MismatchedConfirmationIsRefusedAndLeavesTheRecordIntact(string mutation)
+    {
+        await using ImportBatchTestDatabase database = await ImportBatchTestDatabase.CreateAsync();
+        var (gradeId, targetTeacherId, _, _, _, _) = await SeedAsync(database);
+        var harness = new Harness(database);
+        GradeTeacherCorrectionRequest request = await harness.CaptureAsync(gradeId, targetTeacherId);
+
+        using PendingCorrection pending = harness.Execution.Prepare(GradeTeacherCorrection.For(request, Cycle));
+        using ConfirmedCorrection confirmed = pending.Confirm(request.Reason);
+
+        GradeTeacherCorrectionRequest attempted = mutation switch
+        {
+            "payload" => request with { ExpectedStateHash = "TAMPERED" },
+            "target" => request with { GradeId = gradeId + 1000 },
+            "reason" => request with { Reason = "tampered reason" },
+            _ => request,
+        };
+        if (mutation == "actor")
+        {
+            harness.Actor.Current = new ActorContext(99, Cycle, new HashSet<string> { Roles.Admin });
+        }
+        else if (mutation == "session-switch")
+        {
+            harness.Actor.CorrectionStamp = new(1, 2, HistoricalYear);
+        }
+
+        Exception? failure = await Record.ExceptionAsync(
+            () => confirmed.ExecuteAsync(ct => harness.Service.CorrectHistoricalGradeTeacherAsync(attempted, ct)));
+        Assert.IsType<InvalidOperationException>(failure);
+
+        await using Pencil2DbContext check = harness.Factory.CreateDbContext();
+        GradeRecord row = await check.Grades.SingleAsync(g => g.Id == gradeId);
+        Assert.Equal("Old Initial Teacher", row.TeacherName);
+        Assert.Equal("legacy_unresolved", row.TeacherResolution);
+        Assert.Empty(await check.AuditLog.Where(a => a.Reason == request.Reason).ToListAsync());
+    }
+
+    [Fact]
+    public async Task DirectAdapterCallWithAbsentOrInvalidConfirmationIsRefused()
+    {
+        await using ImportBatchTestDatabase database = await ImportBatchTestDatabase.CreateAsync();
+        var (gradeId, targetTeacherId, _, _, _, _) = await SeedAsync(database);
+        var harness = new Harness(database);
+        GradeTeacherCorrectionRequest request = await harness.CaptureAsync(gradeId, targetTeacherId);
+
+        var store = new EfGradeTeacherCorrectionStore(harness.Scope, harness.Unit, harness.Actor, harness.Clock);
+
+        // Absent confirmation: the adapter must fail closed on its own.
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.CorrectAsync(request));
+
+        // Invalid confirmation: confirmed for a different payload than the adapter call.
+        using PendingCorrection pending = harness.Execution.Prepare(
+            GradeTeacherCorrection.For(request with { ExpectedStateHash = "TAMPERED" }, Cycle));
+        using ConfirmedCorrection confirmed = pending.Confirm(request.Reason);
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => confirmed.ExecuteAsync(ct => store.CorrectAsync(request, ct)));
+
+        await using Pencil2DbContext check = harness.Factory.CreateDbContext();
+        GradeRecord row = await check.Grades.SingleAsync(g => g.Id == gradeId);
+        Assert.Equal("Old Initial Teacher", row.TeacherName);
+        Assert.Equal("legacy_unresolved", row.TeacherResolution);
+        Assert.Empty(await check.AuditLog.Where(a => a.Reason == request.Reason).ToListAsync());
     }
 }

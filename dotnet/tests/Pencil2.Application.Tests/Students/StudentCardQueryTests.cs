@@ -234,10 +234,12 @@ public sealed class StudentCardQueryTests
 
         StudentCardDto card = await query.BuildAsync(Dto(), "2025/2026");
 
-        // H3: (12*3 + 16*2) / 5 = 13.6 — the card used to report '—' (incomplete).
+        // Behavior decision: StudentCardQuery uses the shared semester-first annual policy
+        // (StudentAverages.ComputeStudentAverages) instead of pooled cross-semester averaging (13.6):
+        // Term 1 = 10, Term 2 = (14*3 + 16*2) / 5 = 14.8, General = (10 + 14.8) / 2 = 12.4.
         Assert.False(card.Kpis.GeneralIncomplete);
         Assert.NotNull(card.Kpis.GeneralAverage);
-        Assert.Equal(13.6, card.Kpis.GeneralAverage!.Value, precision: 5);
+        Assert.Equal(12.4, card.Kpis.GeneralAverage!.Value, precision: 5);
     }
 
     [Fact]

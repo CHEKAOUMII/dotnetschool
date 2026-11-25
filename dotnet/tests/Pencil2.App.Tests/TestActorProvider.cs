@@ -13,4 +13,20 @@ internal sealed class TestActorProvider(ActorContext actor) : IActorProvider
 
     public static TestActorProvider Writer(string cycleCode = CycleCodes.Collegial) =>
         new(new ActorContext(2, cycleCode, new HashSet<string> { Roles.Teacher }));
+
+    public static TestActorProvider ForRole(string role, string cycleCode = CycleCodes.Collegial) =>
+        new(new ActorContext(
+            3,
+            cycleCode,
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { role }));
+
+    public static IActorProvider Unauthenticated() => new UnauthenticatedActorProvider();
+
+    private sealed class UnauthenticatedActorProvider : IActorProvider
+    {
+        public ActorContext Current =>
+            throw new AuthorizationException(
+                AuthorizationErrorCodes.AuthRequired,
+                string.Empty);
+    }
 }

@@ -3,12 +3,16 @@ using System.ComponentModel;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Documents;
+using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Common.Session;
 using Pencil2.App.Navigation;
+using Pencil2.App.Services;
 using Pencil2.App.Timetable.Output;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Levels;
+using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Timetable;
 
 namespace Pencil2.App.Timetable;
@@ -116,6 +120,9 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
     private readonly ICandidateTeachersProvider _candidateProvider;
     private readonly IActorProvider? _actorProvider;
     private readonly ITimetableOutputService? _output;
+    private readonly ISchoolIdentityStore? _identityStore;
+    private readonly IMessageService? _messages;
+    private ITimetableWorkspace? _subscribedWorkspace;
 
     private readonly Dictionary<string, RedistributionCandidateTeacher> _pendingAssignments = new(StringComparer.OrdinalIgnoreCase);
 
@@ -173,7 +180,10 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
         ICandidateTeachersProvider? candidateProvider = null,
         IActorProvider? actorProvider = null,
         GradeReassignmentReviewService? gradeReviewService = null,
-        ITimetableOutputService? output = null)
+        ITimetableOutputService? output = null,
+        IDocumentOutputService? documentOutput = null,
+        ISchoolIdentityStore? identityStore = null,
+        IMessageService? messages = null)
         : base(errors)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
@@ -184,10 +194,14 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
         _candidateProvider = candidateProvider ?? new TimetableCandidateTeachersProvider();
         _actorProvider = actorProvider;
         _output = output;
+        _documents = documentOutput;
+        _identityStore = identityStore;
         _gradeReviewService = gradeReviewService;
+        _messages = messages;
 
         // Commands
         PrintCommand = GuardedCommand(PrintAsync, () => Workspace is not null && _output is not null && !IsBusy);
+        PdfPreviewCommand = GuardedCommand(PreviewPdfAsync, () => Workspace is not null && _documents is not null && !IsBusy);
         ExportXmlCommand = GuardedCommand(ct => ExportAsync(null, ct), () => Workspace is not null && _output is not null && !IsBusy);
         ExportCsvCommand = GuardedCommand(ct => ExportAsync(TimetableChangeReportFormat.Csv, ct), () => Workspace is not null && _output is not null && !IsBusy);
         ExportJsonCommand = GuardedCommand(ct => ExportAsync(TimetableChangeReportFormat.Json, ct), () => Workspace is not null && _output is not null && !IsBusy);
@@ -207,6 +221,7 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
     }
 
     public ITimetableWorkspace? Workspace => _session.CurrentWorkspace;
+    public string SchoolYear => Workspace?.SchoolYear ?? string.Empty;
 
     public new bool IsDirty => _session.IsDirty;
     bool IDirtyAware.IsDirty => _session.IsDirty;
@@ -340,6 +355,8 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
 
     // Commands
     public IAsyncRelayCommand PrintCommand { get; }
+    public IAsyncRelayCommand PdfPreviewCommand { get; }
+    private readonly IDocumentOutputService? _documents;
     public IAsyncRelayCommand ExportXmlCommand { get; }
     public IAsyncRelayCommand ExportCsvCommand { get; }
     public IAsyncRelayCommand ExportJsonCommand { get; }
@@ -369,8 +386,16 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
         }
 
         var workspace = await _session.GetOrLoadWorkspaceAsync(schoolYear, cycleCode, ct).ConfigureAwait(true);
-        workspace.DraftChanged -= OnWorkspaceDraftChanged;
-        workspace.DraftChanged += OnWorkspaceDraftChanged;
+        if (!ReferenceEquals(_subscribedWorkspace, workspace))
+        {
+            if (_subscribedWorkspace is not null)
+            {
+                _subscribedWorkspace.DraftChanged -= OnWorkspaceDraftChanged;
+            }
+
+            _subscribedWorkspace = workspace;
+            workspace.DraftChanged += OnWorkspaceDraftChanged;
+        }
 
         RefreshFromWorkspace();
     }
@@ -387,6 +412,7 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
 
     private void RefreshFromWorkspace()
     {
+        OnPropertyChanged(nameof(SchoolYear));
         if (Workspace is null)
         {
             _allRowItems.Clear();
@@ -399,26 +425,38 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
 
         IReadOnlyList<TimetableRedistributionRow> domainRows = TimetableRedistributionRow.BuildRows(Workspace.DraftDocument);
         string schoolYear = Workspace.SchoolYear;
+        string cycleCode = Workspace.CycleCode;
+        IReadOnlyList<RedistributionCandidateTeacher> masterCandidates =
+            _candidateProvider.GetAllCandidateTeachers(schoolYear, cycleCode, Workspace.DraftDocument);
 
-        // Build item view models while retaining existing pending selections
+        // Build item view models while retaining only still-eligible pending selections
         var newItems = new List<TimetableRedistributionRowItemViewModel>(domainRows.Count);
+        bool droppedStalePending = false;
 
         foreach (var row in domainRows)
         {
-            var candidates = _candidateProvider.GetCandidateTeachers(
-                schoolYear,
-                Workspace.DraftDocument,
-                row.SubjectCode,
-                row.SubjectName);
+            IReadOnlyList<RedistributionCandidateTeacher> candidates =
+                TimetableCandidateTeachersProvider.OrderCandidatesForSubject(
+                    masterCandidates,
+                    row.SubjectCode,
+                    row.SubjectName);
 
             var item = new TimetableRedistributionRowItemViewModel(row, candidates, OnRowSelectionChanged);
 
             if (_pendingAssignments.TryGetValue(row.RowKey, out var pendingTeacher))
             {
-                // Re-bind matching candidate instance
-                var matched = candidates.FirstOrDefault(c => string.Equals(c.TeacherKey, pendingTeacher.TeacherKey, StringComparison.OrdinalIgnoreCase))
-                    ?? pendingTeacher;
-                item.SetSelectedWithoutNotify(matched);
+                // Re-bind matching candidate instance or drop stale selection when eligibility/cycle changes
+                var matched = candidates.FirstOrDefault(c => string.Equals(c.TeacherKey, pendingTeacher.TeacherKey, StringComparison.OrdinalIgnoreCase));
+                if (matched is not null)
+                {
+                    item.SetSelectedWithoutNotify(matched);
+                }
+                else
+                {
+                    _pendingAssignments.Remove(row.RowKey);
+                    droppedStalePending = true;
+                    item.SetSelectedWithoutNotify(null);
+                }
             }
             else
             {
@@ -430,6 +468,13 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
         }
 
         _allRowItems = newItems;
+
+        if (droppedStalePending)
+        {
+            InvalidateGradeReview();
+            OnPropertyChanged(nameof(PendingChangesCount));
+            NotifyCommandsCanExecute();
+        }
 
         PopulateFilterOptions();
         ApplyFilters();
@@ -732,6 +777,26 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
         var result = await Workspace.SaveAsync(_saveService, operationSummary: "Redistribution save", ct: ct)
             .ConfigureAwait(true);
 
+        if (!result.Success)
+        {
+            string errorText = result.ErrorMessage ?? "تعذر حفظ جدول الحصص.";
+            if (result.FailureException is { } failureEx)
+            {
+                UserError described = DescribeError(failureEx);
+                if (!string.IsNullOrEmpty(described.ReferenceSuffix))
+                {
+                    errorText += described.ReferenceSuffix;
+                }
+            }
+
+            ValidationSummary = errorText;
+            _messages?.Toast(errorText, MessageSeverity.Error);
+        }
+        else
+        {
+            ValidationSummary = "تم حفظ التعديلات بنجاح.";
+        }
+
         NotifyStateChanged();
         return result.Success;
     }
@@ -779,9 +844,29 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
         {
             return;
         }
+
+        using IDisposable busy = BeginBusy();
+        await _output.PrintPreparedAsync(
+            () => CaptureRedistributionSnapshot(workspace),
+            _identityStore,
+            ct).ConfigureAwait(true);
+    }
+
+    private TimetablePdfSnapshot CaptureRedistributionSnapshot(ITimetableWorkspace workspace)
+    {
         var rows = _filteredRowItems.Select(row => row.DomainRow with { TargetTeacher = row.SelectedTargetTeacher }).ToArray();
-        await _output.PrintAsync(new TimetablePrintRequest(workspace.SchoolYear, workspace.CycleCode,
-            workspace.IsDirty, TimetableOutputKind.Redistribution, "", workspace.DraftDocument.Clone(), rows), ct);
+        string context = $"المستوى: {SelectedLevel} — المادة: {SelectedSubject} — الأستاذ: {SelectedTeacher} — البحث: {SearchText}";
+        return TimetablePdfSnapshot.Capture(new TimetablePrintRequest(
+            workspace.SchoolYear,
+            workspace.CycleCode,
+            workspace.IsDirty,
+            TimetableOutputKind.Redistribution,
+            TimetablePdfSnapshot.RedistributionTitle,
+            workspace.DraftDocument,
+            rows)
+        {
+            ShowSeal = false,
+        }, TimeProvider.System.GetLocalNow(), context);
     }
 
     private async Task ExportAsync(TimetableChangeReportFormat? format, CancellationToken ct)
@@ -800,6 +885,29 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
         }
     }
 
+    private async Task PreviewPdfAsync(CancellationToken ct)
+    {
+        if (Workspace is not { } workspace || _documents is null)
+        {
+            return;
+        }
+
+        using IDisposable busy = BeginBusy();
+        using var admission = CancellationTokenSource.CreateLinkedTokenSource(ct, PageToken);
+        PreviewAdmission result = _output is not null
+            ? await _output.PreviewPdfAsync(
+                () => CaptureRedistributionSnapshot(workspace),
+                _documents,
+                _identityStore,
+                admission.Token).ConfigureAwait(true)
+            : await TimetableOutputService.OpenPreparedPdfAsync(
+                () => CaptureRedistributionSnapshot(workspace),
+                _documents,
+                _identityStore,
+                admission.Token).ConfigureAwait(true);
+        DocumentPreviewFeedback.NotifyIfClosing(result, _messages, message => ValidationSummary = message);
+    }
+
     private void NotifyStateChanged()
     {
         OnPropertyChanged(nameof(IsDirty));
@@ -816,6 +924,7 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
         ReviewGradesCommand.NotifyCanExecuteChanged();
         CancelChangesCommand.NotifyCanExecuteChanged();
         PrintCommand.NotifyCanExecuteChanged();
+        PdfPreviewCommand.NotifyCanExecuteChanged();
         ExportXmlCommand.NotifyCanExecuteChanged();
         ExportCsvCommand.NotifyCanExecuteChanged();
         ExportJsonCommand.NotifyCanExecuteChanged();
@@ -898,9 +1007,10 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
 
     public override void Dispose()
     {
-        if (_session.CurrentWorkspace is { } ws)
+        if (_subscribedWorkspace is not null)
         {
-            ws.DraftChanged -= OnWorkspaceDraftChanged;
+            _subscribedWorkspace.DraftChanged -= OnWorkspaceDraftChanged;
+            _subscribedWorkspace = null;
         }
         base.Dispose();
     }

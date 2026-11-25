@@ -39,7 +39,7 @@ public sealed class PageVisibilityParityTests
     public void PageVisibilityMatchesTheLegacyMatrixExceptSettingsUsers()
     {
         Assert.Equal(48, PageIds.Length);
-        Assert.Equal(48, RoleCapabilities.PageIds.Count);
+        Assert.Equal(51, RoleCapabilities.PageIds.Count);
 
         foreach (string role in RolesUnderTest)
         {
@@ -75,6 +75,19 @@ public sealed class PageVisibilityParityTests
         Assert.True(RoleCapabilities.CanViewPage("Teacher", "students-list"));
         Assert.True(RoleCapabilities.CanViewPage("PRINCIPAL", "settings-school"));
         Assert.False(RoleCapabilities.CanViewPage("VIEWER", "students-register"));
+    }
+
+    [Fact]
+    public void NewResultsManagementPagesFollowConfiguredRoles()
+    {
+        Assert.True(RoleCapabilities.CanViewPage(Roles.Teacher, "periodic-grade-sheets"));
+        Assert.False(RoleCapabilities.CanViewPage(Roles.AdminAssistant, "periodic-grade-sheets"));
+
+        Assert.True(RoleCapabilities.CanViewPage(Roles.AdminAssistant, "exam-paper-tracking"));
+        Assert.False(RoleCapabilities.CanViewPage(Roles.Teacher, "exam-paper-tracking"));
+
+        Assert.True(RoleCapabilities.CanViewPage(Roles.EducationalSpecialist, "class-council"));
+        Assert.False(RoleCapabilities.CanViewPage(Roles.Teacher, "class-council"));
     }
 
     private static bool IsAdminOrDeveloper(string role) =>

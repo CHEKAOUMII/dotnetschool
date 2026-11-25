@@ -1,13 +1,16 @@
+using Pencil2.App.Common.Documents;
 using Microsoft.Extensions.Time.Testing;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Teachers;
 using Pencil2.App.Tests.TestDoubles;
+using Pencil2.App.Tests.TestSupport;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Calendar;
 using Pencil2.Application.Data;
 using Pencil2.Application.Grades;
+using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Teachers;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Lookups;
@@ -108,12 +111,59 @@ public sealed class TeachersViewModelListTests
         }
     }
 
-    private static TeachersViewModel CreateViewModel(
+    private sealed class RouterMessages : IMessageService
+    {
+        public bool ConfirmAnswer { get; set; } = true;
+        public int ConfirmCalls { get; private set; }
+        public List<(string Message, MessageSeverity Severity)> Toasts { get; } = [];
+
+        public void Toast(
+            string message,
+            MessageSeverity severity = MessageSeverity.Info) =>
+            Toasts.Add((message, severity));
+
+        public ILoadingHandle Loading(string message) =>
+            throw new NotImplementedException();
+
+        public Task<ConfirmResult> ConfirmAsync(
+            ConfirmRequest request,
+            CancellationToken ct = default)
+        {
+            ConfirmCalls++;
+            return Task.FromResult(new ConfirmResult(ConfirmAnswer, null, false));
+        }
+
+        public Task<int> ActionAsync(
+            ActionRequest request,
+            CancellationToken ct = default) =>
+            Task.FromResult(-1);
+
+        public void ReportValidation(IEnumerable<FieldValidation> issues)
+        {
+        }
+
+        public event EventHandler<(string Message, MessageSeverity Severity)>? ToastRaised
+        {
+            add { }
+            remove { }
+        }
+
+        public event EventHandler<IReadOnlyList<FieldValidation>>? ValidationReported
+        {
+            add { }
+            remove { }
+        }
+    }
+
+    internal static TeachersViewModel CreateViewModel(
         IReadOnlyList<Teacher> teachers,
         TimeProvider? timeProvider = null,
         INavigationService? navigation = null,
         ITeacherListPrintService? printer = null,
-        AssignmentReviewService? review = null)
+        AssignmentReviewService? review = null,
+        IDocumentOutputService? documentOutput = null,
+        ISchoolIdentityStore? identityStore = null,
+        TeacherWorkspaceViewModel? workspace = null)
     {
         var service = new TeacherService(
             new FakeTeacherRepository(teachers), TestActorProvider.Admin());
@@ -121,10 +171,68 @@ public sealed class TeachersViewModelListTests
             new FakeAffiliationRepository(), TestActorProvider.Admin(), new StubUnitOfWork());
         return new TeachersViewModel(
             service, affiliations, new RecordingErrorSink(), timeProvider: timeProvider,
-            navigation: navigation, printer: printer, assignmentReview: review)
+            navigation: navigation, printer: printer, assignmentReview: review, documentOutput: documentOutput,
+            identityStore: identityStore, workspace: workspace,
+            actorProvider: workspace is null ? null : TestActorProvider.Admin())
         {
             SchoolYear = "2025/2026",
         };
+    }
+
+    private sealed class FakeDocumentOutput : IDocumentOutputService
+    {
+        public PdfPreviewRequest? Request { get; private set; }
+        public Task<PreviewAdmission> TryOpenPreviewAsync(PdfPreviewRequest request, CancellationToken cancellationToken = default)
+        {
+            Request = request;
+            return Task.FromResult(PreviewAdmission.Accepted);
+        }
+        public Task CloseAsync() => Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task PdfCapturesFilteredTeachersAndLoadedYearAsSnapshot()
+    {
+        var teachers = ManyTeachers(45);
+        var output = new FakeDocumentOutput();
+        var vm = CreateViewModel(teachers, documentOutput: output);
+        await vm.RefreshAsync();
+        vm.SearchText = "أستاذ";
+        vm.GenderFilter = TeacherQuery.GenderFemale;
+        vm.SubjectFilter = "رياضيات";
+        vm.CadreFilter = "إطار";
+        vm.SetPage(2);
+        vm.SchoolYear = "2026/2027";
+        vm.ShowSeal = true;
+        Assert.True(vm.PdfPreviewCommand.CanExecute(null));
+        await vm.PreviewPdfAsync();
+        var request = Assert.IsType<PdfPreviewRequest>(output.Request);
+        var document = Assert.IsType<TeacherListPdfDocument>(request.Document);
+        Assert.Equal(22, document.Rows.Length);
+        Assert.Equal("2025/2026", request.Metadata.SchoolYear);
+        Assert.True(request.Metadata.ShowSeal);
+        Assert.Contains("البحث: أستاذ", request.Metadata.Context);
+        Assert.Contains("المادة: رياضيات", request.Metadata.Context);
+        Assert.Contains($"الجنس: {TeacherQuery.GenderFemale}", request.Metadata.Context);
+        Assert.Contains("الإطار: إطار", request.Metadata.Context);
+        Assert.Contains("المصدر:", request.Metadata.Context);
+        Assert.Contains("الوظيفة:", request.Metadata.Context);
+        Assert.Contains("الفائض فقط:", request.Metadata.Context);
+        Assert.Contains("للمراجعة فقط:", request.Metadata.Context);
+        var captured = document.Rows.ToArray();
+        teachers[1].FullName = "changed";
+        teachers.Clear();
+        vm.ClearFilters();
+        vm.Dispose();
+        Assert.Equal(captured, document.Rows.ToArray());
+    }
+
+    [Fact]
+    public async Task PdfIsDisabledForEmptyRoster()
+    {
+        var vm = CreateViewModel([], documentOutput: new FakeDocumentOutput());
+        await vm.RefreshAsync();
+        Assert.False(vm.PdfPreviewCommand.CanExecute(null));
     }
 
     private static List<Teacher> ManyTeachers(int count)
@@ -503,7 +611,12 @@ public sealed class TeachersViewModelListTests
     {
         ResxLocalizer localizer = new();
         WpfMessageService messages = new(localizer);
-        NavigationService navigation = new(messages, localizer);
+        NavigationService navigation = new(
+            messages,
+            localizer,
+            new PageRegistry(),
+            FakeModuleAvailability.AllAvailable(),
+            TestActorProvider.Admin());
         PageRegistrations.RegisterFactories(navigation, _ => new object());
         TeachersViewModel vm = CreateViewModel(ManyTeachers(3), navigation: navigation);
         await vm.RefreshAsync();
@@ -511,6 +624,66 @@ public sealed class TeachersViewModelListTests
         await vm.OpenImportCenterAsync();
 
         Assert.Equal("settings-imports", navigation.CurrentPageId);
+    }
+
+    [Fact]
+    public async Task ImportShortcutDeniedForViewerAndPromptsWhenDirtyWithRealRouter()
+    {
+        var viewerMessages = new RouterMessages();
+        var viewerNavigation = new NavigationService(
+            viewerMessages,
+            new ResxLocalizer(),
+            new PageRegistry(),
+            FakeModuleAvailability.AllAvailable(),
+            TestActorProvider.ForRole(Roles.Viewer));
+        int viewerSettingsFactoryCalls = 0;
+        using TeachersViewModel viewer = CreateViewModel([], navigation: viewerNavigation);
+        viewerNavigation.RegisterFactory("teachers-list", () => viewer);
+        viewerNavigation.RegisterFactory("settings-imports", () =>
+        {
+            viewerSettingsFactoryCalls++;
+            return new object();
+        });
+        Assert.True(await viewerNavigation.NavigateAsync("teachers-list"));
+
+        await viewer.OpenImportCenterAsync();
+
+        Assert.Equal("teachers-list", viewerNavigation.CurrentPageId);
+        Assert.Equal(0, viewerSettingsFactoryCalls);
+        Assert.Contains(
+            viewerMessages.Toasts,
+            toast => toast.Message == new ResxLocalizer().GetString("Nav.AccessDenied")
+                && toast.Severity == MessageSeverity.Warning);
+        Assert.Equal(0, viewerMessages.ConfirmCalls);
+
+        var principalMessages = new RouterMessages { ConfirmAnswer = false };
+        var principalNavigation = new NavigationService(
+            principalMessages,
+            new ResxLocalizer(),
+            new PageRegistry(),
+            FakeModuleAvailability.AllAvailable(),
+            TestActorProvider.ForRole(Roles.Principal));
+        int principalSettingsFactoryCalls = 0;
+        using TeachersViewModel principal = CreateViewModel([], navigation: principalNavigation);
+        principalNavigation.RegisterFactory("teachers-list", () => principal);
+        principalNavigation.RegisterFactory("settings-imports", () =>
+        {
+            principalSettingsFactoryCalls++;
+            return new object();
+        });
+        Assert.True(await principalNavigation.NavigateAsync("teachers-list"));
+        principal.MarkDirty();
+
+        await principal.OpenImportCenterAsync();
+        Assert.Equal("teachers-list", principalNavigation.CurrentPageId);
+        Assert.Equal(1, principalMessages.ConfirmCalls);
+        Assert.Equal(0, principalSettingsFactoryCalls);
+
+        principalMessages.ConfirmAnswer = true;
+        await principal.OpenImportCenterAsync();
+        Assert.Equal("settings-imports", principalNavigation.CurrentPageId);
+        Assert.Equal(2, principalMessages.ConfirmCalls);
+        Assert.Equal(1, principalSettingsFactoryCalls);
     }
 
     [Fact]
@@ -538,5 +711,206 @@ public sealed class TeachersViewModelListTests
         await vm.RefreshAsync();
 
         Assert.False(vm.PrintCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task PrintAndPdfFlushPendingSearchConsistently()
+    {
+        List<Teacher> teachers =
+        [
+            MakeTeacher(1, "أحمد العلمي", subject: "رياضيات"),
+            MakeTeacher(2, "خديجة بنعيسى", subject: "فيزياء"),
+        ];
+        FakeTimeProvider time = new(new DateTimeOffset(2026, 4, 1, 9, 0, 0, TimeSpan.Zero));
+        FakeTeacherPrinter printer = new();
+        FakeDocumentOutput output = new();
+        TeachersViewModel vm = CreateViewModel(
+            teachers,
+            timeProvider: time,
+            printer: printer,
+            documentOutput: output);
+        await vm.RefreshAsync();
+
+        vm.SearchText = "خديجة";
+        await vm.PrintAsync();
+
+        TeacherPrintRequest printRequest = Assert.Single(printer.Requests);
+        TeacherPrintRow printed = Assert.Single(printRequest.Rows);
+        Assert.Equal("خديجة بنعيسى", printed.FullName);
+
+        vm.SearchText = "أحمد";
+        await vm.PreviewPdfAsync();
+
+        PdfPreviewRequest pdfRequest = Assert.IsType<PdfPreviewRequest>(output.Request);
+        TeacherListPdfDocument pdfDocument = Assert.IsType<TeacherListPdfDocument>(pdfRequest.Document);
+        TeacherPdfRow pdfRow = Assert.Single(pdfDocument.Rows);
+        Assert.Equal("أحمد العلمي", pdfRow.FullName);
+    }
+
+    [Fact]
+    public async Task PrintAndPdfFreezeSelectionYearSealAndTimestampBeforeAwaitingIdentityStore()
+    {
+        List<Teacher> teachers = ManyTeachers(25);
+        FakeTimeProvider time = new(new DateTimeOffset(2026, 4, 10, 8, 0, 0, TimeSpan.Zero));
+        DateTimeOffset expectedCapturedAt = time.GetLocalNow();
+        TaskCompletionSource<SchoolIdentity> pendingIdentity = new();
+        FakeIdentityStore identityStore = new(_ => pendingIdentity.Task);
+        FakeTeacherPrinter printer = new();
+        TeachersViewModel vm = CreateViewModel(
+            teachers,
+            timeProvider: time,
+            printer: printer,
+            identityStore: identityStore);
+        await vm.RefreshAsync();
+
+        vm.SubjectFilter = "رياضيات";
+        vm.SetPage(2);
+        Assert.Equal(2, vm.Page);
+        vm.ShowSeal = true;
+
+        Task printTask = vm.PrintAsync();
+        Assert.Equal(1, identityStore.CallCount);
+
+        // Mutate filters, loaded year, seal, and clock while awaiting identity store.
+        vm.ShowSeal = false;
+        vm.SearchText = "لا-يوجد";
+        vm.SubjectFilter = string.Empty;
+        vm.SchoolYear = "2026/2027";
+        vm.SurplusOnly = true;
+        time.Advance(TimeSpan.FromHours(4));
+
+        pendingIdentity.SetResult(SchoolIdentity.Defaults with
+        {
+            SchoolName = "ثانوية المجد",
+            SchoolYear = "2026/2027",
+        });
+        await printTask;
+
+        TeacherPrintRequest printRequest = Assert.Single(printer.Requests);
+        Assert.Equal(25, printRequest.Rows.Count);
+        Assert.Equal("2025/2026", printRequest.SchoolYear);
+        Assert.Equal("نتائج التصفية الحالية", printRequest.FilterLabel);
+        Assert.True(printRequest.ShowSeal);
+        Assert.Equal(expectedCapturedAt.DateTime, printRequest.PrintedAt);
+        Assert.NotNull(printRequest.Branding);
+        Assert.Equal("ثانوية المجد", printRequest.Branding.SchoolName);
+        Assert.Equal("2025/2026", printRequest.Branding.DocumentSchoolYear);
+        Assert.True(printRequest.Branding.ShowSeal);
+
+        // Verify the same frozen snapshot guarantee for PDF preview.
+        FakeTimeProvider pdfTime = new(new DateTimeOffset(2026, 4, 11, 9, 0, 0, TimeSpan.Zero));
+        DateTimeOffset expectedPdfCapturedAt = pdfTime.GetLocalNow();
+        TaskCompletionSource<SchoolIdentity> pdfIdentityTcs = new();
+        FakeIdentityStore pdfIdentityStore = new(_ => pdfIdentityTcs.Task);
+        FakeDocumentOutput pdfOutput = new();
+        TeachersViewModel pdfVm = CreateViewModel(
+            ManyTeachers(25),
+            timeProvider: pdfTime,
+            documentOutput: pdfOutput,
+            identityStore: pdfIdentityStore);
+        await pdfVm.RefreshAsync();
+
+        pdfVm.SubjectFilter = "رياضيات";
+        pdfVm.SetPage(2);
+        pdfVm.ShowSeal = true;
+
+        Task pdfTask = pdfVm.PreviewPdfAsync();
+        Assert.Equal(1, pdfIdentityStore.CallCount);
+
+        pdfVm.ShowSeal = false;
+        pdfVm.SearchText = "لا-يوجد";
+        pdfVm.SubjectFilter = string.Empty;
+        pdfVm.SchoolYear = "2026/2027";
+        pdfVm.SurplusOnly = true;
+        pdfTime.Advance(TimeSpan.FromHours(5));
+
+        pdfIdentityTcs.SetResult(SchoolIdentity.Defaults with
+        {
+            SchoolName = "ثانوية المجد",
+            SchoolYear = "2026/2027",
+        });
+        await pdfTask;
+
+        PdfPreviewRequest pdfRequest = Assert.IsType<PdfPreviewRequest>(pdfOutput.Request);
+        TeacherListPdfDocument pdfDocument = Assert.IsType<TeacherListPdfDocument>(pdfRequest.Document);
+        Assert.Equal(25, pdfDocument.Rows.Length);
+        Assert.Equal("2025/2026", pdfRequest.Metadata.SchoolYear);
+        Assert.Contains("المادة: رياضيات", pdfRequest.Metadata.Context, StringComparison.Ordinal);
+        Assert.Contains("الفائض فقط: لا", pdfRequest.Metadata.Context, StringComparison.Ordinal);
+        Assert.True(pdfRequest.Metadata.ShowSeal);
+        Assert.Equal(expectedPdfCapturedAt, pdfRequest.Metadata.CapturedAt);
+        Assert.NotNull(pdfRequest.Metadata.Branding);
+        Assert.Equal("ثانوية المجد", pdfRequest.Metadata.Branding.SchoolName);
+        Assert.Equal("2025/2026", pdfRequest.Metadata.Branding.DocumentSchoolYear);
+        Assert.True(pdfRequest.Metadata.Branding.ShowSeal);
+    }
+
+    [Fact]
+    public async Task PrintAllowsMoreThanPdfLimitWhilePdfRejectsBeforeIdentityStore()
+    {
+        List<Teacher> teachers = ManyTeachers(DocumentOutputService.MaxInputItems + 1);
+        FakeIdentityStore identityStore = new(_ => Task.FromResult(SchoolIdentity.Defaults));
+        FakeTeacherPrinter printer = new();
+        FakeDocumentOutput output = new();
+        TeachersViewModel vm = CreateViewModel(
+            teachers,
+            printer: printer,
+            documentOutput: output,
+            identityStore: identityStore);
+        await vm.RefreshAsync();
+
+        await vm.PrintAsync();
+        TeacherPrintRequest printRequest = Assert.Single(printer.Requests);
+        Assert.Equal(DocumentOutputService.MaxInputItems + 1, printRequest.Rows.Count);
+        Assert.Equal(1, identityStore.CallCount);
+
+        await Assert.ThrowsAsync<DocumentOutputLimitException>(() => vm.PreviewPdfAsync());
+        Assert.Equal(1, identityStore.CallCount);
+        Assert.Null(output.Request);
+    }
+
+    [Fact]
+    public async Task EmptySelectionAfterPendingSearchFlushesSkipsIdentityStore()
+    {
+        FakeTimeProvider time = new(new DateTimeOffset(2026, 4, 1, 9, 0, 0, TimeSpan.Zero));
+        FakeIdentityStore identityStore = new(_ => Task.FromResult(SchoolIdentity.Defaults));
+        FakeTeacherPrinter printer = new();
+        FakeDocumentOutput output = new();
+        TeachersViewModel vm = CreateViewModel(
+            ManyTeachers(5),
+            timeProvider: time,
+            printer: printer,
+            documentOutput: output,
+            identityStore: identityStore);
+        await vm.RefreshAsync();
+
+        vm.SearchText = "zzzz-no-match";
+        await vm.PrintAsync();
+
+        Assert.Empty(printer.Requests);
+        Assert.Equal(0, identityStore.CallCount);
+
+        await vm.PreviewPdfAsync();
+
+        Assert.Null(output.Request);
+        Assert.Equal(0, identityStore.CallCount);
+    }
+
+    private sealed class FakeIdentityStore : ISchoolIdentityStore
+    {
+        private readonly Func<CancellationToken, Task<SchoolIdentity>> _get;
+
+        public FakeIdentityStore(Func<CancellationToken, Task<SchoolIdentity>> get) => _get = get;
+
+        public int CallCount { get; private set; }
+
+        public Task<SchoolIdentity> GetAsync(CancellationToken ct = default)
+        {
+            CallCount++;
+            return _get(ct);
+        }
+
+        public Task SaveAsync(SchoolIdentity identity, CancellationToken ct = default) =>
+            Task.CompletedTask;
     }
 }

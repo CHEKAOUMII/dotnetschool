@@ -59,10 +59,17 @@ public sealed partial class StudentMovementsViewModel
                 return false;
             }
 
-            return CorrectionEligibility.CanCorrectHistoricalYear(
-                _correctionSession.Current,
-                AcademicWriteIntent.ForYear(Capability.StudentsWrite, SchoolYear),
-                _clock);
+            try
+            {
+                return CorrectionEligibility.CanCorrectHistoricalYear(
+                    _correctionSession.Current,
+                    AcademicWriteIntent.ForYear(Capability.StudentsWrite, SchoolYear),
+                    _clock);
+            }
+            catch (Exception ex) when (ex is AuthorizationException or ArgumentException)
+            {
+                return false;
+            }
         }
     }
 

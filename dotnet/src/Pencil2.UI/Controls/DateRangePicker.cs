@@ -23,7 +23,9 @@ namespace Pencil2.UI.Controls;
 [TemplatePart(Name = "PART_WeekButton", Type = typeof(Button))]
 public class DateRangePicker : Control
 {
+    private const string DisplayDateFormat = "dd/MM/yyyy";
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
+    private static readonly string[] AcceptedDateFormats = [DisplayDateFormat, "d/M/yyyy", "yyyy-MM-dd"];
     private static readonly CompositeFormat PickEndFormat = CompositeFormat.Parse(UiText.DateRangePickEndFormat);
 
     public static readonly DependencyProperty FromDateProperty = DependencyProperty.Register(
@@ -412,13 +414,18 @@ public class DateRangePicker : Control
         StatusText = UiText.DateRangePickStart;
     }
 
-    private static bool TryParseDate(string? value, out DateOnly date)
+    internal static bool TryParseDate(string? value, out DateOnly date)
     {
-        string text = value?.Trim() ?? string.Empty;
-        return DateOnly.TryParseExact(text, "yyyy-MM-dd", Invariant, DateTimeStyles.None, out date)
-               || DateOnly.TryParse(text, Invariant, DateTimeStyles.None, out date);
+        ReadOnlySpan<char> text = value.AsSpan().Trim();
+        if (text.IsEmpty)
+        {
+            date = default;
+            return false;
+        }
+
+        return DateOnly.TryParseExact(text, AcceptedDateFormats, Invariant, DateTimeStyles.None, out date);
     }
 
-    private static string FormatDate(DateOnly date) =>
-        date.ToString("yyyy-MM-dd", Invariant);
+    internal static string FormatDate(DateOnly date) =>
+        date.ToString(DisplayDateFormat, Invariant);
 }

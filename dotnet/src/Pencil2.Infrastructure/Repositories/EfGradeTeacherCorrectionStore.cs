@@ -79,33 +79,9 @@ public sealed class EfGradeTeacherCorrectionStore : IGradeTeacherCorrectionStore
         string schoolYear, string cycleCode, CancellationToken ct = default)
     {
         await using DbContextLease lease = _ambientScope.Lease();
-        Pencil2DbContext context = lease.Context;
-
-        var affiliations = await context.TeacherCycleAffiliations.AsNoTracking()
-            .Where(a => a.SchoolYear == schoolYear && a.CycleCode == cycleCode && a.IsActive)
-            .ToListAsync(ct).ConfigureAwait(false);
-
-        var affiliatedTeacherIds = affiliations
-            .Select(a => a.TeacherId)
-            .Distinct()
-            .ToHashSet();
-
-        var teachers = await context.Teachers.AsNoTracking()
-            .Where(t => t.SchoolYear == schoolYear && t.Active && affiliatedTeacherIds.Contains(t.Id))
-            .OrderBy(t => t.FullName)
-            .ToListAsync(ct).ConfigureAwait(false);
-
-        var affiliationMap = affiliations
-            .GroupBy(a => a.TeacherId)
-            .ToDictionary(g => g.Key, g => g.First().Id);
-
-        return teachers.Select(t => new EligibleTeacherOption(
-            t.Id,
-            t.FullName,
-            t.SpecialtySubject ?? t.Subject,
-            schoolYear,
-            cycleCode,
-            affiliationMap.TryGetValue(t.Id, out int affId) ? affId : 0)).ToList();
+        return await TeacherCycleEligibilityQueries
+            .ListEligibleTeacherOptionsAsync(lease.Context, schoolYear, cycleCode, ct)
+            .ConfigureAwait(false);
     }
 
     public Task CorrectAsync(GradeTeacherCorrectionRequest request, CancellationToken ct = default)
@@ -203,18 +179,16 @@ public sealed class EfGradeTeacherCorrectionStore : IGradeTeacherCorrectionStore
         }
 
         // Fresh database verification of target teacher and affiliation
-        Teacher? targetTeacher = await context.Teachers.AsNoTracking()
-            .SingleOrDefaultAsync(t => t.Id == request.ProposedTeacherId && t.SchoolYear == request.SchoolYear && t.Active, ct)
-            .ConfigureAwait(false);
+        (Teacher? targetTeacher, TeacherCycleAffiliation? affiliation) =
+            await TeacherCycleEligibilityQueries
+                .InspectTeacherEligibilityAsync(
+                    context, request.ProposedTeacherId, request.SchoolYear, request.CycleCode, ct)
+                .ConfigureAwait(false);
 
         if (targetTeacher is null || !string.Equals(targetTeacher.FullName, request.ProposedTeacherName, StringComparison.Ordinal))
         {
             throw Conflict("المدرس المستهدف غير متاح أو بياناته غير متطابقة.");
         }
-
-        TeacherCycleAffiliation? affiliation = await context.TeacherCycleAffiliations.AsNoTracking()
-            .SingleOrDefaultAsync(a => a.TeacherId == targetTeacher.Id && a.SchoolYear == request.SchoolYear && a.CycleCode == request.CycleCode && a.IsActive, ct)
-            .ConfigureAwait(false);
 
         if (affiliation is null)
         {

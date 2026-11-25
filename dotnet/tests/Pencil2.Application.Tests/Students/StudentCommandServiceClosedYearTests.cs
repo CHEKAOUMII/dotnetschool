@@ -70,9 +70,14 @@ public sealed class StudentCommandServiceClosedYearTests
             IReadOnlyList<StudentBulkUpsert> rows, string cycleCode, CancellationToken ct = default) =>
             Task.FromResult(new BulkUpsertResult(rows.Count, []));
 
+        public IReadOnlyDictionary<string, object?>? LastUpdatedFields { get; private set; }
+
         public Task<int> UpdateFieldsAsync(
-            long id, string cycleCode, IReadOnlyDictionary<string, object?> fields, CancellationToken ct = default) =>
-            Task.FromResult(1);
+            long id, string cycleCode, IReadOnlyDictionary<string, object?> fields, CancellationToken ct = default)
+        {
+            LastUpdatedFields = fields;
+            return Task.FromResult(1);
+        }
 
         public Task<int> SoftDeleteByIdAsync(
             long id, string cycleCode, CancellationToken ct = default) =>
@@ -238,7 +243,7 @@ public sealed class StudentCommandServiceClosedYearTests
     }
 
     [Fact]
-    public async Task UpdateAsyncRefusesChangingSchoolYearToClosedYear()
+    public async Task UpdateAsyncIgnoresImmutableSchoolYearField()
     {
         var (service, repo) = CreateService();
         repo.StudentById = new Student
@@ -249,10 +254,25 @@ public sealed class StudentCommandServiceClosedYearTests
             CycleCode = ActorCycle,
         };
 
-        var fields = new Dictionary<string, object?> { ["school_year"] = ClosedYear };
-        BusinessRuleException ex = await Assert.ThrowsAsync<BusinessRuleException>(() =>
-            service.UpdateAsync(2, fields));
-        Assert.Equal(AcademicWriteGuardErrorCodes.YearClosed, ex.Code);
+        var onlySchoolYear = new Dictionary<string, object?> { ["school_year"] = ClosedYear };
+        var (successOnly, errorOnly, updatedOnly) = await service.UpdateAsync(2, onlySchoolYear);
+        Assert.False(successOnly);
+        Assert.Equal("لا توجد حقول صالحة للتحديث.", errorOnly);
+        Assert.Equal(0, updatedOnly);
+        Assert.Null(repo.LastUpdatedFields);
+
+        var mixedFields = new Dictionary<string, object?>
+        {
+            ["school_year"] = ClosedYear,
+            ["full_name"] = "Updated Name",
+        };
+        var (successMixed, errorMixed, updatedMixed) = await service.UpdateAsync(2, mixedFields);
+        Assert.True(successMixed);
+        Assert.Null(errorMixed);
+        Assert.Equal(1, updatedMixed);
+        Assert.NotNull(repo.LastUpdatedFields);
+        Assert.False(repo.LastUpdatedFields.ContainsKey("school_year"));
+        Assert.Equal("Updated Name", repo.LastUpdatedFields["full_name"]);
     }
 
     [Fact]

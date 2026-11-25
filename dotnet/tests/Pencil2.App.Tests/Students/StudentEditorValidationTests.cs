@@ -72,7 +72,7 @@ public sealed class StudentEditorValidationTests
         var vm = CreateVm(host, "C", new StubPrompts());
 
         Assert.False(vm.Validate());
-        Assert.Contains("code", vm.ValidationError ?? string.Empty);
+        Assert.Contains("رمز مسار", vm.ValidationError ?? string.Empty);
     }
 
     [Fact]

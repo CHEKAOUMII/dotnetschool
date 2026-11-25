@@ -15,20 +15,35 @@ namespace Pencil2.Application.Profile;
 
 public sealed record ProfileTabRow(string TabKey, string DataJson, string? UpdatedBy, DateTime UpdatedAt = default);
 
+/// <summary>
+/// The session scope captured when a save begins: data school year, education
+/// cycle, authenticated user and the login/context generations of the session.
+/// Passed through the write calls so admission can refuse writes whose captured
+/// scope no longer matches the live session.
+/// </summary>
+public sealed record ProfileWriteScope(
+    string SchoolYear,
+    string CycleCode,
+    long UserId,
+    long LoginGeneration,
+    long ContextGeneration);
+
 public sealed record SaveTabRequest(
     string StudentCode,
     string SchoolYear,
     string TabKey,
     string RawDataJson,
     string? UpdatedBy,
-    DateTime? ExpectedUpdatedAt = null);
+    DateTime? ExpectedUpdatedAt = null,
+    ProfileWriteScope? ExpectedScope = null);
 
 public enum SaveTabStatus
 {
     Saved,
     UnknownStudent,
     ForeignCycle,
-    Conflict
+    Conflict,
+    ScopeChanged
 }
 
 public sealed record SaveTabOutcome(SaveTabStatus Status, DateTime? UpdatedAt);
@@ -40,7 +55,8 @@ public sealed record SaveRiskSnapshotRequest(
     string SchoolYear,
     double RiskScore,
     string? RiskLevel,
-    string? UpdatedBy);
+    string? UpdatedBy,
+    ProfileWriteScope? ExpectedScope = null);
 
 public interface IProfileRepository
 {
@@ -67,13 +83,13 @@ public static class ProfileTabSanitizer
 
         if (!ProfileTabs.IsKnownTab(tabKey))
         {
-            return new SaveTabResult(false, $"Unknown tab_key: {tabKey}");
+            return new SaveTabResult(false, $"تبويب الملف التربوي غير معروف: {tabKey}.");
         }
 
         string incoming = string.IsNullOrEmpty(rawDataJson) ? "{}" : rawDataJson;
         if (incoming.Length > ProfileTabs.MaxJsonLength)
         {
-            return new SaveTabResult(false, "data_json exceeds maximum allowed size");
+            return new SaveTabResult(false, "حجم بيانات التبويب يتجاوز الحد الأقصى المسموح به.");
         }
 
         JsonDocument parsed;
@@ -83,14 +99,14 @@ public static class ProfileTabSanitizer
         }
         catch (JsonException)
         {
-            return new SaveTabResult(false, "Invalid data_json: not valid JSON");
+            return new SaveTabResult(false, "بيانات التبويب غير صالحة (صيغة JSON غير سليمة).");
         }
 
         using (parsed)
         {
             if (parsed.RootElement.ValueKind != JsonValueKind.Object)
             {
-                return new SaveTabResult(false, "Invalid data_json: top-level object required");
+                return new SaveTabResult(false, "بيانات التبويب غير صالحة (يجب أن تكون كائن JSON).");
             }
 
             // Strip unknown keys; values must be scalars or arrays of scalars.
@@ -105,7 +121,7 @@ public static class ProfileTabSanitizer
 
                 if (!TryConvertValue(prop.Value, out object? converted))
                 {
-                    return new SaveTabResult(false, $"Invalid value for field: {prop.Name}");
+                    return new SaveTabResult(false, $"قيمة غير صالحة للحقل: {prop.Name}.");
                 }
 
                 kept[prop.Name] = converted;
@@ -114,7 +130,7 @@ public static class ProfileTabSanitizer
             sanitizedJson = JsonSerializer.Serialize(kept);
             if (sanitizedJson.Length > ProfileTabs.MaxJsonLength)
             {
-                return new SaveTabResult(false, "data_json exceeds maximum allowed size");
+                return new SaveTabResult(false, "حجم بيانات التبويب يتجاوز الحد الأقصى المسموح به.");
             }
 
             return new SaveTabResult(true, null);
@@ -164,11 +180,16 @@ public static class ProfileTabSanitizer
 
 public sealed class ProfileTabService
 {
+    public const string ScopeChangedCode = "SCOPE_CHANGED";
+    public const string SwitchingCode = AcademicWriteGuardErrorCodes.DestinationSwitching;
+
     private readonly IProfileRepository _repo;
     private readonly IActorProvider _actor;
     private readonly IAcademicWriteGuard _guard;
     private readonly IProfileCorrectionStore? _correctionStore;
     private readonly IUnitOfWork? _unitOfWork;
+    private readonly ICorrectionSession? _session;
+    private readonly ISessionSwitchGate? _switchGate;
     private readonly TimeProvider _clock;
 
     public ProfileTabService(
@@ -177,7 +198,9 @@ public sealed class ProfileTabService
         IAcademicWriteGuard? guard = null,
         IProfileCorrectionStore? correctionStore = null,
         IUnitOfWork? unitOfWork = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        ICorrectionSession? session = null,
+        ISessionSwitchGate? switchGate = null)
     {
         ArgumentNullException.ThrowIfNull(repo);
         ArgumentNullException.ThrowIfNull(actor);
@@ -186,7 +209,68 @@ public sealed class ProfileTabService
         _correctionStore = correctionStore;
         _unitOfWork = unitOfWork;
         _clock = clock ?? TimeProvider.System;
+        _session = session;
+        _switchGate = switchGate;
         _guard = guard ?? new AcademicWriteGuard(actor, () => PermissiveSchoolYearCalendarSnapshot.Instance, _clock);
+    }
+
+    /// <summary>
+    /// Thrown when admission finds the captured scope no longer matches the live
+    /// session (destination switch published, sign-out, or a switch preparing).
+    /// </summary>
+    private static BusinessRuleException ScopeDrift(string code) =>
+        new("تعذر الحفظ لأن سياق الجلسة تغيّر أثناء العملية؛ يُرجى إعادة تحميل الملف.", code);
+
+    /// <summary>
+    /// Scope admission before the write guard runs: refuses the write when a
+    /// destination switch is preparing or when the expected scope captured at
+    /// save start no longer matches the live session (actor, cycle, login and
+    /// context generations, selected year).
+    /// </summary>
+    private void VerifyExpectedScope(string schoolYear, ProfileWriteScope? expectedScope)
+    {
+        if (_switchGate is { IsPreparing: true })
+        {
+            throw ScopeDrift(SwitchingCode);
+        }
+
+        if (expectedScope is null)
+        {
+            return;
+        }
+
+        ActorContext actor = _actor.Current;
+        bool scopeMatches = actor.UserId == expectedScope.UserId
+            && string.Equals(schoolYear.Trim(), expectedScope.SchoolYear.Trim(), StringComparison.Ordinal)
+            && string.Equals(actor.CycleCode, expectedScope.CycleCode, StringComparison.OrdinalIgnoreCase);
+        if (scopeMatches && _session is not null)
+        {
+            CorrectionSessionStamp stamp = _session.CorrectionStamp;
+            scopeMatches = stamp.LoginGeneration == expectedScope.LoginGeneration
+                && stamp.ContextGeneration == expectedScope.ContextGeneration
+                && string.Equals(stamp.SelectedYear, expectedScope.SchoolYear, StringComparison.Ordinal);
+        }
+
+        if (!scopeMatches)
+        {
+            throw ScopeDrift(ScopeChangedCode);
+        }
+    }
+
+    /// <summary>
+    /// After the write guard validates the intent, refuse when the validated cycle
+    /// drifted from the captured scope; the write must persist under the captured
+    /// scope, never under a different cycle.
+    /// </summary>
+    private static string ConfirmValidatedScope(string validatedCycle, ProfileWriteScope? expectedScope)
+    {
+        if (expectedScope is not null
+            && !string.Equals(validatedCycle, expectedScope.CycleCode, StringComparison.OrdinalIgnoreCase))
+        {
+            throw ScopeDrift(ScopeChangedCode);
+        }
+
+        return validatedCycle;
     }
 
     public Task<IReadOnlyList<ProfileTabRow>> GetAllTabsAsync(string studentCode, string schoolYear, string cycleCode,
@@ -213,7 +297,22 @@ public sealed class ProfileTabService
         ArgumentException.ThrowIfNullOrWhiteSpace(request.StudentCode);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.SchoolYear);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.TabKey);
-        string cycleCode = _guard.Require(AcademicWriteIntent.ForYear(Capability.ProfileWrite, request.SchoolYear));
+
+        string cycleCode;
+        try
+        {
+            // Admission: refuse when a destination switch is preparing or the
+            // captured scope no longer matches the live session; persist under the
+            // validated (captured) scope otherwise.
+            VerifyExpectedScope(request.SchoolYear, request.ExpectedScope);
+            cycleCode = ConfirmValidatedScope(
+                _guard.Require(AcademicWriteIntent.ForYear(Capability.ProfileWrite, request.SchoolYear)),
+                request.ExpectedScope);
+        }
+        catch (BusinessRuleException ex) when (ex.Code is ScopeChangedCode or SwitchingCode)
+        {
+            return new SaveTabResult(false, "انتهى سياق الحفظ؛ أعد تحميل الملف قبل الحفظ", ex.Code);
+        }
 
         var result = ProfileTabSanitizer.Sanitize(request.TabKey, request.RawDataJson, out string? sanitized);
         if (!result.Ok)
@@ -230,6 +329,7 @@ public sealed class ProfileTabService
             SaveTabStatus.Conflict => new SaveTabResult(false, "تم تعديل هذه البيانات في جلسة أخرى", "CONCURRENT_CHANGE"),
             SaveTabStatus.UnknownStudent => new SaveTabResult(false, "التلميذ غير مسجل في السلك أو السنة المحددين"),
             SaveTabStatus.ForeignCycle => new SaveTabResult(false, "ملف التلميذ لا ينتمي إلى السلك التعليمي النشط"),
+            SaveTabStatus.ScopeChanged => new SaveTabResult(false, "انتهى سياق الحفظ؛ أعد تحميل الملف قبل الحفظ", ScopeChangedCode),
             _ => new SaveTabResult(false, "فشل الحفظ")
         };
     }
@@ -238,7 +338,10 @@ public sealed class ProfileTabService
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(request.StudentCode);
         ArgumentException.ThrowIfNullOrWhiteSpace(request.SchoolYear);
-        string cycleCode = _guard.Require(AcademicWriteIntent.ForYear(Capability.ProfileWrite, request.SchoolYear));
+        VerifyExpectedScope(request.SchoolYear, request.ExpectedScope);
+        string cycleCode = ConfirmValidatedScope(
+            _guard.Require(AcademicWriteIntent.ForYear(Capability.ProfileWrite, request.SchoolYear)),
+            request.ExpectedScope);
 
         // JS: Math.round(score), null when not finite; level truncated to 50 chars.
         long? score = double.IsFinite(request.RiskScore)
@@ -307,7 +410,7 @@ public sealed class ProfileTabService
 
         if (!string.Equals(cycleCode, request.CycleCode.Trim(), StringComparison.OrdinalIgnoreCase))
         {
-            throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, "Cycle mismatch.");
+            throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, "السلك التعليمي غير مطابق.");
         }
 
         if (_correctionStore is null)

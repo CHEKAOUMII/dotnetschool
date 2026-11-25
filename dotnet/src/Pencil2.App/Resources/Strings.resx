@@ -14,8 +14,47 @@
   <data name="Errors.AUTH_REQUIRED" xml:space="preserve"><value>يجب تسجيل الدخول لتنفيذ هذه العملية.</value></data>
   <data name="Errors.FORBIDDEN" xml:space="preserve"><value>ليست لديك صلاحية لتنفيذ هذه العملية.</value></data>
   <data name="Errors.CYCLE_REQUIRED" xml:space="preserve"><value>السلك التعليمي غير محدد لهذه العملية.</value></data>
-  <data name="Errors.YEAR_CLOSED" xml:space="preserve"><value>الموسم الدراسي مغلق ولا يقبل التعديل.</value></data>
+  <data name="Errors.YEAR_CLOSED" xml:space="preserve"><value>السنة الدراسية مغلقة ولا تقبل التعديل.</value></data>
   <data name="Errors.SETTING_OUT_OF_RANGE" xml:space="preserve"><value>قيمة مدة الاحتفاظ بالسجلات خارج النطاق المسموح به (بين 365 و3650 يومًا).</value></data>
+  <data name="Errors.DocumentOutput.TooLarge" xml:space="preserve"><value>الوثيقة تتجاوز حدود المعاينة المدعومة. قلّل نطاق النتائج أو طول المحتوى ثم حاول مجددًا.</value></data>
+  <data name="Errors.MODULE_NOT_AVAILABLE" xml:space="preserve"><value>هذه الوحدة غير متاحة بعد في هذا الإصدار.</value></data>
+  <data name="Errors.SCHEMA_UNKNOWN_MIGRATION" xml:space="preserve"><value>إصدار قاعدة البيانات أحدث من هذا الإصدار من البرنامج. شغّل إصداراً متوافقاً للمتابعة.</value></data>
+  <data name="Errors.SCHEMA_SUPERSEDED_INTEGRITY_MIGRATION" xml:space="preserve"><value>تحتوي قاعدة البيانات على ترحيل سابق لسلامة المخطط. استعد نسخة احتياطية أُنشئت قبل الترحيل 0025، أو اطلب إصلاحًا مخصصًا لقاعدة البيانات.</value></data>
+  <data name="Errors.SCHEMA_MIGRATION_LOCKED" xml:space="preserve"><value>هناك قفل ترحيل لقاعدة البيانات. أغلق نوافذ Pencil2 وتحقق مما إذا كانت عملية ترحيل لا تزال جارية قبل إعادة التشغيل.</value></data>
+  <data name="Errors.SCHEMA_MIGRATION_LOCK_UNKNOWN" xml:space="preserve"><value>تعذر التحقق من قفل ترحيل قاعدة البيانات. أُوقف التحديث لحماية المعطيات.</value></data>
+  <data name="Errors.PRE_MIGRATION_BACKUP_FAILED" xml:space="preserve"><value>تعذر إنشاء نسخة احتياطية قبل تحديث قاعدة البيانات؛ تم إيقاف التشغيل لحماية المعطيات.</value></data>
+  <data name="Errors.SETUP_ALREADY_DONE" xml:space="preserve"><value>تم إتمام الإعداد الأولي مسبقاً.</value></data>
+  <data name="Errors.NON_CURRENT_SCHOOL_YEAR" xml:space="preserve"><value>لا يُسمح بتعديل سنة غير السنة الدراسية الحالية دون تصحيح مصرّح به.</value></data>
+  <data name="Errors.INVALID_SCHOOL_YEAR" xml:space="preserve"><value>السنة الدراسية غير محددة أو صيغتها غير صالحة (مثال: 2026/2027).</value></data>
+  <data name="Errors.INVALID_RECORD" xml:space="preserve"><value>بيانات السجل ناقصة أو غير صالحة. تحقق من الحقول المطلوبة ثم حاول مجدداً.</value></data>
+  <data name="Errors.TERM_CLOSED" xml:space="preserve"><value>الدورة الدراسية مغلقة ولا تقبل التعديل.</value></data>
+  <data name="Errors.REOPEN_REASON_REQUIRED" xml:space="preserve"><value>يجب إدخال سبب إعادة فتح السنة الدراسية.</value></data>
+  <data name="Errors.REOPEN_UNTIL_INVALID" xml:space="preserve"><value>تاريخ انتهاء إعادة الفتح يجب أن يكون في المستقبل.</value></data>
+  <data name="Errors.INVALID_YEAR_DATES" xml:space="preserve"><value>تاريخ بداية السنة الدراسية يجب أن يكون قبل تاريخ نهايتها.</value></data>
+  <data name="Errors.YEAR_DATES_LOCKED" xml:space="preserve"><value>لا يمكن تعديل تواريخ سنة دراسية مغلقة.</value></data>
+  <data name="Errors.RULES_INPUT_INVALID" xml:space="preserve"><value>المدخلات غير صالحة — تحقق من صحة المعطيات واكتمالها.</value></data>
+  <data name="Errors.INVALID_AVERAGE" xml:space="preserve"><value>النقطة أو المعدل خارج النطاق المسموح به (بين 0 و20).</value></data>
+  <data name="Errors.INVALID_RULE_VERSION" xml:space="preserve"><value>نسخة القواعد غير صالحة للتعديل أو تغيرت في هذه الأثناء. أعد تحميل الصفحة ثم حاول مجدداً.</value></data>
+  <data name="Errors.INVALID_TRANSITION" xml:space="preserve"><value>عملية الانتقال أو تعديل الانتماء غير صالحة وفق القواعد المعتمدة.</value></data>
+  <data name="Errors.INVALID_CONFIDENCE" xml:space="preserve"><value>حالة الثقة في التعيين المحددة غير صالحة.</value></data>
+  <data name="Errors.CONCURRENT_CHANGE" xml:space="preserve"><value>تم تعديل هذا السجل في جلسة أخرى. أعد تحميل البيانات ثم حاول مجدداً.</value></data>
+  <data name="Errors.NO_CHANGES" xml:space="preserve"><value>لا توجد تغييرات لحفظها أو تصحيحها.</value></data>
+  <data name="Errors.UNKNOWN_CYCLE" xml:space="preserve"><value>السلك التعليمي المحدد غير معروف.</value></data>
+  <data name="Errors.CYCLE_NOT_IN_INSTITUTION" xml:space="preserve"><value>السلك التعليمي المحدد غير مفعّل في هذه المؤسسة.</value></data>
+  <data name="Errors.AFFILIATION_NOT_MANUAL" xml:space="preserve"><value>لا يمكن تعديل أو حذف انتماء مستورد من ملف الوزارة يدوياً.</value></data>
+  <data name="Errors.CORRUPT_TAB_DATA" xml:space="preserve"><value>بيانات هذا التبويب المخزنة تالفة ولا يمكن تصحيحها.</value></data>
+  <data name="Errors.FOREIGN_CYCLE" xml:space="preserve"><value>هذا السجل ينتمي إلى سلك تعليمي آخر غير السلك المحدد في الجلسة.</value></data>
+  <data name="Errors.LAST_USABLE_CYCLE" xml:space="preserve"><value>لا يمكن سحب آخر سلك تعليمي مفعّل لهذا المستخدم؛ يجب الإبقاء على سلك واحد على الأقل.</value></data>
+  <data name="Errors.USER_NOT_FOUND" xml:space="preserve"><value>حساب المستخدم المحدد غير موجود.</value></data>
+  <data name="Errors.INVALID_SCHOOL_IDENTITY_IMAGE" xml:space="preserve"><value>ملف الصورة غير صالح. اختر صورة بصيغة PNG أو JPEG لا يتجاوز حجمها 2 ميغابايت وأبعادها 4096 بكسل.</value></data>
+  <data name="Errors.LAST_ADMIN" xml:space="preserve"><value>لا يمكن تعطيل حساب آخر مدير نشط في التطبيق أو تغيير دوره.</value></data>
+  <data name="Errors.FUTURE_DATE" xml:space="preserve"><value>لا يمكن تسجيل الغياب أو تصحيحه لتاريخ مستقبلي.</value></data>
+  <data name="Errors.HOLIDAY" xml:space="preserve"><value>التاريخ المحدد يوافق عطلة مدرسية.</value></data>
+  <data name="Errors.SUNDAY" xml:space="preserve"><value>التاريخ المحدد يوافق يوم الأحد (عطلة أسبوعية).</value></data>
+  <data name="Errors.CYCLE_SCOPE_MISMATCH" xml:space="preserve"><value>السجل لا ينتمي إلى السلك التعليمي المحدد في الجلسة.</value></data>
+  <data name="Errors.SCHOOL_YEAR_MISMATCH" xml:space="preserve"><value>سنة البيانات للسجل لا تطابق سنة الجلسة المحددة.</value></data>
+  <data name="Errors.INVALID_MONTH" xml:space="preserve"><value>الشهر المحدد غير صالح. أدخل رقم شهر بين 1 و12 أو اختر شهراً صالحاً.</value></data>
+  <data name="Errors.KEY_FILE_CORRUPT" xml:space="preserve"><value>ملف مفاتيح قاعدة البيانات تالف أو غير صالح. استعد نسخة احتياطية سليمة للمتابعة.</value></data>
   <data name="Nav.AccessDenied" xml:space="preserve"><value>ليس لديك صلاحية الوصول إلى هذه الصفحة.</value></data>
   <data name="Nav.PageUnavailable" xml:space="preserve"><value>هذه الصفحة غير متوفرة بعد في هذا الإصدار.</value></data>
   <data name="Nav.UnsavedTitle" xml:space="preserve"><value>تغييرات غير محفوظة</value></data>
@@ -33,7 +72,7 @@
   <data name="Nav.students-register" xml:space="preserve"><value>تسجيل التلاميذ</value></data>
   <data name="Nav.students-movement" xml:space="preserve"><value>حركة التلاميذ</value></data>
   <data name="Nav.students-status" xml:space="preserve"><value>وضعية التلاميذ</value></data>
-  <data name="Nav.students-orientation" xml:space="preserve"><value>التوجيه</value></data>
+  <data name="Nav.students-orientation" xml:space="preserve"><value>قرار التوجيه</value></data>
   <data name="Nav.student-profile-prototype" xml:space="preserve"><value>الملف الشخصي</value></data>
   <data name="Nav.student-support" xml:space="preserve"><value>الدعم المدرسي</value></data>
   <data name="Nav.absence-daily" xml:space="preserve"><value>الغياب اليومي</value></data>
@@ -43,7 +82,10 @@
   <data name="Nav.absence-correspondence" xml:space="preserve"><value>مراسلات الغياب</value></data>
   <data name="Nav.grades-sheets" xml:space="preserve"><value>مسك النقط</value></data>
   <data name="Nav.exam-papers" xml:space="preserve"><value>أوراق الامتحان</value></data>
+  <data name="Nav.periodic-grade-sheets" xml:space="preserve"><value>أوراق التنقيط الدورية</value></data>
+  <data name="Nav.exam-paper-tracking" xml:space="preserve"><value>تتبع أوراق التحرير</value></data>
   <data name="Nav.grades-results" xml:space="preserve"><value>نتائج التلاميذ</value></data>
+  <data name="Nav.class-council" xml:space="preserve"><value>قرار مجلس القسم</value></data>
   <data name="Nav.results-hub" xml:space="preserve"><value>مركز النتائج</value></data>
   <data name="Nav.exams-schedule" xml:space="preserve"><value>جدولة الامتحانات</value></data>
   <data name="Nav.exams-rooms" xml:space="preserve"><value>قاعات الامتحان</value></data>
@@ -118,6 +160,7 @@
   <data name="Import_Fet_Mapping_Subjects" xml:space="preserve"><value>مطابقة المواد</value></data>
   <data name="Import_Fet_Mapping_Source" xml:space="preserve"><value>القيمة في ملف FET</value></data>
   <data name="Import_Fet_Mapping_Target" xml:space="preserve"><value>القيمة المطابقة</value></data>
+  <data name="Import_Fet_Mapping_SelectTarget" xml:space="preserve"><value>اختر القيمة المطابقة</value></data>
   <data name="Import_Fet_Mapping_Status" xml:space="preserve"><value>حالة المطابقة</value></data>
   <data name="Import_Fet_Mapping_ReviewHint" xml:space="preserve"><value>راجع المطابقات غير المؤكدة قبل الاعتماد.</value></data>
   <data name="Import_Fet_Mapping_Confirm" xml:space="preserve"><value>اعتماد المطابقات</value></data>
@@ -148,6 +191,8 @@
   <data name="Import_Fet_Step2_SubjectHeader" xml:space="preserve"><value>المادة</value></data>
   <data name="Import_Fet_Step2_UnresolvedSubjectsWarning" xml:space="preserve"><value>توجد مواد غير مطابقة؛ يُفضل مطابقة المواد أولاً للحصول على قائمة أساتذة أدق.</value></data>
   <data name="Import_Fet_Step2_ShowAllTeachers" xml:space="preserve"><value>عرض كل الأساتذة</value></data>
+  <data name="Import_Fet_Step2_SourceSubjects" xml:space="preserve"><value>المواد في الملف: {0}</value></data>
+  <data name="Import_Fet_Step2_SourceClasses" xml:space="preserve"><value>الأقسام في الملف ({0})</value></data>
   <data name="Import_Fet_Step2_TemporaryNotice" xml:space="preserve"><value>اسم مؤقت في FET</value></data>
   <data name="Import_Fet_Step2_SuggestedBadge" xml:space="preserve"><value>مقترح</value></data>
   <data name="Import_Fet_Step2_DuplicateTeacherWarning" xml:space="preserve"><value>تم اختيار الأستاذ نفسه لأكثر من سطر. يرجى اختيار أستاذ مختلف.</value></data>
@@ -188,9 +233,9 @@
   <data name="Import_Btn_ChooseFile" xml:space="preserve"><value>اختيار ملف...</value></data>
   <data name="Import_Btn_ChooseFolder" xml:space="preserve"><value>استيراد مجلد...</value></data>
   <data name="Import_Btn_Preview" xml:space="preserve"><value>معاينة وتدقيق</value></data>
-  <data name="Import_Btn_Commit" xml:space="preserve"><value>اعتماد وحفظ</value></data>
+  <data name="Import_Btn_Commit" xml:space="preserve"><value>اعتماد الاستيراد</value></data>
   <data name="Import_Btn_Clear" xml:space="preserve"><value>حذف البيانات</value></data>
-  <data name="Import_Btn_ExportReport" xml:space="preserve"><value>تصدير التقرير (Excel)</value></data>
+  <data name="Import_Btn_ExportReport" xml:space="preserve"><value>تصدير التقرير (CSV)</value></data>
   <data name="Import_Btn_CopyReport" xml:space="preserve"><value>نسخ التقرير</value></data>
   <data name="Import_TotalRows" xml:space="preserve"><value>إجمالي الصفوف</value></data>
   <data name="Import_ValidRows" xml:space="preserve"><value>الصفوف الصالحة</value></data>
@@ -213,7 +258,7 @@
   <data name="Import_Clear_ConfirmMessage" xml:space="preserve"><value>هل أنت متأكد من حذف بيانات «{0}» لهذا الموسم والسلك التعليمي؟ لا يمكن التراجع عن هذه العملية.</value></data>
   <data name="Import_History_Title" xml:space="preserve"><value>سجل عمليات الاستيراد والتحيين</value></data>
   <data name="Import_History_ImportKind" xml:space="preserve"><value>نوع الاستيراد</value></data>
-  <data name="Import_ConfirmFetReplacement" xml:space="preserve"><value>سيؤدي هذا الاستيراد إلى استبدال استعمال الزمن الحالي للسنة والسلك النشطين.</value></data>
+  <data name="Import_ConfirmFetReplacement" xml:space="preserve"><value>سيؤدي هذا الاستيراد إلى استبدال استعمال الزمن الحالي لسنة الجلسة والسلك النشط.</value></data>
   <data name="Import_ConfirmInstitutionMismatch" xml:space="preserve"><value>رمز المؤسسة أو اسمها في الملف لا يطابق المؤسسة الحالية. مع ذلك، ستُستورد البيانات إلى المؤسسة الحالية.</value></data>
   <data name="Import_Error_SCHOOL_YEAR_MISMATCH" xml:space="preserve"><value>السنة الدراسية في الملف لا تطابق السنة المختارة.</value></data>
   <data name="Import_Error_INSTITUTION_CODE_MISMATCH" xml:space="preserve"><value>رمز أو اسم المؤسسة في الملف لا يطابق المؤسسة الحالية.</value></data>
@@ -222,12 +267,14 @@
   <data name="Import_Error_NO_USABLE_CYCLE" xml:space="preserve"><value>لا يوجد سلك مسموح به لهذا المستخدم</value></data>
   <data name="Import_Error_UNKNOWN_STUDENT_CODES" xml:space="preserve"><value>يحتوي الملف على رموز تلاميذ غير مسجلين في السلك النشط.</value></data>
   <data name="Import_Error_STUDENTS_REQUIRED" xml:space="preserve"><value>لا توجد لائحة تلاميذ لهذا السلك والسنة. يجب استيراد لائحة التلاميذ أولاً.</value></data>
-  <data name="Import_Error_STUDENTS_UNAVAILABLE" xml:space="preserve"><value>تعذر تحميل لائحة التلاميذ للسنة والسلك النشطين.</value></data>
+  <data name="Import_Error_STUDENTS_UNAVAILABLE" xml:space="preserve"><value>تعذر تحميل لائحة التلاميذ لسنة الجلسة والسلك النشط.</value></data>
   <data name="Import_Error_TEACHERS_UNAVAILABLE" xml:space="preserve"><value>خدمة الأساتذة غير متاحة في هذا الإصدار.</value></data>
   <data name="Import_Error_TIMETABLE_UNAVAILABLE" xml:space="preserve"><value>خدمة استعمال الزمن غير متاحة في هذا الإصدار.</value></data>
   <data name="Import_Error_ASSESSMENT_UNRESOLVED" xml:space="preserve"><value>تعذر تحديد نوع التقييم من ملف النقط.</value></data>
+  <data name="Import_Error_ASSESSMENT_CHANGED" xml:space="preserve"><value>تغير التقييم المستهدف بعد المعاينة. يرجى إعادة معاينة الملف قبل الاعتماد.</value></data>
   <data name="Import_Error_INVALID_GRADE" xml:space="preserve"><value>يحتوي الملف على نقطة غير صالحة؛ يجب أن تكون بين 0 و20.</value></data>
   <data name="Import_Error_DESTINATION_CONTEXT_UNAVAILABLE" xml:space="preserve"><value>تعذر التحقق من وجهة الحفظ الحالية (السنة الدراسية والسلك التعليمي غير محددين).</value></data>
+  <data name="Import_Error_DESTINATION_SWITCHING" xml:space="preserve"><value>انتظر اكتمال تغيير السنة الدراسية أو السلك التعليمي قبل متابعة الاستيراد.</value></data>
   <data name="Import_Error_DESTINATION_YEAR_MISSING" xml:space="preserve"><value>تعذر التحقق من وجهة الحفظ الحالية (السنة الدراسية غير محددة).</value></data>
   <data name="Import_Error_DESTINATION_CYCLE_MISSING" xml:space="preserve"><value>تعذر التحقق من وجهة الحفظ الحالية (السلك التعليمي غير محدد).</value></data>
   <data name="Import_Error_TEMPLATE_UNKNOWN" xml:space="preserve"><value>تعذر التعرف على بنية أو قالب الاستيراد للملف.</value></data>
@@ -245,6 +292,7 @@
   <data name="Import_Error_ALREADY_COMMITTED" xml:space="preserve"><value>تم اعتماد هذا الملف مسبقاً. أعد المعاينة لبدء عملية جديدة.</value></data>
   <data name="Import_Error_SOURCE_CHANGED" xml:space="preserve"><value>تم تعديل الملف بعد المعاينة! يرجى إعادة المعاينة قبل الاعتماد.</value></data>
   <data name="Import_Error_STAGE_EXPIRED" xml:space="preserve"><value>انتهت صلاحية المعاينة. يرجى إعادة معاينة الملف قبل الاعتماد.</value></data>
+  <data name="Import_Error_STAGE_CAPACITY_EXCEEDED" xml:space="preserve"><value>تم بلوغ الحد الأقصى لذاكرة المعاينات المؤقتة. اعتمد الدفعة الحالية أو أفرغ المعاينات غير المستخدمة ثم أعد المحاولة.</value></data>
   <data name="Import_Error_FORBIDDEN" xml:space="preserve"><value>ليست لديك صلاحية تعديل البيانات. هذه العملية تتطلب دوراً غير «مشاهد».</value></data>
   <data name="Import_Error_UNKNOWN" xml:space="preserve"><value>تعذر إتمام الاستيراد لسبب غير متوقع.</value></data>
   <data name="Import_Error_STALE_FILE" xml:space="preserve"><value>الملف قديم مقارنة بآخر عملية استيراد مسجلة.</value></data>
@@ -256,7 +304,7 @@
   <data name="Import_Error_INVALID_STATUS" xml:space="preserve"><value>وضعية دراسية غير صالحة.</value></data>
   <data name="Import_Card_Orientation_Title" xml:space="preserve"><value>التوجيه المدرسي</value></data>
   <data name="Import_Card_Orientation_Desc" xml:space="preserve"><value>رغبات وتوجيهات التلاميذ ومحاضر مجالس التوجيه</value></data>
-  <data name="Import_Error_ORIENTATION_UNAVAILABLE" xml:space="preserve"><value>وحدة التوجيه غير متوفرة بعد.</value></data>
+  <data name="Import_Error_ORIENTATION_UNAVAILABLE" xml:space="preserve"><value>استيراد ملفات التوجيه غير مفعّل بعد: يتطلب عينة منزوعة الهوية ومواصفة أعمدة مسار (رمز التلميذ، الرغبات المرتبة، ومؤسسات الاستقبال).</value></data>
   <data name="Import_Error_NOTESCC_INCONSISTENT" xml:space="preserve"><value>بيانات السلك في ملف مسار متناقضة بين الخلية O5 والمستوى D9.</value></data>
   <data name="Import_Error_PPR_MISSING" xml:space="preserve"><value>لم يتم العثور على بيانات الأساتذة المطلوبة في الملف.</value></data>
   <data name="Import_Error_PPR_INVALID" xml:space="preserve"><value>تتضمن بيانات الأستاذ حقلاً غير صالح.</value></data>
@@ -288,9 +336,14 @@
   <data name="Import_Error_FET_OTHER_CYCLE_SKIPPED" xml:space="preserve"><value>تم تجاهل {0} حصة تخص سلكاً آخر. بدّل السلك ثم أعد استيراد نفس الملف.</value></data>
   <data name="Import_Error_FET_REPLACES_EXISTING" xml:space="preserve"><value>سيستبدل الاستيراد بيانات استعمال الزمن الموجودة لهذه الوجهة.</value></data>
   <data name="Import_Error_FET_TIMETABLE_TOO_LARGE" xml:space="preserve"><value>يتجاوز ملف FET الحد الأقصى للحجم المسموح به (5 ميغابايت).</value></data>
+  <data name="Import_Error_FET_SUBJECT_UNMATCHED" xml:space="preserve"><value>تعذر مطابقة المادة الواردة في ملف FET مع مادة رسمية؛ يرجى مطابقتها في الخطوة 1.</value></data>
+  <data name="Import_Error_FET_SECTION_UNMATCHED" xml:space="preserve"><value>تعذر مطابقة اسم القسم الوارد في ملف FET مع قسم رسمي؛ يرجى مطابقته في الخطوة 3.</value></data>
+  <data name="Import_Error_FET_SECTION_AMBIGUOUS" xml:space="preserve"><value>اسم القسم في ملف FET يطابق أكثر من قسم رسمي؛ راجع المطابقة يدوياً.</value></data>
+  <data name="Import_Error_FET_CLASS_OVERLAP" xml:space="preserve"><value>يوجد تضارب في جدول القسم (أكثر من حصة للقسم أو الفوج نفسه في الفترة ذاتها).</value></data>
+  <data name="Import_Error_FET_ROOM_OVERLAP" xml:space="preserve"><value>يوجد تضارب في استعمال القاعة (أكثر من نشاط في القاعة نفسها خلال الفترة ذاتها).</value></data>
   <data name="Import_Error_GRADE_CHANGES_UNCONFIRMED" xml:space="preserve"><value>توجد تعديلات على نقط محفوظة؛ يجب تأكيد التعديل قبل الاعتماد.</value></data>
-  <data name="Import_Error_GRADES_UNAVAILABLE" xml:space="preserve"><value>تعذر تحميل نقط السنة والسلك النشطين.</value></data>
-  <data name="Import_Error_GRADE_UNDO_NOT_FOUND" xml:space="preserve"><value>عملية الاستيراد المطلوب التراجع عنها غير موجودة في السنة والسلك النشطين.</value></data>
+  <data name="Import_Error_GRADES_UNAVAILABLE" xml:space="preserve"><value>تعذر تحميل نقط سنة الجلسة والسلك النشط.</value></data>
+  <data name="Import_Error_GRADE_UNDO_NOT_FOUND" xml:space="preserve"><value>عملية الاستيراد المطلوب التراجع عنها غير موجودة في سنة الجلسة والسلك النشط.</value></data>
   <data name="Import_Error_GRADE_UNDO_NOT_LATEST" xml:space="preserve"><value>لا يمكن التراجع إلا عن آخر عملية استيراد لهذه الوجهة.</value></data>
   <data name="Import_Error_GRADE_UNDO_ALREADY_DONE" xml:space="preserve"><value>تم التراجع عن عملية الاستيراد هذه من قبل.</value></data>
   <data name="Import_Error_GRADE_UNDO_CONFLICT" xml:space="preserve"><value>تغيّرت بعض النقط بعد الاستيراد؛ تعذر التراجع. راجع النقط المذكورة أولاً.</value></data>
@@ -303,7 +356,7 @@
   <data name="Import_Error_ASSESSMENT_LABEL_MISMATCH" xml:space="preserve"><value>عنوان الفرض في الصف 16 لا يطابق نوعه في الصف 15؛ سيتم اعتماد رمز الفرض.</value></data>
   <data name="Import_Error_STUDENT_NAME_MISMATCH" xml:space="preserve"><value>اسم التلميذ في الملف يختلف عن الاسم المحفوظ.</value></data>
   <data name="Import_Error_STUDENT_SECTION_MISMATCH" xml:space="preserve"><value>القسم في الملف يختلف عن قسم التلميذ المحفوظ.</value></data>
-  <data name="Import_Error_SECTION_UNKNOWN" xml:space="preserve"><value>القسم في الملف غير معروف في السنة والسلك النشطين.</value></data>
+  <data name="Import_Error_SECTION_UNKNOWN" xml:space="preserve"><value>القسم في الملف غير معروف في سنة الجلسة والسلك النشط.</value></data>
   <data name="Import_Error_DUPLICATE_GRADE" xml:space="preserve"><value>رمز التلميذ مكرر في الملف؛ سيتم اعتماد آخر صف.</value></data>
   <data name="Import_Error_ABSENCE_SUMMARY_NOT_IMPORTABLE" xml:space="preserve"><value>هذا ملخص على مستوى الأقسام ولا يحتوي على التلاميذ. صدّر ملف القسم من مسار</value></data>
   <data name="Import_Error_ABSENCES_UNAVAILABLE" xml:space="preserve"><value>خدمة استيراد الغياب غير متوفرة.</value></data>
@@ -313,6 +366,10 @@
   <data name="Import_Error_ABSENCE_OUT_OF_RANGE" xml:space="preserve"><value>قيمة الغياب خارج النطاق المسموح (أيام 0-31، ساعات 0-300).</value></data>
   <data name="Import_Error_DUPLICATE_STUDENT_MONTH" xml:space="preserve"><value>تكرار التلميذ في نفس الشهر.</value></data>
   <data name="Import_Error_INVALID_MONTH" xml:space="preserve"><value>رقم الشهر غير صحيح.</value></data>
+  <data name="Import_Error_SECTION_MISMATCH" xml:space="preserve"><value>قسم التلميذ يختلف عن قسم الملف.</value></data>
+  <data name="Import_Error_MANUAL_ROWS_OVERWRITTEN" xml:space="preserve"><value>سيتم استبدال المعطيات المدخلة يدوياً بمعطيات مسار.</value></data>
+  <data name="Import_Error_ROSTER_GAP" xml:space="preserve"><value>بعض تلاميذ القسم غير موجودين في الملف.</value></data>
+  <data name="Import_Error_DAY_DETAIL_DIFFERS" xml:space="preserve"><value>تفاصيل الغياب اليومي المسجلة تختلف عن مجموع الشهر.</value></data>
   <data name="Import_Warning_SECTION_MISMATCH" xml:space="preserve"><value>قسم التلميذ يختلف عن قسم الملف.</value></data>
   <data name="Import_Warning_MANUAL_ROWS_OVERWRITTEN" xml:space="preserve"><value>سيتم استبدال المعطيات المدخلة يدوياً بمعطيات مسار.</value></data>
   <data name="Import_Warning_ROSTER_GAP" xml:space="preserve"><value>بعض تلاميذ القسم غير موجودين في الملف.</value></data>
@@ -338,9 +395,38 @@
   <data name="Error.ConcurrentChange" xml:space="preserve"><value>تم تعديل هذا السجل أو حذفه في هذه الأثناء. أعد تحميل الصفحة ثم حاول مجددا.</value></data>
   <data name="Error.FileInUse" xml:space="preserve"><value>الملف مفتوح في برنامج آخر. أغلقه ثم أعد المحاولة.</value></data>
   <data name="Error.FileAccessDenied" xml:space="preserve"><value>لا تملك صلاحية الوصول إلى هذا الملف أو المجلد.</value></data>
+  <data name="Error.FileNotFound" xml:space="preserve"><value>الملف أو المجلد المحدد غير موجود أو مساره طويل جدًا.</value></data>
+  <data name="Error.PrintFailed" xml:space="preserve"><value>تعذرت الطباعة. تحقق من اتصال الطابعة وجاهزيتها ثم أعد المحاولة.</value></data>
+  <data name="Unlock.WrongPassword" xml:space="preserve"><value>كلمة المرور غير صحيحة. تحقق من كلمة مرور المدير أو استعمل مفتاح الاستعادة.</value></data>
+  <data name="Unlock.NoPasswordSlot" xml:space="preserve"><value>لا توجد كلمة مرور مسجلة لفتح قاعدة البيانات حالياً؛ استعمل مفتاح الاستعادة.</value></data>
+  <data name="Unlock.MalformedRecoveryKey" xml:space="preserve"><value>صيغة مفتاح الاستعادة غير صالحة. أدخل المفتاح المكون من 32 حرفاً ورقماً (8 مجموعات من 4 خانات).</value></data>
+  <data name="Unlock.WrongRecoveryKey" xml:space="preserve"><value>مفتاح الاستعادة غير مطابق. تأكد من إدخال المفتاح الخاص بقاعدة البيانات هذه.</value></data>
+  <data name="Unlock.KeyFileCorrupt" xml:space="preserve"><value>ملف مفاتيح قاعدة البيانات تالف أو مفقود. استعد نسخة احتياطية سليمة للمتابعة.</value></data>
+  <data name="Unlock.RecoveryNotConfirmed" xml:space="preserve"><value>مفتاح الاستعادة المدخل لم يُعتمد بعد؛ استعمل المفتاح المعتمد سابقاً أو كلمة مرور المدير.</value></data>
+  <data name="Unlock.EmptySecret" xml:space="preserve"><value>أدخل كلمة مرور المدير أو مفتاح الاستعادة للمتابعة.</value></data>
+  <data name="Shutdown.BackupWarningTitle" xml:space="preserve"><value>تعذر إنشاء النسخة الاحتياطية</value></data>
+  <data name="Shutdown.BackupFailed" xml:space="preserve"><value>تعذر إنشاء النسخة الاحتياطية عند إغلاق البرنامج. البيانات المحفوظة في قاعدة البيانات لم تتغير، لكن قد لا تتوفر نسخة احتياطية حديثة.</value></data>
+  <data name="Shutdown.BackupTimedOut" xml:space="preserve"><value>لم تكتمل النسخة الاحتياطية عند إغلاق البرنامج ضمن المدة المحددة. البيانات المحفوظة في قاعدة البيانات لم تتغير، لكن قد لا تتوفر نسخة احتياطية حديثة.</value></data>
   <data name="Backup.RecoveryKeyTitle" xml:space="preserve"><value>مفتاح الاستعادة</value></data>
-  <data name="Backup.RecoveryKeyMessage" xml:space="preserve"><value>تعذر فتح النسخة الاحتياطية بمفتاح قاعدة البيانات الحالي. أدخل مفتاح الاستعادة الذي كان صالحا عند إنشاء هذه النسخة.</value></data>
+  <data name="Backup.RecoveryKeyMessage" xml:space="preserve"><value>أدخل مفتاح الاستعادة الذي كان صالحا عند إنشاء هذه النسخة.</value></data>
   <data name="Backup.RecoveryKeyLabel" xml:space="preserve"><value>مفتاح الاستعادة</value></data>
+  <data name="Backup.DestinationRecoveryKeyMessage" xml:space="preserve"><value>أدخل مفتاح الاستعادة لقاعدة البيانات الحالية. سيتم طلب مفتاح النسخة الاحتياطية بشكل منفصل.</value></data>
+  <data name="Backup.DestinationRecoveryKeyRejected" xml:space="preserve"><value>تعذر فتح قاعدة البيانات الحالية بهذا المفتاح. أدخل مفتاح الاستعادة لقاعدة البيانات الحالية.</value></data>
+  <data name="Backup.RestoreTitle" xml:space="preserve"><value>استعادة نسخة احتياطية</value></data>
+  <data name="Backup.RestoreFileFilter" xml:space="preserve"><value>نسخ Pencil2 الاحتياطية (*.db)|*.db</value></data>
+  <data name="Backup.RestoreInUse" xml:space="preserve"><value>أغلق Pencil2 قبل استعادة نسخة احتياطية إلى مجلد البيانات هذا.</value></data>
+  <data name="Backup.RestoreRequiresEncryption" xml:space="preserve"><value>يجب تفعيل تشفير قاعدة البيانات قبل استعادة نسخة احتياطية محمولة.</value></data>
+  <data name="Backup.RestoreProgress" xml:space="preserve"><value>جار التحقق من النسخة الاحتياطية واستعادتها…</value></data>
+  <data name="Backup.RestoreCancelling" xml:space="preserve"><value>جار طلب الإلغاء…</value></data>
+  <data name="Backup.RestoreConfirm" xml:space="preserve"><value>هل تريد استعادة النسخة «{0}» إلى قاعدة البيانات التالية؟ سيتم استبدال البيانات الموجودة.
+{1}</value></data>
+  <data name="Backup.RestoreFailed" xml:space="preserve"><value>تعذرت الاستعادة. تحقق من ملفات النسخة الاحتياطية ومفتاح الاستعادة والمساحة المتاحة. رمز الخطأ {0}</value></data>
+  <data name="Backup.RestoreSucceeded" xml:space="preserve"><value>اكتملت الاستعادة. افتح Pencil2 بالطريقة المعتادة وسجل الدخول بحساب من النسخة المستعادة.</value></data>
+  <data name="Backup.ExportButton" xml:space="preserve"><value>نسخ احتياطي</value></data>
+  <data name="Backup.ExportTooltip" xml:space="preserve"><value>حفظ نسخة احتياطية مشفرة في مجلد خارجي أو قرص USB</value></data>
+  <data name="Backup.PickFolderTitle" xml:space="preserve"><value>اختر مجلد حفظ النسخة الاحتياطية</value></data>
+  <data name="Backup.ExportInProgress" xml:space="preserve"><value>جارٍ إنشاء النسخة الاحتياطية…</value></data>
+  <data name="Backup.ExportSucceeded" xml:space="preserve"><value>تم حفظ النسخة الاحتياطية بنجاح: {0}</value></data>
   <data name="Dialog.ErrorTitle" xml:space="preserve"><value>خطأ</value></data>
   <data name="Dialog.WarningTitle" xml:space="preserve"><value>تنبيه</value></data>
   <data name="Staff.NoTimetable" xml:space="preserve"><value>لا توجد بيانات لجدول الحصص — ستُطبق قاعدة عدم الجدولة (كل التواريخ محفوظة، لا أقسام متضررة).</value></data>
@@ -369,7 +455,7 @@
   <data name="StaffAttendance.PeriodAfternoon" xml:space="preserve"><value>مساءً (14:00–18:00)</value></data>
   <data name="StaffAttendance.DaysPill" xml:space="preserve"><value>{0} يوم</value></data>
   <data name="StaffAttendance.LateSummary" xml:space="preserve"><value>{0} · {1} دقيقة</value></data>
-  <data name="StaffAttendance.InvalidDate" xml:space="preserve"><value>تاريخ غير صحيح (الصيغة: YYYY-MM-DD)</value></data>
+  <data name="StaffAttendance.InvalidDate" xml:space="preserve"><value>تاريخ غير صحيح (الصيغة: dd/MM/yyyy)</value></data>
   <data name="StaffAttendance.InvalidMinutes" xml:space="preserve"><value>مدة التأخر يجب أن تكون عدداً صحيحاً بالدقائق</value></data>
   <data name="StaffAttendance.NoSchedulable" xml:space="preserve"><value>لا توجد حصص مجدولة للأستاذ(ة) خلال هذه الفترة</value></data>
   <data name="StaffAttendance.Saved" xml:space="preserve"><value>تم حفظ {0} سجل</value></data>
@@ -392,20 +478,39 @@
   <data name="StaffAttendance.AcknowledgeNoTimetable" xml:space="preserve"><value>أقر بالتسجيل اليدوي للغياب أو التأخر لعدم توفر جدول الحصص للمؤسسة. لا يُستبعد أي يوم تلقائياً.</value></data>
   <data name="StaffAttendance.AcknowledgeRequired" xml:space="preserve"><value>يجب تأكيد الإقرار بالتسجيل اليدوي لعدم توفر جدول الحصص</value></data>
   <data name="StaffAttendance.DaysPillDetailed" xml:space="preserve"><value>{0} يوم تقويمي ({1} يوم تدريس)</value></data>
-  <data name="StaffAttendance.InvalidFilterDate" xml:space="preserve"><value>تاريخ التصفية غير صحيح (الصيغة: YYYY-MM-DD)</value></data>
+  <data name="StaffAttendance.InvalidFilterDate" xml:space="preserve"><value>تاريخ التصفية غير صحيح (الصيغة: dd/MM/yyyy)</value></data>
   <data name="StaffAttendance.StatAbsencesLabel" xml:space="preserve"><value>سجلات غياب شهر {0}</value></data>
   <data name="StaffAttendance.StatLatesLabel" xml:space="preserve"><value>سجلات تأخر شهر {0}</value></data>
   <data name="StaffAttendance.StatYearTotalLabel" xml:space="preserve"><value>إجمالي سجلات السنة</value></data>
-  <data name="StaffAttendance.HistoricalMonthNotice" xml:space="preserve"><value>(شهر {0} الحالي — سنة السجل: {1})</value></data>
+  <data name="StaffAttendance.HistoricalMonthNotice" xml:space="preserve"><value>(شهر {0} الحالي — سنة البيانات: {1})</value></data>
   <data name="StaffAttendance.CurrentMonthRecords" xml:space="preserve"><value>سجلات الشهر الحالي</value></data>
   <data name="StaffAttendance.StatYearHint" xml:space="preserve"><value>موسم {0}</value></data>
+  <data name="StaffAttendance.Save" xml:space="preserve"><value>حفظ</value></data>
+  <data name="StaffAttendance.SaveChanges" xml:space="preserve"><value>حفظ التعديلات</value></data>
+  <data name="StaffAttendance.DateLabelRange" xml:space="preserve"><value>من تاريخ إلى تاريخ</value></data>
+  <data name="StaffAttendance.DateLabelSingle" xml:space="preserve"><value>التاريخ</value></data>
+  <data name="StaffAttendance.RangeText" xml:space="preserve"><value>{0}–{1} من {2}</value></data>
+  <data name="StaffAttendance.DeleteConfirmButton" xml:space="preserve"><value>حذف السجل</value></data>
+  <data name="StaffAttendance.SelectTeacherRequired" xml:space="preserve"><value>الرجاء اختيار أستاذ(ة)</value></data>
+  <data name="StaffAttendance.ArrivalTimeRequired" xml:space="preserve"><value>وقت الوصول مطلوب عند تسجيل التأخر</value></data>
+  <data name="StaffAttendance.InvalidArrivalTime" xml:space="preserve"><value>صيغة وقت الوصول غير صحيحة (مثال: 08:30)</value></data>
+  <data name="StaffAttendance.InvalidMinutesRange" xml:space="preserve"><value>مدة التأخر يجب أن تكون بين 1 و 480 دقيقة</value></data>
+  <data name="StaffAttendance.EndBeforeStart" xml:space="preserve"><value>لا يمكن أن يكون تاريخ النهاية قبل تاريخ البداية</value></data>
+  <data name="StaffAttendance.MultipleErrorsSummary" xml:space="preserve"><value>يرجى تصحيح الحقول المحددة قبل الحفظ.</value></data>
+  <data name="StaffAttendance.EmptyNoDataTitle" xml:space="preserve"><value>لا توجد سجلات حضور وغياب بعد</value></data>
+  <data name="StaffAttendance.EmptyNoDataText" xml:space="preserve"><value>ابدأ بتسجيل أول حالة غياب أو تأخر في هذه السنة الدراسية من زر التسجيل أعلاه.</value></data>
+  <data name="StaffAttendance.EmptyFilteredTitle" xml:space="preserve"><value>لا توجد سجلات مطابقة</value></data>
+  <data name="StaffAttendance.EmptyFilteredText" xml:space="preserve"><value>جرّب تغيير معايير التصفية أو مسحها لعرض جميع السجلات.</value></data>
+  <data name="StaffAttendance.ShowFormButton" xml:space="preserve"><value>تسجيل غياب أو تأخر</value></data>
+  <data name="StaffAttendance.HideFormButton" xml:space="preserve"><value>إخفاء النموذج</value></data>
+  <data name="StaffAttendance.EditBadge" xml:space="preserve"><value>وضع التعديل</value></data>
   <!-- Staff: Compensation tracking -->
   <data name="Compensation.StatusPending" xml:space="preserve"><value>قيد الانتظار</value></data>
   <data name="Compensation.StatusDone" xml:space="preserve"><value>مكتمل</value></data>
   <data name="Compensation.StatusAll" xml:space="preserve"><value>الكل</value></data>
   <data name="Compensation.NoYear" xml:space="preserve"><value>لم يتم تحديد السنة الدراسية.</value></data>
   <data name="Compensation.LoadError" xml:space="preserve"><value>تعذر تحميل الحصص التعويضية. حاول مرة أخرى.</value></data>
-  <data name="Compensation.InvalidDate" xml:space="preserve"><value>نطاق تاريخ غير صحيح (من الأقدم إلى الأحدث، الصيغة: YYYY-MM-DD)</value></data>
+  <data name="Compensation.InvalidDate" xml:space="preserve"><value>نطاق تاريخ غير صحيح (من الأقدم إلى الأحدث، الصيغة: dd/MM/yyyy)</value></data>
   <data name="Compensation.Seeded" xml:space="preserve"><value>تم توليد {0} حصة</value></data>
   <data name="Compensation.Counter" xml:space="preserve"><value>عدد الحصص: {0}</value></data>
   <data name="Compensation.SessionsCount" xml:space="preserve"><value>{0} حصص</value></data>
@@ -415,7 +520,7 @@
   <data name="Compensation.PrintRange" xml:space="preserve"><value>من {0} إلى {1}</value></data>
   <!-- Staff: Daily report -->
   <data name="DailyReport.ActiveCycle" xml:space="preserve"><value>السلك النشط</value></data>
-  <data name="DailyReport.InvalidDate" xml:space="preserve"><value>تاريخ غير صحيح (الصيغة: YYYY-MM-DD)</value></data>
+  <data name="DailyReport.InvalidDate" xml:space="preserve"><value>تاريخ غير صحيح (الصيغة: dd/MM/yyyy)</value></data>
   <data name="DailyReport.LoadError" xml:space="preserve"><value>تعذر تحميل التقرير اليومي. حاول مرة أخرى.</value></data>
   <data name="DailyReport.AddNoteTitle" xml:space="preserve"><value>إضافة وسم</value></data>
   <data name="DailyReport.EditNoteTitle" xml:space="preserve"><value>تعديل الوسم</value></data>
@@ -433,6 +538,9 @@
   <data name="DailyReport.SectionEntity" xml:space="preserve"><value>قسم</value></data>
   <data name="DailyReport.StudentEntity" xml:space="preserve"><value>تلميذ(ة)</value></data>
   <data name="DailyReport.SessionQueued" xml:space="preserve"><value>مُدرجة للتعويض</value></data>
+  <data name="DailyReport.PersistenceSeeded" xml:space="preserve"><value>التعويضات: تم حفظ {0} حصة (متجاهلة مسبقًا: {1})</value></data>
+  <data name="DailyReport.PersistenceSkipped" xml:space="preserve"><value>التعويضات: لم يتم الحفظ (سياق إداري أو بدون صلاحية أو سنة غير قابلة للكتابة)</value></data>
+  <data name="DailyReport.PersistenceFailed" xml:space="preserve"><value>التعويضات: تعذر الحفظ — يُعرض التقرير بدون حفظ التعويضات</value></data>
   <!-- Staff: Performance -->
   <data name="Performance.ActiveCycle" xml:space="preserve"><value>السلك النشط</value></data>
   <data name="Performance.NoYear" xml:space="preserve"><value>لم يتم تحديد السنة الدراسية.</value></data>
@@ -470,7 +578,7 @@
   <data name="Import_Batch_Status_Failed" xml:space="preserve"><value>فشل</value></data>
   <data name="Import_Batch_DuplicateOf" xml:space="preserve"><value>نسخة أقدم من: {0}</value></data>
   <data name="Import_Batch_CycleUnknown" xml:space="preserve"><value>سلك غير معروف (بادئة O5 غير مدعومة)</value></data>
-  <data name="Import_Batch_NoFiles" xml:space="preserve"><value>لا توجد ملفات Excel صالحة (xlsx.) في الاختيار.</value></data>
+  <data name="Import_Batch_NoFiles" xml:space="preserve"><value>لا توجد ملفات Excel صالحة (‎.xlsx) في الاختيار.</value></data>
   <data name="Import_Batch_Cancelled" xml:space="preserve"><value>تم إلغاء معالجة الدفعة.</value></data>
   <data name="Import_Batch_CommitSummary" xml:space="preserve"><value>تم اعتماد {0} من {1} ملفًا.</value></data>
   <data name="Import_Batch_PerFileSaved" xml:space="preserve"><value>تم حفظ {0} صفًا وتجاوز {1}.</value></data>
@@ -491,4 +599,18 @@
   <data name="Import_Fet_Section_Stale" xml:space="preserve"><value>غير صالح</value></data>
   <data name="Import_Fet_Section_StaleNotice" xml:space="preserve"><value>القسم المستهدف في المراجعة السابقة لم يعد صالحاً لهذه السنة والسلك؛ اختر قسماً آخر.</value></data>
   <data name="Import_Fet_Section_Saved" xml:space="preserve"><value>تم حفظ مطابقات الأقسام.</value></data>
+  <!-- Reports and Catalog -->
+  <data name="Reports_SelectDocument" xml:space="preserve"><value>اختر وثيقة من القائمة لإنشاء التقرير.</value></data>
+  <data name="Reports_MissingFields" xml:space="preserve"><value>تعذر إنشاء التقرير: بعض الحقول الإلزامية غير مستوفاة.</value></data>
+  <data name="Reports_Rendered" xml:space="preserve"><value>تم إنشاء ملف التقرير بنجاح.</value></data>
+  <data name="Report_Semester" xml:space="preserve"><value>بيان نقط الأسدوس</value></data>
+  <data name="Report_Transcript" xml:space="preserve"><value>كشف النقط العام</value></data>
+  <data name="Report_AttendanceCertificate" xml:space="preserve"><value>شهادة مدرسية</value></data>
+  <data name="Report_AbsenceNotice" xml:space="preserve"><value>إشعار بالغياب</value></data>
+  <data name="Report_CorrespondenceOut" xml:space="preserve"><value>مراسلة إدارية صادرة</value></data>
+  <data name="Report_ExamInvitation" xml:space="preserve"><value>استدعاء للحراسة أو الامتحان</value></data>
+  <data name="Report_ExamAttendance" xml:space="preserve"><value>ورقة حضور المترشحين للامتحان</value></data>
+  <data name="Report_ClassList" xml:space="preserve"><value>لائحة القسم</value></data>
+  <data name="Report_TimetableTeacher" xml:space="preserve"><value>استعمال زمن الأستاذ</value></data>
+  <data name="Report_TimetableClass" xml:space="preserve"><value>استعمال زمن القسم</value></data>
 </root>

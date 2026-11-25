@@ -24,6 +24,7 @@ public static class AcademicWriteGuardErrorCodes
     public const string InvalidSchoolYear = "INVALID_SCHOOL_YEAR";
 
     public const string NonCurrentYear = "NON_CURRENT_SCHOOL_YEAR";
+    public const string DestinationSwitching = "DESTINATION_SWITCHING";
 
     /// <summary>Academic term is closed for writes (D-SA3, Task 11).</summary>
     public const string TermClosed = "TERM_CLOSED";
@@ -156,10 +157,12 @@ public sealed class AcademicWriteGuard : IAcademicWriteGuard
     public const string DefaultYearRequiredReason = "السنة الدراسية مطلوبة.";
     public const string DefaultForbiddenReason = "ليست لديك صلاحية لتنفيذ هذه العملية.";
     public const string DefaultCycleRequiredReason = "يجب تحديد السلك التعليمي.";
+    internal const string DestinationSwitchingReason = "انتظر اكتمال تغيير السنة الدراسية أو السلك التعليمي.";
 
     private readonly IActorProvider _actorProvider;
     private readonly Func<ISchoolYearCalendarSnapshot?> _snapshotAccessor;
     private readonly TimeProvider _clock;
+    private readonly ISessionSwitchGate? _switchGate;
 
     public AcademicWriteGuard(
         IActorProvider actorProvider,
@@ -172,21 +175,24 @@ public sealed class AcademicWriteGuard : IAcademicWriteGuard
     public AcademicWriteGuard(
         IActorProvider actorProvider,
         ISchoolCalendar calendar,
-        TimeProvider? clock = null)
-        : this(actorProvider, () => calendar.Snapshot, clock)
+        TimeProvider? clock = null,
+        ISessionSwitchGate? switchGate = null)
+        : this(actorProvider, () => calendar.Snapshot, clock, switchGate)
     {
     }
 
     public AcademicWriteGuard(
         IActorProvider actorProvider,
         Func<ISchoolYearCalendarSnapshot?> snapshotAccessor,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        ISessionSwitchGate? switchGate = null)
     {
         ArgumentNullException.ThrowIfNull(actorProvider);
         ArgumentNullException.ThrowIfNull(snapshotAccessor);
         _actorProvider = actorProvider;
         _snapshotAccessor = snapshotAccessor;
         _clock = clock ?? TimeProvider.System;
+        _switchGate = switchGate;
     }
 
     public AcademicWriteDecision Evaluate(AcademicWriteIntent intent)
@@ -242,6 +248,12 @@ public sealed class AcademicWriteGuard : IAcademicWriteGuard
 
     private AcademicWriteDecision EvaluateYear(AcademicWriteIntent intent, ActorContext actor)
     {
+        if (_switchGate is { IsPreparing: true })
+        {
+            return AcademicWriteDecision.Refused(
+                AcademicWriteGuardErrorCodes.DestinationSwitching, DestinationSwitchingReason);
+        }
+
         string year;
         try
         {
@@ -347,15 +359,20 @@ public sealed class AcademicWriteGuard : IAcademicWriteGuard
                 && intent.Operation == GradeCorrection.Operation
                 && intent.Capability == Capability.GradesWrite
                 && intent.GradeId is int gradeId
+                && !string.IsNullOrWhiteSpace(intent.TargetDigest)
                 && ConfirmedCorrection.Current is { } gradeCorrection
-                && gradeCorrection.Operation.Name == intent.Operation
-                && gradeCorrection.Operation.Capability == intent.Capability
-                && gradeCorrection.Operation.SchoolYear == year
                 && gradeCorrection.ActorId == actor.UserId
-                && gradeCorrection.Operation.CycleCode == actor.CycleCode
-                && gradeCorrection.Operation.Target.EntityId == gradeId.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                && gradeCorrection.Operation.Target.EntityType == "GradeRecord"
-                && gradeCorrection.Matches(gradeCorrection.Operation))
+                && ConfirmedCorrectionMatching.MatchesOperation(
+                    gradeCorrection,
+                    ConfirmedCorrectionMatching.BuildOperation(
+                        GradeCorrection.Operation,
+                        year,
+                        actor.CycleCode,
+                        Capability.GradesWrite,
+                        "GradeRecord",
+                        gradeId.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        relatedSection: intent.Section,
+                        inputDigest: intent.TargetDigest)))
             {
                 return AcademicWriteDecision.Allowed;
             }
@@ -370,16 +387,17 @@ public sealed class AcademicWriteGuard : IAcademicWriteGuard
                 && !string.IsNullOrWhiteSpace(intent.TargetDigest)
                 && ConfirmedCorrection.Current is { } gradeTeacherCorrection
                 && gradeTeacherCorrection.ActorId == actor.UserId
-                && gradeTeacherCorrection.Matches(new CorrectionOperation(
-                    GradeTeacherCorrection.Operation,
-                    year,
-                    actor.CycleCode,
-                    Capability.GradesWrite,
-                    new CorrectionTarget(
+                && ConfirmedCorrectionMatching.MatchesOperation(
+                    gradeTeacherCorrection,
+                    ConfirmedCorrectionMatching.BuildOperation(
+                        GradeTeacherCorrection.Operation,
+                        year,
+                        actor.CycleCode,
+                        Capability.GradesWrite,
                         "GradeRecord",
                         gradeTeacherId.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                        RelatedSection: intent.Section,
-                        InputDigest: intent.TargetDigest))))
+                        relatedSection: intent.Section,
+                        inputDigest: intent.TargetDigest)))
             {
                 return AcademicWriteDecision.Allowed;
             }

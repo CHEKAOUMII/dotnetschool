@@ -33,6 +33,22 @@ public sealed class GatedBackupService(
             }
         }, cancellationToken);
 
+    public Task<BackupManifest> ExportBackupAsync(
+        string destinationDirectory,
+        CancellationToken cancellationToken = default) =>
+        _lifecycle.RunExclusiveAsync(async ct =>
+        {
+            _lifecycle.MarkBackingUp();
+            try
+            {
+                return await _inner.ExportBackupAsync(destinationDirectory, ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                _lifecycle.MarkOpen();
+            }
+        }, cancellationToken);
+
     public Task<BackupValidationResult> ValidateBackupAsync(
         string backupPath,
         CancellationToken cancellationToken = default) =>

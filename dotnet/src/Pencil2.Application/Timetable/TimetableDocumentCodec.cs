@@ -35,7 +35,7 @@ public static class TimetableDocumentCodec
         if (string.IsNullOrWhiteSpace(json))
         {
             document = null;
-            errorMessage = "Timetable JSON is null or empty.";
+            errorMessage = "بيانات جدول الحصص فارغة.";
             return false;
         }
 
@@ -45,10 +45,15 @@ public static class TimetableDocumentCodec
             errorMessage = null;
             return true;
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is JsonException or NotSupportedException or TimetableDocumentException or TimetableSpanException or TimetableSlotException)
         {
             document = null;
-            errorMessage = ex.Message;
+            errorMessage = ex switch
+            {
+                TimetableSpanException => "يتضمن جدول الحصص مدة أو يومًا غير صالح.",
+                TimetableSlotException => "يتضمن جدول الحصص فترة زمنية غير صالحة.",
+                _ => "تعذر قراءة بيانات جدول الحصص المحفوظة.",
+            };
             return false;
         }
     }
@@ -71,7 +76,7 @@ public static class TimetableDocumentCodec
         }
         catch (JsonException ex)
         {
-            throw new TimetableDocumentException($"Failed to parse timetable JSON: {ex.Message}", ex);
+            throw new TimetableDocumentException("Failed to parse timetable JSON.", ex);
         }
 
         if (raw is null)

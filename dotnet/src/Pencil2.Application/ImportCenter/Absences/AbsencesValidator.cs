@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
@@ -53,11 +54,13 @@ public sealed class AbsencesValidator : IKindImportValidator
 
         foreach (ImportRow row in rows)
         {
+            acc.FirstRowSection ??= Value(row.Values, "section");
+            acc.FirstRowMonth ??= Value(row.Values, "month");
             EvaluateRow(row, context, lookup, acc);
         }
 
         EvaluateRosterGaps(lookup, acc);
-        return BuildSummary(fileName, rows.Count, acc);
+        return BuildSummary(fileName, rows.Count, lookup, acc);
     }
 
     private sealed record ValidationLookupState(
@@ -69,7 +72,8 @@ public sealed class AbsencesValidator : IKindImportValidator
         Dictionary<string, (double Days, double Hours)> DayTotalsByKey,
         string FileSection,
         string NormalizedFileSection,
-        string DefaultMonth);
+        string DefaultMonth,
+        string? FileLayout);
 
     private sealed class ValidationAccumulator
     {
@@ -86,6 +90,8 @@ public sealed class AbsencesValidator : IKindImportValidator
         public int ClearedCount { get; set; }
         public int SkippedBlankCount { get; set; }
         public int ValidRowCount { get; set; }
+        public string? FirstRowSection { get; set; }
+        public string? FirstRowMonth { get; set; }
     }
 
     private async Task<ValidationLookupState> LoadLookupStateAsync(
@@ -177,6 +183,7 @@ public sealed class AbsencesValidator : IKindImportValidator
         string defaultMonth = Value(metadata, "absence.month")
             ?? Value(metadata, "month")
             ?? string.Empty;
+        string? fileLayout = Value(metadata, "absence.layout");
 
         return new ValidationLookupState(
             activeStudents,
@@ -187,7 +194,8 @@ public sealed class AbsencesValidator : IKindImportValidator
             dayTotalsByKey,
             fileSection,
             normalizedFileSection,
-            defaultMonth);
+            defaultMonth,
+            fileLayout);
     }
 
     private void EvaluateRow(
@@ -252,7 +260,7 @@ public sealed class AbsencesValidator : IKindImportValidator
                     acc.Rejects.Add(new RowReject(
                         rowNum,
                         ImportErrorCodes.UnknownStudent,
-                        $"التلميذ «{code}» غير موجود في السنة والسلك النشطين."));
+                        $"التلميذ «{code}» غير موجود في سنة الجلسة والسلك المختارين."));
                     acc.Unmappable.Add(code);
                 }
             }
@@ -290,7 +298,7 @@ public sealed class AbsencesValidator : IKindImportValidator
                 $"قسم التلميذ في الملف «{rowSection}» يختلف عن قسمه المحفوظ «{student.Section}»."));
         }
 
-        IReadOnlyList<AbsenceEntryParsed> entries = ExtractEntries(row.Values, month);
+        IReadOnlyList<AbsenceEntryParsed> entries = ExtractEntries(row.Values);
         bool rowHasError = false;
 
         foreach (AbsenceEntryParsed entry in entries)
@@ -436,31 +444,59 @@ public sealed class AbsencesValidator : IKindImportValidator
 
     private static void EvaluateRosterGaps(ValidationLookupState lookup, ValidationAccumulator acc)
     {
-        if (!string.IsNullOrEmpty(lookup.NormalizedFileSection))
+        if (string.IsNullOrEmpty(lookup.NormalizedFileSection))
         {
-            foreach (Student student in lookup.ActiveStudents)
+            return;
+        }
+
+        foreach (Student student in lookup.ActiveStudents)
+        {
+            if (!string.Equals(
+                    ImportNormalizer.NormalizeKey(student.Section),
+                    lookup.NormalizedFileSection,
+                    StringComparison.Ordinal)
+                || acc.SeenStudentCodes.Contains(student.Code))
             {
-                if (string.Equals(ImportNormalizer.NormalizeKey(student.Section), lookup.NormalizedFileSection, StringComparison.Ordinal)
-                    && !acc.SeenStudentCodes.Contains(student.Code))
-                {
-                    acc.Warnings.Add(new RowReject(
-                        0,
-                        ImportErrorCodes.RosterGap,
-                        $"التلميذ «{student.FullName}» ({student.Code}) مسجل في القسم «{student.Section}» لكنه غير وارد في الملف."));
-                }
+                continue;
             }
+
+            acc.Warnings.Add(new RowReject(
+                0,
+                ImportErrorCodes.RosterGap,
+                $"التلميذ «{student.FullName}» ({student.Code}) مسجل في القسم «{student.Section}» لكنه غير وارد في الملف."));
         }
     }
 
-    private ImportReviewReport BuildSummary(string fileName, int totalRowCount, ValidationAccumulator acc)
+    private ImportReviewReport BuildSummary(
+        string fileName,
+        int totalRowCount,
+        ValidationLookupState lookup,
+        ValidationAccumulator acc)
     {
+        string layout = !string.IsNullOrWhiteSpace(lookup.FileLayout)
+            ? lookup.FileLayout
+            : InferFallbackLayout(fileName);
+        string? section = !string.IsNullOrWhiteSpace(lookup.FileSection)
+            ? lookup.FileSection
+            : acc.FirstRowSection;
+        string? month = !string.IsNullOrWhiteSpace(lookup.DefaultMonth)
+            ? lookup.DefaultMonth
+            : string.Equals(layout, "L3", StringComparison.OrdinalIgnoreCase)
+                ? "سنوي"
+                : acc.FirstRowMonth;
+
         AbsenceDiff diff = new(
             acc.NewCount,
             acc.ChangedCount,
             acc.UnchangedCount,
             acc.ClearedCount,
             acc.SkippedBlankCount,
-            acc.Changes);
+            acc.Changes)
+        {
+            Section = section,
+            Month = month,
+            Layout = layout,
+        };
 
         bool canCommit = diff.TotalChanges > 0 && acc.ValidRowCount > 0;
 
@@ -478,6 +514,25 @@ public sealed class AbsencesValidator : IKindImportValidator
         };
     }
 
+    private static string InferFallbackLayout(string fileName)
+    {
+        if (fileName.Contains("_classe_", StringComparison.OrdinalIgnoreCase))
+        {
+            return Regex.IsMatch(fileName, @"_mois_\d+", RegexOptions.IgnoreCase)
+                ? "L2"
+                : "L3";
+        }
+
+        if (fileName.Contains("_etab_", StringComparison.OrdinalIgnoreCase))
+        {
+            return "L4";
+        }
+
+        return fileName.StartsWith("export_abs_mois_", StringComparison.OrdinalIgnoreCase)
+            ? "L1"
+            : "Massar";
+    }
+
     private static string StoredKey(string code, string month, AbsenceType type) =>
         $"{code.Trim().ToUpperInvariant()}|{month.Trim()}|{(int)type}";
 
@@ -488,8 +543,7 @@ public sealed class AbsencesValidator : IKindImportValidator
         values.TryGetValue(key, out string? val) && !string.IsNullOrWhiteSpace(val) ? val.Trim() : null;
 
     private static IReadOnlyList<AbsenceEntryParsed> ExtractEntries(
-        IReadOnlyDictionary<string, string?> values,
-        string month)
+        IReadOnlyDictionary<string, string?> values)
     {
         if (values.TryGetValue("absence_type", out string? rawType) || values.TryGetValue("type", out rawType))
         {

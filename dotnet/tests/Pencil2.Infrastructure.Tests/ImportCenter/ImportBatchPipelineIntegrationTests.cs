@@ -560,6 +560,25 @@ public sealed class ImportBatchPipelineIntegrationTests
     public async Task GradeAndGeneralIdsStaySeparateInAuditAndBatch()
     {
         await using ImportBatchTestDatabase database = await ImportBatchTestDatabase.CreateAsync();
+        await using (Pencil2DbContext seed = database.Open())
+        {
+            seed.EducationSubjects.Add(new Pencil2.Domain.Lookups.EducationSubject
+            {
+                SubjectCode = "MATH", LabelAr = "الرياضيات", IsActive = true,
+            });
+            seed.GradeImportBatches.Add(new Pencil2.Domain.Grading.GradeImportBatch
+            {
+                Id = 77,
+                SchoolYear = Year,
+                CycleCode = Cycle,
+                Section = "1/1",
+                SubjectCode = "MATH",
+                Semester = "1",
+                FileName = "grades.xlsx",
+                SourceSha256 = "hash",
+            });
+            await seed.SaveChangesAsync();
+        }
         var validator = new MutableValidator(ImportKind.Grades);
         var committer = new StudentCommitter(database, ImportKind.Grades)
         {

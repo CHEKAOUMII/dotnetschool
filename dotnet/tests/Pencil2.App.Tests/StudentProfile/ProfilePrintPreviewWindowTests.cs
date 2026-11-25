@@ -145,6 +145,8 @@ public sealed class ProfilePrintPreviewWindowTests
 
         public bool ShouldThrowOnPrepare { get; set; }
         public bool ShouldThrowOnMarkSubmitted { get; set; }
+        /// <summary>Behaves like a real EF call that observes the token it is given.</summary>
+        public bool ThrowOnMarkSubmittedCancelledToken { get; set; }
         public List<CalculationIssuanceRecord> Records => _records;
 
         /// <summary>When set, preparation awaits this gate before persisting (simulates a slow DB round trip).</summary>
@@ -175,6 +177,11 @@ public sealed class ProfilePrintPreviewWindowTests
             if (ShouldThrowOnMarkSubmitted)
             {
                 throw new InvalidOperationException("DB locked during submission commit");
+            }
+
+            if (ThrowOnMarkSubmittedCancelledToken && ct.IsCancellationRequested)
+            {
+                throw new OperationCanceledException(ct);
             }
 
             CalculationIssuanceRecord? rec = _records.FirstOrDefault(r => r.Id == id);
@@ -732,6 +739,48 @@ public sealed class ProfilePrintPreviewWindowTests
             CalculationIssuanceRecord record = Assert.Single(store.Records);
             Assert.Equal(CalculationIssuanceStatus.Submitted, record.Status);
             Assert.Equal("Office_LaserJet", record.Destination);
+            Assert.Empty(feedback);
+        }
+        finally
+        {
+            CloseAndDispose(controller!);
+        }
+    }
+
+    [Fact]
+    public async Task PreviewCancelledDuringHandoffStillFinalizesTheSubmittedRecord()
+    {
+        // The store observes its cancellation token like a real EF call. Closing
+        // the preview during the spooler handoff cancels the preview lifetime
+        // token, but that must not cancel recording the completed handoff.
+        InMemoryIssuanceStore store = new() { ThrowOnMarkSubmittedCancelledToken = true };
+        FakeActorProvider actor = new(42, CycleCodes.Qualifiant, "teacher42");
+        FakeSchoolYearProvider years = new("2025/2026");
+        FakePrinterAdapter printer = new();
+        List<(string Title, string Message)> feedback = [];
+        StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, years);
+        StudentProfilePrintRequest request = CreateRequest();
+        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = CreatePreparedPreview(request, actor, years);
+        ProfilePrintPreviewController? controller = null;
+        WpfTestApp.Run(() =>
+        {
+            controller = CreateController(preview, request, coordinator, actor, store, feedback);
+            printer.PrintDocumentHook = () => controller.Window.Close();
+            controller.Window.Show();
+        });
+        try
+        {
+            WpfTestApp.Run(() => ApplicationCommands.Print.Execute(null, controller!.Viewer));
+            Task? submission = controller!.LastSubmission;
+            Assert.NotNull(submission);
+            await submission.WaitAsync(TimeSpan.FromSeconds(10));
+
+            CalculationIssuanceRecord record = Assert.Single(store.Records);
+            Assert.Equal(CalculationIssuanceStatus.Submitted, record.Status);
+            Assert.Equal("Office_LaserJet", record.Destination);
+            Assert.NotNull(record.SubmittedAt);
+            Assert.True(printer.PrintDocumentCalled);
+            // No feedback is raised from a preview that is already closed.
             Assert.Empty(feedback);
         }
         finally

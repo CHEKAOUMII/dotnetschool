@@ -13,6 +13,8 @@ namespace Pencil2.Infrastructure.Repositories;
 
 public sealed class EfStaffAttendanceRepository : IStaffAttendanceRepository
 {
+    private const int DefaultPageSize = 20;
+
     private readonly AmbientDbScope _db;
     private readonly TimeProvider _clock;
 
@@ -234,27 +236,40 @@ public sealed class EfStaffAttendanceRepository : IStaffAttendanceRepository
     {
         ArgumentNullException.ThrowIfNull(filter);
         using DbContextLease lease = _db.Lease();
-        var rows = lease.Context.StaffAttendanceRecords.AsNoTracking()
-            .Where(r => r.SchoolYear == filter.SchoolYear);
-        if (filter.From.HasValue)
-        {
-            rows = rows.Where(r => r.AttendanceDate >= filter.From.Value);
-        }
-
-        if (filter.To.HasValue)
-        {
-            rows = rows.Where(r => r.AttendanceDate <= filter.To.Value);
-        }
-
-        if (filter.Type.HasValue)
-        {
-            rows = rows.Where(r => r.Type == filter.Type.Value);
-        }
+        IQueryable<StaffAttendanceRecord> rows = ApplyFilter(
+            lease.Context.StaffAttendanceRecords.AsNoTracking(), filter);
 
         List<StaffAttendanceRecord> list = await rows
             .OrderByDescending(r => r.AttendanceDate).ThenByDescending(r => r.Id)
             .ToListAsync(ct).ConfigureAwait(false);
         return list;
+    }
+
+    public async Task<StaffAttendanceRecordPage> QueryPageAsync(
+        StaffAttendanceEntryFilter filter, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        using DbContextLease lease = _db.Lease();
+        IQueryable<StaffAttendanceRecord> rows = ApplyFilter(
+            lease.Context.StaffAttendanceRecords.AsNoTracking(), filter);
+
+        int total = await rows.CountAsync(ct).ConfigureAwait(false);
+        if (total == 0)
+        {
+            return new StaffAttendanceRecordPage(0, []);
+        }
+
+        int pageSize = filter.PageSize > 0 ? filter.PageSize : DefaultPageSize;
+        int totalPages = Pagination.TotalPages(total, pageSize);
+        int page = Pagination.ClampPage(filter.Page, totalPages);
+        int start = (page - 1) * pageSize;
+
+        List<StaffAttendanceRecord> records = await rows
+            .OrderByDescending(r => r.AttendanceDate).ThenByDescending(r => r.Id)
+            .Skip(start)
+            .Take(pageSize)
+            .ToListAsync(ct).ConfigureAwait(false);
+        return new StaffAttendanceRecordPage(total, records);
     }
 
     public Task<int> CountAsync(string schoolYear, CancellationToken ct = default)
@@ -269,20 +284,83 @@ public sealed class EfStaffAttendanceRepository : IStaffAttendanceRepository
         string schoolYear, DateOnly today, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(schoolYear);
+        DateOnly monthStart = new(today.Year, today.Month, 1);
+        DateOnly nextMonthStart = monthStart.AddMonths(1);
+
         using DbContextLease lease = _db.Lease();
-        var rows = lease.Context.StaffAttendanceRecords.AsNoTracking()
-            .Where(r => r.SchoolYear == schoolYear);
-        int yearTotal = await rows.CountAsync(ct).ConfigureAwait(false);
-        int monthAbsences = await rows
-            .Where(r => r.AttendanceDate.Year == today.Year
-                && r.AttendanceDate.Month == today.Month
-                && r.Type == AttendanceType.Absence)
-            .CountAsync(ct).ConfigureAwait(false);
-        int monthLates = await rows
-            .Where(r => r.AttendanceDate.Year == today.Year
-                && r.AttendanceDate.Month == today.Month
-                && r.Type == AttendanceType.Late)
-            .CountAsync(ct).ConfigureAwait(false);
-        return new StaffAttendanceMonthStats(monthAbsences, monthLates, yearTotal);
+        var summary = await lease.Context.StaffAttendanceRecords.AsNoTracking()
+            .Where(r => r.SchoolYear == schoolYear)
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                YearTotal = g.Count(),
+                MonthAbsences = g.Count(r =>
+                    r.AttendanceDate >= monthStart
+                    && r.AttendanceDate < nextMonthStart
+                    && r.Type == AttendanceType.Absence),
+                MonthLates = g.Count(r =>
+                    r.AttendanceDate >= monthStart
+                    && r.AttendanceDate < nextMonthStart
+                    && r.Type == AttendanceType.Late),
+            })
+            .FirstOrDefaultAsync(ct)
+            .ConfigureAwait(false);
+
+        return summary is null
+            ? new StaffAttendanceMonthStats(0, 0, 0)
+            : new StaffAttendanceMonthStats(summary.MonthAbsences, summary.MonthLates, summary.YearTotal);
     }
+
+    private static IQueryable<StaffAttendanceRecord> ApplyFilter(
+        IQueryable<StaffAttendanceRecord> query,
+        StaffAttendanceEntryFilter filter)
+    {
+        query = query.Where(r => r.SchoolYear == filter.SchoolYear);
+        if (filter.From.HasValue)
+        {
+            query = query.Where(r => r.AttendanceDate >= filter.From.Value);
+        }
+
+        if (filter.To.HasValue)
+        {
+            query = query.Where(r => r.AttendanceDate <= filter.To.Value);
+        }
+
+        if (filter.Type.HasValue)
+        {
+            query = query.Where(r => r.Type == filter.Type.Value);
+        }
+
+        if (!string.IsNullOrWhiteSpace(filter.TeacherQuery))
+        {
+            string folded = FoldArabicForLike(filter.TeacherQuery.Trim());
+            string pattern = "%" + EscapeLike(folded) + "%";
+            query = query.Where(r => r.TeacherName != null
+                && EF.Functions.Like(
+                    r.TeacherName
+                        .Replace("أ", "ا")
+                        .Replace("إ", "ا")
+                        .Replace("آ", "ا")
+                        .Replace("ٱ", "ا")
+                        .Replace("ة", "ه")
+                        .Replace("ى", "ي"),
+                    pattern,
+                    "\\"));
+        }
+
+        return query;
+    }
+
+    private static string FoldArabicForLike(string value) =>
+        value.Replace("أ", "ا", StringComparison.Ordinal)
+            .Replace("إ", "ا", StringComparison.Ordinal)
+            .Replace("آ", "ا", StringComparison.Ordinal)
+            .Replace("ٱ", "ا", StringComparison.Ordinal)
+            .Replace("ة", "ه", StringComparison.Ordinal)
+            .Replace("ى", "ي", StringComparison.Ordinal);
+
+    private static string EscapeLike(string value) =>
+        value.Replace("\\", "\\\\", StringComparison.Ordinal)
+            .Replace("%", "\\%", StringComparison.Ordinal)
+            .Replace("_", "\\_", StringComparison.Ordinal);
 }

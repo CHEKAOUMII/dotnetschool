@@ -189,6 +189,7 @@ public sealed partial class ImportCenterViewModel
     public string MappingTeacherHeaderText => _localizer.GetString("Import_Fet_Mapping_Source");
     public string MappingStatusHeaderText => _localizer.GetString("Import_Fet_Mapping_Status");
     public string MappingChoiceHeaderText => _localizer.GetString("Import_Fet_Mapping_Target");
+    public string MappingChoicePlaceholderText => _localizer.GetString("Import_Fet_Mapping_SelectTarget");
     public string Step1ContextHeaderText => _localizer.GetString("Import_Fet_Step1_ContextHeader");
     public string Step2SubjectHeaderText => _localizer.GetString("Import_Fet_Step2_SubjectHeader");
     public string SaveMappingsText => IsHistoricalYear
@@ -997,6 +998,15 @@ public sealed partial class ImportCenterViewModel
             {
                 request = await service.CaptureCorrectionAsync(mappings, review, ct).ConfigureAwait(true);
             }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (FetTeacherMappingConflictException conflict)
+            {
+                ShowMappingConflict(conflict);
+                return;
+            }
             catch (Exception ex)
             {
                 ShowMappingSaveError(ex);
@@ -1010,7 +1020,7 @@ public sealed partial class ImportCenterViewModel
         string title = "تصحيح مطابقات الأساتذة لجدول الحصص التاريخي";
         string message = $"تصحيح مطابقات الأساتذة للسنة {review.SchoolYear} والسلك {review.CycleCode}.";
         string detail = $"تنبيه: مطابقات الأساتذة (TeacherAlias) سنوية وليست مرتبطة بسلك محدد، وبالتالي ستكون مرئية لجميع أسلاك هذه السنة الدراسية ({review.SchoolYear})، في حين يتم تحديث جدول الحصص الخاص بالسلك الحالي فقط ({review.CycleCode})، مما يؤثر على نتائج ووثائق جداول الحصص لتلك السنة.\n"
-            + $"الأساتذة المحددون: {string.Join("، ", request.Mappings.Select(m => $"{m.SourceName} -> {m.TeacherName}"))}";
+            + $"الأساتذة المحددون: {string.Join("، ", request.Mappings.Select(m => $"{m.SourceName} ← {m.TeacherName}"))}";
 
         ConfirmResult answer = await _messages.ConfirmAsync(new ConfirmRequest(
             title,
@@ -1122,6 +1132,10 @@ public sealed partial class ImportCenterViewModel
             {
                 request = await service.CaptureCorrectionAsync(mappings, review, ct).ConfigureAwait(true);
             }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
             catch (Exception ex)
             {
                 ShowMappingSaveError(ex);
@@ -1135,7 +1149,7 @@ public sealed partial class ImportCenterViewModel
         string title = "تصحيح مطابقات الأقسام لجدول الحصص التاريخي";
         string message = $"تصحيح مطابقات الأقسام للسنة {review.SchoolYear} والسلك {review.CycleCode}.";
         string detail = $"تنبيه: سيتم تحديث مطابقات الأقسام وتعديل أنشطة جدول الحصص التاريخي للسلك المحدد ({review.CycleCode}) للسنة {review.SchoolYear}، مما يؤثر على نتائج ووثائق جداول الحصص لتلك السنة دون تعديل السجلات القانونية للأقسام.\n"
-            + $"الأقسام المحددة: {string.Join("، ", request.Mappings.Select(m => $"{m.SourceName} -> {m.SectionCode}"))}";
+            + $"الأقسام المحددة: {string.Join("، ", request.Mappings.Select(m => $"{m.SourceName} ← {m.SectionCode}"))}";
 
         ConfirmResult answer = await _messages.ConfirmAsync(new ConfirmRequest(
             title,
@@ -1285,35 +1299,34 @@ public sealed partial class ImportCenterViewModel
 
     private async Task PrepareFetCycleSwitchAsync(
         ImportReviewReport? review,
-        IReadOnlyList<ImportRow> rows,
-        CancellationToken ct)
+        CancellationToken ct,
+        Func<bool>? isCurrent = null)
     {
-        string? targetCycle = FindSkippedCycle(review, rows);
+        string? targetCycle = FindSkippedCycle(review);
         if (targetCycle is null)
         {
             return;
         }
 
         string label = await GetCycleLabelAsync(targetCycle, ct).ConfigureAwait(true);
-        await PrepareSwitchBannerAsync(
-            new DestinationSwitch(TargetSchoolYear: null, TargetCycleCode: targetCycle, TargetCycleLabelAr: label),
-            ct).ConfigureAwait(true);
-    }
-
-    private string? FindSkippedCycle(ImportReviewReport? review, IReadOnlyList<ImportRow> rows)
-    {
-        if (review?.Warnings.Any(warning => warning.Code == FetTimetableErrorCodes.OtherCycleSkipped) != true)
+        if (isCurrent?.Invoke() == false)
         {
-            return null;
+            return;
         }
 
-        return rows
-            .Select(row => row.Values.TryGetValue("class_cycle", out string? cycle) ? cycle?.Trim() : null)
+        await PrepareSwitchBannerAsync(
+            new DestinationSwitch(TargetSchoolYear: null, TargetCycleCode: targetCycle, TargetCycleLabelAr: label),
+            ct,
+            isCurrent).ConfigureAwait(true);
+    }
+
+    private string? FindSkippedCycle(ImportReviewReport? review) =>
+        review?.FetSummary?.SkippedOtherCycleCodes
+            .Select(cycle => cycle?.Trim())
             .FirstOrDefault(cycle =>
                 !string.IsNullOrWhiteSpace(cycle)
                 && CycleCodes.IsKnown(cycle)
                 && !string.Equals(cycle, Context.CycleCode, StringComparison.OrdinalIgnoreCase));
-    }
 
     private async Task<string> GetCycleLabelAsync(string targetCycle, CancellationToken ct)
     {
@@ -1468,6 +1481,10 @@ public sealed class FetTeacherMappingItem : ObservableObject
     public string SourceName { get; }
     public string MatchStatus { get; }
     public string ContextText { get; }
+    public string SourceSubjectsText { get; }
+    public string SourceClassesText { get; }
+    public string SourceClassesHeading { get; }
+    public bool HasSourceClasses => SourceClassesText.Length > 0;
     public string StatusText { get; }
     public string AutomationName { get; }
     public bool IsTemporaryName { get; }
@@ -1525,10 +1542,13 @@ public sealed class FetTeacherMappingItem : ObservableObject
         SubjectOptions = mapping.SubjectOptions ?? [];
         _selectedSubjectCode = mapping.PrimarySubjectCode;
 
-        ContextText = localizer.GetString(
-            "Import_Fet_Mapping_Context",
-            string.Join(", ", mapping.Subjects),
-            string.Join(", ", mapping.Classes));
+        string subjects = string.Join(", ", mapping.Subjects);
+        SourceSubjectsText = subjects.Length > 0
+            ? localizer.GetString("Import_Fet_Step2_SourceSubjects", subjects)
+            : string.Empty;
+        SourceClassesText = string.Join(", ", mapping.Classes);
+        SourceClassesHeading = localizer.GetString("Import_Fet_Step2_SourceClasses", mapping.Classes.Count);
+        ContextText = localizer.GetString("Import_Fet_Mapping_Context", subjects, SourceClassesText);
 
         StatusText = mapping.MatchStatus switch
         {

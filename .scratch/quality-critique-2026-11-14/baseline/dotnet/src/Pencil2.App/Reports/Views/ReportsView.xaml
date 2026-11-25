@@ -1,0 +1,75 @@
+<UserControl x:Class="Pencil2.App.Reports.Views.ReportsView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="urn:pencil2-ui"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}">
+  <ui:PageScaffold Title="التقارير والوثائق"
+                   Subtitle="اختر الوثيقة لإنشاء تقرير بالسنة الدراسية والسلك المحددين في الشريط العلوي">
+    <ui:PageScaffold.Actions>
+      <Button Style="{StaticResource Ui.Button.Primary}"
+              Command="{Binding RenderCommand}"
+              AutomationProperties.Name="إنشاء التقرير"
+              ToolTip="إنشاء التقرير من الوثيقة المحددة">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Text="{x:Static ui:Icons.Print}" Style="{StaticResource Ui.Icon}"
+                     Margin="0,0,8,0" />
+          <TextBlock Text="إنشاء التقرير" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+    </ui:PageScaffold.Actions>
+
+    <ui:PageScaffold.Filters>
+      <Grid>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <ui:FormField Grid.Column="0" Label="الوثيقة" Margin="0,0,12,0">
+          <ComboBox ItemsSource="{Binding Definitions}" SelectedItem="{Binding Selected}"
+                    DisplayMemberPath="TitleKey" Width="220"
+                    AutomationProperties.Name="الوثيقة" />
+        </ui:FormField>
+
+        <ui:FormField Grid.Column="1" Label="السنة الدراسية" Width="140" Margin="0,0,12,0">
+          <TextBox Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="True"
+                   FlowDirection="LeftToRight"
+                   AutomationProperties.Name="السنة الدراسية" />
+        </ui:FormField>
+
+        <ui:FormField Grid.Column="2" Label="السلك" Width="120">
+          <TextBox Text="{Binding CycleCode, UpdateSourceTrigger=PropertyChanged}" IsReadOnly="True"
+                   FlowDirection="LeftToRight"
+                   AutomationProperties.Name="السلك" />
+        </ui:FormField>
+      </Grid>
+    </ui:PageScaffold.Filters>
+
+    <ui:StateView IsBusy="{Binding IsBusy}"
+                  BusyText="جارٍ إنشاء التقرير…">
+      <DataGrid ItemsSource="{Binding Definitions}"
+                AutoGenerateColumns="False"
+                CanUserAddRows="False"
+                IsReadOnly="True"
+                AutomationProperties.Name="قائمة الوثائق">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="المعرف" Binding="{Binding Id}"
+                              ElementStyle="{StaticResource Ui.Cell.Number}" />
+          <DataGridTextColumn Header="العنوان" Binding="{Binding TitleKey}"
+                              ElementStyle="{StaticResource Ui.Text.Body}" />
+          <DataGridTextColumn Header="حجم الصفحة" Binding="{Binding PageSize}"
+                              ElementStyle="{StaticResource Ui.Cell.Number}" />
+          <DataGridCheckBoxColumn Header="ترويسة" Binding="{Binding UsesLetterhead}" />
+        </DataGrid.Columns>
+      </DataGrid>
+    </ui:StateView>
+
+    <ui:PageScaffold.Footer>
+      <TextBlock Text="{Binding StatusKey}"
+                 Style="{StaticResource Ui.Text.Caption}"
+                 AutomationProperties.LiveSetting="Polite" />
+    </ui:PageScaffold.Footer>
+  </ui:PageScaffold>
+</UserControl>

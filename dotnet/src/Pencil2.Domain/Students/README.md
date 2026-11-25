@@ -20,7 +20,7 @@ Student roster entities, document checklist items, enrollment movements, status/
 
 - `[Student.cs:StudentStatusCodes.IsValid]` — Accepts trimmed codes in `StudentStatusCodes.Valid` (`"active"`, `"dropout"`, `"expelled"`, `"not_enrolled"`, `"transferred_in"`); legacy `"inactive"` is excluded from `Valid` and `NonActive`.
 - `[Student.cs:StudentStatusCodes.Parse]` — Trims input and parses all six status slugs (including `"inactive"`), throwing `StudentValidationException` on `null` or unrecognized codes.
-- `[Student.cs:Student.UpdatableFields]` — Restricts field-level edits to `{"code", "full_name", "family_name", "birth_date", "birth_place", "gender", "section", "school_name", "school_year", "status", "registration_type"}`, excluding `"cycle_code"` and derived `"level"`.
+- `[Student.cs:Student.UpdatableFields]` — Restricts field-level edits to `{"code", "full_name", "family_name", "birth_date", "birth_place", "gender", "section", "school_name", "status", "registration_type"}`, excluding `"cycle_code"`, `"school_year"`, and derived `"level"`.
 - `[Student.cs:Student]` — Defaults `Status` to `StudentStatus.Active` and `RegistrationType` to `"new"`; defines batch limits `MaxBulkBatch = 5000` and `MaxStatusBulkBatch = 500`.
 - `[Student.cs:StudentAge.AgeAt]` — Returns `0` when `birthDate > on`; otherwise computes full elapsed years (`on.Year - birthDate.Year`, decremented when `birthDate` month/day exceeds `on` month/day).
 - `[StudentMovement.cs:MovementTypeCodes.Parse]` — Trims input and maps the seven movement slugs to `MovementType`, throwing `StudentValidationException` on `null` or unrecognized codes; `MovementTypeCodes.StatusEvidence` restricts status-evidence movements to `{"dropout", "expulsion", "not_enrolled", "transferred_in"}`.

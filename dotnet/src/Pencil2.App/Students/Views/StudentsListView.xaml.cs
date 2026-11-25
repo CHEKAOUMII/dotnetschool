@@ -1,3 +1,4 @@
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 
@@ -16,19 +17,29 @@ public partial class StudentsListView : UserControl
         StudentsGrid.MouseDoubleClick += OnGridDoubleClick;
     }
 
+    private void OpenPrintOptions(object sender, RoutedEventArgs e)
+    {
+        var button = (Button)sender;
+        ContextMenu menu = button.ContextMenu;
+        menu.PlacementTarget = button;
+        menu.IsOpen = true;
+    }
+
     private void OnGridDoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (DataContext is StudentsListViewModel vm && vm.Selected is not null &&
-            vm.OpenCardCommand.CanExecute(vm.Selected))
+        if (DataContext is StudentsListViewModel vm &&
+            e.OriginalSource is DependencyObject source &&
+            ItemsControl.ContainerFromElement(StudentsGrid, source) is DataGridRow row &&
+            vm.OpenProfileCommand.CanExecute(row.Item))
         {
-            vm.OpenCardCommand.Execute(vm.Selected);
+            vm.OpenProfileCommand.Execute(row.Item);
             e.Handled = true;
         }
     }
 
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.F && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
+        if (SearchBox.IsVisible && e.Key == Key.F && (Keyboard.Modifiers & ModifierKeys.Control) == ModifierKeys.Control)
         {
             SearchBox.FocusInput();
             SearchBox.SelectAll();

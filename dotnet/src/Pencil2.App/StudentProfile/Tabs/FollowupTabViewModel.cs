@@ -1,10 +1,11 @@
 using System.Collections.ObjectModel;
+using Pencil2.App.Common.Mvvm;
 
 namespace Pencil2.App.StudentProfile.Tabs;
 
 public sealed class FollowupTabViewModel : ProfileTabViewModel
 {
-    public FollowupTabViewModel() : base("followup", "actions_taken") { }
+    public FollowupTabViewModel(ICommandErrorSink? errorSink = null) : base("followup", errorSink, "actions_taken") { }
 
     public string? GuardianName
     {

@@ -1,0 +1,429 @@
+<UserControl x:Class="Pencil2.App.Grades.Views.ExamPaperTrackingView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="urn:pencil2-ui"
+             xmlns:grades="clr-namespace:Pencil2.App.Grades"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}"
+             Background="{DynamicResource Pencil.Background}">
+  <UserControl.Resources>
+    <DataTemplate x:Key="ExamPaperStatusTemplate">
+      <Border CornerRadius="{DynamicResource Pencil.RadiusPill}"
+              BorderThickness="1"
+              Padding="8,4"
+              HorizontalAlignment="Stretch">
+        <Border.Style>
+          <Style TargetType="Border">
+            <Setter Property="Background" Value="{DynamicResource Pencil.SurfaceAlt}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Border}" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding IsReceived}" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Pencil.SuccessSoft}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Success}" />
+              </DataTrigger>
+              <DataTrigger Binding="{Binding IsPending}" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Pencil.WarningSoft}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Warning}" />
+              </DataTrigger>
+              <DataTrigger Binding="{Binding IsMissingData}" Value="True">
+                <Setter Property="Background" Value="{DynamicResource Pencil.DangerSoft}" />
+                <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Danger}" />
+              </DataTrigger>
+              <DataTrigger Binding="{Binding IsUnconfiguredSlot}" Value="True">
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderBrush" Value="Transparent" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </Border.Style>
+        <TextBlock Text="{Binding DisplayLabel}"
+                   Style="{StaticResource Ui.Chip.Text}"
+                   HorizontalAlignment="Center"
+                   TextTrimming="CharacterEllipsis" />
+      </Border>
+    </DataTemplate>
+    <DataTemplate x:Key="ExamPaperActionTemplate">
+      <Button Style="{StaticResource Ui.Button.Ghost}"
+              Command="{Binding DataContext.CellActionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+              CommandParameter="{Binding}"
+              Content="{Binding}"
+              ContentTemplate="{StaticResource ExamPaperStatusTemplate}"
+              ToolTip="{Binding ToolTipText}"
+              ToolTipService.ShowOnDisabled="True"
+              Padding="0"
+              HorizontalContentAlignment="Stretch"
+              AutomationProperties.Name="{Binding CellLabel}" />
+    </DataTemplate>
+    <DataTemplate DataType="{x:Type grades:ExamPaperCellViewModel}">
+      <ContentControl Content="{Binding}" ToolTip="{Binding ToolTipText}"
+                      HorizontalContentAlignment="Stretch">
+        <ContentControl.Style>
+          <Style TargetType="ContentControl">
+            <Setter Property="ContentTemplate" Value="{StaticResource ExamPaperStatusTemplate}" />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding IsInteractive}" Value="True">
+                <Setter Property="ContentTemplate" Value="{StaticResource ExamPaperActionTemplate}" />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </ContentControl.Style>
+      </ContentControl>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <ui:PageScaffold Title="تتبع أوراق التحرير"
+                   Subtitle="تسجيل تسلم أوراق الفروض ومراجعة سجلها."
+                   Badge="{Binding SchoolYearLabel}">
+    <ui:PageScaffold.Actions>
+      <WrapPanel VerticalAlignment="Center">
+        <Button Style="{StaticResource Ui.Button.Toolbar}"
+                Content="إعداد عدد الفروض"
+                Command="{Binding OpenExamCountSettingsCommand}"
+                Margin="0,0,8,0" />
+        <Button Style="{StaticResource Ui.Button.Toolbar}"
+                Command="{Binding LoadCommand}"
+                AutomationProperties.Name="تحديث جدول تتبع أوراق التحرير">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static ui:Icons.Refresh}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+            <TextBlock Text="تحديث الكشف" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </WrapPanel>
+    </ui:PageScaffold.Actions>
+
+    <ui:PageScaffold.Filters>
+      <WrapPanel IsEnabled="{Binding IsBusy, Converter={StaticResource Ui.InverseBoolean}}">
+        <ui:FormField Label="الدورة" Width="128" Margin="0,0,8,8">
+          <ComboBox ItemsSource="{Binding SemesterOptions}"
+                    DisplayMemberPath="LabelAr"
+                    SelectedValuePath="Value"
+                    SelectedValue="{Binding SelectedSemester, Mode=TwoWay}"
+                    AutomationProperties.Name="اختيار الدورة" />
+        </ui:FormField>
+
+        <ui:FormField Label="القسم" Width="140" Margin="0,0,8,8">
+          <ui:LookupPicker ItemsSource="{Binding SectionOptions}"
+                           DisplayMemberPath="LabelAr"
+                           SecondaryMemberPath="LabelFr"
+                           IdentifierMemberPath="Code"
+                           SelectedValuePath="Value"
+                           SelectedValue="{Binding SelectedSection, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                           Placeholder="كل الأقسام"
+                           ToolTip="{Binding SelectedText, RelativeSource={RelativeSource Self}}"
+                           AutomationProperties.Name="تصفية حسب القسم" />
+        </ui:FormField>
+
+        <ui:FormField Label="الأستاذ" Width="184" Margin="0,0,8,8">
+          <ui:LookupPicker ItemsSource="{Binding TeacherOptions}"
+                           DisplayMemberPath="LabelAr"
+                           SecondaryMemberPath="TeacherId"
+                           IdentifierMemberPath="Code"
+                           SelectedValuePath="TeacherId"
+                           SelectedValue="{Binding SelectedTeacherId, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                           Placeholder="كل الأساتذة"
+                           ToolTip="{Binding SelectedText, RelativeSource={RelativeSource Self}}"
+                           AutomationProperties.Name="تصفية حسب الأستاذ" />
+        </ui:FormField>
+
+        <ui:FormField Label="المادة" Width="168" Margin="0,0,8,8">
+          <ui:LookupPicker ItemsSource="{Binding SubjectOptions}"
+                           DisplayMemberPath="LabelAr"
+                           SecondaryMemberPath="LabelFr"
+                           IdentifierMemberPath="Code"
+                           SelectedValuePath="Value"
+                           SelectedValue="{Binding SelectedSubjectCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                           Placeholder="كل المواد"
+                           ToolTip="{Binding SelectedText, RelativeSource={RelativeSource Self}}"
+                           AutomationProperties.Name="تصفية حسب المادة" />
+        </ui:FormField>
+
+        <ui:FormField Label="حالة التسلم" Width="152" Margin="0,0,8,8">
+          <ComboBox ItemsSource="{Binding StatusFilterOptions}"
+                    DisplayMemberPath="LabelAr"
+                    SelectedValuePath="Filter"
+                    SelectedValue="{Binding SelectedStatusFilter, Mode=TwoWay}"
+                    AutomationProperties.Name="تصفية حسب حالة التسلم" />
+        </ui:FormField>
+
+        <Button Style="{StaticResource Ui.Button.Ghost}"
+                Content="مسح التصفية"
+                Command="{Binding ClearFiltersCommand}"
+                VerticalAlignment="Bottom"
+                Margin="0,0,0,8"
+                AutomationProperties.Name="مسح تصفية الكشف" />
+      </WrapPanel>
+    </ui:PageScaffold.Filters>
+
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+
+      <Border Grid.Row="0" Style="{StaticResource Ui.Card}" Margin="0,0,0,8"
+              Padding="12,8"
+              Visibility="{Binding HasCurrentResult, Converter={StaticResource Ui.BoolToVisibility}}">
+        <WrapPanel>
+          <StackPanel Orientation="Horizontal" Margin="0,0,16,0">
+            <TextBlock Text="متوقع" Style="{StaticResource Ui.Text.Muted}" Margin="0,0,4,0" />
+            <TextBlock Text="{Binding ExpectedCount}" Style="{StaticResource Ui.Text.BodyStrong}" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Margin="0,0,16,0">
+            <TextBlock Text="تم التسلم" Style="{StaticResource Ui.Text.Muted}" Margin="0,0,4,0" />
+            <TextBlock Text="{Binding ReceivedCount}" Style="{StaticResource Ui.Text.BodyStrong}" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Margin="0,0,16,0">
+            <TextBlock Text="في الانتظار" Style="{StaticResource Ui.Text.Muted}" Margin="0,0,4,0" />
+            <TextBlock Text="{Binding PendingCount}" Style="{StaticResource Ui.Text.BodyStrong}" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal" Margin="0,0,16,0">
+            <TextBlock Text="نسبة التسلم" Style="{StaticResource Ui.Text.Muted}" Margin="0,0,4,0" />
+            <TextBlock Text="{Binding CompletionRateText}" Style="{StaticResource Ui.Text.BodyStrong}" FlowDirection="LeftToRight" />
+          </StackPanel>
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="صفوف للمراجعة" Style="{StaticResource Ui.Text.Muted}" Margin="0,0,4,0" />
+            <TextBlock Text="{Binding NeedsReviewCount}" Style="{StaticResource Ui.Text.BodyStrong}" />
+          </StackPanel>
+        </WrapPanel>
+      </Border>
+
+      <StackPanel Grid.Row="1">
+        <ui:InfoBar Severity="Warning"
+                    Title="وضع القراءة فقط"
+                    Message="{Binding ReadOnlyReason}"
+                    IsOpen="{Binding IsReadOnly, Mode=OneWay}"
+                    Margin="0,0,0,8" />
+        <Grid Visibility="{Binding HasCurrentResult, Converter={StaticResource Ui.BoolToVisibility}}">
+          <ui:InfoBar Severity="Warning"
+                      Message="{Binding MissingDataBannerMessage}"
+                      IsOpen="{Binding HasMissingDataBanner, Mode=OneWay}"
+                      Margin="0,0,0,8" />
+        </Grid>
+      </StackPanel>
+
+      <WrapPanel Grid.Row="2" Margin="0,0,0,8"
+                 Visibility="{Binding IsEmpty, Converter={StaticResource Ui.InverseBoolToVisibility}}">
+        <Button Style="{StaticResource Ui.Button.Toolbar}" Content="PDF الكشف الحالي"
+                Command="{Binding PreviewPdfFilteredCommand}" Margin="0,0,8,4"
+                AutomationProperties.Name="معاينة وحفظ PDF للكشف الحالي" />
+        <Button Style="{StaticResource Ui.Button.Toolbar}" Content="طباعة الكشف الحالي"
+                Command="{Binding PrintFilteredCommand}" Margin="0,0,12,4" />
+        <Button Style="{StaticResource Ui.Button.Toolbar}" Content="PDF الفروض المنتظرة"
+                Command="{Binding PreviewPdfPendingCommand}" Margin="0,0,8,4"
+                AutomationProperties.Name="معاينة وحفظ PDF للفروض المنتظرة" />
+        <Button Style="{StaticResource Ui.Button.Toolbar}" Content="طباعة الفروض المنتظرة"
+                Command="{Binding PrintPendingCommand}" Margin="0,0,12,4" />
+        <CheckBox Content="إظهار طابع المؤسسة"
+                  IsChecked="{Binding ShowSeal, Mode=TwoWay}"
+                  IsEnabled="{Binding IsBusy, Converter={StaticResource Ui.InverseBoolean}}"
+                  VerticalAlignment="Center" Margin="0,0,0,4"
+                  AutomationProperties.Name="إظهار طابع المؤسسة في PDF والطباعة" />
+      </WrapPanel>
+
+      <!-- Main Matrix -->
+      <ui:StateView Grid.Row="3"
+                    IsBusy="{Binding IsBusy}"
+                    BusyText="جارٍ تحديث الكشف…"
+                    IsEmpty="{Binding IsEmpty}"
+                    EmptyIcon="{x:Static ui:Icons.Document}"
+                    EmptyTitle="{Binding EmptyTitle}"
+                    EmptyText="{Binding EmptyDescription}"
+                    RetryCommand="{Binding LoadCommand}">
+        <DataGrid x:Name="TrackingGrid"
+                  ItemsSource="{Binding Rows}"
+                  SelectedItem="{Binding SelectedRow, Mode=TwoWay}"
+                  AutoGenerateColumns="False"
+                  CanUserAddRows="False"
+                  CanUserDeleteRows="False"
+                  IsReadOnly="True"
+                  SelectionMode="Single"
+                  CanUserReorderColumns="False"
+                  EnableColumnVirtualization="True"
+                  FrozenColumnCount="3"
+                  AutomationProperties.Name="جدول تتبع أوراق التحرير">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="الأستاذ" Binding="{Binding TeacherName}" Width="1.6*" MinWidth="140"
+                                ElementStyle="{StaticResource Ui.Text.BodyStrong}" />
+            <DataGridTextColumn Header="المادة" Binding="{Binding SubjectLabel}" Width="1.2*" MinWidth="120"
+                                ElementStyle="{StaticResource Ui.Text.Body}" />
+            <DataGridTemplateColumn Header="القسم" Width="Auto" MinWidth="104" SortMemberPath="Section">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <StackPanel Margin="8,4" ToolTip="{Binding ReviewNote}" AutomationProperties.HelpText="{Binding ReviewNote}">
+                    <TextBlock Text="{Binding Section}" Style="{StaticResource Ui.Text.BodyStrong}" />
+                    <TextBlock Text="{Binding LevelLabel}" Style="{StaticResource Ui.Text.Caption}" />
+                    <TextBlock Text="للمراجعة" Style="{StaticResource Ui.Text.Caption}"
+                               Visibility="{Binding ReviewNote, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
+                  </StackPanel>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTextColumn Header="تم التسلم / المتوقع" Binding="{Binding ProgressText}" Width="Auto" MinWidth="116"
+                                ElementStyle="{StaticResource Ui.Cell.Number}" SortMemberPath="RowReceivedCount" />
+
+            <DataGridTemplateColumn x:Name="Exam1Column" Header="الفرض 1" Width="Auto" MinWidth="104">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <ContentControl Content="{Binding Exam1}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTemplateColumn x:Name="Exam2Column" Header="الفرض 2" Width="Auto" MinWidth="104">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <ContentControl Content="{Binding Exam2}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTemplateColumn x:Name="Exam3Column" Header="الفرض 3" Width="Auto" MinWidth="104">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <ContentControl Content="{Binding Exam3}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTemplateColumn x:Name="Exam4Column" Header="الفرض 4" Width="Auto" MinWidth="104">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <ContentControl Content="{Binding Exam4}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+
+            <DataGridTemplateColumn x:Name="Exam5Column" Header="الفرض 5" Width="Auto" MinWidth="104">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <ContentControl Content="{Binding Exam5}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTemplateColumn x:Name="Exam6Column" Header="الفرض 6" Width="Auto" MinWidth="104">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <ContentControl Content="{Binding Exam6}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTemplateColumn x:Name="Exam7Column" Header="الفرض 7" Width="Auto" MinWidth="104">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <ContentControl Content="{Binding Exam7}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTemplateColumn x:Name="Exam8Column" Header="الفرض 8" Width="Auto" MinWidth="104">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <ContentControl Content="{Binding Exam8}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTemplateColumn x:Name="Exam9Column" Header="الفرض 9" Width="Auto" MinWidth="104">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <ContentControl Content="{Binding Exam9}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTemplateColumn x:Name="Exam10Column" Header="الفرض 10" Width="Auto" MinWidth="104">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <ContentControl Content="{Binding Exam10}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTemplateColumn x:Name="Exam11Column" Header="الفرض 11" Width="Auto" MinWidth="104">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <ContentControl Content="{Binding Exam11}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+            <DataGridTemplateColumn x:Name="Exam12Column" Header="الفرض 12" Width="Auto" MinWidth="104">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <ContentControl Content="{Binding Exam12}" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+
+            <DataGridTextColumn Header="ملاحظات" Binding="{Binding ReviewNote, TargetNullValue='—'}"
+                                Width="2*" MinWidth="152">
+              <DataGridTextColumn.ElementStyle>
+                <Style TargetType="TextBlock" BasedOn="{StaticResource Ui.Text.Muted}">
+                  <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                  <Setter Property="ToolTip" Value="{Binding ReviewNote}" />
+                </Style>
+              </DataGridTextColumn.ElementStyle>
+            </DataGridTextColumn>
+          </DataGrid.Columns>
+        </DataGrid>
+      </ui:StateView>
+
+      <!-- Receipt Details & Correction Panel -->
+      <Border Grid.Row="4"
+              Style="{StaticResource Ui.Card}"
+              Margin="0,12,0,0"
+              Visibility="{Binding HasSelectedCellForCorrection, Converter={StaticResource Ui.BoolToVisibility}}">
+        <StackPanel DataContext="{Binding SelectedCellForCorrection}">
+          <DockPanel Margin="0,0,0,8">
+            <TextBlock Style="{StaticResource Ui.Text.Subtitle}"
+                       Text="{Binding ExamNumber, StringFormat='سجل تسلم الفرض {0}'}" />
+            <Button Style="{StaticResource Ui.Button.Ghost}"
+                    Content="إغلاق"
+                    Command="{Binding DataContext.CancelCorrectionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                    HorizontalAlignment="Left"
+                    DockPanel.Dock="Left"
+                    AutomationProperties.Name="إغلاق لوحة التصحيح" />
+          </DockPanel>
+
+          <WrapPanel Margin="0,0,0,8">
+            <TextBlock Text="{Binding Row.TeacherName, StringFormat='الأستاذ: {0}'}" Style="{StaticResource Ui.Text.BodyStrong}" Margin="0,0,16,0" />
+            <TextBlock Text="{Binding Row.SubjectLabel, StringFormat='المادة: {0}'}" Style="{StaticResource Ui.Text.Body}" Margin="0,0,16,0" />
+            <TextBlock Text="{Binding Row.Section, StringFormat='القسم: {0}'}" Style="{StaticResource Ui.Text.Body}" Margin="0,0,16,0" />
+            <TextBlock Text="{Binding RecordedInfoText, StringFormat='التسلم: {0}'}" Style="{StaticResource Ui.Text.Muted}" Margin="0,0,16,0" />
+            <TextBlock Text="{Binding CorrectedInfoText, StringFormat='آخر تصحيح: {0}'}" Style="{StaticResource Ui.Text.Muted}" />
+          </WrapPanel>
+
+          <WrapPanel Margin="0,0,0,8"
+                     Visibility="{Binding DataContext.CanWrite, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Ui.BoolToVisibility}}">
+            <ui:FormField Label="سبب التصحيح" IsRequired="True" Width="360" Margin="0,0,12,0">
+              <TextBox Text="{Binding DataContext.CorrectionReason, RelativeSource={RelativeSource AncestorType=UserControl}, UpdateSourceTrigger=PropertyChanged}"
+                       AutomationProperties.Name="سبب تصحيح التسلم" />
+            </ui:FormField>
+            <Button Style="{StaticResource Ui.Button.Primary}"
+                    Content="{Binding TargetCorrectionLabel}"
+                    Command="{Binding DataContext.SubmitCorrectionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                    IsEnabled="{Binding DataContext.CanSubmitCorrection, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                    VerticalAlignment="Bottom"
+                    AutomationProperties.Name="تأكيد تصحيح حالة التسلم" />
+          </WrapPanel>
+
+          <ScrollViewer MaxHeight="112" VerticalScrollBarVisibility="Auto">
+            <ItemsControl ItemsSource="{Binding History}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <WrapPanel Margin="0,0,0,4">
+                    <TextBlock Text="{Binding OccurredAtText}" Style="{StaticResource Ui.Text.Caption}" Margin="0,0,8,0" />
+                    <TextBlock Text="{Binding ActionLabel}" Style="{StaticResource Ui.Text.BodyStrong}" Margin="0,0,8,0" />
+                    <TextBlock Text="{Binding StatusChangeLabel}" Style="{StaticResource Ui.Text.Caption}" Margin="0,0,8,0" />
+                    <TextBlock Text="{Binding ActorUserName, StringFormat='المستخدم: {0}'}" Style="{StaticResource Ui.Text.Caption}" Margin="0,0,8,0" />
+                    <TextBlock Text="{Binding Reason, StringFormat='السبب: {0}'}" Style="{StaticResource Ui.Text.Muted}" />
+                  </WrapPanel>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </ScrollViewer>
+        </StackPanel>
+      </Border>
+    </Grid>
+    <ui:PageScaffold.Footer>
+      <ui:InfoBar Message="{Binding StatusMessage}" Severity="Info"
+                  Visibility="{Binding StatusMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
+                  AutomationProperties.LiveSetting="Polite" />
+    </ui:PageScaffold.Footer>
+  </ui:PageScaffold>
+</UserControl>

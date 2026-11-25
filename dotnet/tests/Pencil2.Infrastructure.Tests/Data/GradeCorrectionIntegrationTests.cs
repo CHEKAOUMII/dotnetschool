@@ -69,8 +69,9 @@ public sealed class GradeCorrectionIntegrationTests
     private static async Task<int> SeedAsync(ImportBatchTestDatabase database)
     {
         await using Pencil2DbContext seed = database.Open();
-        seed.EducationSubjects.Add(new Pencil2.Domain.Lookups.EducationSubject
-        { SubjectCode = "Math EXAM1", LabelAr = "Math", IsActive = true });
+        seed.EducationSubjects.AddRange(
+            new Pencil2.Domain.Lookups.EducationSubject { SubjectCode = "Math EXAM1", LabelAr = "Math", IsActive = true },
+            new Pencil2.Domain.Lookups.EducationSubject { SubjectCode = "MATH", LabelAr = "Math", IsActive = true });
         GradeRecord grade = new()
         {
             SchoolYear = Year, CycleCode = Cycle, StudentCode = "S1", Subject = "Math EXAM1", Section = "A",
@@ -271,5 +272,83 @@ public sealed class GradeCorrectionIntegrationTests
         Assert.Equal(10, (await check.Grades.SingleAsync(g => g.Id == id)).Grade);
         Assert.True(await check.Cycles.AnyAsync(c => c.Code == "outer"));
         Assert.False(await check.AuditLog.AnyAsync(a => a.Reason == request.Reason));
+    }
+
+    [Theory]
+    [InlineData("payload")]        // proposed value differs from the confirmed payload
+    [InlineData("target")]         // different grade record targeted
+    [InlineData("reason")]         // different stated reason
+    [InlineData("year")]           // different historical data school year
+    [InlineData("session-switch")] // confirmation invalidated after prepare (context generation)
+    [InlineData("actor")]          // a different actor after confirmation
+    [InlineData("cycle")]          // request names another cycle than the session
+    public async Task MismatchedConfirmationIsRefusedAndLeavesTheRecordIntact(string mutation)
+    {
+        await using ImportBatchTestDatabase database = await ImportBatchTestDatabase.CreateAsync();
+        int id = await SeedAsync(database);
+        var harness = new Harness(database);
+
+        GradeCorrectionRequest request = await harness.CaptureAsync(id);
+        await using Pencil2DbContext check = harness.Factory.CreateDbContext();
+        int audits = await check.AuditLog.CountAsync();
+
+        using PendingCorrection pending = harness.Execution.Prepare(GradeCorrection.For(request, Cycle));
+        using ConfirmedCorrection confirmed = pending.Confirm(request.Reason);
+
+        GradeCorrectionRequest attempted = mutation switch
+        {
+            "payload" => request with { ProposedGrade = 17.5 },
+            "target" => request with { GradeId = id + 1000 },
+            "reason" => request with { Reason = "tampered reason" },
+            "year" => request with { SchoolYear = "2024/2025" },
+            "cycle" => request with { CycleCode = "collegial" },
+            _ => request,
+        };
+        if (mutation == "session-switch")
+        {
+            harness.Actor.CorrectionStamp = new(1, 2, Year);
+        }
+        else if (mutation == "actor")
+        {
+            harness.Actor.Current = new(99, Cycle, new HashSet<string> { Roles.Admin });
+        }
+
+        Exception? failure = await Record.ExceptionAsync(
+            () => confirmed.ExecuteAsync(ct => harness.Service.CorrectHistoricalGradeAsync(attempted, ct)));
+        if (mutation == "cycle")
+        {
+            Assert.IsType<BusinessRuleException>(failure);
+        }
+        else
+        {
+            Assert.IsType<InvalidOperationException>(failure);
+        }
+        await AssertUnchangedAsync(harness, id, audits);
+    }
+
+    [Fact]
+    public async Task DirectAdapterCallWithAbsentOrInvalidConfirmationIsRefused()
+    {
+        await using ImportBatchTestDatabase database = await ImportBatchTestDatabase.CreateAsync();
+        int id = await SeedAsync(database);
+        var harness = new Harness(database);
+
+        GradeCorrectionRequest request = await harness.CaptureAsync(id);
+        await using Pencil2DbContext check = harness.Factory.CreateDbContext();
+        int audits = await check.AuditLog.CountAsync();
+
+        var store = new EfGradeCorrectionStore(harness.Scope, harness.Unit);
+
+        // Absent confirmation: the adapter must fail closed on its own.
+        await Assert.ThrowsAsync<InvalidOperationException>(() => store.CorrectAsync(request));
+
+        // Invalid confirmation: confirmed for a different payload than the adapter call.
+        using PendingCorrection pending =
+            harness.Execution.Prepare(GradeCorrection.For(request with { ProposedGrade = 18 }, Cycle));
+        using ConfirmedCorrection confirmed = pending.Confirm(request.Reason);
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => confirmed.ExecuteAsync(ct => store.CorrectAsync(request, ct)));
+
+        await AssertUnchangedAsync(harness, id, audits);
     }
 }

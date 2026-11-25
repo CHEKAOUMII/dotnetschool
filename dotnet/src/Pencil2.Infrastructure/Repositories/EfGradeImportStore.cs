@@ -12,11 +12,16 @@ namespace Pencil2.Infrastructure.Repositories;
 public sealed class EfGradeImportStore : IGradeImportStore
 {
     private readonly AmbientDbScope _db;
+    private readonly TimeProvider _clock;
 
-    public EfGradeImportStore(IDbContextFactory<Pencil2DbContext> factory, AmbientDbScope? ambient = null)
+    public EfGradeImportStore(
+        IDbContextFactory<Pencil2DbContext> factory,
+        AmbientDbScope? ambient = null,
+        TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(factory);
         _db = ambient ?? new AmbientDbScope(factory);
+        _clock = clock ?? TimeProvider.System;
     }
 
     public async Task EnsureSubjectsAsync(
@@ -194,10 +199,14 @@ public sealed class EfGradeImportStore : IGradeImportStore
         List<int> ids = [.. gradeIds.Distinct()];
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
+        DateTime now = _clock.GetUtcNow().UtcDateTime;
         List<GradeRecord> rows = await context.Grades
             .Where(grade => ids.Contains(grade.Id))
             .ToListAsync(ct).ConfigureAwait(false);
-        context.Grades.RemoveRange(rows);
+        foreach (GradeRecord row in rows)
+        {
+            row.DeletedAt = now;
+        }
         await context.SaveChangesAsync(ct).ConfigureAwait(false);
     }
 

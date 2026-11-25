@@ -9,13 +9,52 @@
   <data name="DialogCancel" xml:space="preserve"><value>Annuler</value></data>
   <data name="DialogConfirmDanger" xml:space="preserve"><value>Confirmer</value></data>
   <data name="DialogConfirmWarning" xml:space="preserve"><value>Continuer</value></data>
-  <data name="DialogConfirmInfo" xml:space="preserve"><value>OK</value></data>
+  <data name="DialogConfirmInfo" xml:space="preserve"><value>Fermer</value></data>
   <data name="ErrorUnexpected" xml:space="preserve"><value>Une erreur inattendue est survenue. Les détails ont été journalisés.</value></data>
   <data name="Errors.AUTH_REQUIRED" xml:space="preserve"><value>Vous devez vous connecter pour effectuer cette opération.</value></data>
   <data name="Errors.FORBIDDEN" xml:space="preserve"><value>Vous n'avez pas la permission d'effectuer cette opération.</value></data>
   <data name="Errors.CYCLE_REQUIRED" xml:space="preserve"><value>Le cycle d'enseignement n'est pas défini pour cette opération.</value></data>
   <data name="Errors.YEAR_CLOSED" xml:space="preserve"><value>L'année scolaire est clôturée et ne peut plus être modifiée.</value></data>
   <data name="Errors.SETTING_OUT_OF_RANGE" xml:space="preserve"><value>La durée de conservation des journaux doit être comprise entre 365 et 3650 jours.</value></data>
+  <data name="Errors.DocumentOutput.TooLarge" xml:space="preserve"><value>Le document dépasse la limite d’aperçu prise en charge. Réduisez la portée des résultats ou la longueur du contenu puis réessayez.</value></data>
+  <data name="Errors.MODULE_NOT_AVAILABLE" xml:space="preserve"><value>Ce module n’est pas encore disponible dans cette version.</value></data>
+  <data name="Errors.SCHEMA_UNKNOWN_MIGRATION" xml:space="preserve"><value>La version de la base de données n’est pas reconnue par cette version de l’application. Lancez une version compatible.</value></data>
+  <data name="Errors.SCHEMA_SUPERSEDED_INTEGRITY_MIGRATION" xml:space="preserve"><value>La base de données contient une ancienne migration d’intégrité du schéma. Restaurez une sauvegarde créée avant la migration 0025 ou demandez une réparation adaptée à cette base.</value></data>
+  <data name="Errors.SCHEMA_MIGRATION_LOCKED" xml:space="preserve"><value>La base de données contient un verrou de migration. Fermez Pencil2 et vérifiez si une migration est encore en cours avant de relancer l’application.</value></data>
+  <data name="Errors.SCHEMA_MIGRATION_LOCK_UNKNOWN" xml:space="preserve"><value>Impossible de vérifier le verrou de migration de la base de données. La mise à jour a été interrompue pour protéger les données.</value></data>
+  <data name="Errors.PRE_MIGRATION_BACKUP_FAILED" xml:space="preserve"><value>Impossible de créer une sauvegarde avant la mise à jour de la base de données ; le démarrage a été interrompu pour protéger les données.</value></data>
+  <data name="Errors.SETUP_ALREADY_DONE" xml:space="preserve"><value>La configuration initiale a déjà été effectuée.</value></data>
+  <data name="Errors.NON_CURRENT_SCHOOL_YEAR" xml:space="preserve"><value>La modification d’une année autre que l’année scolaire en cours n’est pas autorisée sans correction confirmée.</value></data>
+  <data name="Errors.INVALID_SCHOOL_YEAR" xml:space="preserve"><value>L’année scolaire est manquante ou son format est invalide (exemple : 2026/2027).</value></data>
+  <data name="Errors.INVALID_RECORD" xml:space="preserve"><value>Les données de l’enregistrement sont incomplètes ou invalides. Vérifiez les champs obligatoires puis réessayez.</value></data>
+  <data name="Errors.TERM_CLOSED" xml:space="preserve"><value>Le semestre est clôturé et ne peut plus être modifié.</value></data>
+  <data name="Errors.REOPEN_REASON_REQUIRED" xml:space="preserve"><value>Le motif de réouverture de l’année scolaire est obligatoire.</value></data>
+  <data name="Errors.REOPEN_UNTIL_INVALID" xml:space="preserve"><value>La date de fin de réouverture doit être située dans le futur.</value></data>
+  <data name="Errors.INVALID_YEAR_DATES" xml:space="preserve"><value>La date de début de l’année scolaire doit précéder sa date de fin.</value></data>
+  <data name="Errors.YEAR_DATES_LOCKED" xml:space="preserve"><value>Les dates d’une année scolaire clôturée ne peuvent pas être modifiées.</value></data>
+  <data name="Errors.RULES_INPUT_INVALID" xml:space="preserve"><value>Données saisies invalides — vérifiez l’exactitude et l’exhaustivité des champs.</value></data>
+  <data name="Errors.INVALID_AVERAGE" xml:space="preserve"><value>La note ou la moyenne est hors de la plage autorisée (entre 0 et 20).</value></data>
+  <data name="Errors.INVALID_RULE_VERSION" xml:space="preserve"><value>La version des règles ne peut pas être modifiée ou a changé entre-temps. Rechargez la page puis réessayez.</value></data>
+  <data name="Errors.INVALID_TRANSITION" xml:space="preserve"><value>L’opération de transition ou de modification d’affectation n’est pas valide.</value></data>
+  <data name="Errors.INVALID_CONFIDENCE" xml:space="preserve"><value>L’état de validation de l’affectation sélectionné est invalide.</value></data>
+  <data name="Errors.CONCURRENT_CHANGE" xml:space="preserve"><value>Cet enregistrement a été modifié dans une autre session. Rechargez les données puis réessayez.</value></data>
+  <data name="Errors.NO_CHANGES" xml:space="preserve"><value>Aucune modification à enregistrer ou à corriger.</value></data>
+  <data name="Errors.UNKNOWN_CYCLE" xml:space="preserve"><value>Le cycle d’enseignement indiqué est inconnu.</value></data>
+  <data name="Errors.CYCLE_NOT_IN_INSTITUTION" xml:space="preserve"><value>Le cycle d’enseignement indiqué n’est pas activé dans cet établissement.</value></data>
+  <data name="Errors.AFFILIATION_NOT_MANUAL" xml:space="preserve"><value>Une affectation issue du fichier ministériel ne peut pas être modifiée ou supprimée manuellement.</value></data>
+  <data name="Errors.CORRUPT_TAB_DATA" xml:space="preserve"><value>Les données enregistrées de cet onglet sont endommagées et ne peuvent pas être corrigées.</value></data>
+  <data name="Errors.FOREIGN_CYCLE" xml:space="preserve"><value>Cet enregistrement appartient à un autre cycle d’enseignement que celui sélectionné pour la session.</value></data>
+  <data name="Errors.LAST_USABLE_CYCLE" xml:space="preserve"><value>Impossible de retirer le dernier cycle actif de cet utilisateur ; au moins un cycle doit rester attribué.</value></data>
+  <data name="Errors.USER_NOT_FOUND" xml:space="preserve"><value>Le compte utilisateur indiqué est introuvable.</value></data>
+  <data name="Errors.INVALID_SCHOOL_IDENTITY_IMAGE" xml:space="preserve"><value>Le fichier image est invalide. Choisissez une image PNG ou JPEG ne dépassant pas 2 Mo et 4096 pixels.</value></data>
+  <data name="Errors.LAST_ADMIN" xml:space="preserve"><value>Impossible de désactiver le dernier administrateur actif de l’application ou de modifier son rôle.</value></data>
+  <data name="Errors.FUTURE_DATE" xml:space="preserve"><value>Impossible d’enregistrer ou de corriger une absence pour une date future.</value></data>
+  <data name="Errors.HOLIDAY" xml:space="preserve"><value>La date sélectionnée correspond à un congé scolaire.</value></data>
+  <data name="Errors.SUNDAY" xml:space="preserve"><value>La date sélectionnée correspond à un dimanche (repos hebdomadaire).</value></data>
+  <data name="Errors.CYCLE_SCOPE_MISMATCH" xml:space="preserve"><value>L’enregistrement n’appartient pas au cycle d’enseignement sélectionné pour la session.</value></data>
+  <data name="Errors.SCHOOL_YEAR_MISMATCH" xml:space="preserve"><value>L’année des données de l’enregistrement ne correspond pas à l’année de session sélectionnée.</value></data>
+  <data name="Errors.INVALID_MONTH" xml:space="preserve"><value>Le mois indiqué est invalide. Saisissez un numéro de mois entre 1 et 12 ou sélectionnez un mois valide.</value></data>
+  <data name="Errors.KEY_FILE_CORRUPT" xml:space="preserve"><value>Le fichier de clés de la base de données est endommagé ou invalide. Restaurez une sauvegarde valide pour continuer.</value></data>
   <data name="Nav.AccessDenied" xml:space="preserve"><value>Vous n’avez pas accès à cette page.</value></data>
   <data name="Nav.PageUnavailable" xml:space="preserve"><value>Cette page n’est pas encore disponible dans cette version.</value></data>
   <data name="Nav.UnsavedTitle" xml:space="preserve"><value>Modifications non enregistrées</value></data>
@@ -33,7 +72,7 @@
   <data name="Nav.students-register" xml:space="preserve"><value>Inscription</value></data>
   <data name="Nav.students-movement" xml:space="preserve"><value>Mouvements</value></data>
   <data name="Nav.students-status" xml:space="preserve"><value>Statuts</value></data>
-  <data name="Nav.students-orientation" xml:space="preserve"><value>Orientation</value></data>
+  <data name="Nav.students-orientation" xml:space="preserve"><value>Décision d'orientation</value></data>
   <data name="Nav.student-support" xml:space="preserve"><value>Soutien scolaire</value></data>
   <data name="Nav.absence-daily" xml:space="preserve"><value>Absences quotidiennes</value></data>
   <data name="Nav.absence-students" xml:space="preserve"><value>Absences</value></data>
@@ -41,7 +80,10 @@
   <data name="Nav.absence-analytics" xml:space="preserve"><value>Analyse des absences</value></data>
   <data name="Nav.absence-correspondence" xml:space="preserve"><value>Courrier des absences</value></data>
   <data name="Nav.grades-sheets" xml:space="preserve"><value>Saisie des notes</value></data>
+  <data name="Nav.periodic-grade-sheets" xml:space="preserve"><value>Fiches de notes périodiques</value></data>
+  <data name="Nav.exam-paper-tracking" xml:space="preserve"><value>Suivi des copies d’examen</value></data>
   <data name="Nav.grades-results" xml:space="preserve"><value>Résultats</value></data>
+  <data name="Nav.class-council" xml:space="preserve"><value>Décision du conseil de classe</value></data>
   <data name="Nav.results-hub" xml:space="preserve"><value>Centre des résultats</value></data>
   <data name="Nav.teachers-list" xml:space="preserve"><value>Liste des enseignants</value></data>
   <data name="Nav.timetable" xml:space="preserve"><value>Emploi du temps</value></data>
@@ -91,6 +133,7 @@
   <data name="Import_Fet_Mapping_Subjects" xml:space="preserve"><value>Association des matières</value></data>
   <data name="Import_Fet_Mapping_Source" xml:space="preserve"><value>Valeur du fichier FET</value></data>
   <data name="Import_Fet_Mapping_Target" xml:space="preserve"><value>Valeur associée</value></data>
+  <data name="Import_Fet_Mapping_SelectTarget" xml:space="preserve"><value>Choisissez la valeur correspondante</value></data>
   <data name="Import_Fet_Mapping_Status" xml:space="preserve"><value>État de l’association</value></data>
   <data name="Import_Fet_Mapping_ReviewHint" xml:space="preserve"><value>Vérifiez les associations incertaines avant de valider.</value></data>
   <data name="Import_Fet_Mapping_Confirm" xml:space="preserve"><value>Valider les associations</value></data>
@@ -121,6 +164,8 @@
   <data name="Import_Fet_Step2_SubjectHeader" xml:space="preserve"><value>Matière</value></data>
   <data name="Import_Fet_Step2_UnresolvedSubjectsWarning" xml:space="preserve"><value>Certaines matières ne sont pas encore associées ; il est recommandé de les associer à l'étape 1 pour affiner la liste des enseignants.</value></data>
   <data name="Import_Fet_Step2_ShowAllTeachers" xml:space="preserve"><value>Afficher tous les enseignants</value></data>
+  <data name="Import_Fet_Step2_SourceSubjects" xml:space="preserve"><value>Matières dans le fichier : {0}</value></data>
+  <data name="Import_Fet_Step2_SourceClasses" xml:space="preserve"><value>Classes dans le fichier ({0})</value></data>
   <data name="Import_Fet_Step2_TemporaryNotice" xml:space="preserve"><value>Nom temporaire dans FET</value></data>
   <data name="Import_Fet_Step2_SuggestedBadge" xml:space="preserve"><value>Suggéré</value></data>
   <data name="Import_Fet_Step2_DuplicateTeacherWarning" xml:space="preserve"><value>Le même enseignant est sélectionné pour plusieurs lignes. Veuillez choisir un enseignant différent.</value></data>
@@ -161,9 +206,9 @@
   <data name="Import_Btn_ChooseFile" xml:space="preserve"><value>Choisir un fichier...</value></data>
   <data name="Import_Btn_ChooseFolder" xml:space="preserve"><value>Importer un dossier...</value></data>
   <data name="Import_Btn_Preview" xml:space="preserve"><value>Aperçu et vérification</value></data>
-  <data name="Import_Btn_Commit" xml:space="preserve"><value>Valider et enregistrer</value></data>
+  <data name="Import_Btn_Commit" xml:space="preserve"><value>Valider l’importation</value></data>
   <data name="Import_Btn_Clear" xml:space="preserve"><value>Vider les données</value></data>
-  <data name="Import_Btn_ExportReport" xml:space="preserve"><value>Exporter le rapport (Excel)</value></data>
+  <data name="Import_Btn_ExportReport" xml:space="preserve"><value>Exporter le rapport (CSV)</value></data>
   <data name="Import_Btn_CopyReport" xml:space="preserve"><value>Copier le rapport</value></data>
   <data name="Import_TotalRows" xml:space="preserve"><value>Total des lignes</value></data>
   <data name="Import_ValidRows" xml:space="preserve"><value>Lignes valides</value></data>
@@ -186,7 +231,7 @@
   <data name="Import_Clear_ConfirmMessage" xml:space="preserve"><value>Voulez-vous vraiment supprimer les données de « {0} » pour cette année et ce cycle ?</value></data>
   <data name="Import_History_Title" xml:space="preserve"><value>Historique des importations</value></data>
   <data name="Import_History_ImportKind" xml:space="preserve"><value>Type d’importation</value></data>
-  <data name="Import_ConfirmFetReplacement" xml:space="preserve"><value>Cette importation remplacera l’emploi du temps actuel pour l’année et le cycle actifs.</value></data>
+  <data name="Import_ConfirmFetReplacement" xml:space="preserve"><value>Cette importation remplacera l’emploi du temps actuel pour l’année de session et le cycle actif.</value></data>
   <data name="Import_ConfirmInstitutionMismatch" xml:space="preserve"><value>Le code ou le nom de l’établissement indiqué dans le fichier ne correspond pas à l’établissement actuel. Les données seront tout de même importées dans l’établissement actuel.</value></data>
   <data name="Import_Error_SCHOOL_YEAR_MISMATCH" xml:space="preserve"><value>L'année scolaire dans le fichier ne correspond pas à l'année sélectionnée.</value></data>
   <data name="Import_Error_INSTITUTION_CODE_MISMATCH" xml:space="preserve"><value>Le code ou nom de l'établissement dans le fichier ne correspond pas.</value></data>
@@ -195,12 +240,14 @@
   <data name="Import_Error_NO_USABLE_CYCLE" xml:space="preserve"><value>Aucun cycle autorisé pour cet utilisateur.</value></data>
   <data name="Import_Error_UNKNOWN_STUDENT_CODES" xml:space="preserve"><value>Le fichier contient des codes élèves inexistants dans le cycle actif.</value></data>
   <data name="Import_Error_STUDENTS_REQUIRED" xml:space="preserve"><value>Aucune liste d'élèves pour ce cycle et cette année. Importez d'abord la liste des élèves.</value></data>
-  <data name="Import_Error_STUDENTS_UNAVAILABLE" xml:space="preserve"><value>Impossible de charger la liste des élèves.</value></data>
+  <data name="Import_Error_STUDENTS_UNAVAILABLE" xml:space="preserve"><value>Impossible de charger la liste des élèves pour l’année de session et le cycle actif.</value></data>
   <data name="Import_Error_TEACHERS_UNAVAILABLE" xml:space="preserve"><value>Service des enseignants non disponible dans cette version.</value></data>
   <data name="Import_Error_TIMETABLE_UNAVAILABLE" xml:space="preserve"><value>Service emploi du temps non disponible dans cette version.</value></data>
   <data name="Import_Error_ASSESSMENT_UNRESOLVED" xml:space="preserve"><value>Impossible d'identifier l'évaluation dans le fichier de notes.</value></data>
+  <data name="Import_Error_ASSESSMENT_CHANGED" xml:space="preserve"><value>L'évaluation ciblée a changé depuis l'aperçu. Relancez l'aperçu du fichier avant de valider.</value></data>
   <data name="Import_Error_INVALID_GRADE" xml:space="preserve"><value>Note non valide dans le fichier (doit être comprise entre 0 et 20).</value></data>
   <data name="Import_Error_DESTINATION_CONTEXT_UNAVAILABLE" xml:space="preserve"><value>Impossible de déterminer la destination d'enregistrement (année scolaire et cycle non spécifiés).</value></data>
+  <data name="Import_Error_DESTINATION_SWITCHING" xml:space="preserve"><value>Attendez la fin du changement d’année scolaire ou de cycle avant de reprendre l’importation.</value></data>
   <data name="Import_Error_DESTINATION_YEAR_MISSING" xml:space="preserve"><value>Impossible de déterminer la destination d'enregistrement (année scolaire non spécifiée).</value></data>
   <data name="Import_Error_DESTINATION_CYCLE_MISSING" xml:space="preserve"><value>Impossible de déterminer la destination d'enregistrement (cycle d'enseignement non spécifié).</value></data>
   <data name="Import_Error_TEMPLATE_UNKNOWN" xml:space="preserve"><value>Structure de modèle inconnue pour ce fichier.</value></data>
@@ -218,6 +265,7 @@
   <data name="Import_Error_ALREADY_COMMITTED" xml:space="preserve"><value>Ce fichier a déjà été validé. Relancez l'aperçu pour recommencer.</value></data>
   <data name="Import_Error_SOURCE_CHANGED" xml:space="preserve"><value>Le fichier a été modifié après l'aperçu. Relancez l'aperçu avant de valider.</value></data>
   <data name="Import_Error_STAGE_EXPIRED" xml:space="preserve"><value>L'aperçu a expiré. Relancez l'aperçu du fichier avant de valider.</value></data>
+  <data name="Import_Error_STAGE_CAPACITY_EXCEEDED" xml:space="preserve"><value>La capacité maximale des aperçus en attente est atteinte. Validez le lot en cours ou effacez les aperçus inutilisés puis réessayez.</value></data>
   <data name="Import_Error_FORBIDDEN" xml:space="preserve"><value>Vous n'avez pas le droit de modifier les données. Cette opération nécessite un rôle autre que « lecteur ».</value></data>
   <data name="Import_Error_UNKNOWN" xml:space="preserve"><value>Impossible d'effectuer l'importation.</value></data>
   <data name="Import_Error_STALE_FILE" xml:space="preserve"><value>Le fichier est obsolète par rapport au dernier import enregistré.</value></data>
@@ -229,7 +277,7 @@
   <data name="Import_Error_INVALID_STATUS" xml:space="preserve"><value>Statut scolaire invalide.</value></data>
   <data name="Import_Card_Orientation_Title" xml:space="preserve"><value>Orientation scolaire</value></data>
   <data name="Import_Card_Orientation_Desc" xml:space="preserve"><value>Vœux d'orientation des élèves et décisions des conseils</value></data>
-  <data name="Import_Error_ORIENTATION_UNAVAILABLE" xml:space="preserve"><value>Le module d'orientation n'est pas encore disponible.</value></data>
+  <data name="Import_Error_ORIENTATION_UNAVAILABLE" xml:space="preserve"><value>L'importation des fichiers d'orientation est bloquée : un échantillon anonymisé et la spécification des colonnes Massar (code élève, vœux classés, établissements d'accueil) sont requis.</value></data>
   <data name="Import_Error_NOTESCC_INCONSISTENT" xml:space="preserve"><value>Les données de cycle du fichier Massar sont incohérentes entre la cellule O5 et le niveau D9.</value></data>
   <data name="Import_Error_PPR_MISSING" xml:space="preserve"><value>Les données des enseignants requises sont absentes du fichier.</value></data>
   <data name="Import_Error_PPR_INVALID" xml:space="preserve"><value>Une donnée de l’enseignant est invalide.</value></data>
@@ -261,9 +309,14 @@
   <data name="Import_Error_FET_OTHER_CYCLE_SKIPPED" xml:space="preserve"><value>{0} séance(s) d’un autre cycle ont été ignorées. Changez de cycle puis réimportez le même fichier.</value></data>
   <data name="Import_Error_FET_REPLACES_EXISTING" xml:space="preserve"><value>L’import remplacera les données d’emploi du temps existantes pour cette destination.</value></data>
   <data name="Import_Error_FET_TIMETABLE_TOO_LARGE" xml:space="preserve"><value>Le fichier FET dépasse la taille maximale autorisée de 5 Mo.</value></data>
+  <data name="Import_Error_FET_SUBJECT_UNMATCHED" xml:space="preserve"><value>Impossible d’associer la matière du fichier FET à une matière officielle ; veuillez l’associer à l’étape 1.</value></data>
+  <data name="Import_Error_FET_SECTION_UNMATCHED" xml:space="preserve"><value>Impossible d’associer le nom de la classe FET à une classe officielle ; veuillez l’associer à l’étape 3.</value></data>
+  <data name="Import_Error_FET_SECTION_AMBIGUOUS" xml:space="preserve"><value>Ce nom de classe FET correspond à plusieurs classes officielles ; vérifiez l’association manuellement.</value></data>
+  <data name="Import_Error_FET_CLASS_OVERLAP" xml:space="preserve"><value>Chevauchement détecté dans l’emploi du temps de la classe ou du groupe sur le même créneau.</value></data>
+  <data name="Import_Error_FET_ROOM_OVERLAP" xml:space="preserve"><value>Chevauchement détecté pour la salle (plusieurs activités dans la même salle sur le même créneau).</value></data>
   <data name="Import_Error_GRADE_CHANGES_UNCONFIRMED" xml:space="preserve"><value>Des notes existantes seront modifiées ; confirmez la modification avant de valider.</value></data>
-  <data name="Import_Error_GRADES_UNAVAILABLE" xml:space="preserve"><value>Impossible de charger les notes de l'année et du cycle actifs.</value></data>
-  <data name="Import_Error_GRADE_UNDO_NOT_FOUND" xml:space="preserve"><value>L'import à annuler est introuvable pour l'année et le cycle actifs.</value></data>
+  <data name="Import_Error_GRADES_UNAVAILABLE" xml:space="preserve"><value>Impossible de charger les notes de l’année de session et du cycle actif.</value></data>
+  <data name="Import_Error_GRADE_UNDO_NOT_FOUND" xml:space="preserve"><value>L’import à annuler est introuvable pour l’année de session et le cycle actif.</value></data>
   <data name="Import_Error_GRADE_UNDO_NOT_LATEST" xml:space="preserve"><value>Seul le dernier import de cette destination peut être annulé.</value></data>
   <data name="Import_Error_GRADE_UNDO_ALREADY_DONE" xml:space="preserve"><value>Cet import a déjà été annulé.</value></data>
   <data name="Import_Error_GRADE_UNDO_CONFLICT" xml:space="preserve"><value>Certaines notes ont changé depuis l'import ; annulation refusée. Vérifiez d'abord les notes signalées.</value></data>
@@ -276,7 +329,7 @@
   <data name="Import_Error_ASSESSMENT_LABEL_MISMATCH" xml:space="preserve"><value>Le titre de l'évaluation en ligne 16 ne correspond pas à son type en ligne 15 ; le code de l'évaluation sera retenu.</value></data>
   <data name="Import_Error_STUDENT_NAME_MISMATCH" xml:space="preserve"><value>Le nom de l'élève dans le fichier diffère du nom enregistré.</value></data>
   <data name="Import_Error_STUDENT_SECTION_MISMATCH" xml:space="preserve"><value>La classe du fichier diffère de la classe enregistrée de l'élève.</value></data>
-  <data name="Import_Error_SECTION_UNKNOWN" xml:space="preserve"><value>La classe du fichier est inconnue pour l'année et le cycle actifs.</value></data>
+  <data name="Import_Error_SECTION_UNKNOWN" xml:space="preserve"><value>La classe du fichier est inconnue pour l’année de session et le cycle actif.</value></data>
   <data name="Import_Error_DUPLICATE_GRADE" xml:space="preserve"><value>Code élève en double dans le fichier ; la dernière ligne sera retenue.</value></data>
   <data name="Import_Error_ABSENCE_SUMMARY_NOT_IMPORTABLE" xml:space="preserve"><value>Ceci est un récapitulatif par classe sans élèves. Exportez le fichier de classe depuis Massar.</value></data>
   <data name="Import_Error_ABSENCES_UNAVAILABLE" xml:space="preserve"><value>Le service d'importation des absences est indisponible.</value></data>
@@ -286,6 +339,10 @@
   <data name="Import_Error_ABSENCE_OUT_OF_RANGE" xml:space="preserve"><value>Absence hors limites (jours 0-31, heures 0-300).</value></data>
   <data name="Import_Error_DUPLICATE_STUDENT_MONTH" xml:space="preserve"><value>Élève en double pour le même mois.</value></data>
   <data name="Import_Error_INVALID_MONTH" xml:space="preserve"><value>Mois invalide.</value></data>
+  <data name="Import_Error_SECTION_MISMATCH" xml:space="preserve"><value>La classe de l'élève diffère de celle du fichier.</value></data>
+  <data name="Import_Error_MANUAL_ROWS_OVERWRITTEN" xml:space="preserve"><value>Les données manuelles seront écrasées par Massar.</value></data>
+  <data name="Import_Error_ROSTER_GAP" xml:space="preserve"><value>Certains élèves de la classe sont absents du fichier.</value></data>
+  <data name="Import_Error_DAY_DETAIL_DIFFERS" xml:space="preserve"><value>Le détail journalier diffère des totaux mensuels.</value></data>
   <data name="Import_Warning_SECTION_MISMATCH" xml:space="preserve"><value>La classe de l'élève diffère de celle du fichier.</value></data>
   <data name="Import_Warning_MANUAL_ROWS_OVERWRITTEN" xml:space="preserve"><value>Les données manuelles seront écrasées par Massar.</value></data>
   <data name="Import_Warning_ROSTER_GAP" xml:space="preserve"><value>Certains élèves de la classe sont absents du fichier.</value></data>
@@ -338,9 +395,38 @@
   <data name="Error.ConcurrentChange" xml:space="preserve"><value>Cet enregistrement a été modifié ou supprimé entre-temps. Rechargez la page puis réessayez.</value></data>
   <data name="Error.FileInUse" xml:space="preserve"><value>Le fichier est ouvert dans un autre programme. Fermez-le puis réessayez.</value></data>
   <data name="Error.FileAccessDenied" xml:space="preserve"><value>Accès refusé à ce fichier ou dossier.</value></data>
+  <data name="Error.FileNotFound" xml:space="preserve"><value>Le fichier ou le dossier indiqué est introuvable ou son chemin est trop long.</value></data>
+  <data name="Error.PrintFailed" xml:space="preserve"><value>Impression impossible. Vérifiez la connexion et l’état de l’imprimante puis réessayez.</value></data>
+  <data name="Unlock.WrongPassword" xml:space="preserve"><value>Mot de passe incorrect. Vérifiez le mot de passe administrateur ou utilisez la clé de récupération.</value></data>
+  <data name="Unlock.NoPasswordSlot" xml:space="preserve"><value>Aucun mot de passe n’est enregistré pour déverrouiller cette base ; utilisez la clé de récupération.</value></data>
+  <data name="Unlock.MalformedRecoveryKey" xml:space="preserve"><value>Format de clé de récupération invalide. Saisissez les 32 caractères de la clé (8 groupes de 4 caractères).</value></data>
+  <data name="Unlock.WrongRecoveryKey" xml:space="preserve"><value>Clé de récupération incorrecte. Vérifiez que la clé correspond bien à cette base de données.</value></data>
+  <data name="Unlock.KeyFileCorrupt" xml:space="preserve"><value>Le fichier de clés de la base de données est endommagé ou introuvable. Restaurez une sauvegarde valide pour continuer.</value></data>
+  <data name="Unlock.RecoveryNotConfirmed" xml:space="preserve"><value>Cette clé de récupération n’a pas encore été confirmée ; utilisez la clé précédemment confirmée ou le mot de passe administrateur.</value></data>
+  <data name="Unlock.EmptySecret" xml:space="preserve"><value>Saisissez le mot de passe administrateur ou la clé de récupération pour continuer.</value></data>
+  <data name="Shutdown.BackupWarningTitle" xml:space="preserve"><value>Échec de la sauvegarde</value></data>
+  <data name="Shutdown.BackupFailed" xml:space="preserve"><value>La sauvegarde n’a pas pu être créée à la fermeture de l’application. Les données enregistrées dans la base restent inchangées, mais aucune sauvegarde récente n’est peut-être disponible.</value></data>
+  <data name="Shutdown.BackupTimedOut" xml:space="preserve"><value>La sauvegarde n’a pas abouti dans le délai imparti à la fermeture de l’application. Les données enregistrées dans la base restent inchangées, mais aucune sauvegarde récente n’est peut-être disponible.</value></data>
   <data name="Backup.RecoveryKeyTitle" xml:space="preserve"><value>Clé de récupération</value></data>
-  <data name="Backup.RecoveryKeyMessage" xml:space="preserve"><value>Impossible d’ouvrir cette sauvegarde avec la clé actuelle de la base de données. Saisissez la clé de récupération valable au moment de la création de cette sauvegarde.</value></data>
+  <data name="Backup.RecoveryKeyMessage" xml:space="preserve"><value>Saisissez la clé de récupération valable au moment de la création de cette sauvegarde.</value></data>
   <data name="Backup.RecoveryKeyLabel" xml:space="preserve"><value>Clé de récupération</value></data>
+  <data name="Backup.DestinationRecoveryKeyMessage" xml:space="preserve"><value>Saisissez la clé de récupération de la base de données actuelle. La clé de la sauvegarde sera demandée séparément.</value></data>
+  <data name="Backup.DestinationRecoveryKeyRejected" xml:space="preserve"><value>Cette clé ne permet pas d’ouvrir la base actuelle. Saisissez la clé de récupération de la base de données actuelle.</value></data>
+  <data name="Backup.RestoreTitle" xml:space="preserve"><value>Restaurer une sauvegarde</value></data>
+  <data name="Backup.RestoreFileFilter" xml:space="preserve"><value>Sauvegardes Pencil2 (*.db)|*.db</value></data>
+  <data name="Backup.RestoreInUse" xml:space="preserve"><value>Fermez Pencil2 avant de restaurer une sauvegarde dans ce dossier de données.</value></data>
+  <data name="Backup.RestoreRequiresEncryption" xml:space="preserve"><value>Activez le chiffrement de la base de données avant de restaurer une sauvegarde portable.</value></data>
+  <data name="Backup.RestoreProgress" xml:space="preserve"><value>Vérification et restauration de la sauvegarde…</value></data>
+  <data name="Backup.RestoreCancelling" xml:space="preserve"><value>Annulation demandée…</value></data>
+  <data name="Backup.RestoreConfirm" xml:space="preserve"><value>Restaurer la sauvegarde « {0} » dans la base ci-dessous ? Les données existantes seront remplacées.
+{1}</value></data>
+  <data name="Backup.RestoreFailed" xml:space="preserve"><value>La restauration a échoué. Vérifiez les fichiers de sauvegarde, la clé de récupération et l’espace disponible. Code d’erreur {0}</value></data>
+  <data name="Backup.RestoreSucceeded" xml:space="preserve"><value>La restauration est terminée. Ouvrez Pencil2 normalement et connectez-vous avec un compte de la sauvegarde restaurée.</value></data>
+  <data name="Backup.ExportButton" xml:space="preserve"><value>Sauvegarder</value></data>
+  <data name="Backup.ExportTooltip" xml:space="preserve"><value>Enregistrer une sauvegarde chiffrée dans un dossier externe ou une clé USB</value></data>
+  <data name="Backup.PickFolderTitle" xml:space="preserve"><value>Choisir le dossier de sauvegarde</value></data>
+  <data name="Backup.ExportInProgress" xml:space="preserve"><value>Création de la sauvegarde…</value></data>
+  <data name="Backup.ExportSucceeded" xml:space="preserve"><value>Sauvegarde enregistrée : {0}</value></data>
   <data name="Dialog.ErrorTitle" xml:space="preserve"><value>Erreur</value></data>
   <data name="Dialog.WarningTitle" xml:space="preserve"><value>Avertissement</value></data>
   <data name="Staff.NoTimetable" xml:space="preserve"><value>Aucune donnée d’emploi du temps — la règle « sans emploi du temps » s’applique (toutes les dates sont conservées, aucune classe affectée).</value></data>
@@ -369,7 +455,7 @@
   <data name="StaffAttendance.PeriodAfternoon" xml:space="preserve"><value>Après-midi (14:00–18:00)</value></data>
   <data name="StaffAttendance.DaysPill" xml:space="preserve"><value>{0} jour(s)</value></data>
   <data name="StaffAttendance.LateSummary" xml:space="preserve"><value>{0} · {1} min</value></data>
-  <data name="StaffAttendance.InvalidDate" xml:space="preserve"><value>Date invalide (format : AAAA-MM-JJ).</value></data>
+  <data name="StaffAttendance.InvalidDate" xml:space="preserve"><value>Date invalide (format : JJ/MM/AAAA).</value></data>
   <data name="StaffAttendance.InvalidMinutes" xml:space="preserve"><value>La durée du retard doit être un nombre entier de minutes.</value></data>
   <data name="StaffAttendance.NoSchedulable" xml:space="preserve"><value>Aucune séance planifiée pour cet enseignant durant cette période.</value></data>
   <data name="StaffAttendance.Saved" xml:space="preserve"><value>{0} enregistrement(s) sauvegardé(s).</value></data>
@@ -392,20 +478,39 @@
   <data name="StaffAttendance.AcknowledgeNoTimetable" xml:space="preserve"><value>Je confirme l'enregistrement manuel de l'absence ou du retard sans emploi du temps. Aucun jour n'est exclu automatiquement.</value></data>
   <data name="StaffAttendance.AcknowledgeRequired" xml:space="preserve"><value>La confirmation manuelle est requise en l'absence d'emploi du temps</value></data>
   <data name="StaffAttendance.DaysPillDetailed" xml:space="preserve"><value>{0} jour(s) calendaire(s) ({1} jour(s) d'enseignement)</value></data>
-  <data name="StaffAttendance.InvalidFilterDate" xml:space="preserve"><value>Date de filtre invalide (format : AAAA-MM-JJ)</value></data>
+  <data name="StaffAttendance.InvalidFilterDate" xml:space="preserve"><value>Date de filtre invalide (format : JJ/MM/AAAA)</value></data>
   <data name="StaffAttendance.StatAbsencesLabel" xml:space="preserve"><value>Absences du mois ({0})</value></data>
   <data name="StaffAttendance.StatLatesLabel" xml:space="preserve"><value>Retards du mois ({0})</value></data>
   <data name="StaffAttendance.StatYearTotalLabel" xml:space="preserve"><value>Total des registres de l'année</value></data>
-  <data name="StaffAttendance.HistoricalMonthNotice" xml:space="preserve"><value>(Mois {0} actuel — Année des registres : {1})</value></data>
+  <data name="StaffAttendance.HistoricalMonthNotice" xml:space="preserve"><value>(Mois {0} actuel — année des données : {1})</value></data>
   <data name="StaffAttendance.CurrentMonthRecords" xml:space="preserve"><value>Registres du mois en cours</value></data>
   <data name="StaffAttendance.StatYearHint" xml:space="preserve"><value>Année {0}</value></data>
+  <data name="StaffAttendance.Save" xml:space="preserve"><value>Enregistrer</value></data>
+  <data name="StaffAttendance.SaveChanges" xml:space="preserve"><value>Enregistrer les modifications</value></data>
+  <data name="StaffAttendance.DateLabelRange" xml:space="preserve"><value>Période du… au…</value></data>
+  <data name="StaffAttendance.DateLabelSingle" xml:space="preserve"><value>Date</value></data>
+  <data name="StaffAttendance.RangeText" xml:space="preserve"><value>{0}–{1} sur {2}</value></data>
+  <data name="StaffAttendance.DeleteConfirmButton" xml:space="preserve"><value>Supprimer l’enregistrement</value></data>
+  <data name="StaffAttendance.SelectTeacherRequired" xml:space="preserve"><value>Sélectionnez un enseignant ou une enseignante.</value></data>
+  <data name="StaffAttendance.ArrivalTimeRequired" xml:space="preserve"><value>Indiquez l’heure d’arrivée pour enregistrer le retard.</value></data>
+  <data name="StaffAttendance.InvalidArrivalTime" xml:space="preserve"><value>Saisissez l’heure d’arrivée au format HH:MM (par exemple 08:30).</value></data>
+  <data name="StaffAttendance.InvalidMinutesRange" xml:space="preserve"><value>Saisissez une durée de retard comprise entre 1 et 480 minutes.</value></data>
+  <data name="StaffAttendance.EndBeforeStart" xml:space="preserve"><value>La date de fin doit être égale ou postérieure à la date de début.</value></data>
+  <data name="StaffAttendance.MultipleErrorsSummary" xml:space="preserve"><value>Corrigez les champs signalés avant d’enregistrer.</value></data>
+  <data name="StaffAttendance.EmptyNoDataTitle" xml:space="preserve"><value>Le registre de présence est vide</value></data>
+  <data name="StaffAttendance.EmptyNoDataText" xml:space="preserve"><value>Utilisez le bouton d’enregistrement ci-dessus pour saisir une première absence ou un premier retard pour cette année scolaire.</value></data>
+  <data name="StaffAttendance.EmptyFilteredTitle" xml:space="preserve"><value>Aucun enregistrement correspondant</value></data>
+  <data name="StaffAttendance.EmptyFilteredText" xml:space="preserve"><value>Modifiez les filtres ou effacez-les pour afficher tous les enregistrements.</value></data>
+  <data name="StaffAttendance.ShowFormButton" xml:space="preserve"><value>Enregistrer une absence ou un retard</value></data>
+  <data name="StaffAttendance.HideFormButton" xml:space="preserve"><value>Masquer le formulaire</value></data>
+  <data name="StaffAttendance.EditBadge" xml:space="preserve"><value>Modification en cours</value></data>
   <!-- Staff: Compensation tracking -->
   <data name="Compensation.StatusPending" xml:space="preserve"><value>En attente</value></data>
   <data name="Compensation.StatusDone" xml:space="preserve"><value>Effectuée</value></data>
   <data name="Compensation.StatusAll" xml:space="preserve"><value>Toutes</value></data>
   <data name="Compensation.NoYear" xml:space="preserve"><value>Année scolaire non définie.</value></data>
   <data name="Compensation.LoadError" xml:space="preserve"><value>Impossible de charger les heures de compensation.</value></data>
-  <data name="Compensation.InvalidDate" xml:space="preserve"><value>Plage de dates invalide (du plus ancien au plus récent, format : AAAA-MM-JJ).</value></data>
+  <data name="Compensation.InvalidDate" xml:space="preserve"><value>Plage de dates invalide (du plus ancien au plus récent, format : JJ/MM/AAAA).</value></data>
   <data name="Compensation.Seeded" xml:space="preserve"><value>{0} séance(s) générée(s).</value></data>
   <data name="Compensation.Counter" xml:space="preserve"><value>Séances : {0}</value></data>
   <data name="Compensation.SessionsCount" xml:space="preserve"><value>{0} séances</value></data>
@@ -415,7 +520,7 @@
   <data name="Compensation.PrintRange" xml:space="preserve"><value>Du {0} au {1}</value></data>
   <!-- Staff: Daily report -->
   <data name="DailyReport.ActiveCycle" xml:space="preserve"><value>Cycle actif</value></data>
-  <data name="DailyReport.InvalidDate" xml:space="preserve"><value>Date invalide (format : AAAA-MM-JJ).</value></data>
+  <data name="DailyReport.InvalidDate" xml:space="preserve"><value>Date invalide (format : JJ/MM/AAAA).</value></data>
   <data name="DailyReport.LoadError" xml:space="preserve"><value>Impossible de charger le rapport journalier.</value></data>
   <data name="DailyReport.AddNoteTitle" xml:space="preserve"><value>Ajouter une annotation</value></data>
   <data name="DailyReport.EditNoteTitle" xml:space="preserve"><value>Modifier l'annotation</value></data>
@@ -433,6 +538,9 @@
   <data name="DailyReport.SectionEntity" xml:space="preserve"><value>Classe</value></data>
   <data name="DailyReport.StudentEntity" xml:space="preserve"><value>Élève</value></data>
   <data name="DailyReport.SessionQueued" xml:space="preserve"><value>Programmée pour compensation</value></data>
+  <data name="DailyReport.PersistenceSeeded" xml:space="preserve"><value>Compensations : {0} séance(s) enregistrée(s) ({1} déjà ignorée(s))</value></data>
+  <data name="DailyReport.PersistenceSkipped" xml:space="preserve"><value>Compensations : non enregistrées (contexte administratif, sans droit ou année non ouverte)</value></data>
+  <data name="DailyReport.PersistenceFailed" xml:space="preserve"><value>Compensations : échec de l'enregistrement — rapport affiché sans sauvegarde</value></data>
   <!-- Staff: Performance -->
   <data name="Performance.ActiveCycle" xml:space="preserve"><value>Cycle actif</value></data>
   <data name="Performance.NoYear" xml:space="preserve"><value>Année scolaire non définie.</value></data>
@@ -491,4 +599,18 @@
   <data name="Import_Fet_Section_Stale" xml:space="preserve"><value>Invalide</value></data>
   <data name="Import_Fet_Section_StaleNotice" xml:space="preserve"><value>La classe précédemment associée n'est plus valide pour cette année et ce cycle ; choisissez-en une autre.</value></data>
   <data name="Import_Fet_Section_Saved" xml:space="preserve"><value>Associations de classes enregistrées.</value></data>
+  <!-- Reports and Catalog -->
+  <data name="Reports_SelectDocument" xml:space="preserve"><value>Sélectionnez un document dans la liste pour générer le rapport.</value></data>
+  <data name="Reports_MissingFields" xml:space="preserve"><value>Impossible de générer le rapport : certains champs obligatoires sont manquants.</value></data>
+  <data name="Reports_Rendered" xml:space="preserve"><value>Le rapport PDF a été généré avec succès.</value></data>
+  <data name="Report_Semester" xml:space="preserve"><value>Bulletin semestriel</value></data>
+  <data name="Report_Transcript" xml:space="preserve"><value>Relevé de notes</value></data>
+  <data name="Report_AttendanceCertificate" xml:space="preserve"><value>Certificat de scolarité</value></data>
+  <data name="Report_AbsenceNotice" xml:space="preserve"><value>Avis d’absence</value></data>
+  <data name="Report_CorrespondenceOut" xml:space="preserve"><value>Correspondance administrative sortante</value></data>
+  <data name="Report_ExamInvitation" xml:space="preserve"><value>Convocation d’examen</value></data>
+  <data name="Report_ExamAttendance" xml:space="preserve"><value>Feuille de présence d’examen</value></data>
+  <data name="Report_ClassList" xml:space="preserve"><value>Liste de classe</value></data>
+  <data name="Report_TimetableTeacher" xml:space="preserve"><value>Emploi du temps de l’enseignant</value></data>
+  <data name="Report_TimetableClass" xml:space="preserve"><value>Emploi du temps de la classe</value></data>
 </root>

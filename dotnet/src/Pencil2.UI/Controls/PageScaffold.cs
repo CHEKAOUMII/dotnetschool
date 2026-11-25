@@ -9,6 +9,13 @@ namespace Pencil2.UI.Controls;
 /// </summary>
 public class PageScaffold : ContentControl
 {
+    private const double CompactWidth = 760;
+
+    private static readonly DependencyPropertyKey IsCompactPropertyKey = DependencyProperty.RegisterReadOnly(
+        nameof(IsCompact), typeof(bool), typeof(PageScaffold), new PropertyMetadata(false));
+
+    public static readonly DependencyProperty IsCompactProperty = IsCompactPropertyKey.DependencyProperty;
+
     public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(
         nameof(Title), typeof(string), typeof(PageScaffold), new PropertyMetadata(string.Empty));
 
@@ -67,5 +74,18 @@ public class PageScaffold : ContentControl
     {
         get => GetValue(FooterProperty);
         set => SetValue(FooterProperty, value);
+    }
+
+    public bool IsCompact => (bool)GetValue(IsCompactProperty);
+
+    protected override Size MeasureOverride(Size constraint)
+    {
+        bool isCompact = constraint.Width < CompactWidth;
+        if (IsCompact != isCompact)
+        {
+            SetValue(IsCompactPropertyKey, isCompact);
+        }
+
+        return base.MeasureOverride(constraint);
     }
 }

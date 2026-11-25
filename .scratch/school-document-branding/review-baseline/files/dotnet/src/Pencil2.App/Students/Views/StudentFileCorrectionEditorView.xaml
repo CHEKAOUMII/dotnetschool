@@ -1,0 +1,62 @@
+<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="urn:pencil2-ui"
+             x:Class="Pencil2.App.Students.Views.StudentFileCorrectionEditorView"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}">
+  <Border Style="{StaticResource Ui.Card}" Padding="16" Margin="0,0,0,12" BorderThickness="1" BorderBrush="{DynamicResource Pencil.Primary}">
+    <StackPanel>
+      <Grid Margin="0,0,0,12">
+        <StackPanel>
+          <TextBlock Text="تصحيح وثيقة ملف تلميذ (استثنائي)" Style="{StaticResource Ui.Text.Title}" Foreground="{DynamicResource Pencil.Primary}" />
+          <WrapPanel Margin="0,8,0,0">
+            <TextBlock Text="{Binding StudentName}" Style="{StaticResource Ui.Text.BodyStrong}" Margin="0,0,12,0" />
+            <TextBlock Text="{Binding StudentCode}" FlowDirection="LeftToRight" Style="{StaticResource Ui.Text.Muted}" Margin="0,0,12,0" />
+            <TextBlock Text="{Binding SchoolYear, StringFormat='السنة: {0}'}" Style="{StaticResource Ui.Text.Muted}" Margin="0,0,12,0" />
+            <TextBlock Text="{Binding CycleCode, StringFormat='السلك: {0}'}" Style="{StaticResource Ui.Text.Muted}" Margin="0,0,12,0" />
+            <TextBlock Text="{Binding DocKey, StringFormat='الوثيقة: {0}'}" Style="{StaticResource Ui.Text.BodyStrong}" Margin="0,0,12,0" />
+            <TextBlock Text="{Binding ExistingStatusText}" Style="{StaticResource Ui.Text.Muted}" />
+          </WrapPanel>
+        </StackPanel>
+      </Grid>
+
+      <ui:InfoBar Severity="Info"
+                  Title="نطاق التعديل الاستثنائي"
+                  Message="يقتصر هذا التعديل على هذه الخلية فقط للسنة الدراسية المحددة. لا يتأثر أي تلميذ أو ملف آخر، وتبقى السجلات المحذوفة والمحفوظة مصانة."
+                  IsClosable="False"
+                  Margin="0,0,0,12" />
+
+      <Border Background="{DynamicResource Pencil.Surface}" Padding="12" CornerRadius="8" Margin="0,0,0,12">
+        <StackPanel>
+          <TextBlock Text="الحالة الحالية المسجلة:" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,4" />
+          <TextBlock Text="{Binding OldStatusText}" Style="{StaticResource Ui.Text.BodyStrong}" Margin="0,0,0,12" />
+
+          <TextBlock Text="الحالة المقترحة للوثيقة:" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8" />
+          <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+            <RadioButton Content="مسلمة (حاضرة)"
+                         IsChecked="{Binding ProposedIsPresent, Mode=TwoWay}"
+                         GroupName="ProposedFileStatus"
+                         AutomationProperties.Name="الحالة المقترحة مسلمة"
+                         Margin="0,0,16,0" />
+            <RadioButton Content="غير مسلمة (غائبة)"
+                         IsChecked="{Binding ProposedIsAbsent, Mode=TwoWay}"
+                         GroupName="ProposedFileStatus"
+                         AutomationProperties.Name="الحالة المقترحة غير مسلمة" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+
+      <WrapPanel HorizontalAlignment="Left">
+        <Button Content="مراجعة وتأكيد التصحيح"
+                Command="{Binding ConfirmCommand}"
+                Style="{StaticResource Ui.Button.Primary}"
+                Margin="0,0,8,0"
+                AutomationProperties.Name="تأكيد تصحيح الوثيقة" />
+        <Button Content="إلغاء"
+                Command="{Binding CancelCommand}"
+                Style="{StaticResource Ui.Button.Toolbar}"
+                AutomationProperties.Name="إلغاء تصحيح الوثيقة" />
+      </WrapPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

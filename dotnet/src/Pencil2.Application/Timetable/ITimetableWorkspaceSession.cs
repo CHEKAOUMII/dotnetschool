@@ -10,6 +10,7 @@ public interface ITimetableWorkspaceSession
     ITimetableWorkspace? CurrentWorkspace { get; }
     string? CurrentSchoolYear { get; }
     string? CurrentCycleCode { get; }
+    TimetableSaveResult? LastExitSaveFailure => null;
 
     bool HasActiveWorkspace => CurrentWorkspace is not null;
     bool IsDirty => CurrentWorkspace?.IsDirty == true;

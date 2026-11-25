@@ -18,7 +18,7 @@ Encrypted online SQLite backup generation, three-tier rotation retention policy,
 
 ## Invariants
 
-- `[BackupRetention.cs:BackupRetention.SelectForDeletion]` — Evaluates three retention tiers: retains the newly created set, newest `KeepCount` sets (default 10), daily snapshots across `KeepDailyDays` calendar days (default 14), and `KeepPreMigration` pre-migration snapshots (default 3), ordering sets by sequence and filename.
+- `[BackupRetention.cs:BackupRetention.SelectForDeletion]` — Retains the newly created set, the newest `KeepCount` sets (default 10), daily snapshots across `KeepDailyDays` calendar days (default 14), and `KeepPreMigration` pre-migration snapshots (default 3). The encrypted backup service also protects the pre-`0025` restore point while the revised schema-integrity chain is pending through `0027`.
 - `[EncryptedBackupService.cs:EncryptedBackupService.CreateBackupAsync]` — Performs online checkpointing, `VACUUM INTO` a `.partial` staging file, verifies SHA-256 hash against manifest, copies key sidecar (`.keys.json`), renames `.partial` to `.db` as the final atomic step, and rotates expired sets.
 - `[EncryptedBackupService.cs:EncryptedBackupService.ValidateBackupAsync]` — Validates manifest checksum, verifies key unwrapping via DPAPI or operator recovery prompt, runs PRAGMA `quick_check` / `integrity_check`, and compares migration schema versions without altering the live database.
 

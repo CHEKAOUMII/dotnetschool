@@ -29,23 +29,28 @@
 
               <Border BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="0,0,0,1" Padding="0,0,0,12" Margin="0,0,0,16">
                 <Grid>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                  </Grid.RowDefinitions>
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                   </Grid.ColumnDefinitions>
-                  <StackPanel VerticalAlignment="Center">
-                    <DockPanel LastChildFill="True">
-                      <Border x:Name="BadgeChip" DockPanel.Dock="Left" Style="{DynamicResource Ui.Chip.Primary}" Margin="12,0,0,0">
+                  <StackPanel x:Name="HeaderText" VerticalAlignment="Center">
+                    <WrapPanel>
+                      <TextBlock Text="{TemplateBinding Title}" Style="{DynamicResource Ui.Text.Title}"
+                                 VerticalAlignment="Center"
+                                 AutomationProperties.HeadingLevel="Level1" />
+                      <Border x:Name="BadgeChip" Style="{DynamicResource Ui.Chip.Primary}" Margin="8,0,0,0"
+                              VerticalAlignment="Center">
                         <TextBlock Text="{TemplateBinding Badge}" Style="{DynamicResource Ui.Chip.Text}" />
                       </Border>
-                      <TextBlock Text="{TemplateBinding Title}" Style="{DynamicResource Ui.Text.Title}"
-                                 VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                                 AutomationProperties.HeadingLevel="Level1" />
-                    </DockPanel>
+                    </WrapPanel>
                     <TextBlock x:Name="SubtitleText" Text="{TemplateBinding Subtitle}"
                                Style="{DynamicResource Ui.Text.Muted}" TextWrapping="Wrap" Margin="0,4,0,0" />
                   </StackPanel>
-                  <ContentPresenter Grid.Column="1" Content="{TemplateBinding Actions}"
+                  <ContentPresenter x:Name="HeaderActions" Grid.Column="1" Content="{TemplateBinding Actions}"
                                     VerticalAlignment="Center" Margin="16,0,0,0" />
                 </Grid>
               </Border>
@@ -61,6 +66,17 @@
             </Grid>
           </Border>
           <ControlTemplate.Triggers>
+            <Trigger Property="IsCompact" Value="True">
+              <Setter TargetName="HeaderText" Property="Grid.ColumnSpan" Value="2" />
+              <Setter TargetName="HeaderActions" Property="Grid.Row" Value="1" />
+              <Setter TargetName="HeaderActions" Property="Grid.Column" Value="0" />
+              <Setter TargetName="HeaderActions" Property="Grid.ColumnSpan" Value="2" />
+              <Setter TargetName="HeaderActions" Property="HorizontalAlignment" Value="Right" />
+              <Setter TargetName="HeaderActions" Property="Margin" Value="0,8,0,0" />
+            </Trigger>
+            <Trigger Property="Actions" Value="{x:Null}">
+              <Setter TargetName="HeaderActions" Property="Visibility" Value="Collapsed" />
+            </Trigger>
             <Trigger Property="Badge" Value="{x:Null}">
               <Setter TargetName="BadgeChip" Property="Visibility" Value="Collapsed" />
             </Trigger>
@@ -130,7 +146,7 @@
                       Background="{DynamicResource Pencil.PrimaryMist}"
                       BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="1"
                       HorizontalAlignment="Center">
-                <TextBlock Text="{TemplateBinding EmptyIcon}" Style="{DynamicResource Ui.Icon}" FontSize="24"
+                <TextBlock Text="{TemplateBinding EmptyIcon}" Style="{DynamicResource Ui.Icon}" FontSize="{DynamicResource Pencil.IconSize.Empty}"
                            Foreground="{DynamicResource Pencil.Primary}" HorizontalAlignment="Center" VerticalAlignment="Center" />
               </Border>
               <TextBlock Text="{TemplateBinding EmptyTitle}" Style="{DynamicResource Ui.Text.Subtitle}"
@@ -144,7 +160,7 @@
             <StackPanel x:Name="ErrorPanel" Visibility="Collapsed" MaxWidth="420" Margin="24"
                         HorizontalAlignment="Center" VerticalAlignment="Center"
                         AutomationProperties.LiveSetting="Assertive">
-              <TextBlock Text="&#xEA39;" Style="{DynamicResource Ui.Icon}" FontSize="32"
+              <TextBlock Text="&#xEA39;" Style="{DynamicResource Ui.Icon}" FontSize="{DynamicResource Pencil.IconSize.Hero}"
                          Foreground="{DynamicResource Pencil.Danger}" HorizontalAlignment="Center" />
               <TextBlock Text="{TemplateBinding ErrorText}" Style="{DynamicResource Ui.Text.Body}"
                          HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,12,0,0" />
@@ -204,7 +220,7 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="Auto" />
               </Grid.ColumnDefinitions>
-              <TextBlock x:Name="SeverityIcon" Text="&#xE946;" Style="{DynamicResource Ui.Icon}" FontSize="20"
+              <TextBlock x:Name="SeverityIcon" Text="&#xE946;" Style="{DynamicResource Ui.Icon}" FontSize="{DynamicResource Pencil.IconSize.Accent}"
                          Foreground="{DynamicResource Pencil.Info}" VerticalAlignment="Top" Margin="0,1,12,0" />
               <StackPanel Grid.Column="1" VerticalAlignment="Center">
                 <TextBlock x:Name="TitleText" Text="{TemplateBinding Title}" Style="{DynamicResource Ui.Text.BodyStrong}"
@@ -216,7 +232,7 @@
               <Button x:Name="PART_CloseButton" Grid.Column="3" Style="{DynamicResource Ui.Button.Icon}"
                       Margin="8,-4,-4,-4" VerticalAlignment="Top" Visibility="Collapsed"
                       ToolTip="{x:Static ui:UiText.Close}" AutomationProperties.Name="{x:Static ui:UiText.Close}">
-                <TextBlock Text="&#xE711;" Style="{DynamicResource Ui.Icon}" FontSize="12" />
+                <TextBlock Text="&#xE711;" Style="{DynamicResource Ui.Icon}" FontSize="{DynamicResource Pencil.IconSize.Small}" />
               </Button>
             </Grid>
           </Border>
@@ -278,7 +294,7 @@
               <TextBlock x:Name="RequiredMark" Text=" *" Style="{TemplateBinding LabelStyle}"
                          Foreground="{DynamicResource Pencil.Danger}" Visibility="Collapsed" />
             </StackPanel>
-            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
+            <ContentPresenter x:Name="PART_ContentHost" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" />
             <TextBlock x:Name="HintText" Text="{TemplateBinding Hint}" Style="{DynamicResource Ui.Text.Caption}"
                        TextWrapping="Wrap" Margin="0,4,0,0" />
             <Grid x:Name="ErrorPanel" Margin="0,4,0,0" Visibility="Collapsed"
@@ -287,10 +303,11 @@
                 <ColumnDefinition Width="Auto" />
                 <ColumnDefinition Width="*" />
               </Grid.ColumnDefinitions>
-              <TextBlock Text="&#xEA39;" Style="{DynamicResource Ui.Icon}" FontSize="12"
+              <TextBlock Text="&#xEA39;" Style="{DynamicResource Ui.Icon}" FontSize="{DynamicResource Pencil.IconSize.Small}"
                          Foreground="{DynamicResource Pencil.Danger}" Margin="0,2,6,0" VerticalAlignment="Top" />
-              <TextBlock Grid.Column="1" Text="{TemplateBinding Error}" Style="{DynamicResource Ui.Text.Caption}"
-                         Foreground="{DynamicResource Pencil.Danger}" TextWrapping="Wrap" />
+              <TextBlock x:Name="ErrorText" Grid.Column="1" Text="{TemplateBinding DisplayError}" Style="{DynamicResource Ui.Text.Caption}"
+                         Foreground="{DynamicResource Pencil.Danger}" TextWrapping="Wrap"
+                         AutomationProperties.LiveSetting="Assertive" />
             </Grid>
           </StackPanel>
           <ControlTemplate.Triggers>
@@ -362,11 +379,11 @@
                            VerticalAlignment="Center" Margin="8,0"
                            IsHitTestVisible="False" TextTrimming="CharacterEllipsis"
                            Visibility="Collapsed" />
-                <Button x:Name="PART_Clear" Grid.Column="2" Style="{DynamicResource Ui.Button.Icon}"
+                <Button x:Name="PART_Clear" Grid.Column="2" Style="{DynamicResource Ui.Button.Icon.Inline}"
                         Margin="2" Visibility="Visible"
                         ToolTip="{x:Static ui:UiText.ClearSearch}"
                         AutomationProperties.Name="{x:Static ui:UiText.ClearSearch}">
-                  <TextBlock Text="{x:Static ui:Icons.Close}" Style="{DynamicResource Ui.Icon}" FontSize="12" />
+                  <TextBlock Text="{x:Static ui:Icons.Close}" Style="{DynamicResource Ui.Icon}" FontSize="{DynamicResource Pencil.IconSize.Small}" />
                 </Button>
               </Grid>
             </Border>
@@ -402,6 +419,223 @@
     </Setter>
   </Style>
 
+  <!-- ===== LookupPicker ===== -->
+  <Style TargetType="{x:Type ctl:LookupPicker}">
+    <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
+    <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeight}" />
+    <Setter Property="PopupHeight" Value="320" />
+    <Setter Property="IsTabStop" Value="False" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="{x:Type ctl:LookupPicker}">
+          <Grid SnapsToDevicePixels="True">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <Border x:Name="Halo" Margin="-2" BorderThickness="2" BorderBrush="Transparent"
+                    CornerRadius="{DynamicResource Pencil.RadiusSm}" IsHitTestVisible="False" />
+            <ToggleButton x:Name="PART_Trigger"
+                          IsChecked="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                          Style="{x:Null}"
+                          Background="{DynamicResource Pencil.Surface}"
+                          BorderBrush="{DynamicResource Pencil.BorderStrong}"
+                          BorderThickness="1"
+                          Foreground="{TemplateBinding Foreground}"
+                          HorizontalContentAlignment="Stretch"
+                          VerticalContentAlignment="Stretch"
+                          FocusVisualStyle="{x:Null}"
+                          Padding="0"
+                          MinHeight="{TemplateBinding MinHeight}">
+              <ToggleButton.Template>
+                <ControlTemplate TargetType="ToggleButton">
+                  <Border x:Name="Root"
+                          Background="{TemplateBinding Background}"
+                          BorderBrush="{TemplateBinding BorderBrush}"
+                          BorderThickness="{TemplateBinding BorderThickness}"
+                          CornerRadius="{DynamicResource Pencil.RadiusSm}">
+                    <Grid>
+                      <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="28" />
+                      </Grid.ColumnDefinitions>
+                      <TextBlock x:Name="SelectedText"
+                                 Text="{Binding SelectedText, RelativeSource={RelativeSource AncestorType={x:Type ctl:LookupPicker}}}"
+                                 Style="{DynamicResource Ui.Text.Body}"
+                                 Margin="10,0"
+                                 VerticalAlignment="Center"
+                                 TextTrimming="CharacterEllipsis"
+                                 Visibility="Visible" />
+                      <TextBlock x:Name="PlaceholderText"
+                                 Text="{Binding Placeholder, RelativeSource={RelativeSource AncestorType={x:Type ctl:LookupPicker}}}"
+                                 Style="{DynamicResource Ui.Text.Muted}"
+                                 Margin="10,0"
+                                 VerticalAlignment="Center"
+                                 TextTrimming="CharacterEllipsis"
+                                 IsHitTestVisible="False"
+                                 Visibility="Collapsed" />
+                      <Border x:Name="CodeBadge" Grid.Column="1"
+                              Style="{DynamicResource Ui.Chip.Primary}" Margin="4,4,0,4"
+                              Padding="6,2" Visibility="Visible">
+                        <TextBlock Text="{Binding SelectedCode, RelativeSource={RelativeSource AncestorType={x:Type ctl:LookupPicker}}}"
+                                   Style="{DynamicResource Ui.Chip.Text}"
+                                   FlowDirection="LeftToRight"
+                                   Typography.NumeralAlignment="Tabular" />
+                      </Border>
+                      <TextBlock Grid.Column="2" Text="&#xE70D;"
+                                 FontFamily="{DynamicResource Pencil.FontIcons}"
+                                 FontSize="{DynamicResource Pencil.IconSize.Small}"
+                                 Foreground="{DynamicResource Pencil.TextMuted}"
+                                 HorizontalAlignment="Center"
+                                 VerticalAlignment="Center" />
+                    </Grid>
+                  </Border>
+                  <ControlTemplate.Triggers>
+                    <DataTrigger Binding="{Binding SelectedText, RelativeSource={RelativeSource AncestorType={x:Type ctl:LookupPicker}}}" Value="">
+                      <Setter TargetName="SelectedText" Property="Visibility" Value="Collapsed" />
+                      <Setter TargetName="PlaceholderText" Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding SelectedText, RelativeSource={RelativeSource AncestorType={x:Type ctl:LookupPicker}}}" Value="{x:Null}">
+                      <Setter TargetName="SelectedText" Property="Visibility" Value="Collapsed" />
+                      <Setter TargetName="PlaceholderText" Property="Visibility" Value="Visible" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding SelectedCode, RelativeSource={RelativeSource AncestorType={x:Type ctl:LookupPicker}}}" Value="">
+                      <Setter TargetName="CodeBadge" Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding SelectedCode, RelativeSource={RelativeSource AncestorType={x:Type ctl:LookupPicker}}}" Value="{x:Null}">
+                      <Setter TargetName="CodeBadge" Property="Visibility" Value="Collapsed" />
+                    </DataTrigger>
+                    <Trigger Property="IsMouseOver" Value="True">
+                      <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+                    </Trigger>
+                    <Trigger Property="IsChecked" Value="True">
+                      <Setter TargetName="Root" Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+                    </Trigger>
+                    <Trigger Property="IsEnabled" Value="False">
+                      <Setter TargetName="Root" Property="Opacity" Value="0.45" />
+                    </Trigger>
+                  </ControlTemplate.Triggers>
+                </ControlTemplate>
+              </ToggleButton.Template>
+            </ToggleButton>
+            <Button x:Name="PART_Clear" Grid.Column="1"
+                    Style="{DynamicResource Ui.Button.Icon.Inline}"
+                    Margin="4,0,0,0"
+                    Visibility="{TemplateBinding ClearVisibility}"
+                    ToolTip="{x:Static ui:UiText.ClearSearch}"
+                    AutomationProperties.Name="{x:Static ui:UiText.ClearSearch}">
+              <TextBlock Text="{x:Static ui:Icons.Close}"
+                         Style="{DynamicResource Ui.Icon}"
+                         FontSize="{DynamicResource Pencil.IconSize.Small}" />
+            </Button>
+            <Popup x:Name="PART_Popup"
+                   Placement="Bottom"
+                   PlacementTarget="{Binding ElementName=PART_Trigger}"
+                   IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                   StaysOpen="False"
+                   AllowsTransparency="True"
+                   PopupAnimation="None"
+                   Focusable="False">
+              <Border Width="{Binding ActualWidth, ElementName=PART_Trigger}"
+                      MaxHeight="{TemplateBinding PopupHeight}"
+                      Margin="0,2,0,0"
+                      Padding="4"
+                      Background="{DynamicResource Pencil.Surface}"
+                      BorderBrush="{DynamicResource Pencil.Border}"
+                      BorderThickness="1"
+                      CornerRadius="{DynamicResource Pencil.RadiusSm}">
+                <Grid>
+                  <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                  </Grid.RowDefinitions>
+                  <TextBox x:Name="PART_SearchInput"
+                           Text="{Binding Text, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                           Margin="2"
+                           AutomationProperties.Name="{TemplateBinding Placeholder}"
+                           ctl:Placeholder.Text="{TemplateBinding Placeholder}" />
+                  <TextBlock x:Name="PART_Status"
+                             Grid.Row="1"
+                             Text="{TemplateBinding MatchStatusText}"
+                             Style="{DynamicResource Ui.Text.Caption}"
+                             Margin="6,4"
+                             AutomationProperties.LiveSetting="Polite" />
+                  <ListBox x:Name="PART_Matches"
+                           Grid.Row="2"
+                           ItemsSource="{Binding Matches, RelativeSource={RelativeSource TemplatedParent}}"
+                           SelectedItem="{Binding HighlightedMatch, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                           BorderThickness="0"
+                           Background="{DynamicResource Pencil.Surface}"
+                           MaxHeight="{TemplateBinding PopupHeight}"
+                           ScrollViewer.CanContentScroll="True"
+                           VirtualizingPanel.IsVirtualizing="True"
+                           VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                           VirtualizingPanel.VirtualizationMode="Recycling"
+                           KeyboardNavigation.DirectionalNavigation="Contained">
+                    <ListBox.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <VirtualizingStackPanel />
+                      </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemTemplate>
+                      <DataTemplate DataType="{x:Type ctl:LookupPickerMatch}">
+                        <Grid MinHeight="32" Margin="4,2">
+                          <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                          </Grid.ColumnDefinitions>
+                          <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="{Binding PrimaryText}"
+                                       Style="{DynamicResource Ui.Text.Body}"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock x:Name="SecondaryText" Text="{Binding SecondaryText}"
+                                       Style="{DynamicResource Ui.Text.Caption}"
+                                       TextTrimming="CharacterEllipsis" />
+                          </StackPanel>
+                          <Border x:Name="IdentifierBadge" Grid.Column="1"
+                                  Style="{DynamicResource Ui.Chip.Primary}"
+                                  Margin="8,2,2,2"
+                                  Padding="6,2">
+                            <TextBlock Text="{Binding Identifier}"
+                                       Style="{DynamicResource Ui.Chip.Text}"
+                                       FlowDirection="LeftToRight"
+                                       Typography.NumeralAlignment="Tabular" />
+                          </Border>
+                        </Grid>
+                        <DataTemplate.Triggers>
+                          <DataTrigger Binding="{Binding HasSecondaryText}" Value="False">
+                            <Setter TargetName="SecondaryText" Property="Visibility" Value="Collapsed" />
+                          </DataTrigger>
+                          <DataTrigger Binding="{Binding HasIdentifier}" Value="False">
+                            <Setter TargetName="IdentifierBadge" Property="Visibility" Value="Collapsed" />
+                          </DataTrigger>
+                        </DataTemplate.Triggers>
+                      </DataTemplate>
+                    </ListBox.ItemTemplate>
+                  </ListBox>
+                  <TextBlock x:Name="PART_LiveRegion"
+                             Visibility="Collapsed"
+                             AutomationProperties.LiveSetting="Polite" />
+                </Grid>
+              </Border>
+            </Popup>
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsKeyboardFocusWithin" Value="True">
+              <Setter TargetName="PART_Trigger" Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+              <Setter TargetName="Halo" Property="BorderBrush" Value="{DynamicResource Pencil.FocusRing}" />
+            </Trigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.45" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <!-- ===== PagerControl ===== -->
   <Style TargetType="{x:Type ctl:PagerControl}">
     <Setter Property="IsTabStop" Value="False" />
@@ -420,7 +654,7 @@
                     Command="{TemplateBinding PrevCommand}" Margin="0,0,8,0"
                     ToolTip="{x:Static ui:UiText.Previous}"
                     AutomationProperties.Name="{x:Static ui:UiText.Previous}">
-              <TextBlock Text="{x:Static ui:Icons.Previous}" Style="{DynamicResource Ui.Icon}" FontSize="12" />
+              <TextBlock Text="{x:Static ui:Icons.Previous}" Style="{DynamicResource Ui.Icon}" FontSize="{DynamicResource Pencil.IconSize.Small}" />
             </Button>
             <StackPanel x:Name="PART_Pages" Grid.Column="1" Orientation="Horizontal"
                         VerticalAlignment="Center" />
@@ -428,7 +662,7 @@
                     Command="{TemplateBinding NextCommand}" Margin="8,0,0,0"
                     ToolTip="{x:Static ui:UiText.Next}"
                     AutomationProperties.Name="{x:Static ui:UiText.Next}">
-              <TextBlock Text="{x:Static ui:Icons.Next}" Style="{DynamicResource Ui.Icon}" FontSize="12" />
+              <TextBlock Text="{x:Static ui:Icons.Next}" Style="{DynamicResource Ui.Icon}" FontSize="{DynamicResource Pencil.IconSize.Small}" />
             </Button>
             <TextBlock x:Name="PART_Range" Grid.Column="3" Style="{DynamicResource Ui.Text.Caption}"
                        HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0" />
@@ -469,7 +703,7 @@
                   <Button x:Name="PART_Close" Grid.Column="1" Style="{DynamicResource Ui.Button.Icon}"
                           ToolTip="{x:Static ui:UiText.Close}"
                           AutomationProperties.Name="{x:Static ui:UiText.Close}">
-                    <TextBlock Text="{x:Static ui:Icons.Close}" Style="{DynamicResource Ui.Icon}" FontSize="12" />
+                    <TextBlock Text="{x:Static ui:Icons.Close}" Style="{DynamicResource Ui.Icon}" FontSize="{DynamicResource Pencil.IconSize.Small}" />
                   </Button>
                 </Grid>
                 <ContentPresenter Grid.Row="1" Content="{TemplateBinding DrawerContent}" Margin="16,0,16,16" />
@@ -530,7 +764,7 @@
                         Background="{DynamicResource Pencil.PrimaryMist}" BorderBrush="{DynamicResource Pencil.Border}"
                         BorderThickness="1" TextElement.Foreground="{DynamicResource Pencil.Primary}"
                         VerticalAlignment="Top" Margin="12,0,0,0">
-                  <TextBlock Text="{TemplateBinding Glyph}" Style="{DynamicResource Ui.Icon}" FontSize="20"
+                  <TextBlock Text="{TemplateBinding Glyph}" Style="{DynamicResource Ui.Icon}" FontSize="{DynamicResource Pencil.IconSize.Accent}"
                              Foreground="{Binding (TextElement.Foreground), ElementName=Badge}"
                              HorizontalAlignment="Center" VerticalAlignment="Center" />
                 </Border>
@@ -680,7 +914,7 @@
                              Text="{Binding FromDate, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                              FlowDirection="LeftToRight"
                              VerticalAlignment="Center"
-                             ToolTip="YYYY-MM-DD"
+                             ToolTip="dd/MM/yyyy"
                              AutomationProperties.Name="{x:Static ui:UiText.DateRangeStartName}" />
                   </DockPanel>
 
@@ -697,7 +931,7 @@
                              Text="{Binding ToDate, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                              FlowDirection="LeftToRight"
                              VerticalAlignment="Center"
-                             ToolTip="YYYY-MM-DD"
+                             ToolTip="dd/MM/yyyy"
                              AutomationProperties.Name="{x:Static ui:UiText.DateRangeEndName}" />
                   </DockPanel>
                 </UniformGrid>
@@ -799,10 +1033,10 @@
   </Style>
   <Style x:Key="Ui.Timetable.EmptyCell" TargetType="Border">
     <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Border}" />
-    <Setter Property="BorderThickness" Value="0.5" />
+    <Setter Property="BorderThickness" Value="1" />
     <Setter Property="Background" Value="{DynamicResource Pencil.Background}" />
-    <Setter Property="Opacity" Value="0.35" />
-    <Setter Property="Margin" Value="4" />
+    <Setter Property="Opacity" Value="1" />
+    <Setter Property="Margin" Value="3" />
     <Setter Property="CornerRadius" Value="{DynamicResource Pencil.RadiusSm}" />
   </Style>
 </ResourceDictionary>

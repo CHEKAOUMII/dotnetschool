@@ -7,7 +7,7 @@ Provides the WPF `UserControl` view for the Import Center page, rendering the ri
 ## Interface
 
 - `public partial class ImportCenterView : UserControl` — WPF view for the Import Center screen with parameterless constructor `ImportCenterView()` (`[ImportCenterView.xaml.cs:ImportCenterView]`, `[ImportCenterView.xaml:ImportCenterView]`).
-- `internal ImportCenterRoot` / `internal GradesBatchSection` — XAML-named root `UserControl` and conditional batch `ContentControl` fields visible to `Pencil2.App.Tests` (`[ImportCenterView.xaml:ImportCenterRoot]`, `[ImportCenterView.xaml:GradesBatchSection]`).
+- `internal ImportCenterRoot`, `GradesBatchSection`, `AbsencesBatchSection`, `ReviewSection`, `FetMappingSection`, `DepartedStudentsSection`, `RecentImportsExpander`, `RecentImportsSection` — XAML-named root `UserControl`, `Expander`, and conditional section `ContentControl` fields (`[ImportCenterView.xaml:ImportCenterRoot]`, `[ImportCenterView.xaml:GradesBatchSection]`, `[ImportCenterView.xaml:AbsencesBatchSection]`, `[ImportCenterView.xaml:ReviewSection]`, `[ImportCenterView.xaml:FetMappingSection]`, `[ImportCenterView.xaml:DepartedStudentsSection]`, `[ImportCenterView.xaml:RecentImportsExpander]`, `[ImportCenterView.xaml:RecentImportsSection]`).
 
 ## Invariants
 

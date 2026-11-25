@@ -1,5 +1,5 @@
 // M5 students-list — page-specific value converters: grade-band brush, avatar
-// brush + initial, option placeholders, sort glyphs and the grades footnote.
+// brush + initial, option placeholders, and sort glyphs.
 // Shared gender/visibility converters live in App/Common and Pencil2.UI.
 // Brushes resolve from the ThemeManager tokens (Pencil2.UI Colors.*.xaml) with built-in
 // fallbacks so the page also renders in unit tests and the XAML designer.
@@ -146,44 +146,22 @@ public sealed class LevelNameConverter : IValueConverter
         Binding.DoNothing;
 }
 
-/// <summary>Sort header glyph: ▲ / ▼ for the active column, empty otherwise.</summary>
+/// <summary>Sort direction glyph for the active column, empty otherwise.</summary>
 public sealed class SortGlyphConverter : IMultiValueConverter
 {
     public object Convert(object?[] values, Type targetType, object? parameter, CultureInfo culture)
     {
         string active = values is { Length: >= 2 } ? values[0] as string ?? string.Empty : string.Empty;
         bool descending = values is { Length: >= 2 } && values[1] is true;
-        string column = parameter as string ?? string.Empty;
+        string column = values is { Length: >= 3 } ? values[2] as string ?? string.Empty : parameter as string ?? string.Empty;
         if (!string.Equals(active, column, StringComparison.Ordinal) || column.Length == 0)
         {
             return string.Empty;
         }
 
-        return descending ? "▼" : "▲";
+        return descending ? Pencil2.UI.Icons.ChevronDown : Pencil2.UI.Icons.ChevronUp;
     }
 
     public object[] ConvertBack(object? value, Type[] targetTypes, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();
-}
-
-/// <summary>Card → grades footnote: stored note, default unavailable text, or empty while loading.</summary>
-public sealed class CardGradesNoteConverter : IValueConverter
-{
-    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
-    {
-        if (value is not StudentCardDto card)
-        {
-            return string.Empty;
-        }
-
-        if (!string.IsNullOrEmpty(card.GradesNote))
-        {
-            return card.GradesNote;
-        }
-
-        return card.GradesAvailable ? string.Empty : "النقط غير متوفرة";
-    }
-
-    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
-        Binding.DoNothing;
 }

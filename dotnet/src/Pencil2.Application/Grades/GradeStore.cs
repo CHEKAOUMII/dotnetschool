@@ -5,6 +5,8 @@
 // enforces the write capability, and stamps every record it persists. The store
 // below is the persistence port and must not be called directly by views.
 using System.Globalization;
+using System.ComponentModel;
+using System.Runtime.CompilerServices;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Teachers;
 using Pencil2.Domain.Common;
@@ -12,15 +14,70 @@ using Pencil2.Domain.Grading;
 
 namespace Pencil2.Application.Grades;
 
-public sealed class GradeFilter
+public sealed class GradeFilter : INotifyPropertyChanged
 {
-    public string SchoolYear { get; set; } = string.Empty;
-    public string CycleCode { get; set; } = string.Empty;
-    public string? ClassName { get; set; }
-    public string? Subject { get; set; }
-    public string? Semester { get; set; }
-    public int Page { get; set; } = 1;
-    public int PageSize { get; set; } = 20;
+    private string schoolYear = string.Empty;
+    private string cycleCode = string.Empty;
+    private string? className;
+    private string? subject;
+    private string? semester;
+    private int page = 1;
+    private int pageSize = 20;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public string SchoolYear
+    {
+        get => schoolYear;
+        set => SetProperty(ref schoolYear, value ?? string.Empty);
+    }
+
+    public string CycleCode
+    {
+        get => cycleCode;
+        set => SetProperty(ref cycleCode, value ?? string.Empty);
+    }
+
+    public string? ClassName
+    {
+        get => className;
+        set => SetProperty(ref className, value);
+    }
+
+    public string? Subject
+    {
+        get => subject;
+        set => SetProperty(ref subject, value);
+    }
+
+    public string? Semester
+    {
+        get => semester;
+        set => SetProperty(ref semester, value);
+    }
+
+    public int Page
+    {
+        get => page;
+        set => SetProperty(ref page, value);
+    }
+
+    public int PageSize
+    {
+        get => pageSize;
+        set => SetProperty(ref pageSize, value);
+    }
+
+    private void SetProperty<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
+    {
+        if (EqualityComparer<T>.Default.Equals(field, value))
+        {
+            return;
+        }
+
+        field = value;
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(propertyName));
+    }
 }
 
 public sealed class GradePage
@@ -79,6 +136,31 @@ public interface IGradeStore
     /// </summary>
     Task<IReadOnlyList<GradeRecord>> ListByYearAsync(
         string schoolYear, string cycleCode, CancellationToken ct = default);
+
+    /// <summary>
+    /// Complete, unpaged read of the grade records in one scope: data school year and
+    /// education cycle, plus the optional section when one is selected. The section filter
+    /// uses the same scope and trimming semantics as the paged <see cref="ListAsync"/>
+    /// adapter (trimmed filter value, exact match). When no section is selected the
+    /// existing year-and-cycle read is reused. The result carries the total in scope
+    /// alongside the rows so a caller can detect a partial load and fail closed.
+    /// Pagination stays with the paged <see cref="ListAsync"/> callers.
+    /// </summary>
+    async Task<GradePage> ListScopedAsync(
+        string schoolYear, string cycleCode, string? section, CancellationToken ct = default)
+    {
+        IReadOnlyList<GradeRecord> rows =
+            await ListByYearAsync(schoolYear, cycleCode, ct).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(section))
+        {
+            string className = section.Trim();
+            rows = rows
+                .Where(g => string.Equals(g.Section, className, StringComparison.Ordinal))
+                .ToList();
+        }
+
+        return new GradePage { Total = rows.Count, Rows = rows };
+    }
 
     /// <summary>Number of stored grade cells for a destination (Import Center card).</summary>
     async Task<int> CountAsync(
@@ -157,6 +239,15 @@ public interface IGradeStore
     Task<IReadOnlyList<GradeRecord>> PreviewReassignmentAsync(
         ReassignGradeTeacherRequest request, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<GradeRecord>>([]);
+
+    /// <summary>
+    /// Returns true when <paramref name="teacherId"/> refers to a live, active teacher in
+    /// <paramref name="schoolYear"/> with an active <c>TeacherCycleAffiliation</c> in
+    /// <paramref name="cycleCode"/>.
+    /// </summary>
+    Task<bool> IsTeacherEligibleForCycleAsync(
+        int teacherId, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+        Task.FromResult(false);
 }
 
 /// <summary>
@@ -204,6 +295,14 @@ public sealed class GradeService
     {
         string cycle = AccessPolicy.RequireCycle(_actor.Current);
         return _store.ListByStudentAsync(studentCode, schoolYear, cycle, ct);
+    }
+
+    public Task<IReadOnlyList<GradeRecord>> ListByYearAsync(
+        string schoolYear,
+        CancellationToken ct = default)
+    {
+        string cycle = AccessPolicy.RequireCycle(_actor.Current);
+        return _store.ListByYearAsync(schoolYear, cycle, ct);
     }
 
     /// <summary>Marks stored for the signed-in cycle (Import Center card, R11.3).</summary>
@@ -354,11 +453,12 @@ public sealed class GradeService
 
         ConfirmedCorrection correction = ConfirmedCorrection.Current
             ?? throw new InvalidOperationException("The grade correction must run inside a confirmed operation.");
-        if (!correction.Matches(GradeCorrection.For(request, cycle))
-            || request.Reason.Trim() != correction.Reason)
-        {
-            throw new InvalidOperationException("The grade correction does not match the confirmed operation.");
-        }
+        CorrectionOperation operation = GradeCorrection.For(request, cycle);
+        ConfirmedCorrectionMatching.RequireExactMatch(
+            correction,
+            operation,
+            request.Reason,
+            "The grade correction does not match the confirmed operation.");
 
         _guard.Require(new AcademicWriteIntent(
             Capability.GradesWrite,
@@ -367,7 +467,8 @@ public sealed class GradeService
             SubjectCode: request.SubjectCode ?? request.Subject,
             TermCode: request.Semester,
             GradeId: request.GradeId,
-            Operation: GradeCorrection.Operation));
+            Operation: GradeCorrection.Operation,
+            TargetDigest: operation.Target.InputDigest));
 
         if (_correctionStore is null)
         {
@@ -471,11 +572,11 @@ public sealed class GradeService
 
         ConfirmedCorrection correction = ConfirmedCorrection.Current
             ?? throw new InvalidOperationException("The grade teacher correction must run inside a confirmed operation.");
-        if (!correction.Matches(GradeTeacherCorrection.For(request, cycle))
-            || request.Reason.Trim() != correction.Reason)
-        {
-            throw new InvalidOperationException("The grade teacher correction does not match the confirmed operation.");
-        }
+        ConfirmedCorrectionMatching.RequireExactMatch(
+            correction,
+            GradeTeacherCorrection.For(request, cycle),
+            request.Reason,
+            "The grade teacher correction does not match the confirmed operation.");
 
         _guard.Require(new AcademicWriteIntent(
             Capability.GradesWrite,

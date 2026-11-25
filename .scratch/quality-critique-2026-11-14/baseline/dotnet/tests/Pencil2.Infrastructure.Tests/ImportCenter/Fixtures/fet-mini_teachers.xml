@@ -1,0 +1,42 @@
+<Teachers_Timetable>
+  <Teacher name="أستاذ ألف">
+    <Day name="lundi_m">
+      <Hour name="H1"><Activity id="101" /><Subject name="0014" /><Activity_Tag name="عملي" /><Students name="TCSF-1:G1" /><Students name="TCSF-1:G2" /><Room name="قاعة 1" /></Hour>
+      <Hour name="H2"><Activity id="101" /><Subject name="0014" /><Activity_Tag name="عملي" /><Students name="TCSF-1:G1" /><Students name="TCSF-1:G2" /><Room name="قاعة 1" /></Hour>
+      <Hour name="H3"> </Hour><Hour name="H4"></Hour>
+    </Day>
+    <Day name="Mardi_s">
+      <Hour name="H1"> </Hour><Hour name="H2"> </Hour>
+      <Hour name="H3"><Activity id="107" /><Subject name="0014" /><Students name="TCSF-1:C" /></Hour>
+      <Hour name="H4"> </Hour>
+    </Day>
+  </Teacher>
+  <Teacher name="أستاذ باء">
+    <Day name="lundi_m">
+      <Hour name="H1"><Activity id="101" /><Subject name="0014" /><Activity_Tag name="عملي" /><Students name="TCSF-1:G1" /><Students name="TCSF-1:G2" /><Room name="قاعة 1" /></Hour>
+      <Hour name="H2"><Activity id="101" /><Subject name="0014" /><Activity_Tag name="عملي" /><Students name="TCSF-1:G1" /><Students name="TCSF-1:G2" /><Room name="قاعة 1" /></Hour>
+      <Hour name="H3"> </Hour><Hour name="H4"> </Hour>
+    </Day>
+    <Day name="MARDI_s">
+      <Hour name="H1"><Activity id="102" /><Subject name="الرياضيات" /><Students name="TCSF-1:A" /><Room name="قاعة 2" /></Hour>
+      <Hour name="H2"> </Hour><Hour name="H3"> </Hour><Hour name="H4"> </Hour>
+    </Day>
+  </Teacher>
+  <Teacher name="MATH01">
+    <Day name="Mardi_s">
+      <Hour name="H1"> </Hour>
+      <Hour name="H2"><Activity id="103" /><Subject name="0014" /><Students name="TCSF-1:B" /></Hour>
+      <Hour name="H3"> </Hour><Hour name="H4"> </Hour>
+    </Day>
+  </Teacher>
+  <Teacher name="أستاذ جيم">
+    <Day name="Jeudi_m">
+      <Hour name="H1"><Activity id="105" /><Subject name="التربية البدنية" /><Students name="1APIC-1" /></Hour>
+      <Hour name="H2"> </Hour><Hour name="H3"> </Hour><Hour name="H4"> </Hour>
+    </Day>
+    <Day name="Samedi_s">
+      <Hour name="H1"> </Hour><Hour name="H2"> </Hour><Hour name="H3"> </Hour>
+      <Hour name="H4"><Activity id="106" /><Subject name="0014" /><Students name="1APIC-1:G1" /></Hour>
+    </Day>
+  </Teacher>
+</Teachers_Timetable>

@@ -30,7 +30,10 @@ public sealed class StudentsCommitter : IImportCommitter
                 CommittedRows: 0,
                 SkippedRows: 0,
                 Rejects: review.Rejects,
-                SaveState: ImportSaveState.NoneSaved);
+                SaveState: ImportSaveState.NoneSaved)
+            {
+                StudentCoverage = review.StudentCoverage,
+            };
         }
 
         var students = new List<StudentBulkUpsert>(validRows.Count);
@@ -121,6 +124,9 @@ public sealed class StudentsCommitter : IImportCommitter
             CommittedRows: result.Applied,
             SkippedRows: result.Skipped.Count,
             Rejects: allRejects,
-            SaveState: saveState);
+            SaveState: saveState)
+        {
+            StudentCoverage = review.StudentCoverage,
+        };
     }
 }

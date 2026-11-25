@@ -60,18 +60,39 @@ internal static class ErrorPresenter
     }
 
     /// <summary>
-    /// D-RF11: a stable Code resolves <c>Errors.{Code}</c>; Message is only a
-    /// fallback for failures that have no localized key.
+    /// D-RF11: a stable Code resolves <c>Errors.{Code}</c> across locales; however, when
+    /// the current UI culture is Arabic (<c>ar</c>) and a domain/application exception
+    /// carries a specific contextual Arabic message (with no format arguments), preserve
+    /// that specific message instead of clobbering it with a generic code bucket.
     /// </summary>
     private static string ResolveExpectedMessage(Exception root, ILocalizer localizer)
     {
         if (root is UserFacingException userFacing
-            && !string.IsNullOrWhiteSpace(userFacing.Code)
-            && localizer.TryGetString($"Errors.{userFacing.Code}", out string localized))
+            && !string.IsNullOrWhiteSpace(userFacing.Code))
         {
-            return userFacing.Arguments.Count == 0
-                ? localized
-                : string.Format(localizer.CurrentCulture, localized, userFacing.Arguments.ToArray());
+            bool preserveContextualArabic =
+                userFacing.Arguments.Count == 0
+                && string.Equals(localizer.CurrentCulture.TwoLetterISOLanguageName, "ar", StringComparison.OrdinalIgnoreCase)
+                && !string.IsNullOrWhiteSpace(root.Message)
+                && root.Message.Any(static ch => ch is >= '\u0600' and <= '\u06FF');
+
+            if (!preserveContextualArabic
+                && localizer.TryGetString($"Errors.{userFacing.Code}", out string localized))
+            {
+                if (userFacing.Arguments.Count == 0)
+                {
+                    return localized;
+                }
+
+                try
+                {
+                    return string.Format(localizer.CurrentCulture, localized, userFacing.Arguments.ToArray());
+                }
+                catch (FormatException)
+                {
+                    return localized;
+                }
+            }
         }
 
         if (!string.IsNullOrWhiteSpace(root.Message))

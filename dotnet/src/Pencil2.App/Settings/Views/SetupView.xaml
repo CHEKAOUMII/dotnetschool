@@ -99,10 +99,12 @@
               <Border Style="{StaticResource Ui.Card.Tile}"
                       Margin="0,0,0,12"
                       Visibility="{Binding RecoveryKey, Converter={StaticResource Ui.NullOrEmptyToVisibility}}">
-                <TextBlock Text="{Binding RecoveryKey}"
-                           Style="{StaticResource Ui.Text.BodyStrong}"
-                           TextWrapping="Wrap"
-                           AutomationProperties.Name="مفتاح الاسترداد" />
+                <TextBox Text="{Binding RecoveryKey, Mode=OneWay}"
+                         IsReadOnly="True"
+                         IsReadOnlyCaretVisible="True"
+                         FlowDirection="LeftToRight"
+                         TextWrapping="Wrap"
+                         AutomationProperties.Name="مفتاح الاسترداد" />
               </Border>
 
               <CheckBox Content="تم حفظ مفتاح الاسترداد"

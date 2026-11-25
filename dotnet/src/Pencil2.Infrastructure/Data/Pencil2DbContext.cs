@@ -9,6 +9,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Calendar;
+using Pencil2.Domain.Absences;
 using Pencil2.Domain.Common;
 using Pencil2.Infrastructure.Audit;
 using Pencil2.Infrastructure.Data.StageRules;
@@ -118,6 +119,8 @@ public partial class Pencil2DbContext : DbContext
         RulePolicyWriteGuard.ThrowIfBlocked(this, _snapshotAccessor, _clock);
         PublishedRuleRowGuard.ThrowIfBlocked(this);
         Issuance.CalculationIssuanceGuard.ThrowIfBlocked(this);
+        Councils.ClassCouncilDecisionGuard.ThrowIfBlocked(this);
+        ValidateRequiredCycleCodes();
         StampTimestamps();
         int written = base.SaveChanges(acceptAllChangesOnSuccess);
         CaptureConfirmedWrite();
@@ -133,10 +136,34 @@ public partial class Pencil2DbContext : DbContext
         RulePolicyWriteGuard.ThrowIfBlocked(this, _snapshotAccessor, _clock);
         PublishedRuleRowGuard.ThrowIfBlocked(this);
         Issuance.CalculationIssuanceGuard.ThrowIfBlocked(this);
+        Councils.ClassCouncilDecisionGuard.ThrowIfBlocked(this);
+        ValidateRequiredCycleCodes();
         StampTimestamps();
         int written = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken).ConfigureAwait(false);
         CaptureConfirmedWrite();
         return written;
+    }
+
+    private void ValidateRequiredCycleCodes()
+    {
+        foreach (EntityEntry entry in ChangeTracker.Entries())
+        {
+            if (entry.State is not (EntityState.Added or EntityState.Modified))
+            {
+                continue;
+            }
+
+            if (entry.Entity is Absence or AbsenceDay or ClassSessionStatus)
+            {
+                string? cycleCode = ((ICycleScoped)entry.Entity).CycleCode;
+                if (string.IsNullOrWhiteSpace(cycleCode))
+                {
+                    throw new BusinessRuleException(
+                        "السلك التعليمي مطلوب لهذا السجل.",
+                        AuthorizationErrorCodes.CycleRequired);
+                }
+            }
+        }
     }
 
     private void CaptureConfirmedWrite()

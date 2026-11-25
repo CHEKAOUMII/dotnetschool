@@ -1,10 +1,11 @@
 using System.Collections.ObjectModel;
+using Pencil2.App.Common.Mvvm;
 
 namespace Pencil2.App.StudentProfile.Tabs;
 
 public sealed class EconomicTabViewModel : ProfileTabViewModel
 {
-    public EconomicTabViewModel() : base("economic", "support_programs", "unmet_needs") { }
+    public EconomicTabViewModel(ICommandErrorSink? errorSink = null) : base("economic", errorSink, "support_programs", "unmet_needs") { }
 
     public string? EcoStatus
     {

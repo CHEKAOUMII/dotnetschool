@@ -1,6 +1,8 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Services;
 using Pencil2.Application.Timetable;
 
 namespace Pencil2.App.Timetable;
@@ -23,10 +25,13 @@ public sealed record SubjectOption(
 /// Enforces subject mapping preservation, subgroup selection, validated room entry,
 /// and half-day duration constraints.
 /// </summary>
-public sealed partial class TimetableTeacherEditViewModel : ObservableObject
+public sealed class TimetableTeacherEditViewModel : ObservableObject
 {
     private readonly ITimetableWorkspace _workspace;
     private readonly TimetableActivity? _existingActivity;
+    private readonly ICommandErrorSink? _errorSink;
+    private readonly IMessageService? _messages;
+    private readonly Func<bool>? _confirmDelete;
 
     private string _selectedDay;
     private DayPeriod _selectedPeriod;
@@ -65,6 +70,10 @@ public sealed partial class TimetableTeacherEditViewModel : ObservableObject
 
     public event Action<bool>? RequestClose;
 
+    public IRelayCommand SaveCommand { get; }
+    public IRelayCommand DeleteCommand { get; }
+    public IRelayCommand CancelCommand { get; }
+
     public TimetableTeacherEditViewModel(
         ITimetableWorkspace workspace,
         string teacherKey,
@@ -75,13 +84,23 @@ public sealed partial class TimetableTeacherEditViewModel : ObservableObject
         IReadOnlyList<string>? referenceRooms = null,
         string? initialDay = null,
         DayPeriod? initialPeriod = null,
-        string? initialSlot = null)
+        string? initialSlot = null,
+        ICommandErrorSink? errorSink = null,
+        IMessageService? messages = null,
+        Func<bool>? confirmDelete = null)
     {
         _workspace = workspace ?? throw new ArgumentNullException(nameof(workspace));
         TeacherKey = (teacherKey ?? string.Empty).Trim();
         Teacher = teacher ?? (existingActivity?.Teacher);
         TeacherDisplayName = Teacher?.GetSafeDisplayName() ?? (string.IsNullOrWhiteSpace(TeacherKey) ? "الأستاذ" : TeacherKey);
         _existingActivity = existingActivity;
+        _errorSink = errorSink;
+        _messages = messages;
+        _confirmDelete = confirmDelete;
+
+        SaveCommand = PageViewModel.CreateGuardedSyncCommand(_errorSink, Save);
+        DeleteCommand = PageViewModel.CreateGuardedSyncCommand(_errorSink, Delete, () => CanDelete);
+        CancelCommand = PageViewModel.CreateGuardedSyncCommand(_errorSink, Cancel);
 
         // Populate Subjects
         var knownSubjects = new List<SubjectOption>();
@@ -339,7 +358,6 @@ public sealed partial class TimetableTeacherEditViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
     private void Save()
     {
         ValidationErrors.Clear();
@@ -447,7 +465,6 @@ public sealed partial class TimetableTeacherEditViewModel : ObservableObject
         }
     }
 
-    [RelayCommand(CanExecute = nameof(CanDelete))]
     private void Delete()
     {
         if (_existingActivity is null)
@@ -455,7 +472,29 @@ public sealed partial class TimetableTeacherEditViewModel : ObservableObject
             return;
         }
 
-        var result = _workspace.DeleteLesson(_existingActivity);
+        if (_confirmDelete is not null)
+        {
+            if (!_confirmDelete())
+            {
+                return;
+            }
+        }
+        else if (_messages is not null)
+        {
+            ConfirmRequest request = new(
+                Title: "حذف الحصة",
+                Message: "هل تريد حذف هذه الحصة من جدول الحصص؟",
+                Type: ConfirmType.Danger,
+                ConfirmText: "حذف الحصة",
+                CancelText: "إلغاء");
+            ConfirmResult confirmation = _messages.ConfirmAsync(request).GetAwaiter().GetResult();
+            if (!confirmation.Confirmed)
+            {
+                return;
+            }
+        }
+
+        TimetableApplyResult result = _workspace.DeleteLesson(_existingActivity);
         if (result.Success)
         {
             RequestClose?.Invoke(true);
@@ -468,7 +507,6 @@ public sealed partial class TimetableTeacherEditViewModel : ObservableObject
         }
     }
 
-    [RelayCommand]
     private void Cancel()
     {
         RequestClose?.Invoke(false);

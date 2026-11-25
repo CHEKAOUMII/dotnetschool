@@ -82,6 +82,7 @@ public sealed class ImportPipelineTests
         public ImportKind Kind { get; init; } = ImportKind.MassarStudents;
         public IReadOnlyList<RowReject> Rejects { get; init; } = Array.Empty<RowReject>();
         public IReadOnlyList<RowReject> Warnings { get; init; } = Array.Empty<RowReject>();
+        public Func<IReadOnlyList<ImportRow>, StudentRosterCoverage?>? StudentCoverageFactory { get; init; }
 
         public Task<ImportReviewReport> ValidateAsync(
             IReadOnlyList<ImportRow> rows, string fileName, ImportContext context, CancellationToken ct = default)
@@ -95,6 +96,7 @@ public sealed class ImportPipelineTests
             return Task.FromResult(new ImportReviewReport(
                 Kind, fileName, rows.Count, rows.Count, Rejects, Array.Empty<string>(), true)
             {
+                StudentCoverage = StudentCoverageFactory?.Invoke(rows),
                 Warnings = Warnings,
             });
         }
@@ -206,16 +208,17 @@ public sealed class ImportPipelineTests
         new(ImportKind.MassarStudents, "f.csv", 1, 1, Array.Empty<RowReject>(), Array.Empty<string>(), true);
 
     [Fact]
-    public async Task PreviewPassesKindToReaderAndReturnsTheValidatedRows()
+    public async Task PreviewPassesKindToReaderAndReturnsTheValidatedRowCount()
     {
         var reader = new FakeReader();
         var pipeline = Pipeline(new[] { reader }, new[] { new FakeValidator { Kind = ImportKind.StudentStatus } }, Array.Empty<IImportCommitter>());
 
-        ImportPreview preview = await pipeline.PreviewWithRowsAsync(
+        ImportPreview preview = await pipeline.PreviewAsync(
             ImportKind.StudentStatus, "f.csv", Context());
 
         Assert.Equal(ImportKind.StudentStatus, reader.SeenKind);
-        Assert.Single(preview.Rows);
+        Assert.Equal(1, preview.Review!.TotalRows);
+        Assert.NotNull(preview.Token);
     }
 
     [Fact]
@@ -228,13 +231,14 @@ public sealed class ImportPipelineTests
             new[] { new FakeValidator { Kind = ImportKind.Grades } },
             Array.Empty<IImportCommitter>());
 
-        ImportPreview preview = await pipeline.PreviewWithRowsAsync(
+        ImportPreview preview = await pipeline.PreviewAsync(
             ImportKind.Grades, "notes.xlsx", Context());
 
         Assert.Null(preview.Failure);
         Assert.Equal(1, kind.Calls);
         Assert.Equal(0, generic.Calls);
-        Assert.Single(preview.Rows);
+        Assert.Equal(1, preview.Review!.TotalRows);
+        Assert.NotNull(preview.Token);
     }
 
     [Fact]
@@ -247,7 +251,7 @@ public sealed class ImportPipelineTests
             new[] { new FakeValidator { Kind = ImportKind.Grades } },
             Array.Empty<IImportCommitter>());
 
-        ImportPreview preview = await pipeline.PreviewWithRowsAsync(
+        ImportPreview preview = await pipeline.PreviewAsync(
             ImportKind.Grades, "notes.xlsx", Context());
 
         Assert.Equal(ImportErrorCodes.InvalidFileStructure, preview.Failure!.Code);
@@ -273,7 +277,7 @@ public sealed class ImportPipelineTests
             new[] { new FakeValidator { Kind = ImportKind.Grades } },
             Array.Empty<IImportCommitter>());
 
-        ImportPreview preview = await pipeline.PreviewWithRowsAsync(
+        ImportPreview preview = await pipeline.PreviewAsync(
             ImportKind.Grades, "notes.xlsx", Context());
 
         Assert.Equal(ImportErrorCodes.SchoolYearMismatch, preview.Failure!.Code);
@@ -289,7 +293,7 @@ public sealed class ImportPipelineTests
             new[] { new FakeValidator { Kind = ImportKind.Grades } },
             Array.Empty<IImportCommitter>());
 
-        ImportPreview preview = await pipeline.PreviewWithRowsAsync(
+        ImportPreview preview = await pipeline.PreviewAsync(
             ImportKind.Grades, "notes.xlsx", Context());
 
         Assert.Equal(ImportErrorCodes.TemplateUnknown, preview.Failure!.Code);
@@ -310,7 +314,7 @@ public sealed class ImportPipelineTests
             new[] { new FakeValidator { Kind = ImportKind.FetTimetable } },
             Array.Empty<IImportCommitter>());
 
-        ImportPreview preview = await pipeline.PreviewWithRowsAsync(
+        ImportPreview preview = await pipeline.PreviewAsync(
             ImportKind.FetTimetable, "schedule.fet", Context());
 
         Assert.Equal(ImportErrorCodes.FetNotSolved, preview.Failure!.Code);
@@ -331,7 +335,7 @@ public sealed class ImportPipelineTests
             new[] { new FakeValidator { Kind = ImportKind.Grades } },
             Array.Empty<IImportCommitter>());
 
-        ImportPreview preview = await pipeline.PreviewWithRowsAsync(
+        ImportPreview preview = await pipeline.PreviewAsync(
             ImportKind.Grades, "notes.xlsx", NotesCcPreflightFixtures.Context(cycleCode: "collegial"));
 
         Assert.Equal(ImportErrorCodes.SchoolYearMismatch, preview.Failure!.Code);
@@ -378,6 +382,46 @@ public sealed class ImportPipelineTests
         Assert.Null(failure);
         Assert.Equal(ImportSaveState.FullySaved, result!.SaveState);
         Assert.Equal(1, committer.Calls);
+    }
+
+    [Fact]
+    public async Task CommitPropagatesStudentCoverageFromFreshValidationToCommitResult()
+    {
+        var validator = new FakeValidator
+        {
+            Rejects = [new RowReject(2, ImportErrorCodes.UnknownStudentCodes, "unknown code")],
+            StudentCoverageFactory = DepartedStudentsDetector.ExtractCoverage,
+        };
+        var committer = new FakeCommitter();
+        var pipeline = Pipeline(
+            Array.Empty<IImportReader>(), new[] { validator }, new[] { committer });
+        IReadOnlyList<ImportRow> rows =
+        [
+            new(1, new Dictionary<string, string?>
+            {
+                ["code"] = " g100 000 001 ",
+                ["section"] = "2-A",
+            }),
+            new(2, new Dictionary<string, string?>
+            {
+                ["code"] = "g999999999",
+                ["section"] = "3-B",
+            }),
+        ];
+        ImportReviewReport stagedReview = GoodReview() with
+        {
+            StudentCoverage = new StudentRosterCoverage(["STALE"], ["stale"]),
+        };
+        ImportStageToken token = pipeline.RegisterStageForTesting(
+            ImportKind.MassarStudents, "students.xlsx", rows, stagedReview, Context());
+
+        var (result, failure) = await pipeline.CommitAsync(token);
+
+        Assert.Null(failure);
+        StudentRosterCoverage coverage = Assert.IsType<StudentRosterCoverage>(result!.StudentCoverage);
+        Assert.Equal(["G100000001", "G999999999"], coverage.FileCodes.Order(StringComparer.Ordinal).ToArray());
+        Assert.Equal(["2a", "3b"], coverage.CoveredSections.Order(StringComparer.Ordinal).ToArray());
+        Assert.Single(committer.SeenRows!);
     }
 
     [Fact]
@@ -448,7 +492,7 @@ public sealed class ImportPipelineTests
         var context = new ImportContext("2025/2026", "INST1", "qualifiant", 1);
 
         AuthorizationException error = await Assert.ThrowsAsync<AuthorizationException>(
-            () => pipeline.PreviewWithRowsAsync(ImportKind.MassarStudents, "f.csv", context));
+            () => pipeline.PreviewAsync(ImportKind.MassarStudents, "f.csv", context));
 
         Assert.Equal(AuthorizationErrorCodes.Forbidden, error.Code);
     }
@@ -477,7 +521,7 @@ public sealed class ImportPipelineTests
             new[] { new FakeReader() }, new[] { validator }, Array.Empty<IImportCommitter>());
         var context = new ImportContext("2025/2026", "INST1", string.Empty, 0);
 
-        ImportPreview preview = await pipeline.PreviewWithRowsAsync(
+        ImportPreview preview = await pipeline.PreviewAsync(
             ImportKind.MassarStudents, "f.csv", context);
 
         Assert.Null(preview.Failure);
@@ -520,7 +564,7 @@ public sealed class ImportPipelineTests
         var validator = new FakeValidator { Throw = new BusinessRuleException("db down") };
         var pipeline = Pipeline(new[] { new FakeReader() }, new[] { validator }, Array.Empty<IImportCommitter>());
 
-        ImportPreview preview = await pipeline.PreviewWithRowsAsync(ImportKind.MassarStudents, "f.csv", Context());
+        ImportPreview preview = await pipeline.PreviewAsync(ImportKind.MassarStudents, "f.csv", Context());
 
         Assert.Null(preview.Review);
         Assert.Equal(ImportErrorCodes.StudentsUnavailable, preview.Failure!.Code);
@@ -538,7 +582,7 @@ public sealed class ImportPipelineTests
         };
         var pipeline = Pipeline(new[] { new FakeReader() }, new[] { validator }, Array.Empty<IImportCommitter>());
 
-        ImportPreview preview = await pipeline.PreviewWithRowsAsync(ImportKind.Grades, "f.csv", Context());
+        ImportPreview preview = await pipeline.PreviewAsync(ImportKind.Grades, "f.csv", Context());
 
         Assert.Null(preview.Review);
         Assert.Equal(ImportErrorCodes.GradesUnavailable, preview.Failure!.Code);
@@ -558,7 +602,7 @@ public sealed class ImportPipelineTests
         };
         var pipeline = Pipeline(new[] { new FakeReader() }, new[] { validator }, Array.Empty<IImportCommitter>());
 
-        ImportPreview preview = await pipeline.PreviewWithRowsAsync(kind, "f.csv", Context());
+        ImportPreview preview = await pipeline.PreviewAsync(kind, "f.csv", Context());
 
         Assert.Null(preview.Review);
         Assert.Equal(expectedCode, preview.Failure!.Code);
@@ -575,7 +619,7 @@ public sealed class ImportPipelineTests
         {
             var pipeline = Pipeline(new[] { new FakeReader() }, new[] { new FakeValidator() }, Array.Empty<IImportCommitter>());
 
-            ImportPreview preview = await pipeline.PreviewWithRowsAsync(
+            ImportPreview preview = await pipeline.PreviewAsync(
                 ImportKind.MassarStudents, path, Context(lastImportUtc: new DateTime(2025, 6, 1, 0, 0, 0, DateTimeKind.Utc)));
 
             Assert.Null(preview.Failure);
@@ -597,7 +641,7 @@ public sealed class ImportPipelineTests
         var pipeline = Pipeline(new[] { new FakeReader() }, new[] { new FakeValidator() }, Array.Empty<IImportCommitter>());
         var context = new ImportContext(schoolYear, "INST1", cycleCode, 1);
 
-        ImportPreview preview = await pipeline.PreviewWithRowsAsync(ImportKind.MassarStudents, "f.csv", context);
+        ImportPreview preview = await pipeline.PreviewAsync(ImportKind.MassarStudents, "f.csv", context);
 
         Assert.Null(preview.Review);
         Assert.NotNull(preview.Failure);
@@ -636,7 +680,7 @@ public sealed class ImportPipelineTests
     }
 
     [Fact]
-    public async Task PreviewWithRowsAsyncUsesPipelineLocalizeDelegate()
+    public async Task PreviewAsyncUsesPipelineLocalizeDelegate()
     {
         var frMap = new Dictionary<string, string>
         {
@@ -650,7 +694,7 @@ public sealed class ImportPipelineTests
             localize: key => frMap.GetValueOrDefault(key, string.Empty));
 
         var context = new ImportContext("", "INST1", "collegial", 1);
-        ImportPreview preview = await pipeline.PreviewWithRowsAsync(ImportKind.MassarStudents, "f.csv", context);
+        ImportPreview preview = await pipeline.PreviewAsync(ImportKind.MassarStudents, "f.csv", context);
 
         Assert.NotNull(preview.Failure);
         string detail = Assert.Single(preview.Failure.Details);
@@ -724,7 +768,7 @@ public sealed class ImportPipelineTests
                 new[] { committer },
                 actor: new ActorContext(1, "secondary_collegial", new HashSet<string> { "principal" }));
 
-            ImportPreview preview = await pipeline.PreviewWithRowsAsync(
+            ImportPreview preview = await pipeline.PreviewAsync(
                 ImportKind.Grades, path, NotesCcPreflightFixtures.Context());
             Assert.Null(preview.Failure);
             Assert.NotNull(preview.Token);
@@ -775,7 +819,7 @@ public sealed class ImportPipelineTests
                 new[] { new FakeValidator { Kind = ImportKind.FetTimetable } },
                 new[] { committer });
 
-            ImportPreview preview = await pipeline.PreviewWithRowsAsync(
+            ImportPreview preview = await pipeline.PreviewAsync(
                 ImportKind.FetTimetable, sourcePath, Context());
             Assert.Null(preview.Failure);
             Assert.NotNull(preview.Token);
@@ -821,7 +865,7 @@ public sealed class ImportPipelineTests
             Warnings = [new RowReject(-1, warningCode, null)],
         };
         var pipeline = Pipeline([reader], [validator], [committer]);
-        ImportPreview preview = await pipeline.PreviewWithRowsAsync(
+        ImportPreview preview = await pipeline.PreviewAsync(
             ImportKind.FetTimetable, "sample.fet", Context());
         Assert.Null(preview.Failure);
         Assert.NotNull(preview.Token);
@@ -856,7 +900,7 @@ public sealed class ImportPipelineTests
                 [new FakeValidator { Kind = ImportKind.FetTimetable }],
                 [new FakeCommitter { Kind = ImportKind.FetTimetable }]);
 
-            ImportPreview preview = await pipeline.PreviewWithRowsAsync(
+            ImportPreview preview = await pipeline.PreviewAsync(
                 ImportKind.FetTimetable, path, Context());
 
             Assert.Null(preview.Review);
@@ -936,7 +980,7 @@ public sealed class ImportPipelineTests
             Array.Empty<IImportCommitter>(),
             auditSink: sink);
 
-        _ = await pipeline.PreviewWithRowsAsync(
+        _ = await pipeline.PreviewAsync(
             ImportKind.MassarStudents, "f.csv", Context());
 
         var noOpCommitter = new NoOpCommitter();
@@ -965,5 +1009,52 @@ public sealed class ImportPipelineTests
             CancellationToken ct = default) =>
             Task.FromResult(new ImportCommitResult(
                 Kind, review.FileName, 0, 0, Array.Empty<RowReject>(), ImportSaveState.NoneSaved));
+    }
+
+    [Fact]
+    public async Task ImportExceptionsInheritUserFacingExceptionAndBlockedReviewUsesArabicRowPrefix()
+    {
+        var inner = new InvalidDataException("corrupt xml");
+        var templateEx = new ImportTemplateException("wrong template", inner);
+        var readEx = new ImportReadException(ImportErrorCodes.FetNotSolved, "unsolved", inner);
+        var validationEx = new ImportValidationException(ImportErrorCodes.InvalidFileStructure, "bad header", inner);
+        var commitEx = new ImportCommitException(ImportErrorCodes.GradeChangesUnconfirmed, "confirm required", inner);
+
+        Assert.IsAssignableFrom<UserFacingException>(templateEx);
+        Assert.Equal(ImportErrorCodes.TemplateUnknown, templateEx.Code);
+        Assert.Same(inner, templateEx.InnerException);
+
+        Assert.IsAssignableFrom<UserFacingException>(readEx);
+        Assert.Equal(ImportErrorCodes.FetNotSolved, readEx.Code);
+        Assert.Same(inner, readEx.InnerException);
+
+        Assert.IsAssignableFrom<UserFacingException>(validationEx);
+        Assert.Equal(ImportErrorCodes.InvalidFileStructure, validationEx.Code);
+        Assert.Same(inner, validationEx.InnerException);
+
+        Assert.IsAssignableFrom<UserFacingException>(commitEx);
+        Assert.Equal(ImportErrorCodes.GradeChangesUnconfirmed, commitEx.Code);
+        Assert.Same(inner, commitEx.InnerException);
+
+        var blockedReview = new ImportReviewReport(
+            ImportKind.MassarStudents,
+            "students.xlsx",
+            TotalRows: 1,
+            ValidRows: 0,
+            Rejects: [new RowReject(4, ImportErrorCodes.UnknownStudentCodes, null)],
+            UnmappableCodes: [],
+            CanCommit: false);
+        var pipeline = Pipeline(
+            Array.Empty<IImportReader>(),
+            [new FakeValidator()],
+            [new FakeCommitter()]);
+        ImportStageToken token = pipeline.RegisterStageForTesting(
+            ImportKind.MassarStudents, "students.xlsx", Array.Empty<ImportRow>(), blockedReview, Context());
+
+        var (result, failure) = await pipeline.CommitAsync(token);
+
+        Assert.Null(result);
+        Assert.NotNull(failure);
+        Assert.Equal(["السطر 4: " + ImportErrorCodes.UnknownStudentCodes], failure.Details);
     }
 }

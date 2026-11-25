@@ -49,7 +49,8 @@ public sealed record CalculationReferenceDateSelection(
     bool IsExplicit,
     bool IsHistoricalDefault)
 {
-    public string DisplayText => $"{Date:yyyy-MM-dd} ({LabelAr})";
+    public string DisplayText =>
+        $"{Date.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture)} ({LabelAr})";
 }
 
 public static class CalculationReferenceDate

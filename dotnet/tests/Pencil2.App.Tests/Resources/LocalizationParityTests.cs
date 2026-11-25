@@ -1,9 +1,14 @@
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
 using System.Xml.Linq;
+using Pencil2.App.Common.Errors;
+using Pencil2.Application.ImportCenter;
+using Pencil2.Application.ImportCenter.Fet;
+using Pencil2.Infrastructure.Reporting;
 using Xunit;
 
 namespace Pencil2.App.Tests.Resources;
@@ -11,6 +16,10 @@ namespace Pencil2.App.Tests.Resources;
 /// <summary>M16: the French satellite must cover every key in the neutral file.</summary>
 public sealed class LocalizationParityTests
 {
+    private static readonly Regex PlaceholderToken = new(
+        @"(?<!\{)\{(\d+)(?:[,:][^}]*)?\}(?!\})",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
     [Fact]
     public void FrenchCoversEveryKeyAndHasNoEmptyValues()
     {
@@ -21,7 +30,55 @@ public sealed class LocalizationParityTests
 
         Assert.Empty(neutral.Keys.Except(french.Keys));
         Assert.Empty(french.Keys.Except(neutral.Keys));
+        Assert.All(neutral, pair => Assert.False(string.IsNullOrWhiteSpace(pair.Value), pair.Key));
         Assert.All(french, pair => Assert.False(string.IsNullOrWhiteSpace(pair.Value), pair.Key));
+    }
+
+    [Fact]
+    public void EveryKeyMaintainsPlaceholderParityAcrossLocales()
+    {
+        string resources = Path.Combine(
+            Path.GetDirectoryName(ThisFile())!, "..", "..", "..", "src", "Pencil2.App", "Resources");
+        Dictionary<string, string> neutral = Read(Path.Combine(resources, "Strings.resx"));
+        Dictionary<string, string> french = Read(Path.Combine(resources, "Strings.fr.resx"));
+
+        foreach ((string key, string neutralValue) in neutral)
+        {
+            Assert.True(french.TryGetValue(key, out string? frenchValue), $"Missing French key '{key}'");
+            HashSet<string> neutralPlaceholders = ExtractPlaceholders(neutralValue);
+            HashSet<string> frenchPlaceholders = ExtractPlaceholders(frenchValue!);
+
+            Assert.True(
+                neutralPlaceholders.SetEquals(frenchPlaceholders),
+                $"Placeholder mismatch for key '{key}': neutral=[{string.Join(", ", neutralPlaceholders.OrderBy(p => p, StringComparer.Ordinal))}], french=[{string.Join(", ", frenchPlaceholders.OrderBy(p => p, StringComparer.Ordinal))}]");
+        }
+    }
+
+    [Fact]
+    public void KnownFailureAndImportErrorCodeConstantsExistInBothLocales()
+    {
+        string resources = Path.Combine(
+            Path.GetDirectoryName(ThisFile())!, "..", "..", "..", "src", "Pencil2.App", "Resources");
+        Dictionary<string, string> neutral = Read(Path.Combine(resources, "Strings.resx"));
+        Dictionary<string, string> french = Read(Path.Combine(resources, "Strings.fr.resx"));
+
+        string[] knownFailureKeys = ConstantStringFields(typeof(KnownFailureKeys)).ToArray();
+        string[] importErrorKeys = ConstantStringFields(typeof(ImportErrorCodes))
+            .Concat(ConstantStringFields(typeof(FetTimetableErrorCodes)))
+            .Distinct(StringComparer.Ordinal)
+            .Select(ImportErrorCodes.MessageKey)
+            .ToArray();
+        string[] reportCatalogKeys = ReportCatalog.All.Select(definition => definition.TitleKey).ToArray();
+
+        Assert.NotEmpty(knownFailureKeys);
+        Assert.NotEmpty(importErrorKeys);
+        Assert.NotEmpty(reportCatalogKeys);
+
+        foreach (string key in knownFailureKeys.Concat(importErrorKeys).Concat(reportCatalogKeys))
+        {
+            Assert.False(string.IsNullOrWhiteSpace(neutral.GetValueOrDefault(key)), $"Missing or empty neutral key '{key}'");
+            Assert.False(string.IsNullOrWhiteSpace(french.GetValueOrDefault(key)), $"Missing or empty French key '{key}'");
+        }
     }
 
     [Fact]
@@ -163,7 +220,7 @@ public sealed class LocalizationParityTests
         string appDir = Path.GetFullPath(Path.Combine(
             Path.GetDirectoryName(ThisFile())!, "..", "..", "..", "src", "Pencil2.App"));
 
-        Regex csharpRegex = new(@"(?:\.GetString|\.TryGetString)\(\s*""([A-Za-z0-9_]+)""", RegexOptions.Compiled);
+        Regex csharpRegex = new(@"(?:\.GetString|\.TryGetString)\(\s*""([A-Za-z0-9_.-]+)""", RegexOptions.Compiled);
         Regex xamlRegex = new(@"(?:x:Static\s+(?:[A-Za-z0-9_]+:)?Strings\.([A-Za-z0-9_]+))", RegexOptions.Compiled);
 
         HashSet<string> scannedKeys = [];
@@ -210,6 +267,16 @@ public sealed class LocalizationParityTests
             Assert.False(string.IsNullOrWhiteSpace(french.GetValueOrDefault(key)), $"French key '{key}' has empty value");
         }
     }
+
+    private static HashSet<string> ExtractPlaceholders(string value) =>
+        PlaceholderToken.Matches(value)
+            .Select(match => match.Groups[1].Value)
+            .ToHashSet(StringComparer.Ordinal);
+
+    private static IEnumerable<string> ConstantStringFields(Type type) =>
+        type.GetFields(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)
+            .Where(field => field.IsLiteral && field.FieldType == typeof(string))
+            .Select(field => (string)field.GetRawConstantValue()!);
 
     private static Dictionary<string, string> Read(string path) =>
         XDocument.Load(path).Root!

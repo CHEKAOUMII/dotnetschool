@@ -4,12 +4,14 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common;
+using Pencil2.App.Common.Documents;
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Common.Session;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.Application.Auth;
+using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Staff;
 
 namespace Pencil2.App.Staff;
@@ -69,7 +71,9 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
     private readonly IDailyReportPrintService _printer;
     private readonly ILocalizer _localizer;
     private readonly IUserPrompts _prompts;
+    private readonly IMessageService? _messages;
     private readonly IActorProvider _actor;
+    private readonly ISchoolIdentityStore? _identityStore;
     private readonly TimeProvider _clock;
     private readonly Debouncer _loadDebouncer;
     private readonly Debouncer _mentionDebouncer;
@@ -89,6 +93,7 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
     private bool _isActivated;
     private string _reportDate = string.Empty;
     private bool _administrative;
+    private bool _showSeal;
     private string? _errorMessage;
     private DailyReportDto? _report;
     private IReadOnlyList<DailyReportTagRow> _tags = [];
@@ -113,7 +118,9 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
         ILocalizer localizer,
         IUserPrompts prompts,
         IActorProvider actor,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        ISchoolIdentityStore? identityStore = null,
+        IMessageService? messages = null)
         : base(errors)
     {
         ArgumentNullException.ThrowIfNull(service);
@@ -130,7 +137,9 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
         _printer = printer;
         _localizer = localizer;
         _prompts = prompts;
+        _messages = messages;
         _actor = actor;
+        _identityStore = identityStore;
         _clock = timeProvider ?? TimeProvider.System;
         _loadDebouncer = new Debouncer(TimeSpan.FromMilliseconds(DebounceMs), errors.Report, timeProvider);
         _mentionDebouncer = new Debouncer(TimeSpan.FromMilliseconds(DebounceMs), errors.Report, timeProvider);
@@ -235,8 +244,16 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
     public string? ErrorMessage
     {
         get => _errorMessage;
-        private set => SetProperty(ref _errorMessage, value);
+        private set
+        {
+            if (SetProperty(ref _errorMessage, value))
+            {
+                OnPropertyChanged(nameof(HasError));
+            }
+        }
     }
+
+    public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
 
     public bool HasTimetableData
     {
@@ -294,6 +311,9 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
                 OnPropertyChanged(nameof(ShowNoTimetable));
                 OnPropertyChanged(nameof(HasNoData));
                 OnPropertyChanged(nameof(CanPrint));
+                OnPropertyChanged(nameof(CompensationPersistence));
+                OnPropertyChanged(nameof(HasCompensationPersistence));
+                OnPropertyChanged(nameof(CompensationPersistenceText));
             }
         }
     }
@@ -319,6 +339,28 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
 
     public string CompensationSummaryText =>
         $"منجز اليوم: {CompensatedTodayCount} · ضائع: {LostHours:0}";
+
+    /// <summary>Typed outcome of the report's compensation auto-seed (seeded / skipped / failed).</summary>
+    public DailyReportCompensationPersistence? CompensationPersistence => Report?.CompensationPersistence;
+
+    public bool HasCompensationPersistence => CompensationPersistence is not null;
+
+    /// <summary>Header chip text describing the compensation persistence outcome of the loaded report.</summary>
+    public string CompensationPersistenceText
+    {
+        get
+        {
+            DailyReportCompensationPersistence? persistence = CompensationPersistence;
+            return persistence?.Status switch
+            {
+                DailyReportPersistenceStatus.Seeded => _localizer.GetString(
+                    "DailyReport.PersistenceSeeded", persistence.Inserted, persistence.Ignored),
+                DailyReportPersistenceStatus.Skipped => _localizer.GetString("DailyReport.PersistenceSkipped"),
+                DailyReportPersistenceStatus.Failed => _localizer.GetString("DailyReport.PersistenceFailed"),
+                _ => string.Empty,
+            };
+        }
+    }
 
     public int AbsentStudents => Report?.AbsentStudents ?? 0;
 
@@ -693,9 +735,22 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
         }
         catch (Exception ex)
         {
-            ErrorMessage = _localizer.GetString("DailyReport.LoadError");
-            ReportError(ex);
+            UserError error = DescribeError(ex);
+            if (error.Kind == ErrorKind.Cancelled)
+            {
+                return;
+            }
+
+            ErrorMessage = error.Kind is ErrorKind.Expected or ErrorKind.Known
+                ? error.Message
+                : _localizer.GetString("DailyReport.LoadError") + error.ReferenceSuffix;
         }
+    }
+
+    public bool ShowSeal
+    {
+        get => _showSeal;
+        set => SetProperty(ref _showSeal, value);
     }
 
     private async Task PrintAsync(CancellationToken ct)
@@ -708,8 +763,19 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
 
         try
         {
+            DocumentBrandingSnapshot? branding = _identityStore is null
+                ? null
+                : DocumentBrandingSnapshot.FromIdentity(
+                    await _identityStore.GetAsync(ct).ConfigureAwait(true),
+                    documentSchoolYear: report.SchoolYear,
+                    showSeal: ShowSeal);
+
             await _printer.PrintAsync(
-                new DailyReportPrintRequest(report, ContextLabel, _clock.GetLocalNow().DateTime),
+                new DailyReportPrintRequest(report, ContextLabel, _clock.GetLocalNow().DateTime)
+                {
+                    Branding = branding,
+                    ShowSeal = ShowSeal,
+                },
                 ct).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
@@ -782,9 +848,13 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
         }
         catch (Exception ex)
         {
-            UserError userError = DescribeError(ex);
-            NoteError = userError.Message;
-            ReportError(ex);
+            UserError err = DescribeError(ex);
+            if (err.Kind == ErrorKind.Cancelled)
+            {
+                return;
+            }
+
+            NoteError = err.Message;
         }
     }
 
@@ -822,10 +892,13 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
             return;
         }
 
-        bool confirmed = await _prompts.ConfirmAsync(
-            _localizer.GetString("DailyReport.DeleteNoteTitle"),
-            _localizer.GetString("DailyReport.DeleteNoteMessage"),
-            ct).ConfigureAwait(true);
+        string title = _localizer.GetString("DailyReport.DeleteNoteTitle");
+        string message = _localizer.GetString("DailyReport.DeleteNoteMessage");
+        bool confirmed = _messages is not null
+            ? (await _messages.ConfirmAsync(
+                new ConfirmRequest(title, message, ConfirmType.Danger, ConfirmText: "حذف الوسم"), ct)
+                .ConfigureAwait(true)).Confirmed
+            : await _prompts.ConfirmAsync(title, message, ct).ConfigureAwait(true);
         if (!confirmed)
         {
             return;

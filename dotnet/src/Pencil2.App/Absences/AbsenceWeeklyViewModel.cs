@@ -1,11 +1,11 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
-using System.Windows.Input;
+using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Absences;
-using Pencil2.Domain.Students;
 
 namespace Pencil2.App.Absences;
 
@@ -41,10 +41,12 @@ public sealed class AbsenceWeeklyViewModel : PageViewModel, IPageActivation
     private readonly AbsenceService? _absences;
     private readonly IAbsenceRepository? _absenceRepo;
     private readonly ISchoolYearProvider? _schoolYears;
+    private IReadOnlyList<(string Section, string? Level)> _sectionCatalog = [];
 
     private DateOnly _weekStart = NextMonday(DateOnly.FromDateTime(DateTime.Today));
-    private string _level = string.Empty;
+    private string _level = AbsenceSectionOptions.AllLevels;
     private string _className = string.Empty;
+    private string _schoolYear = string.Empty;
     private IReadOnlyList<WeeklySheetRow> _sheet = [];
     private string? _notice;
 
@@ -62,27 +64,63 @@ public sealed class AbsenceWeeklyViewModel : PageViewModel, IPageActivation
         _absences = absences;
         _absenceRepo = absenceRepo;
         _schoolYears = schoolYears;
-        RefreshCommand = GuardedCommand(ct => ActivateAsync(ct));
+        RefreshCommand = GuardedCommand(LoadSheetAsync, () => CanLoadSheet,
+            options: AsyncRelayCommandOptions.AllowConcurrentExecutions);
     }
 
-    public ICommand RefreshCommand { get; }
+    public IAsyncRelayCommand RefreshCommand { get; }
+
+    public ObservableCollection<string> Levels { get; } = [];
+    public ObservableCollection<string> Sections { get; } = [];
 
     public DateOnly WeekStart
     {
         get => _weekStart;
-        set => SetProperty(ref _weekStart, value);
+        set
+        {
+            if (SetProperty(ref _weekStart, value))
+            {
+                ReloadForScope();
+            }
+        }
     }
 
     public string Level
     {
         get => _level;
-        set => SetProperty(ref _level, value);
+        set
+        {
+            if (SetProperty(ref _level, value ?? AbsenceSectionOptions.AllLevels))
+            {
+                ClassName = string.Empty;
+                PopulateSections();
+            }
+        }
     }
 
     public string ClassName
     {
         get => _className;
-        set => SetProperty(ref _className, value);
+        set
+        {
+            if (SetProperty(ref _className, value?.Trim() ?? string.Empty))
+            {
+                OnPropertyChanged(nameof(HasSelectedSection));
+                RefreshCommand.NotifyCanExecuteChanged();
+                ReloadForScope();
+            }
+        }
+    }
+
+    public bool HasSelectedSection => ClassName.Length > 0;
+
+    private bool CanLoadSheet => HasSelectedSection && SchoolYear.Length > 0
+        && _students is not null && (_absences is not null || _absenceRepo is not null);
+
+    public string SchoolYear
+    {
+        get => _schoolYear;
+        private set => SetProperty(ref _schoolYear, value);
     }
 
     public IReadOnlyList<WeeklySheetRow> Sheet
@@ -112,11 +150,6 @@ public sealed class AbsenceWeeklyViewModel : PageViewModel, IPageActivation
         }
     }
 
-    /// <summary>
-    /// H2: builds the sheet from the live roster and the week's absence rows on
-    /// navigation (the page used to open empty). The async services are awaited
-    /// directly and the sheet is generated on the UI thread.
-    /// </summary>
     public async Task ActivateAsync(CancellationToken ct = default)
     {
         if (_students is null || (_absences is null && _absenceRepo is null))
@@ -124,60 +157,108 @@ public sealed class AbsenceWeeklyViewModel : PageViewModel, IPageActivation
             return;
         }
 
+        ClassName = string.Empty;
+        _sectionCatalog = [];
+        Levels.Clear();
+        Sections.Clear();
         using IDisposable busy = BeginBusy();
         string? year = _schoolYears is null
             ? null
             : await _schoolYears.GetActiveAsync(ct).ConfigureAwait(true);
+        ct.ThrowIfCancellationRequested();
+        SchoolYear = year ?? string.Empty;
+        RefreshCommand.NotifyCanExecuteChanged();
         if (string.IsNullOrWhiteSpace(year))
         {
             Notice = "السنة الدراسية غير محددة";
             return;
         }
 
+        IReadOnlyList<(string Section, string? Level)> catalog =
+            await _students.ListSectionLevelsAsync(year, _cycleCode, ct).ConfigureAwait(true);
+        ct.ThrowIfCancellationRequested();
+        _sectionCatalog = catalog;
+        foreach (string level in AbsenceSectionOptions.Levels(catalog))
+        {
+            Levels.Add(level);
+        }
+        SetProperty(ref _level, AbsenceSectionOptions.AllLevels, nameof(Level));
+        PopulateSections();
+        Notice = null;
+    }
+
+    private void PopulateSections()
+    {
+        Sections.Clear();
+        foreach (string section in AbsenceSectionOptions.Sections(_sectionCatalog, Level))
+        {
+            Sections.Add(section);
+        }
+    }
+
+    private void ReloadForScope()
+    {
+        RefreshCommand.Cancel();
+        Sheet = [];
+        if (CanLoadSheet)
+        {
+            RefreshCommand.Execute(null);
+        }
+    }
+
+    private async Task LoadSheetAsync(CancellationToken ct)
+    {
+        if (!CanLoadSheet)
+        {
+            return;
+        }
+
+        using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(ct, PageToken);
         (List<(string StudentCode, string FullName)> roster,
             Dictionary<(string StudentCode, DateOnly Date), string> marks) =
-            await LoadAsync(year, ct).ConfigureAwait(true);
+            await LoadAsync(SchoolYear, ClassName, WeekStart, linked.Token).ConfigureAwait(true);
+        linked.Token.ThrowIfCancellationRequested();
         Generate(roster, marks);
     }
 
     private async Task<(List<(string StudentCode, string FullName)> Roster,
         Dictionary<(string StudentCode, DateOnly Date), string> Marks)> LoadAsync(
-        string year, CancellationToken ct)
+        string year, string section, DateOnly weekStart, CancellationToken ct)
     {
-        IReadOnlyList<Student> students =
-            await _students!.ListByYearAsync(year, _cycleCode, ct).ConfigureAwait(true);
-
+        var students = await _students!.SearchAsync(year, _cycleCode, string.Empty, section, string.Empty, ct)
+            .ConfigureAwait(true);
+        ct.ThrowIfCancellationRequested();
         List<(string StudentCode, string FullName)> roster = students
-            .Where(s => string.IsNullOrWhiteSpace(Level)
-                || string.Equals(s.Level, Level.Trim(), StringComparison.OrdinalIgnoreCase))
-            .Where(s => string.IsNullOrWhiteSpace(ClassName)
-                || string.Equals(s.Section, ClassName.Trim(), StringComparison.OrdinalIgnoreCase))
             .OrderBy(s => s.FullName, StringComparer.Create(CultureInfo.GetCultureInfo("ar"), ignoreCase: true))
             .Select(s => (s.Code, s.FullName))
             .ToList();
 
         Dictionary<(string StudentCode, DateOnly Date), string> marks = [];
-        DateOnly weekEnd = WeekStart.AddDays(SchoolDays.Count - 1);
+        if (roster.Count == 0)
+        {
+            return (roster, marks);
+        }
+        DateOnly weekEnd = weekStart.AddDays(SchoolDays.Count - 1);
 
         // Phase C4: consume day-level absences from AbsenceDay via IAbsenceRepository or AbsenceService
         IReadOnlyList<AbsenceDay> dayRows = [];
-        string? section = string.IsNullOrWhiteSpace(ClassName) ? null : ClassName.Trim();
         if (_absenceRepo is not null)
         {
-            dayRows = await _absenceRepo.ListDaysInRangeAsync(year, _cycleCode, section, WeekStart, weekEnd, ct).ConfigureAwait(true);
+            dayRows = await _absenceRepo.ListDaysInRangeAsync(year, _cycleCode, section, weekStart, weekEnd, ct).ConfigureAwait(true);
         }
         else if (_absences is not null)
         {
             dayRows = await _absences.ListDaysAsync(year, section, null, ct).ConfigureAwait(true);
         }
 
+        ct.ThrowIfCancellationRequested();
         HashSet<(string StudentCode, DateOnly Date)> keysFromDayRows = [];
         if (dayRows.Count > 0)
         {
             foreach (AbsenceDay row in dayRows)
             {
                 DateOnly date = row.AbsenceDate;
-                if (date < WeekStart || date > weekEnd)
+                if (date < weekStart || date > weekEnd)
                 {
                     continue;
                 }
@@ -196,12 +277,14 @@ public sealed class AbsenceWeeklyViewModel : PageViewModel, IPageActivation
         if (_absences is not null)
         {
             // Fallback for legacy dated rows in absences table that have no corresponding day row
+            var rosterCodes = students.Select(student => student.Code).ToHashSet(StringComparer.Ordinal);
             IReadOnlyList<AbsenceDto> absences =
                 await _absences.ListByYearAsync(year, ct).ConfigureAwait(true);
 
             foreach (AbsenceDto row in absences)
             {
-                if (row.AbsenceDate is not { } date || date < WeekStart || date > weekEnd)
+                if (row.AbsenceDate is not { } date || date < weekStart || date > weekEnd
+                    || !rosterCodes.Contains(row.StudentCode))
                 {
                     continue;
                 }

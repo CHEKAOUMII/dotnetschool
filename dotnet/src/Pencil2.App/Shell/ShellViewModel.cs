@@ -5,9 +5,12 @@ using System.Collections.ObjectModel;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Documents;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
+using Pencil2.Application.Auth;
+using Pencil2.Infrastructure.Backup;
 using Pencil2.UI;
 using Pencil2.UI.Theming;
 
@@ -108,6 +111,8 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
     private readonly TimeProvider _timeProvider;
     private readonly IModuleAvailability _availability;
     private readonly DatabaseLifecycle? _databaseLifecycle;
+    private readonly IBackupService? _backupService;
+    private readonly Func<string?>? _backupFolderPicker;
     private readonly Dictionary<ToastItem, ITimer> _toastTimers = [];
     private CancellationTokenSource? _activationCts;
     private string _role;
@@ -116,10 +121,17 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
     private StageSwitcherState _switcherState;
     private bool _isSidebarCollapsed;
     private bool _isShutdownBusy;
+    private bool _isBackingUp;
     private bool _isLoadingSwitchers;
     private bool _isSwitchingSchoolYear;
+    private bool _isPageInteractionSuspended;
+    private bool _destinationRefreshPending;
     private string? _selectedSchoolYear;
     private CycleOption? _selectedCycle;
+    // Serializes top-bar destination switches through shell reconciliation so a
+    // late completion cannot restore older selector/page state.
+    private readonly SemaphoreSlim _switchGate = new(1, 1);
+    private readonly IDestinationSwitchCoordinator? _destinationCoordinator;
 
     public ShellViewModel(
         PageRegistry registry,
@@ -133,7 +145,11 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         ISchoolYearProvider? schoolYears = null,
         string role = "viewer",
         TimeProvider? timeProvider = null,
-        DatabaseLifecycle? databaseLifecycle = null)
+        DatabaseLifecycle? databaseLifecycle = null,
+        IDocumentPreviewPresentation? documentPreview = null,
+        IBackupService? backupService = null,
+        Func<string?>? backupFolderPicker = null,
+        IDestinationSwitchCoordinator? destinationCoordinator = null)
         : base(errors)
     {
         _registry = registry;
@@ -144,8 +160,19 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         _availability = availability ?? throw new ArgumentNullException(nameof(availability));
         _cycles = cycles;
         _schoolYears = schoolYears;
+        // The real session object is the coordinator; plain provider pairs get the
+        // legacy adapter so minimal shells keep the direct provider behavior.
+        _destinationCoordinator = destinationCoordinator
+            ?? schoolYears as IDestinationSwitchCoordinator
+            ?? cycles as IDestinationSwitchCoordinator
+            ?? (cycles is not null || schoolYears is not null
+                ? new ProviderDestinationSwitchCoordinator(cycles, schoolYears)
+                : null);
         _timeProvider = timeProvider ?? TimeProvider.System;
         _databaseLifecycle = databaseLifecycle;
+        DocumentPreview = documentPreview;
+        _backupService = backupService;
+        _backupFolderPicker = backupFolderPicker;
         _role = PageRegistry.ResolveRole(role);
 
         Groups = [];
@@ -159,10 +186,30 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
             (request, _) => ActivatePageAsync(request),
             options: AsyncRelayCommandOptions.AllowConcurrentExecutions);
         RefreshSchoolYearsCommand = GuardedCommand(ct => LoadSchoolYearsAsync(ct));
+        RetryDestinationRefreshCommand = GuardedCommand(
+            RetryDestinationRefreshAsync, () => DestinationRefreshPending);
+        BackupCommand = GuardedCommand(
+            ct => ExportBackupAsync(ct),
+            () => CanBackup && !IsBackingUp && !IsShutdownBusy);
         ToggleThemeCommand = GuardedSyncCommand(() =>
         {
             _themes.Toggle();
-            OnPropertyChanged(nameof(ThemeGlyph));
+            NotifyThemeChanged();
+        });
+        SelectEyeCareThemeCommand = GuardedSyncCommand(() =>
+        {
+            _themes.SetTheme(AppTheme.Light);
+            NotifyThemeChanged();
+        });
+        SelectWarmDarkThemeCommand = GuardedSyncCommand(() =>
+        {
+            _themes.SetTheme(AppTheme.Dark);
+            NotifyThemeChanged();
+        });
+        SelectStandardThemeCommand = GuardedSyncCommand(() =>
+        {
+            _themes.SetTheme(AppTheme.Standard);
+            NotifyThemeChanged();
         });
         ToggleSidebarCommand = GuardedSyncCommand(
             () => IsSidebarCollapsed = !IsSidebarCollapsed);
@@ -203,8 +250,36 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
     public bool IsShutdownBusy
     {
         get => _isShutdownBusy;
-        set => SetProperty(ref _isShutdownBusy, value);
+        set
+        {
+            if (SetProperty(ref _isShutdownBusy, value))
+            {
+                BackupCommand.NotifyCanExecuteChanged();
+            }
+        }
     }
+
+    public bool CanBackup =>
+        _backupService is not null
+        && RoleCapabilities.HasCapability(Role, Capability.ImportWrite);
+
+    public bool IsBackingUp
+    {
+        get => _isBackingUp;
+        private set
+        {
+            if (SetProperty(ref _isBackingUp, value))
+            {
+                BackupCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
+
+    public string BackupButtonLabel => _localizer.GetString("Backup.ExportButton");
+
+    public string BackupButtonTooltip => _localizer.GetString("Backup.ExportTooltip");
+
+    public IAsyncRelayCommand BackupCommand { get; }
 
     public string ToggleSidebarLabel => _localizer.GetString("Nav.ToggleSidebar");
 
@@ -234,6 +309,8 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
 
     public ObservableCollection<ToastItem> Toasts { get; }
 
+    public IDocumentPreviewPresentation? DocumentPreview { get; }
+
     public IAsyncRelayCommand<string> NavigateCommand { get; }
 
     public IAsyncRelayCommand<string> SwitchCycleCommand { get; }
@@ -243,8 +320,29 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
     public IAsyncRelayCommand<PageActivationRequest> ActivatePageCommand { get; }
 
     public IAsyncRelayCommand RefreshSchoolYearsCommand { get; }
+    public IAsyncRelayCommand RetryDestinationRefreshCommand { get; }
 
     public IRelayCommand ToggleThemeCommand { get; }
+
+    public IRelayCommand SelectEyeCareThemeCommand { get; }
+
+    public IRelayCommand SelectWarmDarkThemeCommand { get; }
+
+    public IRelayCommand SelectStandardThemeCommand { get; }
+
+    public bool IsEyeCareTheme => _themes.Current == AppTheme.Light;
+
+    public bool IsWarmDarkTheme => _themes.Current == AppTheme.Dark;
+
+    public bool IsStandardTheme => _themes.Current == AppTheme.Standard;
+
+    private void NotifyThemeChanged()
+    {
+        OnPropertyChanged(nameof(ThemeGlyph));
+        OnPropertyChanged(nameof(IsEyeCareTheme));
+        OnPropertyChanged(nameof(IsWarmDarkTheme));
+        OnPropertyChanged(nameof(IsStandardTheme));
+    }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "WPF binding target")]
     public string ThemeGlyph => Icons.Theme;
@@ -257,6 +355,21 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
     {
         get => _currentContent;
         private set => SetProperty(ref _currentContent, value);
+    }
+
+    public bool IsPageInteractionEnabled => !_isPageInteractionSuspended && !DestinationRefreshPending;
+
+    public bool DestinationRefreshPending
+    {
+        get => _destinationRefreshPending;
+        private set
+        {
+            if (SetProperty(ref _destinationRefreshPending, value))
+            {
+                OnPropertyChanged(nameof(IsPageInteractionEnabled));
+                RetryDestinationRefreshCommand.NotifyCanExecuteChanged();
+            }
+        }
     }
 
     public string? CurrentPageId
@@ -279,6 +392,8 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
             if (SetProperty(ref _role, PageRegistry.ResolveRole(value)))
             {
                 RebuildSidebar();
+                OnPropertyChanged(nameof(CanBackup));
+                BackupCommand.NotifyCanExecuteChanged();
             }
         }
     }
@@ -288,10 +403,10 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         _isLoadingSwitchers = true;
         try
         {
-            CycleOptions.Clear();
-            SelectedCycle = null;
             if (_cycles is null)
             {
+                CycleOptions.Clear();
+                SelectedCycle = null;
                 SwitcherState = StageSwitcherState.Hidden;
                 return;
             }
@@ -299,6 +414,7 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
             var cycles = await _cycles.ListAsync(ct).ConfigureAwait(true);
             string? active = await _cycles.GetActiveAsync(ct).ConfigureAwait(true);
             var (state, options) = StageSwitcher.Build(cycles, active, _localizer.GetString);
+            CycleOptions.Clear();
             foreach (var option in options)
             {
                 CycleOptions.Add(option);
@@ -326,82 +442,169 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
             return;
         }
 
-        if (await SwitchDestinationAsync(null, cycleCode, ct).ConfigureAwait(true))
-        {
-            return;
-        }
-
-        // The ComboBox already moved its selection; put it back without touching
-        // the session, the persisted identity or the current page.
-        SelectedCycle = CycleOptions.FirstOrDefault(option =>
-                string.Equals(option.CycleCode, current, StringComparison.OrdinalIgnoreCase))
-            ?? CycleOptions.FirstOrDefault(option => option.IsSelected);
+        // The session-owned destination operation runs the dirty-page prompt once;
+        // on rejection or cancellation the selectors are reset to the published
+        // destination inside SwitchDestinationCoreAsync.
+        await SwitchDestinationAsync(null, cycleCode, ct).ConfigureAwait(true);
     }
 
     /// <summary>
-    /// One-click switch for the import center: the dirty-page guard runs once, then
-    /// the year and/or cycle are changed through the session providers, the option
-    /// lists reload and the current page is navigated exactly once.
+    /// One-click switch for the import center: the session-owned destination
+    /// operation validates the target, runs the dirty-page guard once, prepares
+    /// while the old destination stays published, then publishes the pair once;
+    /// the shell closes the old document preview at publication, reloads the
+    /// selectors and refreshes the current page exactly once. Returns false when
+    /// the switch did not apply.
     /// </summary>
     public async Task<bool> SwitchDestinationAsync(
         string? schoolYear, string? cycleCode, CancellationToken ct = default)
     {
+        DestinationSwitchOutcome outcome = await SwitchDestinationCoreAsync(schoolYear, cycleCode, ct)
+            .ConfigureAwait(true);
+        return outcome.Status is DestinationSwitchStatus.Applied
+            or DestinationSwitchStatus.Unchanged
+            or DestinationSwitchStatus.RefreshFailed;
+    }
+
+    private async Task<DestinationSwitchOutcome> SwitchDestinationCoreAsync(
+        string? schoolYear, string? cycleCode, CancellationToken ct)
+    {
+        IDestinationSwitchCoordinator? coordinator = _destinationCoordinator;
+        if (coordinator is null)
+        {
+            return new DestinationSwitchOutcome(DestinationSwitchStatus.Unchanged);
+        }
+
         if (_isLoadingSwitchers)
         {
-            return false;
+            return new DestinationSwitchOutcome(DestinationSwitchStatus.Cancelled);
         }
 
-        string? targetYear = string.IsNullOrWhiteSpace(schoolYear) ? null : schoolYear.Trim();
-        string? targetCycle = string.IsNullOrWhiteSpace(cycleCode) ? null : cycleCode.Trim();
-
-        string? currentYear = _schoolYears is null
-            ? null
-            : await _schoolYears.GetActiveAsync(ct).ConfigureAwait(true);
-        string? currentCycle = _cycles is null
-            ? null
-            : await _cycles.GetActiveAsync(ct).ConfigureAwait(true);
-
-        bool changeYear = targetYear is not null
-            && _schoolYears is not null
-            && !string.Equals(currentYear, targetYear, StringComparison.OrdinalIgnoreCase);
-        bool changeCycle = targetCycle is not null
-            && _cycles is not null
-            && !string.Equals(currentCycle, targetCycle, StringComparison.OrdinalIgnoreCase);
-        if (!changeYear && !changeCycle)
+        // Serialize switches through the shell so a late completion cannot restore
+        // older selector or page state over a newer switch.
+        try
         {
-            return true;
+            await _switchGate.WaitAsync(ct).ConfigureAwait(true);
         }
-
-        if (!await _navigation.CanLeaveAsync(ct).ConfigureAwait(true))
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
-            return false;
+            await ResetSelectorsToCurrentAsync(CancellationToken.None).ConfigureAwait(true);
+            return new DestinationSwitchOutcome(DestinationSwitchStatus.Cancelled);
         }
-
-        if (changeYear)
+        try
         {
-            // SetActiveAsync raises ActiveYearChanged; the shell reloads the list
-            // itself below, so the event-driven reload is suppressed here to
-            // avoid two overlapping LoadSchoolYearsAsync runs.
+            var target = new SessionDestination(schoolYear, cycleCode);
             _isSwitchingSchoolYear = true;
+            DestinationSwitchOutcome outcome;
             try
             {
-                await _schoolYears!.SetActiveAsync(targetYear!, ct).ConfigureAwait(true);
+                outcome = await coordinator.SwitchDestinationAsync(
+                    target, ConfirmLeaveForDestinationAsync, ct).ConfigureAwait(true);
             }
             finally
             {
                 _isSwitchingSchoolYear = false;
             }
-        }
 
-        if (changeCycle)
+            if (outcome.Status != DestinationSwitchStatus.Applied)
+            {
+                // Unchanged, rejected, cancelled or preparation failure: keep the
+                // original destination, selectors and page.
+                if (outcome.Status != DestinationSwitchStatus.Unchanged)
+                {
+                    await ResetSelectorsToCurrentAsync(CancellationToken.None).ConfigureAwait(true);
+                    if (outcome.Status == DestinationSwitchStatus.PreparationFailed && outcome.Error is not null)
+                    {
+                        ReportError(outcome.Error);
+                    }
+                }
+
+                return outcome;
+            }
+
+            // Publication happened: close the old document preview, then reconcile
+            // selectors and the route with the session lifetime so caller
+            // cancellation after publication cannot leave stale UI state.
+            DocumentPreview?.BeginClose();
+            try
+            {
+                await ReconcileDestinationAsync(CancellationToken.None).ConfigureAwait(true);
+                return outcome;
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                await ResetSelectorsToCurrentAsync(CancellationToken.None).ConfigureAwait(true);
+                DestinationRefreshPending = true;
+                ReportError(ex);
+                return outcome with
+                {
+                    Status = DestinationSwitchStatus.RefreshFailed,
+                    ReasonCode = "PAGE_REFRESH_FAILED",
+                };
+            }
+        }
+        finally
         {
-            await _cycles!.SetActiveAsync(targetCycle!, ct).ConfigureAwait(true);
+            SuspendPageInteraction(false);
+            _switchGate.Release();
+        }
+    }
+
+    private async Task<bool> ConfirmLeaveForDestinationAsync(CancellationToken ct)
+    {
+        bool canLeave = await _navigation.CanLeaveAsync(ct).ConfigureAwait(true);
+        if (canLeave)
+        {
+            SuspendPageInteraction(true);
         }
 
+        return canLeave;
+    }
+
+    private void SuspendPageInteraction(bool suspended)
+    {
+        _isPageInteractionSuspended = suspended;
+        OnPropertyChanged(nameof(IsPageInteractionEnabled));
+    }
+
+    private async Task RetryDestinationRefreshAsync(CancellationToken ct)
+    {
+        await _switchGate.WaitAsync(ct).ConfigureAwait(true);
+        try
+        {
+            if (DestinationRefreshPending)
+            {
+                await ReconcileDestinationAsync(ct).ConfigureAwait(true);
+            }
+        }
+        finally
+        {
+            _switchGate.Release();
+        }
+    }
+
+    private async Task ReconcileDestinationAsync(CancellationToken ct)
+    {
         await LoadSchoolYearsAsync(ct).ConfigureAwait(true);
         await LoadCyclesAsync(ct).ConfigureAwait(true);
         await RefreshCurrentPageAsync(ct).ConfigureAwait(true);
-        return true;
+        DestinationRefreshPending = false;
+    }
+
+    private async Task ResetSelectorsToCurrentAsync(CancellationToken ct)
+    {
+        if (_schoolYears is not null)
+        {
+            SelectedSchoolYear = await _schoolYears.GetActiveAsync(ct).ConfigureAwait(true);
+        }
+
+        if (_cycles is not null)
+        {
+            string? active = await _cycles.GetActiveAsync(ct).ConfigureAwait(true);
+            SelectedCycle = CycleOptions.FirstOrDefault(option =>
+                    string.Equals(option.CycleCode, active, StringComparison.OrdinalIgnoreCase))
+                ?? CycleOptions.FirstOrDefault(option => option.IsSelected);
+        }
     }
 
     public async Task LoadSchoolYearsAsync(CancellationToken ct = default)
@@ -409,15 +612,16 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         _isLoadingSwitchers = true;
         try
         {
-            SchoolYearOptions.Clear();
-            SelectedSchoolYear = null;
             if (_schoolYears is null)
             {
+                SchoolYearOptions.Clear();
+                SelectedSchoolYear = null;
                 return;
             }
 
             IReadOnlyList<string> years = await _schoolYears.ListAsync(ct).ConfigureAwait(true);
             string? active = await _schoolYears.GetActiveAsync(ct).ConfigureAwait(true);
+            SchoolYearOptions.Clear();
             foreach (string year in years)
             {
                 SchoolYearOptions.Add(year);
@@ -444,14 +648,10 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
             return;
         }
 
-        if (await SwitchDestinationAsync(schoolYear, null, ct).ConfigureAwait(true))
-        {
-            return;
-        }
-
         // Nothing changes when the user keeps the dirty page: not the session,
-        // not the persisted identity year, not the page.
-        SelectedSchoolYear = current;
+        // not the persisted identity year, not the page. On failure the selectors
+        // are reset to the published destination inside SwitchDestinationCoreAsync.
+        await SwitchDestinationAsync(schoolYear, null, ct).ConfigureAwait(true);
     }
 
     /// <summary>Opens the start page after login (home, or the first page the role may see).</summary>
@@ -473,9 +673,9 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         // view-model is built for the new year/cycle. The old content stays on screen
         // until the new one replaces it. The caller already passed CanLeaveAsync, so
         // go straight to navigation instead of asking the dirty page a second time.
-        if (CurrentPageId is not null)
+        if (CurrentPageId is not null && !await _navigation.RefreshAsync(ct).ConfigureAwait(true))
         {
-            await _navigation.RefreshAsync(ct).ConfigureAwait(true);
+            throw new InvalidOperationException("The current page could not be refreshed for the selected destination.");
         }
     }
 
@@ -497,6 +697,7 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         _activationCts?.Cancel();
         _activationCts?.Dispose();
         _activationCts = null;
+        _switchGate.Dispose();
         base.Dispose();
     }
 
@@ -519,7 +720,8 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
     {
         try
         {
-            if (SynchronizationContext.Current is DispatcherSynchronizationContext)
+            if (System.Windows.Application.Current?.Dispatcher is { HasShutdownStarted: false } appDispatcher
+                && appDispatcher.CheckAccess())
             {
                 await Dispatcher.Yield(DispatcherPriority.Background);
             }
@@ -541,36 +743,15 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         }
     }
 
-    private async Task NavigateAsync(string? pageId, CancellationToken ct = default)
-    {
-        if (string.IsNullOrEmpty(pageId) || !_registry.CanAccess(Role, pageId))
-        {
-            _messages.Toast(_localizer.GetString("Nav.AccessDenied"), MessageSeverity.Warning);
-            return;
-        }
-
-        string id = PageRegistry.NormalizePageId(pageId);
-        if (!IsPageAvailable(id))
-        {
-            _messages.Toast(_localizer.GetString("Nav.PageUnavailable"), MessageSeverity.Warning);
-            return;
-        }
-
-        if (!await _navigation.CanNavigateToAsync(id, ct).ConfigureAwait(true))
-        {
-            return;
-        }
-
-        bool navigated = await _navigation.NavigateAsync(id, ct).ConfigureAwait(true);
-        if (!navigated && !RegisteredIds().Contains(id))
-        {
-            // H1: ids without a registered factory used to fail silently.
-            _messages.Toast(_localizer.GetString("Nav.PageUnavailable"), MessageSeverity.Warning);
-        }
-    }
+    private Task<bool> NavigateAsync(string? pageId, CancellationToken ct = default) =>
+        _navigation.NavigateAsync(pageId ?? string.Empty, ct);
 
     private void OnNavigated(object? sender, string pageId)
     {
+        if (DocumentPreview is { IsPreviewVisible: true } preview)
+        {
+            preview.BeginClose();
+        }
         // Cancel before starting the next page so exactly one activation at a
         // time owns the shell's navigation token.
         _activationCts?.Cancel();
@@ -579,6 +760,7 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         CurrentPageId = pageId;
         UpdateActiveItem();
         CurrentContent = _navigation.CurrentViewModel;
+        DestinationRefreshPending = false;
         if (CurrentContent is IPageActivation page)
         {
             ActivatePageCommand.Execute(new PageActivationRequest(page, _activationCts.Token));
@@ -603,7 +785,10 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         Toasts.Add(item);
         while (Toasts.Count > 5)
         {
-            DismissToast(Toasts[0]);
+            ToastItem victim = Toasts.FirstOrDefault(
+                    static t => t.Severity is MessageSeverity.Info or MessageSeverity.Success)
+                ?? Toasts[0];
+            DismissToast(victim);
         }
 
         // Info and Success confirmations are transient; warnings stay until dismissed.
@@ -647,12 +832,8 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
     private HashSet<string> RegisteredIds() =>
         new(_navigation.RegisteredPageIds, StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>D-RF1: a page is available only when every required port has an adapter.</summary>
-    private bool IsPageAvailable(string pageId)
-    {
-        PageViewEntry? entry = PageRegistrations.Find(pageId);
-        return entry is null || entry.RequiredPorts.All(_availability.IsAvailable);
-    }
+    private bool IsPageAvailable(string pageId) =>
+        PageRegistrations.IsPageAvailable(pageId, _availability);
 
     private void RebuildSidebar()
     {
@@ -748,5 +929,48 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         {
             group.IsExpanded = ReferenceEquals(group, target);
         }
+    }
+
+    private async Task ExportBackupAsync(CancellationToken ct)
+    {
+        if (!CanBackup || _backupService is null)
+        {
+            throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, string.Empty);
+        }
+
+        string? folder = (_backupFolderPicker ?? PickBackupFolder)();
+        if (string.IsNullOrWhiteSpace(folder))
+        {
+            return;
+        }
+
+        string inProgress = _localizer.GetString("Backup.ExportInProgress");
+        IsBackingUp = true;
+        _messages.Toast(inProgress, MessageSeverity.Info);
+        try
+        {
+            BackupManifest manifest = await Task.Run(
+                () => _backupService.ExportBackupAsync(folder, ct),
+                ct).ConfigureAwait(true);
+            _messages.Toast(
+                _localizer.GetString("Backup.ExportSucceeded", manifest.FileName),
+                MessageSeverity.Success);
+        }
+        finally
+        {
+            _messages.Toast("DONE:" + inProgress, MessageSeverity.Info);
+            IsBackingUp = false;
+        }
+    }
+
+    private string? PickBackupFolder()
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog
+        {
+            Title = _localizer.GetString("Backup.PickFolderTitle"),
+            Multiselect = false,
+        };
+
+        return dialog.ShowDialog() == true ? dialog.FolderName : null;
     }
 }

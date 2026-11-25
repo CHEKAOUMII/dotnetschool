@@ -639,10 +639,14 @@ public sealed class StudentProfilePrintCoordinator : IStudentProfilePrintCoordin
         }
 
         // 10. Mark submitted only on actual API success.
-        // Catch all exceptions (including OperationCanceledException) because physical submission succeeded!
+        // The external handoff already succeeded, so finalization must not be
+        // cancelled by the preview or caller lifetime token, which only guarded
+        // the pre-handoff work above. A cancelled token here would leave a
+        // spooled document recorded as merely Prepared. Genuine database
+        // failures are still reported honestly as PostSubmitDbFailure.
         try
         {
-            await _issuanceStore.AuthorizedMarkSubmittedAsync(prepared.Id, dialogResult.Destination, _actor.Current, ct).ConfigureAwait(true);
+            await _issuanceStore.AuthorizedMarkSubmittedAsync(prepared.Id, dialogResult.Destination, _actor.Current, CancellationToken.None).ConfigureAwait(true);
             prepared.Status = CalculationIssuanceStatus.Submitted;
             prepared.SubmittedAt = _clock.GetUtcNow().UtcDateTime;
             prepared.Destination = dialogResult.Destination;
@@ -752,7 +756,7 @@ public sealed class StudentProfilePrintCoordinator : IStudentProfilePrintCoordin
                 && !string.IsNullOrWhiteSpace(activeYear)
                 && !string.Equals(frame.SessionSchoolYear, activeYear, StringComparison.Ordinal))
             {
-                return "تغيرت السنة الدراسية النشطة أثناء المعاينة؛ تم إلغاء الطباعة لحماية البيانات.";
+                return "تغيرت سنة الجلسة أثناء المعاينة؛ تم إلغاء الطباعة لحماية البيانات.";
             }
         }
 

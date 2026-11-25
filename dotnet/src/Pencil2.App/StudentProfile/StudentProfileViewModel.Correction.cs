@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Errors;
 using Pencil2.App.Services;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Profile;
@@ -307,7 +308,11 @@ public sealed partial class StudentProfileViewModel
         }
         catch (Exception ex)
         {
-            StatusMessage = DescribeError(ex).Message;
+            UserError err = DescribeError(ex);
+            if (err.Kind != ErrorKind.Cancelled)
+            {
+                StatusMessage = err.Message;
+            }
         }
     }
 

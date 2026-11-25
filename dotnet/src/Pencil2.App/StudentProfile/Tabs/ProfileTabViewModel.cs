@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.Application.Profile;
 using Pencil2.Domain.Profile;
 
@@ -16,7 +17,7 @@ public sealed class OptionToggle(ProfileFieldOption option) : ObservableObject
     public bool IsSelected { get => _isSelected; set => SetProperty(ref _isSelected, value); }
 }
 
-public abstract partial class ProfileTabViewModel : ObservableObject
+public abstract class ProfileTabViewModel : ObservableObject
 {
     private readonly string _tab;
     private readonly Dictionary<string, JsonElement> _values = new(StringComparer.Ordinal);
@@ -24,9 +25,13 @@ public abstract partial class ProfileTabViewModel : ObservableObject
     private readonly Dictionary<string, ObservableCollection<OptionToggle>> _radioGroups = new(StringComparer.Ordinal);
     private bool _loading;
 
-    protected ProfileTabViewModel(string tab, params string[] selections)
+    protected ProfileTabViewModel(string tab, ICommandErrorSink? errorSink = null, params string[] selections)
     {
         _tab = tab;
+        ClearRadioGroupCommand = PageViewModel.CreateGuardedSyncCommand<string>(
+            errorSink,
+            ClearRadioGroup,
+            CanClearRadioGroup);
         foreach (string key in selections)
         {
             ObservableCollection<OptionToggle> options = new(ProfileFieldOptions.Groups[key].Select(x => new OptionToggle(x)));
@@ -51,9 +56,9 @@ public abstract partial class ProfileTabViewModel : ObservableObject
     public IReadOnlyDictionary<string, ObservableCollection<OptionToggle>> RadioGroups => _radioGroups;
     public IReadOnlyDictionary<string, string> RadioSelectionLabels =>
         _radioGroups.Keys.ToDictionary(key => key, GetRadioSelectionLabel, StringComparer.Ordinal);
+    public IRelayCommand<string> ClearRadioGroupCommand { get; }
     public event EventHandler? Changed;
 
-    [RelayCommand(CanExecute = nameof(CanClearRadioGroup))]
     private void ClearRadioGroup(string? key)
     {
         if (string.IsNullOrEmpty(key) || !_radioGroups.ContainsKey(key) || Text(key) is null)

@@ -5,7 +5,8 @@
              FlowDirection="RightToLeft"
              FontFamily="{DynamicResource Pencil.FontMain}">
   <ui:PageScaffold Title="الغياب"
-                   Subtitle="متابعة سجلات الغياب للتلاميذ خلال السنة الدراسية">
+                   Subtitle="متابعة سجلات الغياب للتلاميذ خلال السنة الدراسية"
+                   Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
     <ui:PageScaffold.Actions>
       <Button Style="{StaticResource Ui.Button.Toolbar}"
               Command="{Binding RefreshCommand}"
@@ -22,6 +23,7 @@
         <TextBox Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}"
                  FlowDirection="LeftToRight"
                  IsReadOnly="True"
+                 ToolTip="سنة الجلسة (للقراءة فقط)"
                  AutomationProperties.Name="السنة الدراسية" />
       </ui:FormField>
     </ui:PageScaffold.Filters>

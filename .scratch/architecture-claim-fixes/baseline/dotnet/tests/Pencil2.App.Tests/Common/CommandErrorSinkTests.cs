@@ -1,0 +1,244 @@
+using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Pencil2.App.Common.Errors;
+using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Services;
+using Pencil2.Application.Auth;
+using Pencil2.Domain.Common;
+using Pencil2.Domain.Students;
+using Serilog;
+using Serilog.Core;
+using Serilog.Events;
+using Xunit;
+
+namespace Pencil2.App.Tests.Common;
+
+public sealed class CommandErrorSinkTests
+{
+    private const string FixedId = "TESTID01";
+
+    private sealed class CollectingSink : ILogEventSink
+    {
+        public List<LogEvent> Events { get; } = new();
+
+        public void Emit(LogEvent logEvent) => Events.Add(logEvent);
+    }
+
+    private static (CommandErrorSink Sink, CollectingSink LogSink, List<(string Message, MessageSeverity Severity)> Toasts, ResxLocalizer Localizer)
+        CreateHarness(string? fixedId = FixedId)
+    {
+        var localizer = new ResxLocalizer();
+        var messages = new WpfMessageService(localizer);
+        var toasts = new List<(string Message, MessageSeverity Severity)>();
+        messages.ToastRaised += (_, t) => toasts.Add(t);
+
+        var logSink = new CollectingSink();
+        var logger = new LoggerConfiguration().WriteTo.Sink(logSink).CreateLogger();
+
+        var sink = new CommandErrorSink(
+            messages,
+            localizer,
+            fixedId is null ? null : () => fixedId,
+            logger);
+
+        return (sink, logSink, toasts, localizer);
+    }
+
+    [Fact]
+    public void StudentValidationExceptionReportsWarningToastAndInformationLogWithoutExceptionOrId()
+    {
+        var (sink, logSink, toasts, _) = CreateHarness();
+
+        var ex = new StudentValidationException("رمز التلميذ مطلوب");
+        sink.Report(ex);
+
+        var toast = Assert.Single(toasts);
+        Assert.Equal("رمز التلميذ مطلوب", toast.Message);
+        Assert.Equal(MessageSeverity.Warning, toast.Severity);
+
+        var log = Assert.Single(logSink.Events);
+        Assert.Equal(LogEventLevel.Information, log.Level);
+        Assert.Null(log.Exception);
+        Assert.False(log.Properties.ContainsKey("ErrorId"));
+        Assert.True(log.Properties.TryGetValue("ExceptionType", out var typeVal));
+        Assert.Equal(nameof(StudentValidationException), ((ScalarValue)typeVal).Value);
+    }
+
+    [Fact]
+    public void AuthorizationExceptionReportsWarningToastAndCarriesErrorCodeInLog()
+    {
+        var (sink, logSink, toasts, localizer) = CreateHarness();
+
+        var ex = new AuthorizationException(AuthorizationErrorCodes.Forbidden, string.Empty);
+        sink.Report(ex);
+
+        var toast = Assert.Single(toasts);
+        Assert.Equal(localizer.GetString("Errors.FORBIDDEN"), toast.Message);
+        Assert.Equal(MessageSeverity.Warning, toast.Severity);
+
+        var log = Assert.Single(logSink.Events);
+        Assert.Equal(LogEventLevel.Information, log.Level);
+        Assert.Null(log.Exception);
+        Assert.True(log.Properties.TryGetValue("ErrorCode", out var codeVal));
+        Assert.Equal(AuthorizationErrorCodes.Forbidden, ((ScalarValue)codeVal).Value);
+    }
+
+    [Fact]
+    public void ViewerWriteShowsTheLocalizedArabicForbiddenText()
+    {
+        var (sink, _, toasts, localizer) = CreateHarness();
+        ActorContext viewer = new(9, "C", new HashSet<string> { "viewer" });
+
+        AuthorizationException error = Assert.Throws<AuthorizationException>(
+            () => AccessPolicy.Require(viewer, Capability.GradesWrite));
+        sink.Report(error);
+
+        var toast = Assert.Single(toasts);
+        Assert.Equal(localizer.GetString("Errors.FORBIDDEN"), toast.Message);
+        Assert.NotEqual("This operation requires a non-viewer role.", toast.Message);
+        Assert.Equal(MessageSeverity.Warning, toast.Severity);
+    }
+
+    [Fact]
+    public void ExpectedFailureWithoutAResxKeyKeepsItsMessage()
+    {
+        var (sink, _, toasts, _) = CreateHarness();
+
+        sink.Report(new BusinessRuleException("قاعدة مخصصة", "NO_SUCH_CODE"));
+
+        Assert.Equal("قاعدة مخصصة", Assert.Single(toasts).Message);
+    }
+
+    [Fact]
+    public void InvalidOperationExceptionReportsErrorToastWithReferenceIdHidingRawMessage()
+    {
+        var (sink, logSink, toasts, localizer) = CreateHarness();
+
+        var ex = new InvalidOperationException("internal detail");
+        sink.Report(ex);
+
+        var toast = Assert.Single(toasts);
+        string expectedRefSuffix = " " + localizer.GetString(KnownFailureKeys.Reference, FixedId);
+        string expectedToast = localizer.GetString("ErrorUnexpected") + expectedRefSuffix;
+
+        Assert.Equal(expectedToast, toast.Message);
+        Assert.Equal(MessageSeverity.Error, toast.Severity);
+        Assert.DoesNotContain("internal detail", toast.Message);
+
+        var log = Assert.Single(logSink.Events);
+        Assert.Equal(LogEventLevel.Error, log.Level);
+        Assert.Same(ex, log.Exception);
+        Assert.True(log.Properties.TryGetValue("ErrorId", out var idVal));
+        Assert.Equal(FixedId, ((ScalarValue)idVal).Value);
+    }
+
+    [Fact]
+    public void DbUpdateExceptionWrappingSqliteUniqueReportsDuplicateToastWithReferenceSuffix()
+    {
+        var (sink, logSink, toasts, localizer) = CreateHarness();
+
+        var sqliteUnique = new SqliteException("UNIQUE constraint failed: t.col", 19, 2067);
+        var dbEx = new DbUpdateException("db update failed", sqliteUnique);
+        sink.Report(dbEx);
+
+        var toast = Assert.Single(toasts);
+        string expectedRefSuffix = " " + localizer.GetString(KnownFailureKeys.Reference, FixedId);
+        string expectedToast = localizer.GetString(KnownFailureKeys.DuplicateRecord) + expectedRefSuffix;
+
+        Assert.Equal(expectedToast, toast.Message);
+        Assert.Equal(MessageSeverity.Error, toast.Severity);
+
+        var log = Assert.Single(logSink.Events);
+        Assert.Equal(LogEventLevel.Error, log.Level);
+        Assert.Same(dbEx, log.Exception);
+        Assert.True(log.Properties.TryGetValue("ErrorId", out var idVal));
+        Assert.Equal(FixedId, ((ScalarValue)idVal).Value);
+        Assert.True(log.Properties.TryGetValue("MessageKey", out var keyVal));
+        Assert.Equal(KnownFailureKeys.DuplicateRecord, ((ScalarValue)keyVal).Value);
+    }
+
+    [Fact]
+    public void OperationCanceledExceptionProducesNoToastAndNoLog()
+    {
+        var (sink, logSink, toasts, _) = CreateHarness();
+
+        sink.Report(new OperationCanceledException());
+
+        Assert.Empty(toasts);
+        Assert.Empty(logSink.Events);
+    }
+
+    [Fact]
+    public void AggregateExceptionOfCancellationsProducesNoToastAndNoLog()
+    {
+        var (sink, logSink, toasts, _) = CreateHarness();
+
+        var agg = new AggregateException(new OperationCanceledException(), new TaskCanceledException());
+        sink.Report(agg);
+
+        Assert.Empty(toasts);
+        Assert.Empty(logSink.Events);
+    }
+
+    [Fact]
+    public void DescribeReturnsMatchingUserErrorWithoutRaisingToast()
+    {
+        var (sink, logSink, toasts, localizer) = CreateHarness();
+
+        var ex = new InvalidOperationException("boom");
+        var described = sink.Describe(ex);
+
+        Assert.Empty(toasts); // no toast raised
+        Assert.Single(logSink.Events); // but logged
+
+        string expectedSuffix = " " + localizer.GetString(KnownFailureKeys.Reference, FixedId);
+        string expectedMessage = localizer.GetString("ErrorUnexpected") + expectedSuffix;
+
+        Assert.Equal(ErrorKind.Unexpected, described.Kind);
+        Assert.Equal(expectedMessage, described.Message);
+        Assert.Equal(MessageSeverity.Error, described.Severity);
+        Assert.Equal(FixedId, described.ErrorId);
+        Assert.Equal(expectedSuffix, described.ReferenceSuffix);
+
+        // When Report is called on the same type, toast matches Describe
+        sink.Report(ex);
+        var toast = Assert.Single(toasts);
+        Assert.Equal(described.Message, toast.Message);
+        Assert.Equal(described.Severity, toast.Severity);
+    }
+
+    [Fact]
+    public void ExpectedExceptionWithBlankMessageFallsBackToErrorUnexpected()
+    {
+        var (sink, _, toasts, localizer) = CreateHarness();
+
+        var blankExpected = new BusinessRuleException("   ");
+        sink.Report(blankExpected);
+
+        var toast = Assert.Single(toasts);
+        Assert.Equal(localizer.GetString("ErrorUnexpected"), toast.Message);
+        Assert.Equal(MessageSeverity.Warning, toast.Severity);
+    }
+
+    [Fact]
+    public void NewErrorIdReturnsEightUppercaseHexDigits()
+    {
+        string id1 = CommandErrorSink.NewErrorId();
+        string id2 = CommandErrorSink.NewErrorId();
+
+        Assert.Equal(8, id1.Length);
+        Assert.Equal(8, id2.Length);
+        Assert.NotEqual(id1, id2);
+        Assert.Matches("^[A-F0-9]{8}$", id1);
+        Assert.Matches("^[A-F0-9]{8}$", id2);
+    }
+
+    [Fact]
+    public void NullExceptionThrowsArgumentNullException()
+    {
+        var (sink, _, _, _) = CreateHarness();
+
+        Assert.Throws<ArgumentNullException>(() => sink.Report(null!));
+        Assert.Throws<ArgumentNullException>(() => sink.Describe(null!));
+    }
+}

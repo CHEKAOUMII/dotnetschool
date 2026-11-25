@@ -1,6 +1,7 @@
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Tests.TestDoubles;
+using Pencil2.App.Tests.TestSupport;
 using Xunit;
 
 namespace Pencil2.App.Tests.Navigation;
@@ -46,7 +47,12 @@ public sealed class NavigationContextRefreshTests
     public async Task SamePageNavigateRetainsInstanceAndUpdatesParameter()
     {
         FakeMessages messages = new();
-        NavigationService nav = new(messages, new ResxLocalizer());
+        NavigationService nav = new(
+            messages,
+            new ResxLocalizer(),
+            new PageRegistry(),
+            FakeModuleAvailability.AllAvailable(),
+            TestActorProvider.Admin());
         int createdCount = 0;
         nav.RegisterFactory("target", () => new TargetPage(++createdCount));
 
@@ -68,7 +74,12 @@ public sealed class NavigationContextRefreshTests
     public async Task RefreshAsyncRecreatesViewModelFromFactoryAndPreservesParameter()
     {
         FakeMessages messages = new();
-        NavigationService nav = new(messages, new ResxLocalizer());
+        NavigationService nav = new(
+            messages,
+            new ResxLocalizer(),
+            new PageRegistry(),
+            FakeModuleAvailability.AllAvailable(),
+            TestActorProvider.Admin());
         int createdCount = 0;
         nav.RegisterFactory("target", () => new TargetPage(++createdCount));
 
@@ -95,7 +106,12 @@ public sealed class NavigationContextRefreshTests
     public async Task CanLeaveRefusalPreventsDirtyPageContextSwitch()
     {
         FakeMessages messages = new() { ConfirmAnswer = false };
-        NavigationService nav = new(messages, new ResxLocalizer());
+        NavigationService nav = new(
+            messages,
+            new ResxLocalizer(),
+            new PageRegistry(),
+            FakeModuleAvailability.AllAvailable(),
+            TestActorProvider.Admin());
         int createdCount = 0;
         nav.RegisterFactory("target", () => new TargetPage(++createdCount) { IsDirty = true });
 

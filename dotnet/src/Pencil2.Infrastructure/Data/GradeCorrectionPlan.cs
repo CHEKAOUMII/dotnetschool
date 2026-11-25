@@ -50,12 +50,16 @@ internal sealed class GradeCorrectionPlan : IDisposable
     internal static GradeCorrectionPlan Enter(Pencil2DbContext context, GradeRecord grade,
         PropertyValues persisted, GradeCorrectionRequest request, ConfirmedCorrection confirmation)
     {
-        if (Ambient.Value is not null
-            || !confirmation.Matches(GradeCorrection.For(request, request.CycleCode))
-            || confirmation.Reason != request.Reason.Trim())
+        if (Ambient.Value is not null)
         {
             throw new InvalidOperationException("The grade correction does not match its confirmation.");
         }
+
+        ConfirmedCorrectionMatching.RequireExactMatch(
+            confirmation,
+            GradeCorrection.For(request, request.CycleCode),
+            request.Reason,
+            "The grade correction does not match its confirmation.");
 
         var plan = new GradeCorrectionPlan(context, grade, persisted, request, confirmation);
         Ambient.Value = plan;
@@ -67,7 +71,8 @@ internal sealed class GradeCorrectionPlan : IDisposable
         GradeCorrectionPlan? plan = Ambient.Value;
         return plan is not null && ReferenceEquals(db, plan.context)
             && ReferenceEquals(correction, plan.confirmation)
-            && correction.Matches(GradeCorrection.For(plan.request, plan.request.CycleCode))
+            && ConfirmedCorrectionMatching.MatchesOperation(
+                correction, GradeCorrection.For(plan.request, plan.request.CycleCode))
             && plan.Allows(entry);
     }
 

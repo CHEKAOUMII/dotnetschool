@@ -1,0 +1,225 @@
+using System.Windows;
+using Pencil2.App.Navigation;
+using Pencil2.App.Services;
+using Pencil2.App.Shell;
+using Pencil2.App.Tests.TestSupport;
+using Pencil2.UI.Theming;
+using Xunit;
+
+namespace Pencil2.App.Tests;
+
+[Collection(WpfUiCollectionDefinition.Name)]
+public sealed class SidebarTests
+{
+    private static ShellViewModel NewShell(
+        string role, out PageRegistry registry, IModuleAvailability? availability = null)
+    {
+        ResxLocalizer localizer = new();
+        WpfMessageService messages = new(localizer);
+        registry = new PageRegistry();
+        NavigationService navigation = new(messages, localizer);
+        PageRegistrations.RegisterFactories(navigation, _ => new object());
+        return new ShellViewModel(
+            registry, navigation, messages, new ThemeManager(), localizer,
+            new Pencil2.App.Common.Mvvm.CommandErrorSink(messages, localizer),
+            availability ?? FakeModuleAvailability.UnavailablePagePorts(), null, schoolYears: null, role: role);
+    }
+
+    [Fact]
+    public void BuildKeepsMenuOrderAndDropsEmptySections()
+    {
+        var sections = SidebarMenu.Build(["absence-weekly", "students-list", "settings-users", "index"]);
+
+        Assert.Equal(["students", "absences", "settings"], sections.Select(s => s.Id));
+        Assert.Equal(["absence-weekly"], sections[1].PageIds);
+    }
+
+    [Fact]
+    public void BuildPutsUnmappedPagesInTrailingMoreSection()
+    {
+        var sections = SidebarMenu.Build(["index", "students-list", "brand-new-page"]);
+
+        Assert.Equal(SidebarMenu.OtherSectionId, sections[^1].Id);
+        Assert.Equal(["brand-new-page"], sections[^1].PageIds);
+    }
+
+    [Fact]
+    public void SidebarListsOnlyRegisteredPagesForEveryRole()
+    {
+        string[] registered = [.. PageRegistrations.All.Select(e => e.PageId)];
+        string[] roles =
+        [
+            "admin", "developer", "principal", "director", "staff", "supervisor", "teacher", "viewer",
+            "external-guardian", "internal-guardian", "admin-assistant", "educational-specialist", "social-specialist",
+        ];
+
+        foreach (string role in roles)
+        {
+            ShellViewModel shell = NewShell(role, out _);
+            foreach (string pageId in shell.Groups.SelectMany(g => g.Items).Select(i => i.PageId))
+            {
+                // H1 (D6 = hide): every sidebar entry can actually navigate.
+                Assert.Contains(pageId, registered);
+            }
+
+            Assert.DoesNotContain(shell.Groups, g => g.Id == SidebarMenu.OtherSectionId);
+        }
+    }
+
+    [Fact]
+    public void UnregisteredRegistryPagesAreHiddenFromTheSidebar()
+    {
+        ShellViewModel shell = NewShell("admin", out PageRegistry registry);
+
+        string[] reachable = [.. shell.Groups.SelectMany(g => g.Items).Select(i => i.PageId)
+            .Distinct(StringComparer.OrdinalIgnoreCase)];
+        string[] hidden = [.. registry.GetAllowedPages("admin")
+            .Where(id => !reachable.Contains(id, StringComparer.OrdinalIgnoreCase))];
+
+        Assert.Equal(21, hidden.Length);
+        Assert.Contains("students-orientation", hidden);
+        Assert.Contains("app-admin", hidden);
+        Assert.Contains("settings-sync", hidden);
+        Assert.DoesNotContain("student-profile-prototype", hidden);
+        Assert.DoesNotContain("timetable", hidden);
+        Assert.DoesNotContain("timetable-redistribution", hidden);
+    }
+
+    [Theory]
+    [InlineData("admin")]
+    [InlineData("principal")]
+    public void UnavailablePagesAreHiddenFromTheSidebar(string role)
+    {
+        ShellViewModel shell = NewShell(role, out _);
+        string[] pages = [.. shell.Groups.SelectMany(g => g.Items).Select(i => i.PageId)];
+
+        Assert.Contains("student-profile-prototype", pages);
+        Assert.DoesNotContain("exams-schedule", pages);
+        Assert.DoesNotContain("exams-rooms", pages);
+        Assert.Contains("timetable", pages);
+        Assert.Contains("timetable-redistribution", pages);
+        Assert.DoesNotContain("reports-forms", pages);
+        Assert.Contains("absence-daily", pages);
+
+        Assert.Contains("students-list", pages);
+        Assert.Contains("students-status", pages);
+        Assert.Contains("teachers-list", pages);
+        Assert.Contains("inspectors", pages);
+        // IStaffAttendanceService is real now, so the attendance page is visible.
+        Assert.Contains("staff-attendance", pages);
+        // ICompensationService / IDailyReportService are real now.
+        Assert.Contains("compensation-tracking", pages);
+        Assert.Contains("staff-daily-report", pages);
+        // ITeacherPerformanceService is real now.
+        Assert.Contains("tracking-teachers-performance", pages);
+        // IGradeStore is real now (EfGradeStore), so the grades pages are visible.
+        Assert.Contains("grades-sheets", pages);
+        Assert.Contains("grades-results", pages);
+    }
+
+    [Fact]
+    public void TeachersListRestoresTheStaffSection()
+    {
+        ShellViewModel shell = NewShell("admin", out _);
+
+        SidebarGroup staff = Assert.Single(shell.Groups, group => group.Id == "staff");
+        Assert.Contains(staff.Items, item => item.PageId == "teachers-list");
+    }
+
+    [Fact]
+    public async Task NavigatingToAnUnavailablePageShowsAToast()
+    {
+        ResxLocalizer localizer = new();
+        WpfMessageService messages = new(localizer);
+        NavigationService navigation = new(messages, localizer);
+        PageRegistrations.RegisterFactories(navigation, _ => new object());
+        ShellViewModel shell = new(
+            new PageRegistry(), navigation, messages, new ThemeManager(), localizer,
+            new Pencil2.App.Common.Mvvm.CommandErrorSink(messages, localizer),
+            FakeModuleAvailability.UnavailablePagePorts(), null, schoolYears: null, role: "admin");
+
+        List<string> toasts = [];
+        messages.ToastRaised += (_, toast) => toasts.Add(toast.Message);
+
+        await shell.NavigateCommand.ExecuteAsync("exams-schedule");
+
+        Assert.Contains(localizer.GetString("Nav.PageUnavailable"), toasts);
+        Assert.Null(shell.CurrentPageId);
+        Assert.Null(navigation.CurrentPageId);
+    }
+
+    [Fact]
+    public async Task NavigatingToAnUnregisteredPageRaisesFeedback()
+    {
+        ResxLocalizer localizer = new();
+        WpfMessageService messages = new(localizer);
+        NavigationService navigation = new(messages, localizer);
+        PageRegistrations.RegisterFactories(navigation, _ => new object());
+        ShellViewModel shell = new(
+            new PageRegistry(), navigation, messages, new ThemeManager(), localizer,
+            new Pencil2.App.Common.Mvvm.CommandErrorSink(messages, localizer),
+            FakeModuleAvailability.UnavailablePagePorts(), null, schoolYears: null, role: "admin");
+
+        List<string> toasts = [];
+        messages.ToastRaised += (_, toast) => toasts.Add(toast.Message);
+
+        // "students-orientation" is in the matrix but has no registered view (H1).
+        await shell.NavigateCommand.ExecuteAsync("students-orientation");
+
+        Assert.Contains(localizer.GetString("Nav.PageUnavailable"), toasts);
+    }
+
+    [Fact]
+    public void StaffAttendanceIsVisibleOnceItsPortAdapterIsRegistered()
+    {
+        ShellViewModel shell = NewShell("admin", out _, FakeModuleAvailability.AllAvailable());
+        string[] pages = [.. shell.Groups.SelectMany(g => g.Items).Select(i => i.PageId)];
+
+        Assert.Contains("staff-attendance", pages);
+        SidebarGroup staff = Assert.Single(shell.Groups, group => group.Id == "staff");
+        Assert.Contains(staff.Items, item => item.PageId == "staff-attendance");
+    }
+
+    [Fact]
+    public void AccordionOpensOneSectionAndCollapsedRailExpandsOnClick()
+    {
+        ShellViewModel shell = NewShell("admin", out _);
+        SidebarGroup students = shell.Groups.First(g => g.Id == "students");
+        SidebarGroup absences = shell.Groups.First(g => g.Id == "absences");
+
+        shell.GroupCommand.Execute(students);
+        shell.GroupCommand.Execute(absences);
+        Assert.False(students.IsExpanded);
+        Assert.True(absences.ShowItems);
+
+        shell.ToggleSidebarCommand.Execute(null);
+        Assert.True(shell.IsSidebarCollapsed);
+        Assert.Equal(ShellViewModel.SidebarCollapsedWidth, shell.SidebarWidth);
+
+        shell.GroupCommand.Execute(students);
+        Assert.False(shell.IsSidebarCollapsed);
+        Assert.True(students.IsExpanded);
+        Assert.False(absences.IsExpanded);
+    }
+
+    [Fact]
+    public void ShellWindowLoadsWithSidebarOnPhysicalRight()
+    {
+        double sidebarX = 0, windowWidth = 0;
+        WpfTestApp.Run(() =>
+        {
+            ShellViewModel shell = NewShell("admin", out _);
+            ShellWindow window = new() { DataContext = shell, Width = 1000, Height = 700, ShowInTaskbar = false };
+            window.Show();
+            window.UpdateLayout();
+            FrameworkElement sidebar = (FrameworkElement)((System.Windows.Controls.Grid)window.Content)
+                .Children.OfType<System.Windows.Controls.Border>()
+                .First(b => System.Windows.Controls.Grid.GetColumn(b) == 1 && System.Windows.Controls.Grid.GetRow(b) == 1);
+            sidebarX = sidebar.TranslatePoint(new Point(0, 0), window).X;
+            windowWidth = window.ActualWidth;
+            window.Close();
+        });
+
+        Assert.True(sidebarX > windowWidth / 2, $"sidebar x={sidebarX}, window width={windowWidth}");
+    }
+}

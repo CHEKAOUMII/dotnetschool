@@ -153,8 +153,8 @@ public static class ImportTables
         string trimmed = cycleCode.Trim();
         return trimmed.ToLowerInvariant() switch
         {
-            "qualifiant" or CycleCodes.Qualifiant => CycleCodes.Qualifiant,
-            "collegial" or CycleCodes.Collegial => CycleCodes.Collegial,
+            "qual" or "qualifiant" or CycleCodes.Qualifiant => CycleCodes.Qualifiant,
+            "coll" or "collegial" or CycleCodes.Collegial => CycleCodes.Collegial,
             "primary" or "primaire" => CycleCodes.Primary,
             _ => trimmed,
         };

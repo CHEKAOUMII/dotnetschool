@@ -150,6 +150,11 @@ public sealed class GradesSheetsViewModelTests
             messages);
         viewModel.Filter.SchoolYear = "2025/2026";
         viewModel.Filter.CycleCode = CycleCodes.Collegial;
+        viewModel.Filter.ClassName = "1A";
+        viewModel.Filter.Subject = "MATH";
+        viewModel.Filter.Semester = "1";
+        viewModel.SectionOptions.Add(new GradesLookupOption("1A", "القسم 1A", null, "1A"));
+        viewModel.SubjectOptions.Add(new GradesLookupOption("MATH", "الرياضيات", null, "MATH"));
         return viewModel;
     }
 

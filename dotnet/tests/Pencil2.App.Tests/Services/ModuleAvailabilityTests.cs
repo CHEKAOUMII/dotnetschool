@@ -23,4 +23,15 @@ public sealed class ModuleAvailabilityTests
         Assert.True(availability.IsAvailable(typeof(IStudentRepository)));
         Assert.False(availability.IsAvailable(typeof(IMissingPort)));
     }
+
+    [Fact]
+    public void ModuleNotAvailableExceptionUsesCleanArabicMessageWithoutRawInterfaceName()
+    {
+        var ex = new ModuleNotAvailableException(nameof(IExamScheduleService));
+
+        Assert.Equal(nameof(IExamScheduleService), ex.Port);
+        Assert.Equal("MODULE_NOT_AVAILABLE", ex.Code);
+        Assert.Equal("هذه الوحدة غير متاحة بعد في هذا الإصدار.", ex.Message);
+        Assert.DoesNotContain(nameof(IExamScheduleService), ex.Message, StringComparison.Ordinal);
+    }
 }

@@ -1,11 +1,13 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 
 namespace Pencil2.App.StudentProfile.Views;
 
 public partial class StudentProfileView : UserControl
 {
     private readonly HashSet<ValidationError> _validationErrors = [];
+
     public StudentProfileView()
     {
         InitializeComponent();
@@ -21,11 +23,30 @@ public partial class StudentProfileView : UserControl
         Grid.SetColumn(SideContent, 0);
         Grid.SetRow(SideContent, narrow ? 1 : 0);
         MainContent.Margin = narrow ? new Thickness(0, 0, 0, 12) : new Thickness(0);
-        SideContent.Margin = narrow ? new Thickness(0) : new Thickness(0, 0, 12, 0);
+        SideContent.Margin = narrow ? new Thickness(0) : new Thickness(0, 0, 16, 0);
     }
+
     private void MainContent_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        AcademicAverages.Columns = Math.Clamp((int)(e.NewSize.Width / 280), 1, 3);
+        double width = e.NewSize.Width;
+        AcademicAverages.Columns = Math.Clamp((int)(width / 280), 1, 3);
+        bool narrow = width < 640;
+        GuidanceLiteraryGrid?.SetCurrentValue(System.Windows.Controls.Primitives.UniformGrid.ColumnsProperty, narrow ? 1 : 2);
+        GuidanceScienceGrid?.SetCurrentValue(System.Windows.Controls.Primitives.UniformGrid.ColumnsProperty, Math.Clamp((int)(width / 220), 1, 3));
+        EconomicMetricsGrid?.SetCurrentValue(System.Windows.Controls.Primitives.UniformGrid.ColumnsProperty, Math.Clamp((int)(width / 220), 1, 3));
+        FollowupContactGrid?.SetCurrentValue(System.Windows.Controls.Primitives.UniformGrid.ColumnsProperty, narrow ? 1 : 2);
+        FollowupScheduleGrid?.SetCurrentValue(System.Windows.Controls.Primitives.UniformGrid.ColumnsProperty, narrow ? 1 : 2);
+        FollowupNotesGrid?.SetCurrentValue(System.Windows.Controls.Primitives.UniformGrid.ColumnsProperty, narrow ? 1 : 2);
+        RiskAxesList?.SetCurrentValue(TagProperty, narrow ? 1 : 2);
+    }
+
+    private void PickerList_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (DataContext is StudentProfileViewModel { SelectedStudent: not null } viewModel
+            && viewModel.SelectStudentCommand.CanExecute(null))
+        {
+            viewModel.SelectStudentCommand.Execute(null);
+        }
     }
 
     private void OnValidationError(object sender, ValidationErrorEventArgs e)

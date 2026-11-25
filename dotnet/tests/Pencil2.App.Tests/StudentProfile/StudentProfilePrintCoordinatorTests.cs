@@ -148,6 +148,8 @@ public sealed class StudentProfilePrintCoordinatorTests
         public bool ShouldThrowOnMarkSubmitted { get; set; }
         public bool ShouldCancelOnPrepare { get; set; }
         public bool ShouldCancelOnMarkSubmitted { get; set; }
+        /// <summary>Behaves like a real EF call that observes the token it is given.</summary>
+        public bool ThrowOnMarkSubmittedCancelledToken { get; set; }
 
         public List<CalculationIssuanceRecord> Records => _records;
         public Action? PreparationStarting { get; set; }
@@ -181,6 +183,10 @@ public sealed class StudentProfilePrintCoordinatorTests
             if (ShouldCancelOnMarkSubmitted)
             {
                 throw new OperationCanceledException("Submission confirmation was cancelled");
+            }
+            if (ThrowOnMarkSubmittedCancelledToken && ct.IsCancellationRequested)
+            {
+                throw new OperationCanceledException(ct);
             }
             if (ShouldThrowOnMarkSubmitted)
             {
@@ -454,6 +460,7 @@ public sealed class StudentProfilePrintCoordinatorTests
         public bool ShouldThrowOnPrintDocument { get; set; }
         public Exception? PrintException { get; set; }
         public Action? ShowDialogHook { get; set; }
+        public Action? PrintDocumentHook { get; set; }
         public bool PrintDocumentCalled { get; private set; }
         public string? PrintedDocumentText { get; private set; }
         public int ShowPrintDialogCallCount { get; private set; }
@@ -481,6 +488,7 @@ public sealed class StudentProfilePrintCoordinatorTests
             }
             PrintDocumentCalled = true;
             PrintedDocumentText = new TextRange(document.ContentStart, document.ContentEnd).Text;
+            PrintDocumentHook?.Invoke();
         }
     }
 
@@ -563,7 +571,7 @@ public sealed class StudentProfilePrintCoordinatorTests
         Assert.Equal(CycleCodes.Qualifiant, record.CycleCode);
         Assert.Equal(new DateOnly(2026, 6, 30), record.ReferenceDate);
         Assert.Equal("explicit", record.ReferenceDateSource);
-        Assert.Equal("2026-06-30 (تاريخ محدد)", record.ReferenceDateLabel);
+        Assert.Equal("30/06/2026 (تاريخ محدد)", record.ReferenceDateLabel);
         Assert.Contains(record.IssuanceKey, printer.PrintedDocumentText, StringComparison.Ordinal);
         Assert.DoesNotContain("قيد التجهيز", printer.PrintedDocumentText, StringComparison.Ordinal);
         Assert.Contains("15.25", printer.PrintedDocumentText, StringComparison.Ordinal);
@@ -746,6 +754,56 @@ public sealed class StudentProfilePrintCoordinatorTests
     }
 
     [Fact]
+    public async Task HandoffCancellationDoesNotCancelPostHandoffFinalization()
+    {
+        // The store behaves like a real database call that observes its token.
+        // Cancelling during the spooler handoff must not cancel finalization.
+        InMemoryIssuanceStore store = new() { ThrowOnMarkSubmittedCancelledToken = true };
+        FakeActorProvider actor = new(10, CycleCodes.Qualifiant);
+        FakeSchoolYearProvider years = new("2025/2026");
+        using CancellationTokenSource callerCts = new();
+        FakePrinterAdapter printer = new() { PrintDocumentHook = callerCts.Cancel };
+        StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, years);
+
+        StudentProfilePrintRequest request = new(CreateSeededProfile(), "2025/2026", SensitiveTabs, null, null, Blank: false);
+        var (document, frame) = CreateRenderedPreview(request, actor, years);
+
+        ProfilePrintSubmissionResult result = await WpfTestApp.Run(() =>
+            coordinator.ExecutePrintSubmissionAsync(document, request, frame, callerCts.Token));
+
+        Assert.True(result.SubmittedToPrinter);
+        Assert.False(result.PostSubmitDbFailure);
+        Assert.Null(result.ErrorMessage);
+        CalculationIssuanceRecord record = Assert.Single(store.Records);
+        Assert.Equal(CalculationIssuanceStatus.Submitted, record.Status);
+        Assert.Equal("Office_LaserJet", record.Destination);
+        Assert.True(printer.PrintDocumentCalled);
+    }
+
+    [Fact]
+    public async Task CancellationDuringTheNativeDialogStillRefusesSpooling()
+    {
+        InMemoryIssuanceStore store = new();
+        FakeActorProvider actor = new(10, CycleCodes.Qualifiant);
+        FakeSchoolYearProvider years = new("2025/2026");
+        using CancellationTokenSource callerCts = new();
+        FakePrinterAdapter printer = new() { ShowDialogHook = callerCts.Cancel };
+        StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, years);
+
+        StudentProfilePrintRequest request = new(CreateSeededProfile(), "2025/2026", SensitiveTabs, null, null, Blank: false);
+        var (document, frame) = CreateRenderedPreview(request, actor, years);
+
+        ProfilePrintSubmissionResult result = await WpfTestApp.Run(() =>
+            coordinator.ExecutePrintSubmissionAsync(document, request, frame, callerCts.Token));
+
+        Assert.False(result.SubmittedToPrinter);
+        Assert.Equal(1, printer.ShowPrintDialogCallCount);
+        Assert.False(printer.PrintDocumentCalled);
+        CalculationIssuanceRecord record = Assert.Single(store.Records);
+        Assert.Equal(CalculationIssuanceStatus.Cancelled, record.Status);
+    }
+
+    [Fact]
     public async Task StaleSessionOrActorOrCycleContextAbortsSubmission()
     {
         InMemoryIssuanceStore store = new();
@@ -887,7 +945,7 @@ public sealed class StudentProfilePrintCoordinatorTests
             coordinator.ExecutePrintSubmissionAsync(document, request, frame));
 
         Assert.False(result.SubmittedToPrinter);
-        Assert.Contains("السنة الدراسية النشطة", result.ErrorMessage, StringComparison.Ordinal);
+        Assert.Contains("سنة الجلسة", result.ErrorMessage, StringComparison.Ordinal);
         Assert.Empty(store.Records);
         Assert.Equal(0, printer.ShowPrintDialogCallCount);
         Assert.False(printer.PrintDocumentCalled);

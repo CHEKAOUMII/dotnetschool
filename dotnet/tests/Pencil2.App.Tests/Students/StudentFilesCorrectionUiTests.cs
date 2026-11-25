@@ -625,11 +625,16 @@ public sealed class StudentFilesCorrectionUiTests
     }
 
     [Fact]
-    public async Task RenderedHistoricalViewBindsSelectionAndCorrectionControls()
+    public async Task RenderedHistoricalViewVirtualizesRowsAndBindsCorrectionControls()
     {
         await WpfTestApp.Run(async () =>
         {
             using var h = new Harness();
+            StudentFileRow template = h.Repo.Rows[0];
+            for (int i = h.Repo.Rows.Count; i < 250; i++)
+            {
+                h.Repo.Rows.Add(template with { Student = template.Student with { Id = 100 + i, Code = $"S{i:0000}" } });
+            }
             await h.Vm.LoadAsync();
             var view = new StudentFilesView { DataContext = h.Vm };
             var window = new Window
@@ -650,12 +655,19 @@ public sealed class StudentFilesCorrectionUiTests
                 window.UpdateLayout();
 
                 DataGrid grid = Assert.Single(Descendants(view).OfType<DataGrid>());
-                grid.EnableRowVirtualization = false;
-                grid.SelectedItem = h.Vm.Rows[0];
+                Assert.Equal(250, grid.Items.Count);
+                Assert.IsType<DataGridRow>(grid.ItemContainerGenerator.ContainerFromIndex(0));
+                Assert.Null(grid.ItemContainerGenerator.ContainerFromIndex(grid.Items.Count - 1));
+
+                StudentFileRow lastRow = h.Vm.Rows[^1];
+                grid.ScrollIntoView(lastRow);
+                window.UpdateLayout();
+                Assert.IsType<DataGridRow>(grid.ItemContainerGenerator.ContainerFromItem(lastRow));
+                grid.SelectedItem = lastRow;
                 window.UpdateLayout();
 
                 Assert.True(grid.IsReadOnly);
-                Assert.Same(h.Vm.Rows[0], h.Vm.SelectedStudentRow);
+                Assert.Same(lastRow, h.Vm.SelectedStudentRow);
 
                 ComboBox docCombo = Assert.Single(
                     Descendants(view).OfType<ComboBox>(),

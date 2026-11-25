@@ -196,7 +196,7 @@ public sealed class EfAffiliationCorrectionStore : IAffiliationCorrectionStore
                 {
                     throw new BusinessRuleException("تم تعديل هذا الانتماء في جلسة أخرى؛ يرجى إعادة التحميل.", "CONCURRENT_CHANGE", ex);
                 }
-                catch (DbUpdateException ex) when (DbFailureClassifier.Classify(ex) is DbFailure.Duplicate or DbFailure.ConcurrentChange)
+                catch (DbUpdateException ex) when (DbFailureClassifier.ClassifyChain(ex) is DbFailure.Duplicate or DbFailure.ConcurrentChange)
                 {
                     throw new BusinessRuleException("تم تعديل هذا الانتماء في جلسة أخرى؛ يرجى إعادة التحميل.", "CONCURRENT_CHANGE", ex);
                 }
@@ -215,7 +215,7 @@ public sealed class EfAffiliationCorrectionStore : IAffiliationCorrectionStore
                 {
                     throw new BusinessRuleException("تم تعديل هذا الانتماء في جلسة أخرى؛ يرجى إعادة التحميل.", "CONCURRENT_CHANGE", ex);
                 }
-                catch (DbUpdateException ex) when (DbFailureClassifier.Classify(ex) is DbFailure.Duplicate or DbFailure.ConcurrentChange)
+                catch (DbUpdateException ex) when (DbFailureClassifier.ClassifyChain(ex) is DbFailure.Duplicate or DbFailure.ConcurrentChange)
                 {
                     throw new BusinessRuleException("تم تعديل هذا الانتماء في جلسة أخرى؛ يرجى إعادة التحميل.", "CONCURRENT_CHANGE", ex);
                 }
@@ -274,7 +274,7 @@ public sealed class EfAffiliationCorrectionStore : IAffiliationCorrectionStore
                 {
                     throw new BusinessRuleException("تم تعديل هذا الانتماء في جلسة أخرى؛ يرجى إعادة التحميل.", "CONCURRENT_CHANGE", ex);
                 }
-                catch (DbUpdateException ex) when (DbFailureClassifier.Classify(ex) is DbFailure.Duplicate or DbFailure.ConcurrentChange)
+                catch (DbUpdateException ex) when (DbFailureClassifier.ClassifyChain(ex) is DbFailure.Duplicate or DbFailure.ConcurrentChange)
                 {
                     throw new BusinessRuleException("تم تعديل هذا الانتماء في جلسة أخرى؛ يرجى إعادة التحميل.", "CONCURRENT_CHANGE", ex);
                 }
@@ -331,7 +331,7 @@ public sealed class EfAffiliationCorrectionStore : IAffiliationCorrectionStore
             {
                 throw new BusinessRuleException("تم تعديل هذا الانتماء في جلسة أخرى؛ يرجى إعادة التحميل.", "CONCURRENT_CHANGE", ex);
             }
-            catch (DbUpdateException ex) when (DbFailureClassifier.Classify(ex) is DbFailure.Duplicate or DbFailure.ConcurrentChange)
+            catch (DbUpdateException ex) when (DbFailureClassifier.ClassifyChain(ex) is DbFailure.Duplicate or DbFailure.ConcurrentChange)
             {
                 throw new BusinessRuleException("تم تعديل هذا الانتماء في جلسة أخرى؛ يرجى إعادة التحميل.", "CONCURRENT_CHANGE", ex);
             }

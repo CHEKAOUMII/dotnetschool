@@ -1,0 +1,48 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+  <!-- Non-color design tokens (theme independent). Always reference with DynamicResource. -->
+
+  <!-- Fonts: bundled static TTFs, Segoe UI fallback -->
+  <FontFamily x:Key="Pencil.FontMain">pack://application:,,,/Pencil2.UI;component/Fonts/#IBM Plex Sans Arabic, Segoe UI</FontFamily>
+  <FontFamily x:Key="Pencil.FontDisplay">pack://application:,,,/Pencil2.UI;component/Fonts/#Noto Kufi Arabic, Segoe UI</FontFamily>
+
+  <FontFamily x:Key="Pencil.FontIcons">Segoe Fluent Icons, Segoe MDL2 Assets</FontFamily>
+
+  <!-- Reduced motion flag; ThemeManager overwrites it at the Application level -->
+  <sys:Boolean x:Key="Pencil.ReducedMotion">False</sys:Boolean>
+
+  <!-- Font sizes -->
+  <sys:Double x:Key="Pencil.FontSize.Display">24</sys:Double>
+  <sys:Double x:Key="Pencil.FontSize.Title">20</sys:Double>
+  <sys:Double x:Key="Pencil.FontSize.Subtitle">16</sys:Double>
+  <sys:Double x:Key="Pencil.FontSize.Body">14</sys:Double>
+  <sys:Double x:Key="Pencil.FontSize.Caption">12</sys:Double>
+
+  <!-- Spacing scale -->
+  <sys:Double x:Key="Pencil.Space.1">4</sys:Double>
+  <sys:Double x:Key="Pencil.Space.2">8</sys:Double>
+  <sys:Double x:Key="Pencil.Space.3">12</sys:Double>
+  <sys:Double x:Key="Pencil.Space.4">16</sys:Double>
+  <sys:Double x:Key="Pencil.Space.5">24</sys:Double>
+  <sys:Double x:Key="Pencil.Space.6">32</sys:Double>
+
+  <!-- Thickness presets (a left margin is the visual end in RTL) -->
+  <Thickness x:Key="Pencil.PagePadding">24,20,24,16</Thickness>
+  <Thickness x:Key="Pencil.CardPadding">16</Thickness>
+  <Thickness x:Key="Pencil.StackGap">0,0,0,12</Thickness>
+  <Thickness x:Key="Pencil.InlineGap">0,0,8,0</Thickness>
+
+  <!-- Control and row sizes -->
+  <sys:Double x:Key="Pencil.ControlHeightInline">24</sys:Double>
+  <sys:Double x:Key="Pencil.ControlHeight">32</sys:Double>
+  <sys:Double x:Key="Pencil.ControlHeightCompact">28</sys:Double>
+  <sys:Double x:Key="Pencil.ControlHeightLarge">40</sys:Double>
+  <sys:Double x:Key="Pencil.RowHeight">36</sys:Double>
+  <sys:Double x:Key="Pencil.RowHeightComfortable">44</sys:Double>
+
+  <!-- Radii (RadiusPill uses 6 instead of 999 because WPF Border clamps X/Y radii independently into an ellipse) -->
+  <CornerRadius x:Key="Pencil.RadiusSm">8</CornerRadius>
+  <CornerRadius x:Key="Pencil.RadiusMd">12</CornerRadius>
+  <CornerRadius x:Key="Pencil.RadiusPill">6</CornerRadius>
+</ResourceDictionary>

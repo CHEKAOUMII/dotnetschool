@@ -14,6 +14,7 @@ public sealed class StudentEntityConfiguration : IEntityTypeConfiguration<Studen
     {
         builder.ToTable("students");
         builder.HasKey(e => e.Id);
+        builder.HasAlternateKey(e => new { e.Id, e.SchoolYear });
         builder.Property(e => e.Id).HasColumnName("id").ValueGeneratedOnAdd();
         builder.Property(e => e.Code).HasColumnName("code").IsRequired();
         builder.Property(e => e.FullName).HasColumnName("full_name").IsRequired();

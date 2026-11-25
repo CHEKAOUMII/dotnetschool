@@ -25,7 +25,7 @@ public sealed class ProfileTabCorrectionEditorViewModel : PageViewModel
         _onConfirm = onConfirm ?? throw new ArgumentNullException(nameof(onConfirm));
         _onCancel = onCancel ?? throw new ArgumentNullException(nameof(onCancel));
 
-        ProposedTab = CreateTabViewModel(snapshot.TabKey);
+        ProposedTab = CreateTabViewModel(snapshot.TabKey, errorSink);
         ProposedTab.Load(snapshot.DataJson ?? "{}");
 
         ConfirmCommand = GuardedCommand(_ => _onConfirm());
@@ -115,13 +115,13 @@ public sealed class ProfileTabCorrectionEditorViewModel : PageViewModel
             : $"إنشاء تبويب {TabLabel} لأول مرة بقيم معتمدة ومراجعة.";
     }
 
-    private static ProfileTabViewModel CreateTabViewModel(string tabKey) => tabKey switch
+    private static ProfileTabViewModel CreateTabViewModel(string tabKey, ICommandErrorSink errorSink) => tabKey switch
     {
-        "economic" => new EconomicTabViewModel(),
-        "social" => new SocialTabViewModel(),
-        "health" => new HealthTabViewModel(),
-        "followup" => new FollowupTabViewModel(),
-        "guidance" => new GuidanceTabViewModel(),
+        "economic" => new EconomicTabViewModel(errorSink),
+        "social" => new SocialTabViewModel(errorSink),
+        "health" => new HealthTabViewModel(errorSink),
+        "followup" => new FollowupTabViewModel(errorSink),
+        "guidance" => new GuidanceTabViewModel(errorSink),
         _ => throw new ArgumentOutOfRangeException(nameof(tabKey), $"Unknown tabKey: {tabKey}"),
     };
 }

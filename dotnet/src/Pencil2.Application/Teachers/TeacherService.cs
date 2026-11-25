@@ -69,6 +69,7 @@ public sealed record TeacherFailure(string Code, string Message);
 public interface ITeacherRepository
 {
     IReadOnlyList<Teacher> List(string schoolYear, CancellationToken ct = default);
+    IReadOnlyList<Teacher> ListActiveForCycle(string schoolYear, string cycleCode, CancellationToken ct = default) => [];
     Teacher? Find(int id, CancellationToken ct = default);
     int Add(Teacher teacher, CancellationToken ct = default);
     void Update(Teacher teacher, CancellationToken ct = default);

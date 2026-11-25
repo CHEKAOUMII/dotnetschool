@@ -5,7 +5,7 @@
              xmlns:ui="urn:pencil2-ui"
              FlowDirection="RightToLeft"
              FontFamily="{DynamicResource Pencil.FontMain}"
-             Background="{DynamicResource Pencil.SurfaceBg}">
+             Background="{DynamicResource Pencil.Background}">
   <UserControl.Resources>
     <students:AvatarBrushConverter x:Key="AvatarBrush" />
     <students:InitialConverter x:Key="Initial" />
@@ -13,7 +13,7 @@
 
   <ui:PageScaffold Title="المفتشون"
                    Subtitle="إدارة وتتبع قائمة المفتشين والزيارات والتخصصات"
-                   Badge="{Binding SchoolYear}">
+                   Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
     <ui:PageScaffold.Actions>
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
         <Button Style="{StaticResource Ui.Button.Ghost}"
@@ -177,7 +177,7 @@
               <TextBox Text="{Binding Notes, UpdateSourceTrigger=PropertyChanged}"
                        TextWrapping="Wrap"
                        AcceptsReturn="True"
-                       Height="32"
+                       MinHeight="80" MaxHeight="160" VerticalScrollBarVisibility="Auto"
                        AutomationProperties.Name="ملاحظات حول المفتش" />
             </ui:FormField>
           </Grid>

@@ -27,6 +27,7 @@ public sealed class RiskTabViewModel : ObservableObject
     public string? SnapshotError { get => _snapshotError; set => SetProperty(ref _snapshotError, value); }
     public ObservableCollection<RiskAxisRow> Axes { get; } = [];
     public ObservableCollection<RiskFlag> Flags { get; } = [];
+    public bool HasFlags => Flags.Count > 0;
 
     public void Update(RiskInputs inputs, RiskAssessment assessment, bool preliminary)
     {
@@ -53,6 +54,7 @@ public sealed class RiskTabViewModel : ObservableObject
         {
             Flags.Add(new RiskFlag(flag, FlagLabel(flag)));
         }
+        OnPropertyChanged(nameof(HasFlags));
     }
 
     private void AddAxis(string key, string label, RiskAxisScore axis) =>

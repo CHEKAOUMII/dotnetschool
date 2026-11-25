@@ -1,44 +1,92 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <!-- Dark color tokens. Same key set as Colors.Light.xaml (enforced by TokenParityTests).
+  <!-- Warm Dark color tokens (ليلي دافئ — Low-glare Warm Dark Slate).
+       Same key set as Colors.Light.xaml (enforced by TokenParityTests).
        ThemeManager swaps this dictionary at runtime; always reference with DynamicResource. -->
-  <!-- Surfaces (warm neutrals) -->
-  <SolidColorBrush x:Key="Pencil.Background" Color="#0B1120" />
-  <SolidColorBrush x:Key="Pencil.Surface" Color="#1E293B" />
-  <SolidColorBrush x:Key="Pencil.SurfaceAlt" Color="#0F172A" />
-  <SolidColorBrush x:Key="Pencil.Sidebar" Color="#111827" />
-  <SolidColorBrush x:Key="Pencil.Secondary" Color="#1E293B" />
+
+  <!-- Surfaces (warm espresso-charcoal & dark umber-slate to reduce blue-light glare at night) -->
+  <SolidColorBrush x:Key="Pencil.Background" Color="#171614" />
+  <SolidColorBrush x:Key="Pencil.Surface" Color="#22201D" />
+  <SolidColorBrush x:Key="Pencil.SurfaceAlt" Color="#1B1917" />
+  <SolidColorBrush x:Key="Pencil.Sidebar" Color="#191816" />
+  <SolidColorBrush x:Key="Pencil.Secondary" Color="#262420" />
 
   <!-- Borders -->
-  <SolidColorBrush x:Key="Pencil.Border" Color="#334155" />
-  <SolidColorBrush x:Key="Pencil.BorderStrong" Color="#94A3B8" />
+  <SolidColorBrush x:Key="Pencil.Border" Color="#3A3631" />
+  <SolidColorBrush x:Key="Pencil.BorderStrong" Color="#9C958B" />
 
-  <!-- Text -->
-  <SolidColorBrush x:Key="Pencil.TextMain" Color="#F1F5F9" />
+  <!-- Text (warm parchment & sand-gray, WCAG AA >= 4.5:1) -->
+  <SolidColorBrush x:Key="Pencil.TextMain" Color="#EAE5DC" />
   <SolidColorBrush x:Key="Pencil.Print.Text" Color="#0F172A" />
   <SolidColorBrush x:Key="Pencil.Print.Heading" Color="#F1F5F9" />
-  <SolidColorBrush x:Key="Pencil.TextMuted" Color="#CBD5E1" />
-  <SolidColorBrush x:Key="Pencil.TextLight" Color="#94A3B8" />
+  <SolidColorBrush x:Key="Pencil.TextMuted" Color="#C4BEB4" />
+  <SolidColorBrush x:Key="Pencil.TextLight" Color="#A8A298" />
 
-  <!-- Brand / Primary (Pencil Blue slate) -->
-  <SolidColorBrush x:Key="Pencil.Primary" Color="#A5B4FC" />
-  <SolidColorBrush x:Key="Pencil.PrimaryDark" Color="#818CF8" />
-  <SolidColorBrush x:Key="Pencil.PrimaryLight" Color="#C7D2FE" />
-  <SolidColorBrush x:Key="Pencil.PrimaryMist" Color="#29A5B4FC" />
-  <SolidColorBrush x:Key="Pencil.OnPrimary" Color="#0F172A" />
+  <!-- Brand / Primary (Warm periwinkle-slate) -->
+  <SolidColorBrush x:Key="Pencil.Primary" Color="#A3B4EC" />
+  <SolidColorBrush x:Key="Pencil.PrimaryDark" Color="#8C9FDE" />
+  <SolidColorBrush x:Key="Pencil.PrimaryLight" Color="#C5D0F5" />
+  <SolidColorBrush x:Key="Pencil.PrimaryMist" Color="#22A3B4EC" />
+  <SolidColorBrush x:Key="Pencil.OnPrimary" Color="#171614" />
 
   <!-- Semantic solids (text, icons, borders) -->
   <SolidColorBrush x:Key="Pencil.Success" Color="#6EE7B7" />
-  <SolidColorBrush x:Key="Pencil.Warning" Color="#FCD34D" />
-  <SolidColorBrush x:Key="Pencil.Danger" Color="#FDA4AF" />
+  <SolidColorBrush x:Key="Pencil.Warning" Color="#EBC46C" />
+  <SolidColorBrush x:Key="Pencil.Danger" Color="#F59AA8" />
   <SolidColorBrush x:Key="Pencil.Info" Color="#7DD3FC" />
-  <SolidColorBrush x:Key="Pencil.Neutral" Color="#CBD5E1" />
+  <SolidColorBrush x:Key="Pencil.Neutral" Color="#C4BEB4" />
 
   <!-- Semantic soft backgrounds (banners, chips) -->
-  <SolidColorBrush x:Key="Pencil.SuccessSoft" Color="#132A2E" />
-  <SolidColorBrush x:Key="Pencil.WarningSoft" Color="#29231E" />
-  <SolidColorBrush x:Key="Pencil.DangerSoft" Color="#2D1B28" />
-  <SolidColorBrush x:Key="Pencil.InfoSoft" Color="#14263B" />
+  <SolidColorBrush x:Key="Pencil.SuccessSoft" Color="#192B26" />
+  <SolidColorBrush x:Key="Pencil.WarningSoft" Color="#2B241A" />
+  <SolidColorBrush x:Key="Pencil.DangerSoft" Color="#2D1D22" />
+  <SolidColorBrush x:Key="Pencil.InfoSoft" Color="#1A2836" />
+
+  <!-- Calm data-visualization series (low glare, mid-luminance) -->
+  <SolidColorBrush x:Key="Pencil.Chart.Primary" Color="#8B9CE0" />
+  <SolidColorBrush x:Key="Pencil.Chart.Secondary" Color="#D49B4B" />
+  <SolidColorBrush x:Key="Pencil.Chart.SecondarySoft" Color="#2B241A" />
+
+  <!-- Timetable category tokens (Warm Dark muted surfaces; print stays black/white). -->
+  <SolidColorBrush x:Key="Pencil.Timetable.Neutral.Background" Color="#262420" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Neutral.Border" Color="#E5E0D8" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Neutral.Text" Color="#E5E0D8" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Amber.Background" Color="#3B270C" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Amber.Border" Color="#F5D98E" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Amber.Text" Color="#F5D98E" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Blue.Background" Color="#1A2942" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Blue.Border" Color="#B8D4F8" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Blue.Text" Color="#B8D4F8" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Violet.Background" Color="#2E1C44" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Violet.Border" Color="#DECFF8" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Violet.Text" Color="#DECFF8" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Green.Background" Color="#133324" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Green.Border" Color="#B2ECC8" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Green.Text" Color="#B2ECC8" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Rose.Background" Color="#3D1720" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Rose.Border" Color="#F7C6D0" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Rose.Text" Color="#F7C6D0" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Teal.Background" Color="#123030" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Teal.Border" Color="#9DECE0" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Teal.Text" Color="#9DECE0" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Orange.Background" Color="#3D1F10" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Orange.Border" Color="#F7CFA8" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Orange.Text" Color="#F7CFA8" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Purple.Background" Color="#2B1B42" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Purple.Border" Color="#E2D0FA" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Purple.Text" Color="#E2D0FA" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Indigo.Background" Color="#202145" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Indigo.Border" Color="#C7D2FE" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Indigo.Text" Color="#C7D2FE" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Pink.Background" Color="#3D152B" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Pink.Border" Color="#F7C6E4" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Pink.Text" Color="#F7C6E4" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Cyan.Background" Color="#142E38" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Cyan.Border" Color="#A6E9F7" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Cyan.Text" Color="#A6E9F7" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Yellow.Background" Color="#38290A" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Yellow.Border" Color="#F7E396" />
+  <SolidColorBrush x:Key="Pencil.Timetable.Yellow.Text" Color="#F7E396" />
 
   <!-- Grades -->
   <SolidColorBrush x:Key="Pencil.GradeExcellent" Color="#4ADE80" />
@@ -48,17 +96,18 @@
 
   <!-- Utility -->
   <SolidColorBrush x:Key="Pencil.Export" Color="#34D399" />
-  <SolidColorBrush x:Key="Pencil.FocusRing" Color="#2EA5B4FC" />
-  <SolidColorBrush x:Key="Pencil.Overlay" Color="#99020617" />
+  <SolidColorBrush x:Key="Pencil.FocusRing" Color="#2EA3B4EC" />
+  <SolidColorBrush x:Key="Pencil.Overlay" Color="#990A0908" />
+
   <!-- Student profile panel tones. -->
   <SolidColorBrush x:Key="Pencil.Panel.Blue" Color="#93C5FD" />
-  <SolidColorBrush x:Key="Pencil.Panel.BlueSoft" Color="#1E3A5F" />
+  <SolidColorBrush x:Key="Pencil.Panel.BlueSoft" Color="#1E3148" />
   <SolidColorBrush x:Key="Pencil.Panel.Teal" Color="#5EEAD4" />
-  <SolidColorBrush x:Key="Pencil.Panel.TealSoft" Color="#134E4A" />
+  <SolidColorBrush x:Key="Pencil.Panel.TealSoft" Color="#163D3B" />
   <SolidColorBrush x:Key="Pencil.Panel.Amber" Color="#FCD34D" />
-  <SolidColorBrush x:Key="Pencil.Panel.AmberSoft" Color="#451A03" />
+  <SolidColorBrush x:Key="Pencil.Panel.AmberSoft" Color="#3B270C" />
   <SolidColorBrush x:Key="Pencil.Panel.Green" Color="#6EE7B7" />
-  <SolidColorBrush x:Key="Pencil.Panel.GreenSoft" Color="#064E3B" />
+  <SolidColorBrush x:Key="Pencil.Panel.GreenSoft" Color="#133829" />
   <SolidColorBrush x:Key="Pencil.Panel.Purple" Color="#C4B5FD" />
-  <SolidColorBrush x:Key="Pencil.Panel.PurpleSoft" Color="#2E1065" />
+  <SolidColorBrush x:Key="Pencil.Panel.PurpleSoft" Color="#2B1B42" />
 </ResourceDictionary>

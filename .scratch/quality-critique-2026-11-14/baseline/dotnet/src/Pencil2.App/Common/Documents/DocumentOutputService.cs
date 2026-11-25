@@ -1,0 +1,175 @@
+using System.Windows;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Pencil2.Application.Auth;
+using Serilog;
+
+namespace Pencil2.App.Common.Documents;
+
+public sealed class DocumentOutputService : ObservableObject, IDocumentOutputService, IDocumentPreviewPresentation, IDisposable
+{
+    internal const int MaxPdfBytes = 64 * 1024 * 1024;
+    internal const int MaxInputItems = 2000;
+    internal const int MaxInputCharacters = 400_000;
+    private readonly SessionContext _sessionContext;
+    private readonly List<PendingStageCleanup> _pendingCleanup = [];
+    private PdfPreviewView? _preview;
+    private bool _isPreviewVisible;
+    private long _ownerGeneration;
+
+    public DocumentOutputService(SessionContext sessionContext)
+    {
+        _sessionContext = sessionContext;
+        _sessionContext.Changed += OwnerChanged;
+    }
+
+    public object? ActivePreview => _preview;
+    public bool IsPreviewVisible
+    {
+        get => _isPreviewVisible;
+        private set => SetProperty(ref _isPreviewVisible, value);
+    }
+
+    public async Task<PreviewAdmission> TryOpenPreviewAsync(PdfPreviewRequest request, CancellationToken cancellationToken = default)
+    {
+        var app = System.Windows.Application.Current
+            ?? throw new InvalidOperationException("PDF preview requires the application window.");
+        if (!app.Dispatcher.CheckAccess())
+        {
+            return await app.Dispatcher.InvokeAsync(() => TryOpenPreviewAsync(request, cancellationToken)).Task.Unwrap().ConfigureAwait(false);
+        }
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return PreviewAdmission.Cancelled;
+        }
+        if (_preview is { } existing)
+        {
+            if (_ownerGeneration != _sessionContext.Generation)
+            {
+                existing.BeginClose();
+            }
+            if (existing.IsClosing)
+            {
+                return PreviewAdmission.Closing;
+            }
+            IsPreviewVisible = true;
+            existing.ActivateExisting();
+            return PreviewAdmission.AlreadyOpen;
+        }
+        CheckInputSize(request.InputSize);
+        Window owner = app.MainWindow ?? throw new InvalidOperationException("PDF preview requires the main window.");
+        CleanupPending();
+        _ownerGeneration = _sessionContext.Generation;
+        var preview = new PdfPreviewView(request, owner, cleanup =>
+        {
+            _pendingCleanup.Add(cleanup);
+            StagingCleanupJournal.Remember(cleanup);
+        });
+        _preview = preview;
+        preview.CloseRequested += () => IsPreviewVisible = false;
+        preview.Released += () =>
+        {
+            if (ReferenceEquals(_preview, preview))
+            {
+                _preview = null;
+                IsPreviewVisible = false;
+                OnPropertyChanged(nameof(ActivePreview));
+            }
+        };
+        OnPropertyChanged(nameof(ActivePreview));
+        IsPreviewVisible = true;
+        preview.Start();
+        return PreviewAdmission.Accepted;
+    }
+
+    public async Task CloseAsync()
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess())
+        {
+            await dispatcher.InvokeAsync(CloseAsync).Task.Unwrap().ConfigureAwait(false);
+            return;
+        }
+        if (_preview is { } preview)
+        {
+            try
+            {
+                await preview.RequestCloseAsync().WaitAsync(TimeSpan.FromSeconds(15)).ConfigureAwait(true);
+            }
+            catch (TimeoutException)
+            {
+                Log.Warning("PDF shutdown remains pending; admission stays closed.");
+            }
+        }
+        CleanupPending();
+    }
+
+    public void BeginClose()
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is not null && !dispatcher.CheckAccess())
+        {
+            dispatcher.BeginInvoke(new Action(BeginClose));
+            return;
+        }
+        _preview?.BeginClose();
+    }
+
+    private void OwnerChanged()
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.HasShutdownStarted)
+        {
+            return;
+        }
+        if (dispatcher.CheckAccess())
+        {
+            ClosePreviousOwner();
+        }
+        else
+        {
+            dispatcher.BeginInvoke(new Action(ClosePreviousOwner));
+        }
+    }
+
+    private void ClosePreviousOwner()
+    {
+        if (_ownerGeneration != _sessionContext.Generation)
+        {
+            BeginClose();
+        }
+    }
+
+    private void CleanupPending()
+    {
+        StagingCleanupJournal.RetryPending();
+        foreach (PendingStageCleanup cleanup in _pendingCleanup.Take(20).ToArray())
+        {
+            if (cleanup.TryCleanup())
+            {
+                _pendingCleanup.Remove(cleanup);
+            }
+        }
+        try
+        {
+            BrowserProfileLease.CleanupInactive();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Log.Warning("PDF profile cleanup deferred: {FailureType}", error.GetType().Name);
+        }
+    }
+
+    internal static void CheckInputSize(PdfInputSize size)
+    {
+        if (size.Items > MaxInputItems || size.TextCharacters > MaxInputCharacters)
+        {
+            throw new DocumentOutputLimitException();
+        }
+    }
+
+    public void Dispose()
+    {
+        _sessionContext.Changed -= OwnerChanged;
+        GC.SuppressFinalize(this);
+    }
+}

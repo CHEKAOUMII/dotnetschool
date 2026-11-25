@@ -1,4 +1,3 @@
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Application.Timetable;
@@ -143,7 +142,7 @@ public sealed class EfTimetableDataStore : ITimetableDataStore
             throw new TimetableConcurrencyException("The timetable changed during the write.", ex);
         }
         catch (DbUpdateException ex) when (context.Entry(row).State == EntityState.Added
-            && ex.InnerException is SqliteException { SqliteExtendedErrorCode: 2067 })
+            && DbFailureClassifier.ClassifyChain(ex) == DbFailure.Duplicate)
         {
             throw new TimetableConcurrencyException("The timetable was created concurrently.", ex);
         }

@@ -6,20 +6,24 @@ Manages academic score entry, grade sheet calculations, subject averages, teache
 
 ## Interface
 
-- `[GradesViewModels.cs:GradeRowViewModel]` — `public sealed class GradeRowViewModel : ObservableObject` exposing student scores, test marks, and computed averages.
-- `[GradesViewModels.cs:GradeCorrectionEditorViewModel]` — `public sealed class GradeCorrectionEditorViewModel : PageViewModel`.
-- `[GradesViewModels.cs:GradesSheetsViewModel]` — `public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivation, IDisposable` managing class score sheets, active subjects, and calculations.
-- `[GradeTeacherCorrectionEditorViewModel.cs:GradeTeacherCorrectionEditorViewModel]` — `public sealed class GradeTeacherCorrectionEditorViewModel : PageViewModel` managing teacher correction overrides.
+- `[GradesViewModels.cs:GradeRowViewModel]` — `public sealed class GradeRowViewModel : ObservableObject` exposing student row fields (`Id`, `StudentCode`, `StudentName`, `Subject`, `Semester`, `Absence`, `Grade`, `IsDirty`, `HasParseError`) and `MarkClean()`.
+- `[GradesViewModels.cs:GradeCorrectionEditorViewModel]` — `public sealed class GradeCorrectionEditorViewModel : PageViewModel` managing historical grade value / justified-absence correction edits.
+- `[GradesViewModels.cs:GradesSheetsViewModel]` — `public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivation, IDisposable` managing paginated grade entry (`Filter`, `Rows`, `SaveCommand`, `LoadCommand`), historical grade correction (`BeginCorrectionCommand`, `CorrectionEditor`, `CanCorrect`), and historical teacher identity correction (`BeginTeacherCorrectionCommand`, `TeacherCorrectionEditor`, `CanCorrectTeacher`).
+- `[GradesViewModels.cs:StudentResultRow]` — `public sealed class StudentResultRow` holding computed term/general averages, `Mention`, `Comment`, `PassingText`, `Metadata`, and `IsIncomplete`.
+- `[GradesViewModels.cs:GradesResultsViewModel]` — `public sealed class GradesResultsViewModel : PageViewModel, IPageActivation` exposing `Results`, `SchoolYear`, `CycleCode`, `ClassName`, `ReferenceDate`, `ReferenceDateText`, `ReferenceDateSelection`, `ReferenceDateLabel`, `OfficialExportBlocked`, `ExportStatusLabel`, `StatusMessage`, and `ComputeCommand`.
+- `[GradeTeacherCorrectionEditorViewModel.cs:GradeTeacherCorrectionEditorViewModel]` — `public sealed class GradeTeacherCorrectionEditorViewModel : PageViewModel` exposing `AvailableTeachers`, `SelectedTeacher`, `HasSelectedTeacher`, `WarningNotice`, `ConfirmCommand`, and `CancelCommand`.
 
 ## Invariants
 
-- `[GradesViewModels.cs:GradesSheetsViewModel.ActivateAsync]` — Loads subjects, students, and grading rules for the active cycle, calculating averages using configured subject weightings.
-- `[GradesSheetsViewModel.Correction.cs:GradesSheetsViewModel]` — Enforces audit correction eligibility rules prior to altering historically sealed grades.
+- `[GradesViewModels.cs:GradesSheetsViewModel.LoadAsync]` — Prompts via `IMessageService.ConfirmAsync` before discarding unsaved dirty edits; evaluates `IAcademicWriteGuard` (`AcademicWriteIntent.ForGrade`) to set `IsReadOnly` and `CanSave`.
+- `[GradesViewModels.cs:GradesSheetsViewModel.SaveAsync]` — Rejects saves when `IsReadOnly` or any dirty row has `HasParseError`; validates every dirty row via `GradeEntryValidation.Validate` before calling `GradeService.SaveManyAsync` so one invalid row prevents partial persistence.
+- `[GradesSheetsViewModel.Correction.cs:GradesSheetsViewModel]` / `[GradesSheetsViewModel.TeacherCorrection.cs:GradesSheetsViewModel]` — Enables `CanCorrect` / `CanCorrectTeacher` only on read-only historical rows (`IsReadOnly && SelectedRow.Id > 0`) when `CorrectionEligibility.CanCorrectHistoricalYear` passes, `actor.CycleCode == Filter.CycleCode`, and `CorrectionStamp.SelectedYear == Filter.SchoolYear` (plus `AssignmentReviewService.IsManager` and `Capability.TeachersWrite` for teacher corrections); re-verifies captured context (`IsCurrent` / `IsCurrentTeacherCorrection`) and non-empty confirmation reason before executing `ConfirmedCorrection`.
+- `[GradesViewModels.cs:GradesResultsViewModel.ComputeAsync]` — Resolves `CalculationReferenceDate` and `IStageRuleSetStore.GetForCalculationAsync`, computes `StudentAverages`, and sets `OfficialExportBlocked = true` whenever rules/policy are missing, `IsHistoricalDefault` is true, any student row is incomplete, or mention/comment lookup fails.
 
 ## Side Effects
 
-- `[GradesViewModels.cs:GradesSheetsViewModel.SaveAsync]` — Persists updated grades and evaluation remarks to the database.
-- `[GradesSheetsViewModel.Correction.cs:GradesSheetsViewModel]` — Logs audit correction entries via `ICorrectionStore`.
+- `[GradesViewModels.cs:GradesSheetsViewModel.SaveAsync]` — Persists dirty `GradeRecord` batches atomically via `GradeService.SaveManyAsync`.
+- `[GradesSheetsViewModel.Correction.cs:GradesSheetsViewModel.ConfirmGradeCorrectionAsync]` / `[GradesSheetsViewModel.TeacherCorrection.cs:GradesSheetsViewModel.ConfirmGradeTeacherCorrectionAsync]` — Prompts for mandatory reason via `IMessageService.ConfirmAsync`, executes `GradeService.CorrectHistoricalGradeAsync` / `CorrectHistoricalGradeTeacherAsync` inside `ConfirmedCorrection`, and reloads the sheet.
 
 ## Subdirectories & Boundaries
 

@@ -803,8 +803,9 @@ public sealed class StudentFileCorrectionIntegrationTests
                         token);
                 }
 
-                await Assert.ThrowsAsync<InvalidOperationException>(
+                BusinessRuleException staleEx = await Assert.ThrowsAsync<BusinessRuleException>(
                     () => harness.Store.CorrectAsync(stale, token));
+                Assert.Equal("CONCURRENT_CHANGE", staleEx.Code);
 
                 await harness.Commands.CorrectHistoricalStudentFileAsync(request, token);
             }, ct);

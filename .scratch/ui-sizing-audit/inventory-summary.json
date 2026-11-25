@@ -1,0 +1,32 @@
+{
+  "xaml_files": 70,
+  "xaml_occurrences": 1368,
+  "icon_occurrences": 186,
+  "chip_occurrences": 222,
+  "code_hits": 116,
+  "elements": {
+    "Button": 338,
+    "TextBlock": 229,
+    "FormField": 271,
+    "TextBox": 168,
+    "StateView": 23,
+    "ComboBox": 77,
+    "DatePicker": 2,
+    "CheckBox": 46,
+    "Border": 106,
+    "StatCard": 42,
+    "SearchBox": 9,
+    "Image": 3,
+    "PasswordBox": 8,
+    "Setter": 10,
+    "PagerControl": 7,
+    "DateRangePicker": 1,
+    "RadioButton": 10,
+    "ToggleButton": 6,
+    "Path": 2,
+    "MenuItem": 3,
+    "Style": 2,
+    "RepeatButton": 4,
+    "FontFamily": 1
+  }
+}

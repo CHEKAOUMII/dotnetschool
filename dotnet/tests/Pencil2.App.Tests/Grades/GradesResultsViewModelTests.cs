@@ -17,6 +17,7 @@ public sealed class GradesResultsViewModelTests
     private sealed class ResultsGradeStore : IGradeStore
     {
         public GradePage Page { get; set; } = new();
+        public Exception? ReadError { get; set; }
 
         public Task<GradePage> ListAsync(GradeFilter filter, CancellationToken ct = default) =>
             Task.FromResult(Page);
@@ -27,7 +28,9 @@ public sealed class GradesResultsViewModelTests
 
         public Task<IReadOnlyList<GradeRecord>> ListByYearAsync(
             string schoolYear, string cycleCode, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyList<GradeRecord>>(Array.Empty<GradeRecord>());
+            ReadError is { } error
+                ? Task.FromException<IReadOnlyList<GradeRecord>>(error)
+                : Task.FromResult<IReadOnlyList<GradeRecord>>(Page.Rows);
 
         public Task<IReadOnlyList<GradeRecord>> ListZeroGradesAsync(
             GradeFilter filter, CancellationToken ct = default) =>
@@ -115,6 +118,25 @@ public sealed class GradesResultsViewModelTests
         Assert.True(viewModel.IsEmpty);
         Assert.Empty(viewModel.Results);
         Assert.Empty(sink.Reported);
+    }
+
+    [Fact]
+    public async Task FailedGradeReadClearsPreviousRowsAndExplainsTheExportBlock()
+    {
+        ResultsGradeStore store = new()
+        {
+            Page = new GradePage { Total = 1, Rows = [SampleGrade()] },
+        };
+        GradesResultsViewModel viewModel = ViewModel(store, new RecordingErrorSink());
+        await viewModel.ComputeAsync();
+        Assert.Single(viewModel.Results);
+
+        store.ReadError = new IOException("Grade database unavailable");
+        await viewModel.ComputeAsync();
+
+        Assert.Empty(viewModel.Results);
+        Assert.True(viewModel.OfficialExportBlocked);
+        Assert.StartsWith("تعذر تحميل جميع النقط اللازمة للحساب.", viewModel.StatusMessage);
     }
 
     [Fact]

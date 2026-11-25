@@ -108,7 +108,10 @@ public sealed class GradesCommitter : IKindImportCommitter
                 throw new ImportCommitException(ImportErrorCodes.UnknownStudentCodes);
             }
 
-            NotesCcAssessment? assessment = ResolveAssessment(change.Assessment);
+            // The canonical code is the write identity: a display-label change with the
+            // same code cannot redirect this write. The label alone is a legacy fallback
+            // restricted to the known NotesCC headers; unknown or missing identities fail.
+            NotesCcAssessment? assessment = ResolveAssessment(change);
             if (assessment is null || assessment.IsIgnored || assessment.LegacySuffix is null)
             {
                 throw new ImportCommitException(ImportErrorCodes.AssessmentUnresolved);
@@ -234,9 +237,14 @@ public sealed class GradesCommitter : IKindImportCommitter
         return byCode;
     }
 
-    private static NotesCcAssessment? ResolveAssessment(string label)
+    private static NotesCcAssessment? ResolveAssessment(GradeChange change)
     {
-        string normalized = ImportNormalizer.NormalizeKey(label);
+        if (!string.IsNullOrWhiteSpace(change.AssessmentCode))
+        {
+            return NotesCcAssessments.ResolveCode(change.AssessmentCode);
+        }
+
+        string normalized = ImportNormalizer.NormalizeKey(change.Assessment);
         return NotesCcAssessments.All.FirstOrDefault(assessment =>
             !assessment.IsIgnored
             && string.Equals(

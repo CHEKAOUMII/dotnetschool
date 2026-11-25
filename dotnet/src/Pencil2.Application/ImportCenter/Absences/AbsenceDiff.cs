@@ -41,4 +41,10 @@ public sealed record AbsenceDiff(
     IReadOnlyList<AbsenceChange> Changes)
 {
     public int TotalChanges => New + Changed + Cleared;
+
+    public string? Section { get; init; }
+
+    public string? Month { get; init; }
+
+    public string? Layout { get; init; }
 }

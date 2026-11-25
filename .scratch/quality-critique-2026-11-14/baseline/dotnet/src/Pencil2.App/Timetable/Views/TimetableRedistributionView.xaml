@@ -1,0 +1,338 @@
+<UserControl x:Class="Pencil2.App.Timetable.Views.TimetableRedistributionView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="urn:pencil2-ui"
+             xmlns:local="clr-namespace:Pencil2.App.Timetable"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}">
+  <UserControl.Resources>
+    
+  </UserControl.Resources>
+
+  <ui:PageScaffold Title="إعادة توزيع أقسام المادة"
+                   Subtitle="إعادة توزيع حصص المواد بين أساتذة التخصص في نفس الشبكة الزمنية">
+
+    <!-- Actions / Toolbar Buttons -->
+    <ui:PageScaffold.Actions>
+      <WrapPanel VerticalAlignment="Center">
+        <Button Style="{StaticResource Ui.Button.Toolbar}" Command="{Binding PdfPreviewCommand}" Content="معاينة PDF" />
+        <Button Style="{StaticResource Ui.Button.Toolbar}" Command="{Binding PrintCommand}" Content="طباعة" />
+        <Button Style="{StaticResource Ui.Button.Toolbar}" Command="{Binding ExportXmlCommand}" Content="XML" />
+        <Button Style="{StaticResource Ui.Button.Toolbar}" Command="{Binding ExportCsvCommand}" Content="CSV" />
+        <Button Style="{StaticResource Ui.Button.Toolbar}" Command="{Binding ExportJsonCommand}" Content="JSON" />
+        <Button Style="{StaticResource Ui.Button.Toolbar}"
+                Command="{Binding UndoCommand}"
+                IsEnabled="{Binding CanUndo}"
+                Margin="0,0,8,0"
+                ToolTip="تراجع (Ctrl+Z)"
+                AutomationProperties.Name="تراجع">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static ui:Icons.Back}" Style="{StaticResource Ui.Icon}" Margin="0,0,4,0" />
+            <TextBlock Text="تراجع" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+
+        <Button Style="{StaticResource Ui.Button.Toolbar}"
+                Command="{Binding RedoCommand}"
+                IsEnabled="{Binding CanRedo}"
+                Margin="0,0,8,0"
+                ToolTip="إعادة (Ctrl+Y)"
+                AutomationProperties.Name="إعادة">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static ui:Icons.Forward}" Style="{StaticResource Ui.Icon}" Margin="0,0,4,0" />
+            <TextBlock Text="إعادة" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+
+        <Button Style="{StaticResource Ui.Button.Secondary}"
+                Command="{Binding ResetSelectionsCommand}"
+                IsEnabled="{Binding CanResetSelections}"
+                Margin="0,0,8,0"
+                AutomationProperties.Name="إلغاء التحديدات">
+          <TextBlock Text="إلغاء التحديدات" VerticalAlignment="Center" />
+        </Button>
+
+        <Button Style="{StaticResource Ui.Button.Primary}"
+                Command="{Binding ApplyBatchCommand}"
+                IsEnabled="{Binding CanApplyBatch}"
+                Margin="0,0,8,0"
+                AutomationProperties.Name="تطبيق التوزيع">
+          <TextBlock Text="تطبيق التوزيع" VerticalAlignment="Center" />
+        </Button>
+
+        <Button Style="{StaticResource Ui.Button.Primary}"
+                Command="{Binding SaveCommand}"
+                IsEnabled="{Binding IsDirty}"
+                AutomationProperties.Name="حفظ التغييرات">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static ui:Icons.Save}" Style="{StaticResource Ui.Icon}" Margin="0,0,4,0" />
+            <TextBlock Text="حفظ التغييرات" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Command="{Binding CancelChangesCommand}" Content="إلغاء التغييرات" Margin="4" />
+      </WrapPanel>
+    </ui:PageScaffold.Actions>
+
+    <!-- Filters and Stat Cards -->
+    <ui:PageScaffold.Filters>
+      <StackPanel>
+        <!-- Stat Cards -->
+        <WrapPanel Orientation="Horizontal" Margin="0,0,0,12">
+          <ui:StatCard Label="الإسنادات المفلترة"
+                       Value="{Binding FilteredAssignmentsCount}"
+                       Glyph="{x:Static ui:Icons.Document}"
+                       Margin="0,0,12,0" />
+          <ui:StatCard Label="الحصص المبرمجة"
+                       Value="{Binding ScheduledPeriodsCount}"
+                       Glyph="{x:Static ui:Icons.Calendar}"
+                       Margin="0,0,12,0" />
+          <ui:StatCard Label="التغييرات المعلقة"
+                       Value="{Binding PendingChangesCount}"
+                       Glyph="{x:Static ui:Icons.Refresh}" />
+        </WrapPanel>
+
+        <!-- Filters Form -->
+        <WrapPanel Orientation="Horizontal">
+          <ui:FormField Label="المستوى" Width="180" Margin="0,0,12,0">
+            <ComboBox ItemsSource="{Binding LevelOptions}"
+                      SelectedItem="{Binding SelectedLevel, Mode=TwoWay}"
+                      AutomationProperties.Name="فلتر المستوى" />
+          </ui:FormField>
+
+          <ui:FormField Label="المادة" Width="180" Margin="0,0,12,0">
+            <ComboBox ItemsSource="{Binding SubjectOptions}"
+                      SelectedItem="{Binding SelectedSubject, Mode=TwoWay}"
+                      AutomationProperties.Name="فلتر المادة" />
+          </ui:FormField>
+
+          <ui:FormField Label="الأستاذ الحالي" Width="200" Margin="0,0,12,0">
+            <ComboBox ItemsSource="{Binding TeacherOptions}"
+                      SelectedItem="{Binding SelectedTeacher, Mode=TwoWay}"
+                      AutomationProperties.Name="فلتر الأستاذ" />
+          </ui:FormField>
+
+          <ui:FormField Label="بحث" Width="220">
+            <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                     AutomationProperties.Name="بحث الإسنادات" />
+          </ui:FormField>
+        </WrapPanel>
+        <Expander Header="مزامنة إسناد النقط (اختياري)">
+          <StackPanel>
+            <WrapPanel>
+              <CheckBox Content="مزامنة النقط عند حفظ التوزيع" IsChecked="{Binding SyncGrades}" IsEnabled="{Binding CanSyncGrades}" Margin="4" />
+              <CheckBox Content="الأسدس الأول" IsChecked="{Binding SemesterOne}" Margin="4" />
+              <CheckBox Content="الأسدس الثاني" IsChecked="{Binding SemesterTwo}" Margin="4" />
+              <Button Content="مراجعة السجلات والاستثناءات" Command="{Binding ReviewGradesCommand}" Margin="4" />
+            </WrapPanel>
+            <TextBlock Text="لا تتغير النقط أو الغياب. تُستثنى الأفواج والإسنادات التي لا يمكن إثباتها بدقة. تُطبق المزامنة فقط عند الحفظ." TextWrapping="Wrap" />
+            <ItemsControl ItemsSource="{Binding GradeReviewMessages}"><ItemsControl.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap" /></DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+          </StackPanel>
+        </Expander>
+      </StackPanel>
+    </ui:PageScaffold.Filters>
+
+    <!-- Content / Grid -->
+    <ui:StateView IsBusy="{Binding IsBusy}"
+                  IsEmpty="False"
+                  BusyText="جارٍ معالجة بيانات إعادة التوزيع…">
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <!-- Validation Conflicts Banner -->
+        <Border Grid.Row="0"
+                Visibility="{Binding HasValidationConflicts, Converter={StaticResource Ui.BoolToVisibility}}"
+                Background="{DynamicResource Pencil.DangerBg}"
+                BorderBrush="{DynamicResource Pencil.Danger}"
+                BorderThickness="1"
+                CornerRadius="{DynamicResource Pencil.RadiusMd}"
+                Padding="12"
+                Margin="0,0,0,12">
+          <StackPanel>
+            <TextBlock Text="{Binding ValidationSummary}"
+                       FontWeight="Bold"
+                       Foreground="{DynamicResource Pencil.Danger}"
+                       Margin="0,0,0,4" />
+            <ItemsControl ItemsSource="{Binding ValidationErrors}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding}"
+                             Foreground="{DynamicResource Pencil.DangerText}"
+                             Margin="8,0,0,0" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <!-- Redistribution Rows DataGrid -->
+        <DataGrid Grid.Row="1"
+                  ItemsSource="{Binding PagedRows}"
+                  AutoGenerateColumns="False"
+                  CanUserAddRows="False"
+                  CanUserDeleteRows="False"
+                  CanUserResizeRows="False"
+                  GridLinesVisibility="Horizontal"
+                  HeadersVisibility="Column"
+                  MinHeight="250"
+                  AutomationProperties.Name="جدول إعادة التوزيع">
+          <DataGrid.Columns>
+            <!-- Level -->
+            <DataGridTextColumn Header="المستوى"
+                                Binding="{Binding Level}"
+                                Width="140"
+                                IsReadOnly="True"
+                                ElementStyle="{StaticResource Ui.Text.Body}" />
+
+            <!-- Class & Subgroup -->
+            <DataGridTextColumn Header="القسم / الفوج"
+                                Binding="{Binding FormattedGroup}"
+                                Width="120"
+                                IsReadOnly="True"
+                                ElementStyle="{StaticResource Ui.Text.Body}" />
+
+            <!-- Subject -->
+            <DataGridTextColumn Header="المادة"
+                                Binding="{Binding SubjectName}"
+                                Width="130"
+                                IsReadOnly="True"
+                                ElementStyle="{StaticResource Ui.Text.Body}" />
+
+            <!-- Current Teacher -->
+            <DataGridTextColumn Header="الأستاذ الحالي"
+                                Binding="{Binding OriginalTeacherLabel}"
+                                Width="180"
+                                IsReadOnly="True"
+                                ElementStyle="{StaticResource Ui.Text.Body}" />
+
+            <!-- Target Teacher Dropdown -->
+            <DataGridTemplateColumn Header="الأستاذ الجديد (الهدف)" Width="240">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <ComboBox ItemsSource="{Binding CandidateTeachers}"
+                            SelectedItem="{Binding SelectedTargetTeacher, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            DisplayMemberPath="FormattedOption"
+                            AutomationProperties.Name="اختيار الأستاذ الجديد" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+
+            <!-- Weekly Periods -->
+            <DataGridTextColumn Header="الحصص"
+                                Binding="{Binding WeeklyPeriodsCount}"
+                                Width="70"
+                                IsReadOnly="True"
+                                ElementStyle="{StaticResource Ui.Cell.Number}" />
+
+            <!-- Time Chips -->
+            <DataGridTemplateColumn Header="التوقيت الأسبوعي" Width="*">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <ItemsControl ItemsSource="{Binding TimeChips}">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <WrapPanel Orientation="Horizontal" />
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate>
+                        <Border Style="{DynamicResource Ui.Chip.Primary}" Margin="0,0,4,0">
+                          <TextBlock Text="{Binding}" Style="{DynamicResource Ui.Chip.Text}" />
+                        </Border>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+
+            <!-- Status / Validation Message -->
+            <DataGridTemplateColumn Header="الحالة" Width="140">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding ValidationMessage}"
+                             TextWrapping="Wrap"
+                             VerticalAlignment="Center">
+                    <TextBlock.Style>
+                      <Style TargetType="TextBlock" BasedOn="{StaticResource Ui.Text.Body}">
+                        <Style.Triggers>
+                          <DataTrigger Binding="{Binding HasConflict}" Value="True">
+                            <Setter Property="Foreground" Value="{DynamicResource Pencil.Danger}" />
+                            <Setter Property="FontWeight" Value="SemiBold" />
+                          </DataTrigger>
+                        </Style.Triggers>
+                      </Style>
+                    </TextBlock.Style>
+                  </TextBlock>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+          </DataGrid.Columns>
+        </DataGrid>
+
+        <!-- Pagination Bar -->
+        <Border Grid.Row="2"
+                Background="{DynamicResource Pencil.SurfaceAlt}"
+                Padding="12,8"
+                Margin="0,8,0,0"
+                CornerRadius="{DynamicResource Pencil.RadiusMd}">
+          <DockPanel LastChildFill="False">
+            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+              <Button Style="{StaticResource Ui.Button.Toolbar}"
+                      Command="{Binding FirstPageCommand}"
+                      IsEnabled="{Binding CanGoFirst}"
+                      Margin="0,0,4,0"
+                      ToolTip="الصفحة الأولى"
+                      AutomationProperties.Name="الصفحة الأولى">
+                <TextBlock Text="«" FontSize="{DynamicResource Pencil.FontSize.Body}" FontWeight="Bold" />
+              </Button>
+
+              <Button Style="{StaticResource Ui.Button.Toolbar}"
+                      Command="{Binding PreviousPageCommand}"
+                      IsEnabled="{Binding CanGoPrevious}"
+                      Margin="0,0,8,0"
+                      ToolTip="الصفحة السابقة"
+                      AutomationProperties.Name="الصفحة السابقة">
+                <TextBlock Text="‹" FontSize="{DynamicResource Pencil.FontSize.Body}" FontWeight="Bold" />
+              </Button>
+
+              <TextBlock Text="{Binding PageIndicator}"
+                         Style="{StaticResource Ui.Text.Body}"
+                         VerticalAlignment="Center"
+                         Margin="8,0" />
+
+              <Button Style="{StaticResource Ui.Button.Toolbar}"
+                      Command="{Binding NextPageCommand}"
+                      IsEnabled="{Binding CanGoNext}"
+                      Margin="8,0,4,0"
+                      ToolTip="الصفحة التالية"
+                      AutomationProperties.Name="الصفحة التالية">
+                <TextBlock Text="›" FontSize="{DynamicResource Pencil.FontSize.Body}" FontWeight="Bold" />
+              </Button>
+
+              <Button Style="{StaticResource Ui.Button.Toolbar}"
+                      Command="{Binding LastPageCommand}"
+                      IsEnabled="{Binding CanGoLast}"
+                      ToolTip="الصفحة الأخيرة"
+                      AutomationProperties.Name="الصفحة الأخيرة">
+                <TextBlock Text="»" FontSize="{DynamicResource Pencil.FontSize.Body}" FontWeight="Bold" />
+              </Button>
+            </StackPanel>
+
+            <TextBlock DockPanel.Dock="Right"
+                       Text="{Binding FilteredAssignmentsCount, StringFormat='{}إجمالي الإسنادات: {0}'}"
+                       Style="{StaticResource Ui.Text.Muted}"
+                       VerticalAlignment="Center" />
+          </DockPanel>
+        </Border>
+      </Grid>
+    </ui:StateView>
+
+    <ui:PageScaffold.Footer>
+      <TextBlock Text="{Binding ValidationSummary}" Style="{StaticResource Ui.Text.Caption}" />
+    </ui:PageScaffold.Footer>
+  </ui:PageScaffold>
+</UserControl>

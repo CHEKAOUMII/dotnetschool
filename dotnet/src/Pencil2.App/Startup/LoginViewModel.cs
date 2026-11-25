@@ -4,6 +4,7 @@
 // the generic error text (the pre-shell window has no toast surface).
 
 using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.Application.Auth;
 using Serilog;
@@ -110,7 +111,13 @@ public sealed class LoginViewModel : PageViewModel
         }
         catch (Exception ex)
         {
-            ErrorMessage = DescribeError(ex).Message;
+            UserError error = DescribeError(ex);
+            if (error.Kind == ErrorKind.Cancelled)
+            {
+                return false;
+            }
+
+            ErrorMessage = error.Message;
             LoginFailed?.Invoke();
             return false;
         }
@@ -158,7 +165,13 @@ public sealed class LoginViewModel : PageViewModel
         }
         catch (Exception ex)
         {
-            ErrorMessage = DescribeError(ex).Message;
+            UserError error = DescribeError(ex);
+            if (error.Kind == ErrorKind.Cancelled)
+            {
+                return false;
+            }
+
+            ErrorMessage = error.Message;
             PasswordChangeFailed?.Invoke();
             return false;
         }

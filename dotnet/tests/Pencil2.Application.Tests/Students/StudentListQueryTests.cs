@@ -380,6 +380,126 @@ public sealed class StudentListQueryServiceTests
         Assert.Equal(1, paged.Total);
     }
 
+    [Fact]
+    public async Task LoadListAsyncRequiresCycle()
+    {
+        FakeStudentRepository repo = new([]);
+        StudentListQueryService service = new(
+            repo, new StubActorProvider(new ActorContext(7, " ", new HashSet<string>())));
+
+        AuthorizationException error = await Assert.ThrowsAsync<AuthorizationException>(() =>
+            service.LoadListAsync("2025/2026"));
+        Assert.Equal(AuthorizationErrorCodes.CycleRequired, error.Code);
+    }
+
+    [Fact]
+    public async Task LoadListAsyncReadsRosterAndDerivedLevelsExactlyOncePerCall()
+    {
+        FakeStudentRepository repo = new(
+        [
+            FakeStudent(1, "M1", "أ", "m", "S1", ""),
+            FakeStudent(2, "M2", "ب", "f", "S2", ""),
+        ]);
+        Dictionary<string, string> derived = new(StringComparer.Ordinal)
+        {
+            ["S1"] = "الأولى",
+            ["S2"] = "الثانية",
+        };
+        CountingSectionLevelProvider sections = new(derived);
+        StudentListQueryService service = new(repo, Provider, sections);
+
+        StudentListLoad load = await service.LoadListAsync("2025/2026");
+
+        // Candidate 07: one scoped load = one roster read + one derived-level read.
+        Assert.Equal(1, repo.ListByYearCalls);
+        Assert.Equal(1, sections.Calls);
+        Assert.Equal([1, 2], load.Roster.Select(s => s.Id).ToList());
+        Assert.Equal(["الأولى", "الثانية"], load.Options.Levels.ToList());
+        Assert.Equal(["S1", "S2"], load.Options.Classes.ToList());
+        Assert.Equal(derived, load.Options.DerivedLevels);
+
+        // A refresh is another single combined load, not a pile of reads.
+        await service.LoadListAsync("2025/2026");
+        Assert.Equal(2, repo.ListByYearCalls);
+        Assert.Equal(2, sections.Calls);
+    }
+
+    [Fact]
+    public async Task LoadListAsyncWithoutProviderMakesOneRosterReadAndNoDerivedRead()
+    {
+        FakeStudentRepository repo = new([FakeStudent(1, "M1", "أحمد", "m", "S1", "الأولى")]);
+        StudentListQueryService service = new(repo, Provider);
+
+        StudentListLoad load = await service.LoadListAsync("2025/2026");
+
+        Assert.Equal(1, repo.ListByYearCalls);
+        Assert.Null(load.Options.DerivedLevels);
+        Assert.Equal(["الأولى"], load.Options.Levels.ToList());
+        Assert.Single(load.Roster);
+    }
+
+    [Fact]
+    public async Task LoadListAsyncMatchesTheSeparateRosterAndOptionsReads()
+    {
+        FakeStudentRepository repo = new(
+        [
+            FakeStudent(1, "M1", "كريم", "m", "S1", "الأولى"),
+            FakeStudent(2, "M2", "بدر", "f", "S2", ""),
+            FakeStudent(3, "M3", "أحمد", "m", "S2", ""),
+        ]);
+        Dictionary<string, string> derived = new(StringComparer.Ordinal) { ["S2"] = "الثانية" };
+        CountingSectionLevelProvider sections = new(derived);
+        StudentListQueryService service = new(repo, Provider, sections);
+
+        StudentListLoad load = await service.LoadListAsync("2025/2026");
+        IReadOnlyList<StudentDto> roster = await service.ListAllAsync(new StudentListFilter(), "2025/2026");
+        StudentListFilterOptions options = await service.GetFilterOptionsAsync("2025/2026");
+
+        Assert.Equal(roster.Select(s => s.Id), load.Roster.Select(s => s.Id));
+        Assert.Equal(options.Levels.ToList(), load.Options.Levels.ToList());
+        Assert.Equal(options.Classes.ToList(), load.Options.Classes.ToList());
+        Assert.Equal(options.SectionToLevel, load.Options.SectionToLevel);
+        Assert.Equal(options.DerivedLevels, load.Options.DerivedLevels);
+    }
+
+    [Fact]
+    public async Task LoadListAsyncUsesTheSameCycleForLevelsWhenTheSessionChangesDuringRosterRead()
+    {
+        MutableActorProvider actor = new(Provider.Current);
+        FakeStudentRepository repo = new([FakeStudent(1, "M1", "أحمد", "m", "S1", "")])
+        {
+            RosterRead = () => actor.Current = actor.Current with { CycleCode = "B" },
+        };
+        CountingSectionLevelProvider sections = new(new Dictionary<string, string> { ["S1"] = "الأولى" });
+        StudentListQueryService service = new(new StudentQueryService(repo, actor), actor, sections);
+
+        StudentListLoad load = await service.LoadListAsync("2025/2026");
+
+        Assert.Equal("B", actor.Current.CycleCode);
+        Assert.Equal(Provider.Current.CycleCode, sections.LastCycle);
+        Assert.Equal(["الأولى"], load.Options.Levels.ToList());
+    }
+
+    private sealed class MutableActorProvider(ActorContext actor) : IActorProvider
+    {
+        public ActorContext Current { get; set; } = actor;
+    }
+
+    private sealed class CountingSectionLevelProvider(
+        IReadOnlyDictionary<string, string> levels) : ISectionLevelProvider
+    {
+        public int Calls { get; private set; }
+        public string? LastCycle { get; private set; }
+
+        public Task<IReadOnlyDictionary<string, string>> GetLevelsAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default)
+        {
+            Calls++;
+            LastCycle = cycleCode;
+            return Task.FromResult(levels);
+        }
+    }
+
     private static Student FakeStudent(int id, string code, string name, string gender, string section, string level)
     {
         return new Student
@@ -401,8 +521,15 @@ public sealed class StudentListQueryServiceTests
 
         public FakeStudentRepository(IReadOnlyList<Student> rows) => _rows = rows;
 
-        public Task<IReadOnlyList<Student>> ListByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
-            Task.FromResult(_rows);
+        public int ListByYearCalls { get; private set; }
+        public Action? RosterRead { get; init; }
+
+        public Task<IReadOnlyList<Student>> ListByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default)
+        {
+            ListByYearCalls++;
+            RosterRead?.Invoke();
+            return Task.FromResult(_rows);
+        }
 
         public Task<(IReadOnlyList<Student> Rows, int Total)> ListPagedAsync(string schoolYear, string cycleCode, int pageSize, int offset, CancellationToken ct = default) =>
             throw new NotImplementedException();

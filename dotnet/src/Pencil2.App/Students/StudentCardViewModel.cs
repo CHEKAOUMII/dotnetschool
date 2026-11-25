@@ -38,8 +38,11 @@ public sealed class StudentCardViewModel : PageViewModel
             {
                 if (Card is not null)
                 {
-                    if (navigation is not null && (!await navigation.CanLeaveAsync(ct).ConfigureAwait(true)
-                        || !await navigation.NavigateAsync("student-profile-prototype", new StudentProfileRequest(Card.Student.Code), ct).ConfigureAwait(true)))
+                    if (navigation is not null
+                        && !await navigation.NavigateAsync(
+                            "student-profile-prototype",
+                            new StudentProfileRequest(Card.Student.Code),
+                            ct).ConfigureAwait(true))
                     {
                         return;
                     }

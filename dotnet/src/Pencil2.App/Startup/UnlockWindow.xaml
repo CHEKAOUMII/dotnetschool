@@ -13,6 +13,7 @@
                Style="{StaticResource Ui.Text.Muted}" TextWrapping="Wrap" Margin="0,0,0,16" />
     <TextBlock x:Name="ErrorText" Style="{StaticResource Ui.Text.Body}"
                Foreground="{DynamicResource Pencil.Danger}" TextWrapping="Wrap"
+               AutomationProperties.LiveSetting="Assertive"
                Visibility="Collapsed" Margin="0,0,0,12" />
     <CheckBox x:Name="UseRecovery" Content="استخدام مفتاح الاسترداد" Margin="0,0,0,12"
               Checked="Mode_Changed" Unchecked="Mode_Changed" />

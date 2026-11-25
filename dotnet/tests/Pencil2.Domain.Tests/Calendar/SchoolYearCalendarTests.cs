@@ -137,4 +137,41 @@ public sealed class SchoolYearCalendarTests
             SchoolYearState.Closed,
             dataCalendar.EvaluateState(new DateOnly(2026, 8, 1)));
     }
+
+    [Theory]
+    [InlineData("2026/2027", 8, "2026-08")]
+    [InlineData("2026/2027", 9, "2026-09")]
+    [InlineData("2026/2027", 12, "2026-12")]
+    [InlineData("2026/2027", 1, "2027-01")]
+    [InlineData("2026/2027", 7, "2027-07")]
+    [InlineData("  2025/2026  ", 8, "2025-08")]
+    [InlineData("1999/2000", 8, "1999-08")]
+    public void SchoolYearMonthConversionFollowsAugustBoundary(
+        string schoolYear, int month, string expectedYearMonth)
+    {
+        Assert.True(SchoolYearCalendar.TryToYearMonth(schoolYear, month, out string? tryYearMonth));
+        Assert.Equal(expectedYearMonth, tryYearMonth);
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-1)]
+    [InlineData(13)]
+    public void SchoolYearMonthConversionRejectsOutOfRangeMonths(int invalidMonth)
+    {
+        Assert.False(SchoolYearCalendar.TryToYearMonth("2026/2027", invalidMonth, out string? ym));
+        Assert.Null(ym);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("2026-2027")]
+    [InlineData("2026/2028")]
+    [InlineData("invalid")]
+    public void SchoolYearMonthConversionHandlesMalformedSchoolYear(string? malformedYear)
+    {
+        Assert.False(SchoolYearCalendar.TryToYearMonth(malformedYear, 8, out string? ym));
+        Assert.Null(ym);
+    }
 }

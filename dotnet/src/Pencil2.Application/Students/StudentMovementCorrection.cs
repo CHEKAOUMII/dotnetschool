@@ -279,14 +279,14 @@ public static class StudentMovementCorrection
         if (request.ProposedMovementType == MovementType.Arrival && request.ProposedStudentStatus != StudentStatus.Active)
         {
             throw new StudentValidationException(
-                "حركة الوافد (Arrival) تتطلب أن تكون وضعية التلميذ متمدرس (Active).");
+                "حركة الوافد تتطلب أن تكون وضعية التلميذ متمدرس.");
         }
 
         if (request.ProposedMovementType is MovementType.Departure or MovementType.Dropout
             && request.ProposedStudentStatus != StudentStatus.Inactive)
         {
             throw new StudentValidationException(
-                "حركة المغادرة أو الانقطاع (Departure/Dropout) تتطلب أن تكون وضعية التلميذ غير متمدرس (Inactive).");
+                "حركة المغادرة أو الانقطاع تتطلب أن تكون وضعية التلميذ غير متمدرس.");
         }
 
         if (request.ProposedMovementType == MovementType.Internal)
@@ -294,13 +294,13 @@ public static class StudentMovementCorrection
             if (string.IsNullOrWhiteSpace(request.ProposedToSection))
             {
                 throw new StudentValidationException(
-                    "الحركة الداخلية (Internal) تتطلب تحديد القسم الهدف.");
+                    "الحركة الداخلية تتطلب تحديد القسم الهدف.");
             }
 
             if (!string.Equals(request.ProposedToSection, request.ProposedStudentSection, StringComparison.Ordinal))
             {
                 throw new StudentValidationException(
-                    "في الحركة الداخلية (Internal) يجب أن يتطابق القسم الهدف مع قسم التلميذ المعتمد.");
+                    "في الحركة الداخلية يجب أن يتطابق القسم الهدف مع قسم التلميذ المعتمد.");
             }
         }
 

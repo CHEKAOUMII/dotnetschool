@@ -78,7 +78,7 @@ public sealed class CalculationPolicyTests
         Assert.Equal(CalculationReferenceDate.SourceCurrentDate, sel.SourceKind);
         Assert.False(sel.IsExplicit);
         Assert.False(sel.IsHistoricalDefault);
-        Assert.Equal("2026-11-05 (تاريخ اليوم)", sel.DisplayText);
+        Assert.Equal("05/11/2026 (تاريخ اليوم)", sel.DisplayText);
     }
 
     [Fact]

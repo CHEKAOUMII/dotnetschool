@@ -228,6 +228,28 @@ public sealed class FetTimetableValidatorTests
     }
 
     [Fact]
+    public async Task ValidateAsyncPopulatesSkippedOtherCycleCodesInFirstSeenOrder()
+    {
+        FetTimetableValidator validator = Validator();
+        ImportRow[] rows =
+        [
+            Row(new FetRowSpec(1) { Cycle = CycleCodes.Collegial, Slot = "H1" }),
+            Row(new FetRowSpec(2) { Cycle = CycleCodes.Primary, Slot = "H2" }),
+            Row(new FetRowSpec(3) { Cycle = CycleCodes.Collegial, Slot = "H3" }),
+            Row(new FetRowSpec(4) { Cycle = CycleCodes.Qualifiant, Slot = "H4" }),
+        ];
+
+        ImportReviewReport review = await validator.ValidateAsync(rows, "sample.fet", Context());
+        FetTimetableSummary summary = Assert.IsType<FetTimetableSummary>(review.FetSummary);
+
+        Assert.Equal(1, review.ValidRows);
+        Assert.Equal(3, summary.SkippedOtherCycleSlots);
+        Assert.Equal(
+            [CycleCodes.Collegial, CycleCodes.Primary],
+            summary.SkippedOtherCycleCodes);
+    }
+
+    [Fact]
     public async Task RejectsUnknownDaysOutOfRangeSlotsMissingTeachersAndLaterSlotConflicts()
     {
         FetTimetableValidator validator = Validator();

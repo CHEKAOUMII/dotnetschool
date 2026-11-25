@@ -505,7 +505,7 @@ public sealed class HistoricalRulePackageTests
         string missingYear = "2024/2025";
         await using Database fixture = await Database.CreateAsync();
         fixture.Actor.CorrectionStamp = fixture.Actor.CorrectionStamp with { SelectedYear = missingYear };
-        await Assert.ThrowsAnyAsync<InvalidOperationException>(() =>
+        await Assert.ThrowsAsync<BusinessRuleException>(() =>
             fixture.Service.PreviewAsync(missingYear, Cycle, Package(missingYear, 7)));
         await using Pencil2DbContext db = fixture.Factory.CreateDbContext();
         Assert.False(await db.RuleSets.AnyAsync(row => row.SchoolYear == missingYear));

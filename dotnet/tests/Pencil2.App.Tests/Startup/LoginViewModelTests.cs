@@ -176,4 +176,44 @@ public sealed class LoginViewModelTests
         Assert.False(vm.IsBusy);
         Assert.Empty(sink.Reported);
     }
+
+    [Fact]
+    public async Task LoginAndChangePasswordCancellationReturnFalseWithoutErrorMessageOrFailureEvents()
+    {
+        using TestHost host = await CreateSignedInHostAsync();
+        LoginService login = host.Services.GetRequiredService<LoginService>();
+        LoginResult signedIn = await login.LoginAsync("admin", Password);
+        await host.Services.GetRequiredService<UserAdminService>()
+            .ResetPasswordAsync(signedIn.User!.Id, "Temp-passw0rd!");
+
+        ResxLocalizer localizer = new();
+        WpfMessageService messages = new(localizer);
+        CommandErrorSink sink = new(messages, localizer);
+        LoginViewModel vm = new(login, remembered: null, sink)
+        {
+            Username = "admin",
+        };
+        bool loginFailed = false;
+        bool passwordChangeFailed = false;
+        vm.LoginFailed += () => loginFailed = true;
+        vm.PasswordChangeFailed += () => passwordChangeFailed = true;
+
+        using var cts = new CancellationTokenSource();
+        await cts.CancelAsync();
+
+        bool loginOk = await vm.LoginAsync(new LoginRequest("Temp-passw0rd!", RememberMe: false), cts.Token);
+        Assert.False(loginOk);
+        Assert.False(loginFailed);
+        Assert.Null(vm.ErrorMessage);
+
+        // Advance into the temporary-password step with a live token, then cancel ChangePasswordAsync.
+        Assert.False(await vm.LoginAsync(new LoginRequest("Temp-passw0rd!", RememberMe: false)));
+        bool changeOk = await vm.ChangePasswordAsync(
+            new PasswordChangeRequest("Temp-passw0rd!", "New-passw0rd!", "New-passw0rd!"),
+            cts.Token);
+
+        Assert.False(changeOk);
+        Assert.False(passwordChangeFailed);
+        Assert.Null(vm.ErrorMessage);
+    }
 }

@@ -61,7 +61,7 @@ public sealed class FetReader : IKindImportReader
         }
         catch (FetDocumentParseException exception)
         {
-            throw new ImportReadException(exception.Code, exception.Message);
+            throw new ImportReadException(exception.Code, exception.Message, exception);
         }
     }
 

@@ -827,7 +827,7 @@ public sealed class EfStudentRepository : IStudentRepository
                 throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, string.Empty);
             }
 
-            throw new StudentValidationException($"Unknown student code: {studentCode}");
+            throw new StudentValidationException($"لا يوجد تلميذ بالرمز {studentCode}.");
         }
         // --- STEP3-CYCLE-WHERE-END ---
 
@@ -890,7 +890,7 @@ public sealed class EfStudentRepository : IStudentRepository
         {
             if (!studentsByKey.TryGetValue((item.StudentCode, item.SchoolYear), out Student? student))
             {
-                throw new StudentValidationException($"Unknown student code: {item.StudentCode}");
+                throw new StudentValidationException($"لا يوجد تلميذ بالرمز {item.StudentCode}.");
             }
 
             if (!string.Equals(student.CycleCode, cycleCode, StringComparison.Ordinal))
@@ -1009,13 +1009,6 @@ public sealed class EfStudentRepository : IStudentRepository
                 if (value is string schoolName)
                 {
                     student.SchoolName = schoolName;
-                }
-
-                break;
-            case "school_year":
-                if (value is string schoolYear)
-                {
-                    student.SchoolYear = schoolYear;
                 }
 
                 break;

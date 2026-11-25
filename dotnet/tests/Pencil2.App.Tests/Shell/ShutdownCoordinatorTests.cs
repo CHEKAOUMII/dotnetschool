@@ -2,6 +2,7 @@
 // backup off the UI thread before the window closes.
 using System.Windows;
 using System.Windows.Threading;
+using Microsoft.Extensions.Time.Testing;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Shell;
@@ -123,6 +124,159 @@ public sealed class ShutdownCoordinatorTests
     }
 
     [Fact]
+    public async Task DefaultCloseUsesExitBackupTimeoutAndAwaitsTimeoutWarningBeforeClosing()
+    {
+        var time = new FakeTimeProvider();
+        var backupGate = new TaskCompletionSource<BackupManifest>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var backup = new FakeBackupService(ct =>
+        {
+            ct.Register(() => backupGate.TrySetCanceled(ct));
+            return backupGate.Task;
+        });
+        var presented = new TaskCompletionSource<Exception>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var presentationGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int closes = 0;
+        bool notificationFinishedBeforeClose = false;
+        ShutdownCoordinator coordinator = new(
+            backup,
+            _ => { },
+            _ => { },
+            timeProvider: time,
+            presentBackupFailure: ex =>
+            {
+                presented.TrySetResult(ex);
+                return presentationGate.Task;
+            });
+
+        Task<bool> close = coordinator.RequestCloseAsync(() =>
+        {
+            notificationFinishedBeforeClose = presentationGate.Task.IsCompletedSuccessfully;
+            closes++;
+        });
+        await backup.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(close.IsCompleted);
+
+        time.Advance(ShutdownCoordinator.ExitBackupTimeout - TimeSpan.FromMilliseconds(1));
+        Assert.False(close.IsCompleted);
+        Assert.False(presented.Task.IsCompleted);
+        Assert.Equal(0, closes);
+
+        time.Advance(TimeSpan.FromMilliseconds(1));
+        Exception failure = await presented.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.IsType<TimeoutException>(failure);
+        Assert.True(backup.LastToken.IsCancellationRequested);
+        Assert.Equal(1, backup.CreateCalls);
+
+        // The window stays open while the warning is on screen.
+        Assert.False(close.IsCompleted);
+        Assert.Equal(0, closes);
+
+        presentationGate.SetResult();
+        Assert.False(await close.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(1, closes);
+        Assert.True(notificationFinishedBeforeClose);
+        Assert.Equal(1, backup.CreateCalls);
+    }
+
+    [Fact]
+    public async Task FailedBackupPresentsOnceBeforeCloseAndCompletionDoesNotRepeatIt()
+    {
+        var failure = new InvalidOperationException("disk full");
+        var backupGate = new TaskCompletionSource<BackupManifest>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var backup = new FakeBackupService(_ => backupGate.Task);
+        var presented = new TaskCompletionSource<Exception>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var presentationGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int notifications = 0;
+        int closes = 0;
+        ShutdownCoordinator coordinator = new(
+            backup,
+            _ => { },
+            _ => { },
+            presentBackupFailure: ex =>
+            {
+                notifications++;
+                presented.TrySetResult(ex);
+                return presentationGate.Task;
+            });
+
+        Task<bool> close = coordinator.RequestCloseAsync(() => closes++);
+        await backup.Started.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        backupGate.SetException(failure);
+
+        Assert.Same(failure, await presented.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.False(close.IsCompleted);
+        Assert.Equal(0, closes);
+
+        // A close request while the warning is shown must not start another
+        // backup or a second warning.
+        Assert.False(await coordinator.RequestCloseAsync(() => closes++));
+        Assert.Equal(0, closes);
+        Assert.Equal(1, notifications);
+        Assert.Equal(1, backup.CreateCalls);
+
+        presentationGate.SetResult();
+        Assert.False(await close.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Equal(1, closes);
+        Assert.Equal(1, backup.CreateCalls);
+
+        Assert.True(await coordinator.RequestCloseAsync(() => closes++));
+        Assert.Equal(1, notifications);
+        Assert.Equal(1, closes);
+        Assert.Equal(1, backup.CreateCalls);
+    }
+
+    [Fact]
+    public async Task SuccessfulCloseDoesNotPresentAWarningOrRepeatBackup()
+    {
+        var backup = new FakeBackupService(_ => Task.FromResult(Manifest));
+        int notifications = 0;
+        int closes = 0;
+        ShutdownCoordinator coordinator = new(
+            backup,
+            _ => { },
+            _ => Assert.Fail("no failure expected"),
+            presentBackupFailure: _ =>
+            {
+                notifications++;
+                return Task.CompletedTask;
+            });
+
+        Assert.False(await coordinator.RequestCloseAsync(() => closes++));
+        Assert.True(await coordinator.RequestCloseAsync(() => closes++));
+
+        Assert.Equal(0, notifications);
+        Assert.Equal(1, closes);
+        Assert.Equal(1, backup.CreateCalls);
+    }
+
+    [Fact]
+    public async Task BoundedPathWithoutPresentationStillClosesOnFailure()
+    {
+        var failure = new InvalidOperationException("disk full");
+        var backup = new FakeBackupService(_ => Task.FromException<BackupManifest>(failure));
+        var logged = new List<Exception>();
+        int notifications = 0;
+        int closes = 0;
+        ShutdownCoordinator coordinator = new(
+            backup,
+            _ => { },
+            logged.Add,
+            presentBackupFailure: _ =>
+            {
+                notifications++;
+                return Task.CompletedTask;
+            });
+
+        Assert.False(await coordinator.RequestCloseAsync(
+            () => closes++, ShutdownCoordinator.ExitBackupTimeout, presentFailure: false));
+
+        Assert.Equal(0, notifications);
+        Assert.Same(failure, Assert.Single(logged));
+        Assert.Equal(1, closes);
+        Assert.Equal(1, backup.CreateCalls);
+    }
+
+    [Fact]
     public async Task ExitBackupTokenIsCancelledWhenTheBoundExpires()
     {
         var backupTcs = new TaskCompletionSource<BackupManifest>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -225,7 +379,12 @@ public sealed class ShutdownCoordinatorTests
         bool closed = false;
         ResxLocalizer localizer = new();
         ConfirmMessages messages = new() { ConfirmAnswer = false };
-        NavigationService navigation = new(messages, localizer);
+        NavigationService navigation = new(
+            messages,
+            localizer,
+            new PageRegistry(),
+            FakeModuleAvailability.AllAvailable(),
+            TestActorProvider.Admin());
         navigation.RegisterFactory("dirty", () => new DirtyPage());
         Assert.True(await navigation.NavigateAsync("dirty"));
 
@@ -259,6 +418,129 @@ public sealed class ShutdownCoordinatorTests
         Assert.False(backupStartedDuringRefusal);
     }
 
+    [Fact]
+    public async Task PresentedBackupFailureLogsOnlyThroughPresenterUnlessPresenterThrows()
+    {
+        var failure = new InvalidOperationException("disk full");
+        var loggedWhenPresented = new List<Exception>();
+        ShutdownCoordinator okPresenterCoordinator = new(
+            new FakeBackupService(_ => Task.FromException<BackupManifest>(failure)),
+            _ => { },
+            loggedWhenPresented.Add,
+            presentBackupFailure: _ => Task.CompletedTask);
+
+        await okPresenterCoordinator.RequestCloseAsync(() => { });
+        Assert.Empty(loggedWhenPresented);
+
+        var presenterError = new InvalidOperationException("dialog failed");
+        var loggedWhenThrowing = new List<Exception>();
+        ShutdownCoordinator throwingPresenterCoordinator = new(
+            new FakeBackupService(_ => Task.FromException<BackupManifest>(failure)),
+            _ => { },
+            loggedWhenThrowing.Add,
+            presentBackupFailure: _ => Task.FromException(presenterError));
+
+        await throwingPresenterCoordinator.RequestCloseAsync(() => { });
+        Assert.Equal([failure, presenterError], loggedWhenThrowing);
+    }
+
+    [Fact]
+    public async Task ShellWindowClosingWhenLifecycleIsClosingSkipsDirtyGuardAndDisposesViewModel()
+    {
+        ResxLocalizer localizer = new();
+        WpfMessageService wpfMessages = new(localizer);
+        List<(string Message, MessageSeverity Severity)> fallbackToasts = [];
+        wpfMessages.NoSurfaceFallback = (msg, sev) => fallbackToasts.Add((msg, sev));
+
+        NavigationService navigation = new(
+            wpfMessages,
+            localizer,
+            new PageRegistry(),
+            FakeModuleAvailability.AllAvailable(),
+            TestActorProvider.Admin());
+        navigation.RegisterFactory("dirty", () => new DirtyPage());
+        Assert.True(await navigation.NavigateAsync("dirty"));
+
+        var lifecycle = new DatabaseLifecycle();
+        lifecycle.MarkOpen();
+        lifecycle.MarkRestoring();
+        lifecycle.MarkClosing();
+
+        bool closed = false;
+        var backup = new FakeBackupService(_ => Task.FromResult(Manifest));
+        WpfTestApp.Run(() =>
+        {
+            ShellViewModel shell = NewShell(navigation, wpfMessages);
+            ShutdownCoordinator coordinator = new(backup, _ => { }, ex => throw ex, lifecycle);
+            ShellWindow window = new(coordinator, navigation, lifecycle: lifecycle)
+            {
+                DataContext = shell,
+                Width = 800,
+                Height = 600,
+                ShowInTaskbar = false,
+            };
+            window.Closed += (_, _) => closed = true;
+            window.Show();
+            window.Close();
+
+            Assert.True(closed);
+            Assert.Equal(0, backup.CreateCalls);
+
+            wpfMessages.Toast("late warning", MessageSeverity.Warning);
+            Assert.Empty(shell.Toasts);
+            Assert.Equal([("late warning", MessageSeverity.Warning)], fallbackToasts);
+        });
+    }
+
+    [Fact]
+    public void ShellWindowClosingReportsAsyncExceptionsToErrorSink()
+    {
+        var sink = new Pencil2.App.Tests.TestDoubles.RecordingErrorSink();
+        var throwingNav = new ThrowingLeaveNavigationService();
+        bool closed = false;
+
+        WpfTestApp.Run(() =>
+        {
+            ShellViewModel shell = NewShell();
+            var backup = new FakeBackupService(_ => Task.FromResult(Manifest));
+            ShutdownCoordinator coordinator = new(backup, _ => { }, ex => throw ex);
+            ShellWindow window = new(coordinator, throwingNav, errors: sink)
+            {
+                DataContext = shell,
+                Width = 800,
+                Height = 600,
+                ShowInTaskbar = false,
+            };
+            window.Closed += (_, _) => closed = true;
+            window.Show();
+            window.Close();
+            window.UpdateLayout();
+
+            Assert.Single(sink.Reported);
+            Assert.IsType<InvalidOperationException>(sink.Reported[0]);
+
+            // Allow clean close so no window lingers on WpfTestApp.
+            throwingNav.ThrowOnLeave = false;
+            window.Close();
+            PumpUntil(() => closed, TimeSpan.FromSeconds(10));
+            Assert.True(closed);
+        });
+    }
+
+    private sealed class ThrowingLeaveNavigationService : INavigationService
+    {
+        public bool ThrowOnLeave { get; set; } = true;
+        public string? CurrentPageId => null;
+        public object? CurrentViewModel => null;
+        public IReadOnlyCollection<string> RegisteredPageIds => [];
+        public event EventHandler<string>? Navigated { add { } remove { } }
+        public void RegisterFactory(string pageId, Func<object> viewModelFactory) { }
+        public Task<bool> CanLeaveAsync(CancellationToken ct = default) =>
+            ThrowOnLeave ? Task.FromException<bool>(new InvalidOperationException("leave guard boom")) : Task.FromResult(true);
+        public Task<bool> NavigateAsync(string pageId, CancellationToken ct = default) => Task.FromResult(false);
+        public Task<bool> NavigateAsync(string pageId, object? parameter, CancellationToken ct = default) => Task.FromResult(false);
+    }
+
     private static void PumpUntil(Func<bool> done, TimeSpan timeout)
     {
         DateTime deadline = DateTime.UtcNow + timeout;
@@ -282,17 +564,24 @@ public sealed class ShutdownCoordinatorTests
     {
         ResxLocalizer localizer = new();
         messages ??= new WpfMessageService(localizer);
+        PageRegistry registry = new();
+        IModuleAvailability availability = FakeModuleAvailability.UnavailablePagePorts();
         if (navigation is null)
         {
-            NavigationService created = new(messages, localizer);
+            NavigationService created = new(
+                messages,
+                localizer,
+                registry,
+                availability,
+                TestActorProvider.Admin());
             PageRegistrations.RegisterFactories(created, _ => new object());
             navigation = created;
         }
 
         return new ShellViewModel(
-            new PageRegistry(), navigation, messages, new ThemeManager(), localizer,
+            registry, navigation, messages, new ThemeManager(), localizer,
             new Pencil2.App.Common.Mvvm.CommandErrorSink(messages, localizer),
-            FakeModuleAvailability.UnavailablePagePorts(), null, schoolYears: null, role: "admin");
+            availability, null, schoolYears: null, role: "admin");
     }
 
     private sealed class ConfirmMessages : IMessageService
@@ -360,6 +649,9 @@ public sealed class ShutdownCoordinatorTests
             Started.TrySetResult();
             return create(cancellationToken);
         }
+
+        public Task<BackupManifest> ExportBackupAsync(string destinationDirectory, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
 
         public Task<BackupValidationResult> ValidateBackupAsync(string backupPath, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();

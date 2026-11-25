@@ -1,0 +1,88 @@
+// M0: users / user_cycle_access / settings / school_identity / page_role_access /
+// login_attempts mappings (Electron schema.js column names preserved).
+
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Pencil2.Domain.Identity;
+using Pencil2.Infrastructure.Audit;
+
+namespace Pencil2.Infrastructure.Data;
+
+public sealed class UserAccountConfiguration : IEntityTypeConfiguration<UserAccount>
+{
+    public void Configure(EntityTypeBuilder<UserAccount> builder)
+    {
+        builder.ToTable("users");
+        builder.HasKey(e => e.Id);
+        builder.Property(e => e.Id).HasColumnName("id").ValueGeneratedOnAdd();
+        builder.Property(e => e.Name).HasColumnName("name").IsRequired();
+        builder.Property(e => e.Email).HasColumnName("email");
+        builder.Property(e => e.Role).HasColumnName("role").IsRequired();
+        builder.Property(e => e.PasswordHash).HasColumnName("password_hash").IsAuditRedacted();
+        builder.Property(e => e.Disabled).HasColumnName("disabled");
+        builder.Property(e => e.MustChangePassword).HasColumnName("must_change_password");
+        builder.Property(e => e.LastLoginAt).HasColumnName("last_login_at");
+        builder.Property(e => e.CreatedAt).HasColumnName("created_at");
+        builder.HasIndex(e => e.Email).IsUnique();
+        builder.HasIndex(e => e.Name);
+    }
+}
+
+public sealed class UserCycleAccessConfiguration : IEntityTypeConfiguration<UserCycleAccessRow>
+{
+    public void Configure(EntityTypeBuilder<UserCycleAccessRow> builder)
+    {
+        builder.ToTable("user_cycle_access");
+        builder.HasKey(e => new { e.UserId, e.CycleCode });
+        builder.Property(e => e.UserId).HasColumnName("user_id");
+        builder.Property(e => e.CycleCode).HasColumnName("cycle_code");
+        builder.HasOne<UserAccount>().WithMany().HasForeignKey(e => e.UserId).OnDelete(DeleteBehavior.Restrict);
+    }
+}
+
+public sealed class SettingRowConfiguration : IEntityTypeConfiguration<SettingRow>
+{
+    public void Configure(EntityTypeBuilder<SettingRow> builder)
+    {
+        builder.ToTable("settings");
+        builder.HasKey(e => e.Key);
+        builder.Property(e => e.Key).HasColumnName("key");
+        builder.Property(e => e.Value).HasColumnName("value");
+    }
+}
+
+public sealed class SchoolIdentityRowConfiguration : IEntityTypeConfiguration<SchoolIdentityRow>
+{
+    public void Configure(EntityTypeBuilder<SchoolIdentityRow> builder)
+    {
+        builder.ToTable("school_identity");
+        builder.HasKey(e => e.Key);
+        builder.Property(e => e.Key).HasColumnName("key");
+        builder.Property(e => e.Value).HasColumnName("value").IsRequired();
+    }
+}
+
+public sealed class PageRoleAccessConfiguration : IEntityTypeConfiguration<PageRoleAccessRow>
+{
+    public void Configure(EntityTypeBuilder<PageRoleAccessRow> builder)
+    {
+        builder.ToTable("page_role_access");
+        builder.HasKey(e => new { e.PageKey, e.Role });
+        builder.Property(e => e.PageKey).HasColumnName("page_key");
+        builder.Property(e => e.Role).HasColumnName("role");
+        builder.Property(e => e.Allowed).HasColumnName("allowed");
+    }
+}
+
+public sealed class LoginAttemptConfiguration : IEntityTypeConfiguration<LoginAttemptRow>
+{
+    public void Configure(EntityTypeBuilder<LoginAttemptRow> builder)
+    {
+        builder.ToTable("login_attempts");
+        builder.HasKey(e => e.UserId);
+        builder.Property(e => e.UserId).HasColumnName("user_id").ValueGeneratedNever();
+        builder.Property(e => e.Attempts).HasColumnName("attempts");
+        builder.Property(e => e.LockedUntilMs).HasColumnName("locked_until_ms");
+        builder.Property(e => e.UpdatedAtMs).HasColumnName("updated_at_ms");
+    }
+}

@@ -160,7 +160,7 @@ public sealed class UserAdminService
         AccessPolicy.Require(_actor.Current, Capability.UserAdmin);
         if (id <= 0)
         {
-            throw new ApplicationValidationException("Invalid user id");
+            throw new ApplicationValidationException("معرف المستخدم غير صالح.");
         }
 
         if (!WellKnownRoles.IsStorable(role))
@@ -200,7 +200,7 @@ public sealed class UserAdminService
         AccessPolicy.Require(actor, Capability.UserAdmin);
         if (id <= 0)
         {
-            throw new ApplicationValidationException("Invalid user id");
+            throw new ApplicationValidationException("معرف المستخدم غير صالح.");
         }
 
         if (disabled && id == actor.UserId)
@@ -258,7 +258,7 @@ public sealed class UserAdminService
         AccessPolicy.Require(_actor.Current, Capability.UserAdmin);
         if (id <= 0)
         {
-            throw new ApplicationValidationException("Invalid user id");
+            throw new ApplicationValidationException("معرف المستخدم غير صالح.");
         }
 
         RequireUsableCycle(cycleCodes);
@@ -276,7 +276,7 @@ public sealed class UserAdminService
         AccessPolicy.Require(_actor.Current, Capability.UserAdmin);
         if (id <= 0)
         {
-            throw new ApplicationValidationException("Invalid user id");
+            throw new ApplicationValidationException("معرف المستخدم غير صالح.");
         }
 
         if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < 8)

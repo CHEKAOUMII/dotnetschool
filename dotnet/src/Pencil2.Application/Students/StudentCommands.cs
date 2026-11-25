@@ -158,7 +158,7 @@ public sealed partial class StudentCommandService : IStudentYearClear
         string cycle = AccessPolicy.RequireCycle(actor);
         if (items.Count > Student.MaxBulkBatch)
         {
-            throw new StudentValidationException("Batch size exceeds maximum of 5000");
+            throw new StudentValidationException("حجم الدفعة يتجاوز الحد الأقصى المسموح به (5000).");
         }
 
         var rows = new List<StudentBulkUpsert>(items.Count);
@@ -206,7 +206,7 @@ public sealed partial class StudentCommandService : IStudentYearClear
 
     /// <summary>
     /// students:update — only UpdatableFields present in <paramref name="fields"/>
-    /// are written; cycle_code is always ignored (PQ-2); school_year re-validated.
+    /// are written; cycle_code and school_year are always ignored (immutable key columns).
     /// </summary>
     public Task<(bool Success, string? Error, int Updated)> UpdateAsync(
         long id, IReadOnlyDictionary<string, object?> fields, CancellationToken ct) =>
@@ -224,18 +224,19 @@ public sealed partial class StudentCommandService : IStudentYearClear
         string cycle = AccessPolicy.RequireCycle(actor);
         if (id <= 0)
         {
-            return (false, "Invalid student id", 0);
+            return (false, "معرف التلميذ غير صالح.", 0);
         }
 
         var normalized = StudentValidation.NormalizeAliases(fields);
         var updates = normalized
-            .Where(kv => !string.Equals(kv.Key, "cycle_code", StringComparison.Ordinal))
+            .Where(kv => !string.Equals(kv.Key, "cycle_code", StringComparison.Ordinal)
+                && !string.Equals(kv.Key, "school_year", StringComparison.Ordinal))
             .Where(kv => Student.UpdatableFields.Contains(kv.Key))
             .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
 
         if (updates.Count == 0)
         {
-            return (false, "No valid fields to update", 0);
+            return (false, "لا توجد حقول صالحة للتحديث.", 0);
         }
 
         Student? existing = await _repo.GetByIdAsync(id, cycle, ct).ConfigureAwait(false);
@@ -245,19 +246,11 @@ public sealed partial class StudentCommandService : IStudentYearClear
                 Operation: operation));
         }
 
-        if (updates.TryGetValue("school_year", out object? year))
-        {
-            string newYear = StudentValidation.RequireSchoolYear(year as string);
-            updates["school_year"] = newYear;
-            _guard.Require(new AcademicWriteIntent(Capability.StudentsWrite, newYear, StudentId: id,
-                Operation: operation));
-        }
-
         if (updates.TryGetValue("status", out object? status))
         {
             if (status is not string s || !StudentStatusCodes.IsValid(s))
             {
-                return (false, "INVALID_STATUS", 0);
+                return (false, "وضعية التلميذ غير صالحة.", 0);
             }
 
             updates["status"] = StudentStatusCodes.ToCode(StudentStatusCodes.Parse(s));
@@ -336,7 +329,7 @@ public sealed partial class StudentCommandService : IStudentYearClear
         string cycle = AccessPolicy.RequireCycle(actor);
         if (id <= 0)
         {
-            return (false, "Invalid student id", 0);
+            return (false, "معرف التلميذ غير صالح.", 0);
         }
 
         Student? existing = await _repo.GetByIdAsync(id, cycle, ct).ConfigureAwait(false);
@@ -369,7 +362,7 @@ public sealed partial class StudentCommandService : IStudentYearClear
         string cycle = AccessPolicy.RequireCycle(actor);
         if (items.Count > Student.MaxStatusBulkBatch)
         {
-            throw new StudentValidationException("Batch size exceeds maximum of 500");
+            throw new StudentValidationException("حجم الدفعة يتجاوز الحد الأقصى المسموح به (500).");
         }
 
         foreach (long studentId in items.Select(item => item.StudentId).Distinct())
@@ -424,7 +417,7 @@ public sealed partial class StudentCommandService : IStudentYearClear
                     .ConfigureAwait(false);
                 throw foreignCycle
                     ? new AuthorizationException(AuthorizationErrorCodes.Forbidden, string.Empty)
-                    : new StudentValidationException($"Unknown student code: {code}");
+                    : new StudentValidationException($"لا يوجد تلميذ بالرمز {code}.");
             }
 
             movement.StudentId = student.Id;

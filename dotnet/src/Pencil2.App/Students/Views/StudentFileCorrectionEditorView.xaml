@@ -33,12 +33,12 @@
 
           <TextBlock Text="الحالة المقترحة للوثيقة:" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8" />
           <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-            <RadioButton Content="مسلمة (حاضرة)"
+            <RadioButton Style="{StaticResource Ui.Profile.Radio}" Content="مسلمة (حاضرة)"
                          IsChecked="{Binding ProposedIsPresent, Mode=TwoWay}"
                          GroupName="ProposedFileStatus"
                          AutomationProperties.Name="الحالة المقترحة مسلمة"
                          Margin="0,0,16,0" />
-            <RadioButton Content="غير مسلمة (غائبة)"
+            <RadioButton Style="{StaticResource Ui.Profile.Radio}" Content="غير مسلمة (غائبة)"
                          IsChecked="{Binding ProposedIsAbsent, Mode=TwoWay}"
                          GroupName="ProposedFileStatus"
                          AutomationProperties.Name="الحالة المقترحة غير مسلمة" />

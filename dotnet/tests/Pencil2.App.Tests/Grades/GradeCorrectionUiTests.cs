@@ -98,6 +98,9 @@ public sealed class GradeCorrectionUiTests
                 correctionSession: Actor, corrections: new CorrectionExecution(Actor, new Clock()), clock: new Clock());
             Vm.Filter.SchoolYear = year;
             Vm.Filter.CycleCode = Cycle;
+            Vm.Filter.ClassName = "A";
+            Vm.Filter.Subject = "Math EXAM1";
+            Vm.Filter.Semester = "1";
         }
         public Session Actor { get; }
         public Store Store { get; }

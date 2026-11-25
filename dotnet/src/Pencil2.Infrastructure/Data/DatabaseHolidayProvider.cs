@@ -1,4 +1,3 @@
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
@@ -18,33 +17,19 @@ public sealed class DatabaseHolidayProvider : IHolidayProvider
     [ReadOnlyOperation]
     public bool IsHoliday(DateOnly targetDate)
     {
-        try
-        {
-            using DbContextLease lease = _db.Lease();
-            return lease.Context.SchoolHolidays
-                .AsNoTracking()
-                .Any(h => h.HolidayDate == targetDate);
-        }
-        catch (SqliteException ex) when (ex.SqliteErrorCode == 1)
-        {
-            return false;
-        }
+        using DbContextLease lease = _db.Lease();
+        return lease.Context.SchoolHolidays
+            .AsNoTracking()
+            .Any(h => h.HolidayDate == targetDate);
     }
 
     [ReadOnlyOperation]
     public ISet<DateOnly> GetHolidays()
     {
-        try
-        {
-            using DbContextLease lease = _db.Lease();
-            return lease.Context.SchoolHolidays
-                .AsNoTracking()
-                .Select(h => h.HolidayDate)
-                .ToHashSet();
-        }
-        catch (SqliteException ex) when (ex.SqliteErrorCode == 1)
-        {
-            return new HashSet<DateOnly>();
-        }
+        using DbContextLease lease = _db.Lease();
+        return lease.Context.SchoolHolidays
+            .AsNoTracking()
+            .Select(h => h.HolidayDate)
+            .ToHashSet();
     }
 }

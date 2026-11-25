@@ -11,7 +11,8 @@ namespace Pencil2.App.Shell;
 /// Coordinates the exit backup. The first close request shows the shutdown
 /// overlay, starts <see cref="IBackupService.CreateBackupAsync"/> off the UI
 /// thread and records the task before awaiting it. The backup then invokes
-/// <c>close</c> (which re-enters and proceeds); a backup failure is reported but
+/// <c>close</c> (which re-enters and proceeds); a backup failure is logged,
+/// surfaced through the awaited presentation callback on a normal close, and
 /// still closes. A second close request while the backup runs is ignored.
 /// Returns true when the window may close immediately.
 /// </summary>
@@ -20,9 +21,10 @@ public sealed class ShutdownCoordinator(
     Action<bool> setOverlayVisible,
     Action<Exception> logBackupFailure,
     DatabaseLifecycle? lifecycle = null,
-    TimeProvider? timeProvider = null)
+    TimeProvider? timeProvider = null,
+    Func<Exception, Task>? presentBackupFailure = null)
 {
-    /// <summary>Bound for waits from OnExit and Windows session ending.</summary>
+    /// <summary>Bound for the normal close, OnExit and Windows session-ending waits.</summary>
     public static readonly TimeSpan ExitBackupTimeout = TimeSpan.FromSeconds(30);
 
     private const int Idle = 0;
@@ -34,6 +36,7 @@ public sealed class ShutdownCoordinator(
         setOverlayVisible ?? throw new ArgumentNullException(nameof(setOverlayVisible));
     private readonly Action<Exception> _logBackupFailure =
         logBackupFailure ?? throw new ArgumentNullException(nameof(logBackupFailure));
+    private readonly Func<Exception, Task>? _presentBackupFailure = presentBackupFailure;
     private readonly DatabaseLifecycle? _lifecycle = lifecycle;
     private readonly TimeProvider _timeProvider = timeProvider ?? TimeProvider.System;
     private int _state;
@@ -45,14 +48,26 @@ public sealed class ShutdownCoordinator(
     /// <summary>True once the backup finished; the re-entrant close may proceed.</summary>
     public bool IsCompleted => Volatile.Read(ref _state) == Completed;
 
+    internal bool IsDatabaseClosing => _lifecycle?.State == DatabaseLifecycleState.Closing;
+
+    /// <summary>
+    /// Normal window close. The wait is bounded by
+    /// <see cref="ExitBackupTimeout"/> so a stuck backup cannot keep the shell
+    /// open indefinitely.
+    /// </summary>
     public Task<bool> RequestCloseAsync(Action close) =>
-        RequestCloseAsync(close, Timeout.InfiniteTimeSpan);
+        RequestCloseAsync(close, ExitBackupTimeout);
+
+    public Task<bool> RequestCloseAsync(Action close, TimeSpan timeout) =>
+        RequestCloseAsync(close, timeout, presentFailure: true);
 
     /// <summary>
     /// Starts (or re-enters) the close path. <paramref name="timeout"/> bounds the
-    /// wait for the backup; the close proceeds afterwards either way.
+    /// wait for the backup; the close proceeds afterwards either way. When
+    /// <paramref name="presentFailure"/> is false (Windows session ending), a
+    /// failure is only logged so shutdown never waits on an interactive prompt.
     /// </summary>
-    public async Task<bool> RequestCloseAsync(Action close, TimeSpan timeout)
+    public async Task<bool> RequestCloseAsync(Action close, TimeSpan timeout, bool presentFailure)
     {
         ArgumentNullException.ThrowIfNull(close);
         if (Volatile.Read(ref _state) == Completed)
@@ -87,22 +102,53 @@ public sealed class ShutdownCoordinator(
         catch (TimeoutException) when (!backupTask.IsCompleted)
         {
             cts.Cancel();
-            _logBackupFailure(new TimeoutException(
-                $"The exit backup did not finish within {timeout}."));
+            await ReportFailureAsync(
+                new TimeoutException($"The exit backup did not finish within {timeout}."),
+                presentFailure).ConfigureAwait(true);
         }
         catch (Exception ex)
         {
-            _logBackupFailure(ex);
+            await ReportFailureAsync(ex, presentFailure).ConfigureAwait(true);
         }
         finally
         {
             _setOverlayVisible(false);
-            _ = backupTask.ContinueWith(_ => cts.Dispose(), TaskScheduler.Default);
+            _ = backupTask.ContinueWith(
+                t =>
+                {
+                    _ = t.Exception;
+                    cts.Dispose();
+                },
+                TaskScheduler.Default);
         }
 
         Volatile.Write(ref _state, Completed);
         close();
         return false;
+    }
+
+    /// <summary>
+    /// Logs the failure and, for a normal close, awaits the owner-visible warning
+    /// before the caller closes the window. A presentation failure must not stop
+    /// shutdown, so it is logged and the close continues.
+    /// </summary>
+    private async Task ReportFailureAsync(Exception failure, bool presentFailure)
+    {
+        if (!presentFailure || _presentBackupFailure is null)
+        {
+            _logBackupFailure(failure);
+            return;
+        }
+
+        try
+        {
+            await _presentBackupFailure(failure).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            _logBackupFailure(failure);
+            _logBackupFailure(ex);
+        }
     }
 
     /// <summary>
@@ -150,6 +196,11 @@ public sealed class ShutdownCoordinator(
         Task delay = Task.Delay(timeout, _timeProvider, CancellationToken.None);
         if (await Task.WhenAny(task, delay).ConfigureAwait(continueOnCapturedContext) != task)
         {
+            _ = task.ContinueWith(
+                static t => _ = t.Exception,
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default);
             throw new TimeoutException();
         }
 

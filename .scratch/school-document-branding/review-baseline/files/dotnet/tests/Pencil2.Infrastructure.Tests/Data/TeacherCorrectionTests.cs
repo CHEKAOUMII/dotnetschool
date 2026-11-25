@@ -1,0 +1,382 @@
+using System.IO;
+using Microsoft.EntityFrameworkCore;
+using Pencil2.Application.Auth;
+using Pencil2.Application.Calendar;
+using Pencil2.Application.Teachers;
+using Pencil2.Domain.Common;
+using Pencil2.Domain.Lookups;
+using Pencil2.Domain.Teachers;
+using Pencil2.Infrastructure.Audit;
+using Pencil2.Infrastructure.Data;
+using Pencil2.Infrastructure.Repositories;
+using Xunit;
+
+namespace Pencil2.Infrastructure.Tests.Data;
+
+public sealed class TeacherCorrectionTests
+{
+    private const string HistoricalYear = "2025/2026";
+    private const string CurrentYear = "2026/2027";
+    private const string Cycle = "C";
+
+    [Fact]
+    public async Task ConfirmedTeacherEditChangesOnlyAnnualRowAndAuditsOldNewAndScope()
+    {
+        await using Database db = await Database.CreateAsync();
+        TeacherCorrectionRequest request = await db.CaptureAsync();
+        Assert.Null(await db.CorrectAsync(request));
+
+        await using Pencil2DbContext check = db.Factory.CreateDbContext();
+        Teacher historical = await check.Teachers.SingleAsync(row => row.Id == db.TeacherId);
+        Teacher current = await check.Teachers.SingleAsync(row => row.Id == db.CurrentId);
+        Assert.Equal("Corrected", historical.FullName);
+        Assert.Equal("PPR-1", historical.Ppr);
+        Assert.Equal("Retained", historical.FullNameFr);
+        Assert.Equal(HistoricalYear, historical.SchoolYear);
+        Assert.Equal("Current", current.FullName);
+        TeacherAlias alias = await check.TeacherAliases.SingleAsync();
+        Assert.Equal(db.TeacherId, alias.TeacherId);
+        Assert.Equal("Source spelling", alias.AliasName);
+        Assert.Equal(2, await check.TeacherCycleAffiliations.CountAsync(row => row.TeacherId == db.TeacherId));
+        AuditLogEntry audit = await check.AuditLog.SingleAsync(row =>
+            row.EntityType == nameof(Teacher) && row.Action == AuditAction.Updated);
+        Assert.Equal(7, audit.ActorUserId);
+        Assert.Equal(Cycle, audit.CycleCode);
+        Assert.Contains(HistoricalYear, audit.Reason);
+        Assert.Contains("Verified reason", audit.Reason);
+        Assert.Contains("Historical", audit.BeforeJson);
+        Assert.Contains("Corrected", audit.AfterJson);
+    }
+
+    [Fact]
+    public async Task OrdinaryHistoricalEditIsRefusedButCurrentYearEditRemainsAvailable()
+    {
+        await using Database db = await Database.CreateAsync();
+        await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            db.Service.UpdateAsync(db.TeacherId, Fields(HistoricalYear)));
+        Assert.Null(await db.Service.UpdateAsync(db.CurrentId, Fields(CurrentYear)));
+        await using Pencil2DbContext check = db.Factory.CreateDbContext();
+        Assert.Equal("Historical", (await check.Teachers.FindAsync(db.TeacherId))!.FullName);
+        Assert.Equal("Corrected", (await check.Teachers.FindAsync(db.CurrentId))!.FullName);
+    }
+
+    [Fact]
+    public async Task ChangedInputOrReusedConfirmationCannotWrite()
+    {
+        await using Database db = await Database.CreateAsync();
+        TeacherCorrectionRequest request = await db.CaptureAsync();
+        using PendingCorrection pending = db.Execution.Prepare(TeacherCorrection.For(request, Cycle));
+        using ConfirmedCorrection confirmed = pending.Confirm("Verified reason");
+        Assert.Throws<InvalidOperationException>(() => pending.Confirm("Verified reason"));
+        TeacherCorrectionRequest changed = request with { Fields = request.Fields with { Phone = "999999" }, Reason = "Verified reason" };
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            confirmed.ExecuteAsync(token => db.Service.CorrectHistoricalTeacherAsync(changed, token)));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            confirmed.ExecuteAsync(token => db.Service.CorrectHistoricalTeacherAsync(request, token)));
+        await db.AssertHistoricalUnchangedAsync();
+    }
+
+    [Theory]
+    [InlineData("login")]
+    [InlineData("destination")]
+    [InlineData("actor")]
+    [InlineData("cycle")]
+    [InlineData("role")]
+    public async Task ChangedSessionInvalidatesConfirmedTeacherEdit(string change)
+    {
+        await using Database db = await Database.CreateAsync();
+        TeacherCorrectionRequest request = await db.CaptureAsync();
+        using PendingCorrection pending = db.Execution.Prepare(TeacherCorrection.For(request, Cycle));
+        using ConfirmedCorrection confirmed = pending.Confirm("Verified reason");
+        switch (change)
+        {
+            case "login": db.Actor.CorrectionStamp = db.Actor.CorrectionStamp with { LoginGeneration = 2 }; break;
+            case "destination": db.Actor.CorrectionStamp = db.Actor.CorrectionStamp with { ContextGeneration = 2 }; break;
+            case "actor": db.Actor.Current = db.Actor.Current with { UserId = 8 }; break;
+            case "cycle": db.Actor.Current = db.Actor.Current with { CycleCode = "OTHER" }; break;
+            case "role": db.Actor.Current = db.Actor.Current with { Roles = new HashSet<string> { Roles.Viewer } }; break;
+        }
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => confirmed.ExecuteAsync(
+            token => db.Service.CorrectHistoricalTeacherAsync(request with { Reason = "Verified reason" }, token)));
+        await db.AssertHistoricalUnchangedAsync();
+    }
+
+    [Fact]
+    public async Task ForeignYearCycleAndStaleVersionAreRejected()
+    {
+        await using Database db = await Database.CreateAsync();
+        Teacher teacher = db.Repository.Find(db.TeacherId)!;
+        await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            db.Service.CaptureCorrectionAsync(db.ForeignId, Fields(HistoricalYear), teacher.UpdatedAt));
+        await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            db.Service.CaptureCorrectionAsync(db.TeacherId, Fields("2024/2025"), teacher.UpdatedAt));
+        await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            db.Service.CaptureCorrectionAsync(db.TeacherId, Fields(HistoricalYear), DateTime.UnixEpoch));
+        await db.AssertHistoricalUnchangedAsync();
+    }
+
+    [Theory]
+    [InlineData("target")]
+    [InlineData("operation")]
+    [InlineData("capability")]
+    public async Task ConfirmationCannotAuthorizeDifferentTeacherOperation(string mismatch)
+    {
+        await using Database db = await Database.CreateAsync();
+        TeacherCorrectionRequest request = await db.CaptureAsync();
+        CorrectionOperation operation = TeacherCorrection.For(request, Cycle);
+        operation = mismatch switch
+        {
+            "target" => operation with { Target = operation.Target with { EntityId = db.ForeignId.ToString(System.Globalization.CultureInfo.InvariantCulture) } },
+            "operation" => operation with { Name = "teacher.delete" },
+            "capability" => operation with { Capability = Capability.GradesWrite },
+            _ => throw new ArgumentOutOfRangeException(nameof(mismatch)),
+        };
+        using PendingCorrection pending = db.Execution.Prepare(operation);
+        using ConfirmedCorrection confirmed = pending.Confirm("Verified reason");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => confirmed.ExecuteAsync(
+            token => db.Service.CorrectHistoricalTeacherAsync(request with { Reason = "Verified reason" }, token)));
+        await db.AssertHistoricalUnchangedAsync();
+    }
+
+    [Fact]
+    public async Task TeacherChangedAfterReviewIsRejectedBeforeSave()
+    {
+        await using Database db = await Database.CreateAsync();
+        TeacherCorrectionRequest request = await db.CaptureAsync();
+        using PendingCorrection pending = db.Execution.Prepare(TeacherCorrection.For(request, Cycle));
+        using ConfirmedCorrection confirmed = pending.Confirm("Verified reason");
+        await using (Pencil2DbContext seed = db.SeedFactory.CreateDbContext())
+        {
+            string later = "2026-11-04T12:01:00.000Z";
+            await seed.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE teachers SET updated_at = {later} WHERE id = {db.TeacherId}");
+        }
+
+        await Assert.ThrowsAsync<BusinessRuleException>(() => confirmed.ExecuteAsync(
+            token => db.Service.CorrectHistoricalTeacherAsync(request with { Reason = "Verified reason" }, token)));
+        await db.AssertHistoricalUnchangedAsync();
+    }
+
+    [Fact]
+    public async Task ActorWithoutReopenPermissionCannotPrepareTeacherCorrection()
+    {
+        await using Database db = await Database.CreateAsync();
+        TeacherCorrectionRequest request = await db.CaptureAsync();
+        db.Actor.Current = db.Actor.Current with { Roles = new HashSet<string> { Roles.Supervisor } };
+        Assert.Throws<AuthorizationException>(() => db.Execution.Prepare(TeacherCorrection.For(request, Cycle)));
+        await db.AssertHistoricalUnchangedAsync();
+    }
+
+    [Fact]
+    public async Task CancellationAndInvalidReasonNeverWrite()
+    {
+        await using Database db = await Database.CreateAsync();
+        TeacherCorrectionRequest request = await db.CaptureAsync();
+        using PendingCorrection pending = db.Execution.Prepare(TeacherCorrection.For(request, Cycle));
+        Assert.Throws<ArgumentException>(() => pending.Confirm(" "));
+        using ConfirmedCorrection confirmed = pending.Confirm("Verified reason");
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => confirmed.ExecuteAsync(
+            token => db.Service.CorrectHistoricalTeacherAsync(request with { Reason = "Verified reason" }, token),
+            cancellation.Token));
+        await db.AssertHistoricalUnchangedAsync();
+    }
+
+    [Fact]
+    public async Task ScopeChangeAfterReviewRejectsTheCorrection()
+    {
+        await using Database db = await Database.CreateAsync();
+        TeacherCorrectionRequest request = await db.CaptureAsync();
+        using PendingCorrection pending = db.Execution.Prepare(TeacherCorrection.For(request, Cycle));
+        using ConfirmedCorrection confirmed = pending.Confirm("Verified reason");
+        await using (Pencil2DbContext seed = db.SeedFactory.CreateDbContext())
+        {
+            TeacherCycleAffiliation affiliation = await seed.TeacherCycleAffiliations
+                .SingleAsync(row => row.TeacherId == db.TeacherId && row.CycleCode == "OTHER");
+            seed.TeacherCycleAffiliations.Remove(affiliation);
+            await seed.SaveChangesAsync();
+        }
+
+        await Assert.ThrowsAsync<BusinessRuleException>(() => confirmed.ExecuteAsync(
+            token => db.Service.CorrectHistoricalTeacherAsync(request with { Reason = "Verified reason" }, token)));
+        await db.AssertHistoricalUnchangedAsync();
+    }
+
+    [Fact]
+    public async Task ExtraAliasEffectIsRejectedAndRollsBackTeacherAndAudit()
+    {
+        await using Database db = await Database.CreateAsync();
+        TeacherCorrectionRequest request = await db.CaptureAsync();
+        using PendingCorrection pending = db.Execution.Prepare(TeacherCorrection.For(request, Cycle));
+        using ConfirmedCorrection confirmed = pending.Confirm("Verified reason");
+        await Assert.ThrowsAsync<BusinessRuleException>(() => confirmed.ExecuteAsync(token =>
+            db.Unit.ExecuteAsync(async inner =>
+            {
+                await db.Service.CorrectHistoricalTeacherAsync(request with { Reason = "Verified reason" }, inner);
+                await using DbContextLease lease = db.Scope.Lease();
+                TeacherAlias alias = await lease.Context.TeacherAliases.SingleAsync(inner);
+                alias.AliasName = "Unauthorized";
+                await lease.Context.SaveChangesAsync(inner);
+                return true;
+            }, token)));
+        await db.AssertHistoricalUnchangedAsync();
+    }
+
+    [Theory]
+    [InlineData("non-editor-field")]
+    [InlineData("timestamp")]
+    public async Task ExtraTeacherEffectIsRejectedAndRollsBackTeacherAndAudit(string effect)
+    {
+        await using Database db = await Database.CreateAsync();
+        TeacherCorrectionRequest request = await db.CaptureAsync();
+        using PendingCorrection pending = db.Execution.Prepare(TeacherCorrection.For(request, Cycle));
+        using ConfirmedCorrection confirmed = pending.Confirm("Verified reason");
+        await Assert.ThrowsAsync<BusinessRuleException>(() => confirmed.ExecuteAsync(token =>
+            db.Unit.ExecuteAsync(async inner =>
+            {
+                await db.Service.CorrectHistoricalTeacherAsync(request with { Reason = "Verified reason" }, inner);
+                await using DbContextLease lease = db.Scope.Lease();
+                Teacher teacher = await lease.Context.Teachers.SingleAsync(row => row.Id == db.TeacherId, inner);
+                if (effect == "timestamp")
+                {
+                    teacher.UpdatedAt = teacher.UpdatedAt.AddMinutes(1);
+                }
+                else
+                {
+                    teacher.FullNameFr = "Unauthorized";
+                }
+                await lease.Context.SaveChangesAsync(inner);
+                return true;
+            }, token)));
+        await db.AssertHistoricalUnchangedAsync();
+        await using Pencil2DbContext check = db.Factory.CreateDbContext();
+        Teacher historical = await check.Teachers.SingleAsync(row => row.Id == db.TeacherId);
+        Assert.Equal("Retained", historical.FullNameFr);
+        Assert.Equal(request.ExpectedUpdatedAt, historical.UpdatedAt);
+    }
+
+    [Fact]
+    public async Task SessionChangeAfterSaveRollsBackTeacherAndAudit()
+    {
+        await using Database db = await Database.CreateAsync();
+        TeacherCorrectionRequest request = await db.CaptureAsync();
+        using PendingCorrection pending = db.Execution.Prepare(TeacherCorrection.For(request, Cycle));
+        using ConfirmedCorrection confirmed = pending.Confirm("Verified reason");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => confirmed.ExecuteAsync(token =>
+            db.Unit.ExecuteAsync(async inner =>
+            {
+                await db.Service.CorrectHistoricalTeacherAsync(request with { Reason = "Verified reason" }, inner);
+                db.Actor.CorrectionStamp = db.Actor.CorrectionStamp with { ContextGeneration = 2 };
+                return true;
+            }, token)));
+        await db.AssertHistoricalUnchangedAsync();
+    }
+
+    private static TeacherUpsert Fields(string year) => new("Corrected", year, "PPR-1", "Math", "E001", null, null);
+
+    private sealed class FixedClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2026, 11, 4, 12, 0, 0, TimeSpan.Zero);
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
+
+    private sealed class Actor : ICorrectionSession, ICurrentUser
+    {
+        public ActorContext Current { get; set; } = new(7, Cycle, new HashSet<string> { Roles.Principal });
+        public CorrectionSessionStamp CorrectionStamp { get; set; } = new(1, 1, HistoricalYear);
+        public long? UserId => Current.UserId;
+        public string? UserName => Current.Username;
+    }
+
+    private sealed class Database : IAsyncDisposable
+    {
+        private readonly string _path;
+        public Pencil2DbContextFactory SeedFactory { get; }
+        public Pencil2DbContextFactory Factory { get; }
+        public AmbientDbScope Scope { get; }
+        public EfUnitOfWork Unit { get; }
+        public EfTeacherRepository Repository { get; }
+        public TeacherService Service { get; }
+        public Actor Actor { get; }
+        public CorrectionExecution Execution { get; }
+        public int TeacherId { get; private set; }
+        public int CurrentId { get; private set; }
+        public int ForeignId { get; private set; }
+
+        private Database(string path)
+        {
+            _path = path;
+            var clock = new FixedClock();
+            Actor = new Actor();
+            SeedFactory = new Pencil2DbContextFactory(path, () => null, false, clock, Actor);
+            Factory = new Pencil2DbContextFactory(path, () => null, false, clock, Actor,
+                snapshotAccessor: () => PermissiveSchoolYearCalendarSnapshot.Instance);
+            Scope = new AmbientDbScope(Factory);
+            Unit = new EfUnitOfWork(Scope);
+            Repository = new EfTeacherRepository(Factory, Scope);
+            Service = new TeacherService(Repository, Actor, clock, Unit,
+                new AcademicWriteGuard(Actor, PermissiveSchoolYearCalendarSnapshot.Instance, clock),
+                new EfTeacherCorrectionStore(Scope));
+            Execution = new CorrectionExecution(Actor, clock);
+        }
+
+        public Task<TeacherCorrectionRequest> CaptureAsync() => Service.CaptureCorrectionAsync(
+            TeacherId, Fields(HistoricalYear), Repository.Find(TeacherId)!.UpdatedAt);
+
+        public async Task<TeacherFailure?> CorrectAsync(TeacherCorrectionRequest request)
+        {
+            using PendingCorrection pending = Execution.Prepare(TeacherCorrection.For(request, Cycle));
+            using ConfirmedCorrection confirmed = pending.Confirm("Verified reason");
+            return await confirmed.ExecuteAsync(token =>
+                Service.CorrectHistoricalTeacherAsync(request with { Reason = "Verified reason" }, token));
+        }
+
+        public async Task AssertHistoricalUnchangedAsync()
+        {
+            await using Pencil2DbContext check = Factory.CreateDbContext();
+            Assert.Equal("Historical", (await check.Teachers.FindAsync(TeacherId))!.FullName);
+            Assert.Equal("Source spelling", (await check.TeacherAliases.SingleAsync()).AliasName);
+            Assert.Empty(await check.AuditLog.Where(row =>
+                row.EntityType == nameof(Teacher) && row.Action == AuditAction.Updated).ToListAsync());
+        }
+
+        public static async Task<Database> CreateAsync()
+        {
+            var db = new Database(Path.Combine(Path.GetTempPath(), $"pencil2-teacher-correction-{Guid.NewGuid():N}.db"));
+            await using Pencil2DbContext seed = db.SeedFactory.CreateDbContext();
+            await seed.Database.MigrateAsync();
+            seed.Cycles.AddRange(new Cycle { Code = Cycle, LabelAr = "C" }, new Cycle { Code = "OTHER", LabelAr = "Other" });
+            await seed.SaveChangesAsync();
+            var historical = new Teacher { SchoolYear = HistoricalYear, FullName = "Historical", Ppr = "PPR-1", FullNameFr = "Retained" };
+            var current = new Teacher { SchoolYear = CurrentYear, FullName = "Current", Ppr = "PPR-1" };
+            var foreign = new Teacher { SchoolYear = HistoricalYear, FullName = "Foreign", Ppr = "PPR-2" };
+            seed.Teachers.AddRange(historical, current, foreign);
+            await seed.SaveChangesAsync();
+            db.TeacherId = historical.Id;
+            db.CurrentId = current.Id;
+            db.ForeignId = foreign.Id;
+            seed.TeacherCycleAffiliations.AddRange(
+                new TeacherCycleAffiliation { TeacherId = historical.Id, SchoolYear = HistoricalYear, CycleCode = Cycle },
+                new TeacherCycleAffiliation { TeacherId = historical.Id, SchoolYear = HistoricalYear, CycleCode = "OTHER", IsActive = false },
+                new TeacherCycleAffiliation { TeacherId = foreign.Id, SchoolYear = HistoricalYear, CycleCode = "OTHER" });
+            seed.TeacherAliases.Add(new TeacherAlias { TeacherId = historical.Id, SchoolYear = HistoricalYear,
+                AliasName = "Source spelling", AliasNormalized = "source spelling" });
+            await seed.SaveChangesAsync();
+            return db;
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            TestDb.ClearPool(_path);
+            foreach (string suffix in new[] { string.Empty, "-wal", "-shm", "-journal" })
+            {
+                string path = _path + suffix;
+                if (File.Exists(path)) { File.Delete(path); }
+            }
+
+            return ValueTask.CompletedTask;
+        }
+    }
+}

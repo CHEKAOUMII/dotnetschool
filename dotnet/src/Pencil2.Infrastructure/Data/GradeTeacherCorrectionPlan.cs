@@ -186,11 +186,11 @@ internal sealed class GradeTeacherCorrectionPlan : IDisposable, ICorrectionPlan
 
         confirmation.RequireValid();
 
-        if (!confirmation.Matches(GradeTeacherCorrection.For(request, request.CycleCode))
-            || confirmation.Reason != request.Reason.Trim())
-        {
-            throw new InvalidOperationException("The grade teacher correction does not match its confirmation.");
-        }
+        ConfirmedCorrectionMatching.RequireExactMatch(
+            confirmation,
+            GradeTeacherCorrection.For(request, request.CycleCode),
+            request.Reason,
+            "The grade teacher correction does not match its confirmation.");
 
         // Genuine historical year from the same injected authority the store uses.
         string currentYear = SchoolYearCalendar.FromTimeProvider(clock);
@@ -288,7 +288,8 @@ internal sealed class GradeTeacherCorrectionPlan : IDisposable, ICorrectionPlan
         return plan is not null
             && ReferenceEquals(db, plan.context)
             && ReferenceEquals(correction, plan.confirmation)
-            && correction.Matches(GradeTeacherCorrection.For(plan.request, plan.request.CycleCode))
+            && ConfirmedCorrectionMatching.MatchesOperation(
+                correction, GradeTeacherCorrection.For(plan.request, plan.request.CycleCode))
             && plan.Allows(entry);
     }
 

@@ -774,6 +774,8 @@ public sealed class InspectorsViewModelTests
 
         Assert.NotNull(vm.ErrorMessage);
         Assert.Equal("تعذر تحميل قائمة المفتشين. حاول مرة أخرى.", vm.ErrorMessage);
+        Assert.Single(errors.Described);
+        Assert.Empty(errors.Reported);
         Assert.Empty(vm.Rows);
         Assert.False(vm.HasResults);
         Assert.False(vm.HasNoResults);

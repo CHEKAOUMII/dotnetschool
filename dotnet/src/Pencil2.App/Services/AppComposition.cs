@@ -1,10 +1,11 @@
-﻿// Composition root for application services, session glue and module ports.
+// Composition root for application services, session glue and module ports.
 // Real adapters: students, absences, correspondence, settings, school identity,
 // users/login, page access. Everything else is bound to UnavailablePort<T> until
 // its persistence adapter exists (see docs/dotnet-migration/decisions.md).
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Common.Documents;
 using Pencil2.App.Common.Session;
 using Pencil2.App.Dashboard;
 using Pencil2.App.Navigation;
@@ -65,6 +66,11 @@ public static class AppComposition
                 sp.GetService<Pencil2.Application.Calendar.ISchoolCalendar>());
             ImportStageStore stageStore = sp.GetRequiredService<ImportStageStore>();
             session.ContextChanged += () => stageStore.InvalidatePending();
+            // Pending import previews are invalidated when destination preparation
+            // starts (while the old destination is still published), so an old
+            // preview can never be claimed once a switch begins; the committed
+            // notification at publication invalidates anything staged meanwhile.
+            session.DestinationPreparing += _ => stageStore.InvalidatePending();
             return session;
         });
         services.AddSingleton<IActorProvider>(sp => sp.GetRequiredService<AppSession>());
@@ -74,6 +80,8 @@ public static class AppComposition
         services.AddSingleton<Pencil2.Application.Staff.ISchoolYearProvider>(sp =>
             sp.GetRequiredService<ISchoolYearProvider>());
         services.AddSingleton<ISchoolYearActivationHooks>(sp => sp.GetRequiredService<AppSession>());
+        services.AddSingleton<IDestinationSwitchCoordinator>(sp => sp.GetRequiredService<AppSession>());
+        services.AddSingleton<ISessionSwitchGate>(sp => sp.GetRequiredService<AppSession>());
         // The shell is created after DI, so this singleton is attached in App.xaml.cs.
         services.AddSingleton<DestinationSwitchBridge>();
         services.AddSingleton<IDestinationSwitcher>(sp => sp.GetRequiredService<DestinationSwitchBridge>());
@@ -87,6 +95,9 @@ public static class AppComposition
     {
         services.AddCorrectionExecution();
         services.AddSingleton<IUserPrompts, WpfUserPrompts>();
+        services.AddSingleton<DocumentOutputService>();
+        services.AddSingleton<IDocumentOutputService>(sp => sp.GetRequiredService<DocumentOutputService>());
+        services.AddSingleton<IDocumentPreviewPresentation>(sp => sp.GetRequiredService<DocumentOutputService>());
         services.AddSingleton<IModuleAvailability, ModuleAvailability>();
         services.AddTransient<Pencil2.Application.Auth.IAcademicWriteGuard, Pencil2.Application.Auth.AcademicWriteGuard>();
         services.AddTransient<Pencil2.Application.Calendar.SchoolCalendarService>();
@@ -116,6 +127,8 @@ public static class AppComposition
         services.AddTransient<IStudentProfilePrintCoordinator, StudentProfilePrintCoordinator>();
         services.AddTransient<IStudentProfilePrintService, StudentProfilePrintService>();
         services.AddTransient<StudentProfileViewModel>();
+        services.AddSingleton<Func<StudentProfileViewModel>>(sp =>
+            () => ActivatorUtilities.CreateInstance<StudentProfileViewModel>(sp));
         // Unresolved-reference worklist (re-resolve callback unwired: no runtime
         // re-import API exists; Accept/Reject/Refresh are fully functional).
         services.AddTransient<Pencil2.Infrastructure.Importer.LookupResolve.UnresolvedWorklistService>();
@@ -125,6 +138,9 @@ public static class AppComposition
         services.AddTransient<AbsenceService>();
         services.AddTransient<CorrespondenceService>();
         services.AddTransient<SettingsMinService>();
+        services.AddTransient<ISchoolIdentityImageNormalizer, Pencil2.App.Settings.WpfSchoolIdentityImageNormalizer>();
+        services.AddTransient<Pencil2.App.Settings.ISchoolIdentityImagePicker, Pencil2.App.Settings.WpfSchoolIdentityImagePicker>();
+        services.AddTransient<ISchoolIdentityService, SchoolIdentityService>();
         Action<Exception, long> reportPromotionFailure = static (ex, userId) =>
             Log.Error(ex, "DB-key password slot promotion failed for user {UserId}", userId);
         services.AddTransient<UserAdminService>(sp =>
@@ -156,6 +172,11 @@ public static class AppComposition
             Pencil2.App.Staff.FlowDocumentPerformancePrintService>();
         services.AddTransient<Pencil2.App.Teachers.ITeacherListPrintService,
             Pencil2.App.Teachers.FlowDocumentTeacherListPrintService>();
+        services.AddTransient<Pencil2.App.Teachers.Documents.ITeacherDocumentPrintService,
+            Pencil2.App.Teachers.Documents.FlowDocumentTeacherDocumentPrintService>();
+        services.AddTransient<Pencil2.App.Teachers.TeacherWorkspaceViewModel>();
+        services.AddTransient<Pencil2.Application.Teachers.TeacherProfileService>();
+        services.AddTransient<Pencil2.Application.Teachers.TeacherTeachingDataService>();
 
         // Reference-data reads/writes + the admin/principal edit gate (Tasks 6/7).
         services.AddReferenceDataServices();
@@ -169,7 +190,23 @@ public static class AppComposition
         services.AddTransient<ProfileTabService>();
         services.AddTransient<IStudentProfileQuery, StudentProfileQuery>();
         services.AddTransient<GradeService>();
+        services.AddTransient<IClassResultsCalculationService, ClassResultsCalculationService>();
+        services.AddTransient<PeriodicGradeSheetService>();
+        services.AddTransient<Pencil2.App.Grades.Documents.IPeriodicGradeSheetPrintService,
+            Pencil2.App.Grades.Documents.FlowDocumentPeriodicGradeSheetPrintService>();
+        services.AddTransient<Pencil2.App.Grades.PeriodicGradeSheetsViewModel>();
+        services.AddTransient<ExamPaperTrackingService>();
+        services.AddTransient<Pencil2.App.Grades.Documents.IExamPaperTrackingPrintService,
+            Pencil2.App.Grades.Documents.FlowDocumentExamPaperTrackingPrintService>();
+        services.AddTransient<Pencil2.App.Grades.ExamPaperTrackingViewModel>();
+        services.AddTransient<Pencil2.Application.Councils.ClassCouncilService>();
+        services.AddTransient<Pencil2.App.Councils.Documents.IClassCouncilPrintService,
+            Pencil2.App.Councils.Documents.FlowDocumentClassCouncilPrintService>();
+        services.AddTransient<Pencil2.App.Councils.ClassCouncilViewModel>();
         services.AddTransient<OrientationService>();
+        services.AddTransient<Pencil2.App.Orientation.Documents.IOrientationPrintService,
+            Pencil2.App.Orientation.Documents.FlowDocumentOrientationPrintService>();
+        services.AddTransient<Pencil2.App.Orientation.OrientationViewModel>();
         services.AddTransient<StageTransitionService>();
         // Import Center real pipeline (Phase A: students + readers)
         services.AddTransient<IImportReader, Pencil2.Infrastructure.ImportCenter.Readers.XlsxReader>();
@@ -214,9 +251,14 @@ public static class AppComposition
                 logFailure: ex =>
                 {
                     string id = CommandErrorSink.NewErrorId();
-                    if (ex is UserFacingException)
+                    if (ex is UserFacingException uex)
                     {
-                        Serilog.Log.Information("Import failure {ErrorId} {ExceptionType}", id, ex.GetType().Name);
+                        Serilog.Log.Information(
+                            "Import failure {ErrorId} {ExceptionType} {ErrorCode}: {UserMessage}",
+                            id,
+                            uex.GetType().Name,
+                            uex.Code,
+                            uex.Message);
                     }
                     else
                     {
@@ -228,7 +270,8 @@ public static class AppComposition
                 stages: sp.GetRequiredService<ImportStageStore>(),
                 guard: sp.GetService<Pencil2.Application.Auth.IAcademicWriteGuard>(),
                 batchStore: sp.GetRequiredService<IImportBatchStore>(),
-                clock: sp.GetService<TimeProvider>());
+                clock: sp.GetService<TimeProvider>(),
+                switchGate: sp.GetService<ISessionSwitchGate>());
         });
         services.AddTransient<Pencil2.App.ImportCenter.ImportCenterViewModel>();
         services.AddTransient<Pencil2.App.Absences.DailyAbsencesViewModel>();
@@ -239,11 +282,11 @@ public static class AppComposition
         services.AddTransient<ITimetableGradeSyncParticipantFactory, GradeReassignmentParticipantFactory>();
         services.AddTransient<GradeReassignmentReviewService>();
         services.AddSingleton<ITimetableWorkspaceSession, TimetableWorkspaceSession>();
+        services.AddSingleton<INavigationLeaveGuard, TimetableNavigationLeaveGuard>();
         services.AddTimetableOutputServices();
         services.AddTransient<ICandidateTeachersProvider, TimetableCandidateTeachersProvider>();
         services.AddTransient<Pencil2.App.Timetable.TimetableRedistributionViewModel>();
 
-        AddUnavailable<IOrientationRepository>(services);
         AddUnavailable<IStageTransitionRepository>(services);
         // IGradeStore is real now (EfGradeStore, registered by the Infrastructure layer).
         services.AddSingleton<IStageRuleSetStore, Pencil2.Infrastructure.Data.StageRules.EfStageRuleSetStore>();
@@ -261,4 +304,3 @@ public static class AppComposition
         where T : class =>
         services.AddSingleton<T>(_ => UnavailablePort.Create<T>());
 }
-

@@ -193,7 +193,7 @@
                                   VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                   RecognizesAccessKey="True" />
                 <TextBlock x:Name="SortGlyph" Grid.Column="1" Margin="6,0,0,0"
-                           FontFamily="{DynamicResource Pencil.FontIcons}" FontSize="10"
+                           FontFamily="{DynamicResource Pencil.FontIcons}" FontSize="{DynamicResource Pencil.IconSize.Sort}"
                            VerticalAlignment="Center" Visibility="Collapsed" />
               </Grid>
             </Border>
@@ -230,6 +230,11 @@
   <Style x:Key="Ui.DataGrid.StretchHeader" TargetType="DataGridColumnHeader"
          BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
     <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+  </Style>
+
+  <Style x:Key="Ui.DataGrid.CenteredHeader" TargetType="DataGridColumnHeader"
+         BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
   </Style>
 
   <Style TargetType="DataGridRowHeader">
@@ -404,6 +409,7 @@
     <Setter Property="VerticalAlignment" Value="Center" />
     <Setter Property="TextAlignment" Value="Center" />
     <Setter Property="FlowDirection" Value="LeftToRight" />
+    <Setter Property="Typography.NumeralAlignment" Value="Tabular" />
   </Style>
   <Style x:Key="Ui.Cell.Center" TargetType="TextBlock" BasedOn="{StaticResource Ui.Cell.Number}" />
 
@@ -419,6 +425,18 @@
   <!-- Secondary numeric/date cell (row number, birth date) with a quieter foreground. -->
   <Style x:Key="Ui.Cell.NumberMuted" TargetType="TextBlock" BasedOn="{StaticResource Ui.Cell.Number}">
     <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMuted}" />
+  </Style>
+
+  <!-- Ellipsis-trimmed text cell with full text on hover -->
+  <Style x:Key="Ui.Cell.Ellipsis" TargetType="TextBlock">
+    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
+  </Style>
+
+  <!-- Centered LTR ellipsis cell for codes/grades so separators do not reorder -->
+  <Style x:Key="Ui.Cell.EllipsisCenterLtr" TargetType="TextBlock" BasedOn="{StaticResource Ui.Cell.Ellipsis}">
+    <Setter Property="TextAlignment" Value="Center" />
+    <Setter Property="FlowDirection" Value="LeftToRight" />
   </Style>
 
   <!-- ===== ListBox / ListView ===== -->

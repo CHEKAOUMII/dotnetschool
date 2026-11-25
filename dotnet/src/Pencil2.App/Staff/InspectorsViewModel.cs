@@ -29,6 +29,7 @@ public sealed class InspectorsViewModel : PageViewModel, IPageActivation, IDispo
     private readonly IInspectorService _service;
     private readonly ILocalizer _localizer;
     private readonly IUserPrompts _prompts;
+    private readonly IMessageService? _messages;
     private readonly IActorProvider _actor;
     private readonly ISchoolYearProvider? _schoolYears;
     private readonly Debouncer _searchDebouncer;
@@ -81,7 +82,8 @@ public sealed class InspectorsViewModel : PageViewModel, IPageActivation, IDispo
         IUserPrompts prompts,
         IActorProvider actor,
         ISchoolYearProvider? schoolYears = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IMessageService? messages = null)
         : base(errors)
     {
         ArgumentNullException.ThrowIfNull(service);
@@ -92,6 +94,7 @@ public sealed class InspectorsViewModel : PageViewModel, IPageActivation, IDispo
         _service = service;
         _localizer = localizer;
         _prompts = prompts;
+        _messages = messages;
         _actor = actor;
         _schoolYears = schoolYears;
         _searchDebouncer = new Debouncer(TimeSpan.FromMilliseconds(SearchDebounceMs), errors.Report, timeProvider);
@@ -457,8 +460,7 @@ public sealed class InspectorsViewModel : PageViewModel, IPageActivation, IDispo
         }
         catch (Exception ex)
         {
-            ErrorMessage = _localizer.GetString("Inspectors.LoadError");
-            ReportError(ex);
+            SetLoadError(ex);
         }
     }
 
@@ -494,8 +496,7 @@ public sealed class InspectorsViewModel : PageViewModel, IPageActivation, IDispo
         }
         catch (Exception ex)
         {
-            ErrorMessage = _localizer.GetString("Inspectors.LoadError");
-            ReportError(ex);
+            SetLoadError(ex);
         }
     }
 
@@ -681,9 +682,13 @@ public sealed class InspectorsViewModel : PageViewModel, IPageActivation, IDispo
         }
         catch (Exception ex)
         {
-            UserError userError = DescribeError(ex);
-            FormError = userError.Message;
-            ReportError(ex);
+            UserError err = DescribeError(ex);
+            if (err.Kind == ErrorKind.Cancelled)
+            {
+                return;
+            }
+
+            FormError = err.Message;
         }
     }
 
@@ -698,7 +703,11 @@ public sealed class InspectorsViewModel : PageViewModel, IPageActivation, IDispo
         string title = _localizer.GetString("Inspectors.DeleteTitle");
         string message = _localizer.GetString("Inspectors.DeleteMessage", fullName);
 
-        bool confirmed = await _prompts.ConfirmAsync(title, message, ct).ConfigureAwait(true);
+        bool confirmed = _messages is not null
+            ? (await _messages.ConfirmAsync(
+                new ConfirmRequest(title, message, ConfirmType.Danger, ConfirmText: "حذف المفتش"), ct)
+                .ConfigureAwait(true)).Confirmed
+            : await _prompts.ConfirmAsync(title, message, ct).ConfigureAwait(true);
         if (!confirmed)
         {
             return;
@@ -720,8 +729,6 @@ public sealed class InspectorsViewModel : PageViewModel, IPageActivation, IDispo
         }
         catch (Exception ex)
         {
-            UserError userError = DescribeError(ex);
-            _prompts.Toast(userError.Message, isError: true);
             ReportError(ex);
         }
     }
@@ -779,8 +786,7 @@ public sealed class InspectorsViewModel : PageViewModel, IPageActivation, IDispo
         }
         catch (Exception ex)
         {
-            ErrorMessage = _localizer.GetString("Inspectors.LoadError");
-            ReportError(ex);
+            SetLoadError(ex);
         }
     }
 
@@ -826,9 +832,21 @@ public sealed class InspectorsViewModel : PageViewModel, IPageActivation, IDispo
         }
         catch (Exception ex)
         {
-            ErrorMessage = _localizer.GetString("Inspectors.LoadError");
-            ReportError(ex);
+            SetLoadError(ex);
         }
+    }
+
+    private void SetLoadError(Exception ex)
+    {
+        UserError error = DescribeError(ex);
+        if (error.Kind == ErrorKind.Cancelled)
+        {
+            return;
+        }
+
+        ErrorMessage = error.Kind is ErrorKind.Expected or ErrorKind.Known
+            ? error.Message
+            : _localizer.GetString("Inspectors.LoadError") + error.ReferenceSuffix;
     }
 
     private void UpdateRangeAndCounter()

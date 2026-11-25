@@ -41,12 +41,16 @@ public static class Icons
     public const string Layers = "\uE81E";
     public const string Book = "\uE82D";
     public const string Sliders = "\uE9E9";
+    public const string Clock = "\uE823";
 
     /// <summary>Points to the reading end in RTL (ChevronLeft).</summary>
     public const string Next = "\uE76B";
 
     /// <summary>Points to the reading start in RTL (ChevronRight).</summary>
     public const string Previous = "\uE76C";
+
+    public const string First = Previous + Previous;
+    public const string Last = Next + Next;
 
     /// <summary>Back arrow (points right in RTL).</summary>
     public const string Back = "\uE72A";

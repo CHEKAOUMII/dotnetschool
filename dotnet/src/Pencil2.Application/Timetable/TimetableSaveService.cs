@@ -22,6 +22,7 @@ public sealed class TimetableSaveService : ITimetableSaveService
     private readonly IActorProvider _actorProvider;
     private readonly ITimetableAuditSink _auditSink;
     private readonly ITimetableGradeSyncParticipantFactory? _gradeSyncParticipantFactory;
+    private readonly Action<Exception>? _onUnexpectedFailure;
 
     public TimetableSaveService(
         IUnitOfWork unitOfWork,
@@ -30,7 +31,8 @@ public sealed class TimetableSaveService : ITimetableSaveService
         IAcademicWriteGuard writeGuard,
         IActorProvider actorProvider,
         ITimetableAuditSink auditSink,
-        ITimetableGradeSyncParticipantFactory? gradeSyncParticipantFactory = null)
+        ITimetableGradeSyncParticipantFactory? gradeSyncParticipantFactory = null,
+        Action<Exception>? onUnexpectedFailure = null)
     {
         ArgumentNullException.ThrowIfNull(unitOfWork);
         ArgumentNullException.ThrowIfNull(dataStore);
@@ -46,6 +48,7 @@ public sealed class TimetableSaveService : ITimetableSaveService
         _actorProvider = actorProvider;
         _auditSink = auditSink;
         _gradeSyncParticipantFactory = gradeSyncParticipantFactory;
+        _onUnexpectedFailure = onUnexpectedFailure;
     }
 
     public async Task<TimetableSaveResult> SaveAsync(TimetableSaveRequest request, CancellationToken ct = default)
@@ -60,20 +63,21 @@ public sealed class TimetableSaveService : ITimetableSaveService
         {
             actor = _actorProvider.Current;
         }
-        catch (Exception)
+        catch (AuthorizationException)
         {
-            return TimetableSaveResult.Unauthorized("User is not authenticated.");
+            // Unexpected provider failures must reach diagnostic handling.
+            return TimetableSaveResult.Unauthorized("يجب تسجيل الدخول لحفظ جدول الحصص.");
         }
 
         if (actor is null)
         {
-            return TimetableSaveResult.Unauthorized("Actor context is required.");
+            return TimetableSaveResult.Unauthorized("تعذر التحقق من هوية المستخدم الحالي لحفظ جدول الحصص.");
         }
 
         // 1. Enforce Capability.TimetableWrite
         if (!AccessPolicy.IsAllowed(actor, Capability.TimetableWrite))
         {
-            return TimetableSaveResult.Unauthorized("Actor lacks TimetableWrite capability.");
+            return TimetableSaveResult.Unauthorized("ليست لديك صلاحية تعديل وحفظ جدول الحصص.");
         }
 
         // 2. Enforce cycle binding unless in a bypass role
@@ -85,13 +89,13 @@ public sealed class TimetableSaveService : ITimetableSaveService
         {
             if (string.IsNullOrWhiteSpace(actor.CycleCode))
             {
-                return TimetableSaveResult.Unauthorized("Actor cycle is required.");
+                return TimetableSaveResult.Unauthorized("يجب تحديد السلك التعليمي للمستخدم قبل حفظ جدول الحصص.");
             }
 
             if (!string.Equals(actor.CycleCode.Trim(), request.CycleCode.Trim(), StringComparison.OrdinalIgnoreCase))
             {
                 return TimetableSaveResult.Unauthorized(
-                    $"Actor cycle '{actor.CycleCode}' does not match target cycle '{request.CycleCode}'.");
+                    $"سلك المستخدم '{actor.CycleCode}' لا يطابق السلك المستهدف '{request.CycleCode}'.");
             }
         }
 
@@ -100,13 +104,13 @@ public sealed class TimetableSaveService : ITimetableSaveService
         if ((request.IsRedistribution || hasGradeSync)
             && !AccessPolicy.IsAllowed(actor, Capability.PageView("timetable-redistribution")))
         {
-            return TimetableSaveResult.Unauthorized("Actor lacks permission for timetable redistribution.");
+            return TimetableSaveResult.Unauthorized("ليست لديك صلاحية إعادة توزيع حصص الأساتذة.");
         }
 
         if (hasGradeSync && _gradeSyncParticipantFactory is null)
         {
             return TimetableSaveResult.GradeReassignmentFailed(
-                "Grade synchronization is unavailable. Pending changes have not been saved.");
+                "خدمة مزامنة النقط غير متاحة حاليًا. لم يتم حفظ التعديلات المعلقة.");
         }
 
         // 4. Enforce academic write guard for the school year
@@ -116,11 +120,13 @@ public sealed class TimetableSaveService : ITimetableSaveService
         }
         catch (BusinessRuleException ex) when (string.Equals(ex.Code, AcademicWriteGuardErrorCodes.YearClosed, StringComparison.OrdinalIgnoreCase))
         {
-            return TimetableSaveResult.ClosedYear(ex.Message);
+            string closedReason = ResolveClosedYearMessage(ex);
+            return TimetableSaveResult.ClosedYear(closedReason);
         }
         catch (AuthorizationException ex)
         {
-            return TimetableSaveResult.Unauthorized(ex.Message);
+            string unauthorizedReason = ResolveUnauthorizedMessage(ex);
+            return TimetableSaveResult.Unauthorized(unauthorizedReason);
         }
 
         // 5. In transaction: reload current state, re-validate against other-cycle occupancy, commit, and audit
@@ -135,20 +141,20 @@ public sealed class TimetableSaveService : ITimetableSaveService
                 // Validate expected revision
                 if (request.ExpectedRevision == 0 && currentRow is not null)
                 {
-                    return TimetableSaveResult.StaleRevision("A timetable was created after the empty workspace was loaded.");
+                    return TimetableSaveResult.StaleRevision("تم إنشاء جدول حصص لهذه الوجهة في هذه الأثناء. أعد تحميل الجدول ثم حاول مجددًا.");
                 }
                 if (request.ExpectedRevision is > 0)
                 {
                     if (currentRow is null)
                     {
                         return TimetableSaveResult.StaleRevision(
-                            $"Timetable for '{request.SchoolYear}' / '{request.CycleCode}' does not exist, but expected revision {request.ExpectedRevision.Value}.");
+                            $"لم يعد جدول الحصص للسنة '{request.SchoolYear}' والسلك '{request.CycleCode}' موجودًا (المراجعة المتوقعة: {request.ExpectedRevision.Value}). أعد تحميل الصفحة.");
                     }
 
                     if (currentRow.Revision != request.ExpectedRevision.Value)
                     {
                         return TimetableSaveResult.StaleRevision(
-                            $"Timetable revision mismatch. Expected {request.ExpectedRevision.Value}, actual {currentRow.Revision}.");
+                            $"تعارض في مراجعة جدول الحصص (المتوقعة {request.ExpectedRevision.Value}، الحالية {currentRow.Revision}). أعد تحميل الجدول ثم حاول مجددًا.");
                     }
                 }
 
@@ -158,13 +164,13 @@ public sealed class TimetableSaveService : ITimetableSaveService
                     if (currentRow is null)
                     {
                         return TimetableSaveResult.StaleRevision(
-                            $"Timetable for '{request.SchoolYear}' / '{request.CycleCode}' does not exist, but expected generation '{request.ExpectedGenerationId}'.");
+                            $"لم يعد جدول الحصص للسنة '{request.SchoolYear}' والسلك '{request.CycleCode}' موجودًا. أعد تحميل الصفحة.");
                     }
 
                     if (!string.Equals(currentRow.GenerationId, request.ExpectedGenerationId, StringComparison.Ordinal))
                     {
                         return TimetableSaveResult.StaleRevision(
-                            $"Timetable generation mismatch. Expected '{request.ExpectedGenerationId}', actual '{currentRow.GenerationId}'.");
+                            "تم استبدال جدول الحصص بنسخة جديدة في هذه الأثناء. أعد تحميل الجدول ثم حاول مجددًا.");
                     }
                 }
 
@@ -181,7 +187,7 @@ public sealed class TimetableSaveService : ITimetableSaveService
                         return TimetableSaveResult.ValidationFailed(new TimetableValidationResult(
                         [
                             new TimetableViolation(TimetableViolationKind.MissingRequiredValue,
-                                ViolationSeverity.Blocking, "The saved timetable could not be read.")
+                                ViolationSeverity.Blocking, "تعذر قراءة جدول الحصص المحفوظ حاليًا.")
                         ]));
                     }
                 }
@@ -189,11 +195,11 @@ public sealed class TimetableSaveService : ITimetableSaveService
                 if ((request.UpdateSchoolPolicy || request.PolicyJson is not null)
                     && !AccessPolicy.IsAllowed(actor, Capability.RuleEdit))
                 {
-                    return TimetableSaveResult.Unauthorized("School timetable rules require RuleEdit capability.");
+                    return TimetableSaveResult.Unauthorized("تعديل القواعد المدرسية لجدول الحصص يتطلب صلاحية تعديل القواعد.");
                 }
                 if (request.PolicyJson is not null && !request.UpdateSchoolPolicy)
                 {
-                    return TimetableSaveResult.Unauthorized("School rule changes must be explicitly requested.");
+                    return TimetableSaveResult.Unauthorized("يجب طلب تعديل القواعد المدرسية بشكل صريح.");
                 }
 
                 TimetableValidationPolicy schoolPolicy;
@@ -213,7 +219,7 @@ public sealed class TimetableSaveService : ITimetableSaveService
                     return TimetableSaveResult.ValidationFailed(new TimetableValidationResult(
                     [
                         new TimetableViolation(TimetableViolationKind.MissingRequiredValue,
-                            ViolationSeverity.Blocking, "Configured timetable rules could not be read. Review the school rules before saving."),
+                            ViolationSeverity.Blocking, "تعذر قراءة القواعد المدرسية لجدول الحصص. راجع القواعد قبل الحفظ."),
                     ]));
                 }
                 TimetableValidationPolicy effectivePolicy = schoolPolicy with
@@ -233,7 +239,7 @@ public sealed class TimetableSaveService : ITimetableSaveService
 
                 if (hasGradeSync && !GradeIntentsMatchAssignments(baseline, request.Document, request.GradeSyncIntents!))
                 {
-                    return TimetableSaveResult.GradeReassignmentFailed("Grade review no longer matches the timetable assignments.");
+                    return TimetableSaveResult.GradeReassignmentFailed("لم تعد مراجعة مزامنة النقط مطابقة لإسنادات جدول الحصص الحالية. أعد مراجعة النقط قبل الحفظ.");
                 }
 
                 int previousRevision = currentRow?.Revision ?? 0;
@@ -304,25 +310,73 @@ public sealed class TimetableSaveService : ITimetableSaveService
         }
         catch (TimetableAuditRollbackException ex)
         {
-            return TimetableSaveResult.AuditFailed(ex.InnerException?.Message ?? ex.Message);
+            Exception root = ex.InnerException ?? ex;
+            _onUnexpectedFailure?.Invoke(root);
+            return TimetableSaveResult.AuditFailed(
+                "تعذر تسجيل أثر التدقيق لحفظ جدول الحصص. لم يتم حفظ التعديلات.",
+                root);
         }
         catch (TimetableConcurrencyException ex)
         {
-            return TimetableSaveResult.ConcurrencyConflict(ex.Message);
+            _onUnexpectedFailure?.Invoke(ex);
+            return TimetableSaveResult.ConcurrencyConflict(
+                "تم تعديل جدول الحصص أو النقط المرتبطة به في هذه الأثناء. أعد تحميل الصفحة ثم حاول مجددًا.",
+                ex);
         }
         catch (AuthorizationException ex)
         {
-            return TimetableSaveResult.Unauthorized(ex.Message);
+            string unauthorizedReason = ResolveUnauthorizedMessage(ex);
+            return TimetableSaveResult.Unauthorized(unauthorizedReason);
         }
         catch (BusinessRuleException ex) when (string.Equals(ex.Code, AcademicWriteGuardErrorCodes.YearClosed, StringComparison.OrdinalIgnoreCase)
             || string.Equals(ex.Code, AcademicWriteGuardErrorCodes.TermClosed, StringComparison.OrdinalIgnoreCase))
         {
-            return TimetableSaveResult.ClosedYear(ex.Message);
+            string closedReason = ResolveClosedYearMessage(ex);
+            return TimetableSaveResult.ClosedYear(closedReason);
         }
         catch (GradeReassignmentRollbackException ex)
         {
-            return TimetableSaveResult.GradeReassignmentFailed(ex.InnerException?.Message ?? ex.Message);
+            Exception root = ex.InnerException ?? ex;
+            _onUnexpectedFailure?.Invoke(root);
+            return TimetableSaveResult.GradeReassignmentFailed(
+                "تعذر تحديث إسناد الأساتذة في مسك النقط المرتبط بجدول الحصص.",
+                root);
         }
+    }
+
+    private static string ResolveUnauthorizedMessage(AuthorizationException denied)
+    {
+        if (!string.IsNullOrWhiteSpace(denied.Message) && ContainsArabic(denied.Message))
+        {
+            return denied.Message;
+        }
+
+        return "ليست لديك صلاحية لحفظ جدول الحصص أو مزامنة النقط.";
+    }
+
+    private static string ResolveClosedYearMessage(BusinessRuleException closed)
+    {
+        if (!string.IsNullOrWhiteSpace(closed.Message) && ContainsArabic(closed.Message))
+        {
+            return closed.Message;
+        }
+
+        return string.Equals(closed.Code, AcademicWriteGuardErrorCodes.TermClosed, StringComparison.OrdinalIgnoreCase)
+            ? "الفترة الدراسية مغلقة أمام تعديل النقط."
+            : "السنة الدراسية أو الفترة مغلقة ولا تقبل التعديل.";
+    }
+
+    private static bool ContainsArabic(string text)
+    {
+        foreach (char c in text)
+        {
+            if (c is >= '\u0600' and <= '\u06FF')
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static bool GradeIntentsMatchAssignments(

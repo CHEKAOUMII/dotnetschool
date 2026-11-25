@@ -98,4 +98,21 @@ public sealed class DbFailureClassifierTests
         Assert.Equal(DbFailure.None, DbFailureClassifier.Classify(new InvalidOperationException()));
         Assert.Equal(DbFailure.None, DbFailureClassifier.Classify(null!));
     }
+
+    [Fact]
+    public void ClassifyChainUnwrapsDbUpdateExceptionWrappingSqliteException()
+    {
+        var innerUnique = new SqliteException("UNIQUE constraint failed: t.code", raw.SQLITE_CONSTRAINT, raw.SQLITE_CONSTRAINT_UNIQUE);
+        var wrappedUnique = new DbUpdateException("An error occurred while saving the entity changes.", innerUnique);
+
+        Assert.Equal(DbFailure.None, DbFailureClassifier.Classify(wrappedUnique));
+        Assert.Equal(DbFailure.Duplicate, DbFailureClassifier.ClassifyChain(wrappedUnique));
+
+        var innerBusy = new SqliteException("database is locked", raw.SQLITE_BUSY);
+        var wrappedBusy = new DbUpdateException("An error occurred while saving the entity changes.", innerBusy);
+        Assert.Equal(DbFailure.Busy, DbFailureClassifier.ClassifyChain(wrappedBusy));
+
+        Assert.Equal(DbFailure.None, DbFailureClassifier.ClassifyChain(new DbUpdateException("no sqlite inner", new InvalidOperationException())));
+        Assert.Equal(DbFailure.None, DbFailureClassifier.ClassifyChain(null));
+    }
 }

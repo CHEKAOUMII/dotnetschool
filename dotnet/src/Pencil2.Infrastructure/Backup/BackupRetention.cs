@@ -19,7 +19,8 @@ public static class BackupRetention
         IReadOnlyList<BackupSetInfo> sets,
         BackupOptions options,
         TimeZoneInfo zone,
-        string justCreatedPath)
+        string justCreatedPath,
+        string? requiredPreMigrationPath = null)
     {
         ArgumentNullException.ThrowIfNull(sets);
         ArgumentNullException.ThrowIfNull(options);
@@ -46,6 +47,19 @@ public static class BackupRetention
             {
                 if (string.Equals(set.DbPath, justCreatedPath, StringComparison.OrdinalIgnoreCase) ||
                     string.Equals(Path.GetFileName(set.DbPath), justCreatedName, StringComparison.OrdinalIgnoreCase))
+                {
+                    surviving.Add(set);
+                }
+            }
+        }
+
+        if (!string.IsNullOrEmpty(requiredPreMigrationPath))
+        {
+            string requiredName = Path.GetFileName(requiredPreMigrationPath);
+            foreach (var set in ordered)
+            {
+                if (string.Equals(set.DbPath, requiredPreMigrationPath, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(Path.GetFileName(set.DbPath), requiredName, StringComparison.OrdinalIgnoreCase))
                 {
                     surviving.Add(set);
                 }

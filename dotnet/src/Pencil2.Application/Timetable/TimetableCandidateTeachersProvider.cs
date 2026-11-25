@@ -7,32 +7,34 @@ namespace Pencil2.Application.Timetable;
 
 /// <summary>
 /// Service port for providing candidate teachers for timetable redistribution.
-/// Populates candidates from current-year DB teachers and specialty assignments,
+/// Populates candidates from active cycle-affiliated DB teachers and specialty assignments,
 /// and flags alternative-specialty teachers with a visible warning.
 /// </summary>
 public interface ICandidateTeachersProvider
 {
     /// <summary>
-    /// Returns candidate teachers for a specific subject, distinguishing matching specialty
-    /// from alternative specialty teachers.
+    /// Returns candidate teachers for a specific subject and education cycle,
+    /// distinguishing matching specialty from alternative specialty teachers.
     /// </summary>
     IReadOnlyList<RedistributionCandidateTeacher> GetCandidateTeachers(
         string schoolYear,
+        string cycleCode,
         TimetableDocument document,
         string subjectCode,
         string subjectName);
 
     /// <summary>
-    /// Returns all known candidate teachers for the current year.
+    /// Returns all active, cycle-affiliated candidate teachers for the school year and education cycle.
     /// </summary>
     IReadOnlyList<RedistributionCandidateTeacher> GetAllCandidateTeachers(
         string schoolYear,
+        string cycleCode,
         TimetableDocument document);
 }
 
 /// <summary>
 /// Authoritative provider for timetable redistribution candidate teachers.
-/// Derives candidates from current-year database teachers and active timetable document metadata.
+/// Derives candidates from active cycle-affiliated database teachers and active timetable document metadata.
 /// </summary>
 public sealed class TimetableCandidateTeachersProvider : ICandidateTeachersProvider
 {
@@ -46,18 +48,32 @@ public sealed class TimetableCandidateTeachersProvider : ICandidateTeachersProvi
 
     public IReadOnlyList<RedistributionCandidateTeacher> GetAllCandidateTeachers(
         string schoolYear,
+        string cycleCode,
         TimetableDocument document)
     {
-        return BuildMasterCandidateList(schoolYear, document);
+        return BuildMasterCandidateList(schoolYear, cycleCode, document);
     }
 
     public IReadOnlyList<RedistributionCandidateTeacher> GetCandidateTeachers(
         string schoolYear,
+        string cycleCode,
         TimetableDocument document,
         string subjectCode,
         string subjectName)
     {
-        var masterList = BuildMasterCandidateList(schoolYear, document);
+        return OrderCandidatesForSubject(
+            BuildMasterCandidateList(schoolYear, cycleCode, document),
+            subjectCode,
+            subjectName);
+    }
+
+    public static IReadOnlyList<RedistributionCandidateTeacher> OrderCandidatesForSubject(
+        IReadOnlyList<RedistributionCandidateTeacher> masterList,
+        string subjectCode,
+        string subjectName)
+    {
+        ArgumentNullException.ThrowIfNull(masterList);
+
         string normRowSubject = LookupNormalizer.Normalize(subjectName);
         string normRowCode = LookupNormalizer.Normalize(subjectCode);
 
@@ -99,9 +115,12 @@ public sealed class TimetableCandidateTeachersProvider : ICandidateTeachersProvi
 
     private List<RedistributionCandidateTeacher> BuildMasterCandidateList(
         string schoolYear,
+        string cycleCode,
         TimetableDocument document)
     {
-        if (_teacherRepository is null || string.IsNullOrWhiteSpace(schoolYear))
+        if (_teacherRepository is null
+            || string.IsNullOrWhiteSpace(schoolYear)
+            || string.IsNullOrWhiteSpace(cycleCode))
         {
             return [];
         }
@@ -122,8 +141,11 @@ public sealed class TimetableCandidateTeachersProvider : ICandidateTeachersProvi
             }
         }
 
-        return _teacherRepository.List(schoolYear)
-            .Where(teacher => teacher.DeletedAt is null && teacher.Id > 0 && !string.IsNullOrWhiteSpace(teacher.FullName))
+        return _teacherRepository.ListActiveForCycle(schoolYear.Trim(), cycleCode.Trim())
+            .Where(teacher => teacher.DeletedAt is null
+                && teacher.Active
+                && teacher.Id > 0
+                && !string.IsNullOrWhiteSpace(teacher.FullName))
             .Select(teacher => new RedistributionCandidateTeacher(
                 TeacherId: teacher.Id,
                 TeacherKey: keysById.GetValueOrDefault(teacher.Id) ?? $"dbteacher:{teacher.Id}",

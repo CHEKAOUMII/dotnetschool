@@ -86,8 +86,19 @@ public sealed class GradeLookupConfiguration : IEntityTypeConfiguration<GradeRec
                 e.Semester,
             })
             .IsUnique()
-            .HasFilter("subject_code IS NOT NULL AND assessment IS NOT NULL AND deleted_at IS NULL")
+            .HasFilter("subject_code IS NOT NULL AND assessment IS NOT NULL AND semester IS NOT NULL AND deleted_at IS NULL")
             .HasDatabaseName("ix_grades_identity_active");
+
+        builder.HasIndex(e => new
+            {
+                e.SchoolYear,
+                e.StudentCode,
+                e.SubjectCode,
+                e.Assessment,
+            })
+            .IsUnique()
+            .HasFilter("subject_code IS NOT NULL AND assessment IS NOT NULL AND semester IS NULL AND deleted_at IS NULL")
+            .HasDatabaseName("ix_grades_identity_null_semester_active");
 
         builder.HasIndex(g => new
             {
@@ -97,13 +108,33 @@ public sealed class GradeLookupConfiguration : IEntityTypeConfiguration<GradeRec
                 g.Semester,
             })
             .IsUnique()
-            .HasFilter("subject_code IS NULL AND deleted_at IS NULL")
+            .HasFilter("subject_code IS NULL AND semester IS NOT NULL AND deleted_at IS NULL")
             .HasDatabaseName("ix_grades_legacy_active");
+
+        builder.HasIndex(g => new
+            {
+                g.SchoolYear,
+                g.StudentCode,
+                g.Subject,
+            })
+            .IsUnique()
+            .HasFilter("subject_code IS NULL AND semester IS NULL AND deleted_at IS NULL")
+            .HasDatabaseName("ix_grades_legacy_null_semester_active");
         builder.HasIndex(e => new { e.SchoolYear, e.CycleCode, e.SubjectCode, e.Semester });
         builder.HasIndex(e => e.ImportBatchId);
 
         builder.HasOne<GradeImportBatch>().WithMany()
             .HasForeignKey(e => e.ImportBatchId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<EducationSubject>().WithMany()
+            .HasForeignKey(e => e.SubjectCode)
+            .HasPrincipalKey(s => s.SubjectCode)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<Student>().WithMany()
+            .HasForeignKey(e => new { e.StudentId, e.SchoolYear })
+            .HasPrincipalKey(s => new { s.Id, s.SchoolYear })
             .IsRequired(false)
             .OnDelete(DeleteBehavior.Restrict);
 
@@ -149,6 +180,16 @@ public sealed class GradeImportBatchConfiguration : IEntityTypeConfiguration<Gra
 
         builder.HasIndex(e => new { e.SchoolYear, e.CycleCode, e.SubjectCode, e.Semester });
         builder.HasIndex(e => e.CreatedAt);
+        builder.HasOne<Cycle>().WithMany()
+            .HasForeignKey(e => e.CycleCode)
+            .HasPrincipalKey(c => c.Code)
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<EducationSubject>().WithMany()
+            .HasForeignKey(e => e.SubjectCode)
+            .HasPrincipalKey(s => s.SubjectCode)
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }
 
@@ -171,6 +212,10 @@ public sealed class GradeImportChangeConfiguration : IEntityTypeConfiguration<Gr
 
         builder.HasOne<GradeImportBatch>().WithMany()
             .HasForeignKey(e => e.BatchId)
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<GradeRecord>().WithMany()
+            .HasForeignKey(e => e.GradeId)
             .IsRequired()
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(e => e.BatchId);
@@ -201,15 +246,16 @@ public sealed class TeacherAssignmentLookupConfiguration : IEntityTypeConfigurat
         builder.Property(e => e.Confidence).HasColumnName("confidence")
             .HasDefaultValue(AssignmentConfidence.ReviewRequired).IsRequired();
         builder.Property(e => e.IsActive).HasColumnName("is_active");
-        builder.HasIndex(e => new { e.TeacherId, e.SchoolYear, e.CycleCode, e.LevelCode, e.Section, e.SubjectCode })
-            .IsUnique();
+        // Unique scope (including NULL columns) is enforced in SQLite DDL via
+        // ix_teacher_teaching_assignments_unique_scope (IFNULL expression index in 0025).
         builder.HasIndex(e => new { e.CycleCode, e.SchoolYear });
         builder.HasIndex(e => new { e.TeacherId, e.SchoolYear });
         builder.HasIndex(e => new { e.CycleCode, e.SchoolYear, e.Confidence, e.IsActive });
 
         // --- STEP3-FK-BEGIN (owned by Step 3; keep at merge) ---
         builder.HasOne<Teacher>().WithMany()
-            .HasForeignKey(e => e.TeacherId)
+            .HasForeignKey(e => new { e.TeacherId, e.SchoolYear })
+            .HasPrincipalKey(t => new { t.Id, t.SchoolYear })
             .IsRequired()
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<EducationLevel>().WithMany()
@@ -265,7 +311,8 @@ public sealed class TeacherAffiliationLookupConfiguration : IEntityTypeConfigura
 
         // --- STEP3-FK-BEGIN (owned by Step 3; keep at merge) ---
         builder.HasOne<Teacher>().WithMany()
-            .HasForeignKey(e => e.TeacherId)
+            .HasForeignKey(e => new { e.TeacherId, e.SchoolYear })
+            .HasPrincipalKey(t => new { t.Id, t.SchoolYear })
             .IsRequired()
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<Cycle>().WithMany()
@@ -285,7 +332,8 @@ public sealed class TeacherAliasLookupConfiguration : IEntityTypeConfiguration<T
         // Base table mapping is the step-2a TeacherAliasEntityConfiguration; this
         // adds the deferred teacher FK now that the teachers module is mapped.
         builder.HasOne<Teacher>().WithMany()
-            .HasForeignKey(e => e.TeacherId)
+            .HasForeignKey(e => new { e.TeacherId, e.SchoolYear })
+            .HasPrincipalKey(t => new { t.Id, t.SchoolYear })
             .IsRequired()
             .OnDelete(DeleteBehavior.Restrict);
     }

@@ -1,0 +1,24 @@
+<Button x:Class="Pencil2.App.Students.Views.StudentSortHeader"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:students="clr-namespace:Pencil2.App.Students"
+        xmlns:views="clr-namespace:Pencil2.App.Students.Views"
+        Style="{StaticResource Ui.Button.DataGridHeader}"
+        Command="{Binding DataContext.SortCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+        CommandParameter="{Binding SortKey, RelativeSource={RelativeSource Self}}">
+  <Button.Resources>
+    <students:SortGlyphConverter x:Key="SortGlyph" />
+  </Button.Resources>
+  <StackPanel Orientation="Horizontal">
+    <TextBlock Text="{Binding Label, RelativeSource={RelativeSource AncestorType=views:StudentSortHeader}}" />
+    <TextBlock Margin="4,0,0,0">
+      <TextBlock.Text>
+        <MultiBinding Converter="{StaticResource SortGlyph}">
+          <Binding Path="DataContext.SortColumn" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+          <Binding Path="DataContext.SortDescending" RelativeSource="{RelativeSource AncestorType=UserControl}" />
+          <Binding Path="SortKey" RelativeSource="{RelativeSource AncestorType=views:StudentSortHeader}" />
+        </MultiBinding>
+      </TextBlock.Text>
+    </TextBlock>
+  </StackPanel>
+</Button>

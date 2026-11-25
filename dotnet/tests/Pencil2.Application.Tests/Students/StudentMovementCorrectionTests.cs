@@ -76,7 +76,7 @@ public sealed class StudentMovementCorrectionTests
         };
 
         var ex = Assert.Throws<StudentValidationException>(() => StudentMovementCorrection.Validate(request));
-        Assert.Contains("تتطلب أن تكون وضعية التلميذ متمدرس (Active)", ex.Message);
+        Assert.Contains("تتطلب أن تكون وضعية التلميذ متمدرس", ex.Message);
     }
 
     [Theory]
@@ -91,7 +91,7 @@ public sealed class StudentMovementCorrectionTests
         };
 
         var ex = Assert.Throws<StudentValidationException>(() => StudentMovementCorrection.Validate(request));
-        Assert.Contains("تتطلب أن تكون وضعية التلميذ غير متمدرس (Inactive)", ex.Message);
+        Assert.Contains("تتطلب أن تكون وضعية التلميذ غير متمدرس", ex.Message);
     }
 
     [Fact]

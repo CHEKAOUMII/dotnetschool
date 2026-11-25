@@ -5,7 +5,8 @@
              FlowDirection="RightToLeft"
              FontFamily="{DynamicResource Pencil.FontMain}">
   <ui:PageScaffold Title="ورقة الغياب الأسبوعية"
-                   Subtitle="ورقة أسبوعية حسب القسم، تُبنى من لوائح التلاميذ واستيراد استعمال الزمن">
+                   Subtitle="ورقة أسبوعية حسب القسم، تُبنى من لوائح التلاميذ واستيراد استعمال الزمن"
+                   Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
     <ui:PageScaffold.Actions>
       <Button Style="{StaticResource Ui.Button.Toolbar}"
               Command="{Binding RefreshCommand}"
@@ -31,15 +32,13 @@
         </ui:FormField>
 
         <ui:FormField Label="المستوى" Margin="0,0,12,12">
-          <TextBox Text="{Binding Level, UpdateSourceTrigger=PropertyChanged}"
-                   Width="120"
-                   AutomationProperties.Name="المستوى" />
+          <ComboBox ItemsSource="{Binding Levels}" SelectedItem="{Binding Level, Mode=TwoWay}"
+                    Width="208" AutomationProperties.Name="المستوى" />
         </ui:FormField>
 
         <ui:FormField Label="القسم" Margin="0,0,12,12">
-          <TextBox Text="{Binding ClassName, UpdateSourceTrigger=PropertyChanged}"
-                   Width="120"
-                   AutomationProperties.Name="القسم" />
+          <ComboBox ItemsSource="{Binding Sections}" SelectedItem="{Binding ClassName, Mode=TwoWay}"
+                    Width="144" AutomationProperties.Name="القسم" />
         </ui:FormField>
       </WrapPanel>
     </ui:PageScaffold.Filters>
@@ -48,9 +47,18 @@
                   BusyText="جارٍ تحميل الورقة الأسبوعية…"
                   IsEmpty="{Binding IsEmpty}"
                   EmptyIcon="{x:Static ui:Icons.Calendar}"
-                  EmptyTitle="لا يوجد تلاميذ في هذا القسم"
-                  EmptyText="تحقق من المستوى والقسم، أو استورد لوائح التلاميذ أولًا."
                   RetryCommand="{Binding RefreshCommand}">
+      <ui:StateView.Style>
+        <Style TargetType="ui:StateView" BasedOn="{StaticResource Ui.StateView}">
+          <Setter Property="EmptyTitle" Value="اختر القسم لعرض ورقة الغياب الأسبوعية" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding HasSelectedSection}" Value="True">
+              <Setter Property="EmptyTitle" Value="لا يوجد تلاميذ في هذا القسم" />
+              <Setter Property="EmptyText" Value="اختر قسمًا آخر أو راجع لوائح التلاميذ." />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </ui:StateView.Style>
       <DataGrid ItemsSource="{Binding Sheet}"
                 AutoGenerateColumns="False"
                 CanUserAddRows="False"

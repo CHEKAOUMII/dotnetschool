@@ -1,0 +1,114 @@
+<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="urn:pencil2-ui"
+             xmlns:teachers="clr-namespace:Pencil2.App.Teachers"
+             x:Class="Pencil2.App.Teachers.Views.TeacherAssignmentCorrectionEditorView"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}">
+  <UserControl.Resources>
+    <teachers:AssignmentConfidenceSelectionConverter x:Key="AssignmentConfidenceSelection" />
+  </UserControl.Resources>
+  <Border Style="{StaticResource Ui.Card}" Padding="16" Margin="0,0,0,12" BorderThickness="1" BorderBrush="{DynamicResource Pencil.Primary}">
+    <StackPanel>
+      <Grid Margin="0,0,0,12">
+        <StackPanel>
+          <TextBlock Text="تصحيح قرار تعيين الأستاذ (استثنائي)" Style="{StaticResource Ui.Text.Title}" Foreground="{DynamicResource Pencil.Primary}" />
+          <WrapPanel Margin="0,8,0,0">
+            <TextBlock Text="{Binding TeacherName}" Style="{StaticResource Ui.Text.BodyStrong}" Margin="0,0,12,0" />
+            <TextBlock Text="{Binding AssignmentId, StringFormat='التعيين: #{0}'}" Style="{StaticResource Ui.Text.Muted}" Margin="0,0,12,0" />
+            <TextBlock Text="{Binding SchoolYear, StringFormat='السنة: {0}'}" Style="{StaticResource Ui.Text.Muted}" Margin="0,0,12,0" />
+            <TextBlock Text="{Binding SourceCycleCode, StringFormat='السلك الحالي: {0}'}" Style="{StaticResource Ui.Text.BodyStrong}" Margin="0,0,12,0" />
+            <TextBlock Text="{Binding SessionCycle, StringFormat='سلك الجلسة: {0}'}" Style="{StaticResource Ui.Text.Muted}" Margin="0,0,12,0" />
+            <TextBlock Text="{Binding CurrentLevelSection, StringFormat='القسم: {0}'}" Style="{StaticResource Ui.Text.Muted}" Margin="0,0,12,0" />
+            <TextBlock Text="{Binding CurrentSubject, StringFormat='المادة: {0}'}" Style="{StaticResource Ui.Text.Muted}" />
+          </WrapPanel>
+        </StackPanel>
+      </Grid>
+
+      <ui:InfoBar Severity="Info"
+                  Title="نطاق التعديل الاستثنائي"
+                  Message="{Binding ScopeNotice}"
+                  IsClosable="False"
+                  Margin="0,0,0,12" />
+
+      <Border Background="{DynamicResource Pencil.Surface}" Padding="12" CornerRadius="8" Margin="0,0,0,12">
+        <StackPanel>
+          <TextBlock Text="القرار الحالي المسجل:" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8" />
+          <Grid Margin="0,0,0,4">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="Auto" />
+              <ColumnDefinition Width="12" />
+              <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <TextBlock Grid.Row="0" Grid.Column="0" Text="حالة التعيين:" Style="{StaticResource Ui.Text.Caption}" />
+            <TextBlock Grid.Row="0" Grid.Column="2" Text="{Binding CurrentConfidenceLabel}" Style="{StaticResource Ui.Text.BodyStrong}" />
+
+            <TextBlock Grid.Row="1" Grid.Column="0" Text="مصدر القرار:" Style="{StaticResource Ui.Text.Caption}" Margin="0,4,0,0" />
+            <TextBlock Grid.Row="1" Grid.Column="2" Text="{Binding CurrentDecisionSource}" Style="{StaticResource Ui.Text.Body}" Margin="0,4,0,0" />
+
+            <TextBlock Grid.Row="2" Grid.Column="0" Text="السلك الحالي:" Style="{StaticResource Ui.Text.Caption}" Margin="0,4,0,0" />
+            <TextBlock Grid.Row="2" Grid.Column="2" Text="{Binding SourceCycleCode}" Style="{StaticResource Ui.Text.Caption}" Margin="0,4,0,0" />
+          </Grid>
+        </StackPanel>
+      </Border>
+
+      <Border Background="{DynamicResource Pencil.Surface}" Padding="12" CornerRadius="8" Margin="0,0,0,12">
+        <StackPanel>
+          <TextBlock Text="تعديل قرار المراجعة والسلك:" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8" />
+
+          <TextBlock Text="القرار الجديد للتعيين:" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+          <WrapPanel Margin="0,0,0,12">
+            <RadioButton Style="{StaticResource Ui.Profile.Radio}" Content="مؤكد (نشط)"
+                         IsChecked="{Binding ProposedConfidence, Converter={StaticResource AssignmentConfidenceSelection}, ConverterParameter='confirmed', Mode=TwoWay}"
+                         GroupName="AssignmentConfidenceGroup"
+                         Margin="0,0,16,0"
+                         AutomationProperties.Name="قرار مؤكد" />
+            <RadioButton Style="{StaticResource Ui.Profile.Radio}" Content="يحتاج مراجعة (نشط)"
+                         IsChecked="{Binding ProposedConfidence, Converter={StaticResource AssignmentConfidenceSelection}, ConverterParameter='review_required', Mode=TwoWay}"
+                         GroupName="AssignmentConfidenceGroup"
+                         Margin="0,0,16,0"
+                         AutomationProperties.Name="قرار يحتاج مراجعة" />
+            <RadioButton Style="{StaticResource Ui.Profile.Radio}" Content="مرفوض (غير نشط)"
+                         IsChecked="{Binding ProposedConfidence, Converter={StaticResource AssignmentConfidenceSelection}, ConverterParameter='rejected', Mode=TwoWay}"
+                         GroupName="AssignmentConfidenceGroup"
+                         AutomationProperties.Name="قرار مرفوض" />
+          </WrapPanel>
+
+          <ui:FormField Label="السلك المستهدف (اختياري لنقل التعيين إدارياً)" Margin="0,0,0,8">
+            <TextBox Text="{Binding ProposedTargetCycleCode, UpdateSourceTrigger=PropertyChanged}"
+                     AutomationProperties.Name="السلك المستهدف" />
+          </ui:FormField>
+
+          <ui:InfoBar Severity="Warning"
+                      Title="تحذير نقل السلك"
+                      Message="{Binding MoveWarning}"
+                      IsClosable="False"
+                      Margin="0,4,0,8"
+                      Visibility="{Binding IsMove, Converter={StaticResource Ui.BoolToVisibility}}" />
+
+          <TextBlock Text="{Binding ProposedIsActiveText, StringFormat='الحالة الناتجة للتعيين: {0}'}"
+                     Style="{StaticResource Ui.Text.Caption}"
+                     Margin="0,4,0,0" />
+        </StackPanel>
+      </Border>
+
+      <WrapPanel HorizontalAlignment="Left">
+        <Button Content="مراجعة وتأكيد التصحيح"
+                Command="{Binding ConfirmCommand}"
+                Style="{StaticResource Ui.Button.Primary}"
+                Margin="0,0,8,0"
+                AutomationProperties.Name="تأكيد تصحيح التعيين" />
+        <Button Content="إلغاء"
+                Command="{Binding CancelCommand}"
+                Style="{StaticResource Ui.Button.Toolbar}"
+                AutomationProperties.Name="إلغاء تصحيح التعيين" />
+      </WrapPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

@@ -15,7 +15,7 @@ public sealed class UserAccountConfiguration : IEntityTypeConfiguration<UserAcco
         builder.ToTable("users");
         builder.HasKey(e => e.Id);
         builder.Property(e => e.Id).HasColumnName("id").ValueGeneratedOnAdd();
-        builder.Property(e => e.Name).HasColumnName("name").IsRequired();
+        builder.Property(e => e.Name).HasColumnName("name").IsRequired().UseCollation("NOCASE");
         builder.Property(e => e.Email).HasColumnName("email");
         builder.Property(e => e.Role).HasColumnName("role").IsRequired();
         builder.Property(e => e.PasswordHash).HasColumnName("password_hash").IsAuditRedacted();
@@ -24,7 +24,7 @@ public sealed class UserAccountConfiguration : IEntityTypeConfiguration<UserAcco
         builder.Property(e => e.LastLoginAt).HasColumnName("last_login_at");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at");
         builder.HasIndex(e => e.Email).IsUnique();
-        builder.HasIndex(e => e.Name);
+        builder.HasIndex(e => e.Name).IsUnique();
     }
 }
 
@@ -84,5 +84,9 @@ public sealed class LoginAttemptConfiguration : IEntityTypeConfiguration<LoginAt
         builder.Property(e => e.Attempts).HasColumnName("attempts");
         builder.Property(e => e.LockedUntilMs).HasColumnName("locked_until_ms");
         builder.Property(e => e.UpdatedAtMs).HasColumnName("updated_at_ms");
+        builder.HasOne<UserAccount>().WithMany()
+            .HasForeignKey(e => e.UserId)
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

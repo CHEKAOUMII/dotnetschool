@@ -6,8 +6,8 @@ namespace Pencil2.Application.ImportCenter;
 /// </summary>
 public class ImportValidationException : ImportReadException
 {
-    public ImportValidationException(string code, string message = "")
-        : base(code, message)
+    public ImportValidationException(string code, string message = "", Exception? innerException = null)
+        : base(code, message, innerException)
     {
     }
 }

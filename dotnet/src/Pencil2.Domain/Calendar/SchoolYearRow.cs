@@ -9,7 +9,7 @@ public sealed class SchoolYearRow : AuditableEntity, IAudited
 {
     public string SchoolYear { get; set; } = string.Empty;
 
-    public string State { get; set; } = "preparing";
+    public SchoolYearState State { get; set; } = SchoolYearState.Preparing;
 
     public DateOnly StartDate { get; set; }
 

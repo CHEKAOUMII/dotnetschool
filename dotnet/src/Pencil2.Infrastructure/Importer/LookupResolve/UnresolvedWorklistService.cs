@@ -6,6 +6,7 @@
 using System.Globalization;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Lookups;
 
 namespace Pencil2.Infrastructure.Importer.LookupResolve;
@@ -95,8 +96,9 @@ public sealed class UnresolvedWorklistService
                 await RequirePendingAsync(entityType, entityRowId, columnName, token).ConfigureAwait(false);
             if (string.IsNullOrWhiteSpace(row.SuggestedCanonical))
             {
-                throw new InvalidOperationException(
-                    $"No suggestion to accept for {entityType}/{entityRowId}/{columnName} (raw '{row.RawText}').");
+                throw new BusinessRuleException(
+                    "لا يوجد اقتراح جاهز للقبول لهذا العنصر.",
+                    "WORKLIST_NO_SUGGESTION");
             }
 
             string kind = LookupKindFor(columnName);
@@ -123,8 +125,9 @@ public sealed class UnresolvedWorklistService
                             LookupNormalizer.Version, suggestion, "worklist")], token).ConfigureAwait(false);
                     break;
                 default:
-                    throw new InvalidOperationException(
-                        $"Column '{columnName}' has no accept path (teacher aliases resolve via the teacher record, not the worklist).");
+                    throw new BusinessRuleException(
+                        "هذا الحقل لا يدعم القبول المباشر من قائمة العناصر غير المحسومة.",
+                        "WORKLIST_UNSUPPORTED_COLUMN");
             }
 
             // The entity write and the reviewed stamp are one transaction: a
@@ -168,13 +171,16 @@ public sealed class UnresolvedWorklistService
         UnresolvedReferenceRow? row = await _sink.GetAsync(entityType, entityRowId, columnName, ct).ConfigureAwait(false);
         if (row is null)
         {
-            throw new InvalidOperationException($"No unresolved row for {entityType}/{entityRowId}/{columnName}.");
+            throw new BusinessRuleException(
+                "العنصر المطلوب غير موجود في قائمة العناصر غير المحسومة.",
+                "WORKLIST_ROW_NOT_FOUND");
         }
 
         if (!string.Equals(row.Status, UnresolvedStatus.Pending, StringComparison.Ordinal))
         {
-            throw new InvalidOperationException(
-                $"Row {entityType}/{entityRowId}/{columnName} is already reviewed ({row.Status}).");
+            throw new BusinessRuleException(
+                "تمت مراجعة هذا العنصر مسبقًا؛ يرجى تحديث القائمة.",
+                "WORKLIST_ALREADY_REVIEWED");
         }
 
         return row;
@@ -185,18 +191,26 @@ public sealed class UnresolvedWorklistService
         "level" or "level_code" => LookupKinds.Level,
         "subject" or "subject_code" => LookupKinds.Subject,
         "section" or "from_section" or "to_section" => LookupKinds.Section,
-        "cycle_code" => throw new InvalidOperationException(
-            "Cycle suggestions resolve via section/level inference or policy, not aliases — no alias table exists for cycles."),
-        _ => throw new InvalidOperationException($"Column '{column}' has no alias home."),
+        "cycle_code" => throw new BusinessRuleException(
+            "مقترحات السلك التعليمي تُحسم عبر الاستدلال أو السياسة، وليس عبر جدول المرادفات.",
+            "WORKLIST_CYCLE_NO_ALIASES"),
+        _ => throw new BusinessRuleException(
+            "هذا الحقل لا يملك جدول مرادفات معتمد.",
+            "WORKLIST_UNSUPPORTED_COLUMN"),
     };
 
     private static void RequireScope(
         string? scope, string scopeName, string entityType, long entityRowId, string columnName)
     {
+        _ = scopeName;
+        _ = entityType;
+        _ = entityRowId;
+        _ = columnName;
         if (string.IsNullOrWhiteSpace(scope))
         {
-            throw new InvalidOperationException(
-                $"Accepting {entityType}/{entityRowId}/{columnName} requires the {scopeName} scope (owner-row context); refusing to guess.");
+            throw new BusinessRuleException(
+                "قبول هذا المقترح يتطلب تحديد السلك التعليمي المرتبط بالسجل.",
+                "WORKLIST_SCOPE_REQUIRED");
         }
     }
 

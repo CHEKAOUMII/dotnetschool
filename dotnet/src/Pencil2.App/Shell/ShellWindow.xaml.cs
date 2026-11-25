@@ -4,7 +4,10 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
+using Pencil2.App.Common.Documents;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
+using Pencil2.App.Services;
 #if DEBUG
 using System.Windows.Input;
 using Pencil2.UI.Gallery;
@@ -16,11 +19,25 @@ public partial class ShellWindow : Window
 {
     private readonly ShutdownCoordinator? _shutdown;
     private readonly INavigationService? _navigation;
+    private readonly IDocumentOutputService? _documents;
+    private readonly DatabaseLifecycle? _lifecycle;
+    private readonly ICommandErrorSink? _errors;
+    private ShellViewModel? _viewModel;
+    private bool _closeRequested;
 
-    public ShellWindow(ShutdownCoordinator? shutdown = null, INavigationService? navigation = null)
+    public ShellWindow(
+        ShutdownCoordinator? shutdown = null,
+        INavigationService? navigation = null,
+        IDocumentOutputService? documents = null,
+        DatabaseLifecycle? lifecycle = null,
+        ICommandErrorSink? errors = null)
     {
         _shutdown = shutdown;
         _navigation = navigation;
+        _documents = documents;
+        _lifecycle = lifecycle;
+        _errors = errors;
+        DataContextChanged += OnDataContextChanged;
         InitializeComponent();
         RegisterPageTemplates();
 #if DEBUG
@@ -29,6 +46,14 @@ public partial class ShellWindow : Window
     }
 
     private ShellViewModel? ViewModel => DataContext as ShellViewModel;
+
+    private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (e.NewValue is ShellViewModel vm)
+        {
+            _viewModel = vm;
+        }
+    }
 
 #if DEBUG
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
@@ -50,20 +75,53 @@ public partial class ShellWindow : Window
     {
         // The first close is cancelled synchronously: the dirty-page guard and
         // the backup run, then Close is invoked again and the re-entrant call
-        // proceeds via the completed fast path.
-        if (_shutdown is null || _shutdown.IsCompleted)
+        // proceeds via the completed fast path. When the database lifecycle is
+        // already Closing (e.g. right after RestoreBackupAsync), close immediately.
+        if (_shutdown is null
+            || _shutdown.IsCompleted
+            || _shutdown.IsDatabaseClosing
+            || _lifecycle?.State == DatabaseLifecycleState.Closing)
         {
             return;
         }
 
         e.Cancel = true;
-        if (_navigation is not null &&
-            !await _navigation.CanLeaveAsync(CancellationToken.None).ConfigureAwait(true))
+        if (_closeRequested)
         {
             return;
         }
 
-        await _shutdown.RequestCloseAsync(Close).ConfigureAwait(true);
+        _closeRequested = true;
+        try
+        {
+            if (_navigation is not null &&
+                !await _navigation.CanLeaveAsync(CancellationToken.None).ConfigureAwait(true))
+            {
+                return;
+            }
+
+            if (_documents is not null)
+            {
+                await _documents.CloseAsync().ConfigureAwait(true);
+            }
+
+            await _shutdown.RequestCloseAsync(Close).ConfigureAwait(true);
+        }
+        catch (Exception ex)
+        {
+            _errors?.Report(ex);
+        }
+        finally
+        {
+            _closeRequested = false;
+        }
+    }
+
+    protected override void OnClosed(EventArgs e)
+    {
+        (ViewModel ?? _viewModel)?.Dispose();
+        _viewModel = null;
+        base.OnClosed(e);
     }
 
     private void CycleSwitch_SelectionChanged(object sender, SelectionChangedEventArgs e)

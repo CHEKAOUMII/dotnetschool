@@ -67,7 +67,7 @@ public sealed record TimetableValidationPolicy
         {
             return System.Text.Json.JsonSerializer.Deserialize<TimetableValidationPolicy>(json, TimetableDocumentCodec.JsonOptions) ?? Default;
         }
-        catch
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or NotSupportedException)
         {
             return Default;
         }

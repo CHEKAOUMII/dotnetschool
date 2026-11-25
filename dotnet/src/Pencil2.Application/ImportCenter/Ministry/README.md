@@ -12,8 +12,8 @@ Official ministry reference catalogs and label translations for teacher cadres, 
 
 ## Invariants
 
-- `[MinistryDisciplines.cs:MinistryDisciplines.NormalizeCode]` — Normalizes codes to Latin digits and pads ASCII digit-only codes shorter than 4 digits with leading zeros (e.g., `"11"` to `"0011"`); unknown codes return `null` without speculative inference.
-- `[MinistryLabels.cs:MinistryLabelTranslator.Normalize]` — Normalizes French lookup strings via canonical decomposition (`FormD`), strips diacritical non-spacing marks and punctuation (`.`, `'`, `\u2019`, `` ` ``), uppercases invariants, and collapses whitespace.
+- `[MinistryDisciplines.cs:MinistryDisciplines.NormalizeCode]` — Normalizes codes via `ImportNormalizer.ToLatinDigits(code).Trim()` and pads ASCII digit-only codes of length 1..3 with leading zeros (e.g., `"11"` to `"0011"`); unknown codes return `null` without speculative inference, and `[MinistryDisciplines.cs:MinistryDisciplines.FromSubject]` requires `SubjectCatalog.GetLabel` to be non-null.
+- `[MinistryLabels.cs:MinistryLabelTranslator.Normalize]` — Normalizes French lookup strings via canonical decomposition (`FormD`), strips `NonSpacingMark` characters and punctuation (`.`, `'`, `\u2019`, `` ` ``), uppercases invariants, and collapses whitespace; `[MinistryLabels.cs:MinistryLabelTranslator.Build]` retains the first entry on normalized-key collisions via `TryAdd`.
 
 ## Side Effects
 

@@ -1,7 +1,9 @@
 using System.Security.Cryptography;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Data;
 using Pencil2.Domain.Absences;
 using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Common;
@@ -46,7 +48,7 @@ public sealed class SchoolHolidayValidationTests
             db.SchoolYears.Add(new SchoolYearRow
             {
                 SchoolYear = Year,
-                State = "active",
+                State = SchoolYearState.Active,
                 StartDate = new DateOnly(2025, 9, 1),
                 EndDate = new DateOnly(2026, 6, 30),
             });
@@ -208,6 +210,143 @@ public sealed class SchoolHolidayValidationTests
         finally
         {
             CleanupDatabase(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task EmptyHealthySchoolHolidaysTableYieldsNoHolidaysAndAllowsDailySave()
+    {
+        (Pencil2DbContextFactory factory, string dbPath) = await CreateDatabaseAsync();
+        try
+        {
+            DateOnly normalDate = new(2025, 11, 19); // Wednesday
+            var provider = new DatabaseHolidayProvider(factory);
+
+            Assert.False(provider.IsHoliday(normalDate));
+            Assert.Empty(provider.GetHolidays());
+
+            var ambient = new AmbientDbScope(factory);
+            var repo = new EfAbsenceRepository(factory, ambient);
+            var studentResolver = new EfAbsenceStudentResolver(factory, ambient);
+            var unit = new CountingUnitOfWork(new EfUnitOfWork(ambient));
+            var actor = new StubActor(new ActorContext(1, CycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Principal }, "admin"));
+            var service = new AbsenceService(repo, studentResolver, unit, actor, TestClock.Instance, provider);
+
+            var day = new AbsenceDay
+            {
+                StudentCode = "S1",
+                SchoolYear = Year,
+                CycleCode = CycleCode,
+                AbsenceDate = normalDate,
+                IsFullDay = true,
+                Hours = 4,
+                AbsenceType = AbsenceType.Unjustified,
+            };
+
+            int saved = await service.RecordDailySaveAsync(Year, "1A", normalDate, [day], []);
+            Assert.Equal(1, saved);
+            Assert.Equal(1, unit.ExecutionCount);
+
+            await using Pencil2DbContext verifyDb = factory.CreateDbContext();
+            Assert.Equal(1, await verifyDb.AbsenceDays.CountAsync());
+        }
+        finally
+        {
+            CleanupDatabase(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task MissingSchoolHolidaysTablePropagatesSqliteExceptionBeforeRepositoryOrTransaction()
+    {
+        (Pencil2DbContextFactory factory, string dbPath) = await CreateDatabaseAsync();
+        try
+        {
+            await using (Pencil2DbContext db = factory.CreateDbContext())
+            {
+                await db.Database.ExecuteSqlRawAsync("DROP TABLE school_holidays;");
+            }
+
+            await AssertProviderAndServicePropagateSchemaFailureAsync(factory);
+        }
+        finally
+        {
+            CleanupDatabase(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task MalformedSchoolHolidaysTablePropagatesSqliteExceptionBeforeRepositoryOrTransaction()
+    {
+        (Pencil2DbContextFactory factory, string dbPath) = await CreateDatabaseAsync();
+        try
+        {
+            await using (Pencil2DbContext db = factory.CreateDbContext())
+            {
+                await db.Database.ExecuteSqlRawAsync(
+                    "DROP TABLE school_holidays; CREATE TABLE school_holidays (id INTEGER PRIMARY KEY);");
+            }
+
+            await AssertProviderAndServicePropagateSchemaFailureAsync(factory);
+        }
+        finally
+        {
+            CleanupDatabase(dbPath);
+        }
+    }
+
+    private static async Task AssertProviderAndServicePropagateSchemaFailureAsync(Pencil2DbContextFactory factory)
+    {
+        DateOnly normalDate = new(2025, 11, 19); // Wednesday
+        var provider = new DatabaseHolidayProvider(factory);
+
+        SqliteException isHolidayEx = Assert.Throws<SqliteException>(() => provider.IsHoliday(normalDate));
+        Assert.Equal(1, isHolidayEx.SqliteErrorCode);
+
+        SqliteException getHolidaysEx = Assert.Throws<SqliteException>(() => provider.GetHolidays());
+        Assert.Equal(1, getHolidaysEx.SqliteErrorCode);
+
+        var repo = new EfAbsenceRepository(factory);
+        var studentResolver = new EfAbsenceStudentResolver(factory);
+        var unit = new CountingUnitOfWork(new EfUnitOfWork(new AmbientDbScope(factory)));
+        var actor = new StubActor(new ActorContext(1, CycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Principal }, "admin"));
+        var service = new AbsenceService(repo, studentResolver, unit, actor, TestClock.Instance, provider);
+
+        var day = new AbsenceDay
+        {
+            StudentCode = "S1",
+            SchoolYear = Year,
+            CycleCode = CycleCode,
+            AbsenceDate = normalDate,
+            IsFullDay = true,
+            Hours = 4,
+            AbsenceType = AbsenceType.Unjustified,
+        };
+
+        SqliteException serviceEx = await Assert.ThrowsAsync<SqliteException>(() =>
+            service.RecordDailySaveAsync(Year, "1A", normalDate, [day], []));
+        Assert.Equal(1, serviceEx.SqliteErrorCode);
+        Assert.Equal(0, unit.ExecutionCount);
+
+        await using Pencil2DbContext verifyDb = factory.CreateDbContext();
+        Assert.Equal(0, await verifyDb.AbsenceDays.CountAsync());
+        Assert.Equal(0, await verifyDb.Absences.CountAsync());
+    }
+
+    private sealed class CountingUnitOfWork(IUnitOfWork inner) : IUnitOfWork
+    {
+        public int ExecutionCount { get; private set; }
+
+        public Task ExecuteAsync(Func<CancellationToken, Task> work, CancellationToken ct = default)
+        {
+            ExecutionCount++;
+            return inner.ExecuteAsync(work, ct);
+        }
+
+        public Task<T> ExecuteAsync<T>(Func<CancellationToken, Task<T>> work, CancellationToken ct = default)
+        {
+            ExecutionCount++;
+            return inner.ExecuteAsync(work, ct);
         }
     }
 

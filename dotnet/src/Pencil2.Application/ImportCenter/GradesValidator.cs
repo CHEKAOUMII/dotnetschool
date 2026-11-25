@@ -54,7 +54,7 @@ public sealed class GradesValidator : IKindImportValidator
                 metadata,
                 out NotesCcSubjectResolution subject,
                 out string? semester,
-                out List<(NotesCcAssessmentColumn Column, NotesCcAssessment Assessment)> columns,
+                out List<AssessmentLookup> columns,
                 out string? preflightCode,
                 out string? preflightMessage))
         {
@@ -86,12 +86,18 @@ public sealed class GradesValidator : IKindImportValidator
     private sealed record ValidationLookupState(
         NotesCcSubjectResolution Subject,
         string Semester,
-        List<(NotesCcAssessmentColumn Column, NotesCcAssessment Assessment)> Columns,
+        List<AssessmentLookup> Columns,
         IReadOnlyList<Student> Students,
         Dictionary<string, Student> StudentByCode,
         HashSet<string> KnownSections,
         string FileSection,
         string NormalizedFileSection);
+
+    private sealed record AssessmentLookup(
+        NotesCcAssessment Assessment,
+        string MarkKey,
+        string RawMarkKey,
+        string AbsenceKey);
 
     private sealed class RowValidationAccumulator
     {
@@ -116,7 +122,7 @@ public sealed class GradesValidator : IKindImportValidator
         IReadOnlyDictionary<string, string?> metadata,
         out NotesCcSubjectResolution subject,
         out string? semester,
-        out List<(NotesCcAssessmentColumn Column, NotesCcAssessment Assessment)> columns,
+        out List<AssessmentLookup> columns,
         out string? errorCode,
         out string? errorMessage)
     {
@@ -148,7 +154,7 @@ public sealed class GradesValidator : IKindImportValidator
     private async Task<ValidationLookupState> LoadLookupStateAsync(
         NotesCcSubjectResolution subject,
         string semester,
-        List<(NotesCcAssessmentColumn Column, NotesCcAssessment Assessment)> columns,
+        List<AssessmentLookup> columns,
         ImportContext context,
         IReadOnlyDictionary<string, string?> metadata,
         CancellationToken ct)
@@ -194,7 +200,7 @@ public sealed class GradesValidator : IKindImportValidator
             acc.Warnings.Add(new RowReject(
                 0,
                 ImportErrorCodes.SectionUnknown,
-                $"القسم «{lookup.FileSection}» غير معروف في السنة والسلك النشطين."));
+                $"القسم «{lookup.FileSection}» غير معروف في سنة الجلسة والسلك المختارين."));
         }
 
         foreach (ImportRow row in rows)
@@ -207,7 +213,7 @@ public sealed class GradesValidator : IKindImportValidator
                 acc.Rejects.Add(new RowReject(
                     row.RowNumber,
                     ImportErrorCodes.UnknownStudentCodes,
-                    $"التلميذ «{code}» غير موجود في السنة والسلك النشطين."));
+                    $"التلميذ «{code}» غير موجود في سنة الجلسة والسلك المختارين."));
 
                 if (code.Length > 0)
                 {
@@ -328,11 +334,12 @@ public sealed class GradesValidator : IKindImportValidator
                     ? found
                     : null;
 
-            foreach ((NotesCcAssessmentColumn _, NotesCcAssessment assessment) in lookup.Columns)
+            foreach (AssessmentLookup assessmentLookup in lookup.Columns)
             {
-                row.Values.TryGetValue($"mark.{assessment.Code}", out string? markText);
-                row.Values.TryGetValue($"mark.{assessment.Code}.raw", out string? rawMark);
-                row.Values.TryGetValue($"absence.{assessment.Code}", out string? absenceText);
+                NotesCcAssessment assessment = assessmentLookup.Assessment;
+                row.Values.TryGetValue(assessmentLookup.MarkKey, out string? markText);
+                row.Values.TryGetValue(assessmentLookup.RawMarkKey, out string? rawMark);
+                row.Values.TryGetValue(assessmentLookup.AbsenceKey, out string? absenceText);
 
                 string absence = ImportNormalizer.Text(absenceText);
                 bool justified = absence.Length > 0
@@ -429,7 +436,8 @@ public sealed class GradesValidator : IKindImportValidator
                     stored?.Grade,
                     stored?.Absence,
                     newGrade,
-                    newAbsence));
+                    newAbsence,
+                    assessment.Code));
             }
         }
     }
@@ -467,12 +475,12 @@ public sealed class GradesValidator : IKindImportValidator
         };
     }
 
-    private static List<(NotesCcAssessmentColumn Column, NotesCcAssessment Assessment)> ResolveAssessmentColumns(
+    private static List<AssessmentLookup> ResolveAssessmentColumns(
         IReadOnlyDictionary<string, string?> metadata,
         out bool hasUnknownMarker)
     {
         hasUnknownMarker = false;
-        var result = new List<(NotesCcAssessmentColumn, NotesCcAssessment)>();
+        var columns = new List<AssessmentLookup>();
         var seenCodes = new HashSet<string>(StringComparer.Ordinal);
         foreach (NotesCcAssessmentColumn column in NotesCcMetadata.ReadAssessmentColumns(metadata))
         {
@@ -488,10 +496,14 @@ public sealed class GradesValidator : IKindImportValidator
                 continue;
             }
 
-            result.Add((column, assessment));
+            columns.Add(new AssessmentLookup(
+                assessment,
+                $"mark.{assessment.Code}",
+                $"mark.{assessment.Code}.raw",
+                $"absence.{assessment.Code}"));
         }
 
-        return result;
+        return columns;
     }
 
     private static RowReject CellReject(

@@ -632,11 +632,11 @@ public sealed class CalculationIssuanceMigrationAndStorageTests
                 authorizedActor with { CycleCode = CycleCodes.Qualifiant }));
             Assert.Empty(await store.AuthorizedListByStudentAsync("ST_VAL_1",
                 authorizedActor with { CycleCode = CycleCodes.Qualifiant }, "2025/2026"));
-            await Assert.ThrowsAsync<InvalidOperationException>(() => store.AuthorizedMarkSubmittedAsync(
+            await Assert.ThrowsAsync<AuthorizationException>(() => store.AuthorizedMarkSubmittedAsync(
                 authorized.Id, "Printer", authorizedActor with { CycleCode = CycleCodes.Qualifiant }));
             Assert.Equal(CalculationIssuanceStatus.Prepared, (await store.GetByIdAsync(authorized.Id))?.Status);
 
-            await Assert.ThrowsAsync<InvalidOperationException>(() => store.AuthorizedPrepareAsync(new CalculationIssuanceRecord
+            await Assert.ThrowsAsync<AuthorizationException>(() => store.AuthorizedPrepareAsync(new CalculationIssuanceRecord
             {
                 IssuanceKey = "KEY-VAL-WRONG-CYCLE",
                 DocumentSchoolYear = "2025/2026",

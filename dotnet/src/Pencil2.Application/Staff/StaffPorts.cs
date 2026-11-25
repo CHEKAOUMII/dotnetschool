@@ -67,7 +67,10 @@ public sealed record StaffAttendanceEntryFilter(
     DateOnly? To,
     AttendanceType? Type,
     int Page = 1,
-    int PageSize = 20);
+    int PageSize = 20,
+    string? TeacherQuery = null);
+
+public sealed record StaffAttendanceRecordPage(int Total, IReadOnlyList<StaffAttendanceRecord> Records);
 
 public sealed record StaffAttendanceMonthStats(
     int AbsencesThisMonth,
@@ -93,9 +96,27 @@ public interface IStaffAttendanceRepository
     /// <summary>Soft delete + audit (PF-6).</summary>
     Task DeleteAsync(int id, CancellationToken ct = default);
 
-    /// <summary>Live records in the year, optionally date-ranged and type-filtered, newest first.</summary>
+    /// <summary>Live records in the year, optionally date-ranged, type-filtered, and teacher-filtered, newest first.</summary>
     Task<IReadOnlyList<StaffAttendanceRecord>> QueryAsync(
         StaffAttendanceEntryFilter filter, CancellationToken ct = default);
+
+    /// <summary>
+    /// Filtered, paged live records for the year (newest first), with total matching count
+    /// and clamped page bounds via <see cref="Pagination"/>.
+    /// </summary>
+    async Task<StaffAttendanceRecordPage> QueryPageAsync(
+        StaffAttendanceEntryFilter filter, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(filter);
+        IReadOnlyList<StaffAttendanceRecord> records = await QueryAsync(filter, ct).ConfigureAwait(false);
+        int total = records.Count;
+        int pageSize = filter.PageSize > 0 ? filter.PageSize : 20;
+        int totalPages = Pagination.TotalPages(total, pageSize);
+        int page = Pagination.ClampPage(filter.Page, totalPages);
+        int start = (page - 1) * pageSize;
+        IReadOnlyList<StaffAttendanceRecord> slice = records.Skip(start).Take(pageSize).ToList();
+        return new StaffAttendanceRecordPage(total, slice);
+    }
 
     Task<int> CountAsync(string schoolYear, CancellationToken ct = default);
 

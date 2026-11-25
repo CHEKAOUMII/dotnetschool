@@ -1,12 +1,16 @@
 using System.Windows;
+using Pencil2.App.Services;
 
 namespace Pencil2.App.Startup;
 
 /// <summary>Prompts for the admin password or recovery key when DPAPI unlock fails.</summary>
 public partial class UnlockWindow : Window
 {
-    public UnlockWindow(string? error)
+    private readonly ILocalizer? _localizer;
+
+    public UnlockWindow(string? error, ILocalizer? localizer = null)
     {
+        _localizer = localizer;
         InitializeComponent();
         if (!string.IsNullOrEmpty(error))
         {
@@ -30,6 +34,8 @@ public partial class UnlockWindow : Window
         string secret = recovery ? RecoveryBox.Text : SecretBox.Password;
         if (string.IsNullOrWhiteSpace(secret))
         {
+            ErrorText.Text = StartupCoordinator.DescribeUnlockFailure(new ArgumentException("Secret is required."), _localizer);
+            ErrorText.Visibility = Visibility.Visible;
             return;
         }
 

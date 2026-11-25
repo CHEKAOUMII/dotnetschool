@@ -1,0 +1,2805 @@
+diff --git a/.gitignore b/.gitignore
+index be69bac..cf7819c 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -3,6 +3,7 @@ bin/
+ obj/
+ out/
+ TestResults/
++/dotnet/artifacts/
+ .vs/
+ *.user
+ *.suo
+diff --git a/dotnet/Directory.Packages.props b/dotnet/Directory.Packages.props
+index 60cfe56..8a6e917 100644
+--- a/dotnet/Directory.Packages.props
++++ b/dotnet/Directory.Packages.props
+@@ -22,6 +22,7 @@
+     <PackageVersion Include="ClosedXML" Version="0.105.1" />
+     <PackageVersion Include="ExcelDataReader" Version="3.9.0" />
+     <PackageVersion Include="QuestPDF" Version="2026.9.1" />
++    <PackageVersion Include="Microsoft.Web.WebView2" Version="1.0.4314.35" />
+     <!-- Transitive pins: CVE fixes (NU1903 is an error via TreatWarningsAsErrors) -->
+     <!-- lib.e_sqlite3 held at 2.1.x: 3.x is a new major incompatible with the 2.1.x bundle line. -->
+     <PackageVersion Include="SQLitePCLRaw.lib.e_sqlite3" Version="2.1.13" />
+diff --git a/dotnet/src/Pencil2.App/App.xaml.cs b/dotnet/src/Pencil2.App/App.xaml.cs
+index 398773f..9915b5b 100644
+--- a/dotnet/src/Pencil2.App/App.xaml.cs
++++ b/dotnet/src/Pencil2.App/App.xaml.cs
+@@ -110,7 +110,8 @@ public partial class App : System.Windows.Application
+                 visible => shellViewModel.IsShutdownBusy = visible,
+                 ex => Log.Error(ex, "Backup on exit failed"),
+                 lifecycle);
+-            ShellWindow window = new(_shutdown, navigation) { DataContext = shellViewModel };
++            ShellWindow window = new(_shutdown, navigation,
++                _host.Services.GetRequiredService<Common.Documents.IDocumentOutputService>()) { DataContext = shellViewModel };
+             MainWindow = window;
+             ShutdownMode = ShutdownMode.OnMainWindowClose;
+             window.Show();
+diff --git a/dotnet/src/Pencil2.App/Dashboard/DashboardViewModel.cs b/dotnet/src/Pencil2.App/Dashboard/DashboardViewModel.cs
+index cc0a448..627d290 100644
+--- a/dotnet/src/Pencil2.App/Dashboard/DashboardViewModel.cs
++++ b/dotnet/src/Pencil2.App/Dashboard/DashboardViewModel.cs
+@@ -25,6 +25,7 @@ public sealed record BarPair(
+     public int TotalCount => Males + Females;
+     public string PercentText { get; init; } = string.Empty;
+     public bool IsPeak { get; init; }
++    public bool IsOverAge { get; init; }
+     public bool ShowFirst { get; init; } = true;
+     public bool ShowSecond { get; init; } = true;
+     public string LegalStatus { get; init; } = string.Empty;
+@@ -36,7 +37,16 @@ public sealed record SubjectRatioItem(
+     string TotalPerTeacherText,
+     string FemalesPerTeacherText,
+     double TotalPercent,
+-    double FemalePercent);
++    double FemalePercent)
++{
++    public string SectionsAndTeachersLabel { get; init; } = string.Empty;
++    public string PrimaryMetricText { get; init; } = string.Empty;
++    public string SecondaryMetricText { get; init; } = string.Empty;
++    public string StudentsShareText { get; init; } = string.Empty;
++    public string GenderBreakdownText { get; init; } = string.Empty;
++    public string StatusLabel { get; init; } = string.Empty;
++    public RiskLevel LoadLevel { get; init; } = RiskLevel.Stable;
++}
+ 
+ public sealed record LevelBreakdownItem(
+     string LevelCode,
+@@ -47,7 +57,12 @@ public sealed record LevelBreakdownItem(
+     string ShareText,
+     string AvgPerClassText,
+     string GenderBreakdownText,
+-    bool IsSelected);
++    bool IsSelected)
++{
++    public string CrowdingBadgeText { get; init; } = string.Empty;
++    public RiskLevel CrowdingLevel { get; init; } = RiskLevel.Stable;
++    public int MaleSharePercent { get; init; } = 50;
++}
+ 
+ public sealed class DashboardViewModel : PageViewModel, IPageActivation
+ {
+@@ -84,8 +99,12 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
+     private string _genderCountsSummary = "—";
+     private string _enrollmentRateBadge = "التحاق —";
+     private string _unjoinedSummary = "0 غير ملتحقين";
++    private string _sectionsAverageBadge = string.Empty;
+     private string _genderBalanceText = "—";
+     private string _genderBalanceSubtext = "—";
++    private string _maleBalanceText = "—";
++    private string _maleBalanceSubtext = "—";
++    private string _genderBalanceStatusText = "مؤشر متوازن ✓";
+     private string _femalesLegendText = "● إناث: 0 (0%)";
+     private string _malesLegendText = "● ذكور: 0 (0%)";
+ 
+@@ -93,8 +112,15 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
+     private bool _showAgePercentages;
+     private string _averageAgeText = "متوسط السن: —";
+     private string _peakAgeSummaryText = "توزيع الفئات العمرية القانونية ومؤشرات المواكبة";
++    private string _normalAgeRangeText = "الفئات العمرية الاعتيادية للسلك (11 - 16 سنة)";
++    private int _overAgeCount;
+     private BarPair? _selectedAgeBar;
+ 
++    private string _subjectViewMode = "students";
++    private string _subjectCountSummaryText = "توزيع المواد الدراسية";
++
++    private bool _expandZeroRiskCards;
++
+     private int _seasonProgressPercent = 55;
+     private string _seasonProgressText = "55%";
+ 
+@@ -118,6 +144,8 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
+         ClearSelectedAgeBarCommand = new RelayCommand(ClearSelectedAgeBar);
+         SelectLevelCommand = new RelayCommand<string?>(SelectLevel);
+         ResetLevelFilterCommand = new RelayCommand(ResetLevelFilter);
++        SetSubjectViewModeCommand = new RelayCommand<string?>(SetSubjectViewMode);
++        ToggleExpandZeroRiskCardsCommand = new RelayCommand(ToggleExpandZeroRiskCards);
+     }
+ 
+     public ObservableCollection<BarPair> AgeBars { get; } = new();
+@@ -135,6 +163,8 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
+     public IRelayCommand ClearSelectedAgeBarCommand { get; }
+     public IRelayCommand<string?> SelectLevelCommand { get; }
+     public IRelayCommand ResetLevelFilterCommand { get; }
++    public IRelayCommand<string?> SetSubjectViewModeCommand { get; }
++    public IRelayCommand ToggleExpandZeroRiskCardsCommand { get; }
+ 
+     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+     {
+@@ -206,6 +236,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
+             if (SetProperty(ref _selectedLevel, value))
+             {
+                 OnPropertyChanged(nameof(IsLevelFiltered));
++                OnPropertyChanged(nameof(IsAllLevelsSelected));
+             }
+         }
+     }
+@@ -217,6 +248,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
+     }
+ 
+     public bool IsLevelFiltered => !string.Equals(SelectedLevel, "all", StringComparison.Ordinal);
++    public bool IsAllLevelsSelected => !IsLevelFiltered;
+ 
+     public string LastUpdatedText
+     {
+@@ -266,6 +298,12 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
+         private set => SetProperty(ref _unjoinedSummary, value);
+     }
+ 
++    public string SectionsAverageBadge
++    {
++        get => _sectionsAverageBadge;
++        private set => SetProperty(ref _sectionsAverageBadge, value);
++    }
++
+     public string GenderBalanceText
+     {
+         get => _genderBalanceText;
+@@ -278,6 +316,24 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
+         private set => SetProperty(ref _genderBalanceSubtext, value);
+     }
+ 
++    public string MaleBalanceText
++    {
++        get => _maleBalanceText;
++        private set => SetProperty(ref _maleBalanceText, value);
++    }
++
++    public string MaleBalanceSubtext
++    {
++        get => _maleBalanceSubtext;
++        private set => SetProperty(ref _maleBalanceSubtext, value);
++    }
++
++    public string GenderBalanceStatusText
++    {
++        get => _genderBalanceStatusText;
++        private set => SetProperty(ref _genderBalanceStatusText, value);
++    }
++
+     public string FemalesLegendText
+     {
+         get => _femalesLegendText;
+@@ -326,6 +382,60 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
+         private set => SetProperty(ref _peakAgeSummaryText, value);
+     }
+ 
++    public string NormalAgeRangeText
++    {
++        get => _normalAgeRangeText;
++        private set => SetProperty(ref _normalAgeRangeText, value);
++    }
++
++    public int OverAgeCount
++    {
++        get => _overAgeCount;
++        private set
++        {
++            if (SetProperty(ref _overAgeCount, value))
++            {
++                OnPropertyChanged(nameof(HasOverAgeStudents));
++                OnPropertyChanged(nameof(OverAgeBadgeText));
++            }
++        }
++    }
++
++    public bool HasOverAgeStudents => OverAgeCount > 0;
++    public string OverAgeBadgeText => $"منطقة يقظة: تجاوز السن الطبيعي ({OverAgeCount} تلميذ)";
++
++    public string SubjectViewMode
++    {
++        get => _subjectViewMode;
++        private set
++        {
++            if (SetProperty(ref _subjectViewMode, value))
++            {
++                OnPropertyChanged(nameof(IsSubjectModeStudents));
++                OnPropertyChanged(nameof(IsSubjectModeTeachers));
++                OnPropertyChanged(nameof(SubjectCardTitle));
++                OnPropertyChanged(nameof(SubjectCardSubtitle));
++            }
++        }
++    }
++
++    public bool IsSubjectModeStudents => SubjectViewMode == "students";
++    public bool IsSubjectModeTeachers => SubjectViewMode == "teachers";
++
++    public string SubjectCardTitle => IsSubjectModeStudents
++        ? "نسبة الطلاب حسب المادة"
++        : "نسبة الطلاب لكل معلم حسب المادة";
++
++    public string SubjectCardSubtitle => IsSubjectModeStudents
++        ? "نسبة وتوزيع التلاميذ المسجلين في كل مادة دراسية"
++        : "توزيع الكثافة الطلابية لكل أستاذ حسب التخصصات التربوية";
++
++    public string SubjectCountSummaryText
++    {
++        get => _subjectCountSummaryText;
++        private set => SetProperty(ref _subjectCountSummaryText, value);
++    }
++
+     public BarPair? SelectedAgeBar
+     {
+         get => _selectedAgeBar;
+@@ -342,6 +452,24 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
+ 
+     public bool AreAllRisksZero => Risks.Count > 0 && Risks.All(r => r.Value == 0);
+ 
++    public bool ExpandZeroRiskCards
++    {
++        get => _expandZeroRiskCards;
++        private set
++        {
++            if (SetProperty(ref _expandZeroRiskCards, value))
++            {
++                OnPropertyChanged(nameof(ShowCompactZeroRisksBar));
++                OnPropertyChanged(nameof(ShowFullRiskCards));
++                OnPropertyChanged(nameof(ZeroRisksToggleText));
++            }
++        }
++    }
++
++    public bool ShowCompactZeroRisksBar => AreAllRisksZero && !ExpandZeroRiskCards;
++    public bool ShowFullRiskCards => !AreAllRisksZero || ExpandZeroRiskCards;
++    public string ZeroRisksToggleText => ExpandZeroRiskCards ? "طي البطاقات الصفرية" : "عرض البطاقات الـ 4";
++
+     public string RiskHeaderBadgeText => AreAllRisksZero
+         ? "✓ استقرار تام (0 حالات حرجة)"
+         : "تنبيهات اليقظة التربوية";
+@@ -402,6 +530,8 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
+         Replace(Risks, snapshot.Risks);
+         Replace(Milestones, snapshot.Milestones);
+         OnPropertyChanged(nameof(AreAllRisksZero));
++        OnPropertyChanged(nameof(ShowCompactZeroRisksBar));
++        OnPropertyChanged(nameof(ShowFullRiskCards));
+         OnPropertyChanged(nameof(RiskHeaderBadgeText));
+ 
+         ReapplyCurrentSnapshot();
+@@ -422,6 +552,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
+         int sections;
+         int levelsCount;
+         int average;
++        double exactAverage;
+         int males;
+         int females;
+ 
+@@ -433,6 +564,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
+             sections = s.Sections;
+             levelsCount = s.Levels;
+             average = s.AveragePerSection;
++            exactAverage = sections > 0 ? Math.Round(total / (double)sections, 1, MidpointRounding.AwayFromZero) : average;
+             males = snapshot.Males > 0 || snapshot.Females > 0
+                 ? snapshot.Males
+                 : snapshot.Ages.Sum(a => a.Males);
+@@ -461,6 +593,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
+                 sections = match.Classes;
+                 levelsCount = 1;
+                 average = (int)Math.Round(match.AvgPerClass, MidpointRounding.AwayFromZero);
++                exactAverage = match.AvgPerClass;
+                 males = match.Males;
+                 females = match.Females;
+ 
+@@ -481,6 +614,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
+         TotalText = total.ToString(CultureInfo.CurrentCulture);
+         ActiveText = active.ToString(CultureInfo.CurrentCulture);
+         SectionsText = sections.ToString(CultureInfo.CurrentCulture);
++        SectionsAverageBadge = sections > 0 ? $"المعدل: {exactAverage:0.#} تلميذ/قسم" : string.Empty;
+ 
+         MalesCount = males;
+         FemalesCount = females;
+@@ -508,6 +642,13 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
+ 
+         GenderBalanceText = $"{FemalePercentage}%";
+         GenderBalanceSubtext = $"إناث ({FemalesCount})";
++        MaleBalanceText = $"{MalePercentage}%";
++        MaleBalanceSubtext = $"ذكور ({MalesCount})";
++        GenderBalanceStatusText = totalGender == 0
++            ? "لا توجد بيانات"
++            : Math.Abs(MalePercentage - FemalePercentage) <= 12
++                ? "مؤشر متوازن ✓"
++                : "تفاوت نسبي";
+         FemalesLegendText = $"● إناث: {FemalesCount} ({FemalePercentage}%)";
+         MalesLegendText = $"● ذكور: {MalesCount} ({MalePercentage}%)";
+ 
+@@ -515,9 +656,13 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
+         {
+             bool isSelected = string.Equals(l.LevelCode, SelectedLevel, StringComparison.OrdinalIgnoreCase);
+             string classesText = l.Classes == 1 ? "قسم واحد" : $"{l.Classes} أقسام";
+-            string shareText = $"{l.SharePercent}% من الإجمالي";
++            string shareText = $"({l.SharePercent}% من الإجمالي)";
+             string avgText = $"معدل {l.AvgPerClass:0.#} تلميذ/قسم";
+             string genderText = $"{l.Males} ذكور • {l.Females} إناث";
++            (string crowdingBadge, RiskLevel crowdingLevel) = GetCrowdingBadge(l.AvgPerClass);
++            int maleShare = l.TotalStudents > 0
++                ? (int)Math.Round(l.Males * 100d / l.TotalStudents, MidpointRounding.AwayFromZero)
++                : 50;
+             return new LevelBreakdownItem(
+                 l.LevelCode,
+                 l.Name,
+@@ -527,24 +672,69 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
+                 shareText,
+                 avgText,
+                 genderText,
+-                isSelected);
++                isSelected)
++            {
++                CrowdingBadgeText = crowdingBadge,
++                CrowdingLevel = crowdingLevel,
++                MaleSharePercent = maleShare,
++            };
+         }).ToList();
+         Replace(Levels, levelItems);
+         OnPropertyChanged(nameof(HasLevelsData));
+ 
+-        Replace(RatioBars, BuildRatioBars(snapshot.Ratios));
+-        Replace(SubjectRatios, BuildSubjectRatios(snapshot.Ratios));
++        RebuildSubjectRatios(total);
++        RebuildAgeBars();
++    }
++
++    private void RebuildSubjectRatios(int currentScopeTotalStudents)
++    {
++        IReadOnlyList<SubjectRatio> currentRatios = GetCurrentRatios();
++        Replace(RatioBars, BuildRatioBars(currentRatios));
++        Replace(SubjectRatios, BuildSubjectRatios(currentRatios, SubjectViewMode, currentScopeTotalStudents));
++        SubjectCountSummaryText = currentRatios.Count > 0
++            ? $"إجمالي المواد المدرسة: {currentRatios.Count} مواد"
++            : "توزيع المواد الدراسية";
+         OnPropertyChanged(nameof(HasRatioData));
++    }
+ 
+-        RebuildAgeBars();
++    private IReadOnlyList<SubjectRatio> GetCurrentRatios()
++    {
++        if (_lastSnapshot is null)
++        {
++            return [];
++        }
++
++        if (!string.Equals(SelectedLevel, "all", StringComparison.OrdinalIgnoreCase))
++        {
++            LevelBreakdown? match = _lastSnapshot.LevelBreakdowns.FirstOrDefault(l =>
++                string.Equals(l.LevelCode, SelectedLevel, StringComparison.OrdinalIgnoreCase));
++            if (match?.Ratios is { Count: > 0 })
++            {
++                return match.Ratios;
++            }
++        }
++
++        return _lastSnapshot.Ratios;
+     }
+ 
+     private void RebuildAgeBars()
+     {
+         IReadOnlyList<AgeBucket> ages = GetCurrentAges();
+-        Replace(AgeBars, BuildAgeBars(ages, ShowAgePercentages, AgeGenderFilter));
++        bool isQualifiant = string.Equals(CycleCode, "secondary_qualifiant", StringComparison.OrdinalIgnoreCase);
++        int maxNormalAge = isQualifiant ? 19 : 16;
++        NormalAgeRangeText = isQualifiant
++            ? "الفئات العمرية الاعتيادية للسلك التأهيلي (15 - 18 سنة)"
++            : "الفئات العمرية الاعتيادية للسلك الإعدادي (11 - 16 سنة)";
++
++        List<BarPair> bars = BuildAgeBars(ages, ShowAgePercentages, AgeGenderFilter, maxNormalAge);
++        Replace(AgeBars, bars);
+         OnPropertyChanged(nameof(HasAgeData));
+ 
++        OverAgeCount = ages.Where(a => a.Age > maxNormalAge).Sum(a => a.Males + a.Females);
++        PeakAgeSummaryText = OverAgeCount > 0
++            ? $"تجاوز السن القانوني: {OverAgeCount} تلميذ • يستوجب مواكبة تربوية"
++            : "توزيع الفئات العمرية القانونية ومؤشرات المواكبة";
++
+         int count = AgeGenderFilter switch
+         {
+             "males" => ages.Sum(a => a.Males),
+@@ -608,6 +798,27 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
+         RebuildAgeBars();
+     }
+ 
++    private void SetSubjectViewMode(string? mode)
++    {
++        string target = string.Equals(mode?.Trim(), "teachers", StringComparison.OrdinalIgnoreCase)
++            ? "teachers"
++            : "students";
++        if (SubjectViewMode == target)
++        {
++            return;
++        }
++        SubjectViewMode = target;
++        int currentScopeTotal = int.TryParse(TotalText, NumberStyles.Integer, CultureInfo.CurrentCulture, out int parsed)
++            ? parsed
++            : _lastSnapshot?.Summary.Total ?? 0;
++        RebuildSubjectRatios(currentScopeTotal);
++    }
++
++    private void ToggleExpandZeroRiskCards()
++    {
++        ExpandZeroRiskCards = !ExpandZeroRiskCards;
++    }
++
+     private void SelectAgeBar(BarPair? bar)
+     {
+         SelectedAgeBar = bar;
+@@ -639,10 +850,24 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
+         ReapplyCurrentSnapshot();
+     }
+ 
++    private static (string Label, RiskLevel Level) GetCrowdingBadge(double avgPerClass)
++    {
++        if (avgPerClass > 36)
++        {
++            return ($"معدل {avgPerClass:0.#} تلميذ/قسم (اكتظاظ مرتفع)", RiskLevel.Critical);
++        }
++        if (avgPerClass >= 32)
++        {
++            return ($"معدل {avgPerClass:0.#} تلميذ/قسم (كثافة متوسطة)", RiskLevel.Warning);
++        }
++        return ($"معدل {avgPerClass:0.#} تلميذ/قسم (معيار مثالي)", RiskLevel.Stable);
++    }
++
+     private static List<BarPair> BuildAgeBars(
+         IReadOnlyList<AgeBucket> ages,
+         bool showAgePercentages = false,
+-        string ageGenderFilter = "all")
++        string ageGenderFilter = "all",
++        int maxNormalAge = 16)
+     {
+         double max = Math.Max(ages.Select(a => Math.Max(a.Males, a.Females)).DefaultIfEmpty(0).Max(), 1);
+         int totalStudentsAllAges = ages.Sum(a => a.Males + a.Females);
+@@ -655,6 +880,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
+         {
+             int totalInBucket = a.Males + a.Females;
+             bool isPeak = totalInBucket > 0 && totalInBucket == maxTotalInBucket;
++            bool isOverAge = maxNormalAge > 0 && a.Age > maxNormalAge;
+             int sharePercent = totalStudentsAllAges > 0
+                 ? (int)Math.Round(totalInBucket * 100d / totalStudentsAllAges, MidpointRounding.AwayFromZero)
+                 : 0;
+@@ -691,6 +917,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
+                 Females = a.Females,
+                 PercentText = percentText,
+                 IsPeak = isPeak,
++                IsOverAge = isOverAge,
+                 ShowFirst = showFirst,
+                 ShowSecond = showSecond,
+                 LegalStatus = legalStatus,
+@@ -726,23 +953,89 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
+             $"{r.Subject}: المجموع {r.Ratio} لكل أستاذ، إناث {r.FemaleRatio} لكل أستاذ — {r.TeacherCount} أستاذ")).ToList();
+     }
+ 
+-    private static List<SubjectRatioItem> BuildSubjectRatios(IReadOnlyList<SubjectRatio> ratios)
++    private static List<SubjectRatioItem> BuildSubjectRatios(
++        IReadOnlyList<SubjectRatio> ratios,
++        string viewMode = "students",
++        int scopeTotalStudents = 0)
+     {
+         double maxRatio = Math.Max(ratios.Select(r => r.Ratio).DefaultIfEmpty(0).Max(), 1);
++        int maxStudents = Math.Max(
++            scopeTotalStudents > 0 ? scopeTotalStudents : ratios.Select(r => r.StudentCount).DefaultIfEmpty(0).Max(),
++            1);
++        bool isStudentsMode = !string.Equals(viewMode, "teachers", StringComparison.OrdinalIgnoreCase);
++
+         return ratios.Select(r =>
+         {
+             string teachersLabel = r.TeacherCount == 1 ? "أستاذ واحد" : $"{r.TeacherCount} أساتذة";
++            string sectionsLabel = r.SectionCount switch
++            {
++                0 => string.Empty,
++                1 => "قسم واحد",
++                2 => "قسمان",
++                <= 10 => $"{r.SectionCount} أقسام",
++                _ => $"{r.SectionCount} قسماً",
++            };
++            string sectionsAndTeachers = string.IsNullOrEmpty(sectionsLabel)
++                ? teachersLabel
++                : $"{sectionsLabel} • {teachersLabel}";
++
+             string totalPerTeacherText = $"{r.Ratio} تلميذ/أستاذ";
+             string femalesPerTeacherText = $"{r.FemaleRatio} تلميذة/أستاذ";
+-            double totalPercent = Math.Min(Math.Round(r.Ratio * 100d / maxRatio, 1, MidpointRounding.AwayFromZero), 100);
+-            double femalePercent = Math.Min(Math.Round(r.FemaleRatio * 100d / maxRatio, 1, MidpointRounding.AwayFromZero), 100);
++
++            int sharePct = r.StudentSharePercent > 0
++                ? r.StudentSharePercent
++                : (r.StudentCount > 0 ? Math.Min((int)Math.Round(r.StudentCount * 100d / maxStudents, MidpointRounding.AwayFromZero), 100) : 0);
++
++            string studentsShareText = r.StudentCount > 0
++                ? $"{sharePct}% ({r.StudentCount} تلميذ)"
++                : totalPerTeacherText;
++            string genderBreakdownText = r.StudentCount > 0
++                ? $"{r.MaleStudents} ذكور • {r.FemaleStudents} إناث"
++                : femalesPerTeacherText;
++
++            double totalPercent;
++            double femalePercent;
++            string primaryMetric;
++            string secondaryMetric;
++
++            if (isStudentsMode && r.StudentCount > 0)
++            {
++                totalPercent = Math.Min(sharePct, 100);
++                femalePercent = Math.Min(Math.Round(r.FemaleStudents * 100d / maxStudents, 1, MidpointRounding.AwayFromZero), 100);
++                primaryMetric = studentsShareText;
++                secondaryMetric = totalPerTeacherText;
++            }
++            else
++            {
++                totalPercent = Math.Min(Math.Round(r.Ratio * 100d / maxRatio, 1, MidpointRounding.AwayFromZero), 100);
++                femalePercent = Math.Min(Math.Round(r.FemaleRatio * 100d / maxRatio, 1, MidpointRounding.AwayFromZero), 100);
++                primaryMetric = totalPerTeacherText;
++                secondaryMetric = r.StudentCount > 0 ? studentsShareText : femalesPerTeacherText;
++            }
++
++            (string statusLabel, RiskLevel loadLevel) = r.Ratio switch
++            {
++                > 220 => ("كثافة مرتفعة", RiskLevel.Critical),
++                >= 150 => ("كثافة متوسطة", RiskLevel.Warning),
++                _ => ("تغطية متوازنة", RiskLevel.Stable),
++            };
++
+             return new SubjectRatioItem(
+                 r.Subject,
+                 teachersLabel,
+                 totalPerTeacherText,
+                 femalesPerTeacherText,
+                 totalPercent,
+-                femalePercent);
++                femalePercent)
++            {
++                SectionsAndTeachersLabel = sectionsAndTeachers,
++                PrimaryMetricText = primaryMetric,
++                SecondaryMetricText = secondaryMetric,
++                StudentsShareText = studentsShareText,
++                GenderBreakdownText = genderBreakdownText,
++                StatusLabel = statusLabel,
++                LoadLevel = loadLevel,
++            };
+         }).ToList();
+     }
+ 
+diff --git a/dotnet/src/Pencil2.App/Dashboard/JourneyModels.cs b/dotnet/src/Pencil2.App/Dashboard/JourneyModels.cs
+index 410dfcb..cc32ca3 100644
+--- a/dotnet/src/Pencil2.App/Dashboard/JourneyModels.cs
++++ b/dotnet/src/Pencil2.App/Dashboard/JourneyModels.cs
+@@ -19,8 +19,17 @@ public enum MilestoneKind
+ 
+ public sealed record AgeBucket(int Age, int Males, int Females);
+ 
+-/// <summary>Students-per-teacher for one subject (total and female share).</summary>
+-public sealed record SubjectRatio(string Subject, int Ratio, int FemaleRatio, int TeacherCount);
++/// <summary>Students and teacher assignments for one subject (student share, gender split, and students-per-teacher).</summary>
++public sealed record SubjectRatio(
++    string Subject,
++    int Ratio,
++    int FemaleRatio,
++    int TeacherCount,
++    int StudentCount = 0,
++    int MaleStudents = 0,
++    int FemaleStudents = 0,
++    int SectionCount = 0,
++    int StudentSharePercent = 0);
+ 
+ public sealed record RiskCohort(RiskLevel Level, string Label, string Note, int Value, int WidthPercent)
+ {
+@@ -71,7 +80,8 @@ public sealed record LevelBreakdown(
+     int Females,
+     double AvgPerClass,
+     int SharePercent,
+-    IReadOnlyList<AgeBucket>? Ages = null);
++    IReadOnlyList<AgeBucket>? Ages = null,
++    IReadOnlyList<SubjectRatio>? Ratios = null);
+ 
+ public sealed record JourneySummary(int Total, int Active, int Sections, int Levels, int AveragePerSection);
+ 
+diff --git a/dotnet/src/Pencil2.App/Dashboard/StudentDashboardQuery.cs b/dotnet/src/Pencil2.App/Dashboard/StudentDashboardQuery.cs
+index efd8200..34c5532 100644
+--- a/dotnet/src/Pencil2.App/Dashboard/StudentDashboardQuery.cs
++++ b/dotnet/src/Pencil2.App/Dashboard/StudentDashboardQuery.cs
+@@ -1,21 +1,45 @@
+-// Real adapter for the home page: age/gender distribution, summary and risk
+-// cohorts come from the students store. The students-per-teacher chart needs the
+-// teachers/timetable ports (not built yet), so it stays empty rather than faked.
++// Real adapter for the home page: age/gender distribution, summary, subject
++// student/teacher ratios, and risk cohorts come from the students and timetable stores.
++using Pencil2.Application.ImportCenter;
++using Pencil2.Application.ImportCenter.Fet;
+ using Pencil2.Application.Students;
++using Pencil2.Application.Timetable;
++using Pencil2.Domain.Grading;
++using Pencil2.Domain.Lookups;
+ using Pencil2.Domain.Students;
++using Pencil2.Domain.Teachers;
+ 
+ namespace Pencil2.App.Dashboard;
+ 
+ public sealed class StudentDashboardQuery : IDashboardQuery
+ {
++    private static readonly HashSet<string> ExcludedSubjects = new(StringComparer.OrdinalIgnoreCase)
++    {
++        "الاقتصاد العام والإحصاء",
++        "القانون",
++        "المحاسبة والرياضيات المالية",
++        "معلوميات التدبير",
++        "المواكبة",
++        "الاقتصاد والتنظيم الإداري للمقاولات",
++        "المواظبة والسلوك",
++    };
++
+     private readonly IStudentRepository _students;
++    private readonly ITimetableDataStore? _timetableStore;
++    private readonly ISubjectAliasStore? _subjectAliases;
+     private readonly TimeProvider _clock;
+ 
+-    public StudentDashboardQuery(IStudentRepository students, TimeProvider? clock = null)
++    public StudentDashboardQuery(
++        IStudentRepository students,
++        TimeProvider? clock = null,
++        ITimetableDataStore? timetableStore = null,
++        ISubjectAliasStore? subjectAliases = null)
+     {
+         ArgumentNullException.ThrowIfNull(students);
+         _students = students;
+         _clock = clock ?? TimeProvider.System;
++        _timetableStore = timetableStore;
++        _subjectAliases = subjectAliases;
+     }
+ 
+     public async Task<DashboardSnapshot> GetSnapshotAsync(
+@@ -24,6 +48,31 @@ public sealed class StudentDashboardQuery : IDashboardQuery
+         IReadOnlyList<Student> rows = await _students.ListByYearAsync(schoolYear, cycleCode, ct).ConfigureAwait(false);
+         MovementStats movements = await _students.GetMovementStatsAsync(schoolYear, cycleCode, ct).ConfigureAwait(false);
+ 
++        TimetableDocument? timetableDoc = null;
++        IReadOnlyCollection<SubjectAlias>? aliases = null;
++        if (_timetableStore is not null)
++        {
++            TimetableDataRow? timetableRow = await _timetableStore.GetAsync(schoolYear, cycleCode, ct).ConfigureAwait(false);
++            if (timetableRow is not null
++                && !string.IsNullOrWhiteSpace(timetableRow.DataJson)
++                && TimetableDocumentCodec.TryDecode(timetableRow.DataJson, out TimetableDocument? decoded, out _))
++            {
++                timetableDoc = decoded;
++            }
++        }
++
++        if (timetableDoc is not null && _subjectAliases is not null)
++        {
++            try
++            {
++                aliases = await _subjectAliases.ListByCycleAsync(cycleCode, ct).ConfigureAwait(false);
++            }
++            catch
++            {
++                aliases = null;
++            }
++        }
++
+         int total = rows.Count;
+         int dropouts = rows.Count(s => s.Status == StudentStatus.Dropout);
+         int notEnrolled = rows.Count(s => s.Status == StudentStatus.NotEnrolled);
+@@ -37,12 +86,13 @@ public sealed class StudentDashboardQuery : IDashboardQuery
+         int males = rows.Count(s => IsMale(s.Gender));
+         int females = Math.Max(total - males, 0);
+ 
+-        List<LevelBreakdown> levelBreakdowns = BuildLevelBreakdowns(rows, total);
++        List<SubjectRatio> ratios = BuildSubjectRatios(rows, timetableDoc, aliases);
++        List<LevelBreakdown> levelBreakdowns = BuildLevelBreakdowns(rows, total, timetableDoc, aliases);
+ 
+         return new DashboardSnapshot(
+             new JourneySummary(total, active, sections, levels, average),
+             BuildAges(rows),
+-            [],
++            ratios,
+             BuildRisks(total, dropouts, notEnrolled, movements),
+             BuildMilestones(schoolYear, total, sections))
+         {
+@@ -52,7 +102,11 @@ public sealed class StudentDashboardQuery : IDashboardQuery
+         };
+     }
+ 
+-    private List<LevelBreakdown> BuildLevelBreakdowns(IReadOnlyList<Student> rows, int total)
++    private List<LevelBreakdown> BuildLevelBreakdowns(
++        IReadOnlyList<Student> rows,
++        int total,
++        TimetableDocument? timetableDoc,
++        IReadOnlyCollection<SubjectAlias>? aliases)
+     {
+         return rows
+             .Where(s => !string.IsNullOrEmpty(s.Level?.Trim()))
+@@ -66,12 +120,16 @@ public sealed class StudentDashboardQuery : IDashboardQuery
+                     "1" => "الأولى ثانوي إعدادي",
+                     "2" => "الثانية ثانوي إعدادي",
+                     "3" => "الثالثة ثانوي إعدادي",
++                    "TC" or "tc" => "الجذع المشترك",
++                    "1BAC" or "1bac" => "الأولى بكالوريا",
++                    "2BAC" or "2bac" => "الثانية بكالوريا",
+                     _ => "المستوى " + key,
+                 };
+ 
+-                int classes = g.Select(s => s.Section?.Trim()).Where(s => !string.IsNullOrEmpty(s)).Distinct().Count();
+-                int totalStudents = g.Count();
+-                int levelMales = g.Count(s => IsMale(s.Gender));
++                List<Student> levelRows = g.ToList();
++                int classes = levelRows.Select(s => s.Section?.Trim()).Where(s => !string.IsNullOrEmpty(s)).Distinct().Count();
++                int totalStudents = levelRows.Count;
++                int levelMales = levelRows.Count(s => IsMale(s.Gender));
+                 int levelFemales = Math.Max(totalStudents - levelMales, 0);
+                 double avgPerClass = classes > 0
+                     ? Math.Round(totalStudents / (double)classes, 1, MidpointRounding.AwayFromZero)
+@@ -89,11 +147,203 @@ public sealed class StudentDashboardQuery : IDashboardQuery
+                     levelFemales,
+                     avgPerClass,
+                     sharePercent,
+-                    BuildAges(g.ToList()));
++                    BuildAges(levelRows),
++                    BuildSubjectRatios(levelRows, timetableDoc, aliases));
+             })
+             .ToList();
+     }
+ 
++    private static List<SubjectRatio> BuildSubjectRatios(
++        IReadOnlyList<Student> scopeStudents,
++        TimetableDocument? doc,
++        IReadOnlyCollection<SubjectAlias>? aliases)
++    {
++        if (doc is null || doc.Activities.Count == 0 || scopeStudents.Count == 0)
++        {
++            return [];
++        }
++
++        var sectionCounts = new Dictionary<string, (int Total, int Males, int Females)>(StringComparer.OrdinalIgnoreCase);
++        foreach (Student student in scopeStudents)
++        {
++            string? section = student.Section?.Trim();
++            if (string.IsNullOrEmpty(section))
++            {
++                continue;
++            }
++
++            sectionCounts.TryGetValue(section, out (int Total, int Males, int Females) current);
++            bool isMale = IsMale(student.Gender);
++            sectionCounts[section] = (
++                current.Total + 1,
++                current.Males + (isMale ? 1 : 0),
++                current.Females + (isMale ? 0 : 1));
++        }
++
++        if (sectionCounts.Count == 0)
++        {
++            return [];
++        }
++
++        var assignments = new Dictionary<string, (HashSet<string> Sections, HashSet<string> Teachers)>(StringComparer.OrdinalIgnoreCase);
++
++        foreach (TimetableActivity activity in doc.Activities)
++        {
++            string subject = ResolveCanonicalSubjectName(activity.Subject, aliases);
++            if (string.IsNullOrWhiteSpace(subject) || ExcludedSubjects.Contains(subject))
++            {
++                continue;
++            }
++
++            List<string> matchedSections = [];
++            if (activity.Classes.Count > 0)
++            {
++                foreach (string cls in activity.Classes)
++                {
++                    string candidate = doc.ResolveSectionCode(cls) ?? cls.Trim();
++                    if (!string.IsNullOrEmpty(candidate) && sectionCounts.ContainsKey(candidate))
++                    {
++                        matchedSections.Add(candidate);
++                    }
++                }
++            }
++            else if (!string.IsNullOrWhiteSpace(activity.StudentsLabel))
++            {
++                foreach (StudentGroupReference group in StudentGroupReference.ParseAll(activity.StudentsLabel))
++                {
++                    string candidate = doc.ResolveSectionCode(group.ClassName) ?? group.ClassName.Trim();
++                    if (!string.IsNullOrEmpty(candidate) && sectionCounts.ContainsKey(candidate))
++                    {
++                        matchedSections.Add(candidate);
++                    }
++                }
++            }
++
++            if (matchedSections.Count == 0)
++            {
++                continue;
++            }
++
++            if (!assignments.TryGetValue(subject, out (HashSet<string> Sections, HashSet<string> Teachers) entry))
++            {
++                entry = (
++                    new HashSet<string>(StringComparer.OrdinalIgnoreCase),
++                    new HashSet<string>(StringComparer.OrdinalIgnoreCase));
++                assignments[subject] = entry;
++            }
++
++            foreach (string section in matchedSections)
++            {
++                entry.Sections.Add(section);
++            }
++
++            string teacherKey = ResolveCanonicalTeacherKey(activity, doc);
++            if (!string.IsNullOrEmpty(teacherKey))
++            {
++                entry.Teachers.Add(teacherKey);
++            }
++        }
++
++        int scopeTotal = scopeStudents.Count;
++        var results = new List<SubjectRatio>(assignments.Count);
++
++        foreach ((string subject, (HashSet<string> sections, HashSet<string> teachers)) in assignments)
++        {
++            int teacherCount = teachers.Count;
++            if (teacherCount == 0 || sections.Count == 0)
++            {
++                continue;
++            }
++
++            int totalStudents = 0;
++            int maleStudents = 0;
++            int femaleStudents = 0;
++            foreach (string sec in sections)
++            {
++                if (sectionCounts.TryGetValue(sec, out (int Total, int Males, int Females) counts))
++                {
++                    totalStudents += counts.Total;
++                    maleStudents += counts.Males;
++                    femaleStudents += counts.Females;
++                }
++            }
++
++            if (totalStudents == 0)
++            {
++                continue;
++            }
++
++            int ratio = (int)Math.Round(totalStudents / (double)teacherCount, MidpointRounding.AwayFromZero);
++            int femaleRatio = (int)Math.Round(femaleStudents / (double)teacherCount, MidpointRounding.AwayFromZero);
++            int sharePercent = scopeTotal > 0
++                ? Math.Min((int)Math.Round(totalStudents * 100d / scopeTotal, MidpointRounding.AwayFromZero), 100)
++                : 0;
++
++            results.Add(new SubjectRatio(
++                subject,
++                ratio,
++                femaleRatio,
++                teacherCount,
++                totalStudents,
++                maleStudents,
++                femaleStudents,
++                sections.Count,
++                sharePercent));
++        }
++
++        return results
++            .OrderByDescending(r => r.StudentCount)
++            .ThenByDescending(r => r.Ratio)
++            .ThenBy(r => r.Subject, StringComparer.Ordinal)
++            .ToList();
++    }
++
++    private static string ResolveCanonicalSubjectName(
++        SubjectIdentity subject,
++        IReadOnlyCollection<SubjectAlias>? aliases)
++    {
++        if (!string.IsNullOrWhiteSpace(subject.SubjectCode)
++            && SubjectCatalog.CodeToLabel.TryGetValue(subject.SubjectCode.Trim(), out string? directLabel))
++        {
++            return directLabel;
++        }
++
++        string raw = !string.IsNullOrWhiteSpace(subject.SubjectName)
++            ? subject.SubjectName.Trim()
++            : subject.SourceName?.Trim() ?? string.Empty;
++        if (raw.Length == 0)
++        {
++            return string.Empty;
++        }
++
++        FetSubjectResolution res = FetSubjectResolver.Resolve(raw, aliases);
++        string? code = res.SubjectCode ?? res.SuggestedCode;
++        if (!string.IsNullOrWhiteSpace(code)
++            && SubjectCatalog.CodeToLabel.TryGetValue(code.Trim(), out string? resolvedLabel))
++        {
++            return resolvedLabel;
++        }
++
++        return raw;
++    }
++
++    private static string ResolveCanonicalTeacherKey(TimetableActivity activity, TimetableDocument doc)
++    {
++        TeacherIdentity? teacher = activity.Teacher ?? doc.ResolveTeacher(activity.TeacherKey);
++        if (teacher?.TeacherId is > 0 and int id)
++        {
++            return $"id:{id}";
++        }
++
++        string? name = teacher?.TeacherName ?? teacher?.DisplayName;
++        if (!string.IsNullOrWhiteSpace(name))
++        {
++            return $"name:{name.Trim().ToLowerInvariant()}";
++        }
++
++        return activity.TeacherKey?.Trim() ?? string.Empty;
++    }
++
+     private List<AgeBucket> BuildAges(IReadOnlyList<Student> rows)
+     {
+         DateOnly today = DateOnly.FromDateTime(_clock.GetLocalNow().DateTime);
+diff --git a/dotnet/src/Pencil2.App/Dashboard/Views/DashboardView.xaml b/dotnet/src/Pencil2.App/Dashboard/Views/DashboardView.xaml
+index 78b0128..a5623e0 100644
+--- a/dotnet/src/Pencil2.App/Dashboard/Views/DashboardView.xaml
++++ b/dotnet/src/Pencil2.App/Dashboard/Views/DashboardView.xaml
+@@ -6,86 +6,132 @@
+              FlowDirection="RightToLeft"
+              FontFamily="{DynamicResource Pencil.FontMain}">
+   <UserControl.Resources>
+-    <!-- Two-series bar column for age chart, interactive with peak badge and individual bar visibility. -->
++    <!-- Two-series bar column for age chart, interactive with peak badge, over-age vigilance highlight, and individual bar visibility. -->
+     <DataTemplate x:Key="Dashboard.BarPair" DataType="{x:Type dash:BarPair}">
+-      <Button Style="{StaticResource Ui.Button.Ghost}" Padding="4"
++      <Button Style="{StaticResource Ui.Button.Ghost}" Padding="2"
+               Command="{Binding DataContext.SelectAgeBarCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+               CommandParameter="{Binding}"
+               AutomationProperties.Name="{Binding Description}">
+-        <StackPanel HorizontalAlignment="Center">
+-          <!-- Peak Badge -->
+-          <Border Style="{StaticResource Ui.Chip.Primary}" HorizontalAlignment="Center" Margin="0,0,0,4"
+-                  Visibility="{Binding IsPeak, Converter={StaticResource Ui.BoolToVisibility}}">
+-            <TextBlock Text="الذروة" Style="{StaticResource Ui.Chip.Text}" />
+-          </Border>
+-          <!-- Bars -->
+-          <StackPanel Orientation="Horizontal" Height="142" HorizontalAlignment="Center" VerticalAlignment="Bottom">
+-            <Border Width="16" VerticalAlignment="Bottom" Height="{Binding FirstHeight}"
+-                    CornerRadius="4,4,0,0" Background="{DynamicResource Pencil.Primary}"
+-                    ToolTip="{Binding FirstTip}"
+-                    Visibility="{Binding ShowFirst, Converter={StaticResource Ui.BoolToVisibility}}"
+-                    Margin="0,0,4,0" />
+-            <Border Width="16" VerticalAlignment="Bottom" Height="{Binding SecondHeight}"
+-                    CornerRadius="4,4,0,0" Background="{DynamicResource Pencil.Warning}"
+-                    ToolTip="{Binding SecondTip}"
+-                    Visibility="{Binding ShowSecond, Converter={StaticResource Ui.BoolToVisibility}}" />
++        <Border x:Name="ColBorder" CornerRadius="{DynamicResource Pencil.RadiusSm}"
++                Padding="4,6" BorderThickness="1" BorderBrush="Transparent">
++          <StackPanel HorizontalAlignment="Center">
++            <!-- Peak Badge -->
++            <Border Style="{StaticResource Ui.Chip.Primary}" HorizontalAlignment="Center" Margin="0,0,0,4"
++                    Visibility="{Binding IsPeak, Converter={StaticResource Ui.BoolToVisibility}}">
++              <TextBlock Text="الذروة" Style="{StaticResource Ui.Chip.Text}" />
++            </Border>
++            <!-- Bars -->
++            <StackPanel Orientation="Horizontal" Height="142" HorizontalAlignment="Center" VerticalAlignment="Bottom">
++              <Border Width="14" VerticalAlignment="Bottom" Height="{Binding FirstHeight}"
++                      CornerRadius="4,4,0,0" Background="{DynamicResource Pencil.Primary}"
++                      ToolTip="{Binding FirstTip}"
++                      Visibility="{Binding ShowFirst, Converter={StaticResource Ui.BoolToVisibility}}"
++                      Margin="0,0,3,0" />
++              <Border Width="14" VerticalAlignment="Bottom" Height="{Binding SecondHeight}"
++                      CornerRadius="4,4,0,0" Background="{DynamicResource Pencil.Warning}"
++                      ToolTip="{Binding SecondTip}"
++                      Visibility="{Binding ShowSecond, Converter={StaticResource Ui.BoolToVisibility}}" />
++            </StackPanel>
++            <TextBlock Text="{Binding ValueText}" Style="{StaticResource Ui.Text.Caption}"
++                       FlowDirection="LeftToRight" Margin="0,8,0,2"
++                       FontWeight="SemiBold" HorizontalAlignment="Center" />
++            <TextBlock x:Name="AgeLabel" Text="{Binding Label}" Style="{StaticResource Ui.Text.Caption}"
++                       Foreground="{DynamicResource Pencil.TextMain}"
++                       TextAlignment="Center" TextWrapping="Wrap" MaxWidth="90"
++                       HorizontalAlignment="Center" />
+           </StackPanel>
+-          <TextBlock Text="{Binding ValueText}" Style="{StaticResource Ui.Text.Caption}"
+-                     FlowDirection="LeftToRight" Margin="0,8,0,4"
+-                     HorizontalAlignment="Center" />
+-          <TextBlock Text="{Binding Label}" Style="{StaticResource Ui.Text.Caption}"
+-                     Foreground="{DynamicResource Pencil.TextMain}"
+-                     TextAlignment="Center" TextWrapping="Wrap" MaxWidth="90"
+-                     HorizontalAlignment="Center" />
+-        </StackPanel>
++        </Border>
+       </Button>
++      <DataTemplate.Triggers>
++        <DataTrigger Binding="{Binding IsOverAge}" Value="True">
++          <Setter TargetName="ColBorder" Property="Background" Value="{DynamicResource Pencil.DangerSoft}" />
++          <Setter TargetName="ColBorder" Property="BorderBrush" Value="{DynamicResource Pencil.Danger}" />
++          <Setter TargetName="AgeLabel" Property="Foreground" Value="{DynamicResource Pencil.Danger}" />
++          <Setter TargetName="AgeLabel" Property="FontWeight" Value="Bold" />
++        </DataTrigger>
++      </DataTemplate.Triggers>
+     </DataTemplate>
+ 
+-    <!-- Subject Ratio item -->
++    <!-- Subject Ratio item (supports both Student Share by Subject and Students-per-Teacher by Subject) -->
+     <DataTemplate x:Key="Dashboard.SubjectRatio" DataType="{x:Type dash:SubjectRatioItem}">
+-      <Border Style="{StaticResource Ui.Card.Tile}" Margin="0,0,0,8" Padding="12">
+-        <StackPanel>
+-          <DockPanel LastChildFill="False" Margin="0,0,0,8">
+-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+-              <TextBlock Text="{Binding Subject}" Style="{StaticResource Ui.Text.BodyStrong}" />
+-              <Border Style="{StaticResource Ui.Chip.Neutral}" Margin="8,0,0,0">
+-                <TextBlock Text="{Binding TeachersLabel}" Style="{StaticResource Ui.Chip.Text}" />
++      <Border Style="{StaticResource Ui.Card.Tile}"
++              Background="{DynamicResource Pencil.Secondary}"
++              HorizontalAlignment="Stretch"
++              Margin="0,0,0,8" Padding="12,10">
++        <StackPanel HorizontalAlignment="Stretch">
++          <Grid Margin="0,0,0,8">
++            <Grid.ColumnDefinitions>
++              <ColumnDefinition Width="*" />
++              <ColumnDefinition Width="Auto" />
++            </Grid.ColumnDefinitions>
++            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
++              <TextBlock Text="{Binding Subject}" Style="{StaticResource Ui.Text.BodyStrong}" VerticalAlignment="Center" />
++              <Border Style="{StaticResource Ui.Chip.Neutral}" Margin="8,0,0,0" VerticalAlignment="Center">
++                <TextBlock Text="{Binding SectionsAndTeachersLabel}" Style="{StaticResource Ui.Chip.Text}" />
+               </Border>
+             </StackPanel>
+-            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+-              <TextBlock Text="{Binding TotalPerTeacherText}" Style="{StaticResource Ui.Text.Caption}"
+-                         Foreground="{DynamicResource Pencil.Primary}" Margin="0,0,8,0" />
+-              <TextBlock Text="{Binding FemalesPerTeacherText}" Style="{StaticResource Ui.Text.Caption}"
+-                         Foreground="{DynamicResource Pencil.Warning}" />
++            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
++              <TextBlock Text="{Binding SecondaryMetricText}" Style="{StaticResource Ui.Text.Caption}"
++                         Foreground="{DynamicResource Pencil.TextMuted}" VerticalAlignment="Center" Margin="0,0,8,0" />
++              <Border x:Name="MetricChip" Style="{StaticResource Ui.Chip.Primary}" VerticalAlignment="Center">
++                <TextBlock x:Name="MetricChipText" Text="{Binding PrimaryMetricText}" Style="{StaticResource Ui.Chip.Text}" />
++              </Border>
+             </StackPanel>
+-          </DockPanel>
+-          <Grid>
++          </Grid>
++          <!-- Progress bar with clearly visible empty track -->
++          <Grid HorizontalAlignment="Stretch" Height="8">
++            <Border CornerRadius="4"
++                    Background="{DynamicResource Pencil.BorderStrong}"
++                    Opacity="0.28" />
++            <Border CornerRadius="4"
++                    BorderBrush="{DynamicResource Pencil.BorderStrong}"
++                    BorderThickness="0.75"
++                    Opacity="0.45" />
+             <ProgressBar Value="{Binding TotalPercent, Mode=OneWay}" Maximum="100"
++                         Height="8"
+                          Foreground="{DynamicResource Pencil.Primary}"
+-                         Background="{DynamicResource Pencil.SurfaceAlt}" />
++                         Background="Transparent" />
+             <ProgressBar Value="{Binding FemalePercent, Mode=OneWay}" Maximum="100"
++                         Height="8"
+                          Foreground="{DynamicResource Pencil.Warning}"
+                          Background="Transparent" />
+           </Grid>
+         </StackPanel>
+       </Border>
++      <DataTemplate.Triggers>
++        <DataTrigger Binding="{Binding LoadLevel}" Value="{x:Static dash:RiskLevel.Critical}">
++          <Setter TargetName="MetricChip" Property="Background" Value="{DynamicResource Pencil.DangerSoft}" />
++          <Setter TargetName="MetricChip" Property="BorderBrush" Value="{DynamicResource Pencil.Danger}" />
++          <Setter TargetName="MetricChipText" Property="Foreground" Value="{DynamicResource Pencil.Danger}" />
++        </DataTrigger>
++        <DataTrigger Binding="{Binding LoadLevel}" Value="{x:Static dash:RiskLevel.Warning}">
++          <Setter TargetName="MetricChip" Property="Background" Value="{DynamicResource Pencil.WarningSoft}" />
++          <Setter TargetName="MetricChip" Property="BorderBrush" Value="{DynamicResource Pencil.Warning}" />
++          <Setter TargetName="MetricChipText" Property="Foreground" Value="{DynamicResource Pencil.Warning}" />
++        </DataTrigger>
++      </DataTemplate.Triggers>
+     </DataTemplate>
+ 
+     <!-- Risk cohort tile. Semantic colors come from the shared palette and chips. -->
+     <DataTemplate x:Key="Dashboard.Risk" DataType="{x:Type dash:RiskCohort}">
+       <Border x:Name="Card" Style="{StaticResource Ui.Card.Tile}" Margin="4,0">
+         <StackPanel>
+-          <DockPanel LastChildFill="False">
+-            <TextBlock x:Name="Value" DockPanel.Dock="Right" Text="{Binding Value}"
++          <Grid>
++            <Grid.ColumnDefinitions>
++              <ColumnDefinition Width="*" />
++              <ColumnDefinition Width="Auto" />
++            </Grid.ColumnDefinitions>
++            <TextBlock x:Name="Value" Grid.Column="0" Text="{Binding Value}"
+                        Style="{StaticResource Ui.Text.Display}" />
+-            <Border x:Name="Pill" DockPanel.Dock="Left" Style="{StaticResource Ui.Chip.Neutral}">
++            <Border x:Name="Pill" Grid.Column="1" Style="{StaticResource Ui.Chip.Neutral}" VerticalAlignment="Center">
+               <TextBlock x:Name="PillText" Text="{Binding LevelLabel}"
+                          Style="{StaticResource Ui.Chip.Text}" />
+             </Border>
+-          </DockPanel>
++          </Grid>
+           <TextBlock Text="{Binding Label}" Style="{StaticResource Ui.Text.BodyStrong}"
+                      Margin="0,12,0,8" TextWrapping="Wrap" />
+           <ProgressBar x:Name="Bar" Value="{Binding WidthPercent, Mode=OneWay}"
++                       Background="{DynamicResource Pencil.Border}"
+                        AutomationProperties.Name="{Binding Label}" />
+           <TextBlock Text="{Binding DisplayNote}" Style="{StaticResource Ui.Text.Caption}"
+                      TextWrapping="Wrap" Margin="0,8,0,0" />
+@@ -140,21 +186,26 @@
+                 Background="{DynamicResource Pencil.SurfaceAlt}"
+                 Padding="16,12">
+           <StackPanel>
+-            <DockPanel LastChildFill="False" Margin="0,0,0,4">
+-              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
++            <Grid Margin="0,0,0,4">
++              <Grid.ColumnDefinitions>
++                <ColumnDefinition Width="*" />
++                <ColumnDefinition Width="Auto" />
++              </Grid.ColumnDefinitions>
++              <StackPanel Grid.Column="0" Orientation="Horizontal">
+                 <TextBlock x:Name="Title" Text="{Binding Title}"
+                            Style="{StaticResource Ui.Text.BodyStrong}"
+                            Foreground="{DynamicResource Pencil.Primary}"
+-                           TextWrapping="Wrap" />
++                           TextWrapping="Wrap" VerticalAlignment="Center" />
+                 <Border x:Name="StatusChip" Style="{StaticResource Ui.Chip.Primary}" Margin="8,0,0,0">
+                   <TextBlock x:Name="StatusChipText" Text="{Binding StatusLabel}"
+                              Style="{StaticResource Ui.Chip.Text}" />
+                 </Border>
+               </StackPanel>
+-              <TextBlock DockPanel.Dock="Left" Text="{Binding Date}"
++              <TextBlock Grid.Column="1" Text="{Binding Date}"
+                          Style="{StaticResource Ui.Text.Caption}"
+-                         Foreground="{DynamicResource Pencil.TextMuted}" />
+-            </DockPanel>
++                         Foreground="{DynamicResource Pencil.TextMuted}"
++                         VerticalAlignment="Center" />
++            </Grid>
+             <TextBlock Text="{Binding Text}" Style="{StaticResource Ui.Text.Body}"
+                        TextWrapping="Wrap" Margin="0,4,0,8" />
+             <Border BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="0,1,0,0"
+@@ -181,37 +232,62 @@
+       </DataTemplate.Triggers>
+     </DataTemplate>
+ 
+-    <!-- Grade Level Breakdown entry. -->
++    <!-- Grade Level Breakdown entry with dynamic crowding badge and dual gender bar. -->
+     <DataTemplate x:Key="Dashboard.Level" DataType="{x:Type dash:LevelBreakdownItem}">
+       <Button Style="{StaticResource Ui.Button.Card}" Margin="0,0,0,12"
++              HorizontalContentAlignment="Stretch"
+               Command="{Binding DataContext.SelectLevelCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+               CommandParameter="{Binding LevelCode}"
+               ui:Selection.IsSelected="{Binding IsSelected}">
+-        <StackPanel>
+-          <DockPanel LastChildFill="False" Margin="0,0,0,8">
+-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+-              <TextBlock Text="{Binding Name}" Style="{StaticResource Ui.Text.BodyStrong}" />
+-              <Border Style="{StaticResource Ui.Chip.Primary}" Margin="8,0,0,0">
++        <StackPanel HorizontalAlignment="Stretch">
++          <Grid Margin="0,0,0,8">
++            <Grid.ColumnDefinitions>
++              <ColumnDefinition Width="*" />
++              <ColumnDefinition Width="Auto" />
++            </Grid.ColumnDefinitions>
++            <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
++              <TextBlock Text="{Binding Name}" Style="{StaticResource Ui.Text.BodyStrong}" VerticalAlignment="Center" />
++              <Border Style="{StaticResource Ui.Chip.Primary}" Margin="8,0,0,0" VerticalAlignment="Center">
+                 <TextBlock Text="{Binding ClassesText}" Style="{StaticResource Ui.Chip.Text}" />
+               </Border>
+             </StackPanel>
+-            <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+-              <TextBlock Text="{Binding TotalStudents}" Style="{StaticResource Ui.Text.BodyStrong}" />
++            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
++              <TextBlock Text="{Binding TotalStudents}" Style="{StaticResource Ui.Text.BodyStrong}" VerticalAlignment="Center" />
+               <TextBlock Text="{Binding ShareText}" Style="{StaticResource Ui.Text.Caption}"
+-                         Foreground="{DynamicResource Pencil.TextMuted}" Margin="4,0,0,0" />
++                         Foreground="{DynamicResource Pencil.TextMuted}" Margin="4,0,0,0" VerticalAlignment="Center" />
+             </StackPanel>
+-          </DockPanel>
+-          <ProgressBar Value="{Binding SharePercent, Mode=OneWay}" Maximum="100" Margin="0,0,0,8" />
+-          <DockPanel LastChildFill="False">
+-            <TextBlock DockPanel.Dock="Right" Text="{Binding AvgPerClassText}"
+-                       Style="{StaticResource Ui.Text.Caption}"
+-                       Foreground="{DynamicResource Pencil.TextMuted}" />
+-            <TextBlock DockPanel.Dock="Left" Text="{Binding GenderBreakdownText}"
++          </Grid>
++          <ProgressBar Value="{Binding MaleSharePercent, Mode=OneWay}" Maximum="100"
++                       Foreground="{DynamicResource Pencil.Primary}"
++                       Background="{DynamicResource Pencil.Warning}"
++                       Margin="0,0,0,8" />
++          <Grid>
++            <Grid.ColumnDefinitions>
++              <ColumnDefinition Width="*" />
++              <ColumnDefinition Width="Auto" />
++            </Grid.ColumnDefinitions>
++            <TextBlock Grid.Column="0" Text="{Binding GenderBreakdownText}"
+                        Style="{StaticResource Ui.Text.Caption}"
+-                       Foreground="{DynamicResource Pencil.TextMuted}" />
+-          </DockPanel>
++                       Foreground="{DynamicResource Pencil.TextMuted}"
++                       VerticalAlignment="Center" />
++            <Border x:Name="CrowdingChip" Grid.Column="1" Style="{StaticResource Ui.Chip.Success}">
++              <TextBlock x:Name="CrowdingChipText" Text="{Binding CrowdingBadgeText}" Style="{StaticResource Ui.Chip.Text}" />
++            </Border>
++          </Grid>
+         </StackPanel>
+       </Button>
++      <DataTemplate.Triggers>
++        <DataTrigger Binding="{Binding CrowdingLevel}" Value="{x:Static dash:RiskLevel.Critical}">
++          <Setter TargetName="CrowdingChip" Property="Background" Value="{DynamicResource Pencil.DangerSoft}" />
++          <Setter TargetName="CrowdingChip" Property="BorderBrush" Value="{DynamicResource Pencil.Danger}" />
++          <Setter TargetName="CrowdingChipText" Property="Foreground" Value="{DynamicResource Pencil.Danger}" />
++        </DataTrigger>
++        <DataTrigger Binding="{Binding CrowdingLevel}" Value="{x:Static dash:RiskLevel.Warning}">
++          <Setter TargetName="CrowdingChip" Property="Background" Value="{DynamicResource Pencil.WarningSoft}" />
++          <Setter TargetName="CrowdingChip" Property="BorderBrush" Value="{DynamicResource Pencil.Warning}" />
++          <Setter TargetName="CrowdingChipText" Property="Foreground" Value="{DynamicResource Pencil.Warning}" />
++        </DataTrigger>
++      </DataTemplate.Triggers>
+     </DataTemplate>
+   </UserControl.Resources>
+ 
+@@ -219,12 +295,31 @@
+                    Subtitle="تحليلات متقدمة لرحلة الطالب الأكاديمية، الفئات العمرية، ومؤشرات التفاعل واليقظة التربوية"
+                    Badge="{Binding SchoolYear}">
+     <ui:PageScaffold.Actions>
+-      <StackPanel Orientation="Horizontal">
+-        <Border Style="{StaticResource Ui.Chip.Neutral}" Margin="0,0,8,0">
+-          <TextBlock Text="{Binding SelectedLevelLabel}" Style="{StaticResource Ui.Chip.Text}" />
+-        </Border>
+-        <TextBlock Text="{Binding LastUpdatedText}" Style="{StaticResource Ui.Text.Caption}"
+-                   VerticalAlignment="Center" Margin="0,0,12,0" />
++      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
++        <!-- Interactive Cross-Filtering Level Tabs -->
++        <Button Content="جميع المستويات"
++                Style="{StaticResource Ui.Button.FilterPill}"
++                Command="{Binding ResetLevelFilterCommand}"
++                ui:Selection.IsSelected="{Binding IsAllLevelsSelected}"
++                Margin="0,0,4,0" />
++        <ItemsControl ItemsSource="{Binding Levels}" VerticalAlignment="Center" Margin="0,0,8,0">
++          <ItemsControl.ItemsPanel>
++            <ItemsPanelTemplate>
++              <StackPanel Orientation="Horizontal" />
++            </ItemsPanelTemplate>
++          </ItemsControl.ItemsPanel>
++          <ItemsControl.ItemTemplate>
++            <DataTemplate DataType="{x:Type dash:LevelBreakdownItem}">
++              <Button Content="{Binding Name}"
++                      Style="{StaticResource Ui.Button.FilterPill}"
++                      Command="{Binding DataContext.SelectLevelCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
++                      CommandParameter="{Binding LevelCode}"
++                      ui:Selection.IsSelected="{Binding IsSelected}"
++                      Margin="0,0,4,0" />
++            </DataTemplate>
++          </ItemsControl.ItemTemplate>
++        </ItemsControl>
++
+         <Button Style="{StaticResource Ui.Button.Toolbar}"
+                 Command="{Binding RefreshCommand}"
+                 AutomationProperties.Name="تحديث بيانات مسار الطالب"
+@@ -265,45 +360,75 @@
+             <ui:StatCard Glyph="{x:Static ui:Icons.Document}"
+                          Label="عدد الأقسام التربوية"
+                          Value="{Binding SectionsText}"
++                         BadgeText="{Binding SectionsAverageBadge}"
+                          Hint="{Binding SectionsFoot}"
+                          Severity="Info"
+                          Margin="4,0" />
+             <Border Style="{StaticResource Ui.Card}" Margin="8,0,0,0">
+-              <StackPanel>
+-                <DockPanel LastChildFill="True">
+-                  <Border DockPanel.Dock="Left" Width="44" Height="44"
++              <Grid>
++                <Grid.RowDefinitions>
++                  <RowDefinition Height="*" />
++                  <RowDefinition Height="Auto" />
++                  <RowDefinition Height="Auto" />
++                </Grid.RowDefinitions>
++                <Grid Grid.Row="0">
++                  <Grid.ColumnDefinitions>
++                    <ColumnDefinition Width="*" />
++                    <ColumnDefinition Width="Auto" />
++                  </Grid.ColumnDefinitions>
++                  <StackPanel Grid.Column="0" VerticalAlignment="Center">
++                    <TextBlock Text="مؤشر التوازن (ذكور / إناث)" Style="{StaticResource Ui.Text.Label}"
++                               Foreground="{DynamicResource Pencil.TextMuted}" />
++                    <!-- Side-by-side Male & Female percentages -->
++                    <WrapPanel Orientation="Horizontal" Margin="0,6,0,0" VerticalAlignment="Center">
++                      <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
++                        <TextBlock Text="{Binding MaleBalanceText}" Style="{StaticResource Ui.Text.Display}"
++                                   Foreground="{DynamicResource Pencil.Primary}" Margin="0,0,4,0" />
++                        <TextBlock Text="{Binding MaleBalanceSubtext}" Style="{StaticResource Ui.Text.Caption}"
++                                   Foreground="{DynamicResource Pencil.TextMain}" FontWeight="SemiBold"
++                                   VerticalAlignment="Bottom" Margin="0,0,0,4" />
++                      </StackPanel>
++                      <TextBlock Text="|" Style="{StaticResource Ui.Text.Subtitle}"
++                                 Foreground="{DynamicResource Pencil.BorderStrong}"
++                                 VerticalAlignment="Center" Margin="8,0" />
++                      <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
++                        <TextBlock Text="{Binding GenderBalanceText}" Style="{StaticResource Ui.Text.Display}"
++                                   Foreground="{DynamicResource Pencil.Warning}" Margin="0,0,4,0" />
++                        <TextBlock Text="{Binding GenderBalanceSubtext}" Style="{StaticResource Ui.Text.Caption}"
++                                   Foreground="{DynamicResource Pencil.TextMain}" FontWeight="SemiBold"
++                                   VerticalAlignment="Bottom" Margin="0,0,0,4" />
++                      </StackPanel>
++                    </WrapPanel>
++                  </StackPanel>
++                  <Border Grid.Column="1" Width="44" Height="44"
+                           CornerRadius="{DynamicResource Pencil.RadiusMd}"
+                           Background="{DynamicResource Pencil.WarningSoft}"
+-                          VerticalAlignment="Top">
+-                    <TextBlock Text="{x:Static ui:Icons.Theme}" Style="{StaticResource Ui.Icon}"
++                          BorderBrush="{DynamicResource Pencil.Border}"
++                          BorderThickness="1"
++                          VerticalAlignment="Top" Margin="12,0,0,0">
++                    <TextBlock Text="{x:Static ui:Icons.Theme}" Style="{StaticResource Ui.Icon}" FontSize="20"
+                                Foreground="{DynamicResource Pencil.Warning}"
+                                HorizontalAlignment="Center" VerticalAlignment="Center" />
+                   </Border>
+-                  <StackPanel>
+-                    <TextBlock Text="مؤشر التوازن (إناث / ذكور)" Style="{StaticResource Ui.Text.Label}"
+-                               Foreground="{DynamicResource Pencil.TextMuted}" />
+-                    <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
+-                      <TextBlock Text="{Binding GenderBalanceText}" Style="{StaticResource Ui.Text.Display}"
+-                                 Foreground="{DynamicResource Pencil.Warning}" Margin="0,0,8,0" />
+-                      <TextBlock Text="{Binding GenderBalanceSubtext}" Style="{StaticResource Ui.Text.Caption}"
+-                                 Foreground="{DynamicResource Pencil.TextMuted}" VerticalAlignment="Bottom"
+-                                 Margin="0,0,0,4" />
+-                    </StackPanel>
+-                  </StackPanel>
+-                </DockPanel>
+-                <ProgressBar Value="{Binding FemalePercentage, Mode=OneWay}" Maximum="100"
+-                             Foreground="{DynamicResource Pencil.Warning}"
+-                             Background="{DynamicResource Pencil.Primary}"
++                </Grid>
++                <ProgressBar Grid.Row="1" Value="{Binding MalePercentage, Mode=OneWay}" Maximum="100"
++                             Foreground="{DynamicResource Pencil.Primary}"
++                             Background="{DynamicResource Pencil.Warning}"
+                              Margin="0,12,0,0" />
+-                <DockPanel Margin="0,8,0,0" LastChildFill="False">
+-                  <TextBlock DockPanel.Dock="Right" Text="{Binding FemalesLegendText}"
++                <Grid Grid.Row="2" Margin="0,8,0,0">
++                  <Grid.ColumnDefinitions>
++                    <ColumnDefinition Width="*" />
++                    <ColumnDefinition Width="Auto" />
++                  </Grid.ColumnDefinitions>
++                  <TextBlock Grid.Column="0" Text="توازن قريب من المناصفة"
+                              Style="{StaticResource Ui.Text.Caption}"
+-                             Foreground="{DynamicResource Pencil.Warning}" />
+-                  <TextBlock DockPanel.Dock="Left" Text="{Binding MalesLegendText}"
++                             Foreground="{DynamicResource Pencil.TextMuted}" />
++                  <TextBlock Grid.Column="1" Text="{Binding GenderBalanceStatusText}"
+                              Style="{StaticResource Ui.Text.Caption}"
+-                             Foreground="{DynamicResource Pencil.Primary}" />
+-                </DockPanel>
+-              </StackPanel>
++                             Foreground="{DynamicResource Pencil.Success}"
++                             FontWeight="SemiBold" />
++                </Grid>
++              </Grid>
+             </Border>
+           </UniformGrid>
+ 
+@@ -316,38 +441,24 @@
+             </Grid.ColumnDefinitions>
+ 
+             <!-- Column 0 (Right in RTL): Age Distribution Card -->
+-            <Border Style="{StaticResource Ui.Card}">
+-              <DockPanel LastChildFill="True">
+-                <!-- Header -->
+-                <DockPanel DockPanel.Dock="Top" Margin="0,0,0,16">
+-                  <!-- Filter buttons on Left/End in RTL -->
+-                  <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
+-                    <Button Content="الكل"
+-                            Style="{StaticResource Ui.Button.FilterPill}"
+-                            Command="{Binding SetAgeGenderFilterCommand}"
+-                            CommandParameter="all"
+-                            ui:Selection.IsSelected="{Binding IsAgeFilterAll}"
+-                            Margin="0,0,4,0" />
+-                    <Button Content="ذكور"
+-                            Style="{StaticResource Ui.Button.FilterPill}"
+-                            Command="{Binding SetAgeGenderFilterCommand}"
+-                            CommandParameter="males"
+-                            ui:Selection.IsSelected="{Binding IsAgeFilterMales}"
+-                            Margin="0,0,4,0" />
+-                    <Button Content="إناث"
+-                            Style="{StaticResource Ui.Button.FilterPill}"
+-                            Command="{Binding SetAgeGenderFilterCommand}"
+-                            CommandParameter="females"
+-                            ui:Selection.IsSelected="{Binding IsAgeFilterFemales}"
+-                            Margin="0,0,8,0" />
+-                    <Button Content="% النسب"
+-                            Style="{StaticResource Ui.Button.FilterPill}"
+-                            Command="{Binding ToggleAgePercentagesCommand}"
+-                            ui:Selection.IsSelected="{Binding ShowAgePercentages}" />
+-                  </StackPanel>
++            <Border Grid.Column="0" Style="{StaticResource Ui.Card}">
++              <Grid>
++                <Grid.RowDefinitions>
++                  <RowDefinition Height="Auto" />
++                  <RowDefinition Height="Auto" />
++                  <RowDefinition Height="Auto" />
++                  <RowDefinition Height="*" />
++                  <RowDefinition Height="Auto" />
++                </Grid.RowDefinitions>
+ 
+-                  <!-- Title and icon badge on Right/Start in RTL -->
+-                  <Grid>
++                <!-- Header: Title on Right (Col 0), Filter Buttons on Left (Col 1) -->
++                <Grid Grid.Row="0" Margin="0,0,0,12">
++                  <Grid.ColumnDefinitions>
++                    <ColumnDefinition Width="*" />
++                    <ColumnDefinition Width="Auto" />
++                  </Grid.ColumnDefinitions>
++
++                  <Grid Grid.Column="0">
+                     <Grid.ColumnDefinitions>
+                       <ColumnDefinition Width="Auto" />
+                       <ColumnDefinition Width="*" />
+@@ -372,18 +483,58 @@
+                                  TextWrapping="Wrap" Margin="0,4,0,0" />
+                     </StackPanel>
+                   </Grid>
+-                </DockPanel>
++
++                  <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
++                    <Button Content="الكل"
++                            Style="{StaticResource Ui.Button.FilterPill}"
++                            Command="{Binding SetAgeGenderFilterCommand}"
++                            CommandParameter="all"
++                            ui:Selection.IsSelected="{Binding IsAgeFilterAll}"
++                            Margin="0,0,4,0" />
++                    <Button Content="ذكور"
++                            Style="{StaticResource Ui.Button.FilterPill}"
++                            Command="{Binding SetAgeGenderFilterCommand}"
++                            CommandParameter="males"
++                            ui:Selection.IsSelected="{Binding IsAgeFilterMales}"
++                            Margin="0,0,4,0" />
++                    <Button Content="إناث"
++                            Style="{StaticResource Ui.Button.FilterPill}"
++                            Command="{Binding SetAgeGenderFilterCommand}"
++                            CommandParameter="females"
++                            ui:Selection.IsSelected="{Binding IsAgeFilterFemales}"
++                            Margin="0,0,8,0" />
++                    <Button Content="% النسب"
++                            Style="{StaticResource Ui.Button.FilterPill}"
++                            Command="{Binding ToggleAgePercentagesCommand}"
++                            ui:Selection.IsSelected="{Binding ShowAgePercentages}" />
++                  </StackPanel>
++                </Grid>
++
++                <!-- Normal Age Range & Vigilance Alert Banner -->
++                <Grid Grid.Row="1" Margin="0,0,0,8">
++                  <Grid.ColumnDefinitions>
++                    <ColumnDefinition Width="*" />
++                    <ColumnDefinition Width="Auto" />
++                  </Grid.ColumnDefinitions>
++                  <TextBlock Grid.Column="0" Text="{Binding NormalAgeRangeText}"
++                             Style="{StaticResource Ui.Text.Caption}"
++                             Foreground="{DynamicResource Pencil.TextMuted}"
++                             VerticalAlignment="Center" />
++                  <Border Grid.Column="1" Style="{StaticResource Ui.Chip.Danger}"
++                          Visibility="{Binding HasOverAgeStudents, Converter={StaticResource Ui.BoolToVisibility}}">
++                    <TextBlock Text="{Binding OverAgeBadgeText}" Style="{StaticResource Ui.Chip.Text}" />
++                  </Border>
++                </Grid>
+ 
+                 <!-- Selected Age Inspector Banner -->
+-                <Border DockPanel.Dock="Top" Style="{StaticResource Ui.Card.Subtle}" Margin="0,0,0,12"
++                <Border Grid.Row="2" Style="{StaticResource Ui.Card.Subtle}" Margin="0,0,0,12"
+                         Visibility="{Binding HasSelectedAgeBar, Converter={StaticResource Ui.BoolToVisibility}}">
+-                  <DockPanel LastChildFill="False">
+-                    <Button DockPanel.Dock="Left" Style="{StaticResource Ui.Button.Ghost}" Padding="4"
+-                            Command="{Binding ClearSelectedAgeBarCommand}"
+-                            ToolTip="إغلاق" AutomationProperties.Name="إغلاق معاينة الفئة العمرية">
+-                      <TextBlock Text="{x:Static ui:Icons.Close}" Style="{StaticResource Ui.Icon}" />
+-                    </Button>
+-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
++                  <Grid>
++                    <Grid.ColumnDefinitions>
++                      <ColumnDefinition Width="*" />
++                      <ColumnDefinition Width="Auto" />
++                    </Grid.ColumnDefinitions>
++                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                       <TextBlock Text="{Binding SelectedAgeBar.Description}"
+                                  Style="{StaticResource Ui.Text.BodyStrong}" Margin="0,0,8,0" />
+                       <Border Style="{StaticResource Ui.Chip.Primary}" Margin="0,0,8,0">
+@@ -393,34 +544,19 @@
+                         <TextBlock Text="{Binding SelectedAgeBar.LegalStatus}" Style="{StaticResource Ui.Chip.Text}" />
+                       </Border>
+                     </StackPanel>
+-                  </DockPanel>
+-                </Border>
+-
+-                <!-- Footer -->
+-                <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Pencil.Border}"
+-                        BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,8,0,0">
+-                  <DockPanel LastChildFill="False">
+-                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+-                      <Ellipse Width="10" Height="10" VerticalAlignment="Center"
+-                               Fill="{DynamicResource Pencil.Primary}" />
+-                      <TextBlock Text="ذكور" Style="{StaticResource Ui.Text.Caption}"
+-                                 Margin="4,0,16,0" />
+-                      <Ellipse Width="10" Height="10" VerticalAlignment="Center"
+-                               Fill="{DynamicResource Pencil.Warning}" />
+-                      <TextBlock Text="إناث" Style="{StaticResource Ui.Text.Caption}"
+-                                 Margin="4,0,0,0" />
+-                    </StackPanel>
+-                    <TextBlock DockPanel.Dock="Left" Text="{Binding PeakAgeSummaryText}"
+-                               Style="{StaticResource Ui.Text.Caption}"
+-                               Foreground="{DynamicResource Pencil.TextMuted}"
+-                               VerticalAlignment="Center" />
+-                  </DockPanel>
++                    <Button Grid.Column="1" Style="{StaticResource Ui.Button.Ghost}" Padding="4"
++                            Command="{Binding ClearSelectedAgeBarCommand}"
++                            ToolTip="إغلاق" AutomationProperties.Name="إغلاق معاينة الفئة العمرية">
++                      <TextBlock Text="{x:Static ui:Icons.Close}" Style="{StaticResource Ui.Icon}" />
++                    </Button>
++                  </Grid>
+                 </Border>
+ 
+                 <!-- Bar Chart area -->
+-                <Grid MinHeight="200">
++                <Grid Grid.Row="3" MinHeight="200" HorizontalAlignment="Stretch">
+                   <ItemsControl ItemsSource="{Binding AgeBars}"
+                                 ItemTemplate="{StaticResource Dashboard.BarPair}"
++                                HorizontalAlignment="Stretch"
+                                 VerticalAlignment="Bottom">
+                     <ItemsControl.ItemsPanel>
+                       <ItemsPanelTemplate>
+@@ -435,65 +571,161 @@
+                                TextAlignment="Center" />
+                   </StackPanel>
+                 </Grid>
+-              </DockPanel>
++
++                <!-- Footer -->
++                <Border Grid.Row="4" BorderBrush="{DynamicResource Pencil.Border}"
++                        BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,8,0,0">
++                  <Grid>
++                    <Grid.ColumnDefinitions>
++                      <ColumnDefinition Width="*" />
++                      <ColumnDefinition Width="Auto" />
++                    </Grid.ColumnDefinitions>
++                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
++                      <Ellipse Width="10" Height="10" VerticalAlignment="Center"
++                               Fill="{DynamicResource Pencil.Primary}" />
++                      <TextBlock Text="ذكور" Style="{StaticResource Ui.Text.Caption}"
++                                 Margin="4,0,16,0" />
++                      <Ellipse Width="10" Height="10" VerticalAlignment="Center"
++                               Fill="{DynamicResource Pencil.Warning}" />
++                      <TextBlock Text="إناث" Style="{StaticResource Ui.Text.Caption}"
++                                 Margin="4,0,16,0" />
++                      <Border Width="10" Height="10" CornerRadius="2" VerticalAlignment="Center"
++                              Background="{DynamicResource Pencil.DangerSoft}"
++                              BorderBrush="{DynamicResource Pencil.Danger}" BorderThickness="1"
++                              Visibility="{Binding HasOverAgeStudents, Converter={StaticResource Ui.BoolToVisibility}}" />
++                      <TextBlock Text="تجاوز السن القانوني" Style="{StaticResource Ui.Text.Caption}"
++                                 Foreground="{DynamicResource Pencil.Danger}" Margin="4,0,0,0"
++                                 Visibility="{Binding HasOverAgeStudents, Converter={StaticResource Ui.BoolToVisibility}}" />
++                    </StackPanel>
++                    <TextBlock Grid.Column="1" Text="{Binding PeakAgeSummaryText}"
++                               Style="{StaticResource Ui.Text.Caption}"
++                               Foreground="{DynamicResource Pencil.TextMuted}"
++                               VerticalAlignment="Center" />
++                  </Grid>
++                </Border>
++              </Grid>
+             </Border>
+ 
+-            <!-- Column 2 (Left in RTL): Subject Ratio Card -->
++            <!-- Column 2 (Left in RTL): Subject Ratio Card (Student Share by Subject & Students per Teacher) -->
+             <Border Grid.Column="2" Style="{StaticResource Ui.Card}">
+-              <DockPanel LastChildFill="True">
+-                <Grid DockPanel.Dock="Top" Margin="0,0,0,16">
++              <Grid HorizontalAlignment="Stretch">
++                <Grid.RowDefinitions>
++                  <RowDefinition Height="Auto" />
++                  <RowDefinition Height="*" />
++                  <RowDefinition Height="Auto" />
++                </Grid.RowDefinitions>
++
++                <!-- Card Header: Title on Right (Col 0), Mode Toggle Buttons on Left (Col 1) -->
++                <Grid Grid.Row="0" Margin="0,0,0,12">
+                   <Grid.ColumnDefinitions>
+-                    <ColumnDefinition Width="Auto" />
+                     <ColumnDefinition Width="*" />
++                    <ColumnDefinition Width="Auto" />
+                   </Grid.ColumnDefinitions>
+-                  <Border Style="{StaticResource Ui.IconBadge}" Margin="0,0,8,0">
+-                    <TextBlock Text="{x:Static ui:Icons.Document}" Style="{StaticResource Ui.Icon}"
+-                               Foreground="{DynamicResource Pencil.Success}"
+-                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+-                  </Border>
+-                  <StackPanel Grid.Column="1">
+-                    <TextBlock Text="نسبة الطلاب لكل معلم حسب المادة"
+-                               Style="{StaticResource Ui.Text.Subtitle}"
+-                               TextWrapping="Wrap" />
+-                    <TextBlock Text="توزيع الكثافة الطلابية حسب التخصصات التربوية"
+-                               Style="{StaticResource Ui.Text.Caption}"
+-                               Foreground="{DynamicResource Pencil.TextMuted}"
+-                               TextWrapping="Wrap" Margin="0,4,0,0" />
+-                  </StackPanel>
+-                </Grid>
+ 
+-                <ItemsControl ItemsSource="{Binding SubjectRatios}"
+-                              ItemTemplate="{StaticResource Dashboard.SubjectRatio}"
+-                              Visibility="{Binding HasRatioData, Converter={StaticResource Ui.BoolToVisibility}}" />
+-
+-                <Border Style="{StaticResource Ui.Card.Dashed}"
+-                        Visibility="{Binding HasRatioData, Converter={StaticResource Ui.InverseBoolToVisibility}}"
+-                        MinHeight="200">
+-                  <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+-                    <Border Width="48" Height="48" CornerRadius="{DynamicResource Pencil.RadiusMd}"
+-                            Background="{DynamicResource Pencil.PrimaryMist}"
+-                            HorizontalAlignment="Center" Margin="0,0,0,12">
+-                      <TextBlock Text="{x:Static ui:Icons.Info}" Style="{StaticResource Ui.Icon}"
+-                                 Foreground="{DynamicResource Pencil.Primary}"
++                  <Grid Grid.Column="0">
++                    <Grid.ColumnDefinitions>
++                      <ColumnDefinition Width="Auto" />
++                      <ColumnDefinition Width="*" />
++                    </Grid.ColumnDefinitions>
++                    <Border Style="{StaticResource Ui.IconBadge}" Margin="0,0,8,0">
++                      <TextBlock Text="{x:Static ui:Icons.Document}" Style="{StaticResource Ui.Icon}"
++                                 Foreground="{DynamicResource Pencil.Success}"
+                                  HorizontalAlignment="Center" VerticalAlignment="Center" />
+                     </Border>
+-                    <TextBlock Text="لا توجد بيانات إسناد لهذا الموسم بعد"
+-                               Style="{StaticResource Ui.Text.Subtitle}"
+-                               TextAlignment="Center" Margin="0,0,0,4" />
+-                    <TextBlock Text="يتم احتساب نسبة التلاميذ لكل أستاذ تلقائياً فور استيراد جداول الحصص وإسناد المواد الدراسية."
+-                               Style="{StaticResource Ui.Text.Muted}"
+-                               TextAlignment="Center" TextWrapping="Wrap" MaxWidth="320" />
++                    <StackPanel Grid.Column="1">
++                      <TextBlock Text="{Binding SubjectCardTitle}"
++                                 Style="{StaticResource Ui.Text.Subtitle}"
++                                 TextWrapping="Wrap" />
++                      <TextBlock Text="{Binding SubjectCardSubtitle}"
++                                 Style="{StaticResource Ui.Text.Caption}"
++                                 Foreground="{DynamicResource Pencil.TextMuted}"
++                                 TextWrapping="Wrap" Margin="0,4,0,0" />
++                    </StackPanel>
++                  </Grid>
++
++                  <!-- Mode Toggle: نسبة الطلاب حسب المادة vs لكل أستاذ -->
++                  <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
++                    <Button Content="حسب المادة"
++                            Style="{StaticResource Ui.Button.FilterPill}"
++                            Command="{Binding SetSubjectViewModeCommand}"
++                            CommandParameter="students"
++                            ui:Selection.IsSelected="{Binding IsSubjectModeStudents}"
++                            Margin="0,0,4,0" />
++                    <Button Content="لكل أستاذ"
++                            Style="{StaticResource Ui.Button.FilterPill}"
++                            Command="{Binding SetSubjectViewModeCommand}"
++                            CommandParameter="teachers"
++                            ui:Selection.IsSelected="{Binding IsSubjectModeTeachers}" />
+                   </StackPanel>
++                </Grid>
++
++                <!-- Card Body: Stretches across the entire width of the card (no empty white space on left) -->
++                <Grid Grid.Row="1" HorizontalAlignment="Stretch">
++                  <ScrollViewer VerticalScrollBarVisibility="Auto"
++                                HorizontalScrollBarVisibility="Disabled"
++                                HorizontalAlignment="Stretch"
++                                HorizontalContentAlignment="Stretch"
++                                MaxHeight="300"
++                                Visibility="{Binding HasRatioData, Converter={StaticResource Ui.BoolToVisibility}}">
++                    <ItemsControl ItemsSource="{Binding SubjectRatios}"
++                                  HorizontalAlignment="Stretch"
++                                  HorizontalContentAlignment="Stretch"
++                                  ItemTemplate="{StaticResource Dashboard.SubjectRatio}" />
++                  </ScrollViewer>
++
++                  <Border Style="{StaticResource Ui.Card.Dashed}"
++                          HorizontalAlignment="Stretch"
++                          Visibility="{Binding HasRatioData, Converter={StaticResource Ui.InverseBoolToVisibility}}"
++                          MinHeight="200">
++                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
++                      <Border Width="48" Height="48" CornerRadius="{DynamicResource Pencil.RadiusMd}"
++                              Background="{DynamicResource Pencil.PrimaryMist}"
++                              HorizontalAlignment="Center" Margin="0,0,0,12">
++                        <TextBlock Text="{x:Static ui:Icons.Info}" Style="{StaticResource Ui.Icon}"
++                                   Foreground="{DynamicResource Pencil.Primary}"
++                                   HorizontalAlignment="Center" VerticalAlignment="Center" />
++                      </Border>
++                      <TextBlock Text="لا توجد بيانات إسناد لهذا الموسم بعد"
++                                 Style="{StaticResource Ui.Text.Subtitle}"
++                                 TextAlignment="Center" Margin="0,0,0,4" />
++                      <TextBlock Text="يتم احتساب نسبة التلاميذ حسب المادة ولكل أستاذ تلقائياً فور استيراد جداول الحصص وإسناد المواد الدراسية."
++                                 Style="{StaticResource Ui.Text.Muted}"
++                                 TextAlignment="Center" TextWrapping="Wrap" MaxWidth="320" />
++                    </StackPanel>
++                  </Border>
++                </Grid>
++
++                <!-- Card Footer -->
++                <Border Grid.Row="2" BorderBrush="{DynamicResource Pencil.Border}"
++                        BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="0,8,0,0"
++                        Visibility="{Binding HasRatioData, Converter={StaticResource Ui.BoolToVisibility}}">
++                  <Grid>
++                    <Grid.ColumnDefinitions>
++                      <ColumnDefinition Width="*" />
++                      <ColumnDefinition Width="Auto" />
++                    </Grid.ColumnDefinitions>
++                    <TextBlock Grid.Column="0" Text="{Binding SubjectCountSummaryText}"
++                               Style="{StaticResource Ui.Text.Caption}"
++                               Foreground="{DynamicResource Pencil.TextMuted}" />
++                    <TextBlock Grid.Column="1" Text="تحديث تلقائي من جداول الحصص"
++                               Style="{StaticResource Ui.Text.Caption}"
++                               Foreground="{DynamicResource Pencil.Primary}"
++                               FontWeight="SemiBold" />
++                  </Grid>
+                 </Border>
+-              </DockPanel>
++              </Grid>
+             </Border>
+           </Grid>
+ 
+-          <!-- Row 3: Risk Groups & Student Mobility -->
++          <!-- Row 3: Risk Groups & Student Mobility (with Compact Zero-State Bar) -->
+           <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,24">
+             <StackPanel>
+-              <DockPanel LastChildFill="False" Margin="0,0,0,16">
+-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
++              <Grid Margin="0,0,0,12">
++                <Grid.ColumnDefinitions>
++                  <ColumnDefinition Width="*" />
++                  <ColumnDefinition Width="Auto" />
++                </Grid.ColumnDefinitions>
++                <StackPanel Grid.Column="0" Orientation="Horizontal">
+                   <Border Style="{StaticResource Ui.IconBadge}" Margin="0,0,8,0">
+                     <TextBlock Text="{x:Static ui:Icons.Warning}" Style="{StaticResource Ui.Icon}"
+                                Foreground="{DynamicResource Pencil.Danger}"
+@@ -514,10 +746,60 @@
+                                Margin="0,4,0,0" />
+                   </StackPanel>
+                 </StackPanel>
+-              </DockPanel>
+ 
++                <Button Grid.Column="1"
++                        Style="{StaticResource Ui.Button.FilterPill}"
++                        Content="{Binding ZeroRisksToggleText}"
++                        Command="{Binding ToggleExpandZeroRiskCardsCommand}"
++                        Visibility="{Binding AreAllRisksZero, Converter={StaticResource Ui.BoolToVisibility}}"
++                        VerticalAlignment="Center" />
++              </Grid>
++
++              <!-- Compact summary bar when all risk cohorts are 0 -->
++              <Border Style="{StaticResource Ui.Card.Tile}"
++                      Background="{DynamicResource Pencil.SuccessSoft}"
++                      BorderBrush="{DynamicResource Pencil.Success}"
++                      Padding="16,12" Margin="0"
++                      Visibility="{Binding ShowCompactZeroRisksBar, Converter={StaticResource Ui.BoolToVisibility}}">
++                <Grid>
++                  <Grid.ColumnDefinitions>
++                    <ColumnDefinition Width="*" />
++                    <ColumnDefinition Width="Auto" />
++                  </Grid.ColumnDefinitions>
++                  <ItemsControl Grid.Column="0" ItemsSource="{Binding Risks}" VerticalAlignment="Center">
++                    <ItemsControl.ItemsPanel>
++                      <ItemsPanelTemplate>
++                        <WrapPanel Orientation="Horizontal" />
++                      </ItemsPanelTemplate>
++                    </ItemsControl.ItemsPanel>
++                    <ItemsControl.ItemTemplate>
++                      <DataTemplate DataType="{x:Type dash:RiskCohort}">
++                        <StackPanel Orientation="Horizontal" Margin="0,0,24,0" VerticalAlignment="Center">
++                          <Ellipse Width="8" Height="8" Fill="{DynamicResource Pencil.Success}"
++                                   VerticalAlignment="Center" Margin="0,0,6,0" />
++                          <TextBlock Text="{Binding Label}" Style="{StaticResource Ui.Text.Body}"
++                                     VerticalAlignment="Center" Margin="0,0,4,0" />
++                          <TextBlock Text=":" Style="{StaticResource Ui.Text.Body}"
++                                     VerticalAlignment="Center" Margin="0,0,4,0" />
++                          <TextBlock Text="{Binding Value}" Style="{StaticResource Ui.Text.BodyStrong}"
++                                     VerticalAlignment="Center" />
++                        </StackPanel>
++                      </DataTemplate>
++                    </ItemsControl.ItemTemplate>
++                  </ItemsControl>
++                  <TextBlock Grid.Column="1"
++                             Text="تم دمج البطاقات تلقائياً لعدم وجود حالات مسجلة ✓"
++                             Style="{StaticResource Ui.Text.Caption}"
++                             Foreground="{DynamicResource Pencil.Success}"
++                             FontWeight="SemiBold"
++                             VerticalAlignment="Center" />
++                </Grid>
++              </Border>
++
++              <!-- Full 4-card grid when expanded or when any risk > 0 -->
+               <ItemsControl ItemsSource="{Binding Risks}"
+-                            ItemTemplate="{StaticResource Dashboard.Risk}">
++                            ItemTemplate="{StaticResource Dashboard.Risk}"
++                            Visibility="{Binding ShowFullRiskCards, Converter={StaticResource Ui.BoolToVisibility}}">
+                 <ItemsControl.ItemsPanel>
+                   <ItemsPanelTemplate>
+                     <UniformGrid Rows="1" />
+@@ -536,10 +818,14 @@
+             </Grid.ColumnDefinitions>
+ 
+             <!-- Column 0 (Right in RTL): Academic Timeline -->
+-            <Border Style="{StaticResource Ui.Card}">
++            <Border Grid.Column="0" Style="{StaticResource Ui.Card}">
+               <StackPanel>
+-                <DockPanel LastChildFill="False" Margin="0,0,0,16">
+-                  <StackPanel DockPanel.Dock="Right">
++                <Grid Margin="0,0,0,16">
++                  <Grid.ColumnDefinitions>
++                    <ColumnDefinition Width="*" />
++                    <ColumnDefinition Width="Auto" />
++                  </Grid.ColumnDefinitions>
++                  <StackPanel Grid.Column="0">
+                     <TextBlock Text="الجدول الزمني للرحلة الأكاديمية"
+                                Style="{StaticResource Ui.Text.Subtitle}" />
+                     <TextBlock Text="المحطات الرئيسية لتتبع التمدرس والتقييم والمواكبة التربوية خلال الموسم"
+@@ -547,17 +833,18 @@
+                                Foreground="{DynamicResource Pencil.TextMuted}"
+                                Margin="0,4,0,0" />
+                   </StackPanel>
+-                  <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Center">
++                  <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                     <TextBlock Text="تقدم الموسم:" Style="{StaticResource Ui.Text.Caption}"
+                                Foreground="{DynamicResource Pencil.TextMuted}"
+                                Margin="0,0,8,0" VerticalAlignment="Center" />
+                     <ProgressBar Width="80" Value="{Binding SeasonProgressPercent, Mode=OneWay}"
++                                 Background="{DynamicResource Pencil.Border}"
+                                  Maximum="100" VerticalAlignment="Center" Margin="0,0,8,0" />
+                     <TextBlock Text="{Binding SeasonProgressText}" Style="{StaticResource Ui.Text.Caption}"
+                                Foreground="{DynamicResource Pencil.Primary}"
+                                FontWeight="SemiBold" VerticalAlignment="Center" />
+                   </StackPanel>
+-                </DockPanel>
++                </Grid>
+ 
+                 <ItemsControl ItemsSource="{Binding Milestones}"
+                               ItemTemplate="{StaticResource Dashboard.Milestone}" />
+@@ -567,8 +854,12 @@
+             <!-- Column 2 (Left in RTL): Grade Levels Breakdown -->
+             <Border Grid.Column="2" Style="{StaticResource Ui.Card}">
+               <StackPanel>
+-                <DockPanel LastChildFill="False" Margin="0,0,0,16">
+-                  <StackPanel DockPanel.Dock="Right">
++                <Grid Margin="0,0,0,16">
++                  <Grid.ColumnDefinitions>
++                    <ColumnDefinition Width="*" />
++                    <ColumnDefinition Width="Auto" />
++                  </Grid.ColumnDefinitions>
++                  <StackPanel Grid.Column="0">
+                     <TextBlock Text="توزيع التلاميذ والأقسام حسب المستوى"
+                                Style="{StaticResource Ui.Text.Subtitle}" />
+                     <TextBlock Text="تفصيل التلاميذ والأقسام حسب المستويات الدراسية (انقر للتصفية)"
+@@ -576,11 +867,11 @@
+                                Foreground="{DynamicResource Pencil.TextMuted}"
+                                Margin="0,4,0,0" />
+                   </StackPanel>
+-                  <Button DockPanel.Dock="Left" Style="{StaticResource Ui.Button.Ghost}"
++                  <Button Grid.Column="1" Style="{StaticResource Ui.Button.Ghost}"
+                           Command="{Binding ResetLevelFilterCommand}"
+                           Visibility="{Binding IsLevelFiltered, Converter={StaticResource Ui.BoolToVisibility}}"
+                           Content="عرض الكل" VerticalAlignment="Center" />
+-                </DockPanel>
++                </Grid>
+ 
+                 <ItemsControl ItemsSource="{Binding Levels}"
+                               ItemTemplate="{StaticResource Dashboard.Level}" />
+diff --git a/dotnet/src/Pencil2.App/Pencil2.App.csproj b/dotnet/src/Pencil2.App/Pencil2.App.csproj
+index c674127..9d70cb5 100644
+--- a/dotnet/src/Pencil2.App/Pencil2.App.csproj
++++ b/dotnet/src/Pencil2.App/Pencil2.App.csproj
+@@ -7,6 +7,8 @@
+   </PropertyGroup>
+   <ItemGroup>
+     <PackageReference Include="CommunityToolkit.Mvvm" />
++    <PackageReference Include="QuestPDF" />
++    <PackageReference Include="Microsoft.Web.WebView2" />
+     <PackageReference Include="Microsoft.Extensions.Hosting" />
+     <PackageReference Include="Serilog.Extensions.Hosting" />
+     <PackageReference Include="Serilog.Sinks.File" />
+@@ -31,5 +33,6 @@
+   </ItemGroup>
+   <ItemGroup>
+     <InternalsVisibleTo Include="Pencil2.App.Tests" />
++    <InternalsVisibleTo Include="DocumentOutputIntegrationProof" />
+   </ItemGroup>
+ </Project>
+diff --git a/dotnet/src/Pencil2.App/Services/AppComposition.cs b/dotnet/src/Pencil2.App/Services/AppComposition.cs
+index 5627545..51d0640 100644
+--- a/dotnet/src/Pencil2.App/Services/AppComposition.cs
++++ b/dotnet/src/Pencil2.App/Services/AppComposition.cs
+@@ -5,6 +5,7 @@
+ using Microsoft.EntityFrameworkCore;
+ using Microsoft.Extensions.DependencyInjection;
+ using Pencil2.App.Common.Mvvm;
++using Pencil2.App.Common.Documents;
+ using Pencil2.App.Common.Session;
+ using Pencil2.App.Dashboard;
+ using Pencil2.App.Navigation;
+@@ -87,6 +88,7 @@ public static class AppComposition
+     {
+         services.AddCorrectionExecution();
+         services.AddSingleton<IUserPrompts, WpfUserPrompts>();
++        services.AddSingleton<IDocumentOutputService, DocumentOutputService>();
+         services.AddSingleton<IModuleAvailability, ModuleAvailability>();
+         services.AddTransient<Pencil2.Application.Auth.IAcademicWriteGuard, Pencil2.Application.Auth.AcademicWriteGuard>();
+         services.AddTransient<Pencil2.Application.Calendar.SchoolCalendarService>();
+diff --git a/dotnet/src/Pencil2.App/Shell/ShellWindow.xaml.cs b/dotnet/src/Pencil2.App/Shell/ShellWindow.xaml.cs
+index e8792a3..caa5159 100644
+--- a/dotnet/src/Pencil2.App/Shell/ShellWindow.xaml.cs
++++ b/dotnet/src/Pencil2.App/Shell/ShellWindow.xaml.cs
+@@ -5,6 +5,7 @@ using System.ComponentModel;
+ using System.Windows;
+ using System.Windows.Controls;
+ using Pencil2.App.Navigation;
++using Pencil2.App.Common.Documents;
+ #if DEBUG
+ using System.Windows.Input;
+ using Pencil2.UI.Gallery;
+@@ -16,11 +17,15 @@ public partial class ShellWindow : Window
+ {
+     private readonly ShutdownCoordinator? _shutdown;
+     private readonly INavigationService? _navigation;
++    private readonly IDocumentOutputService? _documents;
++    private bool _closeRequested;
+ 
+-    public ShellWindow(ShutdownCoordinator? shutdown = null, INavigationService? navigation = null)
++    public ShellWindow(ShutdownCoordinator? shutdown = null, INavigationService? navigation = null,
++        IDocumentOutputService? documents = null)
+     {
+         _shutdown = shutdown;
+         _navigation = navigation;
++        _documents = documents;
+         InitializeComponent();
+         RegisterPageTemplates();
+ #if DEBUG
+@@ -57,13 +62,28 @@ public partial class ShellWindow : Window
+         }
+ 
+         e.Cancel = true;
+-        if (_navigation is not null &&
+-            !await _navigation.CanLeaveAsync(CancellationToken.None).ConfigureAwait(true))
++        if (_closeRequested)
+         {
+             return;
+         }
+-
+-        await _shutdown.RequestCloseAsync(Close).ConfigureAwait(true);
++        _closeRequested = true;
++        try
++        {
++            if (_navigation is not null &&
++                !await _navigation.CanLeaveAsync(CancellationToken.None).ConfigureAwait(true))
++            {
++                return;
++            }
++            if (_documents is not null)
++            {
++                await _documents.CloseAsync().ConfigureAwait(true);
++            }
++            await _shutdown.RequestCloseAsync(Close).ConfigureAwait(true);
++        }
++        finally
++        {
++            _closeRequested = false;
++        }
+     }
+ 
+     private void CycleSwitch_SelectionChanged(object sender, SelectionChangedEventArgs e)
+diff --git a/dotnet/src/Pencil2.App/Students/StudentsListViewModel.cs b/dotnet/src/Pencil2.App/Students/StudentsListViewModel.cs
+index 64b5c47..647c4d6 100644
+--- a/dotnet/src/Pencil2.App/Students/StudentsListViewModel.cs
++++ b/dotnet/src/Pencil2.App/Students/StudentsListViewModel.cs
+@@ -5,6 +5,8 @@
+ // Application services.
+ 
+ using System.Windows.Input;
++using System.Collections.Immutable;
++using Pencil2.App.Common.Documents;
+ using CommunityToolkit.Mvvm.Input;
+ using Pencil2.App.Common.Errors;
+ using Pencil2.App.Common.Mvvm;
+@@ -38,6 +40,8 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
+     private readonly IStudentCardQuery _cardQuery;
+     private readonly IStudentListFilterStore _filterStore;
+     private readonly IStudentListPrintService _printer;
++    private readonly IDocumentOutputService? _documents;
++    private readonly IAsyncRelayCommand _pdfPreviewCommand;
+     private readonly INavigationService? _navigation;
+     private readonly ISchoolYearProvider? _yearProvider;
+     private readonly TimeProvider _clock;
+@@ -74,7 +78,8 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
+         IStudentListPrintService printer,
+         INavigationService? navigation = null,
+         ISchoolYearProvider? yearProvider = null,
+-        TimeProvider? timeProvider = null)
++        TimeProvider? timeProvider = null,
++        IDocumentOutputService? documentOutput = null)
+         : base(errors)
+     {
+         _queries = queries;
+@@ -85,6 +90,7 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
+         _cardQuery = cardQuery;
+         _filterStore = filterStore;
+         _printer = printer;
++        _documents = documentOutput;
+         _navigation = navigation;
+         _yearProvider = yearProvider;
+         _clock = timeProvider ?? TimeProvider.System;
+@@ -116,6 +122,8 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
+         });
+         _printCommand = GuardedCommand(ct => PrintAsync(ct), () => Total > 0);
+         PrintCommand = _printCommand;
++        _pdfPreviewCommand = GuardedCommand(PreviewPdfAsync, () => _documents is not null && Total > 0 && !IsBusy);
++        PdfPreviewCommand = _pdfPreviewCommand;
+         NavigateToProfileCommand = GuardedCommand(ct => NavigateToProfileAsync(ct));
+         OpenImportCommand = GuardedCommand(ct => OpenImportCenterAsync(ct));
+         _deleteCommand = GuardedCommand(ct => DeleteSelectedAsync(ct), () => Selected is not null);
+@@ -134,6 +142,7 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
+     public ICommand OpenCardCommand { get; }
+     public ICommand CloseCardCommand { get; }
+     public ICommand PrintCommand { get; }
++    public ICommand PdfPreviewCommand { get; }
+     public ICommand NavigateToProfileCommand { get; }
+     public ICommand OpenImportCommand { get; }
+     public ICommand DeleteCommand { get; }
+@@ -530,6 +539,41 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
+         }
+     }
+ 
++    public async Task PreviewPdfAsync(CancellationToken ct = default)
++    {
++        if (_documents is null)
++        {
++            return;
++        }
++        using var admission = CancellationTokenSource.CreateLinkedTokenSource(ct, PageToken);
++        await SearchNowAsync(admission.Token).ConfigureAwait(true);
++        if (_filtered.Count == 0)
++        {
++            _prompts.Toast("لا توجد بيانات للمعاينة", isError: true);
++            return;
++        }
++        DocumentOutputService.CheckInputSize(new(_filtered.Count, 0));
++        var rows = _filtered.Select(row => new StudentPdfRow(row.Code ?? "-", row.FullName ?? "-",
++            row.Section ?? "-", StudentGender.Label(row.Gender), row.BirthDate ?? "-")).ToImmutableArray();
++        var metadata = new PdfDocumentMetadata
++        {
++            Kind = "students",
++            Title = "لائحة التلاميذ",
++            SchoolYear = _loadedSchoolYear ?? SchoolYear,
++            Context = $"القسم: {SelectedClass} — المستوى: {SelectedLevel} — الجنس: {SelectedGender} — البحث: {SearchText} — الترتيب: {SortColumn} {(SortDescending ? "تنازلي" : "تصاعدي")}",
++            Cycle = string.Join(" + ", _filtered.Select(row => row.CycleCode).Where(cycle => !string.IsNullOrWhiteSpace(cycle)).Distinct()),
++            CapturedAt = _clock.GetLocalNow(),
++            RowCount = rows.Length,
++            SuggestedFileName = "students.pdf",
++        };
++        var document = new StudentListPdfDocument(metadata, rows);
++        PreviewAdmission result = await _documents.TryOpenPreviewAsync(new(metadata, document, document.InputSize), admission.Token).ConfigureAwait(true);
++        if (result == PreviewAdmission.Closing)
++        {
++            _prompts.Toast("انتظر اكتمال إغلاق المعاينة السابقة قبل فتح وثيقة أخرى.");
++        }
++    }
++
+     public async Task NavigateToProfileAsync(CancellationToken ct = default)
+     {
+         string code = Card?.Student.Code ?? Selected?.Student.Code ?? string.Empty;
+@@ -751,9 +795,19 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
+         _nextPageCommand.NotifyCanExecuteChanged();
+         _lastPageCommand.NotifyCanExecuteChanged();
+         _printCommand.NotifyCanExecuteChanged();
++        _pdfPreviewCommand.NotifyCanExecuteChanged();
+         _goToPageCommand.NotifyCanExecuteChanged();
+     }
+ 
++    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
++    {
++        base.OnPropertyChanged(e);
++        if (e.PropertyName == nameof(IsBusy))
++        {
++            _pdfPreviewCommand?.NotifyCanExecuteChanged();
++        }
++    }
++
+     private StudentDto? ResolveCardStudent(object? parameter) => parameter switch
+     {
+         StudentListRow row => row.Student,
+diff --git a/dotnet/src/Pencil2.App/Students/Views/StudentsListView.xaml b/dotnet/src/Pencil2.App/Students/Views/StudentsListView.xaml
+index eb43be7..24b3edf 100644
+--- a/dotnet/src/Pencil2.App/Students/Views/StudentsListView.xaml
++++ b/dotnet/src/Pencil2.App/Students/Views/StudentsListView.xaml
+@@ -25,6 +25,7 @@
+                      Subtitle="بحث وتصفية وطباعة لوائح التلاميذ حسب المستوى والقسم والجنس">
+       <ui:PageScaffold.Actions>
+         <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
++          <Button Style="{StaticResource Ui.Button.Toolbar}" Content="معاينة PDF" Command="{Binding PdfPreviewCommand}" Margin="0,0,8,0" AutomationProperties.Name="معاينة قائمة التلاميذ وحفظ PDF" />
+           <Button Style="{StaticResource Ui.Button.Toolbar}" Margin="0,0,8,0"
+                   Command="{Binding PrintCommand}"
+                   AutomationProperties.Name="معاينة الطباعة" ToolTip="طباعة كل الصفوف المصفاة">
+diff --git a/dotnet/src/Pencil2.App/Teachers/TeachersViewModel.cs b/dotnet/src/Pencil2.App/Teachers/TeachersViewModel.cs
+index ce4673c..9fa307f 100644
+--- a/dotnet/src/Pencil2.App/Teachers/TeachersViewModel.cs
++++ b/dotnet/src/Pencil2.App/Teachers/TeachersViewModel.cs
+@@ -4,6 +4,8 @@
+ // over the scoped set loaded by RefreshAsync; there is no server sort/paging.
+ 
+ using System.ComponentModel;
++using System.Collections.Immutable;
++using Pencil2.App.Common.Documents;
+ using System.Runtime.CompilerServices;
+ using System.Windows.Input;
+ using CommunityToolkit.Mvvm.Input;
+@@ -34,6 +36,11 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
+     private readonly ISchoolYearProvider? _schoolYears;
+     private readonly INavigationService? _navigation;
+     private readonly ITeacherListPrintService? _printer;
++    private readonly IDocumentOutputService? _documents;
++    private readonly IActorProvider? _documentActor;
++    private readonly IAsyncRelayCommand _pdfPreviewCommand;
++    private string _loadedCycle = string.Empty;
++    private bool _loadedReviewOnly;
+     private readonly TimeProvider _clock;
+     private readonly TeacherDetailViewModel? _detail;
+     private readonly TeacherEditorViewModel? _editor;
+@@ -95,7 +102,8 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
+         AssignmentReviewService? assignmentReview = null,
+         TeacherEditorViewModel? editor = null,
+         Pencil2.Application.Auth.IActorProvider? actorProvider = null,
+-        CorrectionExecution? corrections = null)
++        CorrectionExecution? corrections = null,
++        IDocumentOutputService? documentOutput = null)
+         : base(errors)
+     {
+         _teachers = teachers;
+@@ -104,6 +112,8 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
+         _schoolYears = schoolYears;
+         _navigation = navigation;
+         _printer = printer;
++        _documents = documentOutput;
++        _documentActor = actorProvider;
+         _detail = detail;
+         _editor = editor;
+         InitializeCorrection(actorProvider, schoolYears, corrections, timeProvider);
+@@ -149,6 +159,8 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
+         _printCommand = GuardedCommand(
+             ct => PrintAsync(ct), () => !IsBusy && _filteredItems.Count > 0);
+         PrintCommand = _printCommand;
++        _pdfPreviewCommand = GuardedCommand(PreviewPdfAsync, () => _documents is not null && !IsBusy && _filteredItems.Count > 0);
++        PdfPreviewCommand = _pdfPreviewCommand;
+         _resolveGradeCommand = GuardedCommand<UnresolvedGradeGroup>(
+             (row, ct) => ResolveGradeAsync(row, ct),
+             row => !IsBusy && CanReviewGrades && row is not null && SelectedResolveTeacher is not null);
+@@ -162,6 +174,7 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
+     public IRelayCommand OpenImportCommand { get; }
+ 
+     public IRelayCommand PrintCommand { get; }
++    public IRelayCommand PdfPreviewCommand { get; }
+ 
+     public IRelayCommand ResolveGradeCommand { get; }
+ 
+@@ -237,6 +250,10 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
+     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+     {
+         base.OnPropertyChanged(e);
++        if (e.PropertyName == nameof(IsBusy))
++        {
++            _pdfPreviewCommand?.NotifyCanExecuteChanged();
++        }
+         if (e.PropertyName is nameof(SelectedTeacher) or nameof(SchoolYear) or nameof(IsBusy))
+         {
+             RaiseCorrectionState();
+@@ -407,9 +424,12 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
+         try
+         {
+             string year = SchoolYear;
++            string cycle = _documentActor?.Current.CycleCode ?? string.Empty;
+             bool reviewOnly = _showReviewQueueOnly;
+             var items = await Task.Run(() => _teachers.List(year, ct), ct).ConfigureAwait(true);
+             _loadedSchoolYear = year;
++            _loadedCycle = cycle;
++            _loadedReviewOnly = reviewOnly;
+             _resolveTeacherOptions = items;
+             SelectedResolveTeacher = null;
+             _allItems = (reviewOnly ? items.Where(t => t.NeedsReview) : items).ToList();
+@@ -628,6 +648,7 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
+         OnPropertyChanged(nameof(HasNoResults));
+         OnPropertyChanged(nameof(ShowPager));
+         _printCommand.NotifyCanExecuteChanged();
++        _pdfPreviewCommand.NotifyCanExecuteChanged();
+     }
+ 
+     /// <summary>Opens the Import Center (legacy agent-xml import shortcut).</summary>
+@@ -675,6 +696,41 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
+         || _functionFilter.Length > 0
+         || _surplusOnly;
+ 
++    public async Task PreviewPdfAsync(CancellationToken ct = default)
++    {
++        if (_documents is null)
++        {
++            return;
++        }
++        _searchDebouncer.Cancel();
++        ApplyFilters();
++        if (_filteredItems.Count == 0)
++        {
++            return;
++        }
++        DocumentOutputService.CheckInputSize(new(_filteredItems.Count, 0));
++        var rows = _filteredItems.Select(row => new TeacherPdfRow(row.FullName, row.Ppr ?? "—",
++            row.SubjectLabel ?? "غير محدد", row.Cadre ?? "—", row.Grade ?? "—", row.Phone ?? "—", row.IsSurplus)).ToImmutableArray();
++        var metadata = new PdfDocumentMetadata
++        {
++            Kind = "teachers",
++            Title = "قائمة الأساتذة",
++            SchoolYear = _loadedSchoolYear ?? SchoolYear,
++            Context = $"البحث: {_searchText} — المادة: {_subjectFilter} — الجنس: {_genderFilter} — الإطار: {_cadreFilter} — المصدر: {_sourceFilter} — الوظيفة: {_functionFilter} — الفائض فقط: {(_surplusOnly ? "نعم" : "لا")} — للمراجعة فقط: {(_loadedReviewOnly ? "نعم" : "لا")} — النطاق: {string.Join(" + ", _filteredItems.Select(row => row.Scope).Distinct())}",
++            Cycle = _loadedCycle,
++            CapturedAt = _clock.GetLocalNow(),
++            RowCount = rows.Length,
++            SuggestedFileName = "teachers.pdf",
++        };
++        var document = new TeacherListPdfDocument(metadata, rows);
++        using var admission = CancellationTokenSource.CreateLinkedTokenSource(ct, PageToken);
++        PreviewAdmission result = await _documents.TryOpenPreviewAsync(new(metadata, document, document.InputSize), admission.Token).ConfigureAwait(true);
++        if (result == PreviewAdmission.Closing)
++        {
++            StatusMessage = "انتظر اكتمال إغلاق المعاينة السابقة قبل فتح وثيقة أخرى.";
++        }
++    }
++
+     /// <summary>Resets the search, dropdown filters and surplus toggle without reloading.</summary>
+     public void ClearFilters()
+     {
+diff --git a/dotnet/src/Pencil2.App/Teachers/Views/TeachersView.xaml b/dotnet/src/Pencil2.App/Teachers/Views/TeachersView.xaml
+index 640af72..0515cc5 100644
+--- a/dotnet/src/Pencil2.App/Teachers/Views/TeachersView.xaml
++++ b/dotnet/src/Pencil2.App/Teachers/Views/TeachersView.xaml
+@@ -11,6 +11,7 @@
+                    Badge="{Binding SchoolYear}">
+     <ui:PageScaffold.Actions>
+       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
++        <Button Style="{StaticResource Ui.Button.Toolbar}" Content="معاينة PDF" Command="{Binding PdfPreviewCommand}" Margin="0,0,8,0" AutomationProperties.Name="معاينة قائمة الأساتذة وحفظ PDF" />
+         <Button Style="{StaticResource Ui.Button.Primary}" Content="إضافة أستاذ" Command="{Binding AddTeacherCommand}" Margin="0,0,8,0" AutomationProperties.Name="إضافة أستاذ" />
+         <Button Style="{StaticResource Ui.Button.Toolbar}"
+                 Command="{Binding OpenImportCommand}"
+diff --git a/dotnet/src/Pencil2.App/Timetable/TimetableRedistributionViewModel.cs b/dotnet/src/Pencil2.App/Timetable/TimetableRedistributionViewModel.cs
+index 66aec05..2e4166e 100644
+--- a/dotnet/src/Pencil2.App/Timetable/TimetableRedistributionViewModel.cs
++++ b/dotnet/src/Pencil2.App/Timetable/TimetableRedistributionViewModel.cs
+@@ -3,6 +3,7 @@ using System.ComponentModel;
+ using System.Windows.Input;
+ using CommunityToolkit.Mvvm.ComponentModel;
+ using CommunityToolkit.Mvvm.Input;
++using Pencil2.App.Common.Documents;
+ using Pencil2.App.Common.Mvvm;
+ using Pencil2.App.Common.Session;
+ using Pencil2.App.Navigation;
+@@ -173,7 +174,8 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
+         ICandidateTeachersProvider? candidateProvider = null,
+         IActorProvider? actorProvider = null,
+         GradeReassignmentReviewService? gradeReviewService = null,
+-        ITimetableOutputService? output = null)
++        ITimetableOutputService? output = null,
++        IDocumentOutputService? documentOutput = null)
+         : base(errors)
+     {
+         _session = session ?? throw new ArgumentNullException(nameof(session));
+@@ -184,10 +186,12 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
+         _candidateProvider = candidateProvider ?? new TimetableCandidateTeachersProvider();
+         _actorProvider = actorProvider;
+         _output = output;
++        _documents = documentOutput;
+         _gradeReviewService = gradeReviewService;
+ 
+         // Commands
+         PrintCommand = GuardedCommand(PrintAsync, () => Workspace is not null && _output is not null && !IsBusy);
++        PdfPreviewCommand = GuardedCommand(PreviewPdfAsync, () => Workspace is not null && _documents is not null && !IsBusy);
+         ExportXmlCommand = GuardedCommand(ct => ExportAsync(null, ct), () => Workspace is not null && _output is not null && !IsBusy);
+         ExportCsvCommand = GuardedCommand(ct => ExportAsync(TimetableChangeReportFormat.Csv, ct), () => Workspace is not null && _output is not null && !IsBusy);
+         ExportJsonCommand = GuardedCommand(ct => ExportAsync(TimetableChangeReportFormat.Json, ct), () => Workspace is not null && _output is not null && !IsBusy);
+@@ -340,6 +344,8 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
+ 
+     // Commands
+     public IAsyncRelayCommand PrintCommand { get; }
++    public IAsyncRelayCommand PdfPreviewCommand { get; }
++    private readonly IDocumentOutputService? _documents;
+     public IAsyncRelayCommand ExportXmlCommand { get; }
+     public IAsyncRelayCommand ExportCsvCommand { get; }
+     public IAsyncRelayCommand ExportJsonCommand { get; }
+@@ -779,6 +785,7 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
+         {
+             return;
+         }
++        DocumentOutputService.CheckInputSize(new(_filteredRowItems.Count, 0));
+         var rows = _filteredRowItems.Select(row => row.DomainRow with { TargetTeacher = row.SelectedTargetTeacher }).ToArray();
+         await _output.PrintAsync(new TimetablePrintRequest(workspace.SchoolYear, workspace.CycleCode,
+             workspace.IsDirty, TimetableOutputKind.Redistribution, "", workspace.DraftDocument.Clone(), rows), ct);
+@@ -800,6 +807,25 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
+         }
+     }
+ 
++    private async Task PreviewPdfAsync(CancellationToken ct)
++    {
++        if (Workspace is not { } workspace || _documents is null)
++        {
++            return;
++        }
++        var rows = _filteredRowItems.Select(row => row.DomainRow with { TargetTeacher = row.SelectedTargetTeacher }).ToArray();
++        var snapshot = TimetablePdfSnapshot.Capture(new(workspace.SchoolYear, workspace.CycleCode,
++            workspace.IsDirty, TimetableOutputKind.Redistribution, "إعادة توزيع أقسام المادة", workspace.DraftDocument, rows), DateTimeOffset.Now);
++        var document = new TimetablePdfDocument(snapshot,
++            $"المستوى: {SelectedLevel} — المادة: {SelectedSubject} — الأستاذ: {SelectedTeacher} — البحث: {SearchText}");
++        using var admission = CancellationTokenSource.CreateLinkedTokenSource(ct, PageToken);
++        PreviewAdmission result = await _documents.TryOpenPreviewAsync(new(document.Metadata, document, document.InputSize), admission.Token).ConfigureAwait(true);
++        if (result == PreviewAdmission.Closing)
++        {
++            ValidationSummary = "انتظر اكتمال إغلاق المعاينة السابقة قبل فتح وثيقة أخرى.";
++        }
++    }
++
+     private void NotifyStateChanged()
+     {
+         OnPropertyChanged(nameof(IsDirty));
+@@ -816,6 +842,7 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
+         ReviewGradesCommand.NotifyCanExecuteChanged();
+         CancelChangesCommand.NotifyCanExecuteChanged();
+         PrintCommand.NotifyCanExecuteChanged();
++        PdfPreviewCommand.NotifyCanExecuteChanged();
+         ExportXmlCommand.NotifyCanExecuteChanged();
+         ExportCsvCommand.NotifyCanExecuteChanged();
+         ExportJsonCommand.NotifyCanExecuteChanged();
+diff --git a/dotnet/src/Pencil2.App/Timetable/TimetableViewModel.cs b/dotnet/src/Pencil2.App/Timetable/TimetableViewModel.cs
+index 2294a67..cfbe10d 100644
+--- a/dotnet/src/Pencil2.App/Timetable/TimetableViewModel.cs
++++ b/dotnet/src/Pencil2.App/Timetable/TimetableViewModel.cs
+@@ -3,6 +3,7 @@ using System.ComponentModel;
+ using System.Windows.Input;
+ using CommunityToolkit.Mvvm.Input;
+ using Pencil2.App.Common.Mvvm;
++using Pencil2.App.Common.Documents;
+ using Pencil2.App.Common.Session;
+ using Pencil2.App.Navigation;
+ using Pencil2.Application.Auth;
+@@ -52,6 +53,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
+     private readonly ITimetableQuery? _query;
+     private readonly IActorProvider? _actorProvider;
+     private readonly ITimetableOutputService? _output;
++    private readonly IDocumentOutputService? _documents;
+     private readonly INavigationService? _navigation;
+ 
+     private TimetableTab _activeTab = TimetableTab.Teachers;
+@@ -115,7 +117,8 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
+         ITimetableSaveService? saveService = null,
+         IActorProvider? actorProvider = null,
+         ITimetableOutputService? output = null,
+-        INavigationService? navigation = null)
++        INavigationService? navigation = null,
++        IDocumentOutputService? documentOutput = null)
+         : base(errors)
+     {
+         _session = session ?? throw new ArgumentNullException(nameof(session));
+@@ -124,6 +127,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
+         _saveService = saveService;
+         _actorProvider = actorProvider;
+         _output = output;
++        _documents = documentOutput;
+         _navigation = navigation;
+ 
+         SwitchTabCommand = GuardedSyncCommand<TimetableTab>(tab => ActiveTab = tab);
+@@ -135,6 +139,8 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
+         SaveCommand = GuardedCommand(ct => SaveAsync(ct), () => CanMutate && Workspace?.IsDirty == true);
+         CancelChangesCommand = GuardedSyncCommand(CancelChanges, () => CanMutate && Workspace?.IsDirty == true);
+         PrintCommand = GuardedCommand(PrintActiveTabAsync, () => CanOutput && !string.IsNullOrWhiteSpace(ActiveResource));
++        PdfPreviewCommand = GuardedCommand(PreviewPdfAsync, () => Workspace is not null && _documents is not null
++            && !IsBusy && !string.IsNullOrWhiteSpace(ActiveResource));
+         ExportXmlCommand = GuardedCommand(ExportXmlAsync, () => CanOutput);
+         ExportCsvCommand = GuardedCommand(ct => ExportChangesAsync(TimetableChangeReportFormat.Csv, ct), () => CanOutput);
+         ExportJsonCommand = GuardedCommand(ct => ExportChangesAsync(TimetableChangeReportFormat.Json, ct), () => CanOutput);
+@@ -158,6 +164,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
+         SaveCommand = GuardedCommand(_ => Task.CompletedTask, () => false);
+         CancelChangesCommand = GuardedSyncCommand(CancelChanges, () => false);
+         PrintCommand = GuardedCommand(PrintActiveTabAsync, () => false);
++        PdfPreviewCommand = GuardedCommand(PreviewPdfAsync, () => false);
+         ExportXmlCommand = GuardedCommand(ExportXmlAsync, () => false);
+         ExportCsvCommand = GuardedCommand(ct => ExportChangesAsync(TimetableChangeReportFormat.Csv, ct), () => false);
+         ExportJsonCommand = GuardedCommand(ct => ExportChangesAsync(TimetableChangeReportFormat.Json, ct), () => false);
+@@ -267,6 +274,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
+     public IAsyncRelayCommand SaveCommand { get; }
+     public IRelayCommand CancelChangesCommand { get; }
+     public IRelayCommand PrintCommand { get; }
++    public IRelayCommand PdfPreviewCommand { get; }
+     public IRelayCommand EscapeCommand { get; }
+     public IAsyncRelayCommand ExportXmlCommand { get; }
+     public IAsyncRelayCommand ExportCsvCommand { get; }
+@@ -396,7 +404,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
+         };
+         await _output.PrintAsync(new TimetablePrintRequest(workspace.SchoolYear, workspace.CycleCode,
+             workspace.IsDirty, kind, ActiveResource, workspace.DraftDocument, [])
+-            { Validation = workspace.ValidationResult }, ct).ConfigureAwait(true);
++        { Validation = workspace.ValidationResult }, ct).ConfigureAwait(true);
+     }
+ 
+     private async Task ExportXmlAsync(CancellationToken ct)
+@@ -408,6 +416,31 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
+         }
+     }
+ 
++    private async Task PreviewPdfAsync(CancellationToken ct)
++    {
++        if (Workspace is not { } workspace || _documents is null)
++        {
++            return;
++        }
++        TimetableOutputKind kind = ActiveTab switch
++        {
++            TimetableTab.Students => TimetableOutputKind.Class,
++            TimetableTab.Rooms => TimetableOutputKind.Room,
++            _ => TimetableOutputKind.Teacher,
++        };
++        var snapshot = TimetablePdfSnapshot.Capture(new(workspace.SchoolYear, workspace.CycleCode,
++            workspace.IsDirty, kind, ActiveResource, workspace.DraftDocument, [])
++        { Validation = workspace.ValidationResult }, DateTimeOffset.Now);
++        string context = $"بحث الأساتذة: {TeacherSearchText} — المادة: {TeacherSubjectFilter} — المستوى: {StudentLevelFilter}";
++        var document = new TimetablePdfDocument(snapshot, context);
++        using var admission = CancellationTokenSource.CreateLinkedTokenSource(ct, PageToken);
++        PreviewAdmission result = await _documents.TryOpenPreviewAsync(new(document.Metadata, document, document.InputSize), admission.Token).ConfigureAwait(true);
++        if (result == PreviewAdmission.Closing)
++        {
++            StatusMessage = "انتظر اكتمال إغلاق المعاينة السابقة قبل فتح وثيقة أخرى.";
++        }
++    }
++
+     private async Task ExportChangesAsync(TimetableChangeReportFormat format, CancellationToken ct)
+     {
+         if (Workspace is { } workspace && _output is not null)
+@@ -437,6 +470,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
+             UndoCommand?.NotifyCanExecuteChanged();
+             RedoCommand?.NotifyCanExecuteChanged();
+             PrintCommand?.NotifyCanExecuteChanged();
++            PdfPreviewCommand?.NotifyCanExecuteChanged();
+             ExportXmlCommand?.NotifyCanExecuteChanged();
+             ExportCsvCommand?.NotifyCanExecuteChanged();
+             ExportJsonCommand?.NotifyCanExecuteChanged();
+diff --git a/dotnet/src/Pencil2.App/Timetable/Views/TimetableRedistributionView.xaml b/dotnet/src/Pencil2.App/Timetable/Views/TimetableRedistributionView.xaml
+index d87cd0f..96c5a93 100644
+--- a/dotnet/src/Pencil2.App/Timetable/Views/TimetableRedistributionView.xaml
++++ b/dotnet/src/Pencil2.App/Timetable/Views/TimetableRedistributionView.xaml
+@@ -15,6 +15,7 @@
+     <!-- Actions / Toolbar Buttons -->
+     <ui:PageScaffold.Actions>
+       <WrapPanel VerticalAlignment="Center">
++        <Button Style="{StaticResource Ui.Button.Toolbar}" Command="{Binding PdfPreviewCommand}" Content="معاينة PDF" />
+         <Button Style="{StaticResource Ui.Button.Toolbar}" Command="{Binding PrintCommand}" Content="طباعة" />
+         <Button Style="{StaticResource Ui.Button.Toolbar}" Command="{Binding ExportXmlCommand}" Content="XML" />
+         <Button Style="{StaticResource Ui.Button.Toolbar}" Command="{Binding ExportCsvCommand}" Content="CSV" />
+diff --git a/dotnet/src/Pencil2.App/Timetable/Views/TimetableView.xaml b/dotnet/src/Pencil2.App/Timetable/Views/TimetableView.xaml
+index aa69b4d..deace92 100644
+--- a/dotnet/src/Pencil2.App/Timetable/Views/TimetableView.xaml
++++ b/dotnet/src/Pencil2.App/Timetable/Views/TimetableView.xaml
+@@ -30,6 +30,7 @@
+ 
+     <ui:PageScaffold.Actions>
+       <WrapPanel VerticalAlignment="Center">
++        <Button Content="معاينة PDF" Command="{Binding PdfPreviewCommand}" Margin="4,4" />
+         <Button Content="استيراد FET" Command="{Binding ImportCommand}" Margin="4,4" />
+         <Button Content="طباعة" Command="{Binding PrintCommand}" Margin="4,4"
+                 ToolTip="طباعة جدول المورد المحدد (Ctrl+P)" />
+diff --git a/dotnet/src/Pencil2.UI/Themes/Tokens.xaml b/dotnet/src/Pencil2.UI/Themes/Tokens.xaml
+index e336da7..61703bf 100644
+--- a/dotnet/src/Pencil2.UI/Themes/Tokens.xaml
++++ b/dotnet/src/Pencil2.UI/Themes/Tokens.xaml
+@@ -40,8 +40,8 @@
+   <sys:Double x:Key="Pencil.RowHeight">36</sys:Double>
+   <sys:Double x:Key="Pencil.RowHeightComfortable">44</sys:Double>
+ 
+-  <!-- Radii -->
++  <!-- Radii (RadiusPill uses 6 instead of 999 because WPF Border clamps X/Y radii independently into an ellipse) -->
+   <CornerRadius x:Key="Pencil.RadiusSm">8</CornerRadius>
+   <CornerRadius x:Key="Pencil.RadiusMd">12</CornerRadius>
+-  <CornerRadius x:Key="Pencil.RadiusPill">999</CornerRadius>
++  <CornerRadius x:Key="Pencil.RadiusPill">6</CornerRadius>
+ </ResourceDictionary>
+diff --git a/dotnet/tests/Pencil2.App.Tests/Architecture/MvvmArchitectureTests.cs b/dotnet/tests/Pencil2.App.Tests/Architecture/MvvmArchitectureTests.cs
+index ddb85e3..5392f95 100644
+--- a/dotnet/tests/Pencil2.App.Tests/Architecture/MvvmArchitectureTests.cs
++++ b/dotnet/tests/Pencil2.App.Tests/Architecture/MvvmArchitectureTests.cs
+@@ -100,6 +100,8 @@ public sealed class MvvmArchitectureTests
+         "src/Pencil2.App/Students/Views/StudentCardDialog.xaml.cs::OnDataContextChanged",
+         "src/Pencil2.App/StudentProfile/Views/StudentProfileIssuanceHistoryDialog.xaml.cs::OnDataContextChanged",
+         "src/Pencil2.App/Shell/ShellWindow.xaml.cs::OnClosing",
++        "src/Pencil2.App/Common/Documents/PdfPreviewWindow.xaml.cs::Save_Click",
++        "src/Pencil2.App/Common/Documents/PdfPreviewWindow.xaml.cs::Retry_Click",
+     };
+ 
+     /// <summary>Unobserved fire-and-forget calls. Empty since Task 17 converted ImportCenter.</summary>
+diff --git a/dotnet/tests/Pencil2.App.Tests/DashboardTests.cs b/dotnet/tests/Pencil2.App.Tests/DashboardTests.cs
+index 7001471..326c152 100644
+--- a/dotnet/tests/Pencil2.App.Tests/DashboardTests.cs
++++ b/dotnet/tests/Pencil2.App.Tests/DashboardTests.cs
+@@ -243,6 +243,100 @@ public sealed class DashboardTests
+         }
+     }
+ 
++    [Fact]
++    public async Task HomePageComputesSubjectRatiosFromTimetableAndCrossFiltersByLevel()
++    {
++        (TestHost host, string year, string cycle) = await SignedInHostAsync();
++        using (host)
++        {
++            IStudentRepository repo = host.Services.GetRequiredService<IStudentRepository>();
++            int now = DateTime.UtcNow.Year;
++            await repo.InsertAsync(NewStudent("S1", year, cycle, "ذكر", now - 13, "1A"));
++            await repo.InsertAsync(NewStudent("S2", year, cycle, "أنثى", now - 13, "1A"));
++            await repo.InsertAsync(NewStudent("S3", year, cycle, "ذكر", now - 14, "2B"));
++            await repo.InsertAsync(NewStudent("S4", year, cycle, "أنثى", now - 18, "2B"));
++
++            Pencil2.Application.ImportCenter.ITimetableDataStore timetableStore =
++                host.Services.GetRequiredService<Pencil2.Application.ImportCenter.ITimetableDataStore>();
++
++            const string timetableJson = """
++            {
++              "version": 4,
++              "activities": [
++                {
++                  "id": "act-1",
++                  "teacherKey": "tafwij:أستاذ الرياضيات",
++                  "subject": "الرياضيات",
++                  "subjectCode": "MATH",
++                  "students": "1A",
++                  "classes": ["1A"],
++                  "day": "الاثنين",
++                  "period": "morning",
++                  "startSlot": "H1",
++                  "duration": 1
++                },
++                {
++                  "id": "act-2",
++                  "teacherKey": "tafwij:أستاذ الرياضيات",
++                  "subject": "الرياضيات",
++                  "subjectCode": "MATH",
++                  "students": "2B",
++                  "classes": ["2B"],
++                  "day": "الثلاثاء",
++                  "period": "morning",
++                  "startSlot": "H1",
++                  "duration": 1
++                },
++                {
++                  "id": "act-3",
++                  "teacherKey": "tafwij:أستاذ الفيزياء",
++                  "subject": "فيزياء",
++                  "students": "2B G1",
++                  "classes": ["2B"],
++                  "day": "الأربعاء",
++                  "period": "morning",
++                  "startSlot": "H1",
++                  "duration": 1
++                }
++              ]
++            }
++            """;
++
++            await timetableStore.UpsertAsync(year, cycle, timetableJson);
++
++            var vm = (DashboardViewModel)PageViewModelFactory.Create(host.Services, typeof(DashboardViewModel));
++            await ((IAsyncRelayCommand)vm.RefreshCommand).ExecuteAsync(null);
++
++            Assert.True(vm.HasRatioData);
++            Assert.Equal(2, vm.SubjectRatios.Count);
++            Assert.Equal("نسبة الطلاب حسب المادة", vm.SubjectCardTitle);
++
++            SubjectRatioItem math = Assert.Single(vm.SubjectRatios, r => r.Subject == "الرياضيات");
++            Assert.Equal("100% (4 تلميذ)", math.PrimaryMetricText);
++            Assert.Equal("4 تلميذ/أستاذ", math.SecondaryMetricText);
++
++            SubjectRatioItem physics = Assert.Single(vm.SubjectRatios, r => r.Subject == "الفيزياء والكيمياء");
++            Assert.Equal("50% (2 تلميذ)", physics.PrimaryMetricText);
++
++            // Switch to per-teacher view mode
++            vm.SetSubjectViewModeCommand.Execute("teachers");
++            Assert.Equal("نسبة الطلاب لكل معلم حسب المادة", vm.SubjectCardTitle);
++            Assert.Equal("4 تلميذ/أستاذ", vm.SubjectRatios.First(r => r.Subject == "الرياضيات").PrimaryMetricText);
++
++            // Cross-filter by Level 1 ("1A" only has Math, not Physics)
++            vm.SelectLevelCommand.Execute("1");
++            Assert.Single(vm.SubjectRatios);
++            Assert.Equal("الرياضيات", vm.SubjectRatios[0].Subject);
++
++            // Compact zero-risk bar is active when all risks are 0
++            Assert.True(vm.AreAllRisksZero);
++            Assert.True(vm.ShowCompactZeroRisksBar);
++            vm.ToggleExpandZeroRiskCardsCommand.Execute(null);
++            Assert.False(vm.ShowCompactZeroRisksBar);
++            Assert.True(vm.ShowFullRiskCards);
++        }
++    }
++
+     private sealed class SuffixErrorSink(string suffix) : ICommandErrorSink
+     {
+         public List<Exception> Described { get; } = [];
+diff --git a/dotnet/tests/Pencil2.App.Tests/Students/StudentsListViewModelTests.cs b/dotnet/tests/Pencil2.App.Tests/Students/StudentsListViewModelTests.cs
+index 9e8f54a..a085bda 100644
+--- a/dotnet/tests/Pencil2.App.Tests/Students/StudentsListViewModelTests.cs
++++ b/dotnet/tests/Pencil2.App.Tests/Students/StudentsListViewModelTests.cs
+@@ -1,4 +1,5 @@
+ using CommunityToolkit.Mvvm.Input;
++using Pencil2.App.Common.Documents;
+ using Microsoft.Extensions.Time.Testing;
+ using Pencil2.App.Common.Mvvm;
+ using Pencil2.App.Navigation;
+@@ -45,7 +46,8 @@ public sealed class StudentsListViewModelTests
+         bool printThrows = false,
+         bool cardThrows = false,
+         bool navigationThrows = false,
+-        TimeProvider? timeProvider = null)
++        TimeProvider? timeProvider = null,
++        IDocumentOutputService? documentOutput = null)
+     {
+         queries = new FakeListQueries(roster, listThrows, derivedLevels);
+         store = new FakeFilterStore(saved ?? new StudentListFilterState());
+@@ -66,7 +68,7 @@ public sealed class StudentsListViewModelTests
+             printer: printer,
+             navigation: navigation,
+             yearProvider: yearProvider,
+-            timeProvider: timeProvider)
++            timeProvider: timeProvider, documentOutput: documentOutput)
+         {
+             SchoolYear = schoolYear,
+         };
+@@ -462,6 +464,59 @@ public sealed class StudentsListViewModelTests
+         Assert.Equal("أحمد", vm.Rows.Single().Student.FullName);
+     }
+ 
++    private sealed class FakeDocumentOutput : IDocumentOutputService
++    {
++        public PdfPreviewRequest? Request { get; private set; }
++        public Task<PreviewAdmission> TryOpenPreviewAsync(PdfPreviewRequest request, CancellationToken cancellationToken = default)
++        {
++            Request = request;
++            return Task.FromResult(PreviewAdmission.Accepted);
++        }
++        public Task CloseAsync() => Task.CompletedTask;
++    }
++
++    [Fact]
++    public async Task PdfCapturesFilteredRosterAndLoadedYearAsSnapshot()
++    {
++        var roster = Enumerable.Range(1, 30).Select(i => Dto(i, $"M{i}", $"طالب {i}", "m", "S1", "الأولى")).ToList();
++        roster.Add(Dto(31, "other", "آخر", "f", "S2", "الثانية"));
++        var output = new FakeDocumentOutput();
++        var vm = Create(roster, out _, out _, out _, out _, out _, documentOutput: output);
++        await vm.LoadAsync();
++        vm.SearchText = "طالب";
++        vm.SelectedLevel = "الأولى";
++        vm.SelectedClass = "S1";
++        vm.SelectedGender = "m";
++        await vm.SearchNowAsync();
++        vm.SortCommand.Execute("full_name");
++        vm.NextPageCommand.Execute(null);
++        Assert.True(vm.PdfPreviewCommand.CanExecute(null));
++        await vm.PreviewPdfAsync();
++        var request = Assert.IsType<PdfPreviewRequest>(output.Request);
++        vm.SchoolYear = "2026/2027";
++        var document = Assert.IsType<StudentListPdfDocument>(request.Document);
++        Assert.Equal(30, document.Rows.Length);
++        Assert.Equal("2025/2026", request.Metadata.SchoolYear);
++        Assert.Contains("القسم: S1", request.Metadata.Context);
++        Assert.Contains("المستوى: الأولى", request.Metadata.Context);
++        Assert.Contains("الجنس: m", request.Metadata.Context);
++        Assert.Contains("البحث: طالب", request.Metadata.Context);
++        Assert.Contains("full_name", request.Metadata.Context);
++        var captured = document.Rows.ToArray();
++        roster.Clear();
++        await vm.ClearFiltersAsync();
++        vm.Dispose();
++        Assert.Equal(captured, document.Rows.ToArray());
++    }
++
++    [Fact]
++    public async Task PdfIsDisabledForEmptyRoster()
++    {
++        var vm = Create([], out _, out _, out _, out _, out _, documentOutput: new FakeDocumentOutput());
++        await vm.LoadAsync();
++        Assert.False(vm.PdfPreviewCommand.CanExecute(null));
++    }
++
+     private sealed class FakeActor : IActorProvider
+     {
+         public FakeActor(ActorContext? actor = null) =>
+diff --git a/dotnet/tests/Pencil2.App.Tests/Teachers/TeachersViewModelListTests.cs b/dotnet/tests/Pencil2.App.Tests/Teachers/TeachersViewModelListTests.cs
+index 0fb7316..45e9957 100644
+--- a/dotnet/tests/Pencil2.App.Tests/Teachers/TeachersViewModelListTests.cs
++++ b/dotnet/tests/Pencil2.App.Tests/Teachers/TeachersViewModelListTests.cs
+@@ -1,3 +1,4 @@
++using Pencil2.App.Common.Documents;
+ using Microsoft.Extensions.Time.Testing;
+ using Pencil2.App.Common.Mvvm;
+ using Pencil2.App.Navigation;
+@@ -113,7 +114,8 @@ public sealed class TeachersViewModelListTests
+         TimeProvider? timeProvider = null,
+         INavigationService? navigation = null,
+         ITeacherListPrintService? printer = null,
+-        AssignmentReviewService? review = null)
++        AssignmentReviewService? review = null,
++        IDocumentOutputService? documentOutput = null)
+     {
+         var service = new TeacherService(
+             new FakeTeacherRepository(teachers), TestActorProvider.Admin());
+@@ -121,12 +123,66 @@ public sealed class TeachersViewModelListTests
+             new FakeAffiliationRepository(), TestActorProvider.Admin(), new StubUnitOfWork());
+         return new TeachersViewModel(
+             service, affiliations, new RecordingErrorSink(), timeProvider: timeProvider,
+-            navigation: navigation, printer: printer, assignmentReview: review)
++            navigation: navigation, printer: printer, assignmentReview: review, documentOutput: documentOutput)
+         {
+             SchoolYear = "2025/2026",
+         };
+     }
+ 
++    private sealed class FakeDocumentOutput : IDocumentOutputService
++    {
++        public PdfPreviewRequest? Request { get; private set; }
++        public Task<PreviewAdmission> TryOpenPreviewAsync(PdfPreviewRequest request, CancellationToken cancellationToken = default)
++        {
++            Request = request;
++            return Task.FromResult(PreviewAdmission.Accepted);
++        }
++        public Task CloseAsync() => Task.CompletedTask;
++    }
++
++    [Fact]
++    public async Task PdfCapturesFilteredTeachersAndLoadedYearAsSnapshot()
++    {
++        var teachers = ManyTeachers(45);
++        var output = new FakeDocumentOutput();
++        var vm = CreateViewModel(teachers, documentOutput: output);
++        await vm.RefreshAsync();
++        vm.SearchText = "أستاذ";
++        vm.GenderFilter = TeacherQuery.GenderFemale;
++        vm.SubjectFilter = "رياضيات";
++        vm.CadreFilter = "إطار";
++        vm.SetPage(2);
++        vm.SchoolYear = "2026/2027";
++        Assert.True(vm.PdfPreviewCommand.CanExecute(null));
++        await vm.PreviewPdfAsync();
++        var request = Assert.IsType<PdfPreviewRequest>(output.Request);
++        var document = Assert.IsType<TeacherListPdfDocument>(request.Document);
++        Assert.Equal(22, document.Rows.Length);
++        Assert.Equal("2025/2026", request.Metadata.SchoolYear);
++        Assert.Contains("البحث: أستاذ", request.Metadata.Context);
++        Assert.Contains("المادة: رياضيات", request.Metadata.Context);
++        Assert.Contains($"الجنس: {TeacherQuery.GenderFemale}", request.Metadata.Context);
++        Assert.Contains("الإطار: إطار", request.Metadata.Context);
++        Assert.Contains("المصدر:", request.Metadata.Context);
++        Assert.Contains("الوظيفة:", request.Metadata.Context);
++        Assert.Contains("الفائض فقط:", request.Metadata.Context);
++        Assert.Contains("للمراجعة فقط:", request.Metadata.Context);
++        var captured = document.Rows.ToArray();
++        teachers[1].FullName = "changed";
++        teachers.Clear();
++        vm.ClearFilters();
++        vm.Dispose();
++        Assert.Equal(captured, document.Rows.ToArray());
++    }
++
++    [Fact]
++    public async Task PdfIsDisabledForEmptyRoster()
++    {
++        var vm = CreateViewModel([], documentOutput: new FakeDocumentOutput());
++        await vm.RefreshAsync();
++        Assert.False(vm.PdfPreviewCommand.CanExecute(null));
++    }
++
+     private static List<Teacher> ManyTeachers(int count)
+     {
+         var list = new List<Teacher>(count);

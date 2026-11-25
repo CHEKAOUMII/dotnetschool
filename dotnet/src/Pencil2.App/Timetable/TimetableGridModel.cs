@@ -58,7 +58,17 @@ public sealed class TimetableGridModel
             : [];
 
         var grouped = GroupByDayAndPeriod(activities);
-        var distinctClasses = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var distinctClasses = activities
+            .Select(a => a.Classes.Count > 0 ? a.Classes[0] : a.StudentsLabel)
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(c => c, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var classColorMap = new Dictionary<string, TimetableColorPair>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < distinctClasses.Count; i++)
+        {
+            classColorMap[distinctClasses[i]] = TimetableCategoryPalette.GetDistinctPaletteColor(i);
+        }
 
         for (int dayIndex = 0; dayIndex < 6; dayIndex++)
         {
@@ -81,12 +91,9 @@ public sealed class TimetableGridModel
                     foreach (var act in track)
                     {
                         string classKey = act.Classes.Count > 0 ? act.Classes[0] : act.StudentsLabel;
-                        if (!string.IsNullOrWhiteSpace(classKey))
-                        {
-                            distinctClasses.Add(classKey);
-                        }
-
-                        var colors = TimetableCategoryPalette.GetClassColor(classKey);
+                        var colors = !string.IsNullOrWhiteSpace(classKey) && classColorMap.TryGetValue(classKey, out var mappedColor)
+                            ? mappedColor
+                            : TimetableCategoryPalette.GetClassColor(classKey);
                         bool hasConflict = conflictActivityIds.Contains(act.Id);
                         bool hasNotice = noticeActivityIds.Contains(act.Id) ||
                                          (!string.IsNullOrWhiteSpace(act.TeacherKey) &&
@@ -101,8 +108,8 @@ public sealed class TimetableGridModel
                         }
 
                         VerticalAlignment vAlign = trackCount > 1 ? VerticalAlignment.Top : VerticalAlignment.Stretch;
-                        double? cellHeight = trackCount > 1 ? 58 : null;
-                        Thickness cellMargin = trackCount > 1 ? new Thickness(1, t * 80 + 1, 1, 1) : new Thickness(1);
+                        double? cellHeight = trackCount > 1 ? 56 : null;
+                        Thickness cellMargin = trackCount > 1 ? new Thickness(3, t * 62 + 3, 3, 3) : new Thickness(3);
 
                         string a11y = $"{lessonBlock.SubjectName}، {lessonBlock.ClassLabel}، {lessonBlock.RoomLabel ?? "بدون قاعة"}، {lessonBlock.DurationText}";
 
@@ -117,9 +124,9 @@ public sealed class TimetableGridModel
                             CellVerticalAlignment = vAlign,
                             CellHeight = cellHeight,
                             CellMargin = cellMargin,
-                            BackgroundHex = colors.BackgroundLight,
-                            BorderHex = colors.BorderLight,
-                            TextHex = colors.TextLight,
+                            BackgroundResourceKey = colors.BackgroundKey,
+                            BorderResourceKey = colors.BorderKey,
+                            TextResourceKey = colors.TextKey,
                             AccessibleName = a11y,
                             DurationBadgeText = lessonBlock.Duration > 1 ? lessonBlock.DurationText : null,
                             HasConflict = hasConflict,
@@ -140,9 +147,9 @@ public sealed class TimetableGridModel
             }
         }
 
-        foreach (string cls in distinctClasses.OrderBy(c => c, StringComparer.OrdinalIgnoreCase))
+        foreach (string cls in distinctClasses)
         {
-            model.LegendItems.Add(new TimetableLegendItem(cls, TimetableCategoryPalette.GetClassColor(cls)));
+            model.LegendItems.Add(new TimetableLegendItem(cls, classColorMap[cls]));
         }
 
         return model;
@@ -203,8 +210,8 @@ public sealed class TimetableGridModel
                     foreach (var item in track)
                     {
                         VerticalAlignment vAlign = trackCount > 1 ? VerticalAlignment.Top : VerticalAlignment.Stretch;
-                        double? cellHeight = trackCount > 1 ? 58 : null;
-                        Thickness cellMargin = trackCount > 1 ? new Thickness(1, t * 80 + 1, 1, 1) : new Thickness(1);
+                        double? cellHeight = trackCount > 1 ? 56 : null;
+                        Thickness cellMargin = trackCount > 1 ? new Thickness(3, t * 62 + 3, 3, 3) : new Thickness(3);
 
                         int gridCol = PeriodToGridColumn(item.Span.Period, item.Span.StartPeriodIndex);
                         int colSpan = Math.Min(item.Span.Duration, 4 - item.Span.StartPeriodIndex + 1);
@@ -260,9 +267,9 @@ public sealed class TimetableGridModel
                                 CellVerticalAlignment = vAlign,
                                 CellHeight = cellHeight,
                                 CellMargin = cellMargin,
-                                BackgroundHex = "#F8FAFC",
-                                BorderHex = "#CBD5E1",
-                                TextHex = "#0F172A",
+                                BackgroundResourceKey = TimetableCategoryPalette.NeutralBackgroundKey,
+                                BorderResourceKey = TimetableCategoryPalette.NeutralBorderKey,
+                                TextResourceKey = TimetableCategoryPalette.NeutralTextKey,
                                 AccessibleName = a11y,
                                 DurationBadgeText = firstAct.Span.Duration > 1 ? $"{firstAct.Span.Duration} س" : null,
                                 HasConflict = clusterHasConflict,
@@ -310,9 +317,9 @@ public sealed class TimetableGridModel
                                 CellVerticalAlignment = vAlign,
                                 CellHeight = cellHeight,
                                 CellMargin = cellMargin,
-                                BackgroundHex = colors.BackgroundLight,
-                                BorderHex = colors.BorderLight,
-                                TextHex = colors.TextLight,
+                                BackgroundResourceKey = colors.BackgroundKey,
+                                BorderResourceKey = colors.BorderKey,
+                                TextResourceKey = colors.TextKey,
                                 AccessibleName = a11y,
                                 DurationBadgeText = lessonBlock.Duration > 1 ? lessonBlock.DurationText : null,
                                 HasConflict = hasConflict,
@@ -373,7 +380,17 @@ public sealed class TimetableGridModel
             : [];
 
         var grouped = GroupByDayAndPeriod(activities);
-        var distinctClasses = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var distinctClasses = activities
+            .Select(a => a.Classes.Count > 0 ? a.Classes[0] : a.StudentsLabel)
+            .Where(c => !string.IsNullOrWhiteSpace(c))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(c => c, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+        var classColorMap = new Dictionary<string, TimetableColorPair>(StringComparer.OrdinalIgnoreCase);
+        for (int i = 0; i < distinctClasses.Count; i++)
+        {
+            classColorMap[distinctClasses[i]] = TimetableCategoryPalette.GetDistinctPaletteColor(i);
+        }
 
         for (int dayIndex = 0; dayIndex < 6; dayIndex++)
         {
@@ -396,12 +413,9 @@ public sealed class TimetableGridModel
                     foreach (var act in track)
                     {
                         string classKey = act.Classes.Count > 0 ? act.Classes[0] : act.StudentsLabel;
-                        if (!string.IsNullOrWhiteSpace(classKey))
-                        {
-                            distinctClasses.Add(classKey);
-                        }
-
-                        var colors = TimetableCategoryPalette.GetClassColor(classKey);
+                        var colors = !string.IsNullOrWhiteSpace(classKey) && classColorMap.TryGetValue(classKey, out var mappedColor)
+                            ? mappedColor
+                            : TimetableCategoryPalette.GetClassColor(classKey);
                         bool hasConflict = conflictActivityIds.Contains(act.Id);
                         bool hasNotice = noticeActivityIds.Contains(act.Id) ||
                                          (!string.IsNullOrWhiteSpace(act.TeacherKey) &&
@@ -416,8 +430,8 @@ public sealed class TimetableGridModel
                         }
 
                         VerticalAlignment vAlign = trackCount > 1 ? VerticalAlignment.Top : VerticalAlignment.Stretch;
-                        double? cellHeight = trackCount > 1 ? 58 : null;
-                        Thickness cellMargin = trackCount > 1 ? new Thickness(1, t * 80 + 1, 1, 1) : new Thickness(1);
+                        double? cellHeight = trackCount > 1 ? 56 : null;
+                        Thickness cellMargin = trackCount > 1 ? new Thickness(3, t * 62 + 3, 3, 3) : new Thickness(3);
 
                         string a11y = $"{lessonBlock.SubjectName}، {lessonBlock.ClassLabel}، {lessonBlock.TeacherName}، {lessonBlock.DurationText}";
 
@@ -432,9 +446,9 @@ public sealed class TimetableGridModel
                             CellVerticalAlignment = vAlign,
                             CellHeight = cellHeight,
                             CellMargin = cellMargin,
-                            BackgroundHex = colors.BackgroundLight,
-                            BorderHex = colors.BorderLight,
-                            TextHex = colors.TextLight,
+                            BackgroundResourceKey = colors.BackgroundKey,
+                            BorderResourceKey = colors.BorderKey,
+                            TextResourceKey = colors.TextKey,
                             AccessibleName = a11y,
                             DurationBadgeText = lessonBlock.Duration > 1 ? lessonBlock.DurationText : null,
                             HasConflict = hasConflict,
@@ -455,9 +469,9 @@ public sealed class TimetableGridModel
             }
         }
 
-        foreach (string cls in distinctClasses.OrderBy(c => c, StringComparer.OrdinalIgnoreCase))
+        foreach (string cls in distinctClasses)
         {
-            model.LegendItems.Add(new TimetableLegendItem(cls, TimetableCategoryPalette.GetClassColor(cls)));
+            model.LegendItems.Add(new TimetableLegendItem(cls, classColorMap[cls]));
         }
 
         return model;
@@ -582,9 +596,9 @@ public sealed class TimetableGridModel
             HasNotice = hasNotice,
             ConflictBadgeText = hasConflict ? "تعارض" : null,
             NoticeBadgeText = hasNotice ? "ملاحظة" : null,
-            BackgroundHex = colors.BackgroundLight,
-            BorderHex = colors.BorderLight,
-            TextHex = colors.TextLight,
+            BackgroundResourceKey = colors.BackgroundKey,
+            BorderResourceKey = colors.BorderKey,
+            TextResourceKey = colors.TextKey,
         };
     }
 
@@ -724,13 +738,15 @@ public sealed class TimetableGridCell : INotifyPropertyChanged
     public required string StartSlot { get; init; }
     public required int GridRow { get; init; }
     public required int GridColumn { get; init; }
+    public int NavigationRow => GridRow - 1;
+    public int NavigationColumn => GridColumn <= 4 ? GridColumn - 1 : GridColumn - 2;
     public required int ColumnSpan { get; init; }
     public required VerticalAlignment CellVerticalAlignment { get; init; }
     public required double? CellHeight { get; init; }
     public required Thickness CellMargin { get; init; }
-    public required string BackgroundHex { get; init; }
-    public required string BorderHex { get; init; }
-    public required string TextHex { get; init; }
+    public required string BackgroundResourceKey { get; init; }
+    public required string BorderResourceKey { get; init; }
+    public required string TextResourceKey { get; init; }
     public required string AccessibleName { get; init; }
     public string? DurationBadgeText { get; init; }
     public bool HasConflict { get; init; }
@@ -794,9 +810,9 @@ public sealed class TimetableLessonBlock
         Duration = 1,
         DurationText = "1 س",
         FullTooltip = string.Empty,
-        BackgroundHex = "#F3F4F6",
-        BorderHex = "#E5E7EB",
-        TextHex = "#1F2937",
+        BackgroundResourceKey = "Pencil.Timetable.Neutral.Background",
+        BorderResourceKey = "Pencil.Timetable.Neutral.Border",
+        TextResourceKey = "Pencil.Timetable.Neutral.Text",
     };
 
     public required string ActivityId { get; init; }
@@ -815,18 +831,15 @@ public sealed class TimetableLessonBlock
     public bool HasNotice { get; init; }
     public string? ConflictBadgeText { get; init; }
     public string? NoticeBadgeText { get; init; }
-    public required string BackgroundHex { get; init; }
-    public required string BorderHex { get; init; }
-    public required string TextHex { get; init; }
+    public required string BackgroundResourceKey { get; init; }
+    public required string BorderResourceKey { get; init; }
+    public required string TextResourceKey { get; init; }
 }
 
 public sealed record TimetableColorPair(
-    string BackgroundLight,
-    string BorderLight,
-    string TextLight,
-    string BackgroundDark = "#1E293B",
-    string BorderDark = "#334155",
-    string TextDark = "#F8FAFC");
+    string BackgroundKey,
+    string BorderKey,
+    string TextKey);
 
 public sealed record TimetableLegendItem(
     string SubjectName,
@@ -834,30 +847,43 @@ public sealed record TimetableLegendItem(
 
 public static class TimetableCategoryPalette
 {
-    private static readonly TimetableColorPair ArabicColor = new("#FFF3CD", "#FFEBAA", "#664D03", "#422006", "#713F12", "#FEF08A"); // Warm amber
-    private static readonly TimetableColorPair MathColor = new("#CFE2FF", "#B6D4FE", "#084298", "#172554", "#1E40AF", "#BFDBFE"); // Soft blue
-    private static readonly TimetableColorPair FrenchColor = new("#E2D9F3", "#D1C2E9", "#381E72", "#2E1065", "#4C1D95", "#DDD6FE"); // Soft violet
-    private static readonly TimetableColorPair ScienceColor = new("#D1E7DD", "#BADBCC", "#0F5132", "#052E16", "#14532D", "#BBF7D0"); // Soft green
-    private static readonly TimetableColorPair HistoryColor = new("#F8D7DA", "#F5C2C7", "#842029", "#450A0A", "#7F1D1D", "#FECDD3"); // Soft rose/coral
-    private static readonly TimetableColorPair IslamicColor = new("#D2F4EA", "#A6E9D5", "#055160", "#042F2E", "#134E4A", "#99F6E4"); // Soft teal
-    private static readonly TimetableColorPair SportColor = new("#FFE5D0", "#FED3AA", "#78350F", "#431407", "#7C2D12", "#FED7AA"); // Soft orange
-    private static readonly TimetableColorPair DefaultColor = new("#F3F4F6", "#E5E7EB", "#1F2937", "#1E293B", "#334155", "#F1F5F9"); // Subtle neutral
+    public const string NeutralBackgroundKey = "Pencil.Timetable.Neutral.Background";
+    public const string NeutralBorderKey = "Pencil.Timetable.Neutral.Border";
+    public const string NeutralTextKey = "Pencil.Timetable.Neutral.Text";
 
+    private static readonly TimetableColorPair ArabicColor = Pair("Amber");
+    private static readonly TimetableColorPair MathColor = Pair("Blue");
+    private static readonly TimetableColorPair FrenchColor = Pair("Violet");
+    private static readonly TimetableColorPair ScienceColor = Pair("Green");
+    private static readonly TimetableColorPair HistoryColor = Pair("Rose");
+    private static readonly TimetableColorPair IslamicColor = Pair("Teal");
+    private static readonly TimetableColorPair SportColor = Pair("Orange");
+    private static readonly TimetableColorPair DefaultColor = new(NeutralBackgroundKey, NeutralBorderKey, NeutralTextKey);
+
+    // Ordered for maximum hue contrast between consecutive indices (Purple, Green, Amber, Blue, Rose, Teal, Orange, Pink...)
     private static readonly TimetableColorPair[] RotationPalette =
     [
-        new("#FFF3CD", "#FFEBAA", "#664D03", "#422006", "#713F12", "#FEF08A"),
-        new("#CFE2FF", "#B6D4FE", "#084298", "#172554", "#1E40AF", "#BFDBFE"),
-        new("#D1E7DD", "#BADBCC", "#0F5132", "#052E16", "#14532D", "#BBF7D0"),
-        new("#E2D9F3", "#D1C2E9", "#381E72", "#2E1065", "#4C1D95", "#DDD6FE"),
-        new("#F8D7DA", "#F5C2C7", "#842029", "#450A0A", "#7F1D1D", "#FECDD3"),
-        new("#D2F4EA", "#A6E9D5", "#055160", "#042F2E", "#134E4A", "#99F6E4"),
-        new("#FFE5D0", "#FED3AA", "#78350F", "#431407", "#7C2D12", "#FED7AA"),
-        new("#EDE9FE", "#DDD6FE", "#5B21B6", "#2E1065", "#5B21B6", "#E9D5FF"),
-        new("#E0E7FF", "#C7D2FE", "#3730A3", "#1E1B4B", "#3730A3", "#C7D2FE"),
-        new("#FCE7F3", "#FBCFE8", "#9D174D", "#500724", "#9D174D", "#FBCFE8"),
-        new("#CCFBF1", "#99F6E4", "#115E59", "#042F2E", "#115E59", "#99F6E4"),
-        new("#FEF3C7", "#FDE68A", "#92400E", "#451A03", "#92400E", "#FDE68A"),
+        Pair("Purple"),
+        Pair("Green"),
+        Pair("Amber"),
+        Pair("Blue"),
+        Pair("Rose"),
+        Pair("Teal"),
+        Pair("Orange"),
+        Pair("Pink"),
+        Pair("Indigo"),
+        Pair("Yellow"),
+        Pair("Cyan"),
+        Pair("Violet"),
     ];
+
+    private static TimetableColorPair Pair(string name) => new(
+        $"Pencil.Timetable.{name}.Background",
+        $"Pencil.Timetable.{name}.Border",
+        $"Pencil.Timetable.{name}.Text");
+
+    public static TimetableColorPair GetDistinctPaletteColor(int index) =>
+        RotationPalette[Math.Abs(index) % RotationPalette.Length];
 
     private static int DeterministicHash(string text)
     {
@@ -867,6 +893,12 @@ public static class TimetableCategoryPalette
             hash ^= c;
             hash *= 16777619;
         }
+        // Murmur3 avalanche finalizer so consecutive last digits (-1, -2, -3, -4) spread across distinct hues
+        hash ^= hash >> 16;
+        hash *= 0x85ebca6b;
+        hash ^= hash >> 13;
+        hash *= 0xc2b2ae35;
+        hash ^= hash >> 16;
         return (int)(hash & 0x7FFFFFFF);
     }
 

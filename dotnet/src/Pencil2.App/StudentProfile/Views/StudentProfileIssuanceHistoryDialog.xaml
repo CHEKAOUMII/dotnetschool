@@ -6,8 +6,8 @@
         Title="سجل طباعة وإصدار النتائج الدراسية" Width="820" Height="680" MinWidth="680" MinHeight="500"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
         Style="{StaticResource Ui.Window}"
-        FlowDirection="RightToLeft" Background="{DynamicResource Pencil.Surface}">
-  <Grid Margin="16">
+        FlowDirection="RightToLeft" Background="{DynamicResource Pencil.Background}">
+  <Grid Margin="24">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>
@@ -17,22 +17,39 @@
 
     <!-- Header -->
     <Grid Grid.Row="0" Margin="0,0,0,12">
-      <StackPanel>
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto"/>
+        <ColumnDefinition Width="*"/>
+      </Grid.ColumnDefinitions>
+      <Border Style="{StaticResource Ui.IconBadge}" Margin="0,0,12,0">
+        <TextBlock Text="{x:Static ui:Icons.Shield}"
+                   Style="{StaticResource Ui.Icon}"
+                   FontSize="{DynamicResource Pencil.IconSize.Accent}"
+                   Foreground="{DynamicResource Pencil.Primary}"
+                   HorizontalAlignment="Center"
+                   VerticalAlignment="Center"/>
+      </Border>
+      <StackPanel Grid.Column="1" VerticalAlignment="Center">
         <TextBlock Text="سجل طباعة وإصدار النتائج الدراسية" Style="{StaticResource Ui.Text.Title}"/>
         <WrapPanel Margin="0,4,0,0">
-          <TextBlock Text="{Binding StudentName}" Style="{StaticResource Ui.Text.BodyStrong}" Margin="0,0,16,0"/>
-          <TextBlock Text="التلميذ" Style="{StaticResource Ui.Text.Muted}"/>
+          <TextBlock Text="التلميذ:" Style="{StaticResource Ui.Text.Muted}" Margin="0,0,8,0"/>
+          <TextBlock Text="{Binding StudentName}" Style="{StaticResource Ui.Text.BodyStrong}"/>
         </WrapPanel>
       </StackPanel>
     </Grid>
 
-    <!-- Scope Banner -->
-    <Border Grid.Row="1" Style="{StaticResource Ui.Panel.Accent.Blue}" Margin="0,0,0,12">
-      <StackPanel Margin="12,8">
-        <TextBlock Text="البيانات المحفوظة تغطي الحسابات والنتائج الدراسية المعتمدة وقت الطباعة، ولا تشمل التبويبات الشخصية أو الصحية."
-                   Style="{StaticResource Ui.Text.Caption}"/>
-      </StackPanel>
-    </Border>
+    <!-- Scope & Status Banners -->
+    <StackPanel Grid.Row="1">
+      <ui:InfoBar Severity="Info"
+                  Message="البيانات المحفوظة تغطي الحسابات والنتائج الدراسية المعتمدة وقت الطباعة، ولا تشمل التبويبات الشخصية أو الصحية."
+                  IsClosable="False"
+                  Margin="0,0,0,12"/>
+      <ui:InfoBar Severity="Warning"
+                  Message="{Binding StatusMessage}"
+                  IsOpen="{Binding HasStatusMessage, Mode=OneWay}"
+                  IsClosable="False"
+                  Margin="0,0,0,12"/>
+    </StackPanel>
 
     <!-- Main Content: Split List and Detail -->
     <Grid Grid.Row="2">
@@ -205,7 +222,7 @@
 
     <!-- Footer: Close Button -->
     <Grid Grid.Row="3" Margin="0,12,0,0">
-      <Button Content="إغلاق" Command="{Binding CloseCommand}" HorizontalAlignment="Right" Style="{StaticResource Ui.Button.Toolbar}"/>
+      <Button Content="إغلاق" Command="{Binding CloseCommand}" IsCancel="True" HorizontalAlignment="Right" Style="{StaticResource Ui.Button.Toolbar}"/>
     </Grid>
   </Grid>
 </Window>

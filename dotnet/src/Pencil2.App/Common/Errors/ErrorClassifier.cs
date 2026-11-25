@@ -1,4 +1,5 @@
 using System.IO;
+using System.Printing;
 using System.Reflection;
 using Pencil2.Domain.Common;
 using Pencil2.Infrastructure.Data;
@@ -27,19 +28,31 @@ public static class ErrorClassifier
             if (current is AggregateException agg)
             {
                 AggregateException flat = agg.Flatten();
-                if (flat.InnerExceptions.Count > 0 && flat.InnerExceptions.All(e => e is OperationCanceledException))
+                if (flat.InnerExceptions.Count == 0)
                 {
-                    return new ErrorClassification(ErrorKind.Cancelled, agg, null);
+                    return new ErrorClassification(ErrorKind.Unexpected, agg, null);
                 }
 
-                Exception? nonCancellation = flat.InnerExceptions.FirstOrDefault(e => e is not OperationCanceledException);
-                if (nonCancellation != null)
+                ErrorClassification? highest = null;
+                foreach (Exception inner in flat.InnerExceptions)
                 {
-                    current = nonCancellation;
-                    continue;
+                    ErrorClassification candidate = Classify(inner);
+                    if (candidate.Kind == ErrorKind.Cancelled)
+                    {
+                        continue;
+                    }
+
+                    if (highest is null || candidate.Kind > highest.Kind)
+                    {
+                        highest = candidate;
+                        if (highest.Kind == ErrorKind.Unexpected)
+                        {
+                            break;
+                        }
+                    }
                 }
 
-                return new ErrorClassification(ErrorKind.Unexpected, agg, null);
+                return highest ?? new ErrorClassification(ErrorKind.Cancelled, agg, null);
             }
 
             if (current is TargetInvocationException tie && tie.InnerException != null)
@@ -89,17 +102,31 @@ public static class ErrorClassifier
                 return new ErrorClassification(ErrorKind.Known, curr, KnownFailureKeys.FileAccessDenied);
             }
 
-            if (curr is IOException io)
+            if (curr is PrintSystemException)
             {
-                int code = io.HResult & 0xFFFF;
-                if (code is 32 or 33)
-                {
-                    return new ErrorClassification(ErrorKind.Known, curr, KnownFailureKeys.FileInUse);
-                }
+                return new ErrorClassification(ErrorKind.Known, curr, KnownFailureKeys.PrintFailed);
+            }
 
-                if (code is 39 or 112)
+            if (curr is FileNotFoundException or DirectoryNotFoundException or PathTooLongException)
+            {
+                return new ErrorClassification(ErrorKind.Known, curr, KnownFailureKeys.FileNotFound);
+            }
+
+            if (curr is IOException io
+                && (io.HResult & unchecked((int)0xFFFF0000)) == unchecked((int)0x80070000))
+            {
+                string? ioKey = (io.HResult & 0xFFFF) switch
                 {
-                    return new ErrorClassification(ErrorKind.Known, curr, KnownFailureKeys.DiskFull);
+                    2 or 3 or 206 => KnownFailureKeys.FileNotFound,
+                    5 or 19 => KnownFailureKeys.FileAccessDenied,
+                    32 or 33 => KnownFailureKeys.FileInUse,
+                    39 or 112 => KnownFailureKeys.DiskFull,
+                    _ => null,
+                };
+
+                if (ioKey != null)
+                {
+                    return new ErrorClassification(ErrorKind.Known, curr, ioKey);
                 }
             }
         }

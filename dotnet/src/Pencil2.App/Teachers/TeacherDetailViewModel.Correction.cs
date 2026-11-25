@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Services;
 using Pencil2.Application.Auth;
@@ -64,10 +65,17 @@ public sealed partial class TeacherDetailViewModel
                 return false;
             }
 
-            return CorrectionEligibility.CanCorrectHistoricalYear(
-                _actorProvider.Current,
-                AcademicWriteIntent.ForYear(Capability.TeachersWrite, SchoolYear),
-                _clock);
+            try
+            {
+                return CorrectionEligibility.CanCorrectHistoricalYear(
+                    _actorProvider.Current,
+                    AcademicWriteIntent.ForYear(Capability.TeachersWrite, SchoolYear),
+                    _clock);
+            }
+            catch (Exception ex) when (ex is AuthorizationException or ArgumentException)
+            {
+                return false;
+            }
         }
     }
 
@@ -82,12 +90,19 @@ public sealed partial class TeacherDetailViewModel
                 return false;
             }
 
-            ActorContext actor = _actorProvider.Current;
-            return AssignmentReviewService.IsManager(actor)
-                && CorrectionEligibility.CanCorrectHistoricalYear(
-                    actor,
-                    AcademicWriteIntent.ForYear(Capability.TeachersWrite, SchoolYear),
-                    _clock);
+            try
+            {
+                ActorContext actor = _actorProvider.Current;
+                return AssignmentReviewService.IsManager(actor)
+                    && CorrectionEligibility.CanCorrectHistoricalYear(
+                        actor,
+                        AcademicWriteIntent.ForYear(Capability.TeachersWrite, SchoolYear),
+                        _clock);
+            }
+            catch (Exception ex) when (ex is AuthorizationException or ArgumentException)
+            {
+                return false;
+            }
         }
     }
 
@@ -346,6 +361,9 @@ public sealed partial class TeacherDetailViewModel
                 _messages.Toast("تم تصحيح الانتماء وحفظ سجل التدقيق.", MessageSeverity.Success);
             }
         }
+        catch (OperationCanceledException)
+        {
+        }
         catch (BusinessRuleException ex)
         {
             var error = DescribeError(ex);
@@ -354,7 +372,11 @@ public sealed partial class TeacherDetailViewModel
         }
         catch (Exception ex)
         {
-            StatusMessage = DescribeError(ex).Message;
+            var error = DescribeError(ex);
+            if (error.Kind != ErrorKind.Cancelled)
+            {
+                StatusMessage = error.Message;
+            }
         }
     }
 
@@ -542,6 +564,9 @@ public sealed partial class TeacherDetailViewModel
                 _messages?.Toast("تم تصحيح قرار التعيين وحفظ سجل التدقيق.", MessageSeverity.Success);
             }
         }
+        catch (OperationCanceledException)
+        {
+        }
         catch (BusinessRuleException ex)
         {
             var error = DescribeError(ex);
@@ -550,7 +575,11 @@ public sealed partial class TeacherDetailViewModel
         }
         catch (Exception ex)
         {
-            StatusMessage = DescribeError(ex).Message;
+            var error = DescribeError(ex);
+            if (error.Kind != ErrorKind.Cancelled)
+            {
+                StatusMessage = error.Message;
+            }
         }
     }
 

@@ -23,7 +23,6 @@ public sealed class ModuleAvailabilityDriftTests
     private static readonly HashSet<Type> NotPageGating =
     [
         typeof(IStudentStatusExcelExporter),
-        typeof(IOrientationRepository),
         typeof(IStageTransitionRepository),
     ];
 
@@ -94,7 +93,7 @@ public sealed class ModuleAvailabilityDriftTests
             "Remove these allowlist entries (the port is now available or no longer registered): "
                 + string.Join(", ", staleAllowlist));
         Assert.True(
-            unavailable.Count >= 5,
+            unavailable.Count >= 4,
             $"Expected the composition to expose every dead port; found {unavailable.Count}.");
     }
 

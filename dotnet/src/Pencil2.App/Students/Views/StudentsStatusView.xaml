@@ -5,7 +5,8 @@
              FlowDirection="RightToLeft"
              FontFamily="{DynamicResource Pencil.FontMain}">
   <ui:PageScaffold Title="الوضعية الدراسية"
-                   Subtitle="متابعة وضعية التلاميذ الدراسية وتغييرها وتصدير الكشف">
+                   Subtitle="متابعة وضعية التلاميذ الدراسية وتغييرها وتصدير الكشف"
+                   Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
     <ui:PageScaffold.Actions>
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
         <Button Style="{StaticResource Ui.Button.Toolbar}"

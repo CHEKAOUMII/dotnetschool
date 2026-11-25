@@ -1,0 +1,7 @@
+/bin/
+/obj/
+/tmp/
+/publish-*/
+/dependencies/
+/*.log
+/crash-profile-record.txt

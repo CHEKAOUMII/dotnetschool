@@ -1,0 +1,420 @@
+D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs(18,43): warning CS8632: The annotation for nullable reference types should only be used in code within a '#nullable' annotations context. [D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\SizingProbe.csproj]
+FAIL PageViewLoadsAndLaysOutInBothThemes: Parameter count mismatch.
+FAIL PageViewBindsToItsViewModel: Parameter count mismatch.
+FAIL ImportCenterHistoryKindHeaderUsesLocalizedViewModelText: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-5ed67c5868b84116aa483ac86b1713b5' is denied.
+PASS ImportCenterDetailPanelsAreCreatedOnlyWhileNeeded
+PASS ShellWindowLoadsInBothThemes
+PASS PdfPreviewActionsUseTheStandardControlHeight
+PASS DatePickerMatchesTheInputHeightAndKeepsCalendarSelectionWorking
+PASS DashboardFilterPillsMatchTheToolbarActionHeight
+PASS SearchFieldKeepsItsHeightWhenTheClearIconAppears
+FAIL TimetableFilterSummariesMatchTheAdjacentInputs: Parameter count mismatch.
+FAIL ShellIconButtonsMatchTheAdjacentInputHeight: Parameter count mismatch.
+PASS UnlockWindowLoadsInBothThemes
+PASS StudentCardDialogLoadsInBothThemes
+FAIL LoginWindowLoadsInBothThemes: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-12d22e5ff9b84b7094e75d816648eb0c' is denied.
+FAIL SetupWindowLoadsInBothThemes: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-5c76b910a9e54c1fb7a836ab6b5b4ad7' is denied.
+PASS GalleryWindowLoadsInBothThemes
+PASS TeacherDetailViewLoadsInBothThemes
+PASS TeacherEditorViewLoadsInBothThemes
+PASS UnresolvedWorklistViewLoadsInBothThemes
+PASS DialogWindowLoadsInBothThemes
+PASS TimetableTeacherEditDialogLoadsInBothThemes
+PASS KeyDynamicResourcesResolveInBothThemes
+PASS ShellWindowDynamicResourcesResolveInBothThemes
+PASS timetable summaries 0/1280, both themes
+PASS timetable summaries 1/1280, both themes
+PASS timetable summaries 2/1280, both themes
+PASS shell icons 1280, both themes
+PASS timetable summaries 0/2000, both themes
+PASS timetable summaries 1/2000, both themes
+PASS timetable summaries 2/2000, both themes
+PASS shell icons 2000, both themes
+PASS page index, both themes
+FAIL bound page index: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-b5df3e98cc35403eb64b6544ee7cb6de' is denied.
+PASS page students-list, both themes
+FAIL bound page students-list: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-229e7dacf52242ba865544231db200f1' is denied.
+PASS page students-register, both themes
+FAIL bound page students-register: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-f6c411e8b9074cbe88d379aa80deb333' is denied.
+PASS page students-movement, both themes
+FAIL bound page students-movement: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-aa7bf7d0267445c8aa128c841213430c' is denied.
+PASS page students-status, both themes
+FAIL bound page students-status: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-a19fa626296a4fd78caff90d8bac1372' is denied.
+PASS page students-files, both themes
+FAIL bound page students-files: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-00b05a4a65ca4102bc765ae7522ca418' is denied.
+PASS page student-profile-prototype, both themes
+FAIL bound page student-profile-prototype: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-35d15cb496294b2094ce4809cb17b28b' is denied.
+PASS page absence-daily, both themes
+FAIL bound page absence-daily: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-12e053935c934c8c89e28498f0d06b25' is denied.
+PASS page absence-students, both themes
+FAIL bound page absence-students: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-809a8d698e8b4a51bfed3c63996e13ec' is denied.
+PASS page absence-weekly, both themes
+FAIL bound page absence-weekly: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-067a0d43a2e547bcb305ffc2025941a2' is denied.
+PASS page absence-analytics, both themes
+FAIL bound page absence-analytics: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-7737a4a4589541ec9d6ddabdb3cc6e6b' is denied.
+PASS page absence-correspondence, both themes
+FAIL bound page absence-correspondence: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-f609f5f94a324c9f90db55bba8453cfa' is denied.
+PASS page grades-sheets, both themes
+FAIL bound page grades-sheets: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-e77352865b954e4bbf3dbed9bd800909' is denied.
+PASS page grades-results, both themes
+FAIL bound page grades-results: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-f74c3b03904c4ca4ab671a1d9a00829a' is denied.
+PASS page exams-schedule, both themes
+FAIL bound page exams-schedule: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-ede4b8e5ea2e47faa9d09a914459de26' is denied.
+PASS page exams-rooms, both themes
+FAIL bound page exams-rooms: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-8fdd38691d5246838381085af836f501' is denied.
+PASS page exams-proctors, both themes
+FAIL bound page exams-proctors: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-5c07efc8edf84697b1549f50c84c2093' is denied.
+PASS page teachers-list, both themes
+FAIL bound page teachers-list: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-6e8a5a698914496d97fb1ce52dcc94f2' is denied.
+PASS page inspectors, both themes
+FAIL bound page inspectors: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-b20f4e07db844ca9ba69c27ea37117d1' is denied.
+PASS page staff-attendance, both themes
+FAIL bound page staff-attendance: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-b3f1585c1d8c41bbbcd334b902062a43' is denied.
+PASS page compensation-tracking, both themes
+FAIL bound page compensation-tracking: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-4ec5cf2b6a6e4e53a0f0abff80707c2c' is denied.
+PASS page staff-daily-report, both themes
+FAIL bound page staff-daily-report: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-b681f4281ab64904be48b0a81cbd5bcb' is denied.
+PASS page tracking-teachers-performance, both themes
+FAIL bound page tracking-teachers-performance: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-ab2e6d0151c049bca2ef7c1f170c7b1c' is denied.
+PASS page timetable, both themes
+FAIL bound page timetable: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-a144e4e3bb87477c9fe9efffa9a6688c' is denied.
+PASS page timetable-redistribution, both themes
+FAIL bound page timetable-redistribution: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-865765c45d10498798a6c1325738bb19' is denied.
+PASS page reports-forms, both themes
+FAIL bound page reports-forms: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-45dc8cf8cb3b473c8f37b0125a74bb59' is denied.
+PASS page settings-school, both themes
+FAIL bound page settings-school: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-6523f8b4b6a94b4ab58264b118266f33' is denied.
+PASS page settings-imports, both themes
+FAIL bound page settings-imports: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-40f83f1374c54ddc9ddba5fcc64ea442' is denied.
+PASS page settings-users, both themes
+FAIL bound page settings-users: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-7dae7f2a635341d58f8a335b043c3644' is denied.
+PASS page settings-defaults, both themes
+FAIL bound page settings-defaults: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-ac0b903f1e534e99b5afa087502100b7' is denied.
+PASS page setup, both themes
+FAIL bound page setup: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-925c9470a1194b92b5d6a9ab3aa29e61' is denied.
+PASS XamlDesignRulesTests.AppXamlStaysWithinTheDesignRuleAllowlist
+PASS XamlDesignRulesTests.UiLibraryNeverUsesStaticResourceTokens
+PASS XamlDesignRulesTests.EveryAllowanceNamesADesignDecision
+PASS XamlDesignRulesTests.AppContainsExpectedNumberOfXamlFiles
+PASS XamlDesignRulesTests.RulesCatchSyntheticViolations
+PASS XamlDesignRulesTests.StudentListPrintServiceDoesNotContainHardcodedColorsOrFonts
+PASS XamlDesignRulesTests.UiLibraryHexColorsAndFontSizeLiteralsStayWithinRules
+PASS XamlDesignRulesTests.EveryAppUiResourceReferenceExistsInUiLibrary
+PASS XamlDesignRulesTests.UiResourceReferenceValidationFlagsMissingKeys
+PASS TokenParityTests.LightAndDarkDefineTheSameKeys
+PASS TokenParityTests.EveryKeyIsDefinedInExactlyOnePlace
+FAIL ThemeManagerTests.ApplyInsertsThePersistedDarkThemeAndSwapsBackToLight: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-theme-741831aed76247148171f865ea7e5e01.json' is denied.
+PASS dictionary pack URI Colors.Dark.xaml
+PASS dictionary isolated Colors.Dark.xaml
+PASS dictionary pack URI Colors.Light.xaml
+PASS dictionary isolated Colors.Light.xaml
+PASS dictionary pack URI Components.xaml
+PASS dictionary isolated Components.xaml
+PASS dictionary pack URI Controls.Buttons.xaml
+PASS dictionary isolated Controls.Buttons.xaml
+PASS dictionary pack URI Controls.Containers.xaml
+PASS dictionary isolated Controls.Containers.xaml
+PASS dictionary pack URI Controls.Data.xaml
+PASS dictionary isolated Controls.Data.xaml
+PASS dictionary pack URI Controls.Inputs.xaml
+PASS dictionary isolated Controls.Inputs.xaml
+PASS dictionary pack URI Controls.xaml
+PASS dictionary isolated Controls.xaml
+PASS dictionary pack URI Converters.xaml
+PASS dictionary isolated Converters.xaml
+PASS dictionary pack URI Focus.xaml
+PASS dictionary isolated Focus.xaml
+PASS dictionary pack URI Generic.xaml
+PASS dictionary isolated Generic.xaml
+PASS dictionary pack URI Pencil.xaml
+PASS dictionary isolated Pencil.xaml
+PASS dictionary pack URI ProfileForms.xaml
+PASS dictionary isolated ProfileForms.xaml
+PASS dictionary pack URI Templates.Layout.xaml
+PASS dictionary isolated Templates.Layout.xaml
+PASS dictionary pack URI Tokens.xaml
+PASS dictionary isolated Tokens.xaml
+PASS dictionary pack URI Typography.xaml
+PASS dictionary isolated Typography.xaml
+FAIL student sort header interactions: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-f09350cb01be4a05a26360580bf9bf73' is denied.
+Glyph support: 38/38 semantic icon names, 2 installed icon fonts
+PASS runtime glyph support
+PageViewLoadsAndLaysOutInBothThemes: System.Reflection.TargetParameterCountException: Parameter count mismatch.
+   at System.Reflection.MethodBaseInvoker.ThrowTargetParameterCountException()
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+   at System.Reflection.MethodBase.Invoke(Object obj, Object[] parameters)
+   at Program.<>c__DisplayClass0_1.<<Main>$>b__4() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 36
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+PageViewBindsToItsViewModel: System.Reflection.TargetParameterCountException: Parameter count mismatch.
+   at System.Reflection.MethodBaseInvoker.ThrowTargetParameterCountException()
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+   at System.Reflection.MethodBase.Invoke(Object obj, Object[] parameters)
+   at Program.<>c__DisplayClass0_1.<<Main>$>b__4() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 36
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+ImportCenterHistoryKindHeaderUsesLocalizedViewModelText: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-5ed67c5868b84116aa483ac86b1713b5' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.ImportCenterHistoryKindHeaderUsesLocalizedViewModelText() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 109
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+TimetableFilterSummariesMatchTheAdjacentInputs: System.Reflection.TargetParameterCountException: Parameter count mismatch.
+   at System.Reflection.MethodBaseInvoker.ThrowTargetParameterCountException()
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+   at System.Reflection.MethodBase.Invoke(Object obj, Object[] parameters)
+   at Program.<>c__DisplayClass0_1.<<Main>$>b__4() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 36
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+ShellIconButtonsMatchTheAdjacentInputHeight: System.Reflection.TargetParameterCountException: Parameter count mismatch.
+   at System.Reflection.MethodBaseInvoker.ThrowTargetParameterCountException()
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+   at System.Reflection.MethodBase.Invoke(Object obj, Object[] parameters)
+   at Program.<>c__DisplayClass0_1.<<Main>$>b__4() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 36
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+LoginWindowLoadsInBothThemes: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-12d22e5ff9b84b7094e75d816648eb0c' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.LoginWindowLoadsInBothThemes() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 369
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+SetupWindowLoadsInBothThemes: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-5c76b910a9e54c1fb7a836ab6b5b4ad7' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.SetupWindowLoadsInBothThemes() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 378
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+bound page index: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-b5df3e98cc35403eb64b6544ee7cb6de' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+bound page students-list: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-229e7dacf52242ba865544231db200f1' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+bound page students-register: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-f6c411e8b9074cbe88d379aa80deb333' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+bound page students-movement: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-aa7bf7d0267445c8aa128c841213430c' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+bound page students-status: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-a19fa626296a4fd78caff90d8bac1372' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+bound page students-files: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-00b05a4a65ca4102bc765ae7522ca418' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+bound page student-profile-prototype: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-35d15cb496294b2094ce4809cb17b28b' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+bound page absence-daily: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-12e053935c934c8c89e28498f0d06b25' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+bound page absence-students: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-809a8d698e8b4a51bfed3c63996e13ec' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+bound page absence-weekly: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-067a0d43a2e547bcb305ffc2025941a2' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+bound page absence-analytics: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-7737a4a4589541ec9d6ddabdb3cc6e6b' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+bound page absence-correspondence: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-f609f5f94a324c9f90db55bba8453cfa' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+bound page grades-sheets: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-e77352865b954e4bbf3dbed9bd800909' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+bound page grades-results: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-f74c3b03904c4ca4ab671a1d9a00829a' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+bound page exams-schedule: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-ede4b8e5ea2e47faa9d09a914459de26' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+bound page exams-rooms: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-8fdd38691d5246838381085af836f501' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+bound page exams-proctors: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-5c07efc8edf84697b1549f50c84c2093' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+bound page teachers-list: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-6e8a5a698914496d97fb1ce52dcc94f2' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+Checks: 99 passed, 40 failed (direct compiled xUnit method invocation)
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+bound page inspectors: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-b20f4e07db844ca9ba69c27ea37117d1' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+bound page staff-attendance: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-b3f1585c1d8c41bbbcd334b902062a43' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+bound page compensation-tracking: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-4ec5cf2b6a6e4e53a0f0abff80707c2c' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+bound page staff-daily-report: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-b681f4281ab64904be48b0a81cbd5bcb' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+bound page tracking-teachers-performance: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-ab2e6d0151c049bca2ef7c1f170c7b1c' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+bound page timetable: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-a144e4e3bb87477c9fe9efffa9a6688c' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+bound page timetable-redistribution: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-865765c45d10498798a6c1325738bb19' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+bound page reports-forms: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-45dc8cf8cb3b473c8f37b0125a74bb59' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+bound page settings-school: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-6523f8b4b6a94b4ab58264b118266f33' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+bound page settings-imports: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-40f83f1374c54ddc9ddba5fcc64ea442' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+bound page settings-users: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-7dae7f2a635341d58f8a335b043c3644' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+bound page settings-defaults: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-ac0b903f1e534e99b5afa087502100b7' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+bound page setup: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-925c9470a1194b92b5d6a9ab3aa29e61' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Theming.ViewSmokeTests.PageViewBindsToItsViewModel(String pageId) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ViewSmokeTests.cs:line 77
+   at Program.<>c__DisplayClass0_4.<<Main>$>b__8() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 46
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22
+ThemeManagerTests.ApplyInsertsThePersistedDarkThemeAndSwapsBackToLight: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-theme-741831aed76247148171f865ea7e5e01.json' is denied.
+   at Microsoft.Win32.SafeHandles.SafeFileHandle.CreateFile(String fullPath, FileMode mode, FileAccess access, FileShare share, FileOptions options)
+   at Microsoft.Win32.SafeHandles.SafeFileHandle.Open(String fullPath, FileMode mode, FileAccess access, FileShare share, FileOptions options, Int64 preallocationSize, Nullable`1 unixCreateMode)
+   at System.IO.File.OpenHandle(String path, FileMode mode, FileAccess access, FileShare share, FileOptions options, Int64 preallocationSize)
+   at System.IO.File.WriteToFile(String path, FileMode mode, ReadOnlySpan`1 contents, Encoding encoding)
+   at System.IO.File.WriteAllText(String path, String contents, Encoding encoding)
+   at Pencil2.App.Tests.Theming.ThemeManagerTests.ApplyInsertsThePersistedDarkThemeAndSwapsBackToLight() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ThemeManagerTests.cs:line 21
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+student sort header interactions: System.UnauthorizedAccessException: Access to the path 'C:\Users\cheka\AppData\Local\Temp\pencil2-apptests-f09350cb01be4a05a26360580bf9bf73' is denied.
+   at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.TestHost..ctor(String dir, Boolean encrypted, Boolean keepFiles, TimeProvider clock) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestHost.cs:line 15
+   at Pencil2.App.Tests.Students.StudentSortHeaderTests.ClickingDifferentHeadersKeepsSortKeyAndDirectionIndicatorInAgreement() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Students\StudentSortHeaderTests.cs:line 20
+   at Program.<>c__DisplayClass0_0.<<<Main>$>g__Check|0>d.MoveNext() in D:\Projects\dotnetschool\.scratch\ui-sizing-audit\probe\Program.cs:line 22

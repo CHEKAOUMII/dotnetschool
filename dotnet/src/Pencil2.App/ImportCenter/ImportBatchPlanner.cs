@@ -82,13 +82,18 @@ public static class ImportBatchPlanner
             return Array.Empty<string>();
         }
 
-        SearchOption option = includeSubfolders ? SearchOption.AllDirectories : SearchOption.TopDirectoryOnly;
+        var enumerationOptions = new EnumerationOptions
+        {
+            IgnoreInaccessible = true,
+            RecurseSubdirectories = includeSubfolders,
+        };
         try
         {
-            return FilterPaths(Directory.EnumerateFiles(folder, "*.xlsx", option).ToList());
+            return FilterPaths(Directory.EnumerateFiles(folder, "*.xlsx", enumerationOptions));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
         {
+            Serilog.Log.Warning(ex, "Failed to enumerate import batch folder {Folder}", folder);
             return Array.Empty<string>();
         }
     }
@@ -103,7 +108,7 @@ public static class ImportBatchPlanner
         Match match = NameTimestamp.Match(fileName);
         if (match.Success
             && DateTime.TryParseExact(
-                match.Groups[1].Value,
+                match.Groups[1].ValueSpan,
                 "ddMMyyyyHHmmss",
                 CultureInfo.InvariantCulture,
                 DateTimeStyles.AssumeLocal,

@@ -187,7 +187,7 @@ public sealed class EfAssignmentCorrectionStore : IAssignmentCorrectionStore
             {
                 throw new BusinessRuleException("تم تعديل هذا التعيين في جلسة أخرى؛ يرجى إعادة التحميل.", "CONCURRENT_CHANGE", ex);
             }
-            catch (DbUpdateException ex) when (DbFailureClassifier.Classify(ex) is DbFailure.Duplicate or DbFailure.ConcurrentChange)
+            catch (DbUpdateException ex) when (DbFailureClassifier.ClassifyChain(ex) is DbFailure.Duplicate or DbFailure.ConcurrentChange)
             {
                 throw new BusinessRuleException("تم تعديل هذا التعيين في جلسة أخرى؛ يرجى إعادة التحميل.", "CONCURRENT_CHANGE", ex);
             }

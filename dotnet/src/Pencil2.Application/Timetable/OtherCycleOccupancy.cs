@@ -112,14 +112,16 @@ public sealed class OtherCycleOccupancy
         List<TimetableValidationDiagnostic> diagnostics = [];
         foreach (TimetableDataRow row in rows.Where(r => !string.Equals(r.CycleCode, currentCycle, StringComparison.OrdinalIgnoreCase)))
         {
-            if (TimetableDocumentCodec.TryDecode(row.DataJson, out TimetableDocument? document, out string? error) && document is not null)
+            if (TimetableDocumentCodec.TryDecode(row.DataJson, out TimetableDocument? document, out _) && document is not null)
             {
                 documents.Add((row.CycleCode, document));
             }
             else
             {
-                diagnostics.Add(TimetableValidationDiagnostic.IncompleteCheck("OTHER_CYCLE_UNREADABLE",
-                    $"Timetable for cycle '{row.CycleCode}' cannot be checked: {error}", cycleCode: row.CycleCode));
+                diagnostics.Add(TimetableValidationDiagnostic.IncompleteCheck(
+                    "OTHER_CYCLE_UNREADABLE",
+                    $"تعذر التحقق من جدول الحصص للسلك '{row.CycleCode}'.",
+                    cycleCode: row.CycleCode));
             }
         }
         return FromDocuments(documents, diagnostics);
@@ -299,7 +301,7 @@ public sealed class OtherCycleOccupancy
                 {
                     diagnostics.Add(TimetableValidationDiagnostic.IncompleteCheck(
                         "OTHER_CYCLE_UNRESOLVED_TEACHER",
-                        $"Teacher '{activity.Teacher.GetSafeDisplayName()}' in cycle '{cycleCode}' has an unresolved database identity.",
+                        $"الأستاذ '{activity.Teacher.GetSafeDisplayName()}' في السلك '{cycleCode}' غير مطابق بعد مع سجل الأساتذة.",
                         cycleCode: cycleCode,
                         teacherKey: activity.TeacherKey));
                 }

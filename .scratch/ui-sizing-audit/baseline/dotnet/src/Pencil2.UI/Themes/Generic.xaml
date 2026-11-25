@@ -1,0 +1,5 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+  <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="pack://application:,,,/Pencil2.UI;component/Themes/Templates.Layout.xaml" />
+  </ResourceDictionary.MergedDictionaries>
+</ResourceDictionary>

@@ -473,4 +473,15 @@ public sealed class TimetableDocumentCodecTests
         Assert.Equal("catalog", decodedActivity.Subject.MatchStatus);
         Assert.Contains("التاريخ والجغرافيا", decoded.Subjects);
     }
+
+    [Fact]
+    public void TryDecodeReturnsCleanArabicReasonWithoutLeakingJsonExceptionDetails()
+    {
+        bool ok = TimetableDocumentCodec.TryDecode("{broken-raw-token", out TimetableDocument? doc, out string? error);
+
+        Assert.False(ok);
+        Assert.Null(doc);
+        Assert.Equal("تعذر قراءة بيانات جدول الحصص المحفوظة.", error);
+        Assert.DoesNotContain("broken-raw-token", error, StringComparison.OrdinalIgnoreCase);
+    }
 }

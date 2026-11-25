@@ -469,6 +469,32 @@ public sealed class TimetableWorkspaceTests
     }
 
     [Fact]
+    public async Task ExternalModificationWhileSavingOrOnReadErrorNeverFaultsOrLeaksRawMessage()
+    {
+        var pendingSave = new BlockingTimetableSaveService();
+        var failingStore = new FailingListTimetableDataStore();
+        var session = new TimetableWorkspaceSession(_validator, pendingSave, failingStore);
+        ITimetableWorkspace ws = session.GetOrCreateWorkspace(Year, Cycle, new TimetableDocument(), 1, "gen-1");
+
+        // 1. When ListByYearAsync throws IOException, diagnostic uses clean Arabic without raw exception message
+        await session.NotifyExternalModificationAsync(Year, CycleCodes.Collegial);
+        TimetableValidationDiagnostic diag = Assert.Single(ws.OtherCycles.IncompleteCheckDiagnostics);
+        Assert.Equal("OTHER_CYCLE_REFRESH_FAILED", diag.Code);
+        Assert.Equal("تعذر التحقق من جداول الأسلاك الأخرى بسبب خطأ في القراءة.", diag.Message);
+        Assert.DoesNotContain("raw-disk-io-error", diag.Message, StringComparison.OrdinalIgnoreCase);
+
+        // 2. While workspace IsSaving is true, NotifyExternalModificationAsync does not throw InvalidOperationException
+        failingStore.ThrowOnList = false;
+        Task<TimetableSaveResult> inFlight = ws.SaveAsync(pendingSave);
+        Assert.True(ws.IsSaving);
+
+        await session.NotifyExternalModificationAsync(Year, CycleCodes.Collegial);
+
+        pendingSave.Completion.SetResult(TimetableSaveResult.Saved(2, "gen-1"));
+        await inFlight;
+    }
+
+    [Fact]
     public void ChangeReportRecordsCommittedAndPendingOperationsWithSlotsAndResources()
     {
         var ws = CreateWorkspace();
@@ -586,5 +612,30 @@ public sealed class TimetableWorkspaceTests
             _rows.Remove((schoolYear, cycleCode));
             return Task.CompletedTask;
         }
+    }
+
+    private sealed class BlockingTimetableSaveService : ITimetableSaveService
+    {
+        public TaskCompletionSource<TimetableSaveResult> Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public Task<TimetableSaveResult> SaveAsync(TimetableSaveRequest request, CancellationToken ct = default) => Completion.Task;
+    }
+
+    private sealed class FailingListTimetableDataStore : ITimetableDataStore
+    {
+        public bool ThrowOnList { get; set; } = true;
+
+        public Task<TimetableDataRow?> GetAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<TimetableDataRow?>(null);
+
+        public Task<IReadOnlyList<TimetableDataRow>> ListByYearAsync(string schoolYear, CancellationToken ct = default) =>
+            ThrowOnList
+                ? throw new System.IO.IOException("raw-disk-io-error")
+                : Task.FromResult<IReadOnlyList<TimetableDataRow>>([]);
+
+        public Task UpsertAsync(string schoolYear, string cycleCode, string json, CancellationToken ct = default) =>
+            Task.CompletedTask;
+
+        public Task DeleteAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.CompletedTask;
     }
 }

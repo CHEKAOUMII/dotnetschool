@@ -5,6 +5,7 @@ using Pencil2.Application.Grades;
 using Pencil2.Application.StageRules;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Absences;
+using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Students;
 
@@ -21,6 +22,11 @@ public sealed record StudentProfileDto(
     CalculationReferenceDateSelection? ReferenceDate = null)
 {
     public int SubjectCount => Subjects.Count;
+    public bool HasSubjects => Subjects.Count > 0;
+    public bool HasHistory => History.Count > 0;
+    public bool HasAbsenceMonths => AbsenceMonths.Count > 0;
+    public bool ShowIncompleteRulesWarning => HasSubjects && Averages?.Incomplete == true;
+    public bool ShowLegacyPolicyWarning => HasSubjects && Averages?.Metadata.Policy?.IsLegacy == true;
     public double TotalAbsenceHours => JustifiedHours + UnjustifiedHours;
     public string? PassingText => Averages is { General: { } average, Metadata.Policy: { } policy }
         ? policy.IsPassing(average) ? "ناجح" : "غير ناجح" : null;
@@ -116,15 +122,8 @@ public sealed class StudentProfileQuery(
                     },
                 };
             }
-            TermSubjectAverages first = StudentAverages.ComputeTermSubjectAverages(dedup, 1, branch, context);
-            TermSubjectAverages second = StudentAverages.ComputeTermSubjectAverages(dedup, 2, branch, context);
-            var annual = new Dictionary<string, double>(StringComparer.Ordinal);
-            foreach (string subject in first.Values.Keys.Union(second.Values.Keys, StringComparer.Ordinal))
-            {
-                bool hasFirst = first.Values.TryGetValue(subject, out double a);
-                bool hasSecond = second.Values.TryGetValue(subject, out double b);
-                annual[subject] = GradeValues.Round2(hasFirst && hasSecond ? (a + b) / 2 : hasFirst ? a : b);
-            }
+            IReadOnlyDictionary<string, double> annual =
+                StudentAverages.ComputeAnnualSubjectAverages(dedup, branch, context);
             var subjects = groups.OrderBy(x => x.Key, StringComparer.Create(CultureInfo.GetCultureInfo("ar"), true))
                 .Select(x => new StudentCardSubject(x.Key, annual.TryGetValue(x.Key, out double average) ? average : null,
                     StudentGradeGrouping.BuildSemesterGroups(x.Value), StudentGradeGrouping.ShowSemesterHeaders(x.Value))).ToArray();
@@ -187,10 +186,9 @@ public sealed class StudentProfileQuery(
         string monthText = namedMonth > 0 ? namedMonth.ToString(CultureInfo.InvariantCulture) : AbsenceMonth.Canonicalize(raw);
         if (int.TryParse(monthText, NumberStyles.None, CultureInfo.InvariantCulture, out int month) && month is >= 1 and <= 12)
         {
-            string start = schoolYear.Split('/', '-')[0];
-            if (int.TryParse(start, NumberStyles.None, CultureInfo.InvariantCulture, out int year) && year >= 2000)
+            if (SchoolYearCalendar.TryToYearMonth(schoolYear, month, out string? yearMonth))
             {
-                return $"{(month >= 9 ? year : year + 1):D4}-{month:D2}";
+                return yearMonth;
             }
             return namedMonth > 0 ? raw : $"m-{month:D2}";
         }

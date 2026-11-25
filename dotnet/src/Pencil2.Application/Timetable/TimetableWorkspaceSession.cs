@@ -19,6 +19,7 @@ public sealed class TimetableWorkspaceSession : ITimetableWorkspaceSession
     public ITimetableWorkspace? CurrentWorkspace => _currentWorkspace;
     public string? CurrentSchoolYear => _currentSchoolYear;
     public string? CurrentCycleCode => _currentCycleCode;
+    public TimetableSaveResult? LastExitSaveFailure { get; private set; }
     public bool HasActiveWorkspace => CurrentWorkspace is not null;
     public bool IsDirty => CurrentWorkspace?.IsDirty == true;
 
@@ -194,16 +195,39 @@ public sealed class TimetableWorkspaceSession : ITimetableWorkspaceSession
             try
             {
                 var allRows = await _dataStore.ListByYearAsync(schoolYear, ct).ConfigureAwait(false);
-                OtherCycleOccupancy otherCycles = OtherCycleOccupancy.FromStoredRows(allRows, _currentCycleCode!);
+                if (_currentWorkspace is null || _currentWorkspace.IsSaving || _currentCycleCode is null)
+                {
+                    return;
+                }
 
+                OtherCycleOccupancy otherCycles = OtherCycleOccupancy.FromStoredRows(allRows, _currentCycleCode);
                 _currentWorkspace.UpdateOtherCycles(otherCycles);
+            }
+            catch (InvalidOperationException) when (_currentWorkspace?.IsSaving == true)
+            {
+                // Active save revalidates other-cycle occupancy inside its transaction.
             }
             catch (Exception ex) when (ex is System.IO.IOException or System.Data.Common.DbException or TimetableDocumentException)
             {
-                OtherCycleOccupancy previous = _currentWorkspace.OtherCycles;
-                _currentWorkspace.UpdateOtherCycles(new OtherCycleOccupancy(previous.TeacherSlots, previous.RoomSlots,
-                    previous.IncompleteCheckDiagnostics.Append(TimetableValidationDiagnostic.IncompleteCheck(
-                        "OTHER_CYCLE_REFRESH_FAILED", ex.Message, cycleCode: cycleCode)), previous.ActiveCycleCodes));
+                if (_currentWorkspace is not null && !_currentWorkspace.IsSaving)
+                {
+                    try
+                    {
+                        OtherCycleOccupancy previous = _currentWorkspace.OtherCycles;
+                        _currentWorkspace.UpdateOtherCycles(new OtherCycleOccupancy(
+                            previous.TeacherSlots,
+                            previous.RoomSlots,
+                            previous.IncompleteCheckDiagnostics.Append(TimetableValidationDiagnostic.IncompleteCheck(
+                                "OTHER_CYCLE_REFRESH_FAILED",
+                                "تعذر التحقق من جداول الأسلاك الأخرى بسبب خطأ في القراءة.",
+                                cycleCode: cycleCode)),
+                            previous.ActiveCycleCodes));
+                    }
+                    catch (InvalidOperationException)
+                    {
+                        // Workspace began saving concurrently; transaction will revalidate.
+                    }
+                }
             }
         }
     }
@@ -239,6 +263,7 @@ public sealed class TimetableWorkspaceSession : ITimetableWorkspaceSession
 
     public async Task<bool> HandleExitAsync(WorkspaceExitChoice choice, CancellationToken ct = default)
     {
+        LastExitSaveFailure = null;
         if (_currentWorkspace is null || !_currentWorkspace.IsDirty)
         {
             return true;
@@ -249,6 +274,11 @@ public sealed class TimetableWorkspaceSession : ITimetableWorkspaceSession
             case WorkspaceExitChoice.Save:
             {
                 var result = await _currentWorkspace.SaveAsync(_saveService, ct: ct).ConfigureAwait(false);
+                if (!result.Success)
+                {
+                    LastExitSaveFailure = result;
+                }
+
                 return result.Success;
             }
 

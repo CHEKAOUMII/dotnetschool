@@ -7,29 +7,11 @@
              FontFamily="{DynamicResource Pencil.FontMain}">
   <ui:PageScaffold Title="إدخال النقط"
                    Subtitle="إدخال نقط التلاميذ حسب القسم والمادة والدورة ثم حفظها دفعة واحدة"
-                   Badge="{Binding Total, StringFormat='المجموع: {0}'}">
+                   Badge="{Binding SchoolYearLabel}">
     <ui:PageScaffold.Actions>
-      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-        <Button Style="{StaticResource Ui.Button.Toolbar}"
-                Command="{Binding LoadCommand}"
-                Margin="0,0,8,0"
-                AutomationProperties.Name="تحميل كشف النقط">
-          <StackPanel Orientation="Horizontal">
-            <TextBlock Text="{x:Static ui:Icons.Refresh}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
-            <TextBlock Text="تحميل" VerticalAlignment="Center" />
-          </StackPanel>
-        </Button>
-        <Button Style="{StaticResource Ui.Button.Primary}"
-                Command="{Binding SaveCommand}"
-                IsEnabled="{Binding CanSave}"
-                AutomationProperties.Name="حفظ نقط كشف النقط">
-          <StackPanel Orientation="Horizontal">
-            <TextBlock Text="{x:Static ui:Icons.Save}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
-            <TextBlock Text="حفظ" VerticalAlignment="Center" />
-          </StackPanel>
-        </Button>
+      <WrapPanel>
         <Button Content="تصحيح النقطة المحددة" Command="{Binding BeginCorrectionCommand}"
-                IsEnabled="{Binding CanCorrect}" Margin="8,0,0,0"
+                IsEnabled="{Binding CanCorrect}" Margin="0,0,8,0"
                 AutomationProperties.Name="تصحيح نقطة تاريخية بعد التأكيد">
           <Button.Style>
             <Style TargetType="Button" BasedOn="{StaticResource Ui.Button.Toolbar}">
@@ -42,7 +24,7 @@
           </Button.Style>
         </Button>
         <Button Content="تصحيح هوية الأستاذ" Command="{Binding BeginTeacherCorrectionCommand}"
-                IsEnabled="{Binding CanCorrectTeacher}" Margin="8,0,0,0"
+                IsEnabled="{Binding CanCorrectTeacher}" Margin="0,0,8,0"
                 AutomationProperties.Name="تصحيح هوية الأستاذ لنقطة تاريخية بعد التأكيد">
           <Button.Style>
             <Style TargetType="Button" BasedOn="{StaticResource Ui.Button.Toolbar}">
@@ -54,65 +36,88 @@
             </Style>
           </Button.Style>
         </Button>
-      </StackPanel>
+        <Button Style="{StaticResource Ui.Button.Primary}"
+                Command="{Binding SaveCommand}"
+                IsEnabled="{Binding CanSave}"
+                Visibility="{Binding IsEmpty, Converter={StaticResource Ui.InverseBoolToVisibility}}"
+                AutomationProperties.Name="حفظ نقط كشف النقط">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static ui:Icons.Save}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+            <TextBlock Text="حفظ النقط" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </WrapPanel>
     </ui:PageScaffold.Actions>
 
     <ui:PageScaffold.Filters>
-      <WrapPanel Orientation="Horizontal">
-        <ui:FormField Label="السنة الدراسية" Width="140" Margin="0,0,12,12">
-          <TextBox Text="{Binding Filter.SchoolYear, UpdateSourceTrigger=PropertyChanged}"
-                   FlowDirection="LeftToRight"
-                   IsReadOnly="True"
-                   AutomationProperties.Name="السنة الدراسية لتصفية كشف النقط" />
-        </ui:FormField>
-        <ui:FormField Label="السلك" Width="120" Margin="0,0,12,12">
-          <TextBox Text="{Binding Filter.CycleCode, UpdateSourceTrigger=PropertyChanged}"
-                   FlowDirection="LeftToRight"
-                   IsReadOnly="True"
-                   AutomationProperties.Name="السلك لتصفية كشف النقط" />
-        </ui:FormField>
-        <ui:FormField Label="القسم" Width="140" Margin="0,0,12,12">
-          <TextBox Text="{Binding Filter.ClassName, UpdateSourceTrigger=PropertyChanged}"
-                   AutomationProperties.Name="القسم لتصفية كشف النقط" />
-        </ui:FormField>
-        <ui:FormField Label="المادة" Width="140" Margin="0,0,12,12">
-          <TextBox Text="{Binding Filter.Subject, UpdateSourceTrigger=PropertyChanged}"
-                   AutomationProperties.Name="المادة لتصفية كشف النقط" />
-        </ui:FormField>
-        <ui:FormField Label="الدورة" Width="120" Margin="0,0,12,12">
-          <TextBox Text="{Binding Filter.Semester, UpdateSourceTrigger=PropertyChanged}"
-                   AutomationProperties.Name="الدورة لتصفية كشف النقط" />
-        </ui:FormField>
-        <ui:FormField Label="الصفحة" Width="90" Margin="0,0,12,12">
-          <TextBox Text="{Binding Page, UpdateSourceTrigger=PropertyChanged}"
-                   FlowDirection="LeftToRight"
-                   AutomationProperties.Name="رقم صفحة كشف النقط" />
-        </ui:FormField>
-      </WrapPanel>
+      <StackPanel>
+        <WrapPanel Margin="0,0,0,8">
+          <TextBlock Text="اختر القسم والمادة والدورة لتحميل الكشف."
+                     Style="{StaticResource Ui.Text.BodyStrong}" Margin="0,0,12,0" />
+          <TextBlock Text="{Binding CycleLabel, StringFormat='السلك: {0}'}"
+                     Style="{StaticResource Ui.Text.Muted}" />
+        </WrapPanel>
+        <WrapPanel>
+          <ui:FormField Label="القسم" Width="140" Margin="0,0,12,12">
+            <ui:LookupPicker ItemsSource="{Binding SectionOptions}"
+                             DisplayMemberPath="LabelAr"
+                             SecondaryMemberPath="LabelFr"
+                             IdentifierMemberPath="Code"
+                             SelectedValuePath="Value"
+                             SelectedValue="{Binding Filter.ClassName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             Placeholder="اختر القسم"
+                             AutomationProperties.Name="القسم لتصفية كشف النقط" />
+          </ui:FormField>
+          <ui:FormField Label="المادة" Width="140" Margin="0,0,12,12">
+            <ui:LookupPicker ItemsSource="{Binding SubjectOptions}"
+                             DisplayMemberPath="LabelAr"
+                             SecondaryMemberPath="LabelFr"
+                             IdentifierMemberPath="Code"
+                             SelectedValuePath="Value"
+                             SelectedValue="{Binding Filter.Subject, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             Placeholder="اختر المادة"
+                             AutomationProperties.Name="المادة لتصفية كشف النقط" />
+          </ui:FormField>
+          <ui:FormField Label="الدورة" Width="120" Margin="0,0,12,12">
+            <ui:LookupPicker ItemsSource="{Binding SemesterOptions}"
+                             DisplayMemberPath="LabelAr"
+                             SecondaryMemberPath="LabelFr"
+                             IdentifierMemberPath="Code"
+                             SelectedValuePath="Value"
+                             SelectedValue="{Binding Filter.Semester, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             Placeholder="اختر الدورة"
+                             AutomationProperties.Name="الدورة لتصفية كشف النقط" />
+          </ui:FormField>
+          <Button Content="تحميل كشف النقط" Command="{Binding LoadCommand}"
+                  Style="{StaticResource Ui.Button.Toolbar}" VerticalAlignment="Bottom" Margin="0,0,0,12" />
+        </WrapPanel>
+      </StackPanel>
     </ui:PageScaffold.Filters>
 
     <ui:StateView IsBusy="{Binding IsBusy}"
                   BusyText="جارٍ تحميل كشف النقط…"
                   IsEmpty="{Binding IsEmpty}"
-                  EmptyIcon="{x:Static ui:Icons.Document}"
-                  EmptyTitle="لا توجد نقط محمّلة"
-                  EmptyText="غيّر معايير التصفية ثم أعد التحميل."
-                  RetryCommand="{Binding LoadCommand}">
-      <ui:StateView.EmptyAction>
-        <Button Content="تحميل"
-                Style="{StaticResource Ui.Button.Toolbar}"
-                Command="{Binding LoadCommand}"
-                AutomationProperties.Name="تحميل كشف النقط" />
-      </ui:StateView.EmptyAction>
+                  EmptyIcon="{x:Static ui:Icons.Document}">
+      <ui:StateView.Style>
+        <Style TargetType="ui:StateView" BasedOn="{StaticResource Ui.StateView}">
+          <Setter Property="EmptyTitle" Value="لم يُحمّل كشف النقط بعد" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding HasLoadedCurrentScope}" Value="True">
+              <Setter Property="EmptyTitle" Value="لا توجد نقط للنطاق المحدد" />
+              <Setter Property="EmptyText" Value="اختر قسمًا أو مادة أو دورة أخرى، ثم حمّل الكشف." />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </ui:StateView.Style>
 
       <Grid>
         <Grid.RowDefinitions>
           <RowDefinition Height="Auto" />
           <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <Border Margin="0,0,0,12" Padding="12" BorderThickness="1">
+        <Border Margin="0,0,0,12">
           <Border.Style>
-            <Style TargetType="Border">
+            <Style TargetType="Border" BasedOn="{StaticResource Ui.Card}">
               <Style.Triggers>
                 <DataTrigger Binding="{Binding CorrectionEditor}" Value="{x:Null}">
                   <Setter Property="Visibility" Value="Collapsed" />
@@ -160,7 +165,7 @@
                 AutoGenerateColumns="False"
                 CanUserAddRows="False"
                 CanUserDeleteRows="False"
-                IsReadOnly="{Binding IsReadOnly}"
+                IsReadOnly="{Binding IsEditingBlocked}"
                 SelectionMode="Single"
                 AutomationProperties.Name="جدول إدخال النقط">
         <DataGrid.Columns>
@@ -193,10 +198,21 @@
     </ui:StateView>
 
     <ui:PageScaffold.Footer>
-      <ui:InfoBar Message="{Binding StatusMessage}"
-                  Visibility="{Binding StatusMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
-                  AutomationProperties.LiveSetting="Polite"
-                  Margin="0" />
+      <StackPanel>
+        <ui:PagerControl Page="{Binding Page}"
+                         TotalPages="{Binding TotalPages}"
+                         Total="{Binding Total}"
+                         PageSize="{Binding PageSize}"
+                         PrevCommand="{Binding PrevPageCommand}"
+                         NextCommand="{Binding NextPageCommand}"
+                         GoToPageCommand="{Binding GoToPageCommand}"
+                         Visibility="{Binding IsEmpty, Converter={StaticResource Ui.InverseBoolToVisibility}}"
+                         AutomationProperties.Name="ترقيم صفحات كشف النقط" />
+        <ui:InfoBar Message="{Binding StatusMessage}"
+                    Visibility="{Binding StatusMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
+                    AutomationProperties.LiveSetting="Polite"
+                    Margin="0" />
+      </StackPanel>
     </ui:PageScaffold.Footer>
   </ui:PageScaffold>
 </UserControl>

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.Auth;
@@ -18,13 +19,22 @@ public sealed class HistoricalCorrectionTests
     private const string HistoricalYear = "2025/2026";
     private const string CurrentYear = "2026/2027";
     private const string Cycle = "C";
+    private const string SeededAuditReason = "Seeded prior audit";
+    private const string ForgedAuditReason = "Forged audit";
+    private const string SeededAuditJson = "{\"seeded\":true}";
+    private const string VerifiedReason = "Verified record";
 
     [Fact]
     public async Task ConfirmedStudentCorrectionChangesOnlyItsAnnualRowAndAuditsReason()
     {
         await using Database db = await Database.CreateAsync();
         var fields = new Dictionary<string, object?> { ["full_name"] = "Corrected" };
-        StudentCorrectionRequest request = new(db.HistoricalId, HistoricalYear, fields, null, "Verified record");
+        StudentCorrectionRequest request = new(db.HistoricalId, HistoricalYear, fields, null, VerifiedReason);
+        int priorAuditCount;
+        await using (Pencil2DbContext before = db.Factory.CreateDbContext())
+        {
+            priorAuditCount = await before.AuditLog.CountAsync();
+        }
 
         var outcome = await db.CorrectAsync(request);
         Assert.True(outcome.Success);
@@ -35,19 +45,86 @@ public sealed class HistoricalCorrectionTests
         Assert.Equal("Corrected", students[0].FullName);
         Assert.Equal("EXISTING-1", students[0].Section);
         Assert.Equal("Current", students[1].FullName);
+        Assert.Equal(priorAuditCount + 1, await check.AuditLog.CountAsync());
         AuditLogEntry audit = await check.AuditLog.AsNoTracking()
             .Where(row => row.EntityType == nameof(Student) && row.Action == AuditAction.Updated)
             .SingleAsync();
         Assert.Equal(7, audit.ActorUserId);
         Assert.Equal(Cycle, audit.CycleCode);
-        Assert.Contains(HistoricalYear, audit.Reason);
-        Assert.Contains("Verified record", audit.Reason);
+        Assert.Equal(db.HistoricalId.ToString(CultureInfo.InvariantCulture), audit.EntityId);
+        Assert.Equal(HistoricalStudentReason(VerifiedReason), audit.Reason);
         Assert.Contains("Historical", audit.BeforeJson);
         Assert.Contains("Corrected", audit.AfterJson);
 
         BusinessRuleException refused = await Assert.ThrowsAsync<BusinessRuleException>(() =>
             db.Service.UpdateAsync(db.HistoricalId, fields));
         Assert.Equal(AcademicWriteGuardErrorCodes.NonCurrentYear, refused.Code);
+    }
+
+    [Theory]
+    [InlineData("add")]
+    [InlineData("change")]
+    [InlineData("delete")]
+    public async Task RogueAuditWriteInSameSaveDuringStudentCorrectionIsRejectedAndRollsBack(string auditWrite)
+    {
+        await using Database db = await Database.CreateAsync();
+        AuditRollbackBaseline baseline = await SeedRollbackBaselineAsync(db);
+        var request = new StudentCorrectionRequest(
+            db.HistoricalId,
+            HistoricalYear,
+            new Dictionary<string, object?> { ["full_name"] = "Corrected" },
+            null,
+            VerifiedReason);
+        var execution = new CorrectionExecution(db.Actor, new FixedClock());
+        using PendingCorrection pending = execution.Prepare(StudentCommandService.CorrectionFor(request, Cycle));
+        using ConfirmedCorrection confirmed = pending.Confirm(request.Reason);
+
+        BusinessRuleException error = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            confirmed.ExecuteAsync(token => db.Unit.ExecuteAsync(async inner =>
+            {
+                await using DbContextLease lease = db.Scope.Lease();
+                await StageRogueAuditWriteAsync(
+                    lease.Context, auditWrite, baseline.AuditId, db.HistoricalId, inner);
+                await db.Service.CorrectHistoricalStudentAsync(request, inner);
+            }, token)));
+
+        Assert.Equal(AcademicWriteGuardErrorCodes.NonCurrentYear, error.Code);
+        await AssertRollbackPersistedAsync(db, baseline);
+    }
+
+    [Theory]
+    [InlineData("add")]
+    [InlineData("change")]
+    [InlineData("delete")]
+    public async Task RogueAuditWriteInSecondSaveDuringStudentCorrectionRollsBackStudentAndValidAudit(string auditWrite)
+    {
+        await using Database db = await Database.CreateAsync();
+        AuditRollbackBaseline baseline = await SeedRollbackBaselineAsync(db);
+        var request = new StudentCorrectionRequest(
+            db.HistoricalId,
+            HistoricalYear,
+            new Dictionary<string, object?> { ["full_name"] = "Corrected" },
+            null,
+            VerifiedReason);
+        var execution = new CorrectionExecution(db.Actor, new FixedClock());
+        using PendingCorrection pending = execution.Prepare(StudentCommandService.CorrectionFor(request, Cycle));
+        using ConfirmedCorrection confirmed = pending.Confirm(request.Reason);
+
+        BusinessRuleException error = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            confirmed.ExecuteAsync(token => db.Unit.ExecuteAsync(async inner =>
+            {
+                var outcome = await db.Service.CorrectHistoricalStudentAsync(request, inner);
+                Assert.True(outcome.Success);
+                Assert.Equal(1, outcome.Updated);
+
+                await using DbContextLease lease = db.Scope.Lease();
+                await StageRogueAuditWriteAsync(
+                    lease.Context, auditWrite, baseline.AuditId, db.HistoricalId, inner);
+                await lease.Context.SaveChangesAsync(inner);
+            }, token)));
+
+        Assert.Equal(AcademicWriteGuardErrorCodes.NonCurrentYear, error.Code);
+        await AssertRollbackPersistedAsync(db, baseline);
     }
 
     [Fact]
@@ -386,6 +463,100 @@ public sealed class HistoricalCorrectionTests
         Assert.Equal(fromHistorical ? db.RuleSetId : currentRuleSetId, persisted);
     }
 
+    private static async Task StageRogueAuditWriteAsync(
+        Pencil2DbContext context,
+        string auditWrite,
+        int priorAuditId,
+        int studentId,
+        CancellationToken cancellationToken)
+    {
+        if (auditWrite == "add")
+        {
+            context.AuditLog.Add(new AuditLogEntry
+            {
+                UtcAt = new DateTime(2026, 11, 4, 12, 0, 0, DateTimeKind.Utc),
+                ActorUserId = 7,
+                Action = AuditAction.Updated,
+                EntityType = nameof(Student),
+                EntityId = studentId.ToString(CultureInfo.InvariantCulture),
+                CycleCode = Cycle,
+                Reason = ForgedAuditReason,
+            });
+            return;
+        }
+
+        AuditLogEntry prior = await context.AuditLog.SingleAsync(
+            row => row.Id == priorAuditId, cancellationToken);
+        if (auditWrite == "change")
+        {
+            prior.Reason = ForgedAuditReason;
+            return;
+        }
+
+        if (auditWrite == "delete")
+        {
+            context.AuditLog.Remove(prior);
+            return;
+        }
+
+        throw new ArgumentOutOfRangeException(nameof(auditWrite), auditWrite, "Unknown audit write.");
+    }
+
+    private static async Task<AuditRollbackBaseline> SeedRollbackBaselineAsync(Database db)
+    {
+        await using (Pencil2DbContext seed = db.CreateSeedContext())
+        {
+            seed.AuditLog.Add(new AuditLogEntry
+            {
+                UtcAt = new DateTime(2026, 11, 3, 12, 0, 0, DateTimeKind.Utc),
+                ActorUserId = 7,
+                Action = AuditAction.Created,
+                EntityType = nameof(Student),
+                EntityId = db.HistoricalId.ToString(CultureInfo.InvariantCulture),
+                CycleCode = Cycle,
+                AfterJson = SeededAuditJson,
+                Reason = SeededAuditReason,
+            });
+            await seed.SaveChangesAsync();
+        }
+
+        await using Pencil2DbContext check = db.Factory.CreateDbContext();
+        AuditLogEntry seeded = await check.AuditLog.AsNoTracking()
+            .SingleAsync(row => row.Reason == SeededAuditReason);
+        Student student = await check.Students.AsNoTracking()
+            .SingleAsync(row => row.Id == db.HistoricalId);
+        return new AuditRollbackBaseline(
+            seeded.Id,
+            await check.AuditLog.CountAsync(),
+            student.UpdatedAt);
+    }
+
+    private static async Task AssertRollbackPersistedAsync(
+        Database db,
+        AuditRollbackBaseline baseline)
+    {
+        await using Pencil2DbContext check = db.Factory.CreateDbContext();
+        Student student = await check.Students.AsNoTracking()
+            .SingleAsync(row => row.Id == db.HistoricalId);
+        Assert.Equal("Historical", student.FullName);
+        Assert.Equal(baseline.StudentUpdatedAt, student.UpdatedAt);
+
+        List<AuditLogEntry> audits = await check.AuditLog.AsNoTracking().ToListAsync();
+        Assert.Equal(baseline.AuditCount, audits.Count);
+        AuditLogEntry seeded = Assert.Single(audits, row => row.Id == baseline.AuditId);
+        Assert.Equal(SeededAuditReason, seeded.Reason);
+        Assert.Equal(SeededAuditJson, seeded.AfterJson);
+        Assert.DoesNotContain(audits, row => row.Reason == ForgedAuditReason);
+        Assert.DoesNotContain(audits, row => row.Reason == HistoricalStudentReason(VerifiedReason));
+        Assert.DoesNotContain(audits, row =>
+            row.EntityType == nameof(Student) && row.Action == AuditAction.Updated);
+    }
+
+    private static string HistoricalStudentReason(string reason) =>
+        $"تصحيح تاريخي {HistoricalYear} ({StudentCommandService.CorrectStudentOperation}): {reason}";
+
+    private sealed record AuditRollbackBaseline(int AuditId, int AuditCount, DateTime StudentUpdatedAt);
+
     private sealed class OpenSnapshot : ISchoolYearCalendarSnapshot
     {
         public bool IsClosed(string schoolYear) => false;
@@ -408,11 +579,20 @@ public sealed class HistoricalCorrectionTests
     private sealed class Database : IAsyncDisposable
     {
         private readonly string _path;
-        private Database(string path, Pencil2DbContextFactory factory, StudentCommandService service, EfUnitOfWork unit, Actor actor, int id, int ruleSetId)
+        private Database(
+            string path,
+            Pencil2DbContextFactory factory,
+            StudentCommandService service,
+            AmbientDbScope scope,
+            EfUnitOfWork unit,
+            Actor actor,
+            int id,
+            int ruleSetId)
         {
             _path = path;
             Factory = factory;
             Service = service;
+            Scope = scope;
             Unit = unit;
             Actor = actor;
             HistoricalId = id;
@@ -421,6 +601,7 @@ public sealed class HistoricalCorrectionTests
 
         public Pencil2DbContextFactory Factory { get; }
         public StudentCommandService Service { get; }
+        public AmbientDbScope Scope { get; }
         public EfUnitOfWork Unit { get; }
         public Actor Actor { get; }
         public int HistoricalId { get; }
@@ -483,7 +664,7 @@ public sealed class HistoricalCorrectionTests
             var guard = new AcademicWriteGuard(actor, snapshot, clock);
             var unit = new EfUnitOfWork(ambient);
             var service = new StudentCommandService(repo, actor, unit, guard, clock);
-            return new Database(path, factory, service, unit, actor, studentId, ruleSetId);
+            return new Database(path, factory, service, ambient, unit, actor, studentId, ruleSetId);
         }
 
         public ValueTask DisposeAsync()

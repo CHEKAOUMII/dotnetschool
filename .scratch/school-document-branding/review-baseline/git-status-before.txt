@@ -1,0 +1,39 @@
+ M .gitignore
+ M dotnet/Directory.Packages.props
+ M dotnet/src/Pencil2.App/App.xaml.cs
+ M dotnet/src/Pencil2.App/Dashboard/DashboardViewModel.cs
+ M dotnet/src/Pencil2.App/Dashboard/JourneyModels.cs
+ M dotnet/src/Pencil2.App/Dashboard/StudentDashboardQuery.cs
+ M dotnet/src/Pencil2.App/Dashboard/Views/DashboardView.xaml
+ M dotnet/src/Pencil2.App/Pencil2.App.csproj
+ M dotnet/src/Pencil2.App/Services/AppComposition.cs
+ M dotnet/src/Pencil2.App/Shell/ShellWindow.xaml.cs
+ M dotnet/src/Pencil2.App/Students/StudentsListViewModel.cs
+ M dotnet/src/Pencil2.App/Students/Views/StudentsListView.xaml
+ M dotnet/src/Pencil2.App/Teachers/TeachersViewModel.cs
+ M dotnet/src/Pencil2.App/Teachers/Views/TeachersView.xaml
+ M dotnet/src/Pencil2.App/Timetable/TimetableRedistributionViewModel.cs
+ M dotnet/src/Pencil2.App/Timetable/TimetableViewModel.cs
+ M dotnet/src/Pencil2.App/Timetable/Views/TimetableRedistributionView.xaml
+ M dotnet/src/Pencil2.App/Timetable/Views/TimetableView.xaml
+ M dotnet/src/Pencil2.UI/Themes/Tokens.xaml
+ M dotnet/tests/Pencil2.App.Tests/Architecture/MvvmArchitectureTests.cs
+ M dotnet/tests/Pencil2.App.Tests/DashboardTests.cs
+ M dotnet/tests/Pencil2.App.Tests/Students/StudentsListViewModelTests.cs
+ M dotnet/tests/Pencil2.App.Tests/Teachers/TeachersViewModelListTests.cs
+ M dotnet/tools/PdfSpike/output/arabic-spike.pdf
+?? .scratch/school-document-branding/
+?? .scratch/shared-document-output/
+?? docs/reviews/code-review-2026-11-12.md
+?? docs/reviews/egm-codebase-2026-11-12/
+?? dotnet/package-win-x64.ps1
+?? dotnet/release/
+?? dotnet/src/Pencil2.App/Common/Documents/
+?? dotnet/src/Pencil2.App/Students/StudentListPdfDocument.cs
+?? dotnet/src/Pencil2.App/Teachers/TeacherListPdfDocument.cs
+?? dotnet/src/Pencil2.App/Timetable/Output/TimetablePdfDocument.cs
+?? dotnet/src/Pencil2.App/Timetable/Output/TimetablePdfSnapshot.cs
+?? dotnet/tests/Pencil2.App.Tests/Common/Documents/
+?? dotnet/tests/Pencil2.App.Tests/Common/PdfListDocumentTests.cs
+?? dotnet/tests/Pencil2.App.Tests/Timetable/TimetablePdfDocumentTests.cs
+?? dotnet/tests/Pencil2.App.Tests/Timetable/TimetablePdfSnapshotTests.cs

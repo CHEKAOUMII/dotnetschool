@@ -1,13 +1,20 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
+using System.Windows;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Documents;
+using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Common.Session;
 using Pencil2.App.Navigation;
-using Pencil2.Application.Auth;
+using Pencil2.App.Services;
 using Pencil2.App.Timetable.Output;
+using Pencil2.Application.Auth;
+using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Timetable;
+using Pencil2.UI.Controls;
 
 namespace Pencil2.App.Timetable;
 
@@ -24,6 +31,7 @@ public sealed class TeacherLookupItem
     public string SafeDisplayName { get; }
     public string DisplayName { get; }
     public int? TeacherId { get; }
+    public string AssignedSections { get; init; } = string.Empty;
 
     public TeacherLookupItem(string key, string safeDisplayName, string displayName, int? teacherId = null)
     {
@@ -52,7 +60,11 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
     private readonly ITimetableQuery? _query;
     private readonly IActorProvider? _actorProvider;
     private readonly ITimetableOutputService? _output;
+    private readonly IDocumentOutputService? _documents;
     private readonly INavigationService? _navigation;
+    private readonly ISchoolIdentityStore? _identityStore;
+    private readonly IMessageService? _messages;
+    private ITimetableWorkspace? _subscribedWorkspace;
 
     private TimetableTab _activeTab = TimetableTab.Teachers;
     private object? _navigationParameter;
@@ -115,7 +127,10 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         ITimetableSaveService? saveService = null,
         IActorProvider? actorProvider = null,
         ITimetableOutputService? output = null,
-        INavigationService? navigation = null)
+        INavigationService? navigation = null,
+        IDocumentOutputService? documentOutput = null,
+        ISchoolIdentityStore? identityStore = null,
+        IMessageService? messages = null)
         : base(errors)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
@@ -124,7 +139,10 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         _saveService = saveService;
         _actorProvider = actorProvider;
         _output = output;
+        _documents = documentOutput;
         _navigation = navigation;
+        _identityStore = identityStore;
+        _messages = messages;
 
         SwitchTabCommand = GuardedSyncCommand<TimetableTab>(tab => ActiveTab = tab);
         ExecuteTeacherSearchCommand = GuardedSyncCommand(ExecuteTeacherSearch);
@@ -134,7 +152,12 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         RedoCommand = GuardedSyncCommand(() => Redo(), () => CanMutate && Workspace?.CanRedo == true);
         SaveCommand = GuardedCommand(ct => SaveAsync(ct), () => CanMutate && Workspace?.IsDirty == true);
         CancelChangesCommand = GuardedSyncCommand(CancelChanges, () => CanMutate && Workspace?.IsDirty == true);
+        ConfirmClearSelectedLessonsCommand = GuardedCommand(
+            ConfirmAndClearSelectedLessonsAsync,
+            () => !IsBusy && TeacherTab?.CanClearSelectedLessons == true);
         PrintCommand = GuardedCommand(PrintActiveTabAsync, () => CanOutput && !string.IsNullOrWhiteSpace(ActiveResource));
+        PdfPreviewCommand = GuardedCommand(PreviewPdfAsync, () => Workspace is not null && _documents is not null
+            && !IsBusy && !string.IsNullOrWhiteSpace(ActiveResource));
         ExportXmlCommand = GuardedCommand(ExportXmlAsync, () => CanOutput);
         ExportCsvCommand = GuardedCommand(ct => ExportChangesAsync(TimetableChangeReportFormat.Csv, ct), () => CanOutput);
         ExportJsonCommand = GuardedCommand(ct => ExportChangesAsync(TimetableChangeReportFormat.Json, ct), () => CanOutput);
@@ -157,7 +180,9 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         RedoCommand = GuardedSyncCommand(() => Redo(), () => false);
         SaveCommand = GuardedCommand(_ => Task.CompletedTask, () => false);
         CancelChangesCommand = GuardedSyncCommand(CancelChanges, () => false);
+        ConfirmClearSelectedLessonsCommand = GuardedCommand(_ => Task.CompletedTask, () => false);
         PrintCommand = GuardedCommand(PrintActiveTabAsync, () => false);
+        PdfPreviewCommand = GuardedCommand(PreviewPdfAsync, () => false);
         ExportXmlCommand = GuardedCommand(ExportXmlAsync, () => false);
         ExportCsvCommand = GuardedCommand(ct => ExportChangesAsync(TimetableChangeReportFormat.Csv, ct), () => false);
         ExportJsonCommand = GuardedCommand(ct => ExportChangesAsync(TimetableChangeReportFormat.Json, ct), () => false);
@@ -166,6 +191,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
     }
 
     public ITimetableWorkspace? Workspace => _session?.CurrentWorkspace;
+    public string SchoolYear => Workspace?.SchoolYear ?? string.Empty;
     public bool CanWriteTimetable => _actorProvider is not null
         && AccessPolicy.IsAllowed(_actorProvider.Current, Capability.TimetableWrite);
     public bool CanMutate => CanWriteTimetable && !IsBusy && Workspace?.IsSaving != true;
@@ -195,7 +221,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         }
     }
     public IReadOnlyList<TimetableWorkspaceChangeReport> ChangeReports => Workspace?.GetChangeReport() ?? [];
-    public IReadOnlyList<string> ClassAssignments => Workspace is { } workspace
+    public IReadOnlyList<string> ClassAssignments => HasSelectedClass && Workspace is { } workspace
         ? workspace.GetClassLessons(SelectedClass).Select(a =>
             $"{a.Subject.SubjectName} — {a.StudentsLabel} — {(a.Teacher ?? workspace.DraftDocument.ResolveTeacher(a.TeacherKey)).GetSafeDisplayName()} — {a.Room.OriginalLabel}").Distinct().ToArray()
         : [];
@@ -226,7 +252,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         {
             if (_teacherTab is null && Workspace is not null)
             {
-                _teacherTab = new TimetableTeacherTabViewModel(Workspace, CanWriteTimetable);
+                _teacherTab = new TimetableTeacherTabViewModel(Workspace, CanWriteTimetable, ErrorSink, _messages);
             }
             return _teacherTab;
         }
@@ -266,7 +292,9 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
     public IRelayCommand RedoCommand { get; }
     public IAsyncRelayCommand SaveCommand { get; }
     public IRelayCommand CancelChangesCommand { get; }
+    public IAsyncRelayCommand ConfirmClearSelectedLessonsCommand { get; }
     public IRelayCommand PrintCommand { get; }
+    public IRelayCommand PdfPreviewCommand { get; }
     public IRelayCommand EscapeCommand { get; }
     public IAsyncRelayCommand ExportXmlCommand { get; }
     public IAsyncRelayCommand ExportCsvCommand { get; }
@@ -377,8 +405,73 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         }
         else
         {
-            StatusMessage = $"فشل الحفظ: {result.ErrorMessage}";
+            string errorText = result.ErrorMessage ?? "تعذر حفظ جدول الحصص.";
+            if (result.FailureException is { } failureEx)
+            {
+                UserError described = DescribeError(failureEx);
+                if (!string.IsNullOrEmpty(described.ReferenceSuffix))
+                {
+                    errorText += described.ReferenceSuffix;
+                }
+            }
+
+            StatusMessage = $"فشل الحفظ: {errorText}";
+            _messages?.Toast(errorText, MessageSeverity.Error);
         }
+    }
+
+    private async Task ConfirmAndClearSelectedLessonsAsync(CancellationToken ct)
+    {
+        if (TeacherTab is not { } tab || !tab.ClearSelectedLessonsCommand.CanExecute(null))
+        {
+            return;
+        }
+
+        if (_messages is not null)
+        {
+            ConfirmResult confirm = await _messages.ConfirmAsync(
+                new ConfirmRequest(
+                    Title: "مسح الحصص",
+                    Message: "مسح الحصص المحددة بالكامل؟",
+                    Type: ConfirmType.Danger,
+                    ConfirmText: "مسح الحصص",
+                    CancelText: "إلغاء"),
+                ct).ConfigureAwait(true);
+            if (!confirm.Confirmed)
+            {
+                return;
+            }
+        }
+        else if (!ConfirmClearWithDialog())
+        {
+            return;
+        }
+
+        tab.ClearSelectedLessonsCommand.Execute(null);
+    }
+
+    private static bool ConfirmClearWithDialog()
+    {
+        Window? owner = System.Windows.Application.Current?.Windows.OfType<Window>().FirstOrDefault(w => w.IsActive)
+            ?? (System.Windows.Application.Current?.MainWindow is { IsVisible: true } main ? main : null);
+        DialogWindow dialog = new()
+        {
+            Owner = owner,
+            WindowStartupLocation = owner is null ? WindowStartupLocation.CenterScreen : WindowStartupLocation.CenterOwner,
+        };
+        dialog.Configure(
+            title: "مسح الحصص",
+            message: "مسح الحصص المحددة بالكامل؟",
+            detail: null,
+            severity: DialogSeverity.Danger,
+            wide: false,
+            buttons:
+            [
+                new DialogButton("مسح الحصص", Danger: true, IsDefault: true),
+                new DialogButton("إلغاء", IsCancel: true),
+            ]);
+        dialog.ShowDialog();
+        return dialog.SelectedButtonIndex == 0;
     }
 
     private async Task PrintActiveTabAsync(CancellationToken ct)
@@ -387,16 +480,35 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         {
             return;
         }
+
         using IDisposable busy = BeginBusy();
+        await _output.PrintPreparedAsync(
+            () => CaptureActiveTabSnapshot(workspace),
+            _identityStore,
+            ct).ConfigureAwait(true);
+    }
+
+    private TimetablePdfSnapshot CaptureActiveTabSnapshot(ITimetableWorkspace workspace)
+    {
         TimetableOutputKind kind = ActiveTab switch
         {
             TimetableTab.Students => TimetableOutputKind.Class,
             TimetableTab.Rooms => TimetableOutputKind.Room,
             _ => TimetableOutputKind.Teacher,
         };
-        await _output.PrintAsync(new TimetablePrintRequest(workspace.SchoolYear, workspace.CycleCode,
-            workspace.IsDirty, kind, ActiveResource, workspace.DraftDocument, [])
-            { Validation = workspace.ValidationResult }, ct).ConfigureAwait(true);
+        string context = $"بحث الأساتذة: {TeacherSearchText} — المادة: {TeacherSubjectFilter} — المستوى: {StudentLevelFilter}";
+        return TimetablePdfSnapshot.Capture(new TimetablePrintRequest(
+            workspace.SchoolYear,
+            workspace.CycleCode,
+            workspace.IsDirty,
+            kind,
+            ActiveResource,
+            workspace.DraftDocument,
+            [])
+        {
+            Validation = workspace.ValidationResult,
+            ShowSeal = false,
+        }, TimeProvider.System.GetLocalNow(), context);
     }
 
     private async Task ExportXmlAsync(CancellationToken ct)
@@ -406,6 +518,29 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
             using IDisposable busy = BeginBusy();
             await _output.ExportTeachersXmlAsync(workspace, ct).ConfigureAwait(true);
         }
+    }
+
+    private async Task PreviewPdfAsync(CancellationToken ct)
+    {
+        if (Workspace is not { } workspace || _documents is null)
+        {
+            return;
+        }
+
+        using IDisposable busy = BeginBusy();
+        using var admission = CancellationTokenSource.CreateLinkedTokenSource(ct, PageToken);
+        PreviewAdmission result = _output is not null
+            ? await _output.PreviewPdfAsync(
+                () => CaptureActiveTabSnapshot(workspace),
+                _documents,
+                _identityStore,
+                admission.Token).ConfigureAwait(true)
+            : await TimetableOutputService.OpenPreparedPdfAsync(
+                () => CaptureActiveTabSnapshot(workspace),
+                _documents,
+                _identityStore,
+                admission.Token).ConfigureAwait(true);
+        DocumentPreviewFeedback.NotifyIfClosing(result, _messages, message => StatusMessage = message);
     }
 
     private async Task ExportChangesAsync(TimetableChangeReportFormat format, CancellationToken ct)
@@ -419,7 +554,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
 
     private async Task OpenImportAsync(CancellationToken ct)
     {
-        if (_navigation is not null && await _navigation.CanNavigateToAsync("settings-imports", ct).ConfigureAwait(true))
+        if (_navigation is not null)
         {
             await _navigation.NavigateAsync("settings-imports", ct).ConfigureAwait(true);
         }
@@ -432,11 +567,13 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         {
             SaveCommand?.NotifyCanExecuteChanged();
             CancelChangesCommand?.NotifyCanExecuteChanged();
+            ConfirmClearSelectedLessonsCommand?.NotifyCanExecuteChanged();
             ToggleEditModeCommand?.NotifyCanExecuteChanged();
             OnPropertyChanged(nameof(CanMutate));
             UndoCommand?.NotifyCanExecuteChanged();
             RedoCommand?.NotifyCanExecuteChanged();
             PrintCommand?.NotifyCanExecuteChanged();
+            PdfPreviewCommand?.NotifyCanExecuteChanged();
             ExportXmlCommand?.NotifyCanExecuteChanged();
             ExportCsvCommand?.NotifyCanExecuteChanged();
             ExportJsonCommand?.NotifyCanExecuteChanged();
@@ -696,6 +833,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         {
             if (SetProperty(ref _studentLevelFilter, value))
             {
+                SelectedClass = string.Empty;
                 FilterClassOptions();
             }
         }
@@ -706,13 +844,16 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         get => _selectedClass;
         set
         {
-            if (SetProperty(ref _selectedClass, value))
+            if (SetProperty(ref _selectedClass, value ?? string.Empty))
             {
+                OnPropertyChanged(nameof(HasSelectedClass));
                 RefreshClassGrid();
                 RefreshIssues();
             }
         }
     }
+
+    public bool HasSelectedClass => !string.IsNullOrWhiteSpace(SelectedClass);
 
     public TimetableGridModel ClassGridModel
     {
@@ -827,6 +968,10 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
 
         if (parameter is TimetableTab tab)
         {
+            if (tab == TimetableTab.Students)
+            {
+                SelectedClass = string.Empty;
+            }
             ActiveTab = tab;
             return;
         }
@@ -839,6 +984,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         else if (string.Equals(s, "students", StringComparison.OrdinalIgnoreCase)
               || string.Equals(s, "classes", StringComparison.OrdinalIgnoreCase))
         {
+            SelectedClass = string.Empty;
             ActiveTab = TimetableTab.Students;
         }
         else if (string.Equals(s, "rooms", StringComparison.OrdinalIgnoreCase))
@@ -885,10 +1031,18 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
             }
 
             var workspace = await _session.GetOrLoadWorkspaceAsync(schoolYear, cycleCode, ct).ConfigureAwait(true);
-            workspace.DraftChanged -= OnWorkspaceDraftChanged;
-            workspace.DraftChanged += OnWorkspaceDraftChanged;
+            if (!ReferenceEquals(_subscribedWorkspace, workspace))
+            {
+                if (_subscribedWorkspace is not null)
+                {
+                    _subscribedWorkspace.DraftChanged -= OnWorkspaceDraftChanged;
+                }
 
-            TeacherTab = new TimetableTeacherTabViewModel(workspace, CanWriteTimetable)
+                _subscribedWorkspace = workspace;
+                workspace.DraftChanged += OnWorkspaceDraftChanged;
+            }
+
+            TeacherTab = new TimetableTeacherTabViewModel(workspace, CanWriteTimetable, ErrorSink, _messages)
             {
                 IsEditMode = _isEditMode
             };
@@ -901,6 +1055,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         }
         RefreshActiveTabGrid();
         RefreshIssues();
+        OnPropertyChanged(nameof(SchoolYear));
     }
 
     private void OnWorkspaceDraftChanged(object? sender, TimetableDraftChangedEventArgs e)
@@ -913,6 +1068,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         PopulateAllCatalogs();
         RefreshActiveTabGrid();
         RefreshIssues();
+        OnPropertyChanged(nameof(SchoolYear));
         OnPropertyChanged(nameof(IsDirty));
         OnPropertyChanged(nameof(CanMutate));
         OnPropertyChanged(nameof(ChangeReports));
@@ -926,6 +1082,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         RedoCommand.NotifyCanExecuteChanged();
         SaveCommand.NotifyCanExecuteChanged();
         CancelChangesCommand.NotifyCanExecuteChanged();
+        ConfirmClearSelectedLessonsCommand.NotifyCanExecuteChanged();
     }
 
     private void RefreshIssues()
@@ -972,7 +1129,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         string prevLevel = StudentLevelFilter;
         StudentLevelOptions.Clear();
         StudentLevelOptions.Add("جميع المستويات");
-        var levels = doc.Classes
+        var levels = GetSections(doc)
             .Select(ExtractLevel)
             .Where(l => !string.IsNullOrWhiteSpace(l))
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -1070,6 +1227,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
                 .ToList();
         }
 
+        var activitiesByTeacher = doc.Activities.ToLookup(activity => activity.TeacherKey, StringComparer.OrdinalIgnoreCase);
         TeacherOptions.Clear();
         foreach (var t in candidates.OrderBy(t => t.GetSafeDisplayName(), StringComparer.Ordinal))
         {
@@ -1077,7 +1235,10 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
                 t.TeacherKey,
                 t.GetSafeDisplayName(),
                 t.DisplayName,
-                t.TeacherId));
+                t.TeacherId)
+            {
+                AssignedSections = TimetableAssignmentRoster.AssignedClasses(activitiesByTeacher[t.TeacherKey]),
+            });
         }
 
         if (currentSelectedKey is not null)
@@ -1132,17 +1293,15 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         var doc = Workspace.DraftDocument;
         string prevClass = SelectedClass;
 
-        var candidates = doc.Classes.Count > 0
-            ? doc.Classes
-            : doc.Activities.SelectMany(a => a.Classes).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var candidates = GetSections(doc);
 
         if (!string.IsNullOrWhiteSpace(StudentLevelFilter) && StudentLevelFilter != "جميع المستويات")
         {
-            candidates = candidates.Where(c => string.Equals(ExtractLevel(c), StudentLevelFilter, StringComparison.OrdinalIgnoreCase)).ToList();
+            candidates = candidates.Where(c => string.Equals(ExtractLevel(c), StudentLevelFilter, StringComparison.OrdinalIgnoreCase));
         }
 
         ClassOptions.Clear();
-        foreach (string c in candidates.Order(StringComparer.Ordinal))
+        foreach (string c in candidates.Order(SectionCodeComparer))
         {
             ClassOptions.Add(c);
         }
@@ -1151,15 +1310,21 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         {
             SelectedClass = prevClass;
         }
-        else if (ClassOptions.Count > 0)
-        {
-            SelectedClass = ClassOptions[0];
-        }
         else
         {
             SelectedClass = string.Empty;
         }
     }
+
+    private static readonly StringComparer SectionCodeComparer = StringComparer.Create(
+        CultureInfo.InvariantCulture, CompareOptions.IgnoreCase | CompareOptions.NumericOrdering);
+
+    private static IEnumerable<string> GetSections(TimetableDocument document) =>
+        document.Classes.Select(label => StudentGroupReference.Parse(label).ClassName)
+            .Select(section => document.ResolveSectionCode(section) ?? section)
+            .Concat(document.Activities.SelectMany(activity => activity.Classes))
+            .Where(section => section.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase);
 
     private void RefreshActiveTabGrid()
     {
@@ -1200,6 +1365,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
 
     private void RefreshClassGrid()
     {
+        OnPropertyChanged(nameof(ClassAssignments));
         if (Workspace is null || string.IsNullOrWhiteSpace(SelectedClass))
         {
             ClassGridModel = TimetableGridModel.Empty;
@@ -1212,7 +1378,6 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         }
 
         var lessons = Workspace.GetClassLessons(SelectedClass);
-        OnPropertyChanged(nameof(ClassAssignments));
         ClassGridModel = TimetableGridModel.FromClass(lessons, Workspace.DraftDocument, Workspace.ValidationResult);
 
         var stats = TimetableGridModel.CalculateStudentStats(lessons);
@@ -1285,9 +1450,10 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
     public override void Dispose()
     {
         _teacherTab?.Dispose();
-        if (_session?.CurrentWorkspace is { } ws)
+        if (_subscribedWorkspace is not null)
         {
-            ws.DraftChanged -= OnWorkspaceDraftChanged;
+            _subscribedWorkspace.DraftChanged -= OnWorkspaceDraftChanged;
+            _subscribedWorkspace = null;
         }
         base.Dispose();
     }

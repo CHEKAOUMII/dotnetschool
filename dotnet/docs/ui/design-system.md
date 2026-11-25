@@ -34,6 +34,7 @@ Contrast pairs enforced by test (translucent colors composited over `Surface`):
 - Text ≥ 4.5:1 in both themes: `TextMain`/`TextMuted`/`TextLight` on `Surface`, `Background`, `SurfaceAlt`, `Sidebar`; `Primary` on `Surface`/`Background`; `OnPrimary` on `Primary`/`PrimaryDark`; `TextMain` on `PrimaryMist`-over-`Surface`; `Success/Warning/Danger/Info/Neutral` on `Surface` and own `*Soft`; `OnPrimary` on `Danger`; every `Grade*` on `Surface`.
 - Non-text ≥ 3:1: `BorderStrong` on `Surface`/`Background`; `Primary` on `Surface`.
 - All pairs are verified by `ContrastTests` in both themes. `Pencil.Accent` was removed in Phase 6; use `Pencil.Border`.
+- Timetable application colors use complete `Pencil.Timetable.<category>.Background/Border/Text` triplets in each theme; `ContrastTests` verifies text and border contrast. Print remains independent from application theme.
 
 ## 2. Typography
 
@@ -93,6 +94,6 @@ Every interactive style: `FocusVisualStyle=Ui.FocusVisual` (2px Primary rounded 
 
 ## 6. Components
 
-`PageScaffold`, `StateView`, `InfoBar`, `FormField`, `SearchBox`, `PagerControl`, `StatCard`/`StatCardRow`, `DetailDrawer`, `DialogWindow`; styles `Ui.Chip*`, `Ui.Card*`, `Ui.FilterPanel`, `Ui.DropZone`; template `Ui.Toast`. APIs are specified in plan §5.6. Built-in Arabic texts live in `UiText.cs`.
+`PageScaffold`, `StateView`, `InfoBar`, `FormField`, `SearchBox`, `LookupPicker`, `PagerControl`, `StatCard`/`StatCardRow`, `DetailDrawer`, `DialogWindow`; styles `Ui.Chip*`, `Ui.Card*`, `Ui.FilterPanel`, `Ui.DropZone`; template `Ui.Toast`. APIs are specified in plan §5.6. Built-in Arabic texts live in `UiText.cs`. Large slot grids use the RTL-aware attached behaviors in `Pencil2.UI.Behaviors`; use WPF's native `DataGrid` navigation when it already satisfies the task.
 
 Profile forms merge `Themes/ProfileForms.xaml` locally and apply `Ui.Profile.FormField`. It sets `FormField.LabelStyle` to `Ui.Profile.Label` (body size, main text color). Other forms retain the default `Ui.Text.Label`. Profile choices use `Ui.Profile.Radio`, `Ui.Profile.Toggle`, and `Ui.Profile.ScaleItem`; checked or selected states have a non-color indicator distinct from keyboard focus.

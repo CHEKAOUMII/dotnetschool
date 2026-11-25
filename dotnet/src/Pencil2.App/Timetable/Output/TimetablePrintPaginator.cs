@@ -12,17 +12,25 @@ public sealed class TimetablePrintPaginator : DocumentPaginator, IDocumentPagina
     private readonly string _heading;
     private readonly Typeface _typeface;
 
-    public TimetablePrintPaginator(FlowDocument document, TimetablePrintRequest request)
+    public TimetablePrintPaginator(FlowDocument document, TimetablePdfSnapshot snapshot)
     {
+        ArgumentNullException.ThrowIfNull(snapshot);
         _inner = ((IDocumentPaginatorSource)document).DocumentPaginator;
         _typeface = new Typeface(document.FontFamily, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal);
-        string resource = request.Kind == TimetableOutputKind.Teacher
-            ? request.Document.ResolveTeacher(request.ResourceLabel).GetSafeDisplayName() : request.ResourceLabel;
-        _heading = $"{request.SchoolYear} — {request.CycleCode} — {resource} — {(request.HasUnsavedChanges ? "مسودة غير محفوظة" : "نسخة محفوظة")}";
-        if (request.Kind == TimetableOutputKind.Redistribution)
+        _heading = $"سنة الوثيقة: {snapshot.DocumentSchoolYear} — {snapshot.CycleCode} — {snapshot.ResourceHeading} — {(snapshot.HasUnsavedChanges ? "مسودة غير محفوظة" : TimetablePdfSnapshot.SavedVersion)}";
+        if (snapshot.Kind == TimetableOutputKind.Redistribution)
         {
             _heading += "\nالقسم والمجموعة | المادة | الأستاذ الحالي | الأستاذ المقترح | الحصص والتوقيت";
         }
+    }
+
+    public TimetablePrintPaginator(FlowDocument document, TimetablePrintRequest request)
+        : this(
+            document,
+            TimetablePdfSnapshot.Capture(
+                request ?? throw new ArgumentNullException(nameof(request)),
+                request.CapturedAt ?? TimeProvider.System.GetLocalNow()))
+    {
     }
 
     public DocumentPaginator DocumentPaginator => this;

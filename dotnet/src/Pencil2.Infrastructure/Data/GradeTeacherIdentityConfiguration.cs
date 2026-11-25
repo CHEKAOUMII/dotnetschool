@@ -7,6 +7,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Pencil2.Domain.Grading;
+using Pencil2.Domain.Teachers;
 
 namespace Pencil2.Infrastructure.Data;
 
@@ -21,5 +22,11 @@ public sealed class GradeTeacherIdentityConfiguration : IEntityTypeConfiguration
         // Legacy idx_grades_year_teacher (schema.final.sql grades): the performance
         // page filters grades per teacher for one school year.
         builder.HasIndex(e => new { e.SchoolYear, e.TeacherId });
+
+        builder.HasOne<Teacher>().WithMany()
+            .HasForeignKey(e => new { e.TeacherId, e.SchoolYear })
+            .HasPrincipalKey(t => new { t.Id, t.SchoolYear })
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

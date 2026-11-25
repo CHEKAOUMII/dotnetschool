@@ -5,9 +5,10 @@
 
 using System.Globalization;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
+using Pencil2.App.Common.Documents;
+using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
 using Pencil2.UI.Theming;
 
@@ -17,39 +18,62 @@ public sealed record StudentListPrintRequest(
     IReadOnlyList<StudentDto> Rows,
     string ClassLabel,
     string SchoolYear,
-    DateTime PrintedAt);
+    DateTime PrintedAt)
+{
+    public DocumentBrandingSnapshot? Branding { get; init; }
+    public bool ShowSeal { get; init; }
+    public StudentListDocumentSnapshot? Snapshot { get; init; }
+}
 
 public interface IStudentListPrintService
 {
     Task PrintAsync(StudentListPrintRequest request, CancellationToken ct = default);
 }
 
-/// <summary>PrintDialog + FlowDocument list printing (no shared Reporting dependency).</summary>
+/// <summary>PrintDialog + FlowDocument list printing with shared institutional branding.</summary>
 public sealed class FlowDocumentStudentListPrintService : IStudentListPrintService
 {
-    public Task PrintAsync(StudentListPrintRequest request, CancellationToken ct = default)
+    private static readonly string[] TableHeaders =
+        ["#", "رمز مسار", "الاسم الكامل", "القسم", "الجنس", "تاريخ الازدياد"];
+
+    private readonly ISchoolIdentityStore? _identityStore;
+
+    public FlowDocumentStudentListPrintService(ISchoolIdentityStore? identityStore = null)
+    {
+        _identityStore = identityStore;
+    }
+
+    public async Task PrintAsync(StudentListPrintRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         ct.ThrowIfCancellationRequested();
-        FlowDocument document = BuildDocument(request);
-        PrintDialog dialog = new();
-        if (dialog.ShowDialog() == true)
-        {
-            document.PageWidth = dialog.PrintableAreaWidth;
-            document.PageHeight = dialog.PrintableAreaHeight;
-            dialog.PrintDocument(
-                ((IDocumentPaginatorSource)document).DocumentPaginator, "لائحة التلاميذ");
-        }
 
-        return Task.CompletedTask;
+        StudentListDocumentSnapshot snapshot = StudentListDocumentSnapshot.FromPrintRequest(request);
+        DocumentBrandingSnapshot? branding = await FlowDocumentPrintHelper.ResolveBrandingAsync(
+            snapshot.ToPdfMetadata(),
+            _identityStore,
+            ct).ConfigureAwait(true);
+
+        FlowDocument document = BuildDocument(snapshot with { Branding = branding });
+        FlowDocumentPrintHelper.PrintWithDialog(document, StudentListDocumentSnapshot.DocumentTitle);
     }
 
-    internal static FlowDocument BuildDocument(StudentListPrintRequest request)
+    internal static FlowDocument BuildDocument(
+        StudentListPrintRequest request,
+        DocumentBrandingSnapshot? branding = null)
     {
+        ArgumentNullException.ThrowIfNull(request);
+        return BuildDocument(StudentListDocumentSnapshot.FromPrintRequest(request, branding));
+    }
+
+    internal static FlowDocument BuildDocument(StudentListDocumentSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+
+        DocumentBrandingSnapshot? effectiveBranding = snapshot.Branding;
         CultureInfo arabic = CultureInfo.GetCultureInfo("ar-MA");
-        string date = request.PrintedAt.ToString("dd/MM/yyyy", arabic);
-        FontFamily font = (FontFamily?)System.Windows.Application.Current?.TryFindResource("Pencil.FontMain")
-            ?? new FontFamily(new Uri("pack://application:,,,/Pencil2.UI;component/Fonts/"), "./#IBM Plex Sans Arabic");
+        string date = snapshot.CapturedAt.DateTime.ToString("dd/MM/yyyy", arabic);
+        FontFamily font = FlowDocumentPrintHelper.ResolveDocumentFont();
 
         FlowDocument document = new()
         {
@@ -57,9 +81,19 @@ public sealed class FlowDocumentStudentListPrintService : IStudentListPrintServi
             FontFamily = font,
             FontSize = 12,
             PagePadding = new Thickness(48),
+            Foreground = ThemeBrushes.Get("Pencil.Print.Text", SystemColors.WindowTextColor),
         };
 
-        Paragraph title = new(new Run("لائحة التلاميذ"))
+        if (effectiveBranding is not null)
+        {
+            FlowDocumentBrandingBuilder.AddLetterhead(
+                document,
+                effectiveBranding,
+                document.Foreground,
+                documentSchoolYear: snapshot.DocumentSchoolYear);
+        }
+
+        Paragraph title = new(new Run(StudentListDocumentSnapshot.DocumentTitle))
         {
             FontSize = 20,
             FontWeight = FontWeights.Bold,
@@ -68,7 +102,7 @@ public sealed class FlowDocumentStudentListPrintService : IStudentListPrintServi
         };
         document.Blocks.Add(title);
 
-        Paragraph subtitle = new(new Run(string.IsNullOrEmpty(request.ClassLabel) ? "كل الأقسام" : request.ClassLabel))
+        Paragraph subtitle = new(new Run(string.IsNullOrEmpty(snapshot.ClassLabel) ? "كل الأقسام" : snapshot.ClassLabel))
         {
             FontSize = 14,
             TextAlignment = TextAlignment.Center,
@@ -77,7 +111,7 @@ public sealed class FlowDocumentStudentListPrintService : IStudentListPrintServi
         document.Blocks.Add(subtitle);
 
         Paragraph meta = new(new Run(
-            $"السنة الدراسية: {request.SchoolYear}   العدد: {request.Rows.Count}   التاريخ: {date}"))
+            $"سنة الوثيقة: {snapshot.DocumentSchoolYear}   العدد: {snapshot.Students.Length}   التاريخ: {date}"))
         {
             FontSize = 11,
             TextAlignment = TextAlignment.Center,
@@ -95,7 +129,7 @@ public sealed class FlowDocumentStudentListPrintService : IStudentListPrintServi
 
         TableRowGroup head = new();
         TableRow header = new() { Background = ThemeBrushes.Get("Pencil.SurfaceAlt", Colors.WhiteSmoke) };
-        foreach (string text in new[] { "#", "رمز مسار", "الاسم الكامل", "القسم", "الجنس", "تاريخ الازدياد" })
+        foreach (string text in TableHeaders)
         {
             header.Cells.Add(HeaderCell(text, font));
         }
@@ -105,7 +139,7 @@ public sealed class FlowDocumentStudentListPrintService : IStudentListPrintServi
 
         TableRowGroup body = new();
         int index = 1;
-        foreach (StudentDto row in request.Rows)
+        foreach (StudentDto row in snapshot.Students)
         {
             TableRow tableRow = new();
             tableRow.Cells.Add(BodyCell(index.ToString(CultureInfo.InvariantCulture), font, true));
@@ -121,13 +155,25 @@ public sealed class FlowDocumentStudentListPrintService : IStudentListPrintServi
         table.RowGroups.Add(body);
         document.Blocks.Add(table);
 
-        Paragraph footer = new(new Run($"تاريخ الطباعة: {date}   برنامج التدبير المدرسي — {request.SchoolYear}"))
+        if (effectiveBranding is not null)
         {
-            FontSize = 10,
-            TextAlignment = TextAlignment.Center,
-            Margin = new Thickness(0, 12, 0, 0),
-        };
-        document.Blocks.Add(footer);
+            FlowDocumentBrandingBuilder.AddApprovalFooter(
+                document,
+                effectiveBranding,
+                snapshot.CapturedAt,
+                snapshot.ShowSeal || effectiveBranding.ShowSeal,
+                document.Foreground);
+        }
+        else
+        {
+            Paragraph footer = new(new Run($"تاريخ الطباعة: {date}   برنامج التدبير المدرسي — {snapshot.DocumentSchoolYear}"))
+            {
+                FontSize = 10,
+                TextAlignment = TextAlignment.Center,
+                Margin = new Thickness(0, 12, 0, 0),
+            };
+            document.Blocks.Add(footer);
+        }
 
         return document;
     }

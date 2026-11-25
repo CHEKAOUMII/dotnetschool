@@ -1,17 +1,32 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
 using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Documents;
 using Microsoft.Extensions.Time.Testing;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
+using Pencil2.App.Services;
+using Pencil2.App.StudentProfile;
+using Pencil2.App.StudentProfile.Views;
 using Pencil2.App.Students;
+using Pencil2.App.Students.Views;
 using Pencil2.App.Tests.TestDoubles;
+using Pencil2.App.Tests.TestSupport;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
+using Pencil2.Application.Profile;
+using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Students;
+using Pencil2.UI.Controls;
 using Xunit;
 
 namespace Pencil2.App.Tests.Students;
 
+[Collection(WpfUiCollectionDefinition.Name)]
 public sealed class StudentsListViewModelTests
 {
     private static StudentDto Dto(
@@ -32,7 +47,7 @@ public sealed class StudentsListViewModelTests
         out FakeListQueries? queries,
         out FakeFilterStore? store,
         out FakePrinter? printer,
-        out FakeNavigation? navigation,
+        out FakeNavigation navigation,
         out FakePrompts? prompts,
         StudentListFilterState? saved = null,
         bool listThrows = false,
@@ -43,14 +58,16 @@ public sealed class StudentsListViewModelTests
         RecordingErrorSink? errors = null,
         bool deleteThrows = false,
         bool printThrows = false,
-        bool cardThrows = false,
-        bool navigationThrows = false,
-        TimeProvider? timeProvider = null)
+        Func<StudentProfileViewModel>? createProfile = null,
+        TimeProvider? timeProvider = null,
+        IDocumentOutputService? documentOutput = null,
+        ISchoolIdentityStore? identityStore = null,
+        INavigationService? navigationOverride = null)
     {
         queries = new FakeListQueries(roster, listThrows, derivedLevels);
         store = new FakeFilterStore(saved ?? new StudentListFilterState());
         printer = new FakePrinter(printThrows);
-        navigation = new FakeNavigation(navigationThrows);
+        navigation = new FakeNavigation();
         prompts = new FakePrompts();
         FakeStudentRepository repo = new() { ThrowOnDelete = deleteThrows };
         FakeActor provider = new(actor);
@@ -61,12 +78,14 @@ public sealed class StudentsListViewModelTests
             prompts,
             errors ?? new RecordingErrorSink(),
             listQueries: queries,
-            cardQuery: new FakeCardQuery(cardThrows),
+            createProfile: createProfile ?? (() => throw new InvalidOperationException("Unexpected profile request.")),
             filterStore: store,
             printer: printer,
-            navigation: navigation,
+            navigation: navigationOverride ?? navigation,
             yearProvider: yearProvider,
-            timeProvider: timeProvider)
+            timeProvider: timeProvider,
+            documentOutput: documentOutput,
+            identityStore: identityStore)
         {
             SchoolYear = schoolYear,
         };
@@ -264,46 +283,157 @@ public sealed class StudentsListViewModelTests
     }
 
     [Fact]
-    public async Task CardOpenLoadsAndCloseResets()
+    public async Task ViewButtonOpensFullProfileInsideRoster()
     {
-        StudentDto student = Dto(1, "M1", "أحمد", "m", "S1", "الأولى");
-        StudentsListViewModel vm = Create([student], out _, out _, out _, out _, out _);
-        await vm.LoadAsync();
+        await WpfTestApp.Run(async () =>
+        {
+            const string dataYear = "2024/2025";
+            StudentDto student = Dto(1, "M1", "أحمد", "m", "S1", "الأولى") with { SchoolYear = dataYear };
+            StudentDto other = Dto(2, "M2", "بدر", "m", "S1", "الأولى") with { SchoolYear = dataYear };
+            TaskCompletionSource ready = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            TaskCompletionSource<int> readThread = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            using StudentsListViewModel vm = Create([student, other], out _, out _, out _, out FakeNavigation navigation, out _,
+                saved: new StudentListFilterState("", "", "S1", ""), schoolYear: dataYear,
+                createProfile: () => CreateProfile(new RosterProfileQuery(student, ready.Task, readThread)));
+            await vm.LoadAsync();
+            vm.Selected = vm.Rows.Single(row => row.Student == other);
+            StudentsListView view = new() { DataContext = vm };
+            view.Measure(new Size(1500, 850));
+            view.Arrange(new Rect(0, 0, 1500, 850));
+            view.UpdateLayout();
+            await view.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+            PageScaffold roster = Assert.Single(VisualDescendants<PageScaffold>(view));
+            Button button = Assert.Single(VisualDescendants<Button>(view),
+                button => AutomationProperties.GetName(button) == $"عرض ملف التلميذ {student.FullName}"
+                    && button.CommandParameter is StudentListRow row && row.Student == student);
 
-        await vm.OpenCardAsync(student);
+            Task loading = Assert.IsAssignableFrom<IAsyncRelayCommand>(button.Command).ExecuteAsync(button.CommandParameter);
+            await view.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.DataBind);
+            view.UpdateLayout();
+            StudentProfileView profileView = Assert.Single(VisualDescendants<StudentProfileView>(view));
+            StudentProfileViewModel profile = Assert.IsType<StudentProfileViewModel>(profileView.DataContext);
+            Assert.Equal(Visibility.Collapsed, roster.Visibility);
+            Assert.True(profile.IsBusy);
+            Assert.False(profile.ShowPicker);
+            Assert.Contains(VisualDescendants<StateView>(profileView),
+                state => state.State == StateViewState.Busy && state.BusyText.Contains(student.FullName, StringComparison.Ordinal));
+            Assert.NotEqual(Environment.CurrentManagedThreadId, await readThread.Task.WaitAsync(TimeSpan.FromSeconds(5)));
 
-        Assert.True(vm.IsCardOpen);
-        Assert.False(vm.IsCardLoading);
-        Assert.Equal(student, vm.CardStudent);
-        Assert.NotNull(vm.Card);
-        Assert.Equal(3.5, vm.Card.JustifiedHours);
+            ready.SetResult();
+            await loading;
+            Assert.Equal(student, profile.Profile?.Student);
 
-        await vm.OpenCardAsync(null);
-        Assert.True(vm.IsCardOpen);
+            Button back = Assert.Single(VisualDescendants<Button>(profileView),
+                button => AutomationProperties.GetName(button) == "العودة");
+            Assert.True(back.IsEnabled);
+            profile.Guidance.LitArabic = 12;
+            Assert.True(vm.IsDirty);
+            navigation.CanLeaveResult = false;
+            await Assert.IsAssignableFrom<IAsyncRelayCommand>(back.Command).ExecuteAsync(null);
+            Assert.Same(profile, vm.OpenedProfile);
 
-        vm.CloseCard();
-        Assert.False(vm.IsCardOpen);
-        Assert.Null(vm.Card);
-        Assert.Null(vm.CardStudent);
+            navigation.CanLeaveResult = true;
+            await Assert.IsAssignableFrom<IAsyncRelayCommand>(back.Command).ExecuteAsync(null);
+            Assert.Equal(Visibility.Visible, roster.Visibility);
+            Assert.Equal("S1", vm.SelectedClass);
+            Assert.Equal(other, vm.Selected?.Student);
+            Assert.False(vm.IsDirty);
+            Assert.Empty(navigation.Pages);
+        });
+    }
+
+    private static IEnumerable<T> VisualDescendants<T>(DependencyObject root) where T : DependencyObject
+    {
+        for (int index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(root, index);
+            if (child is T match)
+            {
+                yield return match;
+            }
+            foreach (T descendant in VisualDescendants<T>(child))
+            {
+                yield return descendant;
+            }
+        }
     }
 
     [Fact]
-    public async Task NavigateToProfileUsesCardThenSelection()
+    public async Task OpenImportCenterNavigatesToSettingsImports()
     {
-        StudentDto student = Dto(1, "M1", "أحمد");
-        StudentsListViewModel vm = Create([student], out _, out _, out _, out FakeNavigation? navigation, out _);
-        await vm.LoadAsync();
-
-        await vm.NavigateToProfileAsync();
-        Assert.Empty(navigation!.Pages);
-
-        vm.Selected = vm.Rows.Single();
-        await vm.NavigateToProfileAsync();
-        Assert.Equal(["student-profile-prototype"], navigation.Pages);
-        Assert.Equal("M1", Assert.IsType<Pencil2.App.StudentProfile.StudentProfileRequest>(navigation.LastParameter).StudentCode);
-
+        using StudentsListViewModel vm = Create([], out _, out _, out _, out FakeNavigation navigation, out _);
         await vm.OpenImportCenterAsync();
-        Assert.Equal(["student-profile-prototype", "settings-imports"], navigation.Pages);
+        Assert.Equal(["settings-imports"], navigation.Pages);
+    }
+
+    [Fact]
+    public async Task OpenImportCenterDeniedForViewerAndRespectsDirtyStateWithRealRouter()
+    {
+        var viewerMessages = new RouterMessages();
+        var viewerNavigation = new NavigationService(
+            viewerMessages,
+            new ResxLocalizer(),
+            new PageRegistry(),
+            FakeModuleAvailability.AllAvailable(),
+            TestActorProvider.ForRole(Roles.Viewer));
+        int viewerFactoryCalls = 0;
+        using StudentsListViewModel viewer = Create(
+            [],
+            out _,
+            out _,
+            out _,
+            out _,
+            out _,
+            navigationOverride: viewerNavigation);
+        viewerNavigation.RegisterFactory("students-list", () => viewer);
+        viewerNavigation.RegisterFactory("settings-imports", () =>
+        {
+            viewerFactoryCalls++;
+            return new object();
+        });
+        Assert.True(await viewerNavigation.NavigateAsync("students-list"));
+        viewer.MarkDirty();
+
+        await viewer.OpenImportCenterAsync();
+
+        Assert.Equal("students-list", viewerNavigation.CurrentPageId);
+        Assert.Equal(0, viewerFactoryCalls);
+        Assert.Equal(0, viewerMessages.ConfirmCalls);
+        Assert.Contains(
+            viewerMessages.Toasts,
+            toast => toast.Message == new ResxLocalizer().GetString("Nav.AccessDenied")
+                && toast.Severity == MessageSeverity.Warning);
+
+        var principalMessages = new RouterMessages { ConfirmAnswer = false };
+        var principalNavigation = new NavigationService(
+            principalMessages,
+            new ResxLocalizer(),
+            new PageRegistry(),
+            FakeModuleAvailability.AllAvailable(),
+            TestActorProvider.ForRole(Roles.Principal));
+        int principalFactoryCalls = 0;
+        using StudentsListViewModel principal = Create(
+            [],
+            out _,
+            out _,
+            out _,
+            out _,
+            out _,
+            navigationOverride: principalNavigation);
+        principalNavigation.RegisterFactory("students-list", () => principal);
+        principalNavigation.RegisterFactory("settings-imports", () =>
+        {
+            principalFactoryCalls++;
+            return new object();
+        });
+        Assert.True(await principalNavigation.NavigateAsync("students-list"));
+        principal.MarkDirty();
+
+        await principal.OpenImportCenterAsync();
+
+        Assert.Equal("students-list", principalNavigation.CurrentPageId);
+        Assert.Equal(1, principalMessages.ConfirmCalls);
+        Assert.Equal(0, principalFactoryCalls);
     }
 
     [Fact]
@@ -339,6 +469,135 @@ public sealed class StudentsListViewModelTests
         Assert.Equal("2024/2025", vm.SchoolYear);
         Assert.Equal("2024/2025", queries!.LastSchoolYear);
         Assert.Equal(1, vm.Total);
+    }
+
+    [Fact]
+    public async Task LoadAndRefreshUseOneCombinedLoadAndLocalInteractionsDoNotReload()
+    {
+        // Candidate 07: each load/refresh is one scoped application load; page,
+        // search, and sort changes then run on the already-loaded in-memory data.
+        List<StudentDto> roster = Enumerable.Range(1, 30)
+            .Select(i => Dto(i, $"M{i}", $"طالب {i}", "m", "S1", "الأولى"))
+            .ToList();
+        StudentsListViewModel vm = Create(roster, out FakeListQueries? queries, out _, out _, out _, out _);
+
+        await vm.LoadAsync();
+
+        Assert.Equal(1, queries!.LoadListCalls);
+        Assert.Equal(0, queries.ListAllCalls);
+        Assert.Equal(0, queries.FilterOptionsCalls);
+        Assert.Equal("2025/2026", queries.LastSchoolYear);
+        Assert.Equal(30, vm.Total);
+
+        await vm.LoadAsync(); // explicit refresh: exactly one more combined load
+        Assert.Equal(2, queries.LoadListCalls);
+        Assert.Equal(0, queries.ListAllCalls);
+        Assert.Equal(0, queries.FilterOptionsCalls);
+
+        vm.NextPageCommand.Execute(null); // page turn: local paging, no reload
+        Assert.Equal(2, vm.Page);
+        Assert.Equal(2, queries.LoadListCalls);
+
+        vm.SearchText = "طالب 1";
+        await vm.SearchNowAsync(); // text search: local filtering, no reload
+        Assert.Equal(11, vm.Total);
+        Assert.Equal(2, queries.LoadListCalls);
+
+        vm.SortCommand.Execute("full_name"); // sort: local, no reload
+        Assert.Equal("full_name", vm.SortColumn);
+        Assert.Equal(2, queries.LoadListCalls);
+    }
+
+    [Fact]
+    public async Task YearChangeWhilePreviousLoadInFlightSuppressesTheStaleResult()
+    {
+        List<StudentDto> rosterA = [Dto(1, "A1", "أول", "m", "S1", "الأولى")];
+        List<StudentDto> rosterB =
+        [
+            Dto(2, "B1", "ثاني", "m", "S1", "الأولى"),
+            Dto(3, "B2", "ثالث", "f", "S2", "الثانية"),
+        ];
+        List<StudentDto> rosterC = Enumerable.Range(1, 5)
+            .Select(i => Dto(10 + i, $"C{i}", $"ج{i}", "m", "S1", "الأولى"))
+            .ToList();
+        FakeYearProvider years = new("2025/2026");
+        StudentsListViewModel vm = Create(
+            rosterA, out FakeListQueries? queries, out _, out _, out _, out _,
+            yearProvider: years, schoolYear: string.Empty);
+        queries!.RostersByYear["2026/2027"] = rosterB;
+        queries.RostersByYear["2027/2028"] = rosterC;
+
+        await vm.LoadAsync();
+        Assert.Equal("2025/2026", vm.SchoolYear);
+        Assert.Equal(1, vm.Total);
+        int callsAfterFirstLoad = queries.LoadListCalls;
+
+        // The 2026/2027 load stays in flight (ignores cancellation) until the gate opens.
+        TaskCompletionSource gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        // Started signal: Task.Run(delegate, token) never invokes the delegate when the
+        // token is already cancelled, so the newer load below could cancel this one
+        // before it begins and the test would pass without ever exercising the stale
+        // suppression after the gate. Awaiting `started` proves the controlled load is
+        // genuinely in flight (parked on the gate) before the newer load cancels it.
+        TaskCompletionSource started = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        queries.LoadHandler = async (year, _) =>
+        {
+            if (year == "2026/2027")
+            {
+                started.TrySetResult();
+                await gate.Task.ConfigureAwait(false);
+            }
+
+            return queries.BuildLoadFor(year);
+        };
+
+        years.ActiveYear = "2026/2027";
+        Task staleLoad = vm.LoadAsync(); // destination change while this load is in flight
+        await started.Task; // the controlled load has actually started before we supersede it
+        years.ActiveYear = "2027/2028";
+        await vm.LoadAsync(); // newer load wins
+
+        Assert.Equal("2027/2028", vm.SchoolYear);
+        Assert.Equal(5, vm.Total);
+        Assert.Equal("2027/2028", queries.LastSchoolYear);
+
+        gate.SetResult();
+        await staleLoad; // the stale 2026/2027 result must not overwrite the newer view
+
+        Assert.Equal("2027/2028", vm.SchoolYear);
+        Assert.Equal(5, vm.Total);
+        Assert.Equal(5, vm.Rows.Count);
+        Assert.Equal(callsAfterFirstLoad + 2, queries.LoadListCalls);
+    }
+
+    [Fact]
+    public async Task PrintFromLaterPageSendsFullFilteredSetWithCapturedDocumentSchoolYear()
+    {
+        List<StudentDto> roster = Enumerable.Range(1, 60)
+            .Select(i => Dto(i, $"M{i:00}", $"تلميذ {i}", "m", "S1", "الأولى"))
+            .Concat(Enumerable.Range(61, 7)
+                .Select(i => Dto(i, $"X{i}", $"آخر {i}", "f", "S2", "الثانية")))
+            .ToList();
+        StudentsListViewModel vm = Create(roster, out _, out _, out FakePrinter? printer, out _, out _);
+        await vm.LoadAsync();
+
+        vm.SelectedClass = "S1";
+        await vm.SearchNowAsync();
+        Assert.Equal(60, vm.Total);
+        Assert.Equal(3, vm.TotalPages);
+
+        vm.LastPageCommand.Execute(null); // print from a later page
+        Assert.Equal(3, vm.Page);
+
+        await vm.PrintAsync();
+
+        Assert.NotNull(printer!.LastRequest);
+        // The document carries the full filtered set, not just the visible page.
+        Assert.Equal(60, printer.LastRequest.Rows.Count);
+        Assert.All(printer.LastRequest.Rows, row => Assert.Equal("S1", row.Section));
+        Assert.Equal("S1", printer.LastRequest.ClassLabel);
+        // Captured document school year: the year the roster was loaded for.
+        Assert.Equal("2025/2026", printer.LastRequest.SchoolYear);
     }
 
     [Fact]
@@ -405,37 +664,19 @@ public sealed class StudentsListViewModelTests
     }
 
     [Fact]
-    public async Task OpenCardAsyncWhenCardQueryThrowsSetsCardErrorAndResetsLoading()
+    public async Task ProfileLoadFailureReturnsToRosterAndReportsError()
     {
         StudentDto student = Dto(1, "M1", "أحمد");
+        var failure = new InvalidOperationException("profile load failed");
         RecordingErrorSink sink = new();
-        StudentsListViewModel vm = Create([student], out _, out _, out _, out _, out FakePrompts? prompts,
-            cardThrows: true, errors: sink);
+        using StudentsListViewModel vm = Create([student], out _, out _, out _, out _, out _, errors: sink,
+            createProfile: () => CreateProfile(new RosterProfileQuery(student, Task.FromException(failure))));
         await vm.LoadAsync();
 
-        await vm.OpenCardAsync(student);
+        await Assert.IsAssignableFrom<IAsyncRelayCommand>(vm.OpenProfileCommand).ExecuteAsync(vm.Rows.Single());
 
-        Assert.True(vm.IsCardOpen);
-        Assert.False(vm.IsCardLoading);
-        Assert.StartsWith("تعذر تحميل بطاقة التلميذ.", vm.CardError, StringComparison.Ordinal);
-        Assert.Single(sink.Described);
-        Assert.Contains(prompts!.Toasts, t => t.StartsWith("تعذر تحميل بطاقة التلميذ.", StringComparison.Ordinal));
-    }
-
-    [Fact]
-    public async Task NavigateToProfileCommandReportsNavigationFailuresToTheErrorSink()
-    {
-        StudentDto student = Dto(1, "M1", "أحمد");
-        RecordingErrorSink sink = new();
-        StudentsListViewModel vm = Create([student], out _, out _, out _, out _, out _,
-            navigationThrows: true, errors: sink);
-        await vm.LoadAsync();
-        vm.Selected = vm.Rows.Single();
-
-        await ((IAsyncRelayCommand)vm.NavigateToProfileCommand).ExecuteAsync(null);
-
-        Assert.Single(sink.Reported);
-        Assert.IsType<InvalidOperationException>(sink.Reported[0]);
+        Assert.Null(vm.OpenedProfile);
+        Assert.Same(failure, Assert.Single(sink.Reported));
         Assert.False(vm.IsBusy);
     }
 
@@ -460,6 +701,269 @@ public sealed class StudentsListViewModelTests
 
         Assert.Equal(1, vm.Total);
         Assert.Equal("أحمد", vm.Rows.Single().Student.FullName);
+    }
+
+    private sealed class FakeDocumentOutput : IDocumentOutputService
+    {
+        public PdfPreviewRequest? Request { get; private set; }
+        public Task<PreviewAdmission> TryOpenPreviewAsync(PdfPreviewRequest request, CancellationToken cancellationToken = default)
+        {
+            Request = request;
+            return Task.FromResult(PreviewAdmission.Accepted);
+        }
+        public Task CloseAsync() => Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task PdfCapturesFilteredRosterAndLoadedYearAsSnapshot()
+    {
+        var roster = Enumerable.Range(1, 30).Select(i => Dto(i, $"M{i}", $"طالب {i}", "m", "S1", "الأولى")).ToList();
+        roster.Add(Dto(31, "other", "آخر", "f", "S2", "الثانية"));
+        var output = new FakeDocumentOutput();
+        var vm = Create(roster, out _, out _, out _, out _, out _, documentOutput: output);
+        await vm.LoadAsync();
+        vm.SearchText = "طالب";
+        vm.SelectedLevel = "الأولى";
+        vm.SelectedClass = "S1";
+        vm.SelectedGender = "m";
+        await vm.SearchNowAsync();
+        vm.SortCommand.Execute("full_name");
+        vm.NextPageCommand.Execute(null);
+        vm.ShowSeal = true;
+        Assert.True(vm.PdfPreviewCommand.CanExecute(null));
+        await vm.PreviewPdfAsync();
+        var request = Assert.IsType<PdfPreviewRequest>(output.Request);
+        vm.SchoolYear = "2026/2027";
+        var document = Assert.IsType<StudentListPdfDocument>(request.Document);
+        Assert.Equal(30, document.Rows.Length);
+        Assert.Equal("2025/2026", request.Metadata.SchoolYear);
+        Assert.True(request.Metadata.ShowSeal);
+        Assert.Contains("القسم: S1", request.Metadata.Context);
+        Assert.Contains("المستوى: الأولى", request.Metadata.Context);
+        Assert.Contains("الجنس: m", request.Metadata.Context);
+        Assert.Contains("البحث: طالب", request.Metadata.Context);
+        Assert.Contains("full_name", request.Metadata.Context);
+        var captured = document.Rows.ToArray();
+        roster.Clear();
+        await vm.ClearFiltersAsync();
+        vm.Dispose();
+        Assert.Equal(captured, document.Rows.ToArray());
+    }
+
+    [Fact]
+    public async Task PdfIsDisabledForEmptyRoster()
+    {
+        var vm = Create([], out _, out _, out _, out _, out _, documentOutput: new FakeDocumentOutput());
+        await vm.LoadAsync();
+        Assert.False(vm.PdfPreviewCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task PrintAndPdfFlushPendingSearchConsistently()
+    {
+        List<StudentDto> roster =
+        [
+            Dto(1, "M1", "أحمد", "m", "S1", "الأولى"),
+            Dto(2, "M2", "بدر", "f", "S2", "الثانية"),
+        ];
+        FakeTimeProvider time = new(new DateTimeOffset(2026, 3, 1, 9, 0, 0, TimeSpan.Zero));
+        FakeDocumentOutput output = new();
+        StudentsListViewModel vm = Create(
+            roster, out _, out _, out FakePrinter? printer, out _, out _,
+            timeProvider: time,
+            documentOutput: output);
+        await vm.LoadAsync();
+
+        vm.SearchText = "أحمد";
+        await vm.PrintAsync();
+
+        Assert.NotNull(printer!.LastRequest);
+        Assert.Single(printer.LastRequest.Rows);
+        Assert.Equal("M1", printer.LastRequest.Rows[0].Code);
+
+        vm.SearchText = "بدر";
+        await vm.PreviewPdfAsync();
+
+        PdfPreviewRequest request = Assert.IsType<PdfPreviewRequest>(output.Request);
+        StudentListPdfDocument document = Assert.IsType<StudentListPdfDocument>(request.Document);
+        Assert.Single(document.Rows);
+        Assert.Equal("M2", document.Rows[0].Code);
+    }
+
+    [Fact]
+    public async Task PrintAndPdfFreezeSelectionYearSealAndTimestampBeforeAwaitingIdentityStore()
+    {
+        List<StudentDto> roster = Enumerable.Range(1, 28)
+            .Select(i => Dto(i, $"M{i:00}", $"تلميذ {i}", "m", "S1", "الأولى"))
+            .ToList();
+        roster.Add(Dto(29, "M29", "آخر", "f", "S2", "الثانية"));
+
+        FakeTimeProvider time = new(new DateTimeOffset(2026, 3, 1, 10, 0, 0, TimeSpan.Zero));
+        DateTimeOffset expectedCapturedAt = time.GetLocalNow();
+        TaskCompletionSource<SchoolIdentity> pendingIdentity = new();
+        FakeIdentityStore identityStore = new(_ => pendingIdentity.Task);
+        FakeDocumentOutput output = new();
+        StudentsListViewModel vm = Create(
+            roster, out _, out _, out FakePrinter? printer, out _, out _,
+            timeProvider: time,
+            documentOutput: output,
+            identityStore: identityStore);
+        await vm.LoadAsync();
+
+        vm.SelectedClass = "S1";
+        await vm.SearchNowAsync();
+        vm.NextPageCommand.Execute(null);
+        Assert.Equal(2, vm.Page);
+        vm.ShowSeal = true;
+
+        Task printTask = vm.PrintAsync();
+        Assert.Equal(1, identityStore.CallCount);
+
+        // Mutate filters, seal, loaded year/reload, and clock while awaiting identity store.
+        vm.ShowSeal = false;
+        vm.SearchText = "لا-يوجد";
+        vm.SelectedClass = string.Empty;
+        vm.SchoolYear = "2026/2027";
+        time.Advance(TimeSpan.FromHours(5));
+
+        pendingIdentity.SetResult(SchoolIdentity.Defaults with
+        {
+            SchoolName = "مدرسة النجاح",
+            SchoolYear = "2026/2027",
+        });
+        await printTask;
+
+        StudentListPrintRequest printRequest = Assert.IsType<StudentListPrintRequest>(printer!.LastRequest);
+        Assert.Equal(28, printRequest.Rows.Count);
+        Assert.Equal("2025/2026", printRequest.SchoolYear);
+        Assert.Equal("S1", printRequest.ClassLabel);
+        Assert.True(printRequest.ShowSeal);
+        Assert.Equal(expectedCapturedAt.DateTime, printRequest.PrintedAt);
+        Assert.NotNull(printRequest.Branding);
+        Assert.Equal("مدرسة النجاح", printRequest.Branding.SchoolName);
+        Assert.Equal("2025/2026", printRequest.Branding.DocumentSchoolYear);
+        Assert.True(printRequest.Branding.ShowSeal);
+
+        // Now verify the same frozen snapshot guarantee for PDF preview.
+        FakeTimeProvider pdfTime = new(new DateTimeOffset(2026, 3, 2, 11, 0, 0, TimeSpan.Zero));
+        DateTimeOffset expectedPdfCapturedAt = pdfTime.GetLocalNow();
+        TaskCompletionSource<SchoolIdentity> pdfIdentityTcs = new();
+        FakeIdentityStore pdfIdentityStore = new(_ => pdfIdentityTcs.Task);
+        FakeDocumentOutput pdfOutput = new();
+        StudentsListViewModel pdfVm = Create(
+            roster, out _, out _, out _, out _, out _,
+            timeProvider: pdfTime,
+            documentOutput: pdfOutput,
+            identityStore: pdfIdentityStore);
+        await pdfVm.LoadAsync();
+
+        pdfVm.SelectedClass = "S1";
+        await pdfVm.SearchNowAsync();
+        pdfVm.NextPageCommand.Execute(null);
+        pdfVm.ShowSeal = true;
+
+        Task pdfTask = pdfVm.PreviewPdfAsync();
+        Assert.Equal(1, pdfIdentityStore.CallCount);
+
+        pdfVm.ShowSeal = false;
+        pdfVm.SearchText = "لا-يوجد";
+        pdfVm.SelectedClass = string.Empty;
+        pdfVm.SchoolYear = "2026/2027";
+        pdfTime.Advance(TimeSpan.FromHours(6));
+
+        pdfIdentityTcs.SetResult(SchoolIdentity.Defaults with
+        {
+            SchoolName = "مدرسة النجاح",
+            SchoolYear = "2026/2027",
+        });
+        await pdfTask;
+
+        PdfPreviewRequest pdfRequest = Assert.IsType<PdfPreviewRequest>(pdfOutput.Request);
+        StudentListPdfDocument pdfDocument = Assert.IsType<StudentListPdfDocument>(pdfRequest.Document);
+        Assert.Equal(28, pdfDocument.Rows.Length);
+        Assert.Equal("2025/2026", pdfRequest.Metadata.SchoolYear);
+        Assert.Contains("القسم: S1", pdfRequest.Metadata.Context, StringComparison.Ordinal);
+        Assert.True(pdfRequest.Metadata.ShowSeal);
+        Assert.Equal(expectedPdfCapturedAt, pdfRequest.Metadata.CapturedAt);
+        Assert.NotNull(pdfRequest.Metadata.Branding);
+        Assert.Equal("مدرسة النجاح", pdfRequest.Metadata.Branding.SchoolName);
+        Assert.Equal("2025/2026", pdfRequest.Metadata.Branding.DocumentSchoolYear);
+        Assert.True(pdfRequest.Metadata.Branding.ShowSeal);
+    }
+
+    [Fact]
+    public async Task PrintAllowsMoreThanPdfLimitWhilePdfRejectsBeforeIdentityStore()
+    {
+        List<StudentDto> roster = Enumerable.Range(1, DocumentOutputService.MaxInputItems + 1)
+            .Select(i => Dto(i, $"M{i:0000}", $"تلميذ {i}", "m", "S1", "الأولى"))
+            .ToList();
+        FakeIdentityStore identityStore = new(_ => Task.FromResult(SchoolIdentity.Defaults));
+        FakeDocumentOutput output = new();
+        StudentsListViewModel vm = Create(
+            roster, out _, out _, out FakePrinter? printer, out _, out _,
+            documentOutput: output,
+            identityStore: identityStore);
+        await vm.LoadAsync();
+
+        await vm.PrintAsync();
+        Assert.NotNull(printer!.LastRequest);
+        Assert.Equal(DocumentOutputService.MaxInputItems + 1, printer.LastRequest.Rows.Count);
+        Assert.Equal(1, identityStore.CallCount);
+
+        await Assert.ThrowsAsync<DocumentOutputLimitException>(() => vm.PreviewPdfAsync());
+        Assert.Equal(1, identityStore.CallCount);
+        Assert.Null(output.Request);
+    }
+
+    [Fact]
+    public async Task EmptySelectionAfterPendingSearchFlushesSkipsIdentityStore()
+    {
+        List<StudentDto> roster =
+        [
+            Dto(1, "M1", "أحمد", "m", "S1", "الأولى"),
+            Dto(2, "M2", "بدر", "f", "S2", "الثانية"),
+        ];
+        FakeTimeProvider time = new(new DateTimeOffset(2026, 3, 1, 9, 0, 0, TimeSpan.Zero));
+        FakeIdentityStore identityStore = new(_ => Task.FromResult(SchoolIdentity.Defaults));
+        FakeDocumentOutput output = new();
+        StudentsListViewModel vm = Create(
+            roster, out _, out _, out FakePrinter? printer, out _, out FakePrompts? prompts,
+            timeProvider: time,
+            documentOutput: output,
+            identityStore: identityStore);
+        await vm.LoadAsync();
+
+        vm.SearchText = "غير-موجود";
+        await vm.PrintAsync();
+
+        Assert.Null(printer!.LastRequest);
+        Assert.Equal(0, identityStore.CallCount);
+        Assert.Contains(prompts!.Toasts, t => t.Contains("لا توجد بيانات للطباعة", StringComparison.Ordinal));
+
+        vm.SearchText = "غير-موجود-أيضا";
+        await vm.PreviewPdfAsync();
+
+        Assert.Null(output.Request);
+        Assert.Equal(0, identityStore.CallCount);
+        Assert.Contains(prompts.Toasts, t => t.Contains("لا توجد بيانات للمعاينة", StringComparison.Ordinal));
+    }
+
+    private sealed class FakeIdentityStore : ISchoolIdentityStore
+    {
+        private readonly Func<CancellationToken, Task<SchoolIdentity>> _get;
+
+        public FakeIdentityStore(Func<CancellationToken, Task<SchoolIdentity>> get) => _get = get;
+
+        public int CallCount { get; private set; }
+
+        public Task<SchoolIdentity> GetAsync(CancellationToken ct = default)
+        {
+            CallCount++;
+            return _get(ct);
+        }
+
+        public Task SaveAsync(SchoolIdentity identity, CancellationToken ct = default) =>
+            Task.CompletedTask;
     }
 
     private sealed class FakeActor : IActorProvider
@@ -495,46 +999,103 @@ public sealed class StudentsListViewModelTests
             _derivedLevels = derivedLevels;
         }
 
-        public Task<PagedResult<StudentDto>> QueryAsync(StudentListFilter filter, string schoolYear, CancellationToken ct = default) =>
-            throw new NotImplementedException();
+        /// <summary>Per-school-year rosters for destination-change tests; falls back to the default roster.</summary>
+        public Dictionary<string, List<StudentDto>> RostersByYear { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>Optional override for the combined load (stale-load tests).</summary>
+        public Func<string, CancellationToken, Task<StudentListLoad>>? LoadHandler { get; set; }
+
+        public int LoadListCalls { get; private set; }
+        public int ListAllCalls { get; private set; }
+        public int FilterOptionsCalls { get; private set; }
 
         public string? LastSchoolYear { get; private set; }
 
+        public List<StudentDto> RowsFor(string schoolYear) =>
+            RostersByYear.TryGetValue(schoolYear, out List<StudentDto>? rows) ? rows : _roster;
+
+        public StudentListLoad BuildLoadFor(string schoolYear)
+        {
+            List<StudentDto> rows = RowsFor(schoolYear);
+            Dictionary<string, string> map = StudentListFiltering.SectionLevelMap(rows);
+            return new StudentListLoad(rows, new StudentListFilterOptions(
+                StudentListFiltering.DistinctLevels(rows, map, _derivedLevels),
+                StudentListFiltering.DistinctClasses(rows, string.Empty, map, _derivedLevels),
+                map,
+                _derivedLevels));
+        }
+
+        public Task<PagedResult<StudentDto>> QueryAsync(StudentListFilter filter, string schoolYear, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+
+        public async Task<StudentListLoad> LoadListAsync(string schoolYear, CancellationToken ct = default)
+        {
+            LoadListCalls++;
+            LastSchoolYear = schoolYear;
+            if (LoadHandler is not null)
+            {
+                return await LoadHandler(schoolYear, ct).ConfigureAwait(false);
+            }
+
+            if (_throw)
+            {
+                throw new InvalidOperationException("store down");
+            }
+
+            return BuildLoadFor(schoolYear);
+        }
+
         public Task<IReadOnlyList<StudentDto>> ListAllAsync(StudentListFilter filter, string schoolYear, CancellationToken ct = default)
         {
+            ListAllCalls++;
             if (_throw)
             {
                 throw new InvalidOperationException("store down");
             }
 
             LastSchoolYear = schoolYear;
-            return Task.FromResult<IReadOnlyList<StudentDto>>(_roster);
+            return Task.FromResult<IReadOnlyList<StudentDto>>(RowsFor(schoolYear));
         }
 
         public Task<StudentListFilterOptions> GetFilterOptionsAsync(string schoolYear, CancellationToken ct = default)
         {
-            Dictionary<string, string> map = StudentListFiltering.SectionLevelMap(_roster);
-            return Task.FromResult(new StudentListFilterOptions(
-                StudentListFiltering.DistinctLevels(_roster, map, _derivedLevels),
-                StudentListFiltering.DistinctClasses(_roster, string.Empty, map, _derivedLevels),
-                map,
-                _derivedLevels));
+            FilterOptionsCalls++;
+            return Task.FromResult(BuildLoadFor(schoolYear).Options);
         }
     }
 
-    private sealed class FakeCardQuery : IStudentCardQuery
+    private static StudentProfileViewModel CreateProfile(IStudentProfileQuery query)
     {
-        private readonly bool _throwOnBuild;
+        var actor = TestActorProvider.Admin();
+        return new StudentProfileViewModel(new ProfileTabService(new EmptyProfileRepository(), actor), actor,
+            new RecordingErrorSink(), query, schoolYears: new FakeYearProvider("2026/2027"),
+            students: new StudentQueryService(new FakeStudentRepository(), actor));
+    }
 
-        public FakeCardQuery(bool throwOnBuild = false) => _throwOnBuild = throwOnBuild;
+    private sealed class RosterProfileQuery(
+        StudentDto student, Task ready, TaskCompletionSource<int>? readThread = null) : IStudentProfileQuery
+    {
+        public async Task<StudentProfileDto> BuildAsync(string studentCode, string schoolYear, CancellationToken ct)
+        {
+            readThread?.SetResult(Environment.CurrentManagedThreadId);
+            await ready.WaitAsync(ct);
+            StudentDto? matching = (studentCode, schoolYear) == (student.Code, student.SchoolYear) ? student : null;
+            return new StudentProfileDto(matching, true, null, [], new Dictionary<string, double>(),
+                false, false, false, 0, 0, [], true, [], true);
+        }
+    }
 
-        public Task<StudentCardDto> BuildAsync(StudentDto student, string schoolYear, CancellationToken ct = default) =>
-            _throwOnBuild
-                ? throw new InvalidOperationException("card boom")
-                : Task.FromResult(new StudentCardDto(
-                    student, 3.5, 1, true,
-                    new StudentCardGradeKpis(14.25, false, 2, 4, 16, 10),
-                    [], true, null));
+    private sealed class EmptyProfileRepository : IProfileRepository
+    {
+        public Task<IReadOnlyList<ProfileTabRow>> ListTabsAsync(string studentCode, string schoolYear,
+            string cycleCode, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<ProfileTabRow>>([]);
+
+        public Task<SaveTabOutcome> SaveTabAsync(string studentCode, string schoolYear, string cycleCode,
+            string tabKey, string sanitizedDataJson, string? updatedBy, DateTime? expectedUpdatedAt, CancellationToken ct) =>
+            throw new NotSupportedException();
+
+        public Task SaveRiskSnapshotAsync(string studentCode, string schoolYear, string cycleCode, long? riskScore,
+            string? riskLevel, string? updatedBy, CancellationToken ct = default) => throw new NotSupportedException();
     }
 
     private sealed class FakeFilterStore : IStudentListFilterStore
@@ -570,12 +1131,7 @@ public sealed class StudentsListViewModelTests
 
     private sealed class FakeNavigation : INavigationService
     {
-        private readonly bool _throwOnNavigate;
-
-        public FakeNavigation(bool throwOnNavigate = false) => _throwOnNavigate = throwOnNavigate;
-
         public List<string> Pages { get; } = [];
-        public object? LastParameter { get; private set; }
 
         public bool CanLeaveResult { get; set; } = true;
 
@@ -594,28 +1150,64 @@ public sealed class StudentsListViewModelTests
 
         public Task<bool> NavigateAsync(string pageId, CancellationToken ct = default)
         {
-            if (_throwOnNavigate)
-            {
-                throw new InvalidOperationException("nav boom");
-            }
-
             Pages.Add(pageId);
             Navigated?.Invoke(this, pageId);
             return Task.FromResult(true);
         }
 
-        public Task<bool> NavigateAsync(string pageId, object? parameter, CancellationToken ct = default)
+        public Task<bool> NavigateAsync(string pageId, object? parameter, CancellationToken ct = default) =>
+            NavigateAsync(pageId, ct);
+    }
+
+    private sealed class RouterMessages : IMessageService
+    {
+        public bool ConfirmAnswer { get; set; } = true;
+        public int ConfirmCalls { get; private set; }
+        public List<(string Message, MessageSeverity Severity)> Toasts { get; } = [];
+
+        public void Toast(
+            string message,
+            MessageSeverity severity = MessageSeverity.Info) =>
+            Toasts.Add((message, severity));
+
+        public ILoadingHandle Loading(string message) =>
+            throw new NotImplementedException();
+
+        public Task<ConfirmResult> ConfirmAsync(
+            ConfirmRequest request,
+            CancellationToken ct = default)
         {
-            LastParameter = parameter;
-            return NavigateAsync(pageId, ct);
+            ConfirmCalls++;
+            return Task.FromResult(new ConfirmResult(ConfirmAnswer, null, false));
+        }
+
+        public Task<int> ActionAsync(
+            ActionRequest request,
+            CancellationToken ct = default) =>
+            Task.FromResult(-1);
+
+        public void ReportValidation(IEnumerable<FieldValidation> issues)
+        {
+        }
+
+        public event EventHandler<(string Message, MessageSeverity Severity)>? ToastRaised
+        {
+            add { }
+            remove { }
+        }
+
+        public event EventHandler<IReadOnlyList<FieldValidation>>? ValidationReported
+        {
+            add { }
+            remove { }
         }
     }
 
     private sealed class FakeYearProvider : ISchoolYearProvider
     {
-        private readonly string? _active;
+        public FakeYearProvider(string? active) => ActiveYear = active;
 
-        public FakeYearProvider(string? active) => _active = active;
+        public string? ActiveYear { get; set; }
 
         public event Action<string>? ActiveYearChanged;
 
@@ -623,7 +1215,7 @@ public sealed class StudentsListViewModelTests
             throw new NotImplementedException();
 
         public Task<string?> GetActiveAsync(CancellationToken ct = default) =>
-            Task.FromResult(_active);
+            Task.FromResult(ActiveYear);
 
         public Task SetActiveAsync(string schoolYear, CancellationToken ct = default)
         {

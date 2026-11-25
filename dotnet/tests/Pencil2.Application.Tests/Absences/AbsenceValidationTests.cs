@@ -113,6 +113,76 @@ public sealed class AbsenceValidationTests
         Assert.Equal("HOLIDAY", exHoliday.Code);
     }
 
+    [Fact]
+    public async Task DailyAbsenceSavePropagatesHolidayProviderFailureBeforeUnitOrRepositoryWrite()
+    {
+        var repo = new RecordingAbsenceRepository();
+        var unit = new RecordingUnitOfWork();
+        var students = new FakeResolver();
+        var actor = new StubActorProvider(new ActorContext(1, "C", new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin }));
+        var fixedTime = new FixedTimeProvider(new DateTimeOffset(2025, 10, 20, 10, 0, 0, TimeSpan.Zero));
+        var service = new AbsenceService(repo, students, unit, actor, fixedTime, new ThrowingHolidayProvider());
+
+        DateOnly validDate = new(2025, 10, 15);
+        var dayRow = new AbsenceDay
+        {
+            StudentCode = "ST-1",
+            AbsenceDate = validDate,
+            SchoolYear = "2025/2026",
+            AbsenceType = AbsenceType.Unjustified,
+        };
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => service.RecordDailySaveAsync("2025/2026", "S1", validDate, [dayRow], []));
+
+        Assert.Equal("holiday store unavailable", ex.Message);
+        Assert.Equal(0, unit.ExecuteCalls);
+        Assert.Equal(0, repo.WriteCalls);
+    }
+
+    private sealed class ThrowingHolidayProvider : IHolidayProvider
+    {
+        public bool IsHoliday(DateOnly targetDate) => throw new InvalidOperationException("holiday store unavailable");
+        public ISet<DateOnly> GetHolidays() => throw new InvalidOperationException("holiday store unavailable");
+    }
+
+    private sealed class RecordingUnitOfWork : IUnitOfWork
+    {
+        public int ExecuteCalls { get; private set; }
+
+        public Task ExecuteAsync(Func<CancellationToken, Task> work, CancellationToken ct = default)
+        {
+            ExecuteCalls++;
+            return work(ct);
+        }
+
+        public Task<T> ExecuteAsync<T>(Func<CancellationToken, Task<T>> work, CancellationToken ct = default)
+        {
+            ExecuteCalls++;
+            return work(ct);
+        }
+    }
+
+    private sealed class RecordingAbsenceRepository : IAbsenceRepository
+    {
+        public int WriteCalls { get; private set; }
+        public Task<IReadOnlyList<AbsenceDto>> ListByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<AbsenceDto>>([]);
+        public Task<IReadOnlyList<AbsenceDto>> GetByStudentIdAsync(long studentId, string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<AbsenceDto>> GetByStudentCodeAsync(string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<AbsenceDto>> GetBySectionAsync(string section, string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> UpsertAsync(Absence row, CancellationToken ct = default) { WriteCalls++; return Task.FromResult(0); }
+        public Task<int> DeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default) { WriteCalls++; return Task.FromResult(0); }
+        public Task<int> DeleteByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) { WriteCalls++; return Task.FromResult(0); }
+        public Task<AbsenceStatsDto> GetStatsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<StudentAbsenceSummaryDto>> GetSummaryByStudentAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<(string StudentCode, string Month, string AbsenceType)>> DistinctKeysByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<(string StudentCode, string Month, string AbsenceType)>>([]);
+        public Task<int> SaveDailyAbsencesAsync(string schoolYear, string cycleCode, string section, DateOnly absenceDate, IReadOnlyList<AbsenceDay> dayRows, IReadOnlyList<string> deleteStudentCodes, CancellationToken ct = default)
+        {
+            WriteCalls++;
+            return Task.FromResult(0);
+        }
+    }
+
     private sealed class FixedTimeProvider(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;

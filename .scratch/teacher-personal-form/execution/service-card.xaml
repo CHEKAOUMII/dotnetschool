@@ -1,0 +1,39 @@
+                    <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,8">
+                      <StackPanel>
+                        <DockPanel LastChildFill="False" Margin="0,0,0,8">
+                          <TextBlock Text="لائحة الخدمات" Style="{StaticResource Ui.Text.Subtitle}" VerticalAlignment="Center" />
+                          <Button DockPanel.Dock="Left" Style="{StaticResource Ui.Button.Toolbar}"
+                                  Content="إضافة خدمة" Command="{Binding AddServiceCommand}" />
+                        </DockPanel>
+                        <ItemsControl ItemsSource="{Binding ServiceHistory}">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <Border Style="{StaticResource Ui.Card.Subtle}" Margin="0,0,0,4">
+                                <WrapPanel>                                  <ui:FormField Label="المهمة" Width="140" Margin="0,0,8,8">
+                                    <TextBox Text="{Binding Task, UpdateSourceTrigger=PropertyChanged}" />
+                                  </ui:FormField>
+                                  <ui:FormField Label="المؤسسة" Width="180" Margin="0,0,8,8">
+                                    <TextBox Text="{Binding Institution, UpdateSourceTrigger=PropertyChanged}" />
+                                  </ui:FormField>
+                                  <ui:FormField Label="البلدة" Width="120" Margin="0,0,8,8">
+                                    <TextBox Text="{Binding Locality, UpdateSourceTrigger=PropertyChanged}" />
+                                  </ui:FormField>
+                                  <ui:FormField Label="المديرية" Width="180" Margin="0,0,8,8">
+                                    <TextBox Text="{Binding Directorate, UpdateSourceTrigger=PropertyChanged}" />
+                                  </ui:FormField>                                  <ui:FormField Label="من" Width="110" Margin="0,0,8,8">
+                                    <TextBox Text="{Binding FromDate, UpdateSourceTrigger=PropertyChanged}" />
+                                  </ui:FormField>
+                                  <ui:FormField Label="إلى" Width="110" Margin="0,0,8,8">
+                                    <TextBox Text="{Binding ToDate, UpdateSourceTrigger=PropertyChanged}" />
+                                  </ui:FormField>
+                                  <Button Style="{StaticResource Ui.Button.DangerOutline}" Content="حذف"
+                                          VerticalAlignment="Bottom" Margin="0,0,0,8"
+                                          Command="{Binding DataContext.RemoveServiceCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                          CommandParameter="{Binding}" />
+                                </WrapPanel>
+                              </Border>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </Border>

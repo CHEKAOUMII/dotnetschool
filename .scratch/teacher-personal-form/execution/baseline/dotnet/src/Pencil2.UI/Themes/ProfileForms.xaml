@@ -1,0 +1,13 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:ctl="clr-namespace:Pencil2.UI.Controls">
+  <Style x:Key="Ui.Profile.Label" TargetType="TextBlock">
+    <Setter Property="FontFamily" Value="{DynamicResource Pencil.FontMain}" />
+    <Setter Property="FontSize" Value="{DynamicResource Pencil.FontSize.Body}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
+  </Style>
+  <Style x:Key="Ui.Profile.FormField" TargetType="{x:Type ctl:FormField}" BasedOn="{StaticResource {x:Type ctl:FormField}}">
+    <Setter Property="LabelStyle" Value="{StaticResource Ui.Profile.Label}" />
+  </Style>
+</ResourceDictionary>

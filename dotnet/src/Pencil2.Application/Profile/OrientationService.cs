@@ -6,6 +6,9 @@
 using System.Text.RegularExpressions;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Calendar;
+using Pencil2.Application.Councils;
+using Pencil2.Domain.Calendar;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Profile;
 
 namespace Pencil2.Application.Profile;
@@ -230,25 +233,57 @@ public interface IOrientationRepository
         CancellationToken ct = default);
     int ClearYear(string schoolYear, CancellationToken ct = default);
     bool Delete(string studentCode, string schoolYear, CancellationToken ct = default);
+
+    Task<OrientationRepositorySnapshot> LoadWorkspaceAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default) =>
+        throw new NotSupportedException();
+
+    Task<OrientationOperationOutcome> SaveChoicesAsync(
+        string schoolYear, string cycleCode, SaveOrientationChoicesRequest request, string actorName,
+        CancellationToken ct = default) =>
+        throw new NotSupportedException();
+
+    Task<OrientationOperationOutcome> ApproveDecisionAsync(
+        string schoolYear, string cycleCode, ApproveOrientationDecisionRequest request,
+        long actorUserId, string actorName, DateTime approvedAtUtc, CancellationToken ct = default) =>
+        throw new NotSupportedException();
+
+    Task<OrientationOperationOutcome> ReopenDecisionAsync(
+        string schoolYear, string cycleCode, ReopenOrientationDecisionRequest request,
+        long actorUserId, string actorName, CancellationToken ct = default) =>
+        throw new NotSupportedException();
+
+    Task<OrientationBatchApplyResult> ApplyChoicesBatchAsync(
+        string schoolYear, string cycleCode, IReadOnlyList<OrientationChoiceImportRow> rows, string actorName,
+        CancellationToken ct = default) =>
+        throw new NotSupportedException();
 }
 
 /// <summary>Actor-scoped application boundary over the orientation port.</summary>
 public sealed class OrientationService
 {
+    public const string OrientationPageId = "students-orientation";
+
     private readonly IOrientationRepository _repo;
     private readonly IActorProvider _actor;
     private readonly IAcademicWriteGuard _guard;
+    private readonly IClassCouncilDecisionSummaryReader? _councilSummaryReader;
+    private readonly TimeProvider _clock;
 
     public OrientationService(
         IOrientationRepository repo,
         IActorProvider actor,
-        IAcademicWriteGuard? guard = null)
+        IAcademicWriteGuard? guard = null,
+        IClassCouncilDecisionSummaryReader? councilSummaryReader = null,
+        TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(repo);
         ArgumentNullException.ThrowIfNull(actor);
         _repo = repo;
         _actor = actor;
         _guard = guard ?? new AcademicWriteGuard(actor, () => PermissiveSchoolYearCalendarSnapshot.Instance);
+        _councilSummaryReader = councilSummaryReader;
+        _clock = clock ?? TimeProvider.System;
     }
 
     public IReadOnlyList<OrientationRecord> List(string schoolYear, CancellationToken ct = default) =>
@@ -271,6 +306,687 @@ public sealed class OrientationService
     {
         _guard.Require(AcademicWriteIntent.ForYear(Capability.OrientationWrite, schoolYear));
         return _repo.Delete(studentCode, schoolYear, ct);
+    }
+
+    [ReadOnlyOperation("Evaluates orientation choices write capability without writing.")]
+    public AcademicWriteDecision EvaluateChoicesWriteAccess(string schoolYear) =>
+        _guard.Evaluate(AcademicWriteIntent.ForYear(Capability.OrientationWrite, schoolYear));
+
+    [ReadOnlyOperation("Evaluates orientation decision approval capability without writing.")]
+    public AcademicWriteDecision EvaluateDecisionApprovalAccess(string schoolYear) =>
+        _guard.Evaluate(AcademicWriteIntent.ForYear(Capability.OrientationApprove, schoolYear));
+
+    public async Task<OrientationWorkspaceSnapshot> LoadWorkspaceAsync(
+        string schoolYear,
+        OrientationCaseFilter? filter = null,
+        CancellationToken ct = default)
+    {
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Capability.PageView(OrientationPageId));
+        string cycleCode = AccessPolicy.RequireCycle(actor);
+        string validYear = SchoolYearCalendar.ValidateSchoolYear(schoolYear);
+
+        OrientationRepositorySnapshot snapshot =
+            await _repo.LoadWorkspaceAsync(validYear, cycleCode, ct).ConfigureAwait(false);
+
+        IReadOnlyDictionary<string, StudentCouncilDecisionSummary>? councilMap = null;
+        if (_councilSummaryReader is not null)
+        {
+            councilMap = await _councilSummaryReader
+                .ListApprovedByYearAsync(validYear, cycleCode, ct)
+                .ConfigureAwait(false);
+        }
+
+        IReadOnlyList<OrientationCaseDto> enriched = councilMap is null || councilMap.Count == 0
+            ? snapshot.Cases
+            : snapshot.Cases.Select(c =>
+                councilMap.TryGetValue(c.StudentCode, out StudentCouncilDecisionSummary? council)
+                    ? c with
+                    {
+                        CouncilDecisionCode = council.DecisionCode,
+                        CouncilDecisionLabel = council.DecisionLabel,
+                        CouncilDecisionStatus = council.Status,
+                    }
+                    : c).ToList();
+
+        IReadOnlyList<OrientationCaseDto> filtered = ApplyFilter(enriched, filter);
+        IReadOnlyDictionary<string, string> streamLabels = snapshot.StreamOptions
+            .ToDictionary(s => s.Code, s => s.LabelAr, StringComparer.OrdinalIgnoreCase);
+        OrientationKpiSummary summary = ComputeSummary(filtered, snapshot.CurrentSchoolName, streamLabels);
+
+        return new OrientationWorkspaceSnapshot(
+            snapshot.SchoolYear,
+            snapshot.CycleCode,
+            snapshot.CurrentSchoolName,
+            filtered,
+            enriched,
+            summary,
+            snapshot.StreamOptions,
+            snapshot.SectionOptions,
+            snapshot.InstitutionOptions);
+    }
+
+    public async Task<OrientationOperationOutcome> SaveChoicesAsync(
+        SaveOrientationChoicesRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        string cycleCode = _guard.Require(AcademicWriteIntent.ForYear(Capability.OrientationWrite, request.SchoolYear));
+        string validYear = SchoolYearCalendar.ValidateSchoolYear(request.SchoolYear);
+        string actorName = ResolveActorName(_actor.Current);
+
+        if (string.IsNullOrWhiteSpace(request.StudentCode))
+        {
+            return new OrientationOperationOutcome(
+                false, OrientationWorkflowErrorCodes.InvalidChoices, "رمز مسار التلميذ مطلوب.");
+        }
+
+        List<OrientationChoiceEntry> normalizedChoices = NormalizeAndValidateChoices(request.Choices, out string? choiceError);
+        if (choiceError is not null)
+        {
+            return new OrientationOperationOutcome(false, OrientationWorkflowErrorCodes.InvalidChoices, choiceError);
+        }
+
+        if (normalizedChoices.Count == 0)
+        {
+            return new OrientationOperationOutcome(
+                false, OrientationWorkflowErrorCodes.InvalidChoices, "يجب إدخال رغبة واحدة على الأقل.");
+        }
+
+        if ((request.Average.HasValue && !double.IsFinite(request.Average.Value))
+            || (request.RankNum.HasValue && request.RankNum.Value < 0))
+        {
+            return new OrientationOperationOutcome(
+                false, "INVALID_NUMERIC_VALUE", "قيمة المعدل أو الرتبة غير صالحة.");
+        }
+
+        SaveOrientationChoicesRequest cleanRequest = request with
+        {
+            StudentCode = request.StudentCode.Trim(),
+            SchoolYear = validYear,
+            OriginStream = StudentOrientation.NormalizeOptional(request.OriginStream),
+            Choices = normalizedChoices,
+            Notes = StudentOrientation.NormalizeOptional(request.Notes),
+        };
+
+        return await _repo.SaveChoicesAsync(validYear, cycleCode, cleanRequest, actorName, ct).ConfigureAwait(false);
+    }
+
+    public async Task<OrientationOperationOutcome> ApproveDecisionAsync(
+        ApproveOrientationDecisionRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        string cycleCode = _guard.Require(AcademicWriteIntent.ForYear(Capability.OrientationApprove, request.SchoolYear));
+        string validYear = SchoolYearCalendar.ValidateSchoolYear(request.SchoolYear);
+        ActorContext actor = _actor.Current;
+        string actorName = ResolveActorName(actor);
+
+        if (string.IsNullOrWhiteSpace(request.StudentCode))
+        {
+            return new OrientationOperationOutcome(
+                false, OrientationWorkflowErrorCodes.InvalidDecision, "رمز مسار التلميذ مطلوب.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.AssignedStream))
+        {
+            return new OrientationOperationOutcome(
+                false, OrientationWorkflowErrorCodes.InvalidDecision, "يجب تحديد المسلك أو الشعبة النهائية قبل الاعتماد.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.ReceivingInstitution))
+        {
+            return new OrientationOperationOutcome(
+                false, OrientationWorkflowErrorCodes.InvalidDecision, "يجب تحديد مؤسسة الاستقبال قبل الاعتماد.");
+        }
+
+        ApproveOrientationDecisionRequest cleanRequest = request with
+        {
+            StudentCode = request.StudentCode.Trim(),
+            SchoolYear = validYear,
+            AssignedStream = request.AssignedStream.Trim(),
+            ReceivingInstitution = request.ReceivingInstitution.Trim(),
+            DeviationReason = StudentOrientation.NormalizeOptional(request.DeviationReason),
+            Notes = StudentOrientation.NormalizeOptional(request.Notes),
+        };
+
+        return await _repo.ApproveDecisionAsync(
+            validYear,
+            cycleCode,
+            cleanRequest,
+            actor.UserId,
+            actorName,
+            _clock.GetUtcNow().UtcDateTime,
+            ct).ConfigureAwait(false);
+    }
+
+    public async Task<OrientationOperationOutcome> ReopenDecisionAsync(
+        ReopenOrientationDecisionRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        string cycleCode = _guard.Require(AcademicWriteIntent.ForYear(Capability.OrientationApprove, request.SchoolYear));
+        string validYear = SchoolYearCalendar.ValidateSchoolYear(request.SchoolYear);
+        ActorContext actor = _actor.Current;
+        string actorName = ResolveActorName(actor);
+
+        if (string.IsNullOrWhiteSpace(request.StudentCode))
+        {
+            return new OrientationOperationOutcome(
+                false, OrientationWorkflowErrorCodes.InvalidDecision, "رمز مسار التلميذ مطلوب.");
+        }
+
+        if (string.IsNullOrWhiteSpace(request.Reason))
+        {
+            return new OrientationOperationOutcome(
+                false, OrientationWorkflowErrorCodes.ReopenReasonRequired, "يجب إدخال سبب إعادة فتح قرار التوجيه للمراجعة.");
+        }
+
+        ReopenOrientationDecisionRequest cleanRequest = request with
+        {
+            StudentCode = request.StudentCode.Trim(),
+            SchoolYear = validYear,
+            Reason = request.Reason.Trim(),
+        };
+
+        return await _repo.ReopenDecisionAsync(validYear, cycleCode, cleanRequest, actor.UserId, actorName, ct)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<OrientationBatchPreview> PreviewChoicesBatchAsync(
+        string schoolYear,
+        IReadOnlyList<OrientationChoiceImportRow> rows,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Capability.PageView(OrientationPageId));
+        string cycleCode = AccessPolicy.RequireCycle(actor);
+        string validYear = SchoolYearCalendar.ValidateSchoolYear(schoolYear);
+
+        OrientationRepositorySnapshot snapshot =
+            await _repo.LoadWorkspaceAsync(validYear, cycleCode, ct).ConfigureAwait(false);
+
+        return BuildBatchPreview(validYear, cycleCode, snapshot, rows);
+    }
+
+    public async Task<OrientationBatchApplyResult> ApplyChoicesBatchAsync(
+        string schoolYear,
+        IReadOnlyList<OrientationChoiceImportRow> rows,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        string cycleCode = _guard.Require(AcademicWriteIntent.ForYear(Capability.OrientationWrite, schoolYear));
+        string validYear = SchoolYearCalendar.ValidateSchoolYear(schoolYear);
+        string actorName = ResolveActorName(_actor.Current);
+
+        if (rows.Count == 0)
+        {
+            return new OrientationBatchApplyResult(false, "EMPTY_FILE", 0, 0, 0, 0, 0, []);
+        }
+
+        OrientationRepositorySnapshot snapshot =
+            await _repo.LoadWorkspaceAsync(validYear, cycleCode, ct).ConfigureAwait(false);
+        OrientationBatchPreview preview = BuildBatchPreview(validYear, cycleCode, snapshot, rows);
+
+        HashSet<int> applicableRows = preview.Items
+            .Where(i => i.Status is OrientationPreviewRowStatus.NewRequest or OrientationPreviewRowStatus.UpdateChoices)
+            .Select(i => i.RowNumber)
+            .ToHashSet();
+
+        if (applicableRows.Count == 0)
+        {
+            List<string> skips = preview.Items
+                .Where(i => i.Status != OrientationPreviewRowStatus.Unchanged)
+                .Select(i => $"row {i.RowNumber}: {i.ReasonCode ?? i.Status.ToString()}")
+                .Take(OrientationErrors.MaxSkipReasons)
+                .ToList();
+
+            bool allProtectedOrUnchanged = preview.ConflictOrErrorCount == 0;
+            return new OrientationBatchApplyResult(
+                allProtectedOrUnchanged,
+                allProtectedOrUnchanged ? null : "INVALID_RECORD",
+                0,
+                0,
+                preview.UnchangedCount,
+                preview.ProtectedApprovedCount,
+                preview.ConflictOrErrorCount,
+                skips);
+        }
+
+        List<OrientationChoiceImportRow> cleanRows = rows
+            .Where(r => applicableRows.Contains(r.RowNumber))
+            .Select(r =>
+            {
+                List<OrientationChoiceEntry> normalized = NormalizeAndValidateChoices(r.Choices, out _);
+                return r with
+                {
+                    StudentCode = r.StudentCode.Trim(),
+                    SchoolYear = validYear,
+                    OriginStream = StudentOrientation.NormalizeOptional(r.OriginStream),
+                    Choices = normalized,
+                    Notes = StudentOrientation.NormalizeOptional(r.Notes),
+                };
+            })
+            .ToList();
+
+        OrientationBatchApplyResult repoResult = await _repo
+            .ApplyChoicesBatchAsync(validYear, cycleCode, cleanRows, actorName, ct)
+            .ConfigureAwait(false);
+
+        List<string> combinedSkips = preview.Items
+            .Where(i => i.Status is not OrientationPreviewRowStatus.NewRequest
+                and not OrientationPreviewRowStatus.UpdateChoices
+                and not OrientationPreviewRowStatus.Unchanged)
+            .Select(i => $"row {i.RowNumber}: {i.ReasonCode ?? i.Status.ToString()}")
+            .Concat(repoResult.SkipReasons)
+            .Take(OrientationErrors.MaxSkipReasons)
+            .ToList();
+
+        return repoResult with
+        {
+            UnchangedCount = repoResult.UnchangedCount + preview.UnchangedCount,
+            ProtectedApprovedSkippedCount = repoResult.ProtectedApprovedSkippedCount + preview.ProtectedApprovedCount,
+            RejectedCount = repoResult.RejectedCount + preview.ConflictOrErrorCount,
+            SkipReasons = combinedSkips,
+        };
+    }
+
+    public static IReadOnlyList<OrientationCaseDto> ApplyFilter(
+        IReadOnlyList<OrientationCaseDto> cases,
+        OrientationCaseFilter? filter)
+    {
+        if (filter is null)
+        {
+            return cases;
+        }
+
+        string search = (filter.SearchTerm ?? string.Empty).Trim();
+        string? section = StudentOrientation.NormalizeOptional(filter.Section);
+        string? finalStream = StudentOrientation.NormalizeOptional(filter.FinalStream);
+        string? institution = StudentOrientation.NormalizeOptional(filter.ReceivingInstitution);
+
+        return cases.Where(c =>
+        {
+            if (search.Length > 0)
+            {
+                bool matchesCode = c.StudentCode.Contains(search, StringComparison.OrdinalIgnoreCase);
+                bool matchesName = c.FullName.Contains(search, StringComparison.OrdinalIgnoreCase);
+                if (!matchesCode && !matchesName)
+                {
+                    return false;
+                }
+            }
+
+            if (section is not null && !string.Equals(c.Section, section, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            if (finalStream is not null && !string.Equals(c.AssignedStream, finalStream, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            if (institution is not null && !string.Equals(c.ReceivingInstitution, institution, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            if (filter.TransferredOnly && !c.IsTransferred)
+            {
+                return false;
+            }
+
+            if (filter.Status.HasValue && c.DecisionStatus != filter.Status.Value)
+            {
+                return false;
+            }
+
+            return true;
+        }).ToList();
+    }
+
+    public static OrientationKpiSummary ComputeSummary(
+        IReadOnlyList<OrientationCaseDto> cases,
+        string currentSchoolName,
+        IReadOnlyDictionary<string, string>? streamLabels = null)
+    {
+        int total = cases.Count;
+        int noRequest = 0;
+        int underReview = 0;
+        int approved = 0;
+        int transferred = 0;
+        int deviated = 0;
+
+        Dictionary<string, int> streamCounts = new(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, int> institutionCounts = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach (OrientationCaseDto item in cases)
+        {
+            switch (item.DecisionStatus)
+            {
+                case OrientationDecisionStatus.NoRequest:
+                    noRequest++;
+                    break;
+                case OrientationDecisionStatus.UnderReview:
+                    underReview++;
+                    break;
+                case OrientationDecisionStatus.Approved:
+                    approved++;
+                    break;
+            }
+
+            if (item.IsTransferred)
+            {
+                transferred++;
+            }
+
+            if (item.DiffersFromChoices)
+            {
+                deviated++;
+            }
+
+            string? finalStream = StudentOrientation.NormalizeOptional(item.AssignedStream);
+            if (finalStream is not null)
+            {
+                streamCounts[finalStream] = streamCounts.GetValueOrDefault(finalStream) + 1;
+            }
+
+            string? inst = StudentOrientation.NormalizeOptional(item.ReceivingInstitution);
+            if (inst is not null)
+            {
+                institutionCounts[inst] = institutionCounts.GetValueOrDefault(inst) + 1;
+            }
+        }
+
+        List<OrientationStreamStat> streamStats = streamCounts
+            .OrderByDescending(kv => kv.Value)
+            .ThenBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(kv => new OrientationStreamStat(
+                kv.Key,
+                streamLabels is not null && streamLabels.TryGetValue(kv.Key, out string? label) ? label : kv.Key,
+                kv.Value))
+            .ToList();
+
+        string normalizedCurrent = NormalizeInstitutionKey(currentSchoolName);
+        List<OrientationInstitutionStat> institutionStats = institutionCounts
+            .OrderByDescending(kv => kv.Value)
+            .ThenBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(kv => new OrientationInstitutionStat(
+                kv.Key,
+                kv.Value,
+                normalizedCurrent.Length > 0 && !string.Equals(NormalizeInstitutionKey(kv.Key), normalizedCurrent, StringComparison.OrdinalIgnoreCase)))
+            .ToList();
+
+        return new OrientationKpiSummary(
+            total,
+            noRequest,
+            underReview,
+            approved,
+            transferred,
+            deviated,
+            streamStats,
+            institutionStats);
+    }
+
+    public static bool IsExternalTransfer(
+        OrientationDecisionStatus status,
+        string? receivingInstitution,
+        string? currentSchoolName)
+    {
+        if (status != OrientationDecisionStatus.Approved)
+        {
+            return false;
+        }
+
+        string rec = NormalizeInstitutionKey(receivingInstitution);
+        if (rec.Length == 0)
+        {
+            return false;
+        }
+
+        string current = NormalizeInstitutionKey(currentSchoolName);
+        if (current.Length == 0)
+        {
+            // When school identity name is not configured yet, check against explicit external indicator?
+            // Safer: cannot prove institution differs from unconfigured current school, so return false.
+            return false;
+        }
+
+        return !string.Equals(rec, current, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string NormalizeInstitutionKey(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return string.Empty;
+        }
+
+        return Regex.Replace(value.Trim(), @"\s+", " ");
+    }
+
+    private static string ResolveActorName(ActorContext actor) =>
+        !string.IsNullOrWhiteSpace(actor.Username) ? actor.Username.Trim() : $"user:{actor.UserId}";
+
+    private static List<OrientationChoiceEntry> NormalizeAndValidateChoices(
+        IReadOnlyList<OrientationChoiceEntry>? choices,
+        out string? error)
+    {
+        error = null;
+        if (choices is null)
+        {
+            return [];
+        }
+
+        List<OrientationChoiceEntry> result = [];
+        HashSet<string> seenKeys = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach (OrientationChoiceEntry entry in choices.OrderBy(c => c.Rank))
+        {
+            string? stream = StudentOrientation.NormalizeOptional(entry.StreamCode);
+            string? inst = StudentOrientation.NormalizeOptional(entry.TargetInstitution);
+            if (stream is null && inst is null)
+            {
+                continue;
+            }
+
+            if (stream is null)
+            {
+                error = $"يجب تحديد الشعبة أو المسلك في الرغبة رقم {entry.Rank}.";
+                return [];
+            }
+
+            string key = $"{stream}\u001F{inst ?? string.Empty}";
+            if (!seenKeys.Add(key))
+            {
+                error = "توجد رغبات مكررة بنفس المسلك والمؤسسة.";
+                return [];
+            }
+
+            result.Add(new OrientationChoiceEntry(result.Count + 1, stream, inst));
+        }
+
+        return result;
+    }
+
+    private static OrientationBatchPreview BuildBatchPreview(
+        string schoolYear,
+        string cycleCode,
+        OrientationRepositorySnapshot snapshot,
+        IReadOnlyList<OrientationChoiceImportRow> rows)
+    {
+        Dictionary<string, OrientationCaseDto> existingCases = snapshot.Cases
+            .ToDictionary(c => c.StudentCode, StringComparer.OrdinalIgnoreCase);
+        HashSet<string> seenCodes = new(StringComparer.OrdinalIgnoreCase);
+        List<OrientationBatchPreviewItem> items = new(rows.Count);
+
+        int newCount = 0;
+        int updateCount = 0;
+        int unchangedCount = 0;
+        int protectedCount = 0;
+        int conflictCount = 0;
+
+        foreach (OrientationChoiceImportRow row in rows)
+        {
+            string code = (row.StudentCode ?? string.Empty).Trim();
+            if (code.Length == 0)
+            {
+                conflictCount++;
+                items.Add(new OrientationBatchPreviewItem(
+                    row.RowNumber, code, null, OrientationPreviewRowStatus.InvalidRow,
+                    "MISSING_STUDENT_CODE", "رمز مسار مفقود."));
+                continue;
+            }
+
+            if (!seenCodes.Add(code))
+            {
+                conflictCount++;
+                items.Add(new OrientationBatchPreviewItem(
+                    row.RowNumber, code, null, OrientationPreviewRowStatus.DuplicateInBatch,
+                    "DUPLICATE_STUDENT_CODE", "رمز مسار مكرر داخل نفس الدفعة."));
+                continue;
+            }
+
+            if (!string.Equals(row.SchoolYear?.Trim(), schoolYear, StringComparison.Ordinal))
+            {
+                conflictCount++;
+                items.Add(new OrientationBatchPreviewItem(
+                    row.RowNumber, code, null, OrientationPreviewRowStatus.YearMismatch,
+                    "SCHOOL_YEAR_MISMATCH", $"سنة الصف ({row.SchoolYear}) لا تطابق سنة البيانات ({schoolYear})."));
+                continue;
+            }
+
+            if (!snapshot.YearStudentIndex.TryGetValue(code, out OrientationStudentIndexEntry? studentIndex))
+            {
+                conflictCount++;
+                items.Add(new OrientationBatchPreviewItem(
+                    row.RowNumber, code, null, OrientationPreviewRowStatus.UnknownStudent,
+                    OrientationWorkflowErrorCodes.StudentNotFound, "التلميذ غير مسجل في هذه السنة."));
+                continue;
+            }
+
+            if (!string.Equals(studentIndex.CycleCode, cycleCode, StringComparison.OrdinalIgnoreCase))
+            {
+                conflictCount++;
+                items.Add(new OrientationBatchPreviewItem(
+                    row.RowNumber, code, studentIndex.FullName, OrientationPreviewRowStatus.ForeignCycle,
+                    OrientationWorkflowErrorCodes.ForeignCycle, "التلميذ ينتمي إلى سلك تعليمي آخر."));
+                continue;
+            }
+
+            List<OrientationChoiceEntry> normalizedChoices = NormalizeAndValidateChoices(row.Choices, out string? choiceError);
+            if (choiceError is not null || normalizedChoices.Count == 0)
+            {
+                conflictCount++;
+                items.Add(new OrientationBatchPreviewItem(
+                    row.RowNumber, code, studentIndex.FullName, OrientationPreviewRowStatus.InvalidRow,
+                    OrientationWorkflowErrorCodes.InvalidChoices, choiceError ?? "لا توجد رغبة صالحة في الصف."));
+                continue;
+            }
+
+            if ((row.Average.HasValue && !double.IsFinite(row.Average.Value))
+                || (row.RankNum.HasValue && row.RankNum.Value < 0))
+            {
+                conflictCount++;
+                items.Add(new OrientationBatchPreviewItem(
+                    row.RowNumber, code, studentIndex.FullName, OrientationPreviewRowStatus.InvalidRow,
+                    "INVALID_NUMERIC_VALUE", "قيمة المعدل أو الرتبة غير صالحة."));
+                continue;
+            }
+
+            if (!existingCases.TryGetValue(code, out OrientationCaseDto? current) || current.OrientationId is null)
+            {
+                newCount++;
+                items.Add(new OrientationBatchPreviewItem(
+                    row.RowNumber, code, studentIndex.FullName, OrientationPreviewRowStatus.NewRequest,
+                    null, "طلب جديد."));
+                continue;
+            }
+
+            if (current.DecisionStatus == OrientationDecisionStatus.Approved)
+            {
+                protectedCount++;
+                items.Add(new OrientationBatchPreviewItem(
+                    row.RowNumber, code, studentIndex.FullName, OrientationPreviewRowStatus.ProtectedApproved,
+                    OrientationWorkflowErrorCodes.ApprovedProtected, "القرار معتمد ومحمّي من الكتابة فوقه."));
+                continue;
+            }
+
+            if (AreChoicesEquivalent(current, normalizedChoices, row))
+            {
+                unchangedCount++;
+                items.Add(new OrientationBatchPreviewItem(
+                    row.RowNumber, code, studentIndex.FullName, OrientationPreviewRowStatus.Unchanged,
+                    null, "مطابق للمسجل مسبقاً."));
+                continue;
+            }
+
+            updateCount++;
+            items.Add(new OrientationBatchPreviewItem(
+                row.RowNumber, code, studentIndex.FullName, OrientationPreviewRowStatus.UpdateChoices,
+                null, "تحديث رغبات قيد المراجعة."));
+        }
+
+        return new OrientationBatchPreview(
+            schoolYear,
+            cycleCode,
+            rows.Count,
+            newCount,
+            updateCount,
+            unchangedCount,
+            protectedCount,
+            conflictCount,
+            CanApply: newCount + updateCount > 0,
+            items);
+    }
+
+    private static bool AreChoicesEquivalent(
+        OrientationCaseDto existing,
+        List<OrientationChoiceEntry> incomingChoices,
+        OrientationChoiceImportRow incomingRow)
+    {
+        if (existing.RankedChoices.Count != incomingChoices.Count)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < existing.RankedChoices.Count; i++)
+        {
+            OrientationChoiceEntry a = existing.RankedChoices[i];
+            OrientationChoiceEntry b = incomingChoices[i];
+            if (!string.Equals(a.StreamCode, b.StreamCode, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(a.TargetInstitution, b.TargetInstitution, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        string? incomingOrigin = StudentOrientation.NormalizeOptional(incomingRow.OriginStream);
+        if (incomingOrigin is not null
+            && !string.Equals(existing.OriginStream, incomingOrigin, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (incomingRow.Average.HasValue && existing.Average != incomingRow.Average)
+        {
+            return false;
+        }
+
+        if (incomingRow.RankNum.HasValue && existing.RankNum != incomingRow.RankNum)
+        {
+            return false;
+        }
+
+        string? incomingNotes = StudentOrientation.NormalizeOptional(incomingRow.Notes);
+        if (incomingNotes is not null && !string.Equals(existing.Notes, incomingNotes, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return true;
     }
 }
 

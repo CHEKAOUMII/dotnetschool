@@ -12,6 +12,7 @@ using Pencil2.Domain.Common;
 using Pencil2.Domain.Staff;
 using Pencil2.Domain.Teachers;
 using Xunit;
+using StaffTeacherIdentity = Pencil2.Application.Staff.TeacherIdentity;
 
 namespace Pencil2.Application.Tests.Staff;
 
@@ -43,6 +44,10 @@ public sealed class StaffAttendanceServiceTests
     {
         public bool HasData { get; set; } = true;
 
+        public int SingleCallCount { get; private set; }
+        public int BatchCallCount { get; private set; }
+        public List<StaffTeacherIdentity> LastBatchTeachers { get; } = [];
+
         public Dictionary<string, IReadOnlyList<StaffLesson>> LessonsByKey { get; } = new();
 
         public Task<bool> HasTimetableDataAsync(
@@ -53,15 +58,43 @@ public sealed class StaffAttendanceServiceTests
             int? teacherId, string teacherName, string schoolYear, string cycleCode,
             CancellationToken ct = default)
         {
+            SingleCallCount++;
+            return Task.FromResult(LookupLessons(teacherId, teacherName));
+        }
+
+        public Task<IReadOnlyDictionary<StaffTeacherIdentity, IReadOnlyList<StaffLesson>>> GetTeachersLessonsBatchAsync(
+            IReadOnlyCollection<StaffTeacherIdentity> teachers,
+            string schoolYear,
+            string cycleCode,
+            CancellationToken ct = default)
+        {
+            BatchCallCount++;
+            LastBatchTeachers.Clear();
+            Dictionary<StaffTeacherIdentity, IReadOnlyList<StaffLesson>> result = new();
+            foreach (StaffTeacherIdentity teacher in teachers)
+            {
+                StaffTeacherIdentity key = StaffTeacherIdentity.Normalize(teacher.Id, teacher.Name);
+                if (!result.ContainsKey(key))
+                {
+                    LastBatchTeachers.Add(key);
+                    result[key] = LookupLessons(key.Id, key.Name);
+                }
+            }
+
+            return Task.FromResult<IReadOnlyDictionary<StaffTeacherIdentity, IReadOnlyList<StaffLesson>>>(result);
+        }
+
+        private IReadOnlyList<StaffLesson> LookupLessons(int? teacherId, string teacherName)
+        {
             if (!HasData)
             {
-                return Task.FromResult<IReadOnlyList<StaffLesson>>([]);
+                return [];
             }
 
             string key = teacherId is > 0 ? $"id:{teacherId}" : $"name:{teacherName.Trim()}";
             return LessonsByKey.TryGetValue(key, out IReadOnlyList<StaffLesson>? lessons)
-                ? Task.FromResult(lessons)
-                : Task.FromResult<IReadOnlyList<StaffLesson>>([]);
+                ? lessons
+                : [];
         }
     }
 
@@ -76,6 +109,8 @@ public sealed class StaffAttendanceServiceTests
         public List<int> DeletedIds { get; } = new();
         public (string Year, DateOnly Today)? StatsCall { get; private set; }
         public StaffAttendanceMonthStats NextStats { get; set; } = new(0, 0, 0);
+        public int QueryPageCallCount { get; private set; }
+        public StaffAttendanceEntryFilter? LastQueryPageFilter { get; private set; }
 
         public void Seed(StaffAttendanceRecord record)
         {
@@ -170,11 +205,31 @@ public sealed class StaffAttendanceServiceTests
                 query = query.Where(r => r.Type == type);
             }
 
+            if (!string.IsNullOrWhiteSpace(filter.TeacherQuery))
+            {
+                string term = filter.TeacherQuery.Trim();
+                query = query.Where(r => r.TeacherName is not null
+                    && r.TeacherName.Contains(term, StringComparison.OrdinalIgnoreCase));
+            }
+
             List<StaffAttendanceRecord> list = query
                 .OrderByDescending(r => r.AttendanceDate)
                 .ThenByDescending(r => r.Id)
                 .ToList();
             return Task.FromResult<IReadOnlyList<StaffAttendanceRecord>>(list);
+        }
+
+        public async Task<StaffAttendanceRecordPage> QueryPageAsync(
+            StaffAttendanceEntryFilter filter, CancellationToken ct = default)
+        {
+            QueryPageCallCount++;
+            LastQueryPageFilter = filter;
+            IReadOnlyList<StaffAttendanceRecord> all = await QueryAsync(filter, ct);
+            int total = all.Count;
+            int pageSize = filter.PageSize > 0 ? filter.PageSize : 20;
+            int page = Pagination.ClampPage(filter.Page, Pagination.TotalPages(total, pageSize));
+            int start = (page - 1) * pageSize;
+            return new StaffAttendanceRecordPage(total, all.Skip(start).Take(pageSize).ToList());
         }
 
         public Task<int> CountAsync(string schoolYear, CancellationToken ct = default) =>
@@ -622,7 +677,7 @@ public sealed class StaffAttendanceServiceTests
         var ex = await Assert.ThrowsAsync<BusinessRuleException>(
             () => service.UpdateAsync(new StaffAttendanceSaveRequest(42, 7, "الحسني", "رياضيات", AttendanceType.Late, AbsencePeriod.FullDay, Wednesday, null, "بدون", "09:10", 30, null)));
 
-        Assert.Equal("لا يمكن تعديل سجل لا ينتمي إلى السنة الدراسية الحالية", ex.Message);
+        Assert.Equal("لا يمكن تعديل سجل لا ينتمي إلى سنة الجلسة", ex.Message);
     }
 
     [Fact]
@@ -886,5 +941,164 @@ public sealed class StaffAttendanceServiceTests
             new[] { Monday },
             await service.GetSchedulableDatesAsync(7, "الحسني", Monday, Sunday, AbsencePeriod.Morning));
         Assert.True(await service.HasTimetableDataAsync());
+    }
+
+    [Fact]
+    public async Task QueryCallsBatchTimetableReaderOncePerPageWithDistinctPageTeachers()
+    {
+        var reader = new FakeTimetableReader();
+        reader.LessonsByKey["id:7"] =
+        [
+            Lesson(DayOfWeek.Monday, DayPeriod.Morning, "H1", "TC-1:G1"),
+            Lesson(DayOfWeek.Monday, DayPeriod.Morning, "H2", "TC-1:G2"),
+            Lesson(DayOfWeek.Monday, DayPeriod.Afternoon, "H1", "TC-2"),
+            Lesson(DayOfWeek.Tuesday, DayPeriod.Morning, "H1", "TC-3"),
+        ];
+        reader.LessonsByKey["id:8"] =
+        [
+            Lesson(DayOfWeek.Wednesday, DayPeriod.Afternoon, "H1", "1BAC-1"),
+            Lesson(DayOfWeek.Wednesday, DayPeriod.Afternoon, "H2", "1BAC-2"),
+        ];
+        reader.LessonsByKey["id:9"] =
+        [
+            Lesson(DayOfWeek.Thursday, DayPeriod.Morning, "H1", "2BAC-1"),
+        ];
+
+        var repo = new FakeAttendanceRepository();
+        // Page 1 (PageSize = 3) will contain newest 3 records: id=4 (Wed, T8), id=3 (Tue, T7), id=2 (Mon, T7 with spaces)
+        // Page 2 will contain id=1 (prev Thu, T9) — should NOT be requested in batch for page 1.
+        repo.Seed(new StaffAttendanceRecord
+        {
+            Id = 1, TeacherId = 9, TeacherName = "السالمي", AttendanceDate = new DateOnly(2025, 10, 2),
+            Type = AttendanceType.Absence, AbsencePeriod = AbsencePeriod.Morning, SchoolYear = "2025/2026",
+        });
+        repo.Seed(new StaffAttendanceRecord
+        {
+            Id = 2, TeacherId = 7, TeacherName = "  الحسني  ", AttendanceDate = Monday,
+            Type = AttendanceType.Absence, AbsencePeriod = AbsencePeriod.Morning, SchoolYear = "2025/2026",
+        });
+        repo.Seed(new StaffAttendanceRecord
+        {
+            Id = 3, TeacherId = 7, TeacherName = "الحسني", AttendanceDate = Tuesday(),
+            Type = AttendanceType.Late, SchoolYear = "2025/2026",
+        });
+        repo.Seed(new StaffAttendanceRecord
+        {
+            Id = 4, TeacherId = 8, TeacherName = "بناني", AttendanceDate = Wednesday,
+            Type = AttendanceType.Absence, AbsencePeriod = AbsencePeriod.Afternoon, SchoolYear = "2025/2026",
+        });
+
+        StaffAttendancePage page = await Service(repo, reader, new StubActorProvider(Writer)).QueryAsync(
+            new StaffAttendanceEntryFilter("2025/2026", From: null, To: null, Type: null, Page: 1, PageSize: 3));
+
+        Assert.Equal(4, page.Total);
+        Assert.Equal(3, page.Rows.Count);
+        Assert.Equal(1, reader.BatchCallCount);
+        Assert.Equal(0, reader.SingleCallCount);
+        Assert.Equal(
+            [new StaffTeacherIdentity(8, "بناني"), new StaffTeacherIdentity(7, "الحسني")],
+            reader.LastBatchTeachers);
+
+        // Row 0: Teacher 8 Wednesday afternoon absence (distinct sections stay separate blocks)
+        Assert.Equal(4, page.Rows[0].Record.Id);
+        Assert.Equal(["1BAC-1", "1BAC-2"], page.Rows[0].AffectedSections);
+        Assert.Equal(["14:30-15:30", "15:30-16:30"], page.Rows[0].ScheduleBlocks);
+
+        // Row 1: Teacher 7 Tuesday late (full day)
+        Assert.Equal(3, page.Rows[1].Record.Id);
+        Assert.Equal(["TC-3"], page.Rows[1].AffectedSections);
+        Assert.Equal(["08:30-09:30"], page.Rows[1].ScheduleBlocks);
+
+        // Row 2: Teacher 7 Monday morning absence (name had extra whitespace, still matched normalized key)
+        Assert.Equal(2, page.Rows[2].Record.Id);
+        Assert.Equal(["TC-1"], page.Rows[2].AffectedSections);
+        Assert.Equal(["08:30-10:30"], page.Rows[2].ScheduleBlocks);
+    }
+
+    [Fact]
+    public async Task QueryPassesTeacherQueryThroughToRepositoryQueryPageAndSkipsBatchWhenEmpty()
+    {
+        var reader = ReaderWith(Lesson(DayOfWeek.Monday, DayPeriod.Morning, "H1", "TC-1"));
+        var repo = new FakeAttendanceRepository();
+        repo.Seed(new StaffAttendanceRecord
+        {
+            Id = 1, TeacherId = 7, TeacherName = "الحسني", AttendanceDate = Monday,
+            Type = AttendanceType.Absence, AbsencePeriod = AbsencePeriod.Morning, SchoolYear = "2025/2026",
+        });
+        repo.Seed(new StaffAttendanceRecord
+        {
+            Id = 2, TeacherId = 8, TeacherName = "بناني", AttendanceDate = Tuesday(),
+            Type = AttendanceType.Absence, AbsencePeriod = AbsencePeriod.Morning, SchoolYear = "2025/2026",
+        });
+
+        StaffAttendanceService service = Service(repo, reader, new StubActorProvider(Writer));
+
+        StaffAttendancePage filtered = await service.QueryAsync(
+            new StaffAttendanceEntryFilter("2025/2026", null, null, null, Page: 1, PageSize: 20, TeacherQuery: "الحسني"));
+
+        Assert.Equal(1, repo.QueryPageCallCount);
+        Assert.Equal("الحسني", repo.LastQueryPageFilter?.TeacherQuery);
+        Assert.Equal(1, filtered.Total);
+        StaffAttendanceRow match = Assert.Single(filtered.Rows);
+        Assert.Equal(1, match.Record.Id);
+        Assert.Equal(["TC-1"], match.AffectedSections);
+        Assert.Equal(1, reader.BatchCallCount);
+
+        StaffAttendancePage empty = await service.QueryAsync(
+            new StaffAttendanceEntryFilter("2025/2026", null, null, null, Page: 1, PageSize: 20, TeacherQuery: "غير موجود"));
+
+        Assert.Equal(0, empty.Total);
+        Assert.Empty(empty.Rows);
+        Assert.Equal(1, reader.BatchCallCount); // Not called again for empty page
+    }
+
+    [Fact]
+    public void StaffAttendanceReasonsMatchesServiceForwardingAliases()
+    {
+        Assert.Same(StaffAttendanceReasons.Options, StaffAttendanceService.ReasonOptions);
+        Assert.Equal(StaffAttendanceReasons.MedicalValue, StaffAttendanceService.MedicalReasonValue);
+        Assert.Equal(StaffAttendanceReasons.MedicalCertificateLabel, StaffAttendanceService.MedicalCertificateReason);
+        Assert.Equal(["رخصة", "تكوين", "لقاء تربوي", "إضراب", "بدون", "أخرى"], StaffAttendanceReasons.Options);
+    }
+
+    [Fact]
+    public async Task DefaultTimetableBatchMethodAndNullReaderReturnNormalizedKeys()
+    {
+        IStaffTimetableReader minimalReader = new SingleOnlyTimetableReader(
+            [Lesson(DayOfWeek.Monday, DayPeriod.Morning, "H1", "TC-1")]);
+
+        IReadOnlyDictionary<StaffTeacherIdentity, IReadOnlyList<StaffLesson>> batch =
+            await minimalReader.GetTeachersLessonsBatchAsync(
+                [new StaffTeacherIdentity(7, "  الحسني  "), new StaffTeacherIdentity(7, "الحسني")],
+                "2025/2026",
+                "collegial");
+
+        Assert.Single(batch);
+        Assert.True(batch.TryGetValue(new StaffTeacherIdentity(7, "الحسني"), out IReadOnlyList<StaffLesson>? lessons));
+        Assert.Single(lessons!);
+        Assert.Equal(1, ((SingleOnlyTimetableReader)minimalReader).Calls);
+
+        IReadOnlyDictionary<StaffTeacherIdentity, IReadOnlyList<StaffLesson>> nullBatch =
+            await NullStaffTimetableReader.Instance.GetTeachersLessonsBatchAsync(
+                [new StaffTeacherIdentity(7, "  الحسني  ")],
+                "2025/2026",
+                "collegial");
+        Assert.Single(nullBatch);
+        Assert.Empty(nullBatch[new StaffTeacherIdentity(7, "الحسني")]);
+    }
+
+    private sealed class SingleOnlyTimetableReader(IReadOnlyList<StaffLesson> lessons) : IStaffTimetableReader
+    {
+        public int Calls { get; private set; }
+
+        public Task<bool> HasTimetableDataAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult(true);
+
+        public Task<IReadOnlyList<StaffLesson>> GetTeacherLessonsAsync(
+            int? teacherId, string teacherName, string schoolYear, string cycleCode, CancellationToken ct = default)
+        {
+            Calls++;
+            return Task.FromResult(lessons);
+        }
     }
 }

@@ -2,14 +2,18 @@
 // GradesSheetsViewModel: grade entry grid (server paging 20, filters).
 // GradesResultsViewModel: weighted results + mentions + export gate.
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
+using System.Linq;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Grades;
+using Pencil2.Application.ImportCenter.Fet;
 using Pencil2.Application.StageRules;
 using Pencil2.Application.Students;
 using Pencil2.App.Services;
@@ -168,18 +172,46 @@ public sealed class GradeCorrectionEditorViewModel : PageViewModel
     public IRelayCommand CancelCommand { get; }
 }
 
+public sealed record GradesLookupOption(
+    string Code,
+    string LabelAr,
+    string? LabelFr,
+    string Value)
+{
+    public string Label => LabelAr;
+    public override string ToString() => LabelAr;
+}
+
+public readonly record struct GradesSheetScope(
+    string SchoolYear,
+    string CycleCode,
+    string? ClassName,
+    string? Subject,
+    string? Semester,
+    int Page);
+
 public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivation, IDisposable
 {
     private readonly GradeService grades;
     private readonly Pencil2.Application.Auth.IAcademicWriteGuard? guard;
     private readonly ISchoolYearProvider? schoolYears;
     private readonly ICycleProvider? cycles;
+    private readonly IReferenceDataService? referenceData;
+    private readonly ISectionStore? sectionStore;
     private CancellationTokenSource? loadCts;
     private int total;
     private int page = 1;
+    private int totalPages = 1;
+    private int loadGeneration;
+    private bool isApplyingLoadScope;
+    private GradesSheetScope? loadedScope;
     private string? statusMessage;
     private bool isReadOnly;
+    private bool filterOptionsLoaded;
     private string? readOnlyReason;
+    private readonly IAsyncRelayCommand prevPageCommand;
+    private readonly IAsyncRelayCommand nextPageCommand;
+    private readonly IAsyncRelayCommand<int> goToPageCommand;
 
     private readonly IStudentRepository? students;
     private readonly IMessageService? messages;
@@ -194,7 +226,9 @@ public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivati
         ICycleProvider? cycles = null,
         Pencil2.Application.Auth.ICorrectionSession? correctionSession = null,
         Pencil2.Application.Auth.CorrectionExecution? corrections = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        IReferenceDataService? referenceData = null,
+        ISectionStore? sectionStore = null)
         : base(errors)
     {
         this.grades = grades;
@@ -203,14 +237,34 @@ public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivati
         this.messages = messages;
         this.schoolYears = schoolYears;
         this.cycles = cycles;
+        this.referenceData = referenceData;
+        this.sectionStore = sectionStore;
         this.correctionSession = correctionSession;
         this.corrections = corrections;
         this.clock = clock ?? TimeProvider.System;
         Rows = new ObservableCollection<GradeRowViewModel>();
-        LoadCommand = GuardedCommand(ct => LoadAsync(ct));
-        SaveCommand = GuardedCommand(ct => SaveAsync(ct));
+        LoadCommand = GuardedCommand(
+            ct => LoadAsync(ct),
+            () => CanLoad,
+            options: AsyncRelayCommandOptions.AllowConcurrentExecutions);
+        SaveCommand = GuardedCommand(ct => SaveAsync(ct), () => CanSave);
         BeginCorrectionCommand = GuardedCommand(BeginCorrectionAsync, () => CanCorrect);
         BeginTeacherCorrectionCommand = GuardedCommand(BeginTeacherCorrectionAsync, () => CanCorrectTeacher);
+        prevPageCommand = GuardedCommand(
+            ct => GoToPageAsync(Page - 1, ct),
+            () => CanGoPrevious);
+        PrevPageCommand = prevPageCommand;
+        nextPageCommand = GuardedCommand(
+            ct => GoToPageAsync(Page + 1, ct),
+            () => CanGoNext);
+        NextPageCommand = nextPageCommand;
+        goToPageCommand = GuardedCommand<int>(
+            (target, ct) => GoToPageAsync(target, ct),
+            target => target >= 1 && target <= TotalPages && target != Page && CanLoad);
+        GoToPageCommand = goToPageCommand;
+        SemesterOptions.Add(new GradesLookupOption("1", "الدورة الأولى", null, "1"));
+        SemesterOptions.Add(new GradesLookupOption("2", "الدورة الثانية", null, "2"));
+        Filter.PropertyChanged += OnFilterPropertyChanged;
         if (schoolYears is not null)
         {
             schoolYears.ActiveYearChanged += InvalidateCorrectionForYear;
@@ -234,7 +288,14 @@ public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivati
         }
 
         OnPropertyChanged(nameof(Filter));
-        await LoadAsync(ct).ConfigureAwait(true);
+        OnPropertyChanged(nameof(SchoolYear));
+        OnPropertyChanged(nameof(SchoolYearLabel));
+        OnPropertyChanged(nameof(CycleLabel));
+        await RefreshFilterOptionsAsync(ct).ConfigureAwait(true);
+        if (CanLoad)
+        {
+            await LoadAsync(ct).ConfigureAwait(true);
+        }
     }
 
     public bool IsReadOnly
@@ -245,13 +306,22 @@ public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivati
             if (SetProperty(ref isReadOnly, value))
             {
                 OnPropertyChanged(nameof(CanSave));
+                OnPropertyChanged(nameof(IsEditingBlocked));
+                RaisePagingCommandsChanged();
                 RaiseCorrectionState();
                 RaiseTeacherCorrectionState();
             }
         }
     }
 
-    public bool CanSave => !IsReadOnly;
+    public bool CanSave =>
+        !IsReadOnly
+        && IsScopeComplete
+        && IsScopeValid
+        && LoadedScopeMatches
+        && Rows.Count > 0;
+
+    public bool IsEditingBlocked => IsReadOnly || !LoadedScopeMatches;
 
     public string? ReadOnlyReason
     {
@@ -263,12 +333,36 @@ public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivati
 
     public bool IsEmpty => Rows.Count == 0;
 
+    public bool HasLoadedCurrentScope => loadedScope is not null && LoadedScopeMatches;
+
+    public string CycleLabel => AppSession.GetCycleLabel(Filter.CycleCode) ?? "غير محدد";
+
     public GradeFilter Filter { get; } = new() { PageSize = 20 };
+
+    public string SchoolYear => Filter.SchoolYear;
+    public string SchoolYearLabel => string.IsNullOrWhiteSpace(SchoolYear)
+        ? string.Empty
+        : $"سنة البيانات {SchoolYear}";
+
+    public ObservableCollection<GradesLookupOption> SectionOptions { get; } = [];
+    public ObservableCollection<GradesLookupOption> SubjectOptions { get; } = [];
+    public ObservableCollection<GradesLookupOption> SemesterOptions { get; } = [];
 
     public int Page
     {
         get => page;
-        set => SetProperty(ref page, value);
+        set
+        {
+            if (SetProperty(ref page, value))
+            {
+                Filter.Page = value;
+                OnPropertyChanged(nameof(IsEditingBlocked));
+                OnPropertyChanged(nameof(HasLoadedCurrentScope));
+                RaisePagingCommandsChanged();
+                RaiseCorrectionState();
+                RaiseTeacherCorrectionState();
+            }
+        }
     }
 
     public int Total
@@ -276,6 +370,35 @@ public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivati
         get => total;
         private set => SetProperty(ref total, value);
     }
+
+    public int PageSize => Filter.PageSize;
+
+    public int TotalPages
+    {
+        get => totalPages;
+        private set
+        {
+            if (SetProperty(ref totalPages, value))
+            {
+                RaisePagingCommandsChanged();
+            }
+        }
+    }
+
+    public bool IsScopeComplete =>
+        IsValidSchoolYear(Filter.SchoolYear)
+        && !string.IsNullOrWhiteSpace(Filter.ClassName)
+        && !string.IsNullOrWhiteSpace(Filter.Subject)
+        && !string.IsNullOrWhiteSpace(Filter.Semester);
+
+    public bool IsScopeValid =>
+        OptionMatches(SectionOptions, Filter.ClassName)
+        && OptionMatches(SubjectOptions, Filter.Subject)
+        && OptionMatches(SemesterOptions, Filter.Semester);
+
+    public bool CanLoad => IsScopeComplete && IsScopeValid && !IsBusy;
+    public bool CanGoPrevious => CanLoad && Page > 1;
+    public bool CanGoNext => CanLoad && Page < TotalPages;
 
     public string? StatusMessage
     {
@@ -287,8 +410,33 @@ public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivati
 
     public ICommand SaveCommand { get; }
 
+    public IAsyncRelayCommand PrevPageCommand { get; }
+    public IAsyncRelayCommand NextPageCommand { get; }
+    public IAsyncRelayCommand<int> GoToPageCommand { get; }
+
     public async Task LoadAsync(CancellationToken ct = default)
     {
+        if (!IsScopeComplete)
+        {
+            StatusMessage = "يرجى إكمال السنة والسلك والقسم والمادة والدورة قبل التحميل";
+            RaisePagingCommandsChanged();
+            return;
+        }
+
+        if (!IsScopeValid)
+        {
+            StatusMessage = "معايير كشف النقط غير صالحة؛ يرجى الاختيار من القوائم المتاحة";
+            RaisePagingCommandsChanged();
+            return;
+        }
+
+        GradesSheetScope scope = CaptureScope();
+        int generation = ++loadGeneration;
+        loadCts?.Cancel();
+        loadCts?.Dispose();
+        loadCts = CancellationTokenSource.CreateLinkedTokenSource(ct, PageToken);
+        CancellationToken loadToken = loadCts.Token;
+
         if (IsDirty && messages is not null)
         {
             var answer = await messages.ConfirmAsync(new ConfirmRequest(
@@ -301,24 +449,47 @@ public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivati
             }
         }
 
+        if (!IsCurrentLoad(generation, scope))
+        {
+            return;
+        }
+
         CancelCorrection();
         SelectedRow = null;
-        loadCts?.Cancel();
-        loadCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
         using IDisposable busy = BeginBusy();
         try
         {
             Filter.Page = Page;
-            var result = await grades.ListAsync(Filter, loadCts.Token).ConfigureAwait(true);
+            Task<GradePage> listTask;
+            isApplyingLoadScope = true;
+            try
+            {
+                listTask = grades.ListAsync(Filter, loadToken);
+            }
+            finally
+            {
+                isApplyingLoadScope = false;
+            }
+            scope = CaptureScope();
+            var result = await listTask.ConfigureAwait(true);
+            if (!IsCurrentLoad(generation, scope))
+            {
+                return;
+            }
 
             Dictionary<string, string> studentNames = new(StringComparer.OrdinalIgnoreCase);
             if (students is not null && !string.IsNullOrWhiteSpace(Filter.SchoolYear) && !string.IsNullOrWhiteSpace(Filter.CycleCode))
             {
-                var studentList = await students.ListByYearAsync(Filter.SchoolYear, Filter.CycleCode, loadCts.Token).ConfigureAwait(true);
+                var studentList = await students.ListByYearAsync(Filter.SchoolYear, Filter.CycleCode, loadToken).ConfigureAwait(true);
                 foreach (var s in studentList)
                 {
                     studentNames[s.Code] = s.FullName;
                 }
+            }
+
+            if (!IsCurrentLoad(generation, scope))
+            {
+                return;
             }
 
             Rows.Clear();
@@ -340,6 +511,17 @@ public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivati
             ClearDirty();
 
             Total = result.Total;
+            TotalPages = Math.Max(1, (int)Math.Ceiling((double)Total / PageSize));
+            if (Page > TotalPages)
+            {
+                Page = TotalPages;
+            }
+            else
+            {
+                Filter.Page = Page;
+            }
+
+            loadedScope = CaptureScope();
             if (guard is not null)
             {
                 var decision = guard.Evaluate(Pencil2.Application.Auth.AcademicWriteIntent.ForGrade(
@@ -355,12 +537,16 @@ public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivati
                 }
                 else
                 {
-                    StatusMessage = Total == 0 ? "لا توجد نتائج" : $"{Total} نتيجة";
+                    StatusMessage = Total == 0 ? null : $"{Total} نتيجة";
                 }
+                OnPropertyChanged(nameof(CanSave));
+                OnPropertyChanged(nameof(IsEditingBlocked));
+                RaiseCorrectionState();
+                RaiseTeacherCorrectionState();
             }
             else
             {
-                StatusMessage = Total == 0 ? "لا توجد نتائج" : $"{Total} نتيجة";
+                StatusMessage = Total == 0 ? null : $"{Total} نتيجة";
             }
         }
         catch (OperationCanceledException)
@@ -369,11 +555,25 @@ public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivati
         finally
         {
             OnPropertyChanged(nameof(IsEmpty));
+            OnPropertyChanged(nameof(HasLoadedCurrentScope));
+            RaisePagingCommandsChanged();
         }
     }
 
     public async Task SaveAsync(CancellationToken ct = default)
     {
+        if (!IsScopeComplete)
+        {
+            StatusMessage = "يرجى إكمال السنة والسلك والقسم والمادة والدورة قبل الحفظ";
+            return;
+        }
+
+        if (!IsScopeValid)
+        {
+            StatusMessage = "معايير كشف النقط غير صالحة؛ يرجى الاختيار من القوائم المتاحة";
+            return;
+        }
+
         if (IsReadOnly)
         {
             StatusMessage = ReadOnlyReason ?? "الموسم الدراسي مغلق ولا يقبل التعديل.";
@@ -383,6 +583,12 @@ public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivati
         if (Rows.Count == 0)
         {
             StatusMessage = "لا توجد درجات للحفظ";
+            return;
+        }
+
+        if (!LoadedScopeMatches)
+        {
+            StatusMessage = "غيّرت معايير التصفية؛ أعد تحميل كشف النقط قبل الحفظ.";
             return;
         }
 
@@ -445,8 +651,308 @@ public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivati
         }
     }
 
+    public async Task RefreshFilterOptionsAsync(CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(Filter.SchoolYear) && schoolYears is not null)
+        {
+            Filter.SchoolYear = await schoolYears.GetActiveAsync(ct).ConfigureAwait(true) ?? string.Empty;
+        }
+
+        if (string.IsNullOrWhiteSpace(Filter.CycleCode) && cycles is not null)
+        {
+            Filter.CycleCode = await cycles.GetActiveAsync(ct).ConfigureAwait(true) ?? string.Empty;
+        }
+
+        string year = Filter.SchoolYear.Trim();
+        string cycle = Filter.CycleCode.Trim();
+        IReadOnlyList<GradeRecord> gradeRows = [];
+
+        if (!string.IsNullOrWhiteSpace(year) && !string.IsNullOrWhiteSpace(cycle))
+        {
+            gradeRows = await grades.ListByYearAsync(year, ct).ConfigureAwait(true);
+        }
+
+        Dictionary<string, GradesLookupOption> sections =
+            new(StringComparer.OrdinalIgnoreCase);
+
+        if (!string.IsNullOrWhiteSpace(year) && !string.IsNullOrWhiteSpace(cycle) && sectionStore is not null)
+        {
+            IReadOnlyList<Pencil2.Domain.Lookups.Section> rows =
+                await sectionStore.ListActiveByYearAndCycleAsync(year, cycle, ct).ConfigureAwait(true);
+            foreach (Pencil2.Domain.Lookups.Section row in rows)
+            {
+                string code = row.SectionCode.Trim();
+                if (code.Length == 0)
+                {
+                    continue;
+                }
+
+                string label = !string.IsNullOrWhiteSpace(row.RawName)
+                    ? row.RawName.Trim()
+                    : code;
+                sections[code] = new GradesLookupOption(code, label, label, code);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(year) && !string.IsNullOrWhiteSpace(cycle) && students is not null)
+        {
+            IReadOnlyList<Pencil2.Domain.Students.Student> roster =
+                await students.ListByYearAsync(year, cycle, ct).ConfigureAwait(true);
+            foreach (Pencil2.Domain.Students.Student student in roster)
+            {
+                string code = student.Section?.Trim() ?? string.Empty;
+                if (code.Length > 0)
+                {
+                    sections.TryAdd(code, new GradesLookupOption(code, code, null, code));
+                }
+            }
+        }
+
+        foreach (GradeRecord row in gradeRows)
+        {
+            string code = row.Section?.Trim() ?? string.Empty;
+            if (code.Length > 0)
+            {
+                sections.TryAdd(code, new GradesLookupOption(code, code, null, code));
+            }
+        }
+
+        SectionOptions.Clear();
+        foreach (GradesLookupOption option in sections.Values
+                     .OrderBy(option => option.LabelAr, StringComparer.OrdinalIgnoreCase))
+        {
+            SectionOptions.Add(option);
+        }
+
+        Dictionary<string, GradesLookupOption> subjects =
+            new(StringComparer.OrdinalIgnoreCase);
+
+        if (!string.IsNullOrWhiteSpace(cycle) && referenceData is not null)
+        {
+            ReferenceDataCatalogs catalogs =
+                await referenceData.GetCatalogsAsync(cycle, ct).ConfigureAwait(true);
+            foreach (ReferenceDataSubjectOption subject in catalogs.Subjects)
+            {
+                string code = subject.Code.Trim();
+                string label = subject.Label.Trim();
+                if (code.Length == 0 && label.Length == 0)
+                {
+                    continue;
+                }
+
+                string key = label.Length > 0 ? label : code;
+                subjects[key] = new GradesLookupOption(
+                    code.Length > 0 ? code : key,
+                    key,
+                    null,
+                    key);
+            }
+        }
+
+        foreach (GradeRecord row in gradeRows)
+        {
+            string label = row.Subject.Trim();
+            if (label.Length == 0)
+            {
+                continue;
+            }
+
+            string code = !string.IsNullOrWhiteSpace(row.SubjectCode)
+                ? row.SubjectCode.Trim()
+                : SubjectCatalog.ResolveCode(label) ?? string.Empty;
+            if (code.Length > 0)
+            {
+                string? catalogLabel = SubjectCatalog.GetLabel(code);
+                if (!string.IsNullOrWhiteSpace(catalogLabel))
+                {
+                    label = catalogLabel;
+                }
+            }
+
+            string key = label;
+            subjects[key] = new GradesLookupOption(
+                code.Length > 0 ? code : key,
+                label,
+                null,
+                label);
+        }
+
+        SubjectOptions.Clear();
+        foreach (GradesLookupOption option in subjects.Values
+                     .OrderBy(option => option.LabelAr, StringComparer.OrdinalIgnoreCase))
+        {
+            SubjectOptions.Add(option);
+        }
+
+        Dictionary<string, GradesLookupOption> semesters = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["1"] = new GradesLookupOption("1", "الدورة الأولى", null, "1"),
+            ["2"] = new GradesLookupOption("2", "الدورة الثانية", null, "2"),
+        };
+        foreach (GradeRecord row in gradeRows)
+        {
+            string semester = row.Semester?.Trim() ?? string.Empty;
+            if (semester.Length == 0)
+            {
+                continue;
+            }
+
+            if (!semesters.ContainsKey(semester))
+            {
+                semesters[semester] = new GradesLookupOption(
+                    semester,
+                    $"الدورة {semester}",
+                    null,
+                    semester);
+            }
+        }
+
+        SemesterOptions.Clear();
+        foreach (GradesLookupOption option in semesters.Values
+                     .OrderBy(option => option.Value, StringComparer.OrdinalIgnoreCase))
+        {
+            SemesterOptions.Add(option);
+        }
+
+        filterOptionsLoaded = true;
+        OnPropertyChanged(nameof(IsScopeComplete));
+        OnPropertyChanged(nameof(IsScopeValid));
+        OnPropertyChanged(nameof(CanLoad));
+        OnPropertyChanged(nameof(CanSave));
+        RaisePagingCommandsChanged();
+    }
+
+    private async Task GoToPageAsync(int targetPage, CancellationToken ct)
+    {
+        if (targetPage < 1 || targetPage > TotalPages || targetPage == Page)
+        {
+            return;
+        }
+
+        Page = targetPage;
+        await LoadAsync(ct).ConfigureAwait(true);
+    }
+
+    private void OnFilterPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(GradeFilter.Page))
+        {
+            if (Filter.Page != page)
+            {
+                SetProperty(ref page, Filter.Page, nameof(Page));
+                if (!isApplyingLoadScope)
+                {
+                    loadGeneration++;
+                    loadCts?.Cancel();
+                }
+                OnPropertyChanged(nameof(CanSave));
+                OnPropertyChanged(nameof(IsEditingBlocked));
+                OnPropertyChanged(nameof(HasLoadedCurrentScope));
+                RaiseCorrectionState();
+                RaiseTeacherCorrectionState();
+            }
+        }
+
+        if (e.PropertyName == nameof(GradeFilter.SchoolYear)
+            || e.PropertyName == nameof(GradeFilter.CycleCode)
+            || e.PropertyName == nameof(GradeFilter.ClassName)
+            || e.PropertyName == nameof(GradeFilter.Subject)
+            || e.PropertyName == nameof(GradeFilter.Semester))
+        {
+            if (!isApplyingLoadScope)
+            {
+                loadGeneration++;
+                loadCts?.Cancel();
+            }
+            OnPropertyChanged(nameof(Filter));
+            OnPropertyChanged(nameof(SchoolYear));
+            OnPropertyChanged(nameof(SchoolYearLabel));
+            OnPropertyChanged(nameof(CycleLabel));
+            OnPropertyChanged(nameof(HasLoadedCurrentScope));
+            OnPropertyChanged(nameof(IsScopeComplete));
+            OnPropertyChanged(nameof(IsScopeValid));
+            OnPropertyChanged(nameof(CanLoad));
+            OnPropertyChanged(nameof(CanSave));
+            OnPropertyChanged(nameof(IsEditingBlocked));
+            RaiseCorrectionState();
+            RaiseTeacherCorrectionState();
+            if (loadedScope is not null && !LoadedScopeMatches)
+            {
+                StatusMessage = "غيّرت معايير التصفية؛ أعد تحميل كشف النقط قبل الحفظ.";
+            }
+            RaisePagingCommandsChanged();
+        }
+    }
+
+    private GradesSheetScope CaptureScope() => new(
+        Filter.SchoolYear,
+        Filter.CycleCode,
+        Filter.ClassName,
+        Filter.Subject,
+        Filter.Semester,
+        Page);
+
+    private bool LoadedScopeMatches =>
+        loadedScope is null || loadedScope.Value == CaptureScope();
+
+    private bool IsCurrentLoad(int generation, GradesSheetScope scope) =>
+        generation == loadGeneration
+        && scope == CaptureScope()
+        && !(loadCts?.IsCancellationRequested ?? true);
+
+    private static bool IsValidSchoolYear(string? value)
+    {
+        try
+        {
+            StudentValidation.RequireSchoolYear(value);
+            return true;
+        }
+        catch (Pencil2.Domain.Students.StudentValidationException)
+        {
+            return false;
+        }
+    }
+
+    private bool OptionMatches(
+        ObservableCollection<GradesLookupOption> options,
+        string? selected)
+    {
+        if (options.Count == 0)
+        {
+            return !filterOptionsLoaded;
+        }
+
+        if (string.IsNullOrWhiteSpace(selected))
+        {
+            return false;
+        }
+
+        return options.Any(option =>
+            string.Equals(option.Value, selected, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(option.Code, selected, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(option.LabelAr, selected, StringComparison.OrdinalIgnoreCase)
+            || (!string.IsNullOrWhiteSpace(option.LabelFr)
+                && string.Equals(option.LabelFr, selected, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    private void RaisePagingCommandsChanged()
+    {
+        OnPropertyChanged(nameof(IsScopeComplete));
+        OnPropertyChanged(nameof(IsScopeValid));
+        OnPropertyChanged(nameof(CanLoad));
+        OnPropertyChanged(nameof(CanSave));
+        OnPropertyChanged(nameof(CanGoPrevious));
+        OnPropertyChanged(nameof(CanGoNext));
+        (LoadCommand as IRelayCommand)?.NotifyCanExecuteChanged();
+        (SaveCommand as IRelayCommand)?.NotifyCanExecuteChanged();
+        prevPageCommand.NotifyCanExecuteChanged();
+        nextPageCommand.NotifyCanExecuteChanged();
+        goToPageCommand.NotifyCanExecuteChanged();
+    }
+
     public override void Dispose()
     {
+        Filter.PropertyChanged -= OnFilterPropertyChanged;
         correctionDisposed = true;
         CancelCorrection();
         CancelTeacherCorrection();
@@ -459,6 +965,8 @@ public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivati
             appSession.ContextChanged -= InvalidateCorrectionContext;
         }
         loadCts?.Cancel();
+        loadCts?.Dispose();
+        loadCts = null;
         base.Dispose();
     }
 }
@@ -479,12 +987,9 @@ public sealed class StudentResultRow
 
 public sealed class GradesResultsViewModel : PageViewModel, IPageActivation
 {
-    private readonly IGradeStore gradeStore;
-    private readonly IStageRuleSetStore ruleStore;
+    private readonly IClassResultsCalculationService calculationService;
     private readonly ISchoolYearProvider? schoolYears;
     private readonly ICycleProvider? cycles;
-    private readonly TimeProvider clock;
-    private readonly IStudentRepository? students;
     private string? statusMessage;
     private bool officialExportBlocked = true;
     private DateOnly? referenceDate;
@@ -499,15 +1004,16 @@ public sealed class GradesResultsViewModel : PageViewModel, IPageActivation
         ISchoolYearProvider? schoolYears = null,
         ICycleProvider? cycles = null,
         TimeProvider? clock = null,
-        IStudentRepository? students = null)
+        IStudentRepository? students = null,
+        IClassResultsCalculationService? calculationService = null)
         : base(errors)
     {
-        this.gradeStore = gradeStore;
-        this.ruleStore = ruleStore;
+        ArgumentNullException.ThrowIfNull(gradeStore);
+        ArgumentNullException.ThrowIfNull(ruleStore);
+        this.calculationService = calculationService
+            ?? new ClassResultsCalculationService(gradeStore, ruleStore, students, clock: clock);
         this.schoolYears = schoolYears;
         this.cycles = cycles;
-        this.clock = clock ?? TimeProvider.System;
-        this.students = students;
         Results = new ObservableCollection<StudentResultRow>();
         ComputeCommand = GuardedCommand(ct => ComputeAsync(ct));
     }
@@ -546,7 +1052,7 @@ public sealed class GradesResultsViewModel : PageViewModel, IPageActivation
         {
             if (SetProperty(ref referenceDate, value))
             {
-                referenceDateText = value?.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+                referenceDateText = value?.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
                 OnPropertyChanged(nameof(ReferenceDateText));
             }
         }
@@ -607,10 +1113,14 @@ public sealed class GradesResultsViewModel : PageViewModel, IPageActivation
     public async Task ComputeAsync(CancellationToken ct = default)
     {
         using IDisposable busy = BeginBusy();
+        OfficialExportBlocked = true;
         try
         {
-            if (!string.IsNullOrWhiteSpace(ReferenceDateText)
-                && CalculationReferenceDate.TryParseDate(ReferenceDateText) is null)
+            ClassResultsOutput output = await calculationService.ComputeGradeGroupedResultsAsync(
+                new ClassResultsQuery(SchoolYear, CycleCode, ClassName, ReferenceDate, ReferenceDateText),
+                ct).ConfigureAwait(true);
+
+            if (output.IsInvalidReferenceDate)
             {
                 Results.Clear();
                 ReferenceDateSelection = null;
@@ -620,103 +1130,59 @@ public sealed class GradesResultsViewModel : PageViewModel, IPageActivation
                 return;
             }
 
-            CalculationReferenceDateSelection? selection =
-                CalculationReferenceDate.Resolve(SchoolYear, ReferenceDate, clock);
-            ReferenceDateSelection = selection;
-            ReferenceDateLabel = selection?.DisplayText ?? "تاريخ المرجعية غير محدد";
+            ReferenceDateSelection = output.ReferenceDateSelection;
+            ReferenceDateLabel = output.ReferenceDateLabel;
             OnPropertyChanged(nameof(ReferenceDateLabel));
             OnPropertyChanged(nameof(ReferenceDateSelection));
 
-            DateOnly? date = selection?.Date;
-            var rules = date is { } d
-                ? await ruleStore.GetForCalculationAsync(SchoolYear, CycleCode, d, ct).ConfigureAwait(true)
-                : null;
-            var context = new GradingContextInput
+            if (output.GradeReadException is { } gradeReadException)
             {
-                SchoolYear = SchoolYear,
-                CycleCode = CycleCode,
-                Section = ClassName,
-                RuleSet = rules,
-            };
-            string? branch = BranchDetection.DetectBranch(ClassName);
-            var page = await gradeStore.ListAsync(new GradeFilter
-            {
-                SchoolYear = SchoolYear,
-                CycleCode = CycleCode,
-                ClassName = ClassName,
-                Page = 1,
-                PageSize = int.MaxValue,
-            }, ct).ConfigureAwait(true);
+                Results.Clear();
+                UserError gradeReadError = DescribeError(gradeReadException);
+                StatusMessage = "تعذر تحميل جميع النقط اللازمة للحساب." + gradeReadError.ReferenceSuffix;
+                return;
+            }
 
-            Dictionary<string, string> studentNames = new(StringComparer.OrdinalIgnoreCase);
-            if (students is not null && !string.IsNullOrWhiteSpace(SchoolYear) && !string.IsNullOrWhiteSpace(CycleCode))
+            UserError? lookupError = null;
+            if (output.StudentLookupException is not null)
             {
-                try
+                UserError lookupErr = DescribeError(output.StudentLookupException);
+                if (lookupErr.Kind != ErrorKind.Cancelled)
                 {
-                    var studentList = await students.ListByYearAsync(SchoolYear, CycleCode, ct).ConfigureAwait(true);
-                    foreach (var s in studentList)
-                    {
-                        studentNames[s.Code] = s.FullName;
-                    }
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException)
-                {
+                    lookupError = lookupErr;
+                    StatusMessage = lookupErr.Message;
                 }
             }
 
             Results.Clear();
-            CalculationPolicy? policy = rules?.CalculationPolicy;
-            bool blocked = rules is not { HasActiveSet: true } || policy is null;
-            if (selection?.IsHistoricalDefault == true)
+            foreach (ComputedStudentResult row in output.Rows)
             {
-                blocked = true;
-            }
-
-            foreach (var group in page.Rows.GroupBy(r => r.StudentCode))
-            {
-                var averages = StudentAverages.ComputeStudentAverages(group, branch, context);
-                if (policy is null)
-                {
-                    averages = averages with
-                    {
-                        Incomplete = true,
-                        Metadata = averages.Metadata with
-                        {
-                            Status = "incomplete", OfficialExportBlocked = true, Code = StageRuleErrorCodes.RulesUnavailable,
-                        },
-                    };
-                }
-                var mention = averages.General is { } g
-                    ? policy?.Mention(g)
-                    : null;
-                var comment = averages.General is { } g2
-                    ? policy?.Comment(g2)
-                    : null;
-                blocked |= averages.Metadata.OfficialExportBlocked || averages.Incomplete
-                    || (averages.General is not null && (mention?.Ok != true || comment?.Ok != true));
-
-                studentNames.TryGetValue(group.Key, out string? studentName);
                 Results.Add(new StudentResultRow
                 {
-                    StudentCode = group.Key,
-                    StudentName = studentName ?? string.Empty,
-                    Term1Text = GradeValues.FormatAverage(averages.Term1).Text,
-                    Term2Text = GradeValues.FormatAverage(averages.Term2).Text,
-                    GeneralText = GradeValues.FormatAverage(averages.General).Text,
-                    Mention = mention?.Ok == true ? mention.Label : null,
-                    Comment = comment?.Ok == true ? comment.Label : null,
-                    PassingText = averages.General is { } average && policy is not null
-                        ? policy.IsPassing(average) ? "ناجح" : "غير ناجح"
-                        : null,
-                    Metadata = averages.Metadata,
-                    IsIncomplete = averages.Incomplete,
+                    StudentCode = row.StudentCode,
+                    StudentName = row.StudentName,
+                    Term1Text = row.Term1Text,
+                    Term2Text = row.Term2Text,
+                    GeneralText = row.GeneralText,
+                    Mention = row.Mention,
+                    Comment = row.Comment,
+                    PassingText = row.PassingText,
+                    Metadata = row.Metadata,
+                    IsIncomplete = row.IsIncomplete,
                 });
             }
 
-            OfficialExportBlocked = blocked || !ExportGates.IsOfficialExportAllowed(false, blocked);
-            if (OfficialExportBlocked)
+            OfficialExportBlocked = output.OfficialExportBlocked || lookupError is not null;
+            if (lookupError is not null)
             {
-                if (selection?.IsHistoricalDefault == true && rules is { HasActiveSet: true } && policy is not null && Results.All(r => !r.IsIncomplete))
+                StatusMessage = lookupError.Message;
+            }
+            else if (OfficialExportBlocked)
+            {
+                if (output.ReferenceDateSelection?.IsHistoricalDefault == true
+                    && output.RulesAvailable
+                    && output.PolicyAvailable
+                    && Results.All(r => !r.IsIncomplete))
                 {
                     StatusMessage = $"{Results.Count} نتيجة جاهزة (معاينة تاريخية — التصدير الرسمي محظور: يتطلب تاريخ حساب صريح)";
                 }

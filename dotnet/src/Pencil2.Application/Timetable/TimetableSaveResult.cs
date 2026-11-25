@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Pencil2.Application.Timetable;
 
 /// <summary>
@@ -28,6 +30,9 @@ public sealed record TimetableSaveResult
     public TimetableValidationResult? ValidationResult { get; init; }
     public string? ErrorMessage { get; init; }
 
+    [JsonIgnore]
+    public Exception? FailureException { get; init; }
+
     public static TimetableSaveResult Saved(int revision, string generationId) =>
         new()
         {
@@ -36,7 +41,7 @@ public sealed record TimetableSaveResult
             CommittedGenerationId = generationId,
         };
 
-    public static TimetableSaveResult StaleRevision(string message = "The timetable snapshot is stale or was modified by another operation.") =>
+    public static TimetableSaveResult StaleRevision(string message = "تغيّرت نسخة جدول الحصص المحفوظة أثناء التعديل. أعد تحميل الجدول ثم حاول مجددًا.") =>
         new()
         {
             Status = TimetableSaveStatus.StaleRevision,
@@ -48,41 +53,50 @@ public sealed record TimetableSaveResult
         {
             Status = TimetableSaveStatus.ValidationFailed,
             ValidationResult = validationResult,
-            ErrorMessage = "Timetable validation failed with blocking violations.",
+            ErrorMessage = "تعذر حفظ جدول الحصص لوجود تعارضات أو مخالفات تمنع الحفظ.",
         };
 
-    public static TimetableSaveResult Unauthorized(string message = "Unauthorized to modify timetable.") =>
+    public static TimetableSaveResult Unauthorized(string message = "ليست لديك صلاحية لحفظ جدول الحصص أو مزامنة النقط.") =>
         new()
         {
             Status = TimetableSaveStatus.Unauthorized,
             ErrorMessage = message,
         };
 
-    public static TimetableSaveResult ClosedYear(string message = "The academic school year is closed.") =>
+    public static TimetableSaveResult ClosedYear(string message = "السنة الدراسية أو الفترة مغلقة ولا تقبل التعديل.") =>
         new()
         {
             Status = TimetableSaveStatus.ClosedYear,
             ErrorMessage = message,
         };
 
-    public static TimetableSaveResult ConcurrencyConflict(string message = "A concurrency conflict occurred while saving the timetable.") =>
+    public static TimetableSaveResult ConcurrencyConflict(
+        string message = "تم تعديل جدول الحصص أو النقط المرتبطة به في هذه الأثناء. أعد تحميل الصفحة ثم حاول مجددًا.",
+        Exception? failureException = null) =>
         new()
         {
             Status = TimetableSaveStatus.ConcurrencyConflict,
             ErrorMessage = message,
+            FailureException = failureException,
         };
 
-    public static TimetableSaveResult AuditFailed(string message = "Timetable audit recording failed.") =>
+    public static TimetableSaveResult AuditFailed(
+        string message = "تعذر تسجيل أثر التدقيق لحفظ جدول الحصص. لم يتم حفظ التعديلات.",
+        Exception? failureException = null) =>
         new()
         {
             Status = TimetableSaveStatus.AuditFailed,
             ErrorMessage = message,
+            FailureException = failureException,
         };
 
-    public static TimetableSaveResult GradeReassignmentFailed(string message = "Grade reassignment failed.") =>
+    public static TimetableSaveResult GradeReassignmentFailed(
+        string message = "تعذر تحديث إسناد الأساتذة في مسك النقط المرتبط بجدول الحصص.",
+        Exception? failureException = null) =>
         new()
         {
             Status = TimetableSaveStatus.GradeReassignmentFailed,
             ErrorMessage = message,
+            FailureException = failureException,
         };
 }

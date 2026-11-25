@@ -39,6 +39,45 @@ public static class StudentAverages
             code is not null, code);
     }
 
+    /// <summary>
+    /// Combines already computed semester averages: rounded mean of two,
+    /// the single available semester, or null when neither has a result.
+    /// </summary>
+    public static double? ComputeSemesterFirstAnnualAverage(double? term1, double? term2) =>
+        (term1, term2) switch
+        {
+            ({ } t1, { } t2) => GradeValues.Round2((t1 + t2) / 2),
+            ({ } t1, null) => GradeValues.Round2(t1),
+            (null, { } t2) => GradeValues.Round2(t2),
+            _ => null,
+        };
+
+    /// <summary>
+    /// Computes annual per-subject averages using the shared semester-first
+    /// annual averaging policy (<see cref="ComputeSemesterFirstAnnualAverage"/>),
+    /// avoiding pooled cross-semester exam/activity weight discrepancies.
+    /// </summary>
+    public static IReadOnlyDictionary<string, double> ComputeAnnualSubjectAverages(
+        IEnumerable<GradeRecord> grades, string? branch, GradingContextInput? context)
+    {
+        ArgumentNullException.ThrowIfNull(grades);
+        IReadOnlyList<GradeRecord> material = grades as IReadOnlyList<GradeRecord> ?? grades.ToList();
+        TermSubjectAverages first = ComputeTermSubjectAverages(material, 1, branch, context);
+        TermSubjectAverages second = ComputeTermSubjectAverages(material, 2, branch, context);
+        var annual = new Dictionary<string, double>(StringComparer.Ordinal);
+        foreach (string subject in first.Values.Keys.Union(second.Values.Keys, StringComparer.Ordinal))
+        {
+            double? term1 = first.Values.TryGetValue(subject, out double a) ? a : null;
+            double? term2 = second.Values.TryGetValue(subject, out double b) ? b : null;
+            if (ComputeSemesterFirstAnnualAverage(term1, term2) is { } combined)
+            {
+                annual[subject] = combined;
+            }
+        }
+
+        return annual;
+    }
+
     public static TermAverageResult ComputeTermAverage(
         IEnumerable<GradeRecord> termGrades, string? branch, GradingContextInput? context)
     {
@@ -93,13 +132,7 @@ public static class StudentAverages
         var result1 = ComputeTermAverage(term1, branch, context);
         var result2 = ComputeTermAverage(term2, branch, context);
 
-        double? general = (result1.Value, result2.Value) switch
-        {
-            ({ } t1, { } t2) => GradeValues.Round2((t1 + t2) / 2),
-            ({ } t1, null) => GradeValues.Round2(t1),
-            (null, { } t2) => GradeValues.Round2(t2),
-            _ => null,
-        };
+        double? general = ComputeSemesterFirstAnnualAverage(result1.Value, result2.Value);
         if (general is { } g && (double.IsNaN(g) || double.IsInfinity(g) || !GradeValues.IsInRange(g)))
         {
             general = null;

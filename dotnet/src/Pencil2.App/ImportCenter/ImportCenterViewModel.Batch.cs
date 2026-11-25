@@ -12,6 +12,7 @@ using Pencil2.App.Services;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Application.ImportCenter.Fet;
 using Pencil2.Application.ImportCenter.NotesCc;
+using Serilog;
 
 namespace Pencil2.App.ImportCenter;
 
@@ -183,7 +184,7 @@ public sealed partial class ImportCenterViewModel
 
     private bool CanCommitBatchCore =>
         CanWrite &&
-        BatchFiles.Any(file => file.CanCommit) &&
+        ActiveBatchGroup?.Files.Any(file => file.CanCommit) == true &&
         (!RequiresChangeConfirmation || ChangesConfirmed) &&
         (!IsStaleFileWarningVisible || AcknowledgeStaleFile);
 
@@ -196,7 +197,7 @@ public sealed partial class ImportCenterViewModel
     public string BatchCancelText => _localizer.GetString("Import_Batch_Cancel");
 
     public string BatchCommitAllText =>
-        _localizer.GetString("Import_Batch_CommitAllCount", BatchFiles.Count(file => file.CanCommit));
+        _localizer.GetString("Import_Batch_CommitAllCount", ActiveBatchGroup?.Files.Count(file => file.CanCommit) ?? 0);
 
     public string BatchSummary => BatchFiles.Count == 0
         ? string.Empty
@@ -316,43 +317,25 @@ public sealed partial class ImportCenterViewModel
         {
             await ProbeBatchAsync(cts.Token).ConfigureAwait(true);
 
-            foreach (BatchFileItem item in BatchFiles.Where(file => file.Identity is not null))
+            bool capacityExceeded = false;
+            for (int pass = 0; pass < 2; pass++)
             {
-                ImportBatchPlanner.AssignDestination(item);
-            }
+                BatchGroupItem? active = await RouteBatchAsync(cts.Token).ConfigureAwait(true);
 
-            ImportBatchPlanner.MarkDuplicates(
-                BatchFiles,
-                (duplicate, newest) => _localizer.GetString("Import_Batch_DuplicateOf", newest.FileName));
+                (bool capacity, bool identityChanged) = active is null
+                    ? (false, false)
+                    : await PreviewBatchGroupAsync(active, canReroute: pass == 0, cts.Token).ConfigureAwait(true);
+                capacityExceeded = capacity;
 
-            foreach (BatchFileItem item in BatchFiles.Where(file =>
-                         file.Identity is not null &&
-                         file.Status != BatchFileStatus.Duplicate &&
-                         file.GroupCycleCode.Length == 0))
-            {
-                item.MarkBlocked(
-                    ImportErrorCodes.CycleMismatch,
-                    _localizer.GetString("Import_Batch_CycleUnknown"));
-            }
-
-            IReadOnlyList<BatchGroupItem> groups = ImportBatchPlanner.BuildGroups(BatchFiles, _localizer);
-            await PrepareBatchGroupsAsync(groups, cts.Token).ConfigureAwait(true);
-            BatchGroupItem? active = ChooseActiveGroup(groups);
-            ActiveBatchGroup = active;
-
-            OtherBatchGroups.Clear();
-            foreach (BatchGroupItem group in groups)
-            {
-                group.IsActive = ReferenceEquals(group, active);
-                if (!group.IsActive && group.ImportableCount > 0)
+                // A workbook mutated between probe and preview invalidates the provisional
+                // destination and duplicate decisions: recompute them once from the
+                // re-probed identity and review whatever is still pending. A file that
+                // changed before the preview and then stayed stable keeps its staged
+                // preview, now bound to the verified fingerprint.
+                if (!identityChanged || pass == 1)
                 {
-                    OtherBatchGroups.Add(group);
+                    break;
                 }
-            }
-
-            if (active is not null)
-            {
-                await PreviewBatchGroupAsync(active, cts.Token).ConfigureAwait(true);
             }
 
             SelectBatchFileAfterPreview();
@@ -360,7 +343,10 @@ public sealed partial class ImportCenterViewModel
             FailureMessage = BatchBlockedCount > 0 && BatchReadyCount == 0
                 ? BatchFiles.FirstOrDefault(file => file.ErrorMessage is not null)?.ErrorMessage
                 : null;
-            BatchNotice = string.Empty;
+            if (!capacityExceeded)
+            {
+                BatchNotice = string.Empty;
+            }
         }
         catch (OperationCanceledException)
         {
@@ -370,9 +356,17 @@ public sealed partial class ImportCenterViewModel
         catch (Exception ex)
         {
             UserError error = DescribeError(ex);
-            StatusKey = "Import_Failed";
-            FailureMessage = error.Message;
-            BatchNotice = error.Message;
+            if (error.Kind == ErrorKind.Cancelled)
+            {
+                BatchNotice = _localizer.GetString("Import_Batch_Cancelled");
+                StatusKey = BatchReadyCount > 0 ? "Import_ReviewReady" : "Import_Idle";
+            }
+            else
+            {
+                StatusKey = "Import_Failed";
+                FailureMessage = error.Message;
+                BatchNotice = error.Message;
+            }
         }
         finally
         {
@@ -391,15 +385,13 @@ public sealed partial class ImportCenterViewModel
 
     private void ResetBatchState(IReadOnlyList<string> paths)
     {
+        DiscardSingleAndBatchStages();
         _batchPaths = paths;
         BatchFiles.Clear();
         OtherBatchGroups.Clear();
         SelectedBatchFile = null;
         ActiveBatchGroup = null;
         Review = null;
-        _keptRows = Array.Empty<ImportRow>();
-        _stageToken = null;
-        _presetForTesting = false;
         Rejects.Clear();
         ReviewWarnings.Clear();
         FilteredRejects.Clear();
@@ -426,6 +418,7 @@ public sealed partial class ImportCenterViewModel
 
     private void ClearBatch()
     {
+        DiscardSingleAndBatchStages();
         _batchCts?.Cancel();
         _batchPaths = Array.Empty<string>();
         BatchFiles.Clear();
@@ -433,8 +426,6 @@ public sealed partial class ImportCenterViewModel
         SelectedBatchFile = null;
         ActiveBatchGroup = null;
         Review = null;
-        _keptRows = Array.Empty<ImportRow>();
-        _stageToken = null;
         Rejects.Clear();
         ReviewWarnings.Clear();
         FilteredRejects.Clear();
@@ -448,6 +439,19 @@ public sealed partial class ImportCenterViewModel
         UpdateBatchState();
     }
 
+    private void DiscardSingleAndBatchStages()
+    {
+        DiscardSingleStage();
+        foreach (BatchFileItem existing in BatchFiles)
+        {
+            if (existing.Token is not null)
+            {
+                _pipeline.DiscardStage(existing.Token);
+                existing.ClearStageToken();
+            }
+        }
+    }
+
     private async Task ProbeBatchAsync(CancellationToken ct)
     {
         int total = BatchFiles.Count;
@@ -458,44 +462,92 @@ public sealed partial class ImportCenterViewModel
             BatchProgressText = _localizer.GetString("Import_Batch_ProbeProgress", index + 1, total);
             BatchProgress = (double)index / total;
 
-            try
-            {
-                NotesCcIdentity identity = await _identityProbe!
-                    .ReadIdentityAsync(item.Path, ct)
-                    .ConfigureAwait(true);
-                item.SetIdentity(identity);
-            }
-            catch (OperationCanceledException)
-            {
-                throw;
-            }
-            catch (ImportTemplateException)
-            {
-                item.ApplyProbeFailure(
-                    ImportErrorCodes.TemplateUnknown,
-                    _localizer.GetString(ImportErrorCodes.MessageKey(ImportErrorCodes.TemplateUnknown)));
-            }
-            catch (InvalidDataException)
-            {
-                item.ApplyProbeFailure(
-                    ImportErrorCodes.TemplateUnknown,
-                    _localizer.GetString(ImportErrorCodes.MessageKey(ImportErrorCodes.TemplateUnknown)));
-            }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
-            {
-                item.ApplyProbeFailure(
-                    ImportErrorCodes.FileReadError,
-                    _localizer.GetString(ImportErrorCodes.MessageKey(ImportErrorCodes.FileReadError)));
-            }
-            catch (Exception)
-            {
-                item.ApplyProbeFailure(
-                    ImportErrorCodes.FileReadError,
-                    _localizer.GetString(ImportErrorCodes.MessageKey(ImportErrorCodes.FileReadError)));
-            }
+            await ProbeItemAsync(item, ct).ConfigureAwait(true);
 
             BatchProgress = (double)(index + 1) / total;
         }
+    }
+
+    /// <summary>
+    /// Probes one file and stores the identity together with its workbook fingerprint.
+    /// Returns null (and marks the item) when the probe fails.
+    /// </summary>
+    private async Task<NotesCcIdentityProbeResult?> ProbeItemAsync(BatchFileItem item, CancellationToken ct)
+    {
+        try
+        {
+            NotesCcIdentityProbeResult result = await _identityProbe!
+                .ReadIdentityAsync(item.Path, ct)
+                .ConfigureAwait(true);
+            item.SetIdentity(result.Identity, result.SourceSha256);
+            return result;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (ImportTemplateException)
+        {
+            item.ApplyProbeFailure(
+                ImportErrorCodes.TemplateUnknown,
+                _localizer.GetString(ImportErrorCodes.MessageKey(ImportErrorCodes.TemplateUnknown)));
+        }
+        catch (InvalidDataException)
+        {
+            item.ApplyProbeFailure(
+                ImportErrorCodes.TemplateUnknown,
+                _localizer.GetString(ImportErrorCodes.MessageKey(ImportErrorCodes.TemplateUnknown)));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            Log.Warning(ex, "Failed to read batch file {FilePath} during identity probe", item.Path);
+            item.ApplyProbeFailure(
+                ImportErrorCodes.FileReadError,
+                _localizer.GetString(ImportErrorCodes.MessageKey(ImportErrorCodes.FileReadError)));
+        }
+        catch (Exception ex)
+        {
+            UserError error = DescribeError(ex);
+            if (error.Kind == ErrorKind.Cancelled)
+            {
+                throw new OperationCanceledException();
+            }
+
+            item.ApplyProbeFailure(
+                ImportErrorCodes.FileReadError,
+                error.Kind is ErrorKind.Expected or ErrorKind.Known
+                    ? error.Message
+                    : _localizer.GetString(ImportErrorCodes.MessageKey(ImportErrorCodes.FileReadError)) + error.ReferenceSuffix);
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// A fingerprinted probe requires the same source fingerprint at preview.
+    /// </summary>
+    private static bool IsProbeBoundToPreview(BatchFileItem item, ImportPreview preview) =>
+        !string.IsNullOrWhiteSpace(item.SourceSha256)
+        && string.Equals(item.SourceSha256, preview.SourceSha256, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Re-probes a file whose workbook changed between the probe and the preview.
+    /// True only when the fresh fingerprint matches the staged preview's source hash,
+    /// so the accepted preview and the (updated) routing identity describe the same bytes.
+    /// </summary>
+    private async Task<bool> TryReprobeItemAsync(
+        BatchFileItem item,
+        ImportPreview preview,
+        CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(preview.SourceSha256))
+        {
+            return false;
+        }
+
+        NotesCcIdentityProbeResult? result = await ProbeItemAsync(item, ct).ConfigureAwait(true);
+        return result is not null
+            && string.Equals(result.SourceSha256, preview.SourceSha256, StringComparison.OrdinalIgnoreCase);
     }
 
     private async Task PrepareBatchGroupsAsync(
@@ -505,6 +557,7 @@ public sealed partial class ImportCenterViewModel
         IReadOnlyList<(string CycleCode, string LabelAr, bool IsActive, string Capability)> cycles =
             Array.Empty<(string, string, bool, string)>();
         bool cycleListAvailable = false;
+        UserError? cycleListError = null;
         if (_cycleProvider is not null)
         {
             try
@@ -516,8 +569,15 @@ public sealed partial class ImportCenterViewModel
             {
                 throw;
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                UserError error = DescribeError(ex);
+                if (error.Kind == ErrorKind.Cancelled)
+                {
+                    return;
+                }
+
+                cycleListError = error;
                 cycleListAvailable = false;
             }
         }
@@ -544,7 +604,9 @@ public sealed partial class ImportCenterViewModel
             group.CanSwitch = allowed;
             group.NotAllowedText = allowed
                 ? string.Empty
-                : _localizer.GetString("Import_Switch_CycleNotAllowed");
+                : cycleListError is { Kind: ErrorKind.Expected or ErrorKind.Known }
+                    ? cycleListError.Message
+                    : _localizer.GetString("Import_Switch_CycleNotAllowed") + (cycleListError?.ReferenceSuffix ?? string.Empty);
             if (!allowed)
             {
                 continue;
@@ -564,9 +626,10 @@ public sealed partial class ImportCenterViewModel
             {
                 throw;
             }
-            catch (Exception)
+            catch (Exception ex)
             {
                 // Advisory only: the switch itself is still offered.
+                Log.Warning(ex, "Failed to count students for batch group {SchoolYear} {CycleCode}", group.SchoolYear, group.CycleCode);
             }
         }
 
@@ -592,12 +655,98 @@ public sealed partial class ImportCenterViewModel
         return active;
     }
 
-    private async Task PreviewBatchGroupAsync(BatchGroupItem group, CancellationToken ct)
+    /// <summary>
+    /// Assigns destinations, marks duplicates, builds the (year, cycle) groups and picks
+    /// the active one. Provisional decisions from an earlier pass are invalidated first,
+    /// so a re-probed identity cannot reuse its earlier destination or duplicate mark.
+    /// </summary>
+    private async Task<BatchGroupItem?> RouteBatchAsync(CancellationToken ct)
+    {
+        var tokensBeforeReroute = new Dictionary<string, ImportStageToken>(StringComparer.OrdinalIgnoreCase);
+        foreach (BatchFileItem item in BatchFiles)
+        {
+            bool provisional = item.Status == BatchFileStatus.Duplicate
+                || (item.Status == BatchFileStatus.Blocked
+                    && item.Detail == ImportErrorCodes.CycleMismatch);
+            if (provisional && item.Identity is not null)
+            {
+                if (item.Token is not null)
+                {
+                    _pipeline.DiscardStage(item.Token);
+                    item.ClearStageToken();
+                }
+
+                item.ResetToPending();
+            }
+            else if (item.Token is not null)
+            {
+                tokensBeforeReroute[item.Path] = item.Token;
+            }
+        }
+
+        foreach (BatchFileItem item in BatchFiles.Where(file => file.Identity is not null))
+        {
+            ImportBatchPlanner.AssignDestination(item);
+        }
+
+        ImportBatchPlanner.MarkDuplicates(
+            BatchFiles,
+            (duplicate, newest) => _localizer.GetString("Import_Batch_DuplicateOf", newest.FileName));
+
+        foreach (BatchFileItem item in BatchFiles.Where(file =>
+                     file.Identity is not null &&
+                     file.Status != BatchFileStatus.Duplicate &&
+                     file.GroupCycleCode.Length == 0))
+        {
+            item.MarkBlocked(
+                ImportErrorCodes.CycleMismatch,
+                _localizer.GetString("Import_Batch_CycleUnknown"));
+        }
+
+        IReadOnlyList<BatchGroupItem> groups = ImportBatchPlanner.BuildGroups(BatchFiles, _localizer);
+        await PrepareBatchGroupsAsync(groups, ct).ConfigureAwait(true);
+        BatchGroupItem? active = ChooseActiveGroup(groups);
+        foreach (BatchFileItem item in BatchFiles)
+        {
+            if (!tokensBeforeReroute.TryGetValue(item.Path, out ImportStageToken? previousToken)
+                || (item.CanCommit && active?.Files.Contains(item) == true))
+            {
+                continue;
+            }
+
+            _pipeline.DiscardStage(previousToken);
+            if (item.CanCommit)
+            {
+                item.ResetToPending();
+            }
+        }
+
+        ActiveBatchGroup = active;
+
+        OtherBatchGroups.Clear();
+        foreach (BatchGroupItem group in groups)
+        {
+            group.IsActive = ReferenceEquals(group, active);
+            if (!group.IsActive && group.ImportableCount > 0)
+            {
+                OtherBatchGroups.Add(group);
+            }
+        }
+
+        return active;
+    }
+
+    private async Task<(bool CapacityExceeded, bool IdentityChanged)> PreviewBatchGroupAsync(
+        BatchGroupItem group,
+        bool canReroute,
+        CancellationToken ct)
     {
         List<BatchFileItem> files = group.Files
             .Where(file => file.Status == BatchFileStatus.Pending)
             .ToList();
         int total = files.Count;
+        bool capacityExceeded = false;
+        bool identityChanged = false;
         for (int index = 0; index < total; index++)
         {
             ct.ThrowIfCancellationRequested();
@@ -608,7 +757,7 @@ public sealed partial class ImportCenterViewModel
             try
             {
                 ImportPreview preview = await _pipeline
-                    .PreviewWithRowsAsync(ImportKind.Grades, item.Path, Context, ct)
+                    .PreviewAsync(ImportKind.Grades, item.Path, Context, ct)
                     .ConfigureAwait(true);
                 if (ct.IsCancellationRequested)
                 {
@@ -616,12 +765,57 @@ public sealed partial class ImportCenterViewModel
                     {
                         _pipeline.DiscardStage(preview.Token);
                     }
-                    break;
+                    ct.ThrowIfCancellationRequested();
                 }
 
-                if (preview.Review is not null)
+                if ((preview.Review is not null || preview.SourceSha256 is not null)
+                    && !IsProbeBoundToPreview(item, preview))
                 {
-                    item.ApplyPreview(preview.Review, preview.Rows, preview.Token);
+                    _pipeline.DiscardStage(preview.Token);
+                    if (canReroute && await TryReprobeItemAsync(item, preview, ct).ConfigureAwait(true))
+                    {
+                        ct.ThrowIfCancellationRequested();
+                        item.ResetToPending();
+                        identityChanged = true;
+                    }
+                    else if (item.Status != BatchFileStatus.Failed)
+                    {
+                        var failure = new ImportFailure(
+                            ImportErrorCodes.SourceChanged, ImportSaveState.NoneSaved, item.FileName, []);
+                        item.ApplyPreviewFailure(failure, LocalizeFailure(failure));
+                    }
+                }
+                else if (preview.Failure is not null)
+                {
+                    if (preview.Token is not null)
+                    {
+                        _pipeline.DiscardStage(preview.Token);
+                    }
+
+                    string message = LocalizeFailure(preview.Failure);
+                    item.ApplyPreviewFailure(preview.Failure, message);
+                    if (preview.Failure.Code == ImportErrorCodes.StageCapacityExceeded)
+                    {
+                        BatchNotice = message;
+                        capacityExceeded = true;
+                        break;
+                    }
+
+                    if (preview.Failure.Switch is not null && !IsSwitchBannerVisible)
+                    {
+                        await PrepareSwitchBannerAsync(preview.Failure.Switch, ct).ConfigureAwait(true);
+                    }
+                }
+                else if (preview.Review is not null)
+                {
+                    ImportStageToken? token = preview.Token;
+                    if (!preview.Review.CanCommit)
+                    {
+                        _pipeline.DiscardStage(token);
+                        token = null;
+                    }
+
+                    item.ApplyPreview(preview.Review, token);
                     if (preview.Review.Diff is not null)
                     {
                         item.Destination = preview.Review.Diff.Destination;
@@ -636,16 +830,13 @@ public sealed partial class ImportCenterViewModel
                             ?? _localizer.GetString("Import_StaleFile_Warning");
                     }
                 }
-                else if (preview.Failure is not null)
-                {
-                    item.ApplyPreviewFailure(preview.Failure, LocalizeFailure(preview.Failure));
-                    if (preview.Failure.Switch is not null && !IsSwitchBannerVisible)
-                    {
-                        await PrepareSwitchBannerAsync(preview.Failure.Switch, ct).ConfigureAwait(true);
-                    }
-                }
                 else
                 {
+                    if (preview.Token is not null)
+                    {
+                        _pipeline.DiscardStage(preview.Token);
+                    }
+
                     var failure = new ImportFailure(
                         ImportErrorCodes.Unknown,
                         ImportSaveState.NoneSaved,
@@ -662,21 +853,24 @@ public sealed partial class ImportCenterViewModel
             }
             catch (Exception ex)
             {
+                UserError error = DescribeError(ex);
+                if (error.Kind == ErrorKind.Cancelled)
+                {
+                    throw new OperationCanceledException();
+                }
+
                 var failure = new ImportFailure(
                     ImportErrorCodes.FileReadError,
                     ImportSaveState.NoneSaved,
                     item.FileName,
                     Array.Empty<string>());
-                UserError error = DescribeError(ex);
-                item.ApplyPreviewFailure(
-                    failure,
-                    error.Kind == ErrorKind.Cancelled
-                        ? _localizer.GetString("Import_Batch_Cancelled")
-                        : error.Message);
+                item.ApplyPreviewFailure(failure, error.Message);
             }
 
             BatchProgress = (double)(index + 1) / Math.Max(total, 1);
         }
+
+        return (capacityExceeded, identityChanged);
     }
 
     private void SelectBatchFileAfterPreview()
@@ -696,8 +890,6 @@ public sealed partial class ImportCenterViewModel
             ReviewWarnings.Clear();
             FilteredRejects.Clear();
             UnmappableCodes.Clear();
-            _keptRows = Array.Empty<ImportRow>();
-            _stageToken = null;
             OnPropertyChanged(nameof(IsSingleReview));
             OnPropertyChanged(nameof(IsSingleConfirmationVisible));
             OnPropertyChanged(nameof(RequiresChangeConfirmation));
@@ -707,9 +899,6 @@ public sealed partial class ImportCenterViewModel
 
         FilePath = item.Path;
         Review = item.Review;
-        _keptRows = item.Rows;
-        _stageToken = item.Token;
-        _presetForTesting = false;
         Rejects.Clear();
         ReviewWarnings.Clear();
         FilteredRejects.Clear();
@@ -764,7 +953,7 @@ public sealed partial class ImportCenterViewModel
         _batchCts?.Dispose();
         _batchCts = cts;
         IsBatchRunning = true;
-        List<BatchFileItem> ready = BatchFiles.Where(file => file.CanCommit).ToList();
+        List<BatchFileItem> ready = ActiveBatchGroup!.Files.Where(file => file.CanCommit).ToList();
         int committed = 0;
         bool wasCancelled = false;
         try
@@ -780,10 +969,11 @@ public sealed partial class ImportCenterViewModel
                 BatchProgressText = _localizer.GetString(
                     "Import_Batch_CommitProgress", index + 1, ready.Count);
                 BatchProgress = (double)index / Math.Max(ready.Count, 1);
+                ImportStageToken token = item.Token!;
                 try
                 {
                     var (result, failure) = await _pipeline
-                        .CommitAsync(item.Token!, ChangesConfirmed, cts.Token)
+                        .CommitAsync(token, ChangesConfirmed, cts.Token)
                         .ConfigureAwait(true);
                     if (result is not null)
                     {
@@ -797,10 +987,12 @@ public sealed partial class ImportCenterViewModel
                     }
                     else if (failure is not null)
                     {
+                        item.ClearStageToken();
                         item.ApplyCommitFailure(failure, LocalizeFailure(failure));
                     }
                     else
                     {
+                        item.ClearStageToken();
                         item.ApplyCommitFailure(
                             null,
                             _localizer.GetString(ImportErrorCodes.MessageKey(ImportErrorCodes.Unknown)));
@@ -813,7 +1005,21 @@ public sealed partial class ImportCenterViewModel
                 catch (Exception ex)
                 {
                     UserError error = DescribeError(ex);
+                    if (error.Kind == ErrorKind.Cancelled)
+                    {
+                        throw new OperationCanceledException();
+                    }
+
+                    item.ClearStageToken();
                     item.ApplyCommitFailure(null, error.Message);
+                }
+                finally
+                {
+                    // A cleared item no longer owns a claim that was released after cancellation.
+                    if (item.Token != token)
+                    {
+                        _pipeline.DiscardStage(token);
+                    }
                 }
 
                 BatchProgress = (double)(index + 1) / Math.Max(ready.Count, 1);
@@ -938,6 +1144,9 @@ public sealed partial class ImportCenterViewModel
         _batchCts?.Cancel();
         _batchCts?.Dispose();
         _batchCts = null;
+        _absenceBatchCts?.Cancel();
+        _absenceBatchCts?.Dispose();
+        _absenceBatchCts = null;
         base.Dispose();
     }
 }

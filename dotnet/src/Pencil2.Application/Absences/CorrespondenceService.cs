@@ -91,7 +91,7 @@ public sealed class CorrespondenceService
         string cycle = RequireWriteCycle();
         if (id <= 0)
         {
-            throw new AbsenceValidationException("Invalid ID");
+            throw new AbsenceValidationException("معرف المراسلة غير صالح.");
         }
 
         await _unit.ExecuteAsync(

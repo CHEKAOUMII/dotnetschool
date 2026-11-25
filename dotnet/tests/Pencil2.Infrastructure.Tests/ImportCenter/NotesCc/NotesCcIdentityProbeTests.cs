@@ -34,7 +34,8 @@ public sealed class NotesCcIdentityProbeTests
         try
         {
             var probe = new NotesCcIdentityProbe();
-            NotesCcIdentity identity = await probe.ReadIdentityAsync(path);
+            NotesCcIdentityProbeResult result = await probe.ReadIdentityAsync(path);
+            NotesCcIdentity identity = result.Identity;
 
             Assert.Equal("14007Z", identity.SchoolCode);
             Assert.Equal("aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", identity.ClassId);
@@ -70,10 +71,73 @@ public sealed class NotesCcIdentityProbeTests
         string path = builder.SaveToTemp("notescc-probe-reader");
         try
         {
-            NotesCcIdentity identity = await new NotesCcIdentityProbe().ReadIdentityAsync(path);
+            NotesCcIdentityProbeResult probed = await new NotesCcIdentityProbe().ReadIdentityAsync(path);
             ImportReadResult result = await new NotesCcReader().ReadWithMetadataAsync(path);
 
-            Assert.Equal(NotesCcIdentity.FromMetadata(result.Metadata), identity);
+            Assert.Equal(NotesCcIdentity.FromMetadata(result.Metadata), probed.Identity);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task TheProbeFingerprintIsTheSha256OfTheProbedBytes()
+    {
+        var builder = new NotesCcWorkbookBuilder
+        {
+            Markers = ["#1#", "#2#"],
+            YearLabel = "2025/2026",
+        };
+        builder.AddStudent().WithMark("#1#", 9);
+
+        string path = builder.SaveToTemp("notescc-probe-fingerprint");
+        try
+        {
+            NotesCcIdentityProbeResult result = await new NotesCcIdentityProbe().ReadIdentityAsync(path);
+
+            string expected = Convert.ToHexString(
+                System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));
+            Assert.Equal(expected, result.SourceSha256);
+            Assert.Equal("2025/2026", result.Identity.YearLabel);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task MutatingTheWorkbookBetweenProbeReadsChangesFingerprintAndIdentity()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"notescc-probe-mutation-{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            var first = new NotesCcWorkbookBuilder { Markers = ["#1#"], YearLabel = "2025/2026", SubjectLabel = "الرياضيات" };
+            first.AddStudent().WithMark("#1#", 9);
+            first.Save(path);
+
+            var probe = new NotesCcIdentityProbe();
+            NotesCcIdentityProbeResult before = await probe.ReadIdentityAsync(path);
+
+            // Rewrite the same path: the workbook changed between the two probe reads.
+            var second = new NotesCcWorkbookBuilder { Markers = ["#1#"], YearLabel = "2026/2027", SubjectLabel = "الفيزياء" };
+            second.AddStudent().WithMark("#1#", 11);
+            second.Save(path);
+
+            NotesCcIdentityProbeResult after = await probe.ReadIdentityAsync(path);
+
+            Assert.NotEqual(before.SourceSha256, after.SourceSha256);
+            Assert.Equal("2025/2026", before.Identity.YearLabel);
+            Assert.Equal("الرياضيات", before.Identity.SubjectLabel);
+            Assert.Equal("2026/2027", after.Identity.YearLabel);
+            Assert.Equal("الفيزياء", after.Identity.SubjectLabel);
+
+            // The fingerprint matches the current bytes after the mutation.
+            string expected = Convert.ToHexString(
+                System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(path)));
+            Assert.Equal(expected, after.SourceSha256);
         }
         finally
         {

@@ -1,0 +1,135 @@
+<Window x:Class="Pencil2.App.Timetable.Views.TimetableTeacherEditDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:ui="urn:pencil2-ui"
+        xmlns:local="clr-namespace:Pencil2.App.Timetable"
+        Title="{Binding DialogTitle}"
+        Width="520" Height="620" MinWidth="450" MinHeight="500"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Style="{StaticResource Ui.Window}"
+        FlowDirection="RightToLeft"
+        FontFamily="{DynamicResource Pencil.FontMain}"
+        Background="{DynamicResource Pencil.Surface}">
+
+  <Grid Margin="16">
+    <Grid.RowDefinitions>
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="Auto" />
+      <RowDefinition Height="*" />
+      <RowDefinition Height="Auto" />
+    </Grid.RowDefinitions>
+
+    <!-- Header -->
+    <StackPanel Grid.Row="0" Margin="0,0,0,16">
+      <TextBlock Text="{Binding DialogTitle}" Style="{StaticResource Ui.Text.Title}" />
+      <TextBlock Text="{Binding TeacherDisplayName, StringFormat='الأستاذ: {0}'}" Style="{StaticResource Ui.Text.Muted}" Margin="0,4,0,0" />
+    </StackPanel>
+
+    <!-- Validation Errors -->
+    <Border Grid.Row="1" Background="{DynamicResource Pencil.DangerSoft}" BorderBrush="{DynamicResource Pencil.Danger}"
+            BorderThickness="1" CornerRadius="4" Padding="12" Margin="0,0,0,12"
+            Visibility="{Binding HasValidationErrors, Converter={StaticResource Ui.BoolToVisibility}}">
+      <ItemsControl ItemsSource="{Binding ValidationErrors}">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <StackPanel Orientation="Horizontal" Margin="0,0">
+              <TextBlock Text="{x:Static ui:Icons.Warning}" Style="{StaticResource Ui.Icon}"
+                         FontSize="{DynamicResource Pencil.IconSize.Accent}" Margin="0,0,8,0" Foreground="{DynamicResource Pencil.Danger}" />
+              <TextBlock Text="{Binding}" Foreground="{DynamicResource Pencil.Danger}" TextWrapping="Wrap" />
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </Border>
+
+    <!-- Form Fields -->
+    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
+      <StackPanel Orientation="Vertical">
+
+        <!-- Day and Period -->
+        <UniformGrid Columns="2" Margin="0,0,0,12">
+          <StackPanel Margin="0,0,8,0">
+            <TextBlock Text="اليوم" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+            <ComboBox ItemsSource="{Binding AvailableDays}" SelectedItem="{Binding SelectedDay}" />
+          </StackPanel>
+          <StackPanel Margin="8,0,0,0">
+            <TextBlock Text="الفترة" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+            <ComboBox ItemsSource="{Binding AvailablePeriods}" SelectedItem="{Binding SelectedPeriod}" />
+          </StackPanel>
+        </UniformGrid>
+
+        <!-- Start Slot and Duration -->
+        <UniformGrid Columns="2" Margin="0,0,0,12">
+          <StackPanel Margin="0,0,8,0">
+            <TextBlock Text="ساعة البدء (H1-H4)" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+            <ComboBox ItemsSource="{Binding AvailableSlots}" SelectedItem="{Binding SelectedStartSlot}" />
+          </StackPanel>
+          <StackPanel Margin="8,0,0,0">
+            <TextBlock Text="المدة (عدد الحصص)" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+            <ComboBox ItemsSource="{Binding AvailableDurations}" SelectedItem="{Binding Duration}" />
+          </StackPanel>
+        </UniformGrid>
+
+        <!-- Subject Selection -->
+        <StackPanel Margin="0,0,0,12">
+          <TextBlock Text="المادة" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+          <ComboBox ItemsSource="{Binding AvailableSubjects}" SelectedItem="{Binding SelectedSubject}" Margin="0,0,0,4" />
+          <TextBlock Text="أو أدخل تسمية مخصصة للمادة:" Style="{StaticResource Ui.Text.Caption}" Margin="0,0,0,0" />
+          <TextBox Text="{Binding CustomSubjectName, UpdateSourceTrigger=PropertyChanged}" />
+        </StackPanel>
+
+        <!-- Class and Subgroup -->
+        <UniformGrid Columns="2" Margin="0,0,0,8">
+          <StackPanel Margin="0,0,8,0">
+            <TextBlock Text="القسم" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+            <ComboBox ItemsSource="{Binding AvailableClasses}" SelectedItem="{Binding SelectedClass}" IsEditable="True" />
+          </StackPanel>
+          <StackPanel Margin="8,0,0,0">
+            <TextBlock Text="الفوج" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+            <ComboBox ItemsSource="{Binding AvailableSubgroups}" SelectedItem="{Binding SelectedSubgroup}" IsEditable="True" />
+          </StackPanel>
+        </UniformGrid>
+        <StackPanel Margin="0,0,0,12">
+          <TextBlock Text="تسمية التلاميذ الكاملة:" Style="{StaticResource Ui.Text.Caption}" Margin="0,0,0,0" />
+          <TextBox Text="{Binding CustomStudentsLabel, UpdateSourceTrigger=PropertyChanged}" />
+        </StackPanel>
+
+        <!-- Room Selection -->
+        <StackPanel Margin="0,0,0,16">
+          <TextBlock Text="القاعة" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+          <ComboBox ItemsSource="{Binding AvailableRooms}" SelectedItem="{Binding SelectedRoom}"
+                    IsEnabled="{Binding IsNewRoom, Converter={StaticResource Ui.InverseBoolean}}"
+                    Margin="0,0,0,4" />
+          <CheckBox IsChecked="{Binding IsNewRoom}" Content="قاعة جديدة غير مسجلة" Margin="0,0,0,4" />
+          <TextBox Text="{Binding NewRoomLabel, UpdateSourceTrigger=PropertyChanged}"
+                   IsEnabled="{Binding IsNewRoom}"
+                   Visibility="{Binding IsNewRoom, Converter={StaticResource Ui.BoolToVisibility}}" />
+        </StackPanel>
+
+      </StackPanel>
+    </ScrollViewer>
+
+    <!-- Action Buttons -->
+    <Grid Grid.Row="3" Margin="0,16,0,0">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="Auto" />
+        <ColumnDefinition Width="*" />
+        <ColumnDefinition Width="Auto" />
+      </Grid.ColumnDefinitions>
+
+      <!-- Delete Button (if editing) -->
+      <Button Grid.Column="0" Content="حذف الحصة" Style="{StaticResource Ui.Button.Danger}"
+              Command="{Binding DeleteCommand}"
+              Visibility="{Binding CanDelete, Converter={StaticResource Ui.BoolToVisibility}}" />
+
+      <!-- Save and Cancel -->
+      <StackPanel Grid.Column="2" Orientation="Horizontal">
+        <Button Content="إلغاء" Style="{StaticResource Ui.Button.Secondary}"
+                Command="{Binding CancelCommand}" IsCancel="True" Margin="0,0,8,0" />
+        <Button Content="تطبيق وحفظ" Style="{StaticResource Ui.Button.Primary}"
+                Command="{Binding SaveCommand}" IsDefault="True" />
+      </StackPanel>
+    </Grid>
+
+  </Grid>
+</Window>

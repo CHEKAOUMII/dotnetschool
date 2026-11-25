@@ -2,6 +2,9 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
+using Pencil2.App.Timetable;
+using Pencil2.App.Teachers;
+using Pencil2.App.Teachers.Documents;
 using Pencil2.Application.Exams;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
@@ -48,12 +51,35 @@ public sealed class CompositionTests
     }
 
     [Fact]
+    public void TeacherPageGraphResolvesFromProductionComposition()
+    {
+        using TestHost host = new();
+        TeacherWorkspaceViewModel vm = host.Services.GetRequiredService<TeacherWorkspaceViewModel>();
+        Assert.NotNull(vm);
+        using TeachersViewModel directory = ActivatorUtilities.GetServiceOrCreateInstance<TeachersViewModel>(host.Services);
+        Assert.NotNull(directory.Workspace);
+        Assert.NotNull(host.Services.GetRequiredService<ITeacherDocumentPrintService>());
+    }
+
+    [Fact]
     public void HostProviderValidationIsMandatoryInEveryEnvironment()
     {
         ServiceProviderOptions options = new();
         AppHostFactory.ConfigureProviderValidation(options);
         Assert.True(options.ValidateOnBuild);
         Assert.True(options.ValidateScopes);
+    }
+
+    [Fact]
+    public void NavigationServiceResolvesWithTimetableLeaveGuardFromProductionHost()
+    {
+        using TestHost host = new();
+
+        Assert.IsType<NavigationService>(
+            host.Services.GetRequiredService<INavigationService>());
+        Assert.Contains(
+            host.Services.GetServices<INavigationLeaveGuard>(),
+            guard => guard is TimetableNavigationLeaveGuard);
     }
 
     [Fact]

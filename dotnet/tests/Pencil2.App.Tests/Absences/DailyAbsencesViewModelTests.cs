@@ -75,16 +75,27 @@ public sealed class DailyAbsencesViewModelTests
     private sealed class FakeStudentRepository : IStudentRepository
     {
         public List<Student> Students { get; } = [];
+        public List<string> RequestedSections { get; } = [];
+        public Func<string, Task>? BeforeSectionRead { get; init; }
 
         public Task<IReadOnlyList<Student>> ListByYearAsync(
             string schoolYear, string cycleCode, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyList<Student>>(Students);
+            throw new InvalidOperationException("Attendance must request a section roster.");
 
         public Task<(IReadOnlyList<Student> Rows, int Total)> ListPagedAsync(string schoolYear, string cycleCode, int pageSize, int offset, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<Student>> GetActiveCodesAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<Student?> GetByCodeAsync(string code, string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<Student?> GetByIdAsync(long id, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
-        public Task<IReadOnlyList<Student>> SearchAsync(string schoolYear, string cycleCode, string name, string className, string code, CancellationToken ct = default) => throw new NotImplementedException();
+        public async Task<IReadOnlyList<Student>> SearchAsync(
+            string schoolYear, string cycleCode, string name, string className, string code, CancellationToken ct = default)
+        {
+            RequestedSections.Add(className);
+            if (BeforeSectionRead is not null)
+            {
+                await BeforeSectionRead(className);
+            }
+            return Students.Where(student => student.Section == className).ToArray();
+        }
         public Task<long> InsertAsync(Student student, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<BulkUpsertResult> UpsertBulkAsync(IReadOnlyList<StudentBulkUpsert> items, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<int> UpdateFieldsAsync(long id, string cycleCode, IReadOnlyDictionary<string, object?> fields, CancellationToken ct = default) => throw new NotImplementedException();
@@ -106,7 +117,10 @@ public sealed class DailyAbsencesViewModelTests
         public Task<int> CountTotalAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<(string? Gender, int Count)>> CountByGenderAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<(string? Section, int Count)>> CountBySectionAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
-        public Task<IReadOnlyList<(string Section, string? Level)>> ListSectionLevelsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<(string Section, string? Level)>> ListSectionLevelsAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<(string, string?)>>(Students
+                .Select(student => (student.Section!, (string?)student.Level)).Distinct().ToArray());
         public Task<IReadOnlyList<string>> ListSchoolYearsAsync(CancellationToken ct = default) => throw new NotImplementedException();
     }
 
@@ -197,7 +211,7 @@ public sealed class DailyAbsencesViewModelTests
     };
 
     [Fact]
-    public async Task FilteringCascadeAndStudentLoadingWorks()
+    public async Task OpeningAndChangingLevelOnlyLoadOptionsUntilTheUserSelectsASection()
     {
         FakeStudentRepository students = new();
         students.Students.Add(MakeStudent("S1", "أحمد", "1AC", "1AC-1"));
@@ -214,31 +228,25 @@ public sealed class DailyAbsencesViewModelTests
 
         await vm.ActivateAsync();
 
-        // Levels populated and first level selected
-        Assert.Equal(2, vm.Levels.Count);
-        Assert.Contains("1AC", vm.Levels);
-        Assert.Contains("2AC", vm.Levels);
-        Assert.Equal("1AC", vm.SelectedLevel);
+        Assert.Equal(["1AC-1", "1AC-2", "2AC-1"], vm.Sections);
+        Assert.Null(vm.SelectedSection);
+        Assert.Empty(vm.Students);
+        Assert.Empty(students.RequestedSections);
+        Assert.False(vm.RefreshCommand.CanExecute(null));
 
-        // Sections for 1AC populated
-        Assert.Equal(2, vm.Sections.Count);
-        Assert.Contains("1AC-1", vm.Sections);
-        Assert.Contains("1AC-2", vm.Sections);
-        Assert.Equal("1AC-1", vm.SelectedSection);
+        vm.SelectedSection = "1AC-1";
+        await vm.RefreshCommand.ExecutionTask!;
+        Assert.Equal("S1", Assert.Single(vm.Students).StudentCode);
 
-        // Students for 1AC-1 loaded
-        await vm.LoadRosterAsync();
-        Assert.Single(vm.Students);
-        Assert.Equal("S1", vm.Students[0].StudentCode);
-
-        // Switching level updates sections
         vm.SelectedLevel = "2AC";
-        Assert.Single(vm.Sections);
-        Assert.Equal("2AC-1", vm.SelectedSection);
+        Assert.Equal("2AC-1", Assert.Single(vm.Sections));
+        Assert.Null(vm.SelectedSection);
+        Assert.Empty(vm.Students);
+        Assert.Equal(["1AC-1"], students.RequestedSections);
 
-        await vm.LoadRosterAsync();
-        Assert.Single(vm.Students);
-        Assert.Equal("S3", vm.Students[0].StudentCode);
+        vm.SelectedSection = "2AC-1";
+        await vm.RefreshCommand.ExecutionTask!;
+        Assert.Equal("S3", Assert.Single(vm.Students).StudentCode);
     }
 
     [Fact]
@@ -283,6 +291,39 @@ public sealed class DailyAbsencesViewModelTests
         Assert.False(vm.CanSave);
         Assert.NotNull(vm.DateValidationError);
         Assert.Contains("عطلة", vm.DateValidationError);
+    }
+
+    [Fact]
+    public void UnavailableHolidayValidationDisablesSavingUntilValidationRecovers()
+    {
+        FixtureClock clock = new();
+        RecoverableHolidayProvider holidays = new();
+        FakeAbsenceRepository repo = new();
+        RecordingErrorSink sink = new();
+        using DailyAbsencesViewModel vm = new(
+            CreateService(repo, clock, holidays), sink, cycleCode: Cycle, timeProvider: clock);
+
+        Assert.False(vm.IsDateValid);
+        Assert.False(vm.CanSave);
+        Assert.Contains("تعذر التحقق", vm.DateValidationError);
+        Assert.DoesNotContain("database unavailable", vm.DateValidationError);
+        Assert.Single(sink.Described);
+        Assert.Empty(repo.SavedDayRows);
+
+        holidays.IsAvailable = true;
+        vm.ValidateDate();
+
+        Assert.True(vm.IsDateValid);
+        Assert.Null(vm.DateValidationError);
+    }
+
+    private sealed class RecoverableHolidayProvider : IHolidayProvider
+    {
+        public bool IsAvailable { get; set; }
+        public bool IsHoliday(DateOnly targetDate) => IsAvailable
+            ? false : throw new InvalidOperationException("database unavailable");
+        public ISet<DateOnly> GetHolidays() => IsAvailable
+            ? new HashSet<DateOnly>() : throw new InvalidOperationException("database unavailable");
     }
 
     [Fact]
@@ -350,7 +391,8 @@ public sealed class DailyAbsencesViewModelTests
         };
 
         await vm.ActivateAsync();
-        await vm.LoadRosterAsync();
+        vm.SelectedSection = "1AC-1";
+        await vm.RefreshCommand.ExecutionTask!;
 
         Assert.Single(vm.Students);
         DailyAbsenceStudentRow studentRow = vm.Students[0];
@@ -396,7 +438,8 @@ public sealed class DailyAbsencesViewModelTests
         };
 
         await vm.ActivateAsync();
-        await vm.LoadRosterAsync();
+        vm.SelectedSection = "1AC-1";
+        await vm.RefreshCommand.ExecutionTask!;
 
         // 8-9 should be NotHeld initially
         ClassSessionSlotItem slot89 = Assert.Single(vm.SessionSlots, s => s.Slot == "8-9");
@@ -425,7 +468,8 @@ public sealed class DailyAbsencesViewModelTests
         vm.Date = new DateOnly(2025, 10, 6); // Monday
 
         await vm.ActivateAsync();
-        await vm.LoadRosterAsync();
+        vm.SelectedSection = "1AC-1";
+        await vm.RefreshCommand.ExecutionTask!;
 
         Assert.Single(vm.Students);
         vm.Students[0].Slots[0].IsChecked = true;
@@ -457,14 +501,15 @@ public sealed class DailyAbsencesViewModelTests
         vm.Date = new DateOnly(2025, 10, 6); // Monday
 
         await vm.ActivateAsync();
-        await vm.LoadRosterAsync();
+        vm.SelectedSection = "1AC-1";
+        await vm.RefreshCommand.ExecutionTask!;
 
         Assert.Single(vm.Students);
         Assert.All(vm.Students[0].Slots, slot => Assert.True(slot.IsEnabled));
     }
 
     [Fact]
-    public void FullDayToggleChecksAndLocksAll11Slots()
+    public async Task FullDayToggleChecksAndLocksAll11Slots()
     {
         FakeStudentRepository students = new();
         students.Students.Add(MakeStudent("S1", "أحمد", "1AC", "1AC-1"));
@@ -475,32 +520,13 @@ public sealed class DailyAbsencesViewModelTests
 
         DailyAbsencesViewModel vm = new(service, sink, students, new FakeYearProvider(), cycleCode: Cycle)
         {
-            SchoolYear = Year,
-            SelectedLevel = "1AC",
-            SelectedSection = "1AC-1",
             Date = new DateOnly(2025, 10, 6), // Monday
         };
 
-        vm.Students.Add(new DailyAbsenceStudentRow
-        {
-            Rank = 1,
-            StudentCode = "S1",
-            FullName = "أحمد",
-        });
-
-        foreach (string slot in DailyAbsencesViewModel.SlotKeys)
-        {
-            vm.Students[0].Slots.Add(new DailySlotCell
-            {
-                SlotKey = slot,
-                AccessibleName = $"أحمد – {slot}",
-                IsChecked = false,
-                IsEnabled = true,
-                IsTimetableActive = true,
-            });
-        }
-
-        DailyAbsenceStudentRow row = vm.Students[0];
+        await vm.ActivateAsync();
+        vm.SelectedSection = "1AC-1";
+        await vm.RefreshCommand.ExecutionTask!;
+        DailyAbsenceStudentRow row = Assert.Single(vm.Students);
         Assert.Equal(11, row.Slots.Count);
         Assert.All(row.Slots, s => Assert.False(s.IsChecked));
         Assert.All(row.Slots, s => Assert.True(s.IsEnabled));
@@ -619,8 +645,9 @@ public sealed class DailyAbsencesViewModelTests
             Date = testDate,
         };
 
-        // Activate to load filters and roster
         await vm.ActivateAsync();
+        vm.SelectedSection = "1AC-1";
+        await vm.RefreshCommand.ExecutionTask!;
 
         Assert.Single(vm.Students);
         Assert.True(vm.Students[0].IsFullDay);
@@ -673,10 +700,11 @@ public sealed class DailyAbsencesViewModelTests
             sink, Cycle, students, service, new FakeYearProvider(), repo)
         {
             WeekStart = monday,
-            ClassName = "1AC-1",
         };
 
         await vm.ActivateAsync();
+        vm.ClassName = "1AC-1";
+        await vm.RefreshCommand.ExecutionTask!;
 
         Assert.Equal(2, vm.Sheet.Count);
         WeeklySheetRow s1Row = vm.Sheet.First(r => r.StudentCode == "S1");
@@ -756,7 +784,8 @@ public sealed class DailyAbsencesViewModelTests
         DailyAbsencesViewModel vm = new(service, sink, students, new FakeYearProvider(), cycleCode: Cycle);
         vm.Date = new DateOnly(2025, 10, 6);
         await vm.ActivateAsync();
-        await vm.LoadRosterAsync();
+        vm.SelectedSection = "1AC-1";
+        await vm.RefreshCommand.ExecutionTask!;
 
         Assert.False(vm.IsDirty);
         var student = Assert.Single(vm.Students);
@@ -802,7 +831,8 @@ public sealed class DailyAbsencesViewModelTests
         DateOnly newDate = new(2025, 10, 7);
         vm.Date = originalDate;
         await vm.ActivateAsync();
-        await vm.LoadRosterAsync();
+        vm.SelectedSection = "1AC-1";
+        await vm.RefreshCommand.ExecutionTask!;
 
         vm.Students[0].Slots[0].IsChecked = true;
         Assert.True(vm.IsDirty);
@@ -839,7 +869,8 @@ public sealed class DailyAbsencesViewModelTests
         DailyAbsencesViewModel vm = new(service, sink, students, new FakeYearProvider(), cycleCode: Cycle, messages: messages);
         vm.Date = new DateOnly(2025, 10, 6);
         await vm.ActivateAsync();
-        await vm.LoadRosterAsync();
+        vm.SelectedSection = "1AC-1";
+        await vm.RefreshCommand.ExecutionTask!;
 
         Assert.Equal("1AC-1", vm.SelectedSection);
         vm.Students[0].Slots[0].IsChecked = true;
@@ -887,7 +918,8 @@ public sealed class DailyAbsencesViewModelTests
         DailyAbsencesViewModel vm = new(service, sink, students, new FakeYearProvider(), cycleCode: Cycle);
         vm.Date = date;
         await vm.ActivateAsync();
-        await vm.LoadRosterAsync();
+        vm.SelectedSection = "1AC-1";
+        await vm.RefreshCommand.ExecutionTask!;
 
         Assert.Single(vm.Students);
         var row = vm.Students[0];
@@ -920,7 +952,11 @@ public sealed class DailyAbsencesViewModelTests
     [Fact]
     public async Task OverlappingLoadsOnlyPopulateNewestSectionData()
     {
-        FakeStudentRepository students = new();
+        var firstRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        FakeStudentRepository students = new()
+        {
+            BeforeSectionRead = section => section == "1AC-1" ? firstRead.Task : Task.CompletedTask,
+        };
         students.Students.Add(MakeStudent("S1", "أحمد", "1AC", "1AC-1"));
         students.Students.Add(MakeStudent("S2", "فاطمة", "1AC", "1AC-2"));
 
@@ -932,18 +968,16 @@ public sealed class DailyAbsencesViewModelTests
         vm.Date = new DateOnly(2025, 10, 6);
         await vm.ActivateAsync();
 
-        // Start first load for 1AC-1
         vm.SelectedSection = "1AC-1";
-        var task1 = vm.LoadRosterAsync();
+        Task olderLoad = vm.RefreshCommand.ExecutionTask!;
+        Assert.False(olderLoad.IsCompleted);
 
-        // Rapidly switch to 1AC-2 and load
         vm.SelectedSection = "1AC-2";
-        var task2 = vm.LoadRosterAsync();
+        await vm.RefreshCommand.ExecutionTask!;
+        Assert.Equal("S2", Assert.Single(vm.Students).StudentCode);
 
-        await Task.WhenAll(task1, task2);
-
-        // Must strictly contain 1AC-2 student (S2)
-        var student = Assert.Single(vm.Students);
-        Assert.Equal("S2", student.StudentCode);
+        firstRead.SetResult();
+        await olderLoad;
+        Assert.Equal("S2", Assert.Single(vm.Students).StudentCode);
     }
 }

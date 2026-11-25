@@ -18,6 +18,18 @@ public static partial class StudentValidation
     [GeneratedRegex(@"^(?:\d{4}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}[-/]\d{1,2}[-/]\d{4})$")]
     private static partial Regex DateRegex();
 
+    private static string FieldLabel(string fieldName) => fieldName switch
+    {
+        "code" or "massar_code" => "رمز مسار",
+        "full_name" => "الاسم الكامل",
+        "family_name" => "النسب",
+        "school_year" => "السنة الدراسية",
+        "birth_date" => "تاريخ الازدياد",
+        "movement_date" => "تاريخ الحركة",
+        "section" or "class_name" => "القسم",
+        _ => fieldName,
+    };
+
     /// <summary>requireFields: every named field present and non-blank.</summary>
     public static void RequireFields(
         IReadOnlyDictionary<string, object?> data, params string[] fields)
@@ -28,7 +40,7 @@ public static partial class StudentValidation
             .ToList();
         if (missing.Count > 0)
         {
-            throw new StudentValidationException($"الحقول المطلوبة ناقصة: {string.Join(", ", missing)}");
+            throw new StudentValidationException($"الحقول المطلوبة ناقصة: {string.Join("، ", missing.Select(FieldLabel))}");
         }
     }
 
@@ -53,18 +65,19 @@ public static partial class StudentValidation
     /// <summary>normalizeYear: trim, empty stays empty (caller decides).</summary>
     public static string NormalizeYear(string? value) => value?.Trim() ?? string.Empty;
 
-    /// <summary>validateDate: structural check only (YYYY-MM-DD or YYYY/MM/DD).</summary>
+    /// <summary>validateDate: structural check only (dd/MM/yyyy or yyyy-MM-dd).</summary>
     public static DateOnly RequireDate(string fieldName, string? value)
     {
+        string label = FieldLabel(fieldName);
         string str = value?.Trim() ?? string.Empty;
         if (str.Length == 0)
         {
-            throw new StudentValidationException($"{fieldName}: التاريخ مطلوب");
+            throw new StudentValidationException($"{label}: التاريخ مطلوب.");
         }
 
         if (!DateRegex().IsMatch(str))
         {
-            throw new StudentValidationException($"{fieldName}: صيغة التاريخ غير صحيحة (YYYY-MM-DD)");
+            throw new StudentValidationException($"{label}: صيغة التاريخ غير صحيحة (dd/MM/yyyy).");
         }
 
         string normalized = str.Replace('/', '-');
@@ -74,7 +87,7 @@ public static partial class StudentValidation
                 System.Globalization.CultureInfo.InvariantCulture,
                 System.Globalization.DateTimeStyles.None, out var date))
         {
-            throw new StudentValidationException($"{fieldName}: صيغة التاريخ غير صحيحة (YYYY-MM-DD)");
+            throw new StudentValidationException($"{label}: صيغة التاريخ غير صحيحة (dd/MM/yyyy).");
         }
 
         return date;

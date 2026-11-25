@@ -147,6 +147,10 @@ public sealed class GradeTeacherCorrectionUiTests
                 clock: Clock);
             Vm.Filter.SchoolYear = year;
             Vm.Filter.CycleCode = Cycle;
+            Vm.Filter.ClassName = "A";
+            Vm.Filter.Subject = "Math";
+            Vm.Filter.Semester = "1";
+            Vm.Filter.CycleCode = Cycle;
         }
 
         public FixedClock Clock { get; }

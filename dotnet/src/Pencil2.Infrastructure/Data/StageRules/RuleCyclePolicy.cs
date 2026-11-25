@@ -38,6 +38,11 @@ internal sealed class RuleCyclePolicyConfiguration : IEntityTypeConfiguration<Ru
         builder.Property(row => row.UpdatedAt).HasColumnName("updated_at");
         builder.Property(row => row.DeletedAt).HasColumnName("deleted_at");
         builder.HasOne<RuleSet>().WithMany().HasForeignKey(row => row.RuleSetId);
+        builder.HasOne<Cycle>().WithMany()
+            .HasForeignKey(row => row.CycleCode)
+            .HasPrincipalKey(c => c.Code)
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Restrict);
         builder.HasIndex(row => new { row.RuleSetId, row.CycleCode }).IsUnique()
             .HasFilter("deleted_at IS NULL");
     }

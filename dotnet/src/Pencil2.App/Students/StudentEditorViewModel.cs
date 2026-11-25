@@ -98,10 +98,17 @@ public sealed class StudentEditorViewModel : PageViewModel, IPageActivation
                 return false;
             }
 
-            return CorrectionEligibility.CanCorrectHistoricalYear(
-                _actors.Current,
-                AcademicWriteIntent.ForYear(Capability.StudentsWrite, SchoolYear),
-                _clock);
+            try
+            {
+                return CorrectionEligibility.CanCorrectHistoricalYear(
+                    _actors.Current,
+                    AcademicWriteIntent.ForYear(Capability.StudentsWrite, SchoolYear),
+                    _clock);
+            }
+            catch (Exception ex) when (ex is AuthorizationException or ArgumentException)
+            {
+                return false;
+            }
         }
     }
 

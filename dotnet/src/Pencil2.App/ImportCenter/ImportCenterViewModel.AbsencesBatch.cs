@@ -2,7 +2,9 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Errors;
 using Pencil2.Application.ImportCenter;
+using Serilog;
 
 namespace Pencil2.App.ImportCenter;
 
@@ -129,6 +131,13 @@ public sealed partial class ImportCenterViewModel
 
     public void ClearAbsenceBatch()
     {
+        DiscardSingleStage();
+        _absenceBatchCts?.Cancel();
+        _absenceBatchCts?.Dispose();
+        _absenceBatchCts = null;
+        IsAbsenceBatchRunning = false;
+        DiscardAbsenceBatchStages();
+
         AbsenceBatchFiles.Clear();
         SelectedAbsenceBatchFile = null;
         AbsenceBatchSummary = string.Empty;
@@ -141,6 +150,18 @@ public sealed partial class ImportCenterViewModel
         _clearAbsenceBatchCommand?.NotifyCanExecuteChanged();
     }
 
+    private void DiscardAbsenceBatchStages()
+    {
+        foreach (AbsenceBatchItem existing in AbsenceBatchFiles)
+        {
+            if (existing.StageToken is not null)
+            {
+                _pipeline.DiscardStage(existing.StageToken);
+                existing.StageToken = null;
+            }
+        }
+    }
+
     private void ShowAbsenceBatchFile(AbsenceBatchItem? item)
     {
         if (item is null)
@@ -150,18 +171,15 @@ public sealed partial class ImportCenterViewModel
             ReviewWarnings.Clear();
             FilteredRejects.Clear();
             UnmappableCodes.Clear();
-            _keptRows = Array.Empty<ImportRow>();
-            _stageToken = null;
             OnPropertyChanged(nameof(IsSingleReview));
             return;
         }
 
         FilePath = item.Path;
         Review = item.Review;
-        _keptRows = item.Rows;
-        _stageToken = item.StageToken;
-        FailureMessage = (item.Failure?.Details is { Count: > 0 } d ? d[0] : null) ?? item.Failure?.Code
-            ?? (item.Status == AbsenceBatchStatus.Blocked ? item.Note : null);
+        FailureMessage = item.Failure is { } f
+            ? (f.Details.Count > 0 ? f.Details[0] : _localizer.GetString(ImportErrorCodes.MessageKey(f.Code)))
+            : (item.Status == AbsenceBatchStatus.Blocked ? item.Note : null);
 
         Rejects.Clear();
         ReviewWarnings.Clear();
@@ -213,32 +231,43 @@ public sealed partial class ImportCenterViewModel
         using IDisposable busy = BeginBusy();
         IsAbsenceBatchRunning = true;
         AbsenceBatchToast = string.Empty;
+        DiscardSingleStage();
+        DiscardAbsenceBatchStages();
+
         AbsenceBatchFiles.Clear();
         SelectedAbsenceBatchFile = null;
         OnPropertyChanged(nameof(HasAbsenceBatch));
         OnPropertyChanged(nameof(IsSingleReview));
+        var batchItems = validPaths
+            .Select(path => new AbsenceBatchItem(path, File.GetLastWriteTimeUtc(path), _localizer))
+            .ToList();
+        foreach (AbsenceBatchItem batchItem in batchItems)
+        {
+            AbsenceBatchFiles.Add(batchItem);
+        }
 
+        _absenceBatchCts?.Cancel();
         _absenceBatchCts?.Dispose();
-        _absenceBatchCts = new CancellationTokenSource();
-        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _absenceBatchCts.Token);
+        var batchCts = new CancellationTokenSource();
+        _absenceBatchCts = batchCts;
+        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, PageToken, batchCts.Token);
         CancellationToken linkedCt = linkedCts.Token;
 
         try
         {
+            bool capacityExceeded = false;
             for (int i = 0; i < validPaths.Count; i++)
             {
                 linkedCt.ThrowIfCancellationRequested();
                 string path = validPaths[i];
-                DateTime mtime = File.GetLastWriteTimeUtc(path);
-                var item = new AbsenceBatchItem(path, mtime, _localizer);
-                AbsenceBatchFiles.Add(item);
+                AbsenceBatchItem item = batchItems[i];
 
                 AbsenceBatchProgress = (double)i / validPaths.Count;
                 AbsenceBatchProgressText = $"{i + 1} / {validPaths.Count}: {item.FileName}";
 
                 try
                 {
-                    ImportPreview preview = await _pipeline.PreviewWithRowsAsync(
+                    ImportPreview preview = await _pipeline.PreviewAsync(
                         ImportKind.Absences, path, Context, linkedCt).ConfigureAwait(true);
                     if (linkedCt.IsCancellationRequested)
                     {
@@ -246,18 +275,41 @@ public sealed partial class ImportCenterViewModel
                         {
                             _pipeline.DiscardStage(preview.Token);
                         }
-                        break;
+                        linkedCt.ThrowIfCancellationRequested();
                     }
 
-                    item.Review = preview.Review;
-                    item.Rows = preview.Rows;
-                    item.StageToken = preview.Token;
-                    item.Failure = preview.Failure;
-
-                    ExtractAbsenceMetadata(preview, item);
-
-                    if (preview.Review is not null)
+                    if (preview.Failure is not null)
                     {
+                        if (preview.Token is not null)
+                        {
+                            _pipeline.DiscardStage(preview.Token);
+                        }
+
+                        item.Failure = preview.Failure;
+                        item.Status = AbsenceBatchStatus.Blocked;
+                        item.Note = preview.Failure.Details.Count > 0
+                            ? preview.Failure.Details[0]
+                            : _localizer.GetString(ImportErrorCodes.MessageKey(preview.Failure.Code));
+                        ApplyAbsenceMetadata(preview, item);
+                        if (preview.Failure.Code == ImportErrorCodes.StageCapacityExceeded)
+                        {
+                            AbsenceBatchSummary = LocalizeFailure(preview.Failure);
+                            capacityExceeded = true;
+                            break;
+                        }
+                    }
+                    else if (preview.Review is not null)
+                    {
+                        ImportStageToken? token = preview.Token;
+                        if (!preview.Review.CanCommit && token is not null)
+                        {
+                            _pipeline.DiscardStage(token);
+                            token = null;
+                        }
+
+                        item.Review = preview.Review;
+                        item.StageToken = token;
+                        ApplyAbsenceMetadata(preview, item);
                         item.ValidCount = preview.Review.ValidRows;
                         item.RejectedCount = preview.Review.Rejects.Count;
                         if (preview.Review.CanCommit)
@@ -270,10 +322,21 @@ public sealed partial class ImportCenterViewModel
                             item.Note = preview.Review.Rejects.Count > 0 ? preview.Review.Rejects[0].Detail : null;
                         }
                     }
-                    else if (preview.Failure is not null)
+                    else
                     {
+                        if (preview.Token is not null)
+                        {
+                            _pipeline.DiscardStage(preview.Token);
+                        }
+
+                        var failure = new ImportFailure(
+                            ImportErrorCodes.Unknown,
+                            ImportSaveState.NoneSaved,
+                            item.FileName,
+                            Array.Empty<string>());
+                        item.Failure = failure;
                         item.Status = AbsenceBatchStatus.Blocked;
-                        item.Note = (preview.Failure.Details.Count > 0 ? preview.Failure.Details[0] : null) ?? preview.Failure.Code;
+                        item.Note = LocalizeFailure(failure);
                     }
                 }
                 catch (OperationCanceledException)
@@ -282,8 +345,14 @@ public sealed partial class ImportCenterViewModel
                 }
                 catch (Exception ex)
                 {
+                    UserError error = DescribeError(ex);
+                    if (error.Kind == ErrorKind.Cancelled)
+                    {
+                        throw new OperationCanceledException();
+                    }
+
                     item.Status = AbsenceBatchStatus.Failed;
-                    item.Note = DescribeError(ex).Message;
+                    item.Note = error.Message;
                 }
             }
 
@@ -291,74 +360,59 @@ public sealed partial class ImportCenterViewModel
 
             AbsenceBatchProgress = 1.0;
             AbsenceBatchProgressText = $"{AbsenceBatchFiles.Count} / {AbsenceBatchFiles.Count}";
-            UpdateAbsenceBatchSummary();
+            if (!capacityExceeded)
+            {
+                UpdateAbsenceBatchSummary();
+            }
 
             SelectedAbsenceBatchFile = AbsenceBatchFiles.FirstOrDefault(f => f.IsReady)
                 ?? AbsenceBatchFiles.FirstOrDefault();
         }
         catch (OperationCanceledException)
         {
-            AbsenceBatchSummary = "تم إلغاء معاينة الدفعة.";
+            if (ReferenceEquals(_absenceBatchCts, batchCts))
+            {
+                AbsenceBatchSummary = "تم إلغاء معاينة الدفعة.";
+            }
         }
         finally
         {
-            IsAbsenceBatchRunning = false;
-            _commitAllAbsencesCommand.NotifyCanExecuteChanged();
-            _clearAbsenceBatchCommand.NotifyCanExecuteChanged();
+            if (ReferenceEquals(_absenceBatchCts, batchCts))
+            {
+                IsAbsenceBatchRunning = false;
+                _absenceBatchCts = null;
+                _commitAllAbsencesCommand.NotifyCanExecuteChanged();
+                _clearAbsenceBatchCommand.NotifyCanExecuteChanged();
+            }
+
+            batchCts.Dispose();
         }
     }
 
-    private static void ExtractAbsenceMetadata(ImportPreview preview, AbsenceBatchItem item)
+    private static void ApplyAbsenceMetadata(ImportPreview preview, AbsenceBatchItem item)
     {
-        if (preview.Rows.Count > 0)
+        AbsenceDiff? diff = preview.Review?.AbsenceDiff;
+        if (diff is not null)
         {
-            foreach (ImportRow row in preview.Rows)
+            if (!string.IsNullOrWhiteSpace(diff.Section))
             {
-                if (string.IsNullOrEmpty(item.ClassName) && row.Values.TryGetValue("section", out string? section) && !string.IsNullOrWhiteSpace(section))
-                {
-                    item.ClassName = section.Trim();
-                }
-                if (string.IsNullOrEmpty(item.Month) && row.Values.TryGetValue("month", out string? month) && !string.IsNullOrWhiteSpace(month))
-                {
-                    item.Month = month.Trim();
-                }
-                if (!string.IsNullOrEmpty(item.ClassName) && !string.IsNullOrEmpty(item.Month))
-                {
-                    break;
-                }
+                item.ClassName = diff.Section.Trim();
+            }
+
+            if (!string.IsNullOrWhiteSpace(diff.Month))
+            {
+                item.Month = diff.Month.Trim();
+            }
+
+            if (!string.IsNullOrWhiteSpace(diff.Layout))
+            {
+                item.Layout = diff.Layout.Trim();
             }
         }
 
-        if (string.IsNullOrEmpty(item.Layout))
+        if (preview.Failure?.Code == ImportErrorCodes.AbsenceSummaryNotImportable)
         {
-            string fileName = item.FileName;
-            if (fileName.Contains("_classe_", StringComparison.OrdinalIgnoreCase))
-            {
-                if (System.Text.RegularExpressions.Regex.IsMatch(fileName, @"_mois_\d+", System.Text.RegularExpressions.RegexOptions.IgnoreCase))
-                {
-                    item.Layout = "L2";
-                }
-                else
-                {
-                    item.Layout = "L3";
-                    if (string.IsNullOrEmpty(item.Month))
-                    {
-                        item.Month = "سنوي";
-                    }
-                }
-            }
-            else if (fileName.Contains("_etab_", StringComparison.OrdinalIgnoreCase))
-            {
-                item.Layout = "L4";
-            }
-            else if (fileName.StartsWith("export_abs_mois_", StringComparison.OrdinalIgnoreCase))
-            {
-                item.Layout = "L1";
-            }
-            else
-            {
-                item.Layout = "Massar";
-            }
+            item.Layout = "L4";
         }
     }
 
@@ -375,6 +429,11 @@ public sealed partial class ImportCenterViewModel
             {
                 foreach (var older in ordered.Skip(1))
                 {
+                    if (older.StageToken is not null)
+                    {
+                        _pipeline.DiscardStage(older.StageToken);
+                    }
+
                     older.Status = AbsenceBatchStatus.Skipped;
                     older.Note = _localizer?.GetString("Import_Warning_DUPLICATE_OLDER_FILE") ?? "ملف قديم تم استبداله بالملف الأحدث";
                     older.StageToken = null;
@@ -405,9 +464,11 @@ public sealed partial class ImportCenterViewModel
         IsAbsenceBatchRunning = true;
         AbsenceBatchToast = string.Empty;
 
+        _absenceBatchCts?.Cancel();
         _absenceBatchCts?.Dispose();
-        _absenceBatchCts = new CancellationTokenSource();
-        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _absenceBatchCts.Token);
+        var batchCts = new CancellationTokenSource();
+        _absenceBatchCts = batchCts;
+        using var linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct, PageToken, batchCts.Token);
         CancellationToken linkedCt = linkedCts.Token;
 
         int totalApplied = 0;
@@ -422,14 +483,16 @@ public sealed partial class ImportCenterViewModel
                 var item = readyItems[i];
                 AbsenceBatchProgress = (double)i / readyItems.Count;
                 AbsenceBatchProgressText = $"{i + 1} / {readyItems.Count}: {item.FileName}";
+                ImportStageToken token = item.StageToken!;
 
                 try
                 {
                     var (result, failure) = await _pipeline.CommitAsync(
-                        item.StageToken!, changesConfirmed: false, linkedCt).ConfigureAwait(true);
+                        token, changesConfirmed: false, linkedCt).ConfigureAwait(true);
 
                     if (result is not null)
                     {
+                        item.StageToken = null;
                         item.Status = AbsenceBatchStatus.Committed;
                         item.CommitResult = result;
                         totalApplied += result.CommittedRows;
@@ -437,8 +500,14 @@ public sealed partial class ImportCenterViewModel
                     }
                     else
                     {
+                        item.StageToken = null;
+                        item.Failure = failure;
                         item.Status = AbsenceBatchStatus.Failed;
-                        item.Note = (failure?.Details is { Count: > 0 } fd ? fd[0] : null) ?? failure?.Code;
+                        item.Note = failure is not null
+                            ? (failure.Details.Count > 0
+                                ? failure.Details[0]
+                                : _localizer.GetString(ImportErrorCodes.MessageKey(failure.Code)))
+                            : _localizer.GetString(ImportErrorCodes.MessageKey(ImportErrorCodes.Unknown));
                         totalFailed++;
                     }
                 }
@@ -448,13 +517,30 @@ public sealed partial class ImportCenterViewModel
                 }
                 catch (Exception ex)
                 {
+                    UserError error = DescribeError(ex);
+                    if (error.Kind == ErrorKind.Cancelled)
+                    {
+                        throw new OperationCanceledException();
+                    }
+
+                    item.StageToken = null;
                     item.Status = AbsenceBatchStatus.Failed;
-                    item.Note = DescribeError(ex).Message;
+                    item.Note = error.Message;
                     totalFailed++;
+                }
+                finally
+                {
+                    if (item.StageToken != token)
+                    {
+                        _pipeline.DiscardStage(token);
+                    }
                 }
             }
 
-            await RefreshCardsAndCountsAsync(linkedCt).ConfigureAwait(true);
+            if (!ReferenceEquals(_absenceBatchCts, batchCts))
+            {
+                return;
+            }
 
             string summaryMsg = $"تم استيراد {totalApplied} سجل بنجاح، وتجاهل {totalSkipped} سجل.";
             if (totalFailed > 0)
@@ -462,18 +548,39 @@ public sealed partial class ImportCenterViewModel
                 summaryMsg += $" فشل {totalFailed} ملف.";
             }
             AbsenceBatchToast = summaryMsg;
-            StatusKey = "Import_Committed";
+            StatusKey = totalApplied > 0 ? "Import_Committed" : "Import_Failed";
+
+            try
+            {
+                await RefreshCardsAndCountsAsync(linkedCt).ConfigureAwait(true);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception ex)
+            {
+                Log.Warning(ex, "Post-commit card refresh failed after absence batch commit");
+            }
         }
         catch (OperationCanceledException)
         {
-            AbsenceBatchToast = "تم إلغاء عملية الاستيراد.";
+            if (ReferenceEquals(_absenceBatchCts, batchCts))
+            {
+                AbsenceBatchToast = "تم إلغاء عملية الاستيراد.";
+            }
         }
         finally
         {
-            IsAbsenceBatchRunning = false;
-            AbsenceBatchProgress = 1.0;
-            UpdateAbsenceBatchSummary();
-            _commitAllAbsencesCommand.NotifyCanExecuteChanged();
+            if (ReferenceEquals(_absenceBatchCts, batchCts))
+            {
+                IsAbsenceBatchRunning = false;
+                AbsenceBatchProgress = 1.0;
+                UpdateAbsenceBatchSummary();
+                _commitAllAbsencesCommand.NotifyCanExecuteChanged();
+                _absenceBatchCts = null;
+            }
+
+            batchCts.Dispose();
         }
     }
 }

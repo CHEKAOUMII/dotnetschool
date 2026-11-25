@@ -1,6 +1,7 @@
 using Pencil2.App.Services;
 using Pencil2.App.Timetable;
 using Pencil2.App.Navigation;
+using Pencil2.App.Tests.TestSupport;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Application.Timetable;
 using Pencil2.Domain.Common;
@@ -107,6 +108,7 @@ public sealed class TimetableExitDialogHelperTests
         Assert.False(canExit);
         Assert.True(session.IsDirty);
         Assert.Single(ws.DraftDocument.Activities);
+        Assert.Empty(messages.Toasts);
     }
 
     [Theory]
@@ -117,12 +119,19 @@ public sealed class TimetableExitDialogHelperTests
     {
         var session = new TimetableWorkspaceSession(_validator, new FakeSaveService(), new FakeDataStore());
         ITimetableWorkspace workspace = session.GetOrCreateWorkspace("2026/2027", CycleCodes.Qualifiant, new TimetableDocument(), 1, "generation");
-        workspace.AddLesson(new TimetableActivity("lesson", "T1", MathSubject, "C1", RoomIdentity.Unassigned,
-            TimetableSpan.Create(TimetableDays.Monday, DayPeriod.Morning, "H1", 1)));
         var messages = new FakeMessageService { ActionReturnIndex = choice };
-        var navigation = new NavigationService(messages, new ResxLocalizer(), session);
+        var localizer = new ResxLocalizer();
+        var navigation = new NavigationService(
+            messages,
+            localizer,
+            new PageRegistry(),
+            FakeModuleAvailability.AllAvailable(),
+            TestActorProvider.Admin(),
+            [new TimetableNavigationLeaveGuard(session, messages, localizer)]);
         navigation.RegisterFactory("timetable", () => new object());
         await navigation.NavigateAsync("timetable");
+        workspace.AddLesson(new TimetableActivity("lesson", "T1", MathSubject, "C1", RoomIdentity.Unassigned,
+            TimetableSpan.Create(TimetableDays.Monday, DayPeriod.Morning, "H1", 1)));
 
         Assert.True(await navigation.CanNavigateToAsync("timetable-redistribution"));
         Assert.Null(messages.LastActionRequest);
@@ -132,36 +141,119 @@ public sealed class TimetableExitDialogHelperTests
     }
 
     [Fact]
-    public async Task FailedNavigationSaveRetainsTheDraftAndBlocksDestinationChanges()
+    public async Task FailedNavigationSaveRetainsTheDraftBlocksDestinationChangesAndToastsError()
     {
         var saver = new FakeSaveService { Result = TimetableSaveResult.StaleRevision() };
         var session = new TimetableWorkspaceSession(_validator, saver, new FakeDataStore());
         ITimetableWorkspace workspace = session.GetOrCreateWorkspace("2026/2027", CycleCodes.Qualifiant, new TimetableDocument(), 1, "generation");
         workspace.AddLesson(new TimetableActivity("lesson", "T1", MathSubject, "C1", RoomIdentity.Unassigned,
             TimetableSpan.Create(TimetableDays.Monday, DayPeriod.Morning, "H1", 1)));
-        var navigation = new NavigationService(new FakeMessageService { ActionReturnIndex = 0 }, new ResxLocalizer(), session);
+        var messages = new FakeMessageService { ActionReturnIndex = 0 };
+        var localizer = new ResxLocalizer();
+        var navigation = new NavigationService(
+            messages,
+            localizer,
+            new PageRegistry(),
+            FakeModuleAvailability.AllAvailable(),
+            TestActorProvider.Admin(),
+            [new TimetableNavigationLeaveGuard(session, messages, localizer)]);
 
         Assert.False(await navigation.CanLeaveAsync());
         await Assert.ThrowsAsync<InvalidOperationException>(() => session.GetOrLoadWorkspaceAsync("2027/2028", CycleCodes.Qualifiant));
         Assert.True(session.IsDirty);
         Assert.Single(workspace.DraftDocument.Activities);
+        var toast = Assert.Single(messages.Toasts);
+        Assert.Equal(MessageSeverity.Error, toast.Severity);
+        Assert.False(string.IsNullOrWhiteSpace(toast.Message));
+    }
+
+    [Fact]
+    public async Task TimetableNavigationLeaveGuardAllowsInternalHopAndPromptsOnceOnExternalNavigate()
+    {
+        var session = new TimetableWorkspaceSession(
+            _validator,
+            new FakeSaveService(),
+            new FakeDataStore());
+        ITimetableWorkspace workspace = session.GetOrCreateWorkspace(
+            "2026/2027",
+            CycleCodes.Qualifiant,
+            new TimetableDocument(),
+            1,
+            "generation");
+        var messages = new FakeMessageService { ActionReturnIndex = 2 };
+        var localizer = new ResxLocalizer();
+        var navigation = new NavigationService(
+            messages,
+            localizer,
+            new PageRegistry(),
+            FakeModuleAvailability.AllAvailable(),
+            TestActorProvider.Admin(),
+            [new TimetableNavigationLeaveGuard(session, messages, localizer)]);
+        navigation.RegisterFactory("timetable", () => new DirtyTimetablePage(session));
+        navigation.RegisterFactory(
+            "timetable-redistribution",
+            () => new DirtyTimetablePage(session));
+        navigation.RegisterFactory("settings-imports", () => new object());
+
+        Assert.True(await navigation.NavigateAsync("timetable"));
+        workspace.AddLesson(new TimetableActivity(
+            "lesson",
+            "T1",
+            MathSubject,
+            "C1",
+            RoomIdentity.Unassigned,
+            TimetableSpan.Create(
+                TimetableDays.Monday,
+                DayPeriod.Morning,
+                "H1",
+                1)));
+        Assert.True(await navigation.NavigateAsync("timetable-redistribution"));
+        Assert.Equal(0, messages.ActionCalls);
+        Assert.Equal(0, messages.ConfirmCalls);
+
+        Assert.False(await navigation.NavigateAsync("settings-imports"));
+        Assert.Equal(1, messages.ActionCalls);
+        Assert.Equal("timetable-redistribution", navigation.CurrentPageId);
+        Assert.Equal(0, messages.ConfirmCalls);
+
+        messages.ActionReturnIndex = 1;
+        Assert.True(await navigation.NavigateAsync("settings-imports"));
+        Assert.Equal(2, messages.ActionCalls);
+        Assert.Equal("settings-imports", navigation.CurrentPageId);
+        Assert.Equal(0, messages.ConfirmCalls);
+    }
+
+    private sealed class DirtyTimetablePage(ITimetableWorkspaceSession session) : IDirtyAware
+    {
+        public bool IsDirty => session.IsDirty;
+        public string DirtyMessageKey => "Nav.UnsavedMessage";
     }
 
     private sealed class FakeMessageService : IMessageService
     {
         public int ActionReturnIndex { get; set; }
+        public int ActionCalls { get; private set; }
+        public int ConfirmCalls { get; private set; }
         public ActionRequest? LastActionRequest { get; private set; }
+        public List<(string Message, MessageSeverity Severity)> Toasts { get; } = [];
 
         public Task<int> ActionAsync(ActionRequest request, CancellationToken ct = default)
         {
+            ActionCalls++;
             LastActionRequest = request;
             return Task.FromResult(ActionReturnIndex);
         }
 
-        public Task<ConfirmResult> ConfirmAsync(ConfirmRequest request, CancellationToken ct = default) =>
-            Task.FromResult(new ConfirmResult(true, null, false));
+        public Task<ConfirmResult> ConfirmAsync(
+            ConfirmRequest request,
+            CancellationToken ct = default)
+        {
+            ConfirmCalls++;
+            return Task.FromResult(new ConfirmResult(true, null, false));
+        }
 
-        public void Toast(string message, MessageSeverity severity = MessageSeverity.Info) { }
+        public void Toast(string message, MessageSeverity severity = MessageSeverity.Info) =>
+            Toasts.Add((message, severity));
         public ILoadingHandle Loading(string message) => throw new NotImplementedException();
         public void ReportValidation(IEnumerable<FieldValidation> issues) { }
         public event EventHandler<(string Message, MessageSeverity Severity)>? ToastRaised { add { } remove { } }

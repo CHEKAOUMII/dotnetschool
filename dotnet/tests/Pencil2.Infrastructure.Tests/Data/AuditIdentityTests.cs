@@ -81,6 +81,12 @@ public sealed class AuditIdentityTests
             await using (Pencil2DbContext db = factory.CreateDbContext())
             {
                 await db.Database.MigrateAsync();
+                db.Cycles.Add(new Pencil2.Domain.Lookups.Cycle
+                {
+                    Code = CycleCodes.Collegial,
+                    LabelAr = "الثانوي الإعدادي",
+                    IsActive = true,
+                });
                 Absence absence = NewAbsence();
                 db.Absences.Add(absence);
                 await db.SaveChangesAsync();
@@ -115,6 +121,13 @@ public sealed class AuditIdentityTests
             await using (Pencil2DbContext setup = factory.CreateDbContext())
             {
                 await setup.Database.MigrateAsync();
+                setup.Cycles.Add(new Pencil2.Domain.Lookups.Cycle
+                {
+                    Code = CycleCodes.Collegial,
+                    LabelAr = "الثانوي الإعدادي",
+                    IsActive = true,
+                });
+                await setup.SaveChangesAsync();
             }
 
             var audit = new AuditSaveChangesInterceptor(TimeProvider.System, new FixedUser(42));
@@ -151,6 +164,13 @@ public sealed class AuditIdentityTests
             await using (Pencil2DbContext db = factory.CreateDbContext())
             {
                 await db.Database.MigrateAsync();
+                db.Cycles.Add(new Pencil2.Domain.Lookups.Cycle
+                {
+                    Code = CycleCodes.Collegial,
+                    LabelAr = "الثانوي الإعدادي",
+                    IsActive = true,
+                });
+                await db.SaveChangesAsync();
             }
 
             await using (Pencil2DbContext db = factory.CreateDbContext())

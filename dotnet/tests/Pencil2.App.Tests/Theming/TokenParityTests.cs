@@ -40,4 +40,25 @@ public sealed class TokenParityTests
         Assert.True(duplicates.Length == 0, "Duplicate resource keys: " + string.Join(", ", duplicates));
         Assert.All(Keys("Tokens.xaml"), k => Assert.StartsWith("Pencil.", k, StringComparison.Ordinal));
     }
+
+    [Fact]
+    public void TimetableThemeTokensAreCompleteTriplets()
+    {
+        List<string> light = Keys("Colors.Light.xaml");
+        HashSet<string> prefixes =
+        [
+            .. light
+                .Where(k => k.StartsWith("Pencil.Timetable.", StringComparison.Ordinal)
+                    && k.EndsWith(".Background", StringComparison.Ordinal))
+                .Select(k => k[..^".Background".Length])
+        ];
+
+        Assert.NotEmpty(prefixes);
+        foreach (string prefix in prefixes)
+        {
+            Assert.Contains(prefix + ".Background", light);
+            Assert.Contains(prefix + ".Border", light);
+            Assert.Contains(prefix + ".Text", light);
+        }
+    }
 }

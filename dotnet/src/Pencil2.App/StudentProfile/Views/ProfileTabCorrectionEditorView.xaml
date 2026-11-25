@@ -44,13 +44,13 @@
         </ui:FormField>
         <UniformGrid Columns="3" Margin="0,0,0,8">
           <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="عدد أفراد الأسرة" Margin="0,0,8,0">
-            <TextBox Text="{Binding FamilySize, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="عدد أفراد الأسرة"/>
+            <TextBox Text="{Binding FamilySize, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" FlowDirection="LeftToRight" TextAlignment="Right" AutomationProperties.Name="عدد أفراد الأسرة"/>
           </ui:FormField>
           <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="عدد الأبناء في التمدرس" Margin="0,0,8,0">
-            <TextBox Text="{Binding SchoolingChildren, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="عدد الأبناء في التمدرس"/>
+            <TextBox Text="{Binding SchoolingChildren, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" FlowDirection="LeftToRight" TextAlignment="Right" AutomationProperties.Name="عدد الأبناء في التمدرس"/>
           </ui:FormField>
           <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="مسافة المنزل (كم)">
-            <TextBox Text="{Binding DistanceKm, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="مسافة المنزل (كم)"/>
+            <TextBox Text="{Binding DistanceKm, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" FlowDirection="LeftToRight" TextAlignment="Right" AutomationProperties.Name="مسافة المنزل (كم)"/>
           </ui:FormField>
         </UniformGrid>
         <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="وسيلة التنقل" Margin="0,0,0,8">
@@ -300,9 +300,9 @@
                   Margin="0,0,0,12" />
 
       <!-- Typed Tab Editor Content -->
-      <Border Background="{DynamicResource Pencil.Surface}" Padding="12" CornerRadius="8" Margin="0,0,0,12">
+      <Border Style="{StaticResource Ui.Card.Tile}" Padding="16" Margin="0,0,0,12">
         <StackPanel>
-          <TextBlock Text="القيم المصرح بتعديلها في هذا التبويب:" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8" />
+          <TextBlock Text="القيم المصرح بتعديلها في هذا التبويب:" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,12" />
           <ContentControl Content="{Binding ProposedTab}" />
         </StackPanel>
       </Border>

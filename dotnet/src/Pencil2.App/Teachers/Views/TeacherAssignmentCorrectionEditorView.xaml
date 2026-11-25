@@ -64,17 +64,17 @@
 
           <TextBlock Text="القرار الجديد للتعيين:" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
           <WrapPanel Margin="0,0,0,12">
-            <RadioButton Content="مؤكد (نشط)"
+            <RadioButton Style="{StaticResource Ui.Profile.Radio}" Content="مؤكد (نشط)"
                          IsChecked="{Binding ProposedConfidence, Converter={StaticResource AssignmentConfidenceSelection}, ConverterParameter='confirmed', Mode=TwoWay}"
                          GroupName="AssignmentConfidenceGroup"
                          Margin="0,0,16,0"
                          AutomationProperties.Name="قرار مؤكد" />
-            <RadioButton Content="يحتاج مراجعة (نشط)"
+            <RadioButton Style="{StaticResource Ui.Profile.Radio}" Content="يحتاج مراجعة (نشط)"
                          IsChecked="{Binding ProposedConfidence, Converter={StaticResource AssignmentConfidenceSelection}, ConverterParameter='review_required', Mode=TwoWay}"
                          GroupName="AssignmentConfidenceGroup"
                          Margin="0,0,16,0"
                          AutomationProperties.Name="قرار يحتاج مراجعة" />
-            <RadioButton Content="مرفوض (غير نشط)"
+            <RadioButton Style="{StaticResource Ui.Profile.Radio}" Content="مرفوض (غير نشط)"
                          IsChecked="{Binding ProposedConfidence, Converter={StaticResource AssignmentConfidenceSelection}, ConverterParameter='rejected', Mode=TwoWay}"
                          GroupName="AssignmentConfidenceGroup"
                          AutomationProperties.Name="قرار مرفوض" />

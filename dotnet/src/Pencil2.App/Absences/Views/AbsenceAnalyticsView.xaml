@@ -5,7 +5,8 @@
              FlowDirection="RightToLeft"
              FontFamily="{DynamicResource Pencil.FontMain}">
   <ui:PageScaffold Title="تحليل الغياب"
-                   Subtitle="توزيع نسب الغياب وأكثر التلاميذ غيابًا خلال السنة الدراسية">
+                   Subtitle="توزيع نسب الغياب وأكثر التلاميذ غيابًا خلال السنة الدراسية"
+                   Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
     <ui:PageScaffold.Actions>
       <Button Style="{StaticResource Ui.Button.Toolbar}"
               Command="{Binding RefreshCommand}"

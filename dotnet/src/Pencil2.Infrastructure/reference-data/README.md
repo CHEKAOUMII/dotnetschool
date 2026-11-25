@@ -14,7 +14,8 @@ Static national reference data CSV files providing official seed definitions for
 
 ## Invariants
 
-- `[levels.csv:levels.csv]` / `[streams.csv:streams.csv]` — Each cycle defines a catch-all wildcard entry (`code = "*"`, `sort_order = 9999`, `is_wildcard = true`).
+- `[levels.csv:levels.csv]` — Each cycle defines a catch-all wildcard entry (`level_code = "*"`, `sort_order = 9999`, `is_wildcard = true`).
+- `[streams.csv:streams.csv]` — Each cycle defines a catch-all wildcard entry (`stream_code = "*"`, `is_wildcard = true`).
 
 ## Side Effects
 

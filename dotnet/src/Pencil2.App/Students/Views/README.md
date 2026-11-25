@@ -2,7 +2,7 @@
 
 ## Overview
 
-Provides WPF user control views and dialog windows for student roster management, student card printing, student editing forms, archival file tracking, registration status changes, and movement history with correction dialogs (`Pencil2.App.Students.Views`).
+Provides WPF user control views, reusable column sort headers, and dialog windows for student roster management, student card printing, student editing forms, archival file tracking, registration status changes, and movement history with correction dialogs (`Pencil2.App.Students.Views`).
 
 ## Interface
 
@@ -12,30 +12,31 @@ Provides WPF user control views and dialog windows for student roster management
 - `[StudentFilesView.xaml.cs:StudentFilesView]` — `public partial class StudentFilesView : UserControl` parameterless constructor.
 - `[StudentMovementCorrectionEditorView.xaml.cs:StudentMovementCorrectionEditorView]` — `public partial class StudentMovementCorrectionEditorView : UserControl` parameterless constructor.
 - `[StudentMovementsView.xaml.cs:StudentMovementsView]` — `public partial class StudentMovementsView : UserControl` parameterless constructor.
-- `[StudentsListView.xaml.cs:StudentsListView]` — `public partial class StudentsListView : UserControl` parameterless constructor.
-- `[StudentsStatusView.xaml.cs:StudentsStatusView]` — `public partial class StudentsStatusView : UserControl` parameterless constructor.
+- `[StudentsListView.xaml.cs:StudentsListView]` — `public partial class StudentsListView : UserControl` parameterless constructor; exposes named `[StudentsListView.xaml:SearchBox]` and `[StudentsListView.xaml:StudentsGrid]`.
+- `[StudentSortHeader.xaml.cs:StudentSortHeader]` — `public partial class StudentSortHeader : Button` with parameterless constructor `StudentSortHeader()`, dependency properties `SortKeyProperty`, `LabelProperty`, and CLR wrappers `SortKey` and `Label`.
+- `[StudentsStatusView.xaml.cs:StudentsStatusView]` — `public partial class StudentsStatusView : UserControl` parameterless constructor; exposes named `[StudentsStatusView.xaml:RowsGrid]`.
 
 ## Invariants
 
-- `[StudentCardDialog.xaml:StudentCardDialog]` — Window enforces `FlowDirection="RightToLeft"`.
-- `[StudentEditorView.xaml:StudentEditorView]` — Root layout enforces `FlowDirection="RightToLeft"`.
-- `[StudentFileCorrectionEditorView.xaml:StudentFileCorrectionEditorView]` — Root layout enforces `FlowDirection="RightToLeft"`.
-- `[StudentFilesView.xaml:StudentFilesView]` — Root layout enforces `FlowDirection="RightToLeft"`.
-- `[StudentMovementCorrectionEditorView.xaml:StudentMovementCorrectionEditorView]` — Root layout enforces `FlowDirection="RightToLeft"`.
-- `[StudentMovementsView.xaml:StudentMovementsView]` — Root layout enforces `FlowDirection="RightToLeft"`.
-- `[StudentsListView.xaml:StudentsListView]` — Root layout enforces `FlowDirection="RightToLeft"`.
-- `[StudentsStatusView.xaml:StudentsStatusView]` — Root layout enforces `FlowDirection="RightToLeft"`.
+- `[StudentCardDialog.xaml:StudentCardDialog]` — Window enforces `FlowDirection="RightToLeft"`; `[StudentCardDialog.xaml.cs:OnDataContextChanged]` unsubscribes `CloseRequested` and `FullProfileRequested` from the previous `StudentCardViewModel` before subscribing to the new instance.
+- `[StudentEditorView.xaml:SchoolYear]` — `SchoolYear` `TextBox` is `IsReadOnly="True"`.
+- `[StudentFilesView.xaml:SchoolYear]` — `SchoolYear` `TextBox` is `IsReadOnly="True"` and `[StudentFilesView.xaml:Rows]` `DataGrid` sets `CanUserAddRows="False"`, `IsReadOnly="True"`.
+- `[StudentMovementsView.xaml:SchoolYear]` — `SchoolYear` `TextBox` is `IsReadOnly="True"`, `[StudentMovementsView.xaml:CanAddMovement]` gates new-movement card `IsEnabled`, and `[StudentMovementsView.xaml:Rows]` `DataGrid` sets `SelectionMode="Single"`, `CanUserAddRows="False"`, `IsReadOnly="True"`.
+- `[StudentsListView.xaml.cs:StudentsListView]` relies on shell activation to load the roster. The row's **عرض** button and `OnGridDoubleClick` pass the clicked row to `OpenProfileCommand`, which opens `StudentProfileView` in the roster page. `OnSearchBoxKeyDown` runs `SearchCommand` on Enter. `[StudentsListView.xaml:StudentsGrid]` is read-only, uses single selection, and delegates sorting to `StudentSortHeader`.
+- `[StudentSortHeader.xaml:Button]` — Expects an ancestor `UserControl` whose `DataContext` exposes `SortCommand`, `SortColumn`, and `SortDescending`.
+- `[StudentsStatusView.xaml:RowsGrid]` — Read-only extended full-row-selection grid (`SelectionMode="Extended"`, `SelectionUnit="FullRow"`, `AutoGenerateColumns="False"`, `CanUserAddRows="False"`, `IsReadOnly="True"`); `[StudentsStatusView.xaml.cs:OnSelectionChanged]` forwards selected rows only when `DataContext` is `StudentsStatusViewModel`; `[StudentsStatusView.xaml:PageScaffold]` marks `SchoolYear` `IsReadOnly="True"` and uses `FlowDirection="RightToLeft"` (`SchoolYear`, `TargetStatus`, `ExportPath` override to `LeftToRight`).
 
 ## Side Effects
 
-- `[StudentCardDialog.xaml.cs:StudentCardDialog]` — Invokes `InitializeComponent()` to load and build the XAML visual tree.
+- `[StudentCardDialog.xaml.cs:StudentCardDialog]` — Invokes `InitializeComponent()`; `[StudentCardDialog.xaml.cs:OnDataContextChanged]` subscribes to `CloseRequested`/`FullProfileRequested` and asynchronously executes `_viewModel.LoadCommand.ExecuteAsync(null)`; `[StudentCardDialog.xaml.cs:OnCloseRequested]` and `[StudentCardDialog.xaml.cs:OnFullProfileRequested]` close the window via `Close()`.
 - `[StudentEditorView.xaml.cs:StudentEditorView]` — Invokes `InitializeComponent()` to load and build the XAML visual tree.
 - `[StudentFileCorrectionEditorView.xaml.cs:StudentFileCorrectionEditorView]` — Invokes `InitializeComponent()` to load and build the XAML visual tree.
 - `[StudentFilesView.xaml.cs:StudentFilesView]` — Invokes `InitializeComponent()` to load and build the XAML visual tree.
 - `[StudentMovementCorrectionEditorView.xaml.cs:StudentMovementCorrectionEditorView]` — Invokes `InitializeComponent()` to load and build the XAML visual tree.
 - `[StudentMovementsView.xaml.cs:StudentMovementsView]` — Invokes `InitializeComponent()` to load and build the XAML visual tree.
-- `[StudentsListView.xaml.cs:StudentsListView]` — Invokes `InitializeComponent()` to load and build the XAML visual tree.
-- `[StudentsStatusView.xaml.cs:StudentsStatusView]` — Invokes `InitializeComponent()` to load and build the XAML visual tree.
+- `[StudentsListView.xaml.cs:StudentsListView]` — Invokes `InitializeComponent()` and attaches `PreviewKeyDown` (`Ctrl+F` focuses/selects `SearchBox`), `SearchBox.KeyDown`, and `StudentsGrid.MouseDoubleClick` handlers.
+- `[StudentSortHeader.xaml.cs:StudentSortHeader]` — Invokes `InitializeComponent()`; clicking `[StudentSortHeader.xaml:Button]` invokes ancestor `SortCommand` with `SortKey`.
+- `[StudentsStatusView.xaml.cs:StudentsStatusView]` — Invokes `InitializeComponent()`; `[StudentsStatusView.xaml.cs:OnSelectionChanged]` mutates `StudentsStatusViewModel` selection via `SetSelectedRows(...)`.
 
 ## Verification
 

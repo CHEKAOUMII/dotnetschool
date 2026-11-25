@@ -17,12 +17,19 @@ public sealed class SidebarTests
         ResxLocalizer localizer = new();
         WpfMessageService messages = new(localizer);
         registry = new PageRegistry();
-        NavigationService navigation = new(messages, localizer);
+        IModuleAvailability selectedAvailability =
+            availability ?? FakeModuleAvailability.UnavailablePagePorts();
+        NavigationService navigation = new(
+            messages,
+            localizer,
+            registry,
+            selectedAvailability,
+            TestActorProvider.ForRole(role));
         PageRegistrations.RegisterFactories(navigation, _ => new object());
         return new ShellViewModel(
             registry, navigation, messages, new ThemeManager(), localizer,
             new Pencil2.App.Common.Mvvm.CommandErrorSink(messages, localizer),
-            availability ?? FakeModuleAvailability.UnavailablePagePorts(), null, schoolYears: null, role: role);
+            selectedAvailability, null, schoolYears: null, role: role);
     }
 
     [Fact]
@@ -76,8 +83,8 @@ public sealed class SidebarTests
         string[] hidden = [.. registry.GetAllowedPages("admin")
             .Where(id => !reachable.Contains(id, StringComparer.OrdinalIgnoreCase))];
 
-        Assert.Equal(21, hidden.Length);
-        Assert.Contains("students-orientation", hidden);
+        Assert.Equal(20, hidden.Length);
+        Assert.DoesNotContain("students-orientation", hidden);
         Assert.Contains("app-admin", hidden);
         Assert.Contains("settings-sync", hidden);
         Assert.DoesNotContain("student-profile-prototype", hidden);
@@ -131,12 +138,19 @@ public sealed class SidebarTests
     {
         ResxLocalizer localizer = new();
         WpfMessageService messages = new(localizer);
-        NavigationService navigation = new(messages, localizer);
+        PageRegistry registry = new();
+        IModuleAvailability availability = FakeModuleAvailability.UnavailablePagePorts();
+        NavigationService navigation = new(
+            messages,
+            localizer,
+            registry,
+            availability,
+            TestActorProvider.Admin());
         PageRegistrations.RegisterFactories(navigation, _ => new object());
         ShellViewModel shell = new(
-            new PageRegistry(), navigation, messages, new ThemeManager(), localizer,
+            registry, navigation, messages, new ThemeManager(), localizer,
             new Pencil2.App.Common.Mvvm.CommandErrorSink(messages, localizer),
-            FakeModuleAvailability.UnavailablePagePorts(), null, schoolYears: null, role: "admin");
+            availability, null, schoolYears: null, role: "admin");
 
         List<string> toasts = [];
         messages.ToastRaised += (_, toast) => toasts.Add(toast.Message);
@@ -153,18 +167,25 @@ public sealed class SidebarTests
     {
         ResxLocalizer localizer = new();
         WpfMessageService messages = new(localizer);
-        NavigationService navigation = new(messages, localizer);
+        PageRegistry registry = new();
+        IModuleAvailability availability = FakeModuleAvailability.UnavailablePagePorts();
+        NavigationService navigation = new(
+            messages,
+            localizer,
+            registry,
+            availability,
+            TestActorProvider.Admin());
         PageRegistrations.RegisterFactories(navigation, _ => new object());
         ShellViewModel shell = new(
-            new PageRegistry(), navigation, messages, new ThemeManager(), localizer,
+            registry, navigation, messages, new ThemeManager(), localizer,
             new Pencil2.App.Common.Mvvm.CommandErrorSink(messages, localizer),
-            FakeModuleAvailability.UnavailablePagePorts(), null, schoolYears: null, role: "admin");
+            availability, null, schoolYears: null, role: "admin");
 
         List<string> toasts = [];
         messages.ToastRaised += (_, toast) => toasts.Add(toast.Message);
 
-        // "students-orientation" is in the matrix but has no registered view (H1).
-        await shell.NavigateCommand.ExecuteAsync("students-orientation");
+        // "exams-tests" is in the matrix but has no registered view (H1).
+        await shell.NavigateCommand.ExecuteAsync("exams-tests");
 
         Assert.Contains(localizer.GetString("Nav.PageUnavailable"), toasts);
     }

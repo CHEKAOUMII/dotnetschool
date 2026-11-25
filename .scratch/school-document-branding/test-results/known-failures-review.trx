@@ -1,0 +1,229 @@
+﻿<?xml version="1.0" encoding="utf-8"?>
+<TestRun id="f740205c-cdb0-41fe-8b70-5fbe58cd3da3" name="cheka@LEGION052025 2026-11-14 01:10:03" runUser="LEGION052025\cheka" xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+  <Times creation="2026-11-14T01:10:03.0652319+00:00" queuing="2026-11-14T01:10:03.0652326+00:00" start="2026-11-14T01:10:01.0552482+00:00" finish="2026-11-14T01:10:06.9111934+00:00" />
+  <TestSettings name="default" id="26b7e9b9-0c0f-41e6-bde6-3eac9e06b9f8">
+    <Deployment runDeploymentRoot="cheka_LEGION052025_2026-11-14_01_10_03" />
+  </TestSettings>
+  <Results>
+    <UnitTestResult executionId="0604d97d-9138-435d-84d5-9f3e83608798" testId="fee8b490-50a7-44ad-8670-76e7e8cadbb8" testName="Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoRawExceptionMessagesInUserFacingRecords" computerName="LEGION052025" duration="00:00:00.3424466" startTime="2026-11-14T01:10:02.1589402+00:00" endTime="2026-11-14T01:10:02.5062736+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="0604d97d-9138-435d-84d5-9f3e83608798" />
+    <UnitTestResult executionId="97692abd-5ab6-4e09-a907-e5f1332f51e2" testId="d3ce0928-96e6-d8c5-9ea7-f72c360beb26" testName="Pencil2.App.Tests.Timetable.TimetableParentReviewTests.PressedLessonCapturesMouseUntilReleaseForFastDrags" computerName="LEGION052025" duration="00:00:00.7004450" startTime="2026-11-14T01:10:06.0330056+00:00" endTime="2026-11-14T01:10:06.7305148+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="97692abd-5ab6-4e09-a907-e5f1332f51e2" />
+    <UnitTestResult executionId="70432be1-9ef0-4af4-a9ae-acf51eaa59c6" testId="9441f1eb-0dfa-0c1e-2eb1-f0528c8bdc28" testName="Pencil2.App.Tests.Theming.ThemeManagerTests.ApplyInsertsThePersistedDarkThemeAndSwapsBackToLight" computerName="LEGION052025" duration="00:00:00.1468701" startTime="2026-11-14T01:10:05.8795179+00:00" endTime="2026-11-14T01:10:06.0297205+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="70432be1-9ef0-4af4-a9ae-acf51eaa59c6">
+      <Output>
+        <ErrorInfo>
+          <Message>Assert.Equal() Failure: Values differ&#xD;
+Expected: #FFFFFEFB&#xD;
+Actual:   #FFFFFFFF</Message>
+          <StackTrace>   at Pencil2.App.Tests.Theming.ThemeManagerTests.&lt;&gt;c__DisplayClass1_0.&lt;ApplyInsertsThePersistedDarkThemeAndSwapsBackToLight&gt;b__0() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ThemeManagerTests.cs:line 38&#xD;
+   at System.Windows.Threading.DispatcherOperation.InvokeDelegateCore()&#xD;
+   at System.Windows.Threading.DispatcherOperation.InvokeImpl()&#xD;
+--- End of stack trace from previous location ---&#xD;
+   at System.Windows.Threading.DispatcherOperation.Wait(TimeSpan timeout)&#xD;
+   at System.Windows.Threading.Dispatcher.InvokeImpl(DispatcherOperation operation, CancellationToken cancellationToken, TimeSpan timeout)&#xD;
+   at System.Windows.Threading.Dispatcher.Invoke(Action callback, DispatcherPriority priority, CancellationToken cancellationToken, TimeSpan timeout)&#xD;
+   at System.Windows.Threading.Dispatcher.Invoke(Action callback)&#xD;
+   at Pencil2.App.Tests.TestSupport.WpfTestApp.Run(Action action) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestSupport\WpfTestApp.cs:line 16&#xD;
+   at Pencil2.App.Tests.Theming.ThemeManagerTests.ApplyInsertsThePersistedDarkThemeAndSwapsBackToLight() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ThemeManagerTests.cs:line 24&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="6301b8a7-dc17-4b5b-8bbe-b58cf21a7842" testId="1eb28aa2-9b1e-6c86-0249-dc2b3766de56" testName="Pencil2.App.Tests.Architecture.XamlDesignRulesTests.StudentListPrintServiceDoesNotContainHardcodedColorsOrFonts" computerName="LEGION052025" duration="00:00:00.0010700" startTime="2026-11-14T01:10:02.4831052+00:00" endTime="2026-11-14T01:10:02.4841087+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="6301b8a7-dc17-4b5b-8bbe-b58cf21a7842" />
+    <UnitTestResult executionId="770308a5-c216-45cc-b7ca-96b8ac93ace9" testId="f2c4c13e-df85-192b-1ef2-e3233b5154ab" testName="Pencil2.App.Tests.Architecture.XamlDesignRulesTests.UiLibraryHexColorsAndFontSizeLiteralsStayWithinRules" computerName="LEGION052025" duration="00:00:00.2273198" startTime="2026-11-14T01:10:02.1567439+00:00" endTime="2026-11-14T01:10:02.3947830+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="770308a5-c216-45cc-b7ca-96b8ac93ace9" />
+    <UnitTestResult executionId="2891c01e-ce85-4eff-b9ef-89fddd4a21e2" testId="9260de71-f946-2a8a-5185-8b4285d6109e" testName="Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoDirectClockAccessInApp" computerName="LEGION052025" duration="00:00:00.1368649" startTime="2026-11-14T01:10:05.7417842+00:00" endTime="2026-11-14T01:10:05.8788285+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="2891c01e-ce85-4eff-b9ef-89fddd4a21e2" />
+    <UnitTestResult executionId="1d60a7a1-f547-478a-adba-c2117c1e1d0e" testId="cbd40b30-0138-f2c2-74b7-41f8056e7c75" testName="Pencil2.App.Tests.Architecture.XamlDesignRulesTests.RulesCatchSyntheticViolations" computerName="LEGION052025" duration="00:00:00.0018282" startTime="2026-11-14T01:10:02.7065869+00:00" endTime="2026-11-14T01:10:02.7066371+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="1d60a7a1-f547-478a-adba-c2117c1e1d0e" />
+    <UnitTestResult executionId="8dc49acb-bf62-4c09-b13d-f9b8b90db4e6" testId="7cd47fce-db05-2b9f-8c3d-8d66fb15eba5" testName="Pencil2.App.Tests.Architecture.XamlDesignRulesTests.UiLibraryNeverUsesStaticResourceTokens" computerName="LEGION052025" duration="00:00:00.0527189" startTime="2026-11-14T01:10:02.4842524+00:00" endTime="2026-11-14T01:10:02.5369927+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="8dc49acb-bf62-4c09-b13d-f9b8b90db4e6" />
+    <UnitTestResult executionId="ef51ed1d-5298-48a8-9d51-962429543bd1" testId="ef53d15a-7a81-267b-2023-a2edb38f9627" testName="Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoCommandImplementationOutsideTheToolkit" computerName="LEGION052025" duration="00:00:00.1312505" startTime="2026-11-14T01:10:05.6102840+00:00" endTime="2026-11-14T01:10:05.7414706+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="ef51ed1d-5298-48a8-9d51-962429543bd1" />
+    <UnitTestResult executionId="eae8220d-d4ed-4dcd-bf5c-a44dc0697979" testId="f84b5f7f-8dc3-ffb2-0bdb-33db21db8466" testName="Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoDirectDiagnosticsInSource" computerName="LEGION052025" duration="00:00:01.1735760" startTime="2026-11-14T01:10:04.0059704+00:00" endTime="2026-11-14T01:10:05.1795289+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="eae8220d-d4ed-4dcd-bf5c-a44dc0697979" />
+    <UnitTestResult executionId="26d0d9c0-52d2-4971-b72b-113da8f94c88" testId="0f4e5569-0425-a371-2b11-acadb3e830b8" testName="Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoAsyncVoidOutsideTheEventHandlerAllowlist" computerName="LEGION052025" duration="00:00:00.1365972" startTime="2026-11-14T01:10:05.4753356+00:00" endTime="2026-11-14T01:10:05.6100396+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="26d0d9c0-52d2-4971-b72b-113da8f94c88" />
+    <UnitTestResult executionId="c50703f9-aa7a-4d71-b75b-ea02687ad7c6" testId="502be7df-2ff3-33cd-2b5e-3de1b5355101" testName="Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoDirectToolkitCommandConstruction" computerName="LEGION052025" duration="00:00:00.1431043" startTime="2026-11-14T01:10:05.3300014+00:00" endTime="2026-11-14T01:10:05.4733680+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="c50703f9-aa7a-4d71-b75b-ea02687ad7c6">
+      <Output>
+        <ErrorInfo>
+          <Message>Unapproved direct command constructions. Convert them to the toolkit/guarded commands or add a D-HP allowance:&#xD;
+src/Pencil2.App/Dashboard/DashboardViewModel.cs: 8 unapproved direct command construction(s)</Message>
+          <StackTrace>   at Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoDirectToolkitCommandConstruction() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Architecture\MvvmArchitectureTests.cs:line 154&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+    <UnitTestResult executionId="12bfbd29-86c6-4025-99f4-404c0c0cf705" testId="b7df3c45-bcfb-4617-b3f9-ffcd0d8f9329" testName="Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoUnobservedFireAndForgetAsyncCalls" computerName="LEGION052025" duration="00:00:00.1374130" startTime="2026-11-14T01:10:03.8682396+00:00" endTime="2026-11-14T01:10:04.0056552+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="12bfbd29-86c6-4025-99f4-404c0c0cf705" />
+    <UnitTestResult executionId="132e27c2-6f67-4409-9b9f-fc9b74d3fc86" testId="85e320bb-1c11-0a46-22a3-75d826e54f69" testName="Pencil2.App.Tests.Architecture.XamlDesignRulesTests.AppContainsExpectedNumberOfXamlFiles" computerName="LEGION052025" duration="00:00:00.0855943" startTime="2026-11-14T01:10:02.4167971+00:00" endTime="2026-11-14T01:10:02.4811222+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="132e27c2-6f67-4409-9b9f-fc9b74d3fc86" />
+    <UnitTestResult executionId="19a9e34f-c93b-4215-99e0-05eb3f376732" testId="af76910c-e9fb-ab66-0d66-f9fa83ca88cd" testName="Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoBclUnauthorizedAccessExceptions" computerName="LEGION052025" duration="00:00:00.3448211" startTime="2026-11-14T01:10:03.5219941+00:00" endTime="2026-11-14T01:10:03.8663354+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="19a9e34f-c93b-4215-99e0-05eb3f376732" />
+    <UnitTestResult executionId="af32ed5a-a0a5-4f6a-9adb-c5c98bbc2d29" testId="f05eb60f-9bd8-076a-29ba-efaae7f6b132" testName="Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoRawExceptionMessagesInTheUi" computerName="LEGION052025" duration="00:00:00.1500838" startTime="2026-11-14T01:10:05.1800790+00:00" endTime="2026-11-14T01:10:05.3296844+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="af32ed5a-a0a5-4f6a-9adb-c5c98bbc2d29" />
+    <UnitTestResult executionId="846bf224-b06a-4210-bf2c-5a445066fd47" testId="29bd931f-78a1-f8d2-8a45-a129ad29055f" testName="Pencil2.App.Tests.Architecture.MvvmArchitectureTests.EveryAllowanceNamesADecisionAndStillMatchesTheSource" computerName="LEGION052025" duration="00:00:01.0148278" startTime="2026-11-14T01:10:02.5064575+00:00" endTime="2026-11-14T01:10:03.5213716+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="846bf224-b06a-4210-bf2c-5a445066fd47" />
+    <UnitTestResult executionId="8ea4e70f-f7b4-4209-95fe-63cbd3ecba0b" testId="e82dcabe-a933-7c53-5f45-43224273b2b2" testName="Pencil2.App.Tests.Architecture.MvvmArchitectureTests.RawMessageScanFlagsAnInjectedViolation" computerName="LEGION052025" duration="00:00:00.0016435" startTime="2026-11-14T01:10:03.8666403+00:00" endTime="2026-11-14T01:10:03.8680021+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="8ea4e70f-f7b4-4209-95fe-63cbd3ecba0b" />
+    <UnitTestResult executionId="54067a3d-48f1-4d78-8a26-3a7bc7413e4c" testId="bd2c4384-0f91-235c-dd07-b1aab8e0f0d5" testName="Pencil2.App.Tests.Architecture.XamlDesignRulesTests.EveryAllowanceNamesADesignDecision" computerName="LEGION052025" duration="00:00:00.0018791" startTime="2026-11-14T01:10:02.4821732+00:00" endTime="2026-11-14T01:10:02.4829710+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Passed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="54067a3d-48f1-4d78-8a26-3a7bc7413e4c" />
+    <UnitTestResult executionId="f609e459-dc44-44ab-b310-b8470aecdcec" testId="3790a175-23dc-3ac1-ca25-bfd05b56f5e0" testName="Pencil2.App.Tests.Architecture.XamlDesignRulesTests.AppXamlStaysWithinTheDesignRuleAllowlist" computerName="LEGION052025" duration="00:00:00.1519826" startTime="2026-11-14T01:10:02.5371720+00:00" endTime="2026-11-14T01:10:02.6997395+00:00" testType="13cdc9d9-ddb5-4fa4-a97d-d965ccfc6d4b" outcome="Failed" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" relativeResultsDirectory="f609e459-dc44-44ab-b310-b8470aecdcec">
+      <Output>
+        <ErrorInfo>
+          <Message>&#xD;
+R3 src/Pencil2.App/Dashboard/Views/DashboardView.xaml: 1 unapproved FontSize literal(s) (use tokens/styles from Pencil2.UI)&#xD;
+R6 src/Pencil2.App/Dashboard/Views/DashboardView.xaml: 7 unapproved Margin/Padding off the spacing scale(s) (use tokens/styles from Pencil2.UI)</Message>
+          <StackTrace>   at Pencil2.App.Tests.Architecture.XamlDesignRulesTests.AppXamlStaysWithinTheDesignRuleAllowlist() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Architecture\XamlDesignRulesTests.cs:line 87&#xD;
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)</StackTrace>
+        </ErrorInfo>
+      </Output>
+    </UnitTestResult>
+  </Results>
+  <TestDefinitions>
+    <UnitTest name="Pencil2.App.Tests.Theming.ThemeManagerTests.ApplyInsertsThePersistedDarkThemeAndSwapsBackToLight" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.app.tests\bin\release\net10.0-windows\pencil2.app.tests.dll" id="9441f1eb-0dfa-0c1e-2eb1-f0528c8bdc28">
+      <Execution id="70432be1-9ef0-4af4-a9ae-acf51eaa59c6" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Release\net10.0-windows\Pencil2.App.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.App.Tests.Theming.ThemeManagerTests" name="ApplyInsertsThePersistedDarkThemeAndSwapsBackToLight" />
+    </UnitTest>
+    <UnitTest name="Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoRawExceptionMessagesInUserFacingRecords" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.app.tests\bin\release\net10.0-windows\pencil2.app.tests.dll" id="fee8b490-50a7-44ad-8670-76e7e8cadbb8">
+      <Execution id="0604d97d-9138-435d-84d5-9f3e83608798" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Release\net10.0-windows\Pencil2.App.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.App.Tests.Architecture.MvvmArchitectureTests" name="NoRawExceptionMessagesInUserFacingRecords" />
+    </UnitTest>
+    <UnitTest name="Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoDirectDiagnosticsInSource" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.app.tests\bin\release\net10.0-windows\pencil2.app.tests.dll" id="f84b5f7f-8dc3-ffb2-0bdb-33db21db8466">
+      <Execution id="eae8220d-d4ed-4dcd-bf5c-a44dc0697979" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Release\net10.0-windows\Pencil2.App.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.App.Tests.Architecture.MvvmArchitectureTests" name="NoDirectDiagnosticsInSource" />
+    </UnitTest>
+    <UnitTest name="Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoCommandImplementationOutsideTheToolkit" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.app.tests\bin\release\net10.0-windows\pencil2.app.tests.dll" id="ef53d15a-7a81-267b-2023-a2edb38f9627">
+      <Execution id="ef51ed1d-5298-48a8-9d51-962429543bd1" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Release\net10.0-windows\Pencil2.App.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.App.Tests.Architecture.MvvmArchitectureTests" name="NoCommandImplementationOutsideTheToolkit" />
+    </UnitTest>
+    <UnitTest name="Pencil2.App.Tests.Timetable.TimetableParentReviewTests.PressedLessonCapturesMouseUntilReleaseForFastDrags" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.app.tests\bin\release\net10.0-windows\pencil2.app.tests.dll" id="d3ce0928-96e6-d8c5-9ea7-f72c360beb26">
+      <Execution id="97692abd-5ab6-4e09-a907-e5f1332f51e2" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Release\net10.0-windows\Pencil2.App.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.App.Tests.Timetable.TimetableParentReviewTests" name="PressedLessonCapturesMouseUntilReleaseForFastDrags" />
+    </UnitTest>
+    <UnitTest name="Pencil2.App.Tests.Architecture.XamlDesignRulesTests.AppXamlStaysWithinTheDesignRuleAllowlist" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.app.tests\bin\release\net10.0-windows\pencil2.app.tests.dll" id="3790a175-23dc-3ac1-ca25-bfd05b56f5e0">
+      <Execution id="f609e459-dc44-44ab-b310-b8470aecdcec" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Release\net10.0-windows\Pencil2.App.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.App.Tests.Architecture.XamlDesignRulesTests" name="AppXamlStaysWithinTheDesignRuleAllowlist" />
+    </UnitTest>
+    <UnitTest name="Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoBclUnauthorizedAccessExceptions" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.app.tests\bin\release\net10.0-windows\pencil2.app.tests.dll" id="af76910c-e9fb-ab66-0d66-f9fa83ca88cd">
+      <Execution id="19a9e34f-c93b-4215-99e0-05eb3f376732" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Release\net10.0-windows\Pencil2.App.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.App.Tests.Architecture.MvvmArchitectureTests" name="NoBclUnauthorizedAccessExceptions" />
+    </UnitTest>
+    <UnitTest name="Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoDirectClockAccessInApp" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.app.tests\bin\release\net10.0-windows\pencil2.app.tests.dll" id="9260de71-f946-2a8a-5185-8b4285d6109e">
+      <Execution id="2891c01e-ce85-4eff-b9ef-89fddd4a21e2" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Release\net10.0-windows\Pencil2.App.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.App.Tests.Architecture.MvvmArchitectureTests" name="NoDirectClockAccessInApp" />
+    </UnitTest>
+    <UnitTest name="Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoDirectToolkitCommandConstruction" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.app.tests\bin\release\net10.0-windows\pencil2.app.tests.dll" id="502be7df-2ff3-33cd-2b5e-3de1b5355101">
+      <Execution id="c50703f9-aa7a-4d71-b75b-ea02687ad7c6" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Release\net10.0-windows\Pencil2.App.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.App.Tests.Architecture.MvvmArchitectureTests" name="NoDirectToolkitCommandConstruction" />
+    </UnitTest>
+    <UnitTest name="Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoRawExceptionMessagesInTheUi" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.app.tests\bin\release\net10.0-windows\pencil2.app.tests.dll" id="f05eb60f-9bd8-076a-29ba-efaae7f6b132">
+      <Execution id="af32ed5a-a0a5-4f6a-9adb-c5c98bbc2d29" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Release\net10.0-windows\Pencil2.App.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.App.Tests.Architecture.MvvmArchitectureTests" name="NoRawExceptionMessagesInTheUi" />
+    </UnitTest>
+    <UnitTest name="Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoUnobservedFireAndForgetAsyncCalls" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.app.tests\bin\release\net10.0-windows\pencil2.app.tests.dll" id="b7df3c45-bcfb-4617-b3f9-ffcd0d8f9329">
+      <Execution id="12bfbd29-86c6-4025-99f4-404c0c0cf705" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Release\net10.0-windows\Pencil2.App.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.App.Tests.Architecture.MvvmArchitectureTests" name="NoUnobservedFireAndForgetAsyncCalls" />
+    </UnitTest>
+    <UnitTest name="Pencil2.App.Tests.Architecture.XamlDesignRulesTests.UiLibraryHexColorsAndFontSizeLiteralsStayWithinRules" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.app.tests\bin\release\net10.0-windows\pencil2.app.tests.dll" id="f2c4c13e-df85-192b-1ef2-e3233b5154ab">
+      <Execution id="770308a5-c216-45cc-b7ca-96b8ac93ace9" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Release\net10.0-windows\Pencil2.App.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.App.Tests.Architecture.XamlDesignRulesTests" name="UiLibraryHexColorsAndFontSizeLiteralsStayWithinRules" />
+    </UnitTest>
+    <UnitTest name="Pencil2.App.Tests.Architecture.MvvmArchitectureTests.EveryAllowanceNamesADecisionAndStillMatchesTheSource" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.app.tests\bin\release\net10.0-windows\pencil2.app.tests.dll" id="29bd931f-78a1-f8d2-8a45-a129ad29055f">
+      <Execution id="846bf224-b06a-4210-bf2c-5a445066fd47" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Release\net10.0-windows\Pencil2.App.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.App.Tests.Architecture.MvvmArchitectureTests" name="EveryAllowanceNamesADecisionAndStillMatchesTheSource" />
+    </UnitTest>
+    <UnitTest name="Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoAsyncVoidOutsideTheEventHandlerAllowlist" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.app.tests\bin\release\net10.0-windows\pencil2.app.tests.dll" id="0f4e5569-0425-a371-2b11-acadb3e830b8">
+      <Execution id="26d0d9c0-52d2-4971-b72b-113da8f94c88" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Release\net10.0-windows\Pencil2.App.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.App.Tests.Architecture.MvvmArchitectureTests" name="NoAsyncVoidOutsideTheEventHandlerAllowlist" />
+    </UnitTest>
+    <UnitTest name="Pencil2.App.Tests.Architecture.XamlDesignRulesTests.UiLibraryNeverUsesStaticResourceTokens" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.app.tests\bin\release\net10.0-windows\pencil2.app.tests.dll" id="7cd47fce-db05-2b9f-8c3d-8d66fb15eba5">
+      <Execution id="8dc49acb-bf62-4c09-b13d-f9b8b90db4e6" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Release\net10.0-windows\Pencil2.App.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.App.Tests.Architecture.XamlDesignRulesTests" name="UiLibraryNeverUsesStaticResourceTokens" />
+    </UnitTest>
+    <UnitTest name="Pencil2.App.Tests.Architecture.MvvmArchitectureTests.RawMessageScanFlagsAnInjectedViolation" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.app.tests\bin\release\net10.0-windows\pencil2.app.tests.dll" id="e82dcabe-a933-7c53-5f45-43224273b2b2">
+      <Execution id="8ea4e70f-f7b4-4209-95fe-63cbd3ecba0b" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Release\net10.0-windows\Pencil2.App.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.App.Tests.Architecture.MvvmArchitectureTests" name="RawMessageScanFlagsAnInjectedViolation" />
+    </UnitTest>
+    <UnitTest name="Pencil2.App.Tests.Architecture.XamlDesignRulesTests.RulesCatchSyntheticViolations" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.app.tests\bin\release\net10.0-windows\pencil2.app.tests.dll" id="cbd40b30-0138-f2c2-74b7-41f8056e7c75">
+      <Execution id="1d60a7a1-f547-478a-adba-c2117c1e1d0e" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Release\net10.0-windows\Pencil2.App.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.App.Tests.Architecture.XamlDesignRulesTests" name="RulesCatchSyntheticViolations" />
+    </UnitTest>
+    <UnitTest name="Pencil2.App.Tests.Architecture.XamlDesignRulesTests.AppContainsExpectedNumberOfXamlFiles" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.app.tests\bin\release\net10.0-windows\pencil2.app.tests.dll" id="85e320bb-1c11-0a46-22a3-75d826e54f69">
+      <Execution id="132e27c2-6f67-4409-9b9f-fc9b74d3fc86" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Release\net10.0-windows\Pencil2.App.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.App.Tests.Architecture.XamlDesignRulesTests" name="AppContainsExpectedNumberOfXamlFiles" />
+    </UnitTest>
+    <UnitTest name="Pencil2.App.Tests.Architecture.XamlDesignRulesTests.EveryAllowanceNamesADesignDecision" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.app.tests\bin\release\net10.0-windows\pencil2.app.tests.dll" id="bd2c4384-0f91-235c-dd07-b1aab8e0f0d5">
+      <Execution id="54067a3d-48f1-4d78-8a26-3a7bc7413e4c" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Release\net10.0-windows\Pencil2.App.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.App.Tests.Architecture.XamlDesignRulesTests" name="EveryAllowanceNamesADesignDecision" />
+    </UnitTest>
+    <UnitTest name="Pencil2.App.Tests.Architecture.XamlDesignRulesTests.StudentListPrintServiceDoesNotContainHardcodedColorsOrFonts" storage="d:\projects\dotnetschool\dotnet\tests\pencil2.app.tests\bin\release\net10.0-windows\pencil2.app.tests.dll" id="1eb28aa2-9b1e-6c86-0249-dc2b3766de56">
+      <Execution id="6301b8a7-dc17-4b5b-8bbe-b58cf21a7842" />
+      <TestMethod codeBase="D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Release\net10.0-windows\Pencil2.App.Tests.dll" adapterTypeName="executor://xunit/VsTestRunner3/netcore/" className="Pencil2.App.Tests.Architecture.XamlDesignRulesTests" name="StudentListPrintServiceDoesNotContainHardcodedColorsOrFonts" />
+    </UnitTest>
+  </TestDefinitions>
+  <TestEntries>
+    <TestEntry testId="fee8b490-50a7-44ad-8670-76e7e8cadbb8" executionId="0604d97d-9138-435d-84d5-9f3e83608798" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="d3ce0928-96e6-d8c5-9ea7-f72c360beb26" executionId="97692abd-5ab6-4e09-a907-e5f1332f51e2" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="9441f1eb-0dfa-0c1e-2eb1-f0528c8bdc28" executionId="70432be1-9ef0-4af4-a9ae-acf51eaa59c6" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="1eb28aa2-9b1e-6c86-0249-dc2b3766de56" executionId="6301b8a7-dc17-4b5b-8bbe-b58cf21a7842" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="f2c4c13e-df85-192b-1ef2-e3233b5154ab" executionId="770308a5-c216-45cc-b7ca-96b8ac93ace9" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="9260de71-f946-2a8a-5185-8b4285d6109e" executionId="2891c01e-ce85-4eff-b9ef-89fddd4a21e2" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="cbd40b30-0138-f2c2-74b7-41f8056e7c75" executionId="1d60a7a1-f547-478a-adba-c2117c1e1d0e" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="7cd47fce-db05-2b9f-8c3d-8d66fb15eba5" executionId="8dc49acb-bf62-4c09-b13d-f9b8b90db4e6" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="ef53d15a-7a81-267b-2023-a2edb38f9627" executionId="ef51ed1d-5298-48a8-9d51-962429543bd1" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="f84b5f7f-8dc3-ffb2-0bdb-33db21db8466" executionId="eae8220d-d4ed-4dcd-bf5c-a44dc0697979" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="0f4e5569-0425-a371-2b11-acadb3e830b8" executionId="26d0d9c0-52d2-4971-b72b-113da8f94c88" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="502be7df-2ff3-33cd-2b5e-3de1b5355101" executionId="c50703f9-aa7a-4d71-b75b-ea02687ad7c6" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="b7df3c45-bcfb-4617-b3f9-ffcd0d8f9329" executionId="12bfbd29-86c6-4025-99f4-404c0c0cf705" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="85e320bb-1c11-0a46-22a3-75d826e54f69" executionId="132e27c2-6f67-4409-9b9f-fc9b74d3fc86" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="af76910c-e9fb-ab66-0d66-f9fa83ca88cd" executionId="19a9e34f-c93b-4215-99e0-05eb3f376732" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="f05eb60f-9bd8-076a-29ba-efaae7f6b132" executionId="af32ed5a-a0a5-4f6a-9adb-c5c98bbc2d29" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="29bd931f-78a1-f8d2-8a45-a129ad29055f" executionId="846bf224-b06a-4210-bf2c-5a445066fd47" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="e82dcabe-a933-7c53-5f45-43224273b2b2" executionId="8ea4e70f-f7b4-4209-95fe-63cbd3ecba0b" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="bd2c4384-0f91-235c-dd07-b1aab8e0f0d5" executionId="54067a3d-48f1-4d78-8a26-3a7bc7413e4c" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestEntry testId="3790a175-23dc-3ac1-ca25-bfd05b56f5e0" executionId="f609e459-dc44-44ab-b310-b8470aecdcec" testListId="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+  </TestEntries>
+  <TestLists>
+    <TestList name="Results Not in a List" id="8c84fa94-04c1-424b-9868-57a2d4851a1d" />
+    <TestList name="All Loaded Results" id="19431567-8539-422a-85d7-44ee4e166bda" />
+  </TestLists>
+  <ResultSummary outcome="Failed">
+    <Counters total="20" executed="20" passed="17" failed="3" error="0" timeout="0" aborted="0" inconclusive="0" passedButRunAborted="0" notRunnable="0" notExecuted="0" disconnected="0" warning="0" completed="0" inProgress="0" pending="0" />
+    <Output>
+      <StdOut>[xUnit.net 00:00:00.00] xUnit.net VSTest Adapter v4.0.0+05679a7ab5 (64-bit .NET 10.0.15)&#xD;
+[xUnit.net 00:00:00.21]   Discovering: Pencil2.App.Tests&#xD;
+[xUnit.net 00:00:00.50]   Discovered:  Pencil2.App.Tests&#xD;
+[xUnit.net 00:00:00.54]   Starting:    Pencil2.App.Tests&#xD;
+[xUnit.net 00:00:01.11]       &#xD;
+[xUnit.net 00:00:01.11]       R3 src/Pencil2.App/Dashboard/Views/DashboardView.xaml: 1 unapproved FontSize literal(s) (use tokens/styles from Pencil2.UI)&#xD;
+[xUnit.net 00:00:01.11]       R6 src/Pencil2.App/Dashboard/Views/DashboardView.xaml: 7 unapproved Margin/Padding off the spacing scale(s) (use tokens/styles from Pencil2.UI)&#xD;
+[xUnit.net 00:00:01.11]       Stack Trace:&#xD;
+[xUnit.net 00:00:01.11]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Architecture\XamlDesignRulesTests.cs(87,0): at Pencil2.App.Tests.Architecture.XamlDesignRulesTests.AppXamlStaysWithinTheDesignRuleAllowlist()&#xD;
+[xUnit.net 00:00:01.11]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:01.11]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)&#xD;
+[xUnit.net 00:00:03.88]       Unapproved direct command constructions. Convert them to the toolkit/guarded commands or add a D-HP allowance:&#xD;
+[xUnit.net 00:00:03.88]       src/Pencil2.App/Dashboard/DashboardViewModel.cs: 8 unapproved direct command construction(s)&#xD;
+[xUnit.net 00:00:03.88]       Stack Trace:&#xD;
+[xUnit.net 00:00:03.88]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Architecture\MvvmArchitectureTests.cs(154,0): at Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoDirectToolkitCommandConstruction()&#xD;
+[xUnit.net 00:00:03.88]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:03.88]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)&#xD;
+[xUnit.net 00:00:04.44]       Assert.Equal() Failure: Values differ&#xD;
+[xUnit.net 00:00:04.44]       Expected: #FFFFFEFB&#xD;
+[xUnit.net 00:00:04.44]       Actual:   #FFFFFFFF&#xD;
+[xUnit.net 00:00:04.44]       Stack Trace:&#xD;
+[xUnit.net 00:00:04.44]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ThemeManagerTests.cs(38,0): at Pencil2.App.Tests.Theming.ThemeManagerTests.&lt;&gt;c__DisplayClass1_0.&lt;ApplyInsertsThePersistedDarkThemeAndSwapsBackToLight&gt;b__0()&#xD;
+[xUnit.net 00:00:04.44]            at System.Windows.Threading.DispatcherOperation.InvokeDelegateCore()&#xD;
+[xUnit.net 00:00:04.44]            at System.Windows.Threading.DispatcherOperation.InvokeImpl()&#xD;
+[xUnit.net 00:00:04.44]         --- End of stack trace from previous location ---&#xD;
+[xUnit.net 00:00:04.44]            at System.Windows.Threading.DispatcherOperation.Wait(TimeSpan timeout)&#xD;
+[xUnit.net 00:00:04.44]            at System.Windows.Threading.Dispatcher.InvokeImpl(DispatcherOperation operation, CancellationToken cancellationToken, TimeSpan timeout)&#xD;
+[xUnit.net 00:00:04.44]            at System.Windows.Threading.Dispatcher.Invoke(Action callback, DispatcherPriority priority, CancellationToken cancellationToken, TimeSpan timeout)&#xD;
+[xUnit.net 00:00:04.44]            at System.Windows.Threading.Dispatcher.Invoke(Action callback)&#xD;
+[xUnit.net 00:00:04.44]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestSupport\WpfTestApp.cs(16,0): at Pencil2.App.Tests.TestSupport.WpfTestApp.Run(Action action)&#xD;
+[xUnit.net 00:00:04.44]         D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Theming\ThemeManagerTests.cs(24,0): at Pencil2.App.Tests.Theming.ThemeManagerTests.ApplyInsertsThePersistedDarkThemeAndSwapsBackToLight()&#xD;
+[xUnit.net 00:00:04.44]            at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)&#xD;
+[xUnit.net 00:00:04.44]            at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)&#xD;
+[xUnit.net 00:00:05.14]   Finished:    Pencil2.App.Tests&#xD;
+</StdOut>
+    </Output>
+    <RunInfos>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-14T01:10:02.7034845+00:00">
+        <Text>[xUnit.net 00:00:01.11]     Pencil2.App.Tests.Architecture.XamlDesignRulesTests.AppXamlStaysWithinTheDesignRuleAllowlist [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-14T01:10:05.4739916+00:00">
+        <Text>[xUnit.net 00:00:03.88]     Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoDirectToolkitCommandConstruction [FAIL]</Text>
+      </RunInfo>
+      <RunInfo computerName="LEGION052025" outcome="Error" timestamp="2026-11-14T01:10:06.0311651+00:00">
+        <Text>[xUnit.net 00:00:04.44]     Pencil2.App.Tests.Theming.ThemeManagerTests.ApplyInsertsThePersistedDarkThemeAndSwapsBackToLight [FAIL]</Text>
+      </RunInfo>
+    </RunInfos>
+  </ResultSummary>
+</TestRun>

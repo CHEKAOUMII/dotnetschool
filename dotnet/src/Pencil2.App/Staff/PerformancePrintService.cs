@@ -7,6 +7,8 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
+using Pencil2.App.Common.Documents;
+using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Staff;
 using Pencil2.UI.Theming;
 
@@ -16,7 +18,11 @@ public sealed record PerformancePrintRequest(
     PerformanceAnalysis Analysis,
     string SchoolYear,
     string ContextLabel,
-    DateTime PrintedAt);
+    DateTime PrintedAt)
+{
+    public DocumentBrandingSnapshot? Branding { get; init; }
+    public bool ShowSeal { get; init; }
+}
 
 public interface IPerformancePrintService
 {
@@ -25,11 +31,29 @@ public interface IPerformancePrintService
 
 public sealed class FlowDocumentPerformancePrintService : IPerformancePrintService
 {
-    public Task PrintAsync(PerformancePrintRequest request, CancellationToken ct = default)
+    private readonly ISchoolIdentityStore? _identityStore;
+
+    public FlowDocumentPerformancePrintService(ISchoolIdentityStore? identityStore = null)
+    {
+        _identityStore = identityStore;
+    }
+
+    public async Task PrintAsync(PerformancePrintRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         ct.ThrowIfCancellationRequested();
-        FlowDocument document = BuildDocument(request);
+
+        DocumentBrandingSnapshot? branding = request.Branding;
+        if (branding is null && _identityStore is not null)
+        {
+            SchoolIdentity identity = await _identityStore.GetAsync(ct).ConfigureAwait(true);
+            branding = DocumentBrandingSnapshot.FromIdentity(
+                identity,
+                documentSchoolYear: request.SchoolYear,
+                showSeal: request.ShowSeal);
+        }
+
+        FlowDocument document = BuildDocument(request, branding);
         PrintDialog dialog = new();
         if (dialog.ShowDialog() == true)
         {
@@ -38,12 +62,13 @@ public sealed class FlowDocumentPerformancePrintService : IPerformancePrintServi
             dialog.PrintDocument(
                 ((IDocumentPaginatorSource)document).DocumentPaginator, "متابعة الأداء");
         }
-
-        return Task.CompletedTask;
     }
 
-    internal static FlowDocument BuildDocument(PerformancePrintRequest request)
+    internal static FlowDocument BuildDocument(
+        PerformancePrintRequest request,
+        DocumentBrandingSnapshot? branding = null)
     {
+        DocumentBrandingSnapshot? effectiveBranding = branding ?? request.Branding;
         PerformanceAnalysis analysis = request.Analysis;
         CultureInfo arabic = CultureInfo.GetCultureInfo("ar-MA");
         string printedAt = request.PrintedAt.ToString("dd/MM/yyyy HH:mm", arabic);
@@ -56,7 +81,17 @@ public sealed class FlowDocumentPerformancePrintService : IPerformancePrintServi
             FontFamily = font,
             FontSize = 12,
             PagePadding = new Thickness(42),
+            Foreground = ThemeBrushes.Get("Pencil.Print.Text", SystemColors.WindowTextColor),
         };
+
+        if (effectiveBranding is not null)
+        {
+            FlowDocumentBrandingBuilder.AddLetterhead(
+                document,
+                effectiveBranding,
+                document.Foreground,
+                documentSchoolYear: request.SchoolYear);
+        }
 
         document.Blocks.Add(new Paragraph(new Run("تقرير متابعة أداء الأساتذة"))
         {
@@ -66,7 +101,7 @@ public sealed class FlowDocumentPerformancePrintService : IPerformancePrintServi
             Margin = new Thickness(0, 0, 0, 4),
         });
         document.Blocks.Add(new Paragraph(new Run(
-            $"السنة الدراسية: {request.SchoolYear}    السياق: {request.ContextLabel}"))
+            $"سنة الوثيقة: {request.SchoolYear}    السياق: {request.ContextLabel}"))
         {
             FontSize = 12,
             TextAlignment = TextAlignment.Center,
@@ -160,35 +195,47 @@ public sealed class FlowDocumentPerformancePrintService : IPerformancePrintServi
             }
         }
 
-        Table signature = new() { CellSpacing = 0, Margin = new Thickness(0, 24, 0, 0) };
-        signature.Columns.Add(new TableColumn { Width = new GridLength(1, GridUnitType.Star) });
-        TableRow signatureRow = new();
-        TableCell signatureCell = new(new Paragraph(new Run("المدير(ة)"))
+        if (effectiveBranding is not null)
         {
-            FontFamily = font,
-            FontSize = 12,
-            FontWeight = FontWeights.Bold,
-            TextAlignment = TextAlignment.Center,
-            Margin = new Thickness(24, 8, 24, 8),
-        })
+            FlowDocumentBrandingBuilder.AddApprovalFooter(
+                document,
+                effectiveBranding,
+                new DateTimeOffset(request.PrintedAt),
+                request.ShowSeal || effectiveBranding.ShowSeal,
+                document.Foreground);
+        }
+        else
         {
-            BorderBrush = ThemeBrushes.Get("Pencil.Border", Colors.LightGray),
-            BorderThickness = new Thickness(0, 1, 0, 0),
-        };
-        signatureRow.Cells.Add(signatureCell);
-        TableRowGroup signatureGroup = new();
-        signatureGroup.Rows.Add(signatureRow);
-        signature.RowGroups.Add(signatureGroup);
-        document.Blocks.Add(signature);
+            Table signature = new() { CellSpacing = 0, Margin = new Thickness(0, 24, 0, 0) };
+            signature.Columns.Add(new TableColumn { Width = new GridLength(1, GridUnitType.Star) });
+            TableRow signatureRow = new();
+            TableCell signatureCell = new(new Paragraph(new Run("المدير(ة)"))
+            {
+                FontFamily = font,
+                FontSize = 12,
+                FontWeight = FontWeights.Bold,
+                TextAlignment = TextAlignment.Center,
+                Margin = new Thickness(24, 8, 24, 8),
+            })
+            {
+                BorderBrush = ThemeBrushes.Get("Pencil.Border", Colors.LightGray),
+                BorderThickness = new Thickness(0, 1, 0, 0),
+            };
+            signatureRow.Cells.Add(signatureCell);
+            TableRowGroup signatureGroup = new();
+            signatureGroup.Rows.Add(signatureRow);
+            signature.RowGroups.Add(signatureGroup);
+            document.Blocks.Add(signature);
 
-        document.Blocks.Add(new Paragraph(new Run(
-            $"تاريخ الطباعة: {printedAt}   برنامج التدبير المدرسي — {request.SchoolYear}"))
-        {
-            FontSize = 9,
-            TextAlignment = TextAlignment.Center,
-            Margin = new Thickness(0, 16, 0, 0),
-            Foreground = ThemeBrushes.Get("Pencil.TextMuted", Colors.DimGray),
-        });
+            document.Blocks.Add(new Paragraph(new Run(
+                $"تاريخ الطباعة: {printedAt}   برنامج التدبير المدرسي — {request.SchoolYear}"))
+            {
+                FontSize = 9,
+                TextAlignment = TextAlignment.Center,
+                Margin = new Thickness(0, 16, 0, 0),
+                Foreground = ThemeBrushes.Get("Pencil.TextMuted", Colors.DimGray),
+            });
+        }
 
         return document;
     }

@@ -19,8 +19,17 @@ public enum MilestoneKind
 
 public sealed record AgeBucket(int Age, int Males, int Females);
 
-/// <summary>Students-per-teacher for one subject (total and female share).</summary>
-public sealed record SubjectRatio(string Subject, int Ratio, int FemaleRatio, int TeacherCount);
+/// <summary>Students and teacher assignments for one subject (student share, gender split, and students-per-teacher).</summary>
+public sealed record SubjectRatio(
+    string Subject,
+    int Ratio,
+    int FemaleRatio,
+    int TeacherCount,
+    int StudentCount = 0,
+    int MaleStudents = 0,
+    int FemaleStudents = 0,
+    int SectionCount = 0,
+    int StudentSharePercent = 0);
 
 public sealed record RiskCohort(RiskLevel Level, string Label, string Note, int Value, int WidthPercent)
 {
@@ -71,7 +80,8 @@ public sealed record LevelBreakdown(
     int Females,
     double AvgPerClass,
     int SharePercent,
-    IReadOnlyList<AgeBucket>? Ages = null);
+    IReadOnlyList<AgeBucket>? Ages = null,
+    IReadOnlyList<SubjectRatio>? Ratios = null);
 
 public sealed record JourneySummary(int Total, int Active, int Sections, int Levels, int AveragePerSection);
 

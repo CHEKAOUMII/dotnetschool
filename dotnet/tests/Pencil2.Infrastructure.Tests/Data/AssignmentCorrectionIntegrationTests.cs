@@ -427,6 +427,14 @@ public sealed class AssignmentCorrectionIntegrationTests
         int gradeId;
         await using (Pencil2DbContext seed = database.Open())
         {
+            seed.Students.Add(new Pencil2.Domain.Students.Student
+            {
+                Id = 1,
+                Code = "S100",
+                FullName = "Student 100",
+                SchoolYear = Year,
+                CycleCode = SourceCycle,
+            });
             var grade = new GradeRecord
             {
                 SchoolYear = Year,
@@ -495,6 +503,38 @@ public sealed class AssignmentCorrectionIntegrationTests
         int grade2Id;
         await using (Pencil2DbContext seed = database.Open())
         {
+            seed.Teachers.Add(new Teacher
+            {
+                Id = 9999,
+                FullName = "Other Teacher",
+                SchoolYear = Year,
+                Subject = "MATH",
+            });
+            seed.Students.AddRange(
+                new Pencil2.Domain.Students.Student
+                {
+                    Id = 1,
+                    Code = "S100",
+                    FullName = "Student 100",
+                    SchoolYear = Year,
+                    CycleCode = SourceCycle,
+                },
+                new Pencil2.Domain.Students.Student
+                {
+                    Id = 2,
+                    Code = "S101",
+                    FullName = "Student 101",
+                    SchoolYear = Year,
+                    CycleCode = SourceCycle,
+                },
+                new Pencil2.Domain.Students.Student
+                {
+                    Id = 3,
+                    Code = "S102",
+                    FullName = "Student 102",
+                    SchoolYear = Year,
+                    CycleCode = SourceCycle,
+                });
             var g1 = new GradeRecord
             {
                 SchoolYear = Year,

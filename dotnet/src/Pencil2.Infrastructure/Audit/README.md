@@ -17,7 +17,7 @@ Entity Framework Core audit log persistence, change interceptor, soft-delete enf
 
 ## Invariants
 
-- `[AuditSaveChangesInterceptor.cs:AuditSaveChangesInterceptor.SavingChangesAsync]` — Automatically intercepts `EntityState.Deleted` on `ISoftDeletable` entities and converts it to a `DeletedAt` timestamp update; records atomic `AuditLogEntry` records within the primary transaction; redacts properties marked with `IsAuditRedacted` by substituting `"***"`.
+- `[AuditSaveChangesInterceptor.cs:AuditSaveChangesInterceptor.SavingChangesAsync]` — Converts `EntityState.Deleted` on `ISoftDeletable` entities to a `DeletedAt` update. It records audit rows in the primary transaction and redacts properties marked with `IsAuditRedacted` using `"***"`. During a confirmed correction, `IsOwnedPassTwoAudit` lets `ClosedYearBackstop` verify ownership of the exact rows created in the second save.
 - `[AuditRetentionService.cs:AuditRetentionService.ResolveRetentionDays]` — Enforces a retention floor of 365 days (`MinRetentionDays`), falling back to 730 days (`DefaultRetentionDays`) for blank or unparseable settings.
 - `[AuditRetentionService.cs:AuditRetentionService.PurgeAsync]` — Purges expired audit entries in chunks of 500 and records an un-intercepted `AuditAction.Purged` summary row.
 

@@ -22,26 +22,64 @@ public sealed class ProcessAppRestart : IAppRestart
     /// </summary>
     internal Action? BeforeLaunch { get; set; }
 
-    public void Restart()
-    {
-        BeforeLaunch?.Invoke();
+    /// <summary>
+    /// When enabled by <see cref="App"/>, defers mutex release and process spawn until
+    /// <see cref="App.OnExit"/> finishes disposing the host and flushing the exclusive log file.
+    /// </summary>
+    internal bool DeferLaunchUntilExit { get; set; }
 
-        System.Windows.Application? application = System.Windows.Application.Current;
-        if (application is null)
+    internal bool LaunchRequested { get; private set; }
+
+    internal void CompleteDeferredLaunch()
+    {
+        if (!LaunchRequested)
         {
-            Launch();
             return;
         }
 
-        if (application.Dispatcher.CheckAccess())
+        LaunchRequested = false;
+        BeforeLaunch?.Invoke();
+        Launch();
+    }
+
+    public void Restart()
+    {
+        System.Windows.Application? application = System.Windows.Application.Current;
+        if (DeferLaunchUntilExit && application is not null)
         {
-            application.Shutdown();
+            LaunchRequested = true;
+            if (application.Dispatcher.CheckAccess())
+            {
+                if (!application.Dispatcher.HasShutdownStarted)
+                {
+                    application.Shutdown();
+                }
+            }
+            else
+            {
+                application.Dispatcher.Invoke(() =>
+                {
+                    if (!application.Dispatcher.HasShutdownStarted)
+                    {
+                        application.Shutdown();
+                    }
+                });
+            }
+
+            return;
+        }
+
+        if (application is null || application.Dispatcher.CheckAccess() || application.Dispatcher.HasShutdownStarted)
+        {
+            BeforeLaunch?.Invoke();
+            application?.Shutdown();
             Launch();
             return;
         }
 
         application.Dispatcher.Invoke(() =>
         {
+            BeforeLaunch?.Invoke();
             application.Shutdown();
             Launch();
         });

@@ -43,6 +43,11 @@ public sealed class StaffAttendanceRecordEntityConfiguration : IEntityTypeConfig
         // Legacy idx_staff_attendance_year/idx_staff_attendance_date, folded into
         // one non-unique lookup index per the rebuild plan (no DB unique key).
         builder.HasIndex(e => new { e.SchoolYear, e.AttendanceDate });
+        builder.HasOne<Teacher>().WithMany()
+            .HasForeignKey(e => new { e.TeacherId, e.SchoolYear })
+            .HasPrincipalKey(t => new { t.Id, t.SchoolYear })
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 
     private static AttendanceType ParseAttendanceType(string? v) =>

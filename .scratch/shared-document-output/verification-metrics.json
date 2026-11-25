@@ -1,0 +1,404 @@
+{
+  "RecordedOn": "2026-11-13",
+  "Command": "dotnet .scratch/shared-document-output/integration/bin/Debug/net10.0-windows/DocumentOutputIntegrationProof.dll --long-viewer",
+  "Generation": [
+    {
+      "Case": "students25",
+      "Milliseconds": 317,
+      "Bytes": 34120,
+      "DispatcherTicks": 9,
+      "MaxDispatcherGapMs": 46,
+      "WorkingSet": 83660800,
+      "PeakWorkingSet": 83660800,
+      "PrivateBytes": 36663296
+    },
+    {
+      "Case": "students150",
+      "Milliseconds": 71,
+      "Bytes": 66290,
+      "DispatcherTicks": 1,
+      "MaxDispatcherGapMs": 30,
+      "WorkingSet": 84828160,
+      "PeakWorkingSet": 85774336,
+      "PrivateBytes": 38297600
+    },
+    {
+      "Case": "students2000",
+      "Milliseconds": 943,
+      "Bytes": 554406,
+      "DispatcherTicks": 29,
+      "MaxDispatcherGapMs": 43,
+      "WorkingSet": 103927808,
+      "PeakWorkingSet": 117854208,
+      "PrivateBytes": 56860672
+    },
+    {
+      "Case": "teachers120",
+      "Milliseconds": 91,
+      "Bytes": 69988,
+      "DispatcherTicks": 2,
+      "MaxDispatcherGapMs": 35,
+      "WorkingSet": 104718336,
+      "PeakWorkingSet": 117854208,
+      "PrivateBytes": 58052608
+    },
+    {
+      "Case": "teachers2000",
+      "Milliseconds": 995,
+      "Bytes": 734570,
+      "DispatcherTicks": 29,
+      "MaxDispatcherGapMs": 43,
+      "WorkingSet": 111796224,
+      "PeakWorkingSet": 128249856,
+      "PrivateBytes": 63016960
+    },
+    {
+      "Case": "students-near-input-limit",
+      "Milliseconds": 1103,
+      "Bytes": 1403433,
+      "DispatcherTicks": 34,
+      "MaxDispatcherGapMs": 41,
+      "WorkingSet": 115167232,
+      "PeakWorkingSet": 136749056,
+      "PrivateBytes": 63541248
+    },
+    {
+      "Case": "Teacher",
+      "Milliseconds": 64,
+      "Bytes": 40539,
+      "DispatcherTicks": 1,
+      "MaxDispatcherGapMs": 27,
+      "WorkingSet": 117256192,
+      "PeakWorkingSet": 136749056,
+      "PrivateBytes": 66531328
+    },
+    {
+      "Case": "Class",
+      "Milliseconds": 57,
+      "Bytes": 39777,
+      "DispatcherTicks": 0,
+      "MaxDispatcherGapMs": 0,
+      "WorkingSet": 117608448,
+      "PeakWorkingSet": 136749056,
+      "PrivateBytes": 66838528
+    },
+    {
+      "Case": "Room",
+      "Milliseconds": 47,
+      "Bytes": 41586,
+      "DispatcherTicks": 0,
+      "MaxDispatcherGapMs": 0,
+      "WorkingSet": 119193600,
+      "PeakWorkingSet": 136749056,
+      "PrivateBytes": 68227072
+    },
+    {
+      "Case": "Redistribution",
+      "Milliseconds": 48,
+      "Bytes": 43046,
+      "DispatcherTicks": 0,
+      "MaxDispatcherGapMs": 0,
+      "WorkingSet": 120889344,
+      "PeakWorkingSet": 136749056,
+      "PrivateBytes": 70135808
+    },
+    {
+      "Case": "timetable-dense",
+      "Milliseconds": 63,
+      "Bytes": 61438,
+      "DispatcherTicks": 1,
+      "MaxDispatcherGapMs": 28,
+      "WorkingSet": 119623680,
+      "PeakWorkingSet": 136749056,
+      "PrivateBytes": 67436544
+    },
+    {
+      "Case": "empty-grid",
+      "Milliseconds": 33,
+      "Bytes": 35471,
+      "DispatcherTicks": 0,
+      "MaxDispatcherGapMs": 0,
+      "WorkingSet": 119975936,
+      "PeakWorkingSet": 136749056,
+      "PrivateBytes": 67801088
+    },
+    {
+      "Case": "empty-redistribution",
+      "Milliseconds": 29,
+      "Bytes": 25810,
+      "DispatcherTicks": 0,
+      "MaxDispatcherGapMs": 0,
+      "WorkingSet": 120111104,
+      "PeakWorkingSet": 136749056,
+      "PrivateBytes": 67936256
+    }
+  ],
+  "Viewer": {
+    "LongDocument": true,
+    "RetainedBytes": 1403433,
+    "OS": "Microsoft Windows NT 10.0.26300.0",
+    "Framework": ".NET 10.0.15",
+    "Runtime": "157.0.4341.46",
+    "BrowserSamples": [
+      {
+        "Kind": "Utility",
+        "WorkingSet": 44011520,
+        "PrivateBytes": 15126528,
+        "PeakWorkingSet": 44011520
+      },
+      {
+        "Kind": "Utility",
+        "WorkingSet": 20025344,
+        "PrivateBytes": 7606272,
+        "PeakWorkingSet": 20025344
+      },
+      {
+        "Kind": "Renderer",
+        "WorkingSet": 89059328,
+        "PrivateBytes": 46891008,
+        "PeakWorkingSet": 89059328
+      },
+      {
+        "Kind": "Renderer",
+        "WorkingSet": 100376576,
+        "PrivateBytes": 66818048,
+        "PeakWorkingSet": 104374272
+      },
+      {
+        "Kind": "Gpu",
+        "WorkingSet": 83398656,
+        "PrivateBytes": 109797376,
+        "PeakWorkingSet": 90402816
+      },
+      {
+        "Kind": "Renderer",
+        "WorkingSet": 54177792,
+        "PrivateBytes": 22499328,
+        "PeakWorkingSet": 54333440
+      },
+      {
+        "Kind": "Browser",
+        "WorkingSet": 134008832,
+        "PrivateBytes": 43999232,
+        "PeakWorkingSet": 134107136
+      }
+    ],
+    "AppWorkingSet": 188293120,
+    "AppPrivateBytes": 139710464,
+    "AppPeakWorkingSet": 221151232
+  },
+  "PdfStructure": [
+    {
+      "case": "Class",
+      "pages": 1,
+      "sizes": [
+        [
+          842,
+          595
+        ]
+      ],
+      "inspectedPages": [
+        1
+      ]
+    },
+    {
+      "case": "empty-grid",
+      "pages": 1,
+      "sizes": [
+        [
+          842,
+          595
+        ]
+      ],
+      "inspectedPages": [
+        1
+      ]
+    },
+    {
+      "case": "empty-redistribution",
+      "pages": 1,
+      "sizes": [
+        [
+          842,
+          595
+        ]
+      ],
+      "inspectedPages": [
+        1
+      ]
+    },
+    {
+      "case": "Redistribution",
+      "pages": 3,
+      "sizes": [
+        [
+          842,
+          595
+        ]
+      ],
+      "inspectedPages": [
+        1,
+        2,
+        3
+      ]
+    },
+    {
+      "case": "reviewed-copy",
+      "pages": 223,
+      "sizes": [
+        [
+          595,
+          842
+        ]
+      ],
+      "inspectedPages": [
+        1,
+        112,
+        223
+      ]
+    },
+    {
+      "case": "Room",
+      "pages": 1,
+      "sizes": [
+        [
+          842,
+          595
+        ]
+      ],
+      "inspectedPages": [
+        1
+      ]
+    },
+    {
+      "case": "students-near-input-limit",
+      "pages": 223,
+      "sizes": [
+        [
+          595,
+          842
+        ]
+      ],
+      "inspectedPages": [
+        1,
+        112,
+        223
+      ]
+    },
+    {
+      "case": "students150",
+      "pages": 8,
+      "sizes": [
+        [
+          595,
+          842
+        ]
+      ],
+      "inspectedPages": [
+        1,
+        5,
+        8
+      ]
+    },
+    {
+      "case": "students2000",
+      "pages": 100,
+      "sizes": [
+        [
+          595,
+          842
+        ]
+      ],
+      "inspectedPages": [
+        1,
+        51,
+        100
+      ]
+    },
+    {
+      "case": "students25",
+      "pages": 2,
+      "sizes": [
+        [
+          595,
+          842
+        ]
+      ],
+      "inspectedPages": [
+        1,
+        2
+      ]
+    },
+    {
+      "case": "Teacher",
+      "pages": 1,
+      "sizes": [
+        [
+          842,
+          595
+        ]
+      ],
+      "inspectedPages": [
+        1
+      ]
+    },
+    {
+      "case": "teachers120",
+      "pages": 6,
+      "sizes": [
+        [
+          842,
+          595
+        ]
+      ],
+      "inspectedPages": [
+        1,
+        4,
+        6
+      ]
+    },
+    {
+      "case": "teachers2000",
+      "pages": 101,
+      "sizes": [
+        [
+          842,
+          595
+        ]
+      ],
+      "inspectedPages": [
+        1,
+        2,
+        3,
+        4,
+        51,
+        101
+      ]
+    },
+    {
+      "case": "timetable-dense",
+      "pages": 3,
+      "sizes": [
+        [
+          842,
+          595
+        ]
+      ],
+      "inspectedPages": [
+        1,
+        2,
+        3
+      ]
+    }
+  ],
+  "FocusedTests": {
+    "Failed": 0,
+    "Passed": 66
+  },
+  "FullSuiteCheckpoint": {
+    "Passed": 1267,
+    "Total": 1270,
+    "Failed": 3
+  },
+  "OrdinaryApphost": "Failed: UnauthorizedAccessException during runtime initialization on this agent surface; actual app EXE not opened against user database"
+}

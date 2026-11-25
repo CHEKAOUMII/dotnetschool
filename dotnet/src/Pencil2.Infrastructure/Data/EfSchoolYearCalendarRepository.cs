@@ -69,7 +69,7 @@ public sealed class EfSchoolYearCalendarRepository : ISchoolYearCalendarReposito
                 ReopenedAt = calendar.ReopenedAt,
                 ReopenUntil = calendar.ReopenUntil,
                 ReopenReason = calendar.ReopenReason,
-                State = calendar.PersistedState?.ToString().ToLowerInvariant() ?? "preparing",
+                State = calendar.PersistedState ?? SchoolYearState.Preparing,
             };
             db.SchoolYears.Add(existing);
         }
@@ -84,7 +84,7 @@ public sealed class EfSchoolYearCalendarRepository : ISchoolYearCalendarReposito
             existing.ReopenReason = calendar.ReopenReason;
             if (calendar.PersistedState.HasValue)
             {
-                existing.State = calendar.PersistedState.Value.ToString().ToLowerInvariant();
+                existing.State = calendar.PersistedState.Value;
             }
         }
 
@@ -113,14 +113,14 @@ public sealed class EfSchoolYearCalendarRepository : ISchoolYearCalendarReposito
                 StartDate = def.StartDate,
                 EndDate = def.EndDate,
                 ClosedAt = closedAt,
-                State = "closed",
+                State = SchoolYearState.Closed,
             };
             db.SchoolYears.Add(existing);
         }
         else
         {
             existing.ClosedAt = closedAt;
-            existing.State = "closed";
+            existing.State = SchoolYearState.Closed;
             existing.ReopenUntil = null;
             existing.ReopenedAt = null;
             existing.ReopenedByUserId = null;
@@ -162,7 +162,7 @@ public sealed class EfSchoolYearCalendarRepository : ISchoolYearCalendarReposito
                 ReopenedAt = reopenedAt,
                 ReopenUntil = reopenUntil,
                 ReopenReason = reason,
-                State = "reopened",
+                State = SchoolYearState.Reopened,
             };
             db.SchoolYears.Add(existing);
         }
@@ -172,7 +172,7 @@ public sealed class EfSchoolYearCalendarRepository : ISchoolYearCalendarReposito
             existing.ReopenedAt = reopenedAt;
             existing.ReopenUntil = reopenUntil;
             existing.ReopenReason = reason;
-            existing.State = "reopened";
+            existing.State = SchoolYearState.Reopened;
         }
 
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
@@ -180,12 +180,6 @@ public sealed class EfSchoolYearCalendarRepository : ISchoolYearCalendarReposito
 
     private static SchoolYearCalendar MapToDomain(SchoolYearRow row)
     {
-        SchoolYearState? state = null;
-        if (Enum.TryParse<SchoolYearState>(row.State, ignoreCase: true, out var parsedState))
-        {
-            state = parsedState;
-        }
-
         return new SchoolYearCalendar(
             SchoolYear: row.SchoolYear,
             StartDate: row.StartDate,
@@ -196,6 +190,6 @@ public sealed class EfSchoolYearCalendarRepository : ISchoolYearCalendarReposito
             ReopenUntil: row.ReopenUntil,
             ReopenReason: row.ReopenReason,
             Id: row.Id,
-            PersistedState: state);
+            PersistedState: row.State);
     }
 }

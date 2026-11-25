@@ -147,4 +147,49 @@ public sealed class AuditAndBackupTests
             Assert.False((await backup.ValidateBackupAsync(path)).IsValid);
         }
     }
+
+    [Fact]
+    public async Task ExportBackupWritesPortableSetToChosenFolderUnderExclusiveGate()
+    {
+        (TestHost host, _) = await SignedInHostWithStudentAsync();
+        string externalDir = Path.Combine(Path.GetTempPath(), "p2-app-export-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            using (host)
+            {
+                IBackupService backup = host.Services.GetRequiredService<IBackupService>();
+                IUnitOfWork unit = host.Services.GetRequiredService<IUnitOfWork>();
+                var readerEntered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var releaseReader = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+
+                Task reader = unit.ExecuteAsync(async ct =>
+                {
+                    readerEntered.SetResult();
+                    await releaseReader.Task.WaitAsync(ct);
+                });
+
+                await readerEntered.Task;
+                Task<BackupManifest> exportTask = backup.ExportBackupAsync(externalDir);
+                Assert.False(exportTask.IsCompleted);
+
+                releaseReader.SetResult();
+                await reader;
+                BackupManifest manifest = await exportTask.WaitAsync(TimeSpan.FromSeconds(30));
+
+                string exportedPath = Path.Combine(externalDir, manifest.FileName);
+                Assert.Equal(BackupReason.Manual, manifest.Reason);
+                Assert.True(File.Exists(exportedPath));
+                Assert.True(File.Exists(exportedPath + ".manifest.json"));
+                Assert.True(File.Exists(exportedPath + ".keys.json"));
+                Assert.True((await backup.ValidateBackupAsync(exportedPath)).IsValid);
+            }
+        }
+        finally
+        {
+            if (Directory.Exists(externalDir))
+            {
+                Directory.Delete(externalDir, recursive: true);
+            }
+        }
+    }
 }

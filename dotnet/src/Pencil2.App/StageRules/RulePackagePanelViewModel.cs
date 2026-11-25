@@ -168,6 +168,10 @@ public sealed class RulePackagePanelViewModel : PageViewModel
             if (request != generation || disposed) { return; }
             Status = "غير مصرح باستعراض إصدارات هذا السلك.";
         }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
         catch (Exception ex)
         {
             if (request != generation || disposed) { return; }
@@ -253,6 +257,11 @@ public sealed class RulePackagePanelViewModel : PageViewModel
         try
         {
             review = await service.PreviewAsync(year, cycle, json, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            CancelReview();
+            throw;
         }
         catch (Exception ex)
         {

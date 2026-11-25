@@ -23,7 +23,8 @@ FET timetable XML parser and schedule day/hour mapping utilities for full-day an
 - `[FetDayMap.cs:FetDayMap.MapDays]` — Enforces non-null day lists and `hoursPerDay > 0`; selects `MapHalfDays` when `mode` is `"Mornings_Afternoons"` (validating `hoursPerDay <= 4` and requiring either uniform `_m`/`_s` suffixes or a 2:1 paired day-to-real-day ratio) or `MapFullDays` (validating `hoursPerDay == 8` and prohibiting period suffixes).
 - `[FetDayMap.cs:FetDayMap.GetPeriod]` / `[FetDayMap.cs:FetDayMap.LastHourOfHalfDay]` — Validates hour indices in standard full-day mode against `1..8` (mapping `1..4` to `Morning` and `5..8` to `Afternoon`), throwing `FetDocumentParseException` (`"FET_HOUR_OUT_OF_RANGE"`) when out of range.
 - `[FetDocumentParser.cs:FetDocumentParser.Parse]` — Requires non-null `projectDocument` with a root element matching `<fet>` or `<Teachers_Timetable>`; when parsing companion XML, enforces root `<Activities_Timetable>` and validates activity IDs, days, hours, and rooms against the parent `.fet` project (throwing `FetDocumentParseException` `"FET_COMPANION_MISMATCH"` on drift).
-- `[FetDocumentParser.cs:FetDocumentParser.ReadActivities]` — Requires unique activity IDs across active activities, throwing `InvalidDataException` on duplicates.
+- `[FetDocumentParser.cs:FetDocumentParser.ReadActivities]` — Requires unique activity IDs across the project, throwing `InvalidDataException` on duplicates.
+- `[FetDocumentParser.cs:FetDocumentParser.EnsureDurationFits]` — Ensures activity duration does not exceed the last hour of its half-day (throwing `FetDocumentParseException` `"FET_HOUR_OUT_OF_RANGE"`).
 
 ## Side Effects
 

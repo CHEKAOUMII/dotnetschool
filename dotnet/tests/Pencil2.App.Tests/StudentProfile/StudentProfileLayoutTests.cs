@@ -17,11 +17,11 @@ namespace Pencil2.App.Tests.StudentProfile;
 public sealed class StudentProfileLayoutTests
 {
     [Fact]
-    public void CorrectionEditorWrapperIsCollapsedByDefaultWhenNoEditorActive()
+    public async Task CorrectionEditorWrapperIsCollapsedByDefaultWhenNoEditorActive()
     {
-        WpfTestApp.Run(() =>
+        await WpfTestApp.Run(async () =>
         {
-            var (view, window, vm) = CreateLoadedView();
+            var (view, window, vm) = await CreateLoadedViewAsync();
             try
             {
                 Assert.False(vm.HasCorrectionEditor);
@@ -38,11 +38,11 @@ public sealed class StudentProfileLayoutTests
     }
 
     [Fact]
-    public void PermanentFooterContainsSaveAllTabsAction()
+    public async Task PermanentFooterContainsSaveAllTabsAction()
     {
-        WpfTestApp.Run(() =>
+        await WpfTestApp.Run(async () =>
         {
-            var (view, window, vm) = CreateLoadedView();
+            var (view, window, vm) = await CreateLoadedViewAsync();
             try
             {
                 var buttons = Descendants<Button>(view).ToList();
@@ -63,7 +63,7 @@ public sealed class StudentProfileLayoutTests
         });
     }
 
-    private static (StudentProfileView View, Window Window, StudentProfileViewModel Vm) CreateLoadedView()
+    private static async Task<(StudentProfileView View, Window Window, StudentProfileViewModel Vm)> CreateLoadedViewAsync()
     {
         var actor = TestActorProvider.Admin(CycleCodes.Qualifiant);
         var vm = new StudentProfileViewModel(new ProfileTabService(new EmptyRepository(), actor), actor,
@@ -72,7 +72,7 @@ public sealed class StudentProfileLayoutTests
             StudentCode = "TEST",
             SchoolYear = "2025/2026",
         };
-        vm.LoadAsync().GetAwaiter().GetResult();
+        await vm.LoadAsync();
         StudentProfileView view = new() { DataContext = vm };
         Window window = new() { Content = view, Width = 1400, Height = 900, ShowInTaskbar = false };
         window.Show();

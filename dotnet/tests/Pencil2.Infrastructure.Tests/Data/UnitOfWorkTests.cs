@@ -102,6 +102,31 @@ public sealed class UnitOfWorkTests
     }
 
     [Fact]
+    public async Task SequentialRepositoryReadsShareOneEncryptedConnection()
+    {
+        int opens = 0;
+        await using TestDatabase db = await TestDatabase.CreateAsync(onConnectionOpened: () => opens++);
+        var students = new EfStudentRepository(db.Factory, ambient: db.Scope);
+        var settings = new EfSettingsStore(db.Factory, db.Scope);
+        await students.InsertAsync(NewStudent("READ-SCOPE"));
+        await settings.SetAsync("read-scope", "active");
+        opens = 0;
+
+        var (student, setting) = await db.Scope.ReadAsync(async ct =>
+        {
+            Assert.False(db.Scope.HasActiveUnit);
+            return (await students.GetByCodeAsync("READ-SCOPE", Year, CycleCode, ct),
+                await settings.GetAsync("read-scope", ct));
+        });
+
+        Assert.NotNull(student);
+        Assert.Equal("active", setting);
+        Assert.Equal(1, opens);
+        Assert.NotNull(await students.GetByCodeAsync("READ-SCOPE", Year, CycleCode));
+        Assert.Equal(2, opens);
+    }
+
+    [Fact]
     public async Task WithoutAUnitEachOperationStillCommitsOnItsOwn()
     {
         await using TestDatabase db = await TestDatabase.CreateAsync();
@@ -258,12 +283,16 @@ public sealed class UnitOfWorkTests
 
         public string DbPath { get; }
 
-        public static async Task<TestDatabase> CreateAsync()
+        public static async Task<TestDatabase> CreateAsync(Action? onConnectionOpened = null)
         {
             byte[] key = RandomNumberGenerator.GetBytes(32);
             string dbPath = Path.Combine(
                 Path.GetTempPath(), "pencil2-uow-" + Guid.NewGuid().ToString("N") + ".db");
-            var factory = new Pencil2DbContextFactory(dbPath, () => (byte[])key.Clone(), true);
+            var factory = new Pencil2DbContextFactory(dbPath, () =>
+            {
+                onConnectionOpened?.Invoke();
+                return (byte[])key.Clone();
+            }, true);
             await using (Pencil2DbContext context = factory.CreateDbContext())
             {
                 await context.Database.MigrateAsync();

@@ -1,0 +1,61 @@
+<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="urn:pencil2-ui"
+             x:Class="Pencil2.App.Grades.Views.GradeTeacherCorrectionEditorView"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}">
+  <Border Style="{StaticResource Ui.Card}" Padding="16" Margin="0,0,0,12" BorderThickness="1" BorderBrush="{DynamicResource Pencil.Primary}">
+    <StackPanel>
+      <Grid Margin="0,0,0,12">
+        <StackPanel>
+          <TextBlock Text="تصحيح هوية أستاذ النقطة التاريخية" Style="{StaticResource Ui.Text.Title}" Foreground="{DynamicResource Pencil.Primary}" />
+          <WrapPanel Margin="0,8,0,0">
+            <TextBlock Text="{Binding StudentName}" Style="{StaticResource Ui.Text.BodyStrong}" Margin="0,0,12,0" />
+            <TextBlock Text="{Binding StudentCode}" FlowDirection="LeftToRight" Style="{StaticResource Ui.Text.Muted}" Margin="0,0,12,0" />
+            <TextBlock Text="{Binding Snapshot.SchoolYear, StringFormat='السنة: {0}'}" Style="{StaticResource Ui.Text.Muted}" Margin="0,0,12,0" />
+            <TextBlock Text="{Binding Snapshot.CycleCode, StringFormat='السلك: {0}'}" Style="{StaticResource Ui.Text.Muted}" Margin="0,0,12,0" />
+            <TextBlock Text="{Binding Subject, StringFormat='المادة: {0}'}" Style="{StaticResource Ui.Text.BodyStrong}" Margin="0,0,12,0" />
+            <TextBlock Text="{Binding AssessmentText, StringFormat='التقييم: {0}'}" Style="{StaticResource Ui.Text.Muted}" Margin="0,0,12,0" />
+            <TextBlock Text="{Binding Semester, StringFormat='الدورة: {0}'}" Style="{StaticResource Ui.Text.Muted}" Margin="0,0,12,0" />
+            <TextBlock Text="{Binding Section, StringFormat='القسم: {0}'}" Style="{StaticResource Ui.Text.Muted}" />
+          </WrapPanel>
+        </StackPanel>
+      </Grid>
+
+      <ui:InfoBar Severity="Warning"
+                  Title="تحذير تغيير هوية الأستاذ"
+                  Message="{Binding WarningNotice}"
+                  IsClosable="False"
+                  Margin="0,0,0,12" />
+
+      <Border Background="{DynamicResource Pencil.Surface}" Padding="12" CornerRadius="8" Margin="0,0,0,12">
+        <StackPanel>
+          <TextBlock Text="بيانات الأستاذ المسجلة حالياً:" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,4" />
+          <TextBlock Text="{Binding OldTeacherText}" Style="{StaticResource Ui.Text.BodyStrong}" Margin="0,0,0,12" />
+
+          <TextBlock Text="اختيار الأستاذ المعتمد البديل:" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8" />
+          <WrapPanel Margin="0,0,0,8">
+            <ui:FormField Label="الأستاذ المعتمد (نشط بالسلك)" Width="320" Margin="0,0,12,0">
+              <ComboBox ItemsSource="{Binding AvailableTeachers}"
+                        SelectedItem="{Binding SelectedTeacher}"
+                        DisplayMemberPath="DisplayName"
+                        AutomationProperties.Name="اختيار الأستاذ البديل" />
+            </ui:FormField>
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+
+      <WrapPanel HorizontalAlignment="Left">
+        <Button Content="مراجعة وتأكيد التصحيح"
+                Command="{Binding ConfirmCommand}"
+                Style="{StaticResource Ui.Button.Primary}"
+                Margin="0,0,8,0"
+                AutomationProperties.Name="تأكيد تصحيح هوية الأستاذ" />
+        <Button Content="إلغاء"
+                Command="{Binding CancelCommand}"
+                Style="{StaticResource Ui.Button.Toolbar}"
+                AutomationProperties.Name="إلغاء تصحيح هوية الأستاذ" />
+      </WrapPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

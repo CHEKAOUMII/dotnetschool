@@ -60,6 +60,9 @@ public sealed partial class Pencil2DbContext
 
     #region MODEL3 (step 3 owns this region)
     public DbSet<Teacher> Teachers => Set<Teacher>();
+    public DbSet<TeacherProfileDetails> TeacherProfileDetails => Set<TeacherProfileDetails>();
+    public DbSet<TeacherQualification> TeacherQualifications => Set<TeacherQualification>();
+    public DbSet<TeacherPostingRecord> TeacherPostingRecords => Set<TeacherPostingRecord>();
     public DbSet<TeacherCycleAffiliation> TeacherCycleAffiliations => Set<TeacherCycleAffiliation>();
     public DbSet<GradeRecord> Grades => Set<GradeRecord>();
     public DbSet<GradeImportBatch> GradeImportBatches => Set<GradeImportBatch>();
@@ -86,6 +89,10 @@ public sealed partial class Pencil2DbContext
 
     #region CALCULATION-ISSUANCE (ticket 17: durable immutable calculation evidence)
     public DbSet<Pencil2.Domain.Issuance.CalculationIssuanceRecord> CalculationIssuances => Set<Pencil2.Domain.Issuance.CalculationIssuanceRecord>();
+    public DbSet<Pencil2.Domain.Grades.ExamPaperReceipt> ExamPaperReceipts => Set<Pencil2.Domain.Grades.ExamPaperReceipt>();
+    public DbSet<Pencil2.Domain.Grades.ExamPaperReceiptEvent> ExamPaperReceiptEvents => Set<Pencil2.Domain.Grades.ExamPaperReceiptEvent>();
+    public DbSet<Pencil2.Domain.Councils.ClassCouncilDecision> ClassCouncilDecisions => Set<Pencil2.Domain.Councils.ClassCouncilDecision>();
+    public DbSet<StudentOrientation> StudentOrientations => Set<StudentOrientation>();
     #endregion
 
     static partial void ConfigureModuleEntities(ModelBuilder modelBuilder)
@@ -131,6 +138,9 @@ public sealed partial class Pencil2DbContext
         #endregion
         #region MODEL3 (step 3 owns this region)
         modelBuilder.ApplyConfiguration(new TeacherEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new TeacherProfileDetailsEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new TeacherQualificationEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new TeacherPostingRecordEntityConfiguration());
         modelBuilder.ApplyConfiguration(new StudentLookupIndexConfiguration());
         modelBuilder.ApplyConfiguration(new AbsenceLookupIndexConfiguration());
         modelBuilder.ApplyConfiguration(new CorrespondenceLookupIndexConfiguration());
@@ -167,6 +177,10 @@ public sealed partial class Pencil2DbContext
         #endregion
         #region CALCULATION-ISSUANCE (ticket 17: durable immutable calculation evidence)
         modelBuilder.ApplyConfiguration(new Issuance.CalculationIssuanceConfiguration());
+        modelBuilder.ApplyConfiguration(new Data.Grades.ExamPaperReceiptConfiguration());
+        modelBuilder.ApplyConfiguration(new Data.Grades.ExamPaperReceiptEventConfiguration());
+        modelBuilder.ApplyConfiguration(new Data.Councils.ClassCouncilDecisionConfiguration());
+        modelBuilder.ApplyConfiguration(new StudentOrientationEntityConfiguration());
         #endregion
         modelBuilder.ApplyUtcTextConventions();
     }

@@ -91,7 +91,7 @@ public sealed class StudentMovementCommandTests
         StudentValidationException error = await Assert.ThrowsAsync<StudentValidationException>(
             () => commands.AddMovementAsync(
                 new AddMovementRequest("U1", "internal", "S1", "S2", "2025-10-01", null, "2025/2026")));
-        Assert.Contains("Unknown student code", error.Message, StringComparison.Ordinal);
+        Assert.Contains("لا يوجد تلميذ بالرمز U1", error.Message, StringComparison.Ordinal);
         Assert.Empty(repo.Movements);
     }
 

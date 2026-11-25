@@ -9,6 +9,7 @@ using Pencil2.Application.Auth;
 using Pencil2.Application.Calendar;
 using Pencil2.Application.Data;
 using Pencil2.Application.ImportCenter.Fet;
+using Pencil2.Application.ImportCenter.NotesCc;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Importing;
 
@@ -40,14 +41,20 @@ public sealed record ImportContext(
     string InstitutionName = "",
     bool ChangesConfirmed = false);
 
-/// <summary>Result of a preview: the review plus the exact rows that were validated (reused by commit).</summary>
+/// <summary>Result of a preview: typed review report and opaque server-side stage token (or failure).</summary>
 public sealed record ImportPreview(
     ImportReviewReport? Review,
-    IReadOnlyList<ImportRow> Rows,
     ImportFailure? Failure,
     ImportStageToken? Token = null)
 {
     public bool CanCommit => Review?.CanCommit == true && Failure is null;
+
+    /// <summary>
+    /// The source fingerprint used for the preview, including a preflight refusal
+    /// based on the parsed workbook. An earlier identity probe can compare this value
+    /// to determine whether its routing decisions still describe the workbook.
+    /// </summary>
+    public string? SourceSha256 { get; init; }
 }
 
 public sealed record ImportRow(int RowNumber, IReadOnlyDictionary<string, string?> Values);
@@ -81,6 +88,8 @@ public sealed record ImportReviewReport(
 
     /// <summary>Absence-specific review counts and changes.</summary>
     public AbsenceDiff? AbsenceDiff { get; init; }
+
+    public StudentRosterCoverage? StudentCoverage { get; init; }
 }
 
 public sealed record ImportCommitResult(
@@ -112,6 +121,8 @@ public sealed record ImportCommitResult(
     /// Typed absence summary data, transporting count details to the audit sink.
     /// </summary>
     public AbsenceImportSummary? AbsenceSummary { get; init; }
+
+    public StudentRosterCoverage? StudentCoverage { get; init; }
 }
 
 public interface IImportReader
@@ -142,29 +153,31 @@ public interface IKindImportReader : IImportReader
 /// The workbook is readable but is not the template this reader owns. Mapped to
 /// TEMPLATE_UNKNOWN instead of the generic FILE_READ_ERROR.
 /// </summary>
-public sealed class ImportTemplateException : Exception
+public sealed class ImportTemplateException : UserFacingException
 {
     public ImportTemplateException(string message)
         : base(message)
     {
     }
 
-    public ImportTemplateException(string message, Exception innerException)
+    public ImportTemplateException(string message, Exception? innerException)
         : base(message, innerException)
     {
     }
+
+    public override string Code => ImportErrorCodes.TemplateUnknown;
 }
 
 /// <summary>A reader failure with a stable import contract code.</summary>
-public class ImportReadException : Exception
+public class ImportReadException : UserFacingException
 {
-    public ImportReadException(string code, string message)
-        : base(message)
+    public ImportReadException(string code, string message, Exception? innerException = null)
+        : base(message, innerException)
     {
         Code = code;
     }
 
-    public string Code { get; }
+    public override string Code { get; }
 }
 
 public interface IImportValidator
@@ -224,15 +237,15 @@ public interface IKindImportCommitter : IImportCommitter
 /// change-confirmation gate). The pipeline maps it to <see cref="ImportFailure"/>
 /// instead of the generic IMPORT_ROLLBACK.
 /// </summary>
-public sealed class ImportCommitException : Exception
+public sealed class ImportCommitException : UserFacingException
 {
-    public ImportCommitException(string code, string message = "")
-        : base(message)
+    public ImportCommitException(string code, string message = "", Exception? innerException = null)
+        : base(message, innerException)
     {
         Code = code;
     }
 
-    public string Code { get; }
+    public override string Code { get; }
 }
 
 /// <summary>
@@ -256,6 +269,7 @@ public sealed class ImportPipeline
     private readonly IAcademicWriteGuard _guard;
     private readonly IImportBatchStore? _batchStore;
     private readonly TimeProvider _clock;
+    private readonly ISessionSwitchGate? _switchGate;
     private static readonly string ProcessExecutorId = Guid.NewGuid().ToString("N");
 
     public ImportPipeline(
@@ -270,7 +284,8 @@ public sealed class ImportPipeline
         ImportStageStore? stages = null,
         IAcademicWriteGuard? guard = null,
         IImportBatchStore? batchStore = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        ISessionSwitchGate? switchGate = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         if (auditSink is not null && unitOfWork is null)
@@ -298,6 +313,7 @@ public sealed class ImportPipeline
         _stages = stages ?? new ImportStageStore();
         _batchStore = batchStore;
         _clock = clock ?? TimeProvider.System;
+        _switchGate = switchGate;
         _guard = guard ?? new AcademicWriteGuard(actor, () => PermissiveSchoolYearCalendarSnapshot.Instance, _clock);
     }
 
@@ -359,20 +375,18 @@ public sealed class ImportPipeline
         };
     }
 
-    public Task<ImportPreview> PreviewAsync(
-        ImportKind kind,
-        string path,
-        ImportContext context,
-        CancellationToken ct = default) =>
-        PreviewWithRowsAsync(kind, path, context, ct);
-
-    public async Task<ImportPreview> PreviewWithRowsAsync(
+    public async Task<ImportPreview> PreviewAsync(
         ImportKind kind,
         string path,
         ImportContext context,
         CancellationToken ct = default)
     {
         long contextRevision = _stages.ContextRevision;
+        if (_switchGate is { IsPreparing: true })
+        {
+            return Failed(DestinationSwitchFailure(System.IO.Path.GetFileName(path)));
+        }
+
         ImportContext effectiveContext = BindContext(context);
 
         // Fail closed if destination context is unavailable
@@ -455,7 +469,7 @@ public sealed class ImportPipeline
         {
             return Failed(new ImportFailure(
                 ImportErrorCodes.EmptyFile, ImportSaveState.NoneSaved,
-                System.IO.Path.GetFileName(path), Array.Empty<string>()));
+                System.IO.Path.GetFileName(path), Array.Empty<string>()), sourceSha256Before);
         }
 
         DateTime? fileMtime = null;
@@ -538,7 +552,7 @@ public sealed class ImportPipeline
                         AcademicWriteGuardErrorCodes.YearClosed,
                         ImportSaveState.NoneSaved,
                         System.IO.Path.GetFileName(path),
-                        [fileYearDecision.Reason ?? AcademicWriteGuard.DefaultYearClosedReason]));
+                        [fileYearDecision.Reason ?? AcademicWriteGuard.DefaultYearClosedReason]), sourceSha256);
                 }
             }
         }
@@ -554,7 +568,7 @@ public sealed class ImportPipeline
                 preflight.BlockingChecks.Select(c => c.Message ?? c.Code ?? c.Key).ToList())
             {
                 Switch = preflight.Switch,
-            });
+            }, sourceSha256);
         }
 
         var validator = _validators.FirstOrDefault(v => v.Kind == kind);
@@ -562,7 +576,7 @@ public sealed class ImportPipeline
         {
             return Failed(new ImportFailure(
                 ImportErrorCodes.ImportUnavailable, ImportSaveState.NoneSaved,
-                System.IO.Path.GetFileName(path), Array.Empty<string>()));
+                System.IO.Path.GetFileName(path), Array.Empty<string>()), sourceSha256);
         }
 
         ImportReviewReport review;
@@ -591,7 +605,7 @@ public sealed class ImportPipeline
             };
             return Failed(new ImportFailure(
                 unavailableCode, ImportSaveState.NoneSaved,
-                System.IO.Path.GetFileName(path), FailureDetails(ex)));
+                System.IO.Path.GetFileName(path), FailureDetails(ex)), sourceSha256);
         }
 
         if (preflight.WarningChecks.Count > 0)
@@ -606,12 +620,39 @@ public sealed class ImportPipeline
         }
 
         ct.ThrowIfCancellationRequested();
-        return new ImportPreview(review, rows, null, RegisterStage(
-            kind, path, sourceSha256, rows, review, effectiveContext, readerMetadata, contextRevision));
+        if (_switchGate is { IsPreparing: true })
+        {
+            return Failed(DestinationSwitchFailure(System.IO.Path.GetFileName(path)));
+        }
+
+        if (!_stages.TryRegister(
+            kind,
+            System.IO.Path.GetFileName(path),
+            path,
+            sourceSha256,
+            rows,
+            review,
+            effectiveContext,
+            out ImportStageToken? stageToken,
+            out string? stageError,
+            readerMetadata,
+            contextRevision))
+        {
+            return Failed(new ImportFailure(
+                stageError ?? ImportErrorCodes.StageCapacityExceeded,
+                ImportSaveState.NoneSaved,
+                System.IO.Path.GetFileName(path),
+                Array.Empty<string>()));
+        }
+
+        return new ImportPreview(review, null, stageToken) { SourceSha256 = sourceSha256 };
     }
 
-    private static ImportPreview Failed(ImportFailure failure) =>
-        new(null, Array.Empty<ImportRow>(), failure);
+    private static ImportPreview Failed(ImportFailure failure, string? sourceSha256 = null) =>
+        new(null, failure) { SourceSha256 = sourceSha256 };
+
+    private static ImportFailure DestinationSwitchFailure(string? fileName) => new(
+        AcademicWriteGuardErrorCodes.DestinationSwitching, ImportSaveState.NoneSaved, fileName, []);
 
     /// <summary>
     /// Kind-specific validators receive the reader's metadata; all others keep the
@@ -664,7 +705,6 @@ public sealed class ImportPipeline
     /// </summary>
     private static bool IsExpectedFailure(Exception exception) =>
         exception is UserFacingException
-            or ImportTemplateException
             or IOException
             or InvalidDataException
             or UnauthorizedAccessException;
@@ -699,7 +739,7 @@ public sealed class ImportPipeline
         new(
             (review.Rejects.Count > 0 ? review.Rejects[0].Code : null) ?? ImportErrorCodes.Unknown,
             ImportSaveState.NoneSaved, review.FileName,
-            review.Rejects.Select(r => $"Row {r.RowNumber}: {r.Code}").ToList());
+            review.Rejects.Select(r => $"السطر {r.RowNumber}: {r.Code}").ToList());
 
     public Task<(ImportCommitResult? Result, ImportFailure? Failure)> CommitAsync(
         ImportStageToken token,
@@ -721,6 +761,11 @@ public sealed class ImportPipeline
         {
             return (null, new ImportFailure(
                 ImportErrorCodes.Forbidden, ImportSaveState.NoneSaved, null, Array.Empty<string>()));
+        }
+
+        if (_switchGate is { IsPreparing: true })
+        {
+            return (null, DestinationSwitchFailure(null));
         }
 
         ActorContext currentActor = _actor.Current;
@@ -1054,6 +1099,20 @@ public sealed class ImportPipeline
             }
         }
 
+        // If fresh validation targets an assessment the reviewed output did not target,
+        // the staged review is stale: require a fresh preview instead of applying it.
+        // (A write that fresh validation no longer needs, e.g. a database conflict that
+        // already holds the value, is not a drift and may proceed.)
+        if (stage.Kind == ImportKind.Grades && GradeAssessmentDrift(stage.Review.Diff, review.Diff))
+        {
+            return (null, new ImportFailure(
+                ImportErrorCodes.AssessmentChanged, ImportSaveState.NoneSaved,
+                stage.FileName, Array.Empty<string>())
+            {
+                ImportBatchId = batchId,
+            });
+        }
+
         // R7.1: only row-scope rejects drop a whole student row. A cell-scope
         // reject (Field set) is applied by the committer so sibling cells still import.
         var invalidRows = new HashSet<int>(
@@ -1069,6 +1128,11 @@ public sealed class ImportPipeline
                 validRows, review, context, stage.Metadata ?? EmptyMetadata, stage.SourceSha256, ct)
                 .ConfigureAwait(false)
             : await committer.CommitAsync(validRows, review, context, ct).ConfigureAwait(false);
+
+        if (result.StudentCoverage is null && review.StudentCoverage is not null)
+        {
+            result = result with { StudentCoverage = review.StudentCoverage };
+        }
 
         if (batchId.HasValue)
         {
@@ -1158,6 +1222,52 @@ public sealed class ImportPipeline
         public ImportFailure Failure { get; } = failure;
     }
 
+    /// <summary>
+    /// True when the fresh grade diff targets a (student, assessment) write that the
+    /// staged review did not target. The comparison uses the canonical assessment code;
+    /// a legacy label-only change is mapped to its code, and an unresolvable label is
+    /// compared as-is so an unknown identity still shows up as drift.
+    /// </summary>
+    private static bool GradeAssessmentDrift(GradeDiff? staged, GradeDiff? fresh)
+    {
+        if (fresh is null || fresh.Changes.Count == 0)
+        {
+            return false;
+        }
+
+        if (staged is null)
+        {
+            return true;
+        }
+
+        var stagedTargets = new HashSet<(string Student, string Assessment)>(
+            staged.Changes.Select(GradeTargetPair));
+        return fresh.Changes
+            .Select(GradeTargetPair)
+            .Any(pair => !stagedTargets.Contains(pair));
+    }
+
+    private static (string Student, string Assessment) GradeTargetPair(GradeChange change)
+    {
+        string student = ImportNormalizer.NormalizeStudentCode(change.StudentCode);
+        string assessment = !string.IsNullOrWhiteSpace(change.AssessmentCode)
+            ? change.AssessmentCode.Trim()
+            : ResolveAssessmentCodeFromLabel(change.Assessment)
+                ?? ImportNormalizer.NormalizeKey(change.Assessment);
+        return (student, assessment);
+    }
+
+    private static string? ResolveAssessmentCodeFromLabel(string? label)
+    {
+        string normalized = ImportNormalizer.NormalizeKey(label);
+        return NotesCcAssessments.All.FirstOrDefault(assessment =>
+            !assessment.IsIgnored
+            && string.Equals(
+                ImportNormalizer.NormalizeKey(assessment.HeaderAr),
+                normalized,
+                StringComparison.Ordinal))?.Code;
+    }
+
     private static string? UnconfirmedAcknowledgement(
         ImportReviewReport staged,
         ImportReviewReport fresh)
@@ -1225,18 +1335,6 @@ public sealed class ImportPipeline
         string? currentSha256 = await ComputeSourceHashAsync(path, ct).ConfigureAwait(false);
         return string.Equals(currentSha256, expectedSha256, StringComparison.OrdinalIgnoreCase);
     }
-
-    private ImportStageToken RegisterStage(
-        ImportKind kind,
-        string path,
-        string? sourceSha256,
-        IReadOnlyList<ImportRow> rows,
-        ImportReviewReport review,
-        ImportContext effectiveContext,
-        IReadOnlyDictionary<string, string?>? metadata,
-        long contextRevision) =>
-        _stages.Register(
-            kind, System.IO.Path.GetFileName(path), path, sourceSha256, rows, review, effectiveContext, metadata, contextRevision);
 
     /// <summary>
     /// Discards a preview handle while allowing an already claimed commit to finish.

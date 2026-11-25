@@ -7,23 +7,23 @@ Main WPF desktop application for the Pencil2 School Management system, providing
 ## Interface
 
 - `[App.xaml.cs:App]` — `public partial class App : System.Windows.Application` entry point and application lifecycle orchestrator.
+- `[Diagnostics/AgentUiBridge.cs:AgentUiBridge]` — Debug-only, environment-gated semantic UI snapshot endpoint for `.uitest snapshot`; read-only by default, local-user-only, payload-bounded, and absent from Release.
 
 ## Invariants
 
-- `[App.xaml.cs:App.OnStartup]` — Verifies SQLCipher encryption provider initialization (`SqliteConnectionFactory.AssertCipherProvider()`) before accessing database.
-- `[App.xaml.cs:App.OnStartup]` — Enforces single-instance execution via `SingleInstanceService.TryAcquire`, exiting immediately if another instance is already running.
-- `[App.xaml.cs:App.OnStartup]` — Applies persisted theme to `Application.Resources` before opening any window.
-- `[App.xaml.cs:App.OnExit]` — Coordinates routine exit backup and disposes the host and system mutex.
+- `[App.xaml.cs:App.OnStartup]` — Configures `ShutdownMode.OnExplicitShutdown` initially (switching to `OnMainWindowClose` once `ShellWindow` is created), overrides `FrameworkElement.LanguageProperty` once per process via `EnsureLanguageConfigured()`, verifies SQLCipher encryption provider initialization (`SqliteConnectionFactory.AssertCipherProvider()`) before accessing database, enforces single-instance execution via `SingleInstanceService.TryAcquire`, and applies persisted theme to `Application.Resources` before opening any window.
+- `[App.xaml.cs:App.OnSessionEnding]` / `[App.xaml.cs:App.OnExit]` — Cancels OS session ending while running at most one bounded `ShutdownCoordinator` exit backup (`ExitBackupTimeout`), waits on an already-attempted exit backup in `OnExit` instead of starting a second backup, stops/disposes the host, and releases the single-instance mutex.
 
 ## Side Effects
 
-- `[App.xaml.cs:App.OnStartup]` — Initializes Microsoft.Extensions.Hosting `IHost`, creates `ShellWindow`, navigates to initial page, and starts background audit retention.
-- `[App.xaml.cs:App.OnExit]` — Releases operating system mutex and disposes application services.
+- `[App.xaml.cs:App.OnStartup]` — Initializes bootstrap Serilog logging and Microsoft.Extensions.Hosting `IHost`, acquires OS mutex, wires `IDocumentPreviewPresentation` and `IDocumentOutputService` into `ShellViewModel`/`ShellWindow`, runs unlock/migration/lookup-seed/first-run-setup/login sequence, loads page role overrides, navigates to initial page, and starts background audit retention via `StartAuditRetention`.
+- `[App.xaml.cs:App.OnExit]` — Runs or awaits routine exit backup (`BackupOnExit` / `ShutdownCoordinator`), stops and disposes `IHost`, releases operating system mutex, and flushes Serilog (`Log.CloseAndFlush`).
+- Debug bridge startup requires `PENCIL2_AGENT_BRIDGE=1` and does not register a mutation endpoint. It must not expose student/teacher identifiers, contact/health data, credentials, or recovery values.
 
 ## Subdirectories & Boundaries
 
-- Absences: [Absences](./Absences/README.md) — Student attendance tracking, daily roll call, and absence analytics.
-- Common: [Common](./Common/README.md) — Shared MVVM bases, exception triage, print previews, and session contracts.
+- Absences: [Absences](./Absences/README.md) — Student attendance tracking, daily roll call, weekly grids, absence analytics, and historical corrections.
+- Common: [Common](./Common/README.md) — Shared MVVM bases, exception triage, WebView2/QuestPDF document preview & branding (`./Common/Documents/README.md`), print previews, and session contracts.
 - Correspondence: [Correspondence](./Correspondence/README.md) — Student correspondence letters, administrative dispatches, and print tracking.
 - Dashboard: [Dashboard](./Dashboard/README.md) — Executive metrics, student demographics, and school year journey statistics.
 - Exams: [Exams](./Exams/README.md) — Examination scheduling, room seat allocations, and proctor assignments.

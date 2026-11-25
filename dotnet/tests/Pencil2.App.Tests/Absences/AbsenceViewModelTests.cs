@@ -219,19 +219,13 @@ public sealed class AbsenceViewModelTests
     private sealed class FakeStudentRepository : IStudentRepository
     {
         public List<Student> Rows { get; } = [];
+        public List<string> RequestedSections { get; } = [];
 
         public TaskCompletionSource? ReadGate { get; set; }
 
-        public async Task<IReadOnlyList<Student>> ListByYearAsync(
-            string schoolYear, string cycleCode, CancellationToken ct = default)
-        {
-            if (ReadGate is not null)
-            {
-                await ReadGate.Task;
-            }
-
-            return Rows;
-        }
+        public Task<IReadOnlyList<Student>> ListByYearAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new InvalidOperationException("The weekly sheet must request a section roster.");
 
         public Task<(IReadOnlyList<Student> Rows, int Total)> ListPagedAsync(
             string schoolYear, string cycleCode, int pageSize, int offset, CancellationToken ct = default) =>
@@ -242,8 +236,12 @@ public sealed class AbsenceViewModelTests
             throw new NotImplementedException();
         public Task<Student?> GetByIdAsync(long id, string cycleCode, CancellationToken ct = default) =>
             throw new NotImplementedException();
-        public Task<IReadOnlyList<Student>> SearchAsync(string schoolYear, string cycleCode, string name, string className, string code, CancellationToken ct = default) =>
-            throw new NotImplementedException();
+        public Task<IReadOnlyList<Student>> SearchAsync(
+            string schoolYear, string cycleCode, string name, string className, string code, CancellationToken ct = default)
+        {
+            RequestedSections.Add(className);
+            return Task.FromResult<IReadOnlyList<Student>>(Rows.Where(student => student.Section == className).ToArray());
+        }
         public Task<long> InsertAsync(Student student, CancellationToken ct = default) =>
             throw new NotImplementedException();
         public Task<BulkUpsertResult> UpsertBulkAsync(IReadOnlyList<StudentBulkUpsert> items, string cycleCode, CancellationToken ct = default) =>
@@ -286,8 +284,15 @@ public sealed class AbsenceViewModelTests
             throw new NotImplementedException();
         public Task<IReadOnlyList<(string? Section, int Count)>> CountBySectionAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
             throw new NotImplementedException();
-        public Task<IReadOnlyList<(string Section, string? Level)>> ListSectionLevelsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
-            throw new NotImplementedException();
+        public async Task<IReadOnlyList<(string Section, string? Level)>> ListSectionLevelsAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default)
+        {
+            if (ReadGate is not null)
+            {
+                await ReadGate.Task;
+            }
+            return Rows.Select(student => (student.Section!, (string?)student.Level)).Distinct().ToArray();
+        }
         public Task<IReadOnlyList<string>> ListSchoolYearsAsync(CancellationToken ct = default) =>
             throw new NotImplementedException();
     }
@@ -365,7 +370,7 @@ public sealed class AbsenceViewModelTests
     }
 
     [Fact]
-    public async Task WeeklyActivationBuildsRosterAndFillsMarks()
+    public async Task WeeklyActivationOffersSectionsBeforeLoadingTheChosenRoster()
     {
         DateOnly monday = new(2025, 10, 6);
         FakeStudentRepository students = new();
@@ -382,11 +387,18 @@ public sealed class AbsenceViewModelTests
             new RecordingErrorSink(), Cycle, students, service, new FakeYearProvider())
         {
             WeekStart = monday,
-            ClassName = "1AC-1",
         };
 
         await vm.ActivateAsync();
 
+        Assert.Equal(["1AC-1", "2AC-1"], vm.Sections);
+        Assert.Empty(vm.ClassName);
+        Assert.Empty(vm.Sheet);
+        Assert.Empty(students.RequestedSections);
+        Assert.False(vm.RefreshCommand.CanExecute(null));
+
+        vm.ClassName = "1AC-1";
+        await vm.RefreshCommand.ExecutionTask!;
         Assert.Equal(2, vm.Sheet.Count);
         WeeklySheetRow first = vm.Sheet.First(r => r.StudentCode == "M1");
         Assert.Equal(AbsenceWeeklyViewModel.JustifiedMark, first.DayMarks[0]);
@@ -396,7 +408,7 @@ public sealed class AbsenceViewModelTests
     }
 
     [Fact]
-    public async Task WeeklyActivationMergesDayRowsWithLegacyDatedRows()
+    public async Task WeeklySheetMergesDayRowsWithLegacyDatedRows()
     {
         DateOnly monday = new(2025, 10, 6);
         FakeStudentRepository students = new();
@@ -419,10 +431,11 @@ public sealed class AbsenceViewModelTests
             new RecordingErrorSink(), Cycle, students, service, new FakeYearProvider(), absenceRepo: absences)
         {
             WeekStart = monday,
-            ClassName = "1AC-1",
         };
 
         await vm.ActivateAsync();
+        vm.ClassName = "1AC-1";
+        await vm.RefreshCommand.ExecutionTask!;
 
         Assert.Equal(2, vm.Sheet.Count);
         WeeklySheetRow first = vm.Sheet.First(r => r.StudentCode == "M1");
@@ -432,7 +445,7 @@ public sealed class AbsenceViewModelTests
     }
 
     [Fact]
-    public async Task WeeklyActivationFiltersDaysOutOfRangeViaRangeQuery()
+    public async Task WeeklySheetFiltersDaysOutOfRangeViaRangeQuery()
     {
         DateOnly monday = new(2025, 10, 6);
         FakeStudentRepository students = new();
@@ -461,10 +474,11 @@ public sealed class AbsenceViewModelTests
             new RecordingErrorSink(), Cycle, students, service, new FakeYearProvider(), absenceRepo: absences)
         {
             WeekStart = monday,
-            ClassName = "1AC-1",
         };
 
         await vm.ActivateAsync();
+        vm.ClassName = "1AC-1";
+        await vm.RefreshCommand.ExecutionTask!;
 
         Assert.Single(vm.Sheet);
         WeeklySheetRow row = vm.Sheet[0];
@@ -662,10 +676,12 @@ public sealed class AbsenceViewModelTests
             sink, Cycle, students, AbsenceService(absences), new FakeYearProvider())
         {
             WeekStart = monday,
-            ClassName = "1AC-1",
         };
 
-        await ((IAsyncRelayCommand)vm.RefreshCommand).ExecuteAsync(null);
+        await vm.ActivateAsync();
+        vm.ClassName = "1AC-1";
+        await vm.RefreshCommand.ExecutionTask!;
+        await vm.RefreshCommand.ExecuteAsync(null);
 
         Assert.Single(vm.Sheet);
         Assert.Equal(AbsenceWeeklyViewModel.JustifiedMark, vm.Sheet[0].DayMarks[0]);
@@ -674,16 +690,21 @@ public sealed class AbsenceViewModelTests
     }
 
     [Fact]
-    public async Task WeeklyActivateAsyncWhenStoreThrowsPropagatesAndResetsBusy()
+    public async Task WeeklySheetReadFailureIsReportedOnlyAfterSelectingASection()
     {
         FakeStudentRepository students = new();
         students.Rows.Add(Student("M1", "أحمد", "1AC-1", "الأولى إعدادي"));
         FakeAbsenceRepository absences = new() { ThrowOnRead = true };
+        RecordingErrorSink sink = new();
         AbsenceWeeklyViewModel vm = new(
-            new RecordingErrorSink(), Cycle, students, AbsenceService(absences), new FakeYearProvider());
+            sink, Cycle, students, AbsenceService(absences), new FakeYearProvider());
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => vm.ActivateAsync());
+        await vm.ActivateAsync();
+        Assert.Empty(sink.Reported);
+        vm.ClassName = "1AC-1";
+        await vm.RefreshCommand.ExecutionTask!;
 
+        Assert.IsType<InvalidOperationException>(Assert.Single(sink.Reported));
         Assert.False(vm.IsBusy);
     }
 
@@ -841,7 +862,6 @@ public sealed class AbsenceViewModelTests
             new FakeYearProvider())
         {
             WeekStart = new DateOnly(2025, 10, 6),
-            ClassName = "1AC-1",
         };
 
         await vm.ActivateAsync();
@@ -849,6 +869,8 @@ public sealed class AbsenceViewModelTests
 
         students.Rows.Add(Student("M1", "أحمد", "1AC-1", "الأولى إعدادي"));
         await vm.ActivateAsync();
+        vm.ClassName = "1AC-1";
+        await vm.RefreshCommand.ExecutionTask!;
         Assert.False(vm.IsEmpty);
     }
 

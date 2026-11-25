@@ -1,3 +1,5 @@
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using System.Text.RegularExpressions;
 
 namespace Pencil2.Domain.Calendar;
@@ -29,6 +31,8 @@ public sealed partial record SchoolYearCalendar(
     long Id = 0,
     SchoolYearState? PersistedState = null)
 {
+    public const int AcademicStartMonth = 8;
+
     [GeneratedRegex(@"^\d{4}/\d{4}$")]
     private static partial Regex SchoolYearRegex();
 
@@ -52,7 +56,8 @@ public sealed partial record SchoolYearCalendar(
         }
 
         string[] parts = trimmed.Split('/');
-        if (!int.TryParse(parts[0], out int startYear) || !int.TryParse(parts[1], out int endYear))
+        if (!int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out int startYear)
+            || !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out int endYear))
         {
             throw new ArgumentException($"Failed to parse numeric years from '{schoolYear}'.", nameof(schoolYear));
         }
@@ -100,8 +105,32 @@ public sealed partial record SchoolYearCalendar(
     /// </summary>
     public static string FromDate(DateOnly date)
     {
-        int startYear = date.Month >= 8 ? date.Year : date.Year - 1;
+        int startYear = date.Month >= AcademicStartMonth ? date.Year : date.Year - 1;
         return $"{startYear}/{startYear + 1}";
+    }
+
+    /// <summary>
+    /// Attempts to format a 1-based month (1..12) within the given school year as <c>YYYY-MM</c>
+    /// using the August school-year boundary.
+    /// </summary>
+    public static bool TryToYearMonth(string? schoolYear, int month, [NotNullWhen(true)] out string? yearMonth)
+    {
+        yearMonth = null;
+        if (month is < 1 or > 12)
+        {
+            return false;
+        }
+        try
+        {
+            var (startYear, endYear) = ParseYears(schoolYear!);
+            int calendarYear = month >= AcademicStartMonth ? startYear : endYear;
+            yearMonth = string.Create(CultureInfo.InvariantCulture, $"{calendarYear:D4}-{month:D2}");
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
     }
 
     /// <summary>
@@ -126,7 +155,7 @@ public sealed partial record SchoolYearCalendar(
     public static SchoolYearCalendar CreateDefault(string schoolYear)
     {
         var (startYear, endYear) = ParseYears(schoolYear);
-        var startDate = new DateOnly(startYear, 8, 1);
+        var startDate = new DateOnly(startYear, AcademicStartMonth, 1);
         var endDate = new DateOnly(endYear, 7, 31);
         return new SchoolYearCalendar(
             SchoolYear: schoolYear.Trim(),

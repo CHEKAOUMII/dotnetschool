@@ -163,7 +163,7 @@ public sealed class EfStudentMovementCorrectionStore : IStudentMovementCorrectio
 
         if (student is null || student.DeletedAt is not null || student.Code != request.StudentCode)
         {
-            throw new InvalidOperationException("The target student record does not match trusted database state.");
+            throw new BusinessRuleException("تم تعديل سجل التلميذ أو حذفه؛ يرجى إعادة التحميل.", "CONCURRENT_CHANGE");
         }
 
         if (student.CycleCode != request.CycleCode)
@@ -174,12 +174,12 @@ public sealed class EfStudentMovementCorrectionStore : IStudentMovementCorrectio
         string actualStudentHash = StudentMovementCorrection.ComputeStudentStateHash(student);
         if (!string.Equals(actualStudentHash, request.ExpectedStudentHash, StringComparison.Ordinal))
         {
-            throw new InvalidOperationException("The student record was modified concurrently.");
+            throw new BusinessRuleException("تم تعديل سجل التلميذ في جلسة أخرى؛ يرجى إعادة التحميل.", "CONCURRENT_CHANGE");
         }
 
         if (request.ExpectedStudentUpdatedAt.HasValue && student.UpdatedAt != request.ExpectedStudentUpdatedAt.Value)
         {
-            throw new InvalidOperationException("The student record timestamp does not match expectations.");
+            throw new BusinessRuleException("تم تعديل سجل التلميذ في جلسة أخرى؛ يرجى إعادة التحميل.", "CONCURRENT_CHANGE");
         }
 
         List<StudentMovement> allMovements = await context.StudentMovements.AsNoTracking().IgnoreQueryFilters()
@@ -190,7 +190,7 @@ public sealed class EfStudentMovementCorrectionStore : IStudentMovementCorrectio
         StudentMovement? targetMovement = allMovements.SingleOrDefault(m => m.Id == request.MovementId);
         if (targetMovement is null || targetMovement.DeletedAt is not null)
         {
-            throw new InvalidOperationException("The target student movement does not exist or has been deleted.");
+            throw new BusinessRuleException("حركة التلميذ المحددة لم تعد موجودة أو تم حذفها؛ يرجى إعادة التحميل.", "CONCURRENT_CHANGE");
         }
 
         if (targetMovement.CycleCode != request.CycleCode)
@@ -201,12 +201,12 @@ public sealed class EfStudentMovementCorrectionStore : IStudentMovementCorrectio
         string actualMovementHash = StudentMovementCorrection.ComputeMovementStateHash(targetMovement);
         if (!string.Equals(actualMovementHash, request.ExpectedMovementHash, StringComparison.Ordinal))
         {
-            throw new InvalidOperationException("The target student movement was modified concurrently.");
+            throw new BusinessRuleException("تم تعديل حركة التلميذ في جلسة أخرى؛ يرجى إعادة التحميل.", "CONCURRENT_CHANGE");
         }
 
         if (request.ExpectedMovementUpdatedAt.HasValue && targetMovement.UpdatedAt != request.ExpectedMovementUpdatedAt.Value)
         {
-            throw new InvalidOperationException("The target student movement timestamp does not match expectations.");
+            throw new BusinessRuleException("تم تعديل حركة التلميذ في جلسة أخرى؛ يرجى إعادة التحميل.", "CONCURRENT_CHANGE");
         }
 
         // Bind every caller-supplied expected descriptor to trusted persisted rows.
@@ -222,13 +222,13 @@ public sealed class EfStudentMovementCorrectionStore : IStudentMovementCorrectio
             || !string.Equals(request.ExpectedStudentSection, student.Section, StringComparison.Ordinal)
             || request.ExpectedStudentStatus != student.Status)
         {
-            throw new InvalidOperationException("The expected movement or enrollment state does not match trusted database state.");
+            throw new BusinessRuleException("الحالة المتوقعة للحركة أو التمدرس لم تعد تطابق البيانات المحفوظة؛ يرجى إعادة التحميل.", "CONCURRENT_CHANGE");
         }
 
         string actualTimelineHash = StudentMovementCorrection.ComputeTimelineHash(allMovements);
         if (!string.Equals(actualTimelineHash, request.ExpectedTimelineHash, StringComparison.Ordinal))
         {
-            throw new InvalidOperationException("The student movement timeline was modified concurrently.");
+            throw new BusinessRuleException("تم تعديل سجل حركات التلميذ في جلسة أخرى؛ يرجى إعادة التحميل.", "CONCURRENT_CHANGE");
         }
 
         List<StudentMovement> liveMovements = allMovements
@@ -239,7 +239,7 @@ public sealed class EfStudentMovementCorrectionStore : IStudentMovementCorrectio
 
         if (liveMovements.Count == 0 || liveMovements[0].Id != targetMovement.Id)
         {
-            throw new InvalidOperationException("The target movement is not the latest live movement for this student.");
+            throw new BusinessRuleException("الحركة المحددة لم تعد أحدث حركة نشطة لهذا التلميذ؛ يرجى إعادة التحميل.", "CONCURRENT_CHANGE");
         }
 
         // Validate proposed date retains latest ordering relative to other live movements

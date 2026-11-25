@@ -6,7 +6,7 @@
              FontFamily="{DynamicResource Pencil.FontMain}">
   <ui:PageScaffold Title="المعطيات المرجعية"
                    Subtitle="تصحيح الأسماء والمعاملات والنسب محليًا مع الاحتفاظ بالقيمة الرسمية مرجعًا"
-                   Badge="{Binding SchoolYear}">
+                   Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
     <ui:PageScaffold.Actions>
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
         <Button Style="{StaticResource Ui.Button.Toolbar}"

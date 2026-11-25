@@ -25,6 +25,7 @@ public sealed record BarPair(
     public int TotalCount => Males + Females;
     public string PercentText { get; init; } = string.Empty;
     public bool IsPeak { get; init; }
+    public bool IsOverAge { get; init; }
     public bool ShowFirst { get; init; } = true;
     public bool ShowSecond { get; init; } = true;
     public string LegalStatus { get; init; } = string.Empty;
@@ -36,7 +37,16 @@ public sealed record SubjectRatioItem(
     string TotalPerTeacherText,
     string FemalesPerTeacherText,
     double TotalPercent,
-    double FemalePercent);
+    double FemalePercent)
+{
+    public string SectionsAndTeachersLabel { get; init; } = string.Empty;
+    public string PrimaryMetricText { get; init; } = string.Empty;
+    public string SecondaryMetricText { get; init; } = string.Empty;
+    public string StudentsShareText { get; init; } = string.Empty;
+    public string GenderBreakdownText { get; init; } = string.Empty;
+    public string StatusLabel { get; init; } = string.Empty;
+    public RiskLevel LoadLevel { get; init; } = RiskLevel.Stable;
+}
 
 public sealed record LevelBreakdownItem(
     string LevelCode,
@@ -47,7 +57,12 @@ public sealed record LevelBreakdownItem(
     string ShareText,
     string AvgPerClassText,
     string GenderBreakdownText,
-    bool IsSelected);
+    bool IsSelected)
+{
+    public string CrowdingBadgeText { get; init; } = string.Empty;
+    public RiskLevel CrowdingLevel { get; init; } = RiskLevel.Stable;
+    public int MaleSharePercent { get; init; } = 50;
+}
 
 public sealed class DashboardViewModel : PageViewModel, IPageActivation
 {
@@ -69,7 +84,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
     private string _totalText = "—";
     private string _activeText = "—";
     private string _sectionsText = "—";
-    private string _totalFoot = "المسجلون في الموسم الحالي";
+    private string _totalFoot = "المسجلون في سنة الجلسة";
     private string _activeFoot = "المواظبون على الدراسة";
     private string _sectionsFoot = "موزعون على المستويات";
 
@@ -83,9 +98,13 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
     private int _malePercentage;
     private string _genderCountsSummary = "—";
     private string _enrollmentRateBadge = "التحاق —";
-    private string _unjoinedSummary = "0 غير ملتحقين";
+    private string _unjoinedSummary = string.Empty;
+    private string _sectionsAverageBadge = string.Empty;
     private string _genderBalanceText = "—";
     private string _genderBalanceSubtext = "—";
+    private string _maleBalanceText = "—";
+    private string _maleBalanceSubtext = "—";
+    private string _genderBalanceStatusText = "بانتظار البيانات";
     private string _femalesLegendText = "● إناث: 0 (0%)";
     private string _malesLegendText = "● ذكور: 0 (0%)";
 
@@ -93,7 +112,14 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
     private bool _showAgePercentages;
     private string _averageAgeText = "متوسط السن: —";
     private string _peakAgeSummaryText = "توزيع الفئات العمرية القانونية ومؤشرات المواكبة";
+    private string _normalAgeRangeText = "الفئات العمرية الاعتيادية للسلك (11 - 16 سنة)";
+    private int _overAgeCount;
     private BarPair? _selectedAgeBar;
+
+    private string _subjectViewMode = "students";
+    private string _subjectCountSummaryText = "توزيع المواد الدراسية";
+
+    private bool _expandZeroRiskCards;
 
     private int _seasonProgressPercent = 55;
     private string _seasonProgressText = "55%";
@@ -112,12 +138,14 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
         _refreshCommand = GuardedCommand(ct => RefreshAsync(ct), () => !IsBusy);
         RefreshCommand = _refreshCommand;
 
-        SetAgeGenderFilterCommand = new RelayCommand<string?>(SetAgeGenderFilter);
-        ToggleAgePercentagesCommand = new RelayCommand(ToggleAgePercentages);
-        SelectAgeBarCommand = new RelayCommand<BarPair?>(SelectAgeBar);
-        ClearSelectedAgeBarCommand = new RelayCommand(ClearSelectedAgeBar);
-        SelectLevelCommand = new RelayCommand<string?>(SelectLevel);
-        ResetLevelFilterCommand = new RelayCommand(ResetLevelFilter);
+        SetAgeGenderFilterCommand = GuardedSyncCommand<string?>(SetAgeGenderFilter);
+        ToggleAgePercentagesCommand = GuardedSyncCommand(ToggleAgePercentages);
+        SelectAgeBarCommand = GuardedSyncCommand<BarPair?>(SelectAgeBar);
+        ClearSelectedAgeBarCommand = GuardedSyncCommand(ClearSelectedAgeBar);
+        SelectLevelCommand = GuardedSyncCommand<string?>(SelectLevel);
+        ResetLevelFilterCommand = GuardedSyncCommand(ResetLevelFilter);
+        SetSubjectViewModeCommand = GuardedSyncCommand<string?>(SetSubjectViewMode);
+        ToggleExpandZeroRiskCardsCommand = GuardedSyncCommand(ToggleExpandZeroRiskCards);
     }
 
     public ObservableCollection<BarPair> AgeBars { get; } = new();
@@ -135,6 +163,8 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
     public IRelayCommand ClearSelectedAgeBarCommand { get; }
     public IRelayCommand<string?> SelectLevelCommand { get; }
     public IRelayCommand ResetLevelFilterCommand { get; }
+    public IRelayCommand<string?> SetSubjectViewModeCommand { get; }
+    public IRelayCommand ToggleExpandZeroRiskCardsCommand { get; }
 
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
     {
@@ -206,6 +236,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
             if (SetProperty(ref _selectedLevel, value))
             {
                 OnPropertyChanged(nameof(IsLevelFiltered));
+                OnPropertyChanged(nameof(IsAllLevelsSelected));
             }
         }
     }
@@ -217,6 +248,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
     }
 
     public bool IsLevelFiltered => !string.Equals(SelectedLevel, "all", StringComparison.Ordinal);
+    public bool IsAllLevelsSelected => !IsLevelFiltered;
 
     public string LastUpdatedText
     {
@@ -266,6 +298,12 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
         private set => SetProperty(ref _unjoinedSummary, value);
     }
 
+    public string SectionsAverageBadge
+    {
+        get => _sectionsAverageBadge;
+        private set => SetProperty(ref _sectionsAverageBadge, value);
+    }
+
     public string GenderBalanceText
     {
         get => _genderBalanceText;
@@ -277,6 +315,26 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
         get => _genderBalanceSubtext;
         private set => SetProperty(ref _genderBalanceSubtext, value);
     }
+
+    public string MaleBalanceText
+    {
+        get => _maleBalanceText;
+        private set => SetProperty(ref _maleBalanceText, value);
+    }
+
+    public string MaleBalanceSubtext
+    {
+        get => _maleBalanceSubtext;
+        private set => SetProperty(ref _maleBalanceSubtext, value);
+    }
+
+    public string GenderBalanceStatusText
+    {
+        get => _genderBalanceStatusText;
+        private set => SetProperty(ref _genderBalanceStatusText, value);
+    }
+
+    public bool HasGenderData => MalesCount > 0 || FemalesCount > 0;
 
     public string FemalesLegendText
     {
@@ -326,6 +384,60 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
         private set => SetProperty(ref _peakAgeSummaryText, value);
     }
 
+    public string NormalAgeRangeText
+    {
+        get => _normalAgeRangeText;
+        private set => SetProperty(ref _normalAgeRangeText, value);
+    }
+
+    public int OverAgeCount
+    {
+        get => _overAgeCount;
+        private set
+        {
+            if (SetProperty(ref _overAgeCount, value))
+            {
+                OnPropertyChanged(nameof(HasOverAgeStudents));
+                OnPropertyChanged(nameof(OverAgeBadgeText));
+            }
+        }
+    }
+
+    public bool HasOverAgeStudents => OverAgeCount > 0;
+    public string OverAgeBadgeText => $"منطقة يقظة: تجاوز السن الطبيعي ({OverAgeCount} تلميذ)";
+
+    public string SubjectViewMode
+    {
+        get => _subjectViewMode;
+        private set
+        {
+            if (SetProperty(ref _subjectViewMode, value))
+            {
+                OnPropertyChanged(nameof(IsSubjectModeStudents));
+                OnPropertyChanged(nameof(IsSubjectModeTeachers));
+                OnPropertyChanged(nameof(SubjectCardTitle));
+                OnPropertyChanged(nameof(SubjectCardSubtitle));
+            }
+        }
+    }
+
+    public bool IsSubjectModeStudents => SubjectViewMode == "students";
+    public bool IsSubjectModeTeachers => SubjectViewMode == "teachers";
+
+    public string SubjectCardTitle => IsSubjectModeStudents
+        ? "نسبة الطلاب حسب المادة"
+        : "نسبة الطلاب لكل معلم حسب المادة";
+
+    public string SubjectCardSubtitle => IsSubjectModeStudents
+        ? "نسبة وتوزيع التلاميذ المسجلين في كل مادة دراسية"
+        : "توزيع الكثافة الطلابية لكل أستاذ حسب التخصصات التربوية";
+
+    public string SubjectCountSummaryText
+    {
+        get => _subjectCountSummaryText;
+        private set => SetProperty(ref _subjectCountSummaryText, value);
+    }
+
     public BarPair? SelectedAgeBar
     {
         get => _selectedAgeBar;
@@ -341,6 +453,24 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
     public bool HasSelectedAgeBar => SelectedAgeBar is not null;
 
     public bool AreAllRisksZero => Risks.Count > 0 && Risks.All(r => r.Value == 0);
+
+    public bool ExpandZeroRiskCards
+    {
+        get => _expandZeroRiskCards;
+        private set
+        {
+            if (SetProperty(ref _expandZeroRiskCards, value))
+            {
+                OnPropertyChanged(nameof(ShowCompactZeroRisksBar));
+                OnPropertyChanged(nameof(ShowFullRiskCards));
+                OnPropertyChanged(nameof(ZeroRisksToggleText));
+            }
+        }
+    }
+
+    public bool ShowCompactZeroRisksBar => AreAllRisksZero && !ExpandZeroRiskCards;
+    public bool ShowFullRiskCards => !AreAllRisksZero || ExpandZeroRiskCards;
+    public string ZeroRisksToggleText => ExpandZeroRiskCards ? "طي البطاقات الصفرية" : "عرض البطاقات الـ 4";
 
     public string RiskHeaderBadgeText => AreAllRisksZero
         ? "✓ استقرار تام (0 حالات حرجة)"
@@ -387,7 +517,14 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             var error = DescribeError(ex);
-            ErrorMessage = error.Kind == ErrorKind.Expected ? error.Message : LoadErrorMessage + error.ReferenceSuffix;
+            if (error.Kind == ErrorKind.Cancelled)
+            {
+                return;
+            }
+
+            ErrorMessage = error.Kind is ErrorKind.Expected or ErrorKind.Known
+                ? error.Message
+                : LoadErrorMessage + error.ReferenceSuffix;
         }
         finally
         {
@@ -402,6 +539,8 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
         Replace(Risks, snapshot.Risks);
         Replace(Milestones, snapshot.Milestones);
         OnPropertyChanged(nameof(AreAllRisksZero));
+        OnPropertyChanged(nameof(ShowCompactZeroRisksBar));
+        OnPropertyChanged(nameof(ShowFullRiskCards));
         OnPropertyChanged(nameof(RiskHeaderBadgeText));
 
         ReapplyCurrentSnapshot();
@@ -422,6 +561,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
         int sections;
         int levelsCount;
         int average;
+        double exactAverage;
         int males;
         int females;
 
@@ -433,6 +573,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
             sections = s.Sections;
             levelsCount = s.Levels;
             average = s.AveragePerSection;
+            exactAverage = sections > 0 ? Math.Round(total / (double)sections, 1, MidpointRounding.AwayFromZero) : average;
             males = snapshot.Males > 0 || snapshot.Females > 0
                 ? snapshot.Males
                 : snapshot.Ages.Sum(a => a.Males);
@@ -442,7 +583,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
 
             TotalFoot = total > 0
                 ? $"موزعون على {sections} {(sections == 1 ? "قسم" : "أقسام")}"
-                : "المسجلون في الموسم الحالي";
+                : "المسجلون في سنة الجلسة";
             ActiveFoot = total > 0 ? $"معدل {average} تلميذ/قسم" : "المواظبون على الدراسة";
             SectionsFoot = levelsCount > 0
                 ? $"في {levelsCount} {(levelsCount == 1 ? "مستوى" : "مستويات")}"
@@ -461,12 +602,13 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
                 sections = match.Classes;
                 levelsCount = 1;
                 average = (int)Math.Round(match.AvgPerClass, MidpointRounding.AwayFromZero);
+                exactAverage = match.AvgPerClass;
                 males = match.Males;
                 females = match.Females;
 
                 TotalFoot = total > 0
                     ? $"موزعون على {sections} {(sections == 1 ? "قسم" : "أقسام")}"
-                    : "المسجلون في الموسم الحالي";
+                    : "المسجلون في سنة الجلسة";
                 ActiveFoot = total > 0 ? $"معدل {match.AvgPerClass:0.#} تلميذ/قسم" : "المواظبون على الدراسة";
                 SectionsFoot = $"المستوى: {match.Name}";
             }
@@ -481,6 +623,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
         TotalText = total.ToString(CultureInfo.CurrentCulture);
         ActiveText = active.ToString(CultureInfo.CurrentCulture);
         SectionsText = sections.ToString(CultureInfo.CurrentCulture);
+        SectionsAverageBadge = sections > 0 ? $"المعدل: {exactAverage:0.#} تلميذ/قسم" : string.Empty;
 
         MalesCount = males;
         FemalesCount = females;
@@ -508,6 +651,14 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
 
         GenderBalanceText = $"{FemalePercentage}%";
         GenderBalanceSubtext = $"إناث ({FemalesCount})";
+        MaleBalanceText = $"{MalePercentage}%";
+        MaleBalanceSubtext = $"ذكور ({MalesCount})";
+        GenderBalanceStatusText = totalGender == 0
+            ? "لا توجد بيانات لحساب التوازن"
+            : Math.Abs(MalePercentage - FemalePercentage) <= 12
+                ? "مؤشر متوازن ✓"
+                : "تفاوت نسبي";
+        OnPropertyChanged(nameof(HasGenderData));
         FemalesLegendText = $"● إناث: {FemalesCount} ({FemalePercentage}%)";
         MalesLegendText = $"● ذكور: {MalesCount} ({MalePercentage}%)";
 
@@ -515,9 +666,13 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
         {
             bool isSelected = string.Equals(l.LevelCode, SelectedLevel, StringComparison.OrdinalIgnoreCase);
             string classesText = l.Classes == 1 ? "قسم واحد" : $"{l.Classes} أقسام";
-            string shareText = $"{l.SharePercent}% من الإجمالي";
+            string shareText = $"({l.SharePercent}% من الإجمالي)";
             string avgText = $"معدل {l.AvgPerClass:0.#} تلميذ/قسم";
             string genderText = $"{l.Males} ذكور • {l.Females} إناث";
+            (string crowdingBadge, RiskLevel crowdingLevel) = GetCrowdingBadge(l.AvgPerClass);
+            int maleShare = l.TotalStudents > 0
+                ? (int)Math.Round(l.Males * 100d / l.TotalStudents, MidpointRounding.AwayFromZero)
+                : 50;
             return new LevelBreakdownItem(
                 l.LevelCode,
                 l.Name,
@@ -527,23 +682,68 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
                 shareText,
                 avgText,
                 genderText,
-                isSelected);
+                isSelected)
+            {
+                CrowdingBadgeText = crowdingBadge,
+                CrowdingLevel = crowdingLevel,
+                MaleSharePercent = maleShare,
+            };
         }).ToList();
         Replace(Levels, levelItems);
         OnPropertyChanged(nameof(HasLevelsData));
 
-        Replace(RatioBars, BuildRatioBars(snapshot.Ratios));
-        Replace(SubjectRatios, BuildSubjectRatios(snapshot.Ratios));
-        OnPropertyChanged(nameof(HasRatioData));
-
+        RebuildSubjectRatios(total);
         RebuildAgeBars();
+    }
+
+    private void RebuildSubjectRatios(int currentScopeTotalStudents)
+    {
+        IReadOnlyList<SubjectRatio> currentRatios = GetCurrentRatios();
+        Replace(RatioBars, BuildRatioBars(currentRatios));
+        Replace(SubjectRatios, BuildSubjectRatios(currentRatios, SubjectViewMode, currentScopeTotalStudents));
+        SubjectCountSummaryText = currentRatios.Count > 0
+            ? $"إجمالي المواد المدرسة: {currentRatios.Count} مواد"
+            : "توزيع المواد الدراسية";
+        OnPropertyChanged(nameof(HasRatioData));
+    }
+
+    private IReadOnlyList<SubjectRatio> GetCurrentRatios()
+    {
+        if (_lastSnapshot is null)
+        {
+            return [];
+        }
+
+        if (!string.Equals(SelectedLevel, "all", StringComparison.OrdinalIgnoreCase))
+        {
+            LevelBreakdown? match = _lastSnapshot.LevelBreakdowns.FirstOrDefault(l =>
+                string.Equals(l.LevelCode, SelectedLevel, StringComparison.OrdinalIgnoreCase));
+            if (match?.Ratios is { Count: > 0 })
+            {
+                return match.Ratios;
+            }
+        }
+
+        return _lastSnapshot.Ratios;
     }
 
     private void RebuildAgeBars()
     {
         IReadOnlyList<AgeBucket> ages = GetCurrentAges();
-        Replace(AgeBars, BuildAgeBars(ages, ShowAgePercentages, AgeGenderFilter));
+        bool isQualifiant = string.Equals(CycleCode, "secondary_qualifiant", StringComparison.OrdinalIgnoreCase);
+        int maxNormalAge = isQualifiant ? 19 : 16;
+        NormalAgeRangeText = isQualifiant
+            ? "الفئات العمرية الاعتيادية للسلك التأهيلي (15 - 18 سنة)"
+            : "الفئات العمرية الاعتيادية للسلك الإعدادي (11 - 16 سنة)";
+
+        List<BarPair> bars = BuildAgeBars(ages, ShowAgePercentages, AgeGenderFilter, maxNormalAge);
+        Replace(AgeBars, bars);
         OnPropertyChanged(nameof(HasAgeData));
+
+        OverAgeCount = ages.Where(a => a.Age > maxNormalAge).Sum(a => a.Males + a.Females);
+        PeakAgeSummaryText = OverAgeCount > 0
+            ? $"تجاوز السن القانوني: {OverAgeCount} تلميذ • يستوجب مواكبة تربوية"
+            : "توزيع الفئات العمرية القانونية ومؤشرات المواكبة";
 
         int count = AgeGenderFilter switch
         {
@@ -608,6 +808,27 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
         RebuildAgeBars();
     }
 
+    private void SetSubjectViewMode(string? mode)
+    {
+        string target = string.Equals(mode?.Trim(), "teachers", StringComparison.OrdinalIgnoreCase)
+            ? "teachers"
+            : "students";
+        if (SubjectViewMode == target)
+        {
+            return;
+        }
+        SubjectViewMode = target;
+        int currentScopeTotal = int.TryParse(TotalText, NumberStyles.Integer, CultureInfo.CurrentCulture, out int parsed)
+            ? parsed
+            : _lastSnapshot?.Summary.Total ?? 0;
+        RebuildSubjectRatios(currentScopeTotal);
+    }
+
+    private void ToggleExpandZeroRiskCards()
+    {
+        ExpandZeroRiskCards = !ExpandZeroRiskCards;
+    }
+
     private void SelectAgeBar(BarPair? bar)
     {
         SelectedAgeBar = bar;
@@ -639,10 +860,24 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
         ReapplyCurrentSnapshot();
     }
 
+    private static (string Label, RiskLevel Level) GetCrowdingBadge(double avgPerClass)
+    {
+        if (avgPerClass > 36)
+        {
+            return ($"معدل {avgPerClass:0.#} تلميذ/قسم (اكتظاظ مرتفع)", RiskLevel.Critical);
+        }
+        if (avgPerClass >= 32)
+        {
+            return ($"معدل {avgPerClass:0.#} تلميذ/قسم (كثافة متوسطة)", RiskLevel.Warning);
+        }
+        return ($"معدل {avgPerClass:0.#} تلميذ/قسم (معيار مثالي)", RiskLevel.Stable);
+    }
+
     private static List<BarPair> BuildAgeBars(
         IReadOnlyList<AgeBucket> ages,
         bool showAgePercentages = false,
-        string ageGenderFilter = "all")
+        string ageGenderFilter = "all",
+        int maxNormalAge = 16)
     {
         double max = Math.Max(ages.Select(a => Math.Max(a.Males, a.Females)).DefaultIfEmpty(0).Max(), 1);
         int totalStudentsAllAges = ages.Sum(a => a.Males + a.Females);
@@ -655,6 +890,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
         {
             int totalInBucket = a.Males + a.Females;
             bool isPeak = totalInBucket > 0 && totalInBucket == maxTotalInBucket;
+            bool isOverAge = maxNormalAge > 0 && a.Age > maxNormalAge;
             int sharePercent = totalStudentsAllAges > 0
                 ? (int)Math.Round(totalInBucket * 100d / totalStudentsAllAges, MidpointRounding.AwayFromZero)
                 : 0;
@@ -691,6 +927,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
                 Females = a.Females,
                 PercentText = percentText,
                 IsPeak = isPeak,
+                IsOverAge = isOverAge,
                 ShowFirst = showFirst,
                 ShowSecond = showSecond,
                 LegalStatus = legalStatus,
@@ -726,23 +963,91 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
             $"{r.Subject}: المجموع {r.Ratio} لكل أستاذ، إناث {r.FemaleRatio} لكل أستاذ — {r.TeacherCount} أستاذ")).ToList();
     }
 
-    private static List<SubjectRatioItem> BuildSubjectRatios(IReadOnlyList<SubjectRatio> ratios)
+    private static List<SubjectRatioItem> BuildSubjectRatios(
+        IReadOnlyList<SubjectRatio> ratios,
+        string viewMode = "students",
+        int scopeTotalStudents = 0)
     {
         double maxRatio = Math.Max(ratios.Select(r => r.Ratio).DefaultIfEmpty(0).Max(), 1);
+        int maxStudents = Math.Max(
+            scopeTotalStudents > 0 ? scopeTotalStudents : ratios.Select(r => r.StudentCount).DefaultIfEmpty(0).Max(),
+            1);
+        bool isStudentsMode = !string.Equals(viewMode, "teachers", StringComparison.OrdinalIgnoreCase);
+
         return ratios.Select(r =>
         {
             string teachersLabel = r.TeacherCount == 1 ? "أستاذ واحد" : $"{r.TeacherCount} أساتذة";
+            string sectionsLabel = r.SectionCount switch
+            {
+                0 => string.Empty,
+                1 => "قسم واحد",
+                2 => "قسمان",
+                <= 10 => $"{r.SectionCount} أقسام",
+                _ => $"{r.SectionCount} قسماً",
+            };
+            string sectionsAndTeachers = string.IsNullOrEmpty(sectionsLabel)
+                ? teachersLabel
+                : $"{sectionsLabel} • {teachersLabel}";
+
             string totalPerTeacherText = $"{r.Ratio} تلميذ/أستاذ";
             string femalesPerTeacherText = $"{r.FemaleRatio} تلميذة/أستاذ";
-            double totalPercent = Math.Min(Math.Round(r.Ratio * 100d / maxRatio, 1, MidpointRounding.AwayFromZero), 100);
-            double femalePercent = Math.Min(Math.Round(r.FemaleRatio * 100d / maxRatio, 1, MidpointRounding.AwayFromZero), 100);
+
+            int sharePct = r.StudentSharePercent > 0
+                ? r.StudentSharePercent
+                : (r.StudentCount > 0 ? Math.Min((int)Math.Round(r.StudentCount * 100d / maxStudents, MidpointRounding.AwayFromZero), 100) : 0);
+
+            string studentsShareText = r.StudentCount > 0
+                ? $"{sharePct}% ({r.StudentCount} تلميذ)"
+                : totalPerTeacherText;
+            string genderBreakdownText = r.StudentCount > 0
+                ? $"{r.MaleStudents} ذكور • {r.FemaleStudents} إناث"
+                : femalesPerTeacherText;
+
+            double totalPercent;
+            double femalePercent;
+            string primaryMetric;
+            string secondaryMetric;
+
+            if (isStudentsMode && r.StudentCount > 0)
+            {
+                totalPercent = Math.Min(sharePct, 100);
+                femalePercent = Math.Min(Math.Round(r.FemaleStudents * 100d / maxStudents, 1, MidpointRounding.AwayFromZero), 100);
+                primaryMetric = studentsShareText;
+                secondaryMetric = totalPerTeacherText;
+            }
+            else
+            {
+                totalPercent = Math.Min(Math.Round(r.Ratio * 100d / maxRatio, 1, MidpointRounding.AwayFromZero), 100);
+                femalePercent = Math.Min(Math.Round(r.FemaleRatio * 100d / maxRatio, 1, MidpointRounding.AwayFromZero), 100);
+                primaryMetric = totalPerTeacherText;
+                secondaryMetric = r.StudentCount > 0 ? studentsShareText : femalesPerTeacherText;
+            }
+
+            (string statusLabel, RiskLevel loadLevel) = isStudentsMode
+                ? ("تغطية متوازنة", RiskLevel.Stable)
+                : r.Ratio switch
+                {
+                    > 350 => ("كثافة مرتفعة", RiskLevel.Critical),
+                    >= 240 => ("كثافة متوسطة", RiskLevel.Warning),
+                    _ => ("تغطية متوازنة", RiskLevel.Stable),
+                };
+
             return new SubjectRatioItem(
                 r.Subject,
                 teachersLabel,
                 totalPerTeacherText,
                 femalesPerTeacherText,
                 totalPercent,
-                femalePercent);
+                femalePercent)
+            {
+                SectionsAndTeachersLabel = sectionsAndTeachers,
+                PrimaryMetricText = primaryMetric,
+                SecondaryMetricText = secondaryMetric,
+                StudentsShareText = studentsShareText,
+                GenderBreakdownText = genderBreakdownText,
+                StatusLabel = statusLabel,
+                LoadLevel = loadLevel,
+            };
         }).ToList();
     }
 

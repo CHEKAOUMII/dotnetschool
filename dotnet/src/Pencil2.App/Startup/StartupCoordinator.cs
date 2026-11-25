@@ -42,6 +42,7 @@ public sealed class StartupCoordinator
     private readonly DatabaseLifecycle _lifecycle;
     private readonly ISchoolCalendar? _calendar;
     private readonly TimeProvider _clock;
+    private readonly ILocalizer? _localizer;
 
     public StartupCoordinator(
         Pencil2Options options,
@@ -54,7 +55,8 @@ public sealed class StartupCoordinator
         IBackupService backup,
         DatabaseLifecycle lifecycle,
         ISchoolCalendar? calendar = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        ILocalizer? localizer = null)
     {
         ArgumentNullException.ThrowIfNull(activationHooks);
         _options = options;
@@ -67,6 +69,7 @@ public sealed class StartupCoordinator
         _lifecycle = lifecycle;
         _calendar = calendar;
         _clock = clock ?? TimeProvider.System;
+        _localizer = localizer;
 
         // Awaited before the shell reopens the page; only the current year is provisioned.
         activationHooks.AddActivationHandler(EnsureYearRulesAsync);
@@ -83,6 +86,7 @@ public sealed class StartupCoordinator
     /// </summary>
     public async Task<bool> UnlockAsync(Func<string?, Task<UnlockAttempt?>> prompt)
     {
+        ArgumentNullException.ThrowIfNull(prompt);
         if (!EncryptionEnabled || KeyFileMissing || _keySource.IsProvisioned)
         {
             return true;
@@ -92,6 +96,14 @@ public sealed class StartupCoordinator
         {
             _keySource.ProvisionFrom(_keys.UnlockWithDpapi);
             return true;
+        }
+        catch (KeyUnlockException ex) when (ex.Code == "KEY_FILE_CORRUPT")
+        {
+            Log.Error(ex, "Database key file is corrupt");
+            throw new BusinessRuleException(
+                "ملف مفاتيح التشفير تالف ولا يمكن فتح قاعدة البيانات.",
+                "KEY_FILE_CORRUPT",
+                ex);
         }
         catch (KeyUnlockException ex)
         {
@@ -116,9 +128,35 @@ public sealed class StartupCoordinator
             }
             catch (Exception ex) when (ex is KeyUnlockException or ArgumentException)
             {
-                error = ex.Message;
+                error = DescribeUnlockFailure(ex, _localizer);
             }
         }
+    }
+
+    internal static string DescribeUnlockFailure(Exception failure, ILocalizer? localizer)
+    {
+        ArgumentNullException.ThrowIfNull(failure);
+        (string key, string fallback) = failure switch
+        {
+            ArgumentException => ("Unlock.EmptySecret", "أدخل كلمة المرور أو مفتاح الاسترداد."),
+            KeyUnlockException { Code: "NO_PASSWORD_SLOT" } =>
+                ("Unlock.NoPasswordSlot", "لا توجد خانة كلمة مرور مفعّلة لقاعدة البيانات هذه؛ استخدم مفتاح الاسترداد."),
+            KeyUnlockException { Code: "WRONG_PASSWORD" } =>
+                ("Unlock.WrongPassword", "كلمة المرور غير صحيحة."),
+            KeyUnlockException { Code: "MALFORMED_RECOVERY_KEY" } =>
+                ("Unlock.MalformedRecoveryKey", "صيغة مفتاح الاسترداد غير صحيحة."),
+            KeyUnlockException { Code: "RECOVERY_NOT_CONFIRMED" } =>
+                ("Unlock.RecoveryNotConfirmed", "مفتاح الاسترداد هذا لم يتم تأكيد حفظه بعد؛ استخدم المفتاح السابق المؤكد."),
+            KeyUnlockException { Code: "WRONG_RECOVERY_KEY" } =>
+                ("Unlock.WrongRecoveryKey", "مفتاح الاسترداد غير صحيح."),
+            KeyUnlockException { Code: "KEY_FILE_CORRUPT" } =>
+                ("Unlock.KeyFileCorrupt", "ملف مفاتيح التشفير تالف ولا يمكن فتح قاعدة البيانات."),
+            _ => ("Unlock.WrongPassword", "تعذر فتح قاعدة البيانات بالبيانات المدخلة."),
+        };
+
+        return localizer is not null && localizer.TryGetString(key, out string localized)
+            ? localized
+            : fallback;
     }
 
     /// <summary>
@@ -141,18 +179,47 @@ public sealed class StartupCoordinator
             .FirstOrDefault(id => !MigrationCatalog.CompiledMigrationIds.Contains(id));
         if (unknownMigration is not null)
         {
+            if (MigrationCatalog.IsSupersededSchemaIntegrityMigration(unknownMigration))
+            {
+                throw new BusinessRuleException(
+                    "تحتوي قاعدة البيانات على ترحيل سابق لسلامة المخطط. استعد نسخة احتياطية أُنشئت قبل الترحيل 0025، أو اطلب إصلاحًا مخصصًا لقاعدة البيانات.",
+                    "SCHEMA_SUPERSEDED_INTEGRITY_MIGRATION");
+            }
+
             throw new BusinessRuleException(
                 "إصدار قاعدة البيانات غير معروف لهذا الإصدار من البرنامج؛ شغّل إصداراً متوافقاً",
                 "SCHEMA_UNKNOWN_MIGRATION");
         }
 
-        await EnsurePreMigrationBackupAsync(db, ct).ConfigureAwait(false);
-        await db.Database.MigrateAsync(ct).ConfigureAwait(false);
+        try
+        {
+            await SqliteMigrationRunner.ValidateMigrationLockAsync(db, ct).ConfigureAwait(false);
+            await EnsurePreMigrationBackupAsync(db, ct).ConfigureAwait(false);
+            await SqliteMigrationRunner.MigrateAsync(db, ct).ConfigureAwait(false);
+        }
+        catch (SqliteMigrationLockException ex)
+        {
+            string code = ex.State == SqliteMigrationLockState.Occupied
+                ? "SCHEMA_MIGRATION_LOCKED"
+                : "SCHEMA_MIGRATION_LOCK_UNKNOWN";
+            string fallback = ex.State == SqliteMigrationLockState.Occupied
+                ? "قاعدة البيانات مقفلة لعملية ترحيل أخرى أو سابقة. أغلق نوافذ Pencil2 وتحقق من القفل قبل إعادة التشغيل."
+                : "تعذر التحقق من قفل ترحيل قاعدة البيانات بأمان. تم إيقاف التحديث دون تعديل القفل.";
+            Log.Error(ex, "SQLite migration did not start because the migration lock is {LockState}", ex.State);
+            throw new BusinessRuleException(DescribeMigrationLockFailure(code, fallback), code, ex);
+        }
+
         if (_calendar is not null)
         {
             await _calendar.RefreshAsync(ct).ConfigureAwait(false);
         }
     }
+
+    private string DescribeMigrationLockFailure(string code, string fallback) =>
+        _localizer is not null
+        && _localizer.TryGetString($"Errors.{code}", out string localized)
+            ? localized
+            : fallback;
 
     private async Task EnsurePreMigrationBackupAsync(Pencil2DbContext db, CancellationToken ct)
     {
@@ -180,6 +247,7 @@ public sealed class StartupCoordinator
         }
         catch (Exception ex)
         {
+            Log.Error(ex, "Pre-migration backup failed");
             throw new BusinessRuleException(
                 "تعذر إنشاء نسخة احتياطية قبل تحديث قاعدة البيانات؛ تم إيقاف التشغيل لحماية المعطيات",
                 "PRE_MIGRATION_BACKUP_FAILED",
@@ -409,7 +477,7 @@ public sealed class FirstRunSetupService : IFirstRunSetup
         // D3: this account's login password now unwraps the DB key.
         if (_startup.EncryptionEnabled && _keys.IsInitialized && _keys.PasswordOwnerUserId == 0)
         {
-            _keys.SetPasswordOwner(adminId);
+            _keys.SetInitialPasswordOwner(adminId, password);
         }
     }
 

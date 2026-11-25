@@ -5,7 +5,9 @@
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using Pencil2.Domain.Grading;
 using Pencil2.Domain.Importing;
+using Pencil2.Domain.Lookups;
 
 namespace Pencil2.Infrastructure.Data;
 
@@ -39,5 +41,14 @@ public sealed class ImportBatchEntityConfiguration : IEntityTypeConfiguration<Im
 
         builder.HasIndex(e => new { e.SchoolYear, e.CycleCode, e.StartedAtUtc })
             .HasDatabaseName("ix_import_batches_school_year_cycle_code_started_at_utc");
+        builder.HasOne<Cycle>().WithMany()
+            .HasForeignKey(e => e.CycleCode)
+            .HasPrincipalKey(c => c.Code)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
+        builder.HasOne<GradeImportBatch>().WithMany()
+            .HasForeignKey(e => e.GradeBatchId)
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict);
     }
 }

@@ -11,6 +11,7 @@ using Pencil2.App.Timetable;
 using Pencil2.App.Timetable.Output;
 using Pencil2.App.Timetable.Views;
 using Pencil2.Application.Timetable;
+using Pencil2.UI.Behaviors;
 using Xunit;
 
 namespace Pencil2.App.Tests.Timetable;
@@ -18,6 +19,247 @@ namespace Pencil2.App.Tests.Timetable;
 [Collection(WpfUiCollectionDefinition.Name)]
 public sealed class TimetableParentReviewTests
 {
+    [Fact]
+    public void WeeklyGridExposesRovingAndSlotRangeContracts()
+    {
+        WpfTestApp.Run(() =>
+        {
+            TimetableActivity lesson = Lesson("source", "T1", "Math", "H1", 1);
+            var document = new TimetableDocument { Activities = [lesson] };
+            var grid = new WeeklyTimetableGrid
+            {
+                GridModel = TimetableGridModel.FromTeacher([lesson], document),
+                TeacherTab = null,
+            };
+            grid.Measure(new Size(1400, 900));
+            grid.Arrange(new Rect(0, 0, 1400, 900));
+            grid.UpdateLayout();
+
+            var master = Assert.IsType<Grid>(grid.FindName("MasterGrid"));
+            Assert.True(RovingGridBehavior.GetIsEnabled(master));
+            Assert.Equal(6, RovingGridBehavior.GetRowCount(master));
+            Assert.Equal(8, RovingGridBehavior.GetColumnCount(master));
+
+            Border card = Assert.Single(
+                Descendants(grid).OfType<Border>(),
+                border => border.Name == "CellCard");
+            Assert.True(SlotRangeBehavior.GetIsEnabled(card));
+            Assert.True(RovingGridBehavior.GetRowIndex(card) >= 0);
+            Assert.True(RovingGridBehavior.GetColumnIndex(card) >= 0);
+
+            Border mondayH1 = Assert.Single(
+                master.Children.OfType<Border>(),
+                border => Equals(border.Tag, $"{TimetableDays.Monday}|Morning|H1"));
+            Assert.True(SlotRangeBehavior.GetIsEnabled(mondayH1));
+            Assert.Equal(0, RovingGridBehavior.GetRowIndex(mondayH1));
+            Assert.Equal(0, RovingGridBehavior.GetColumnIndex(mondayH1));
+            Assert.Equal(0, SlotRangeBehavior.GetRowIndex(mondayH1));
+            Assert.Equal(0, SlotRangeBehavior.GetColumnIndex(mondayH1));
+
+            RovingGridCoordinate leftInRtl = RovingGridBehavior.ResolveArrowDestination(
+                new RovingGridCoordinate(0, 0),
+                Key.Left,
+                isRightToLeft: true,
+                rowCount: 6,
+                columnCount: 8);
+            Assert.Equal(new RovingGridCoordinate(0, 1), leftInRtl);
+        });
+    }
+
+    [Fact]
+    public void WeeklyGridRebuildRestoresFocusByLogicalCoordinate()
+    {
+        WpfTestApp.Run(() =>
+        {
+            TimetableActivity lesson = Lesson("source", "T1", "Math", "H1", 1);
+            var document = new TimetableDocument { Activities = [lesson] };
+            var firstModel = TimetableGridModel.FromTeacher([lesson], document);
+            var grid = new WeeklyTimetableGrid
+            {
+                GridModel = firstModel,
+            };
+            Window window = new()
+            {
+                Content = grid,
+                Width = 1400,
+                Height = 900,
+                Left = -10000,
+                Top = -10000,
+                ShowInTaskbar = false,
+                ShowActivated = false,
+            };
+
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+                Border card = Assert.Single(
+                    Descendants(grid).OfType<Border>(),
+                    border => border.Name == "CellCard");
+                Assert.True(card.Focus());
+                grid.GridModel = TimetableGridModel.FromTeacher([lesson], document);
+                grid.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Loaded);
+
+                Border restored = Assert.Single(
+                    Descendants(grid).OfType<Border>(),
+                    border => border.Name == "CellCard");
+                Assert.Same(restored, Keyboard.FocusedElement);
+                Assert.NotSame(firstModel.Cells[0], restored.DataContext);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void IssueNavigationFocusesTheVisibleActivityWhenTheOtherActivityIsOutsideTheGrid()
+    {
+        WpfTestApp.Run(() =>
+        {
+            TimetableActivity target = Lesson("visible", "T1", "Math", "H2", 1);
+            TimetableActivity other = Lesson("unrelated", "T1", "Arabic", "H1", 1);
+            var document = new TimetableDocument { Activities = [target, other] };
+            var grid = new WeeklyTimetableGrid
+            {
+                GridModel = TimetableGridModel.FromTeacher(document.Activities, document),
+            };
+            var window = new Window
+            {
+                Content = grid, Width = 1000, Height = 640, Left = -10000, Top = -10000,
+                ShowInTaskbar = false, ShowActivated = false,
+            };
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+                var issue = new TimetableIssueItem
+                {
+                    ActivityId = "outside", ConflictingActivityId = target.Id,
+                };
+
+                Assert.True(grid.FocusIssue(issue));
+                var card = Assert.IsType<Border>(Keyboard.FocusedElement);
+                Assert.Equal(target.Id, Assert.IsType<TimetableGridCell>(card.DataContext).PrimaryLesson.ActivityId);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void TimetableCardBrushesRefreshAcrossApplicationThemes()
+    {
+        WpfTestApp.Run(() =>
+        {
+            TimetableActivity lesson = Lesson("source", "T1", "Math", "H1", 1);
+            var document = new TimetableDocument { Activities = [lesson] };
+            var model = TimetableGridModel.FromTeacher([lesson], document);
+            var grid = new WeeklyTimetableGrid { GridModel = model };
+            Window window = new()
+            {
+                Content = grid,
+                Width = 1400,
+                Height = 900,
+                Left = -10000,
+                Top = -10000,
+                ShowInTaskbar = false,
+                ShowActivated = false,
+            };
+            window.Show();
+            window.UpdateLayout();
+
+            ResourceDictionary original = System.Windows.Application.Current.Resources.MergedDictionaries[0];
+            try
+            {
+                System.Windows.Application.Current.Resources.MergedDictionaries[0] = new ResourceDictionary
+                {
+                    Source = new Uri("pack://application:,,,/Pencil2.UI;component/Themes/Colors.Light.xaml"),
+                };
+                grid.UpdateLayout();
+                Border lightCard = Assert.Single(
+                    Descendants(grid).OfType<Border>(),
+                    border => border.Name == "CellCard");
+                var lightBackground = Assert.IsType<SolidColorBrush>(lightCard.Background);
+
+                System.Windows.Application.Current.Resources.MergedDictionaries[0] = new ResourceDictionary
+                {
+                    Source = new Uri("pack://application:,,,/Pencil2.UI;component/Themes/Colors.Dark.xaml"),
+                };
+                grid.UpdateLayout();
+                Border darkCard = Assert.Single(
+                    Descendants(grid).OfType<Border>(),
+                    border => border.Name == "CellCard");
+                var darkBackground = Assert.IsType<SolidColorBrush>(darkCard.Background);
+                var expectedDark = Assert.IsType<SolidColorBrush>(
+                    System.Windows.Application.Current.FindResource(model.Cells[0].BackgroundResourceKey));
+
+                Assert.NotEqual(lightBackground.Color, darkBackground.Color);
+                Assert.Equal(expectedDark.Color, darkBackground.Color);
+            }
+            finally
+            {
+                System.Windows.Application.Current.Resources.MergedDictionaries[0] = original;
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void TimetablePrintDocumentRemainsWhiteBlackAndKeepsPageIdentityAcrossThemes()
+    {
+        WpfTestApp.Run(() =>
+        {
+            var document = new TimetableDocument
+            {
+                Activities =
+                [
+                    Lesson("source", "T1", "Math", "H1", 1),
+                ],
+            };
+            ResourceDictionary original = System.Windows.Application.Current.Resources.MergedDictionaries[0];
+            int[] pageCounts = new int[2];
+            try
+            {
+                for (int index = 0; index < 2; index++)
+                {
+                    string themeFile = index == 0 ? "Colors.Light.xaml" : "Colors.Dark.xaml";
+                    System.Windows.Application.Current.Resources.MergedDictionaries[0] = new ResourceDictionary
+                    {
+                        Source = new Uri($"pack://application:,,,/Pencil2.UI;component/Themes/{themeFile}", UriKind.Absolute),
+                    };
+
+                    var request = new TimetablePrintRequest(
+                        "2026/2027", "COL", false, TimetableOutputKind.Teacher, "T1", document, []);
+                    FlowDocument printed = TimetablePrintDocumentBuilder.BuildDocument(request);
+                    var paginator = new TimetablePrintPaginator(printed, request)
+                    {
+                        PageSize = new Size(1122, 793),
+                    };
+
+                    Assert.Same(Brushes.White, printed.Background);
+                    Assert.Same(Brushes.Black, printed.Foreground);
+                    Assert.Equal(1122.52, printed.PageWidth, 0.01);
+                    Assert.Equal(793.70, printed.PageHeight, 0.01);
+                    Assert.Contains("2026/2027", new TextRange(printed.ContentStart, printed.ContentEnd).Text);
+
+                    paginator.ComputePageCount();
+                    pageCounts[index] = paginator.PageCount;
+                    Assert.True(pageCounts[index] >= 1);
+                }
+
+                Assert.Equal(pageCounts[0], pageCounts[1]);
+            }
+            finally
+            {
+                System.Windows.Application.Current.Resources.MergedDictionaries[0] = original;
+            }
+        });
+    }
+
     [Fact]
     public void PressedLessonCapturesMouseUntilReleaseForFastDrags()
     {
@@ -526,6 +768,57 @@ public sealed class TimetableParentReviewTests
             // 4. Small width grid
             RenderElementToPng(gridOverlap, new Size(800, 850), Path.Combine(outDir, "small_width_grid.png"));
 
+            // 4b. Full TimetableView page render (Light & Dark) matching reference layout
+            var pageLessons = new[]
+            {
+                new TimetableActivity("l1", "T1", new SubjectIdentity("MATH", "الرياضيات"), "2APIC-4", new RoomIdentity("S-6"), new TimetableSpan(TimetableDays.Monday, DayPeriod.Morning, "H1", 1)),
+                new TimetableActivity("l2", "T1", new SubjectIdentity("MATH", "الرياضيات"), "2APIC-3", new RoomIdentity("S-6"), new TimetableSpan(TimetableDays.Monday, DayPeriod.Morning, "H2", 1)),
+                new TimetableActivity("l3", "T1", new SubjectIdentity("MATH", "الرياضيات"), "1APIC-2", new RoomIdentity("S-6"), new TimetableSpan(TimetableDays.Monday, DayPeriod.Morning, "H3", 1)),
+                new TimetableActivity("l4", "T1", new SubjectIdentity("MATH", "الرياضيات"), "1APIC-1", new RoomIdentity("S-6"), new TimetableSpan(TimetableDays.Monday, DayPeriod.Morning, "H4", 1)),
+                new TimetableActivity("l5", "T1", new SubjectIdentity("MATH", "الرياضيات"), "2APIC-3", new RoomIdentity("S-6"), new TimetableSpan(TimetableDays.Tuesday, DayPeriod.Morning, "H1", 1)),
+                new TimetableActivity("l6", "T1", new SubjectIdentity("MATH", "الرياضيات"), "2APIC-4", new RoomIdentity("S-6"), new TimetableSpan(TimetableDays.Tuesday, DayPeriod.Morning, "H2", 1)),
+                new TimetableActivity("l7", "T1", new SubjectIdentity("MATH", "الرياضيات"), "1APIC-1", new RoomIdentity("S-6"), new TimetableSpan(TimetableDays.Tuesday, DayPeriod.Morning, "H3", 1)),
+                new TimetableActivity("l8", "T1", new SubjectIdentity("MATH", "الرياضيات"), "1APIC-2", new RoomIdentity("S-6"), new TimetableSpan(TimetableDays.Tuesday, DayPeriod.Morning, "H4", 1)),
+                new TimetableActivity("l9", "T1", new SubjectIdentity("MATH", "الرياضيات"), "1APIC-2", new RoomIdentity("S-6"), new TimetableSpan(TimetableDays.Wednesday, DayPeriod.Morning, "H1", 1)),
+                new TimetableActivity("l10", "T1", new SubjectIdentity("MATH", "الرياضيات"), "1APIC-1", new RoomIdentity("S-6"), new TimetableSpan(TimetableDays.Wednesday, DayPeriod.Morning, "H2", 1)),
+                new TimetableActivity("l11", "T1", new SubjectIdentity("MATH", "الرياضيات"), "2APIC-3", new RoomIdentity("S-6"), new TimetableSpan(TimetableDays.Wednesday, DayPeriod.Morning, "H3", 1)),
+                new TimetableActivity("l12", "T1", new SubjectIdentity("MATH", "الرياضيات"), "2APIC-4", new RoomIdentity("S-6"), new TimetableSpan(TimetableDays.Wednesday, DayPeriod.Morning, "H4", 1)),
+                new TimetableActivity("l13", "T1", new SubjectIdentity("MATH", "الرياضيات"), "1APIC-1", new RoomIdentity("S-6"), new TimetableSpan(TimetableDays.Thursday, DayPeriod.Afternoon, "H2", 1)),
+                new TimetableActivity("l14", "T1", new SubjectIdentity("MATH", "الرياضيات"), "2APIC-3", new RoomIdentity("S-6"), new TimetableSpan(TimetableDays.Thursday, DayPeriod.Afternoon, "H3", 1)),
+                new TimetableActivity("l15", "T1", new SubjectIdentity("MATH", "الرياضيات"), "1APIC-2", new RoomIdentity("S-6"), new TimetableSpan(TimetableDays.Thursday, DayPeriod.Afternoon, "H4", 1)),
+                new TimetableActivity("l16", "T1", new SubjectIdentity("MATH", "الرياضيات"), "1APIC-1", new RoomIdentity("S-6"), new TimetableSpan(TimetableDays.Friday, DayPeriod.Afternoon, "H1", 1)),
+                new TimetableActivity("l17", "T1", new SubjectIdentity("MATH", "الرياضيات"), "1APIC-2", new RoomIdentity("S-6"), new TimetableSpan(TimetableDays.Friday, DayPeriod.Afternoon, "H2", 1)),
+                new TimetableActivity("l18", "T1", new SubjectIdentity("MATH", "الرياضيات"), "2APIC-4", new RoomIdentity("S-6"), new TimetableSpan(TimetableDays.Friday, DayPeriod.Afternoon, "H3", 1)),
+            };
+            var pageDoc = new TimetableDocument { Activities = pageLessons };
+            var pageValidation = new TimetableValidationResult(
+                pageLessons.Select(l => new TimetableViolation(TimetableViolationKind.TeacherOverlap, ViolationSeverity.Blocking, "تعارض", activityId: l.Id)).ToList(),
+                []);
+            var pageTeacherModel = TimetableGridModel.FromTeacher(pageLessons, pageDoc, pageValidation);
+            var selectedTeacher = new TeacherLookupItem("T1", "أحمد القداوي", "أحمد القداوي") { AssignedSections = "1APIC-1 + 1APIC-2 + 2APIC-3 + 2APIC-4" };
+            var pageState = new FullPagePreviewState
+            {
+                TeacherOptions = [selectedTeacher],
+                SelectedTeacher = selectedTeacher,
+                TeacherSubjectOptions = SampleSubjectOptions,
+                TeacherGridModel = pageTeacherModel,
+            };
+            var fullPageLight = new TimetableView { DataContext = pageState };
+            RenderElementToPng(fullPageLight, new Size(1440, 880), Path.Combine(outDir, "full_timetable_page_light.png"));
+            try
+            {
+                dictionaries[0] = new ResourceDictionary
+                {
+                    Source = new Uri("pack://application:,,,/Pencil2.UI;component/Themes/Colors.Dark.xaml"),
+                };
+                var fullPageDark = new TimetableView { DataContext = pageState };
+                RenderElementToPng(fullPageDark, new Size(1440, 880), Path.Combine(outDir, "full_timetable_page_dark.png"));
+            }
+            finally
+            {
+                dictionaries[0] = lightTheme;
+            }
+
             // 5. FlowDocument printed output
             var printReq = new TimetablePrintRequest("2026/2027", "COL", false, TimetableOutputKind.Teacher, "T1", docOverlap, []);
             FlowDocument flowDoc = TimetablePrintDocumentBuilder.BuildDocument(printReq);
@@ -575,6 +868,33 @@ public sealed class TimetableParentReviewTests
                 yield return descendant;
             }
         }
+    }
+
+    private static readonly string[] SampleSubjectOptions = ["جميع المواد", "الرياضيات"];
+
+    private sealed class FullPagePreviewState
+    {
+        public string SchoolYear { get; set; } = "2026/2027";
+        public bool IsBusy { get; set; }
+        public bool IsEmpty { get; set; }
+        public int ActiveTabIndex { get; set; }
+        public bool CanWriteTimetable { get; set; } = true;
+        public bool IsEditMode { get; set; }
+        public IReadOnlyList<TeacherLookupItem> TeacherOptions { get; set; } = [];
+        public TeacherLookupItem? SelectedTeacher { get; set; }
+        public IReadOnlyList<string> TeacherSubjectOptions { get; set; } = [];
+        public string TeacherSubjectFilter { get; set; } = "الرياضيات";
+        public int TeacherWeeklyHours { get; set; } = 18;
+        public int TeacherTotalLessons { get; set; } = 18;
+        public TimetableGridModel TeacherGridModel { get; set; } = TimetableGridModel.Empty;
+        public string TeacherAssignedClassesText { get; set; } = "1APIC-1 + 1APIC-2 + 2APIC-3 + 2APIC-4";
+        public bool HasSelectedResourceIssues { get; set; } = true;
+        public int SelectedResourceClashCount { get; set; } = 18;
+        public IReadOnlyList<TimetableIssueItem> SelectedResourceIssues { get; set; } = new TimetableIssueItem[18];
+        public int TotalClashCount { get; set; } = 289;
+        public int TotalRuleFailureCount { get; set; } = 13;
+        public int TotalNoticeCount { get; set; } = 336;
+        public bool IsTeacherTabActive { get; set; } = true;
     }
 
     private static TimetableActivity Lesson(string id, string teacher, string subject, string slot, int duration) =>

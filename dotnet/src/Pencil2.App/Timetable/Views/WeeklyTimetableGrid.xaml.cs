@@ -8,6 +8,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Pencil2.Application.Timetable;
+using Pencil2.UI.Behaviors;
 
 namespace Pencil2.App.Timetable.Views;
 
@@ -25,38 +26,6 @@ public sealed class DurationVisibilityConverter : IValueConverter
         }
 
         return Visibility.Collapsed;
-    }
-
-    public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
-        throw new NotSupportedException();
-}
-
-public sealed class HexToBrushConverter : IValueConverter
-{
-    private static readonly Dictionary<string, SolidColorBrush> BrushCache = new(StringComparer.OrdinalIgnoreCase);
-
-    public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
-    {
-        if (value is not string hex || string.IsNullOrWhiteSpace(hex))
-        {
-            return DependencyProperty.UnsetValue;
-        }
-
-        if (BrushCache.TryGetValue(hex, out var cached))
-        {
-            return cached;
-        }
-
-        if (!hex.StartsWith('#') || (hex.Length != 7 && hex.Length != 9))
-        {
-            return DependencyProperty.UnsetValue;
-        }
-
-        var color = (Color)ColorConverter.ConvertFromString(hex);
-        var brush = new SolidColorBrush(color);
-        brush.Freeze();
-        BrushCache[hex] = brush;
-        return brush;
     }
 
     public object ConvertBack(object value, Type targetType, object parameter, CultureInfo culture) =>
@@ -94,6 +63,13 @@ public partial class WeeklyTimetableGrid : UserControl
             typeof(WeeklyTimetableGrid),
             new PropertyMetadata(false));
 
+    public static readonly DependencyProperty ShowLegendProperty =
+        DependencyProperty.Register(
+            nameof(ShowLegend),
+            typeof(bool),
+            typeof(WeeklyTimetableGrid),
+            new PropertyMetadata(true));
+
     private Point _dragOrigin;
     private FrameworkElement? _dragSource;
     private int _grabSlotOffset;
@@ -115,7 +91,10 @@ public partial class WeeklyTimetableGrid : UserControl
             }
         };
         Loaded += (_, _) => OnTeacherTabChanged(null, TeacherTab);
-        Unloaded += (_, _) => OnTeacherTabChanged(TeacherTab, null);
+        Unloaded += (_, _) =>
+        {
+            OnTeacherTabChanged(TeacherTab, null);
+        };
     }
 
     public TimetableGridModel? GridModel
@@ -134,6 +113,12 @@ public partial class WeeklyTimetableGrid : UserControl
     {
         get => (bool)GetValue(IsInteractiveProperty);
         set => SetValue(IsInteractiveProperty, value);
+    }
+
+    public bool ShowLegend
+    {
+        get => (bool)GetValue(ShowLegendProperty);
+        set => SetValue(ShowLegendProperty, value);
     }
 
     private static readonly DayPeriod[] SlotPeriods = [DayPeriod.Morning, DayPeriod.Afternoon];
@@ -165,12 +150,25 @@ public partial class WeeklyTimetableGrid : UserControl
             {
                 for (int hour = 1; hour <= SlotsPerPeriod; hour++)
                 {
+                    string slotTag = FormatSlotTag(
+                        TimetableDays.StandardDays[dayIndex],
+                        SlotPeriods[periodIndex],
+                        $"H{hour}");
                     var slot = new Border
                     {
-                        Tag = FormatSlotTag(TimetableDays.StandardDays[dayIndex], SlotPeriods[periodIndex], $"H{hour}"),
+                        Tag = slotTag,
                         Focusable = true,
                         AllowDrop = true,
                     };
+                    int navigationColumn = periodIndex == 0 ? hour - 1 : 3 + hour;
+                    RovingGridBehavior.SetRowIndex(slot, dayIndex);
+                    RovingGridBehavior.SetColumnIndex(slot, navigationColumn);
+                    SlotRangeBehavior.SetIsEnabled(slot, true);
+                    SlotRangeBehavior.SetRowIndex(slot, dayIndex);
+                    SlotRangeBehavior.SetColumnIndex(slot, navigationColumn);
+                    SlotRangeBehavior.SetLabel(slot, slotTag);
+                    SlotRangeBehavior.SetRangeScope(slot, MasterGrid);
+                    SlotRangeBehavior.SetIsSelected(slot, false);
                     slot.SetResourceReference(StyleProperty, "Ui.Timetable.EmptyCell");
                     slot.GotKeyboardFocus += OnSlotKeyboardFocus;
                     slot.DragOver += OnCellDragOver;
@@ -188,12 +186,18 @@ public partial class WeeklyTimetableGrid : UserControl
     private void OnGridModelChanged()
     {
         RebuildLessonCards();
+        RefreshLegendItems();
         TeacherTab?.SyncGridModelStates(GridModel);
         RefreshEmptySlotStates();
     }
 
     private void RebuildLessonCards()
     {
+        RovingGridCoordinate? focusedCoordinate =
+            (Keyboard.FocusedElement as FrameworkElement)?.DataContext is TimetableGridCell focusedCell
+                ? new RovingGridCoordinate(focusedCell.NavigationRow, focusedCell.NavigationColumn)
+                : null;
+
         foreach (ContentPresenter card in MasterGrid.Children.OfType<ContentPresenter>().ToArray())
         {
             MasterGrid.Children.Remove(card);
@@ -206,6 +210,104 @@ public partial class WeeklyTimetableGrid : UserControl
         {
             MasterGrid.Children.Add(CreateLessonCard(cell));
         }
+
+        if (focusedCoordinate is { } coordinate)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+            {
+                if (FindLessonCard(coordinate) is { } border)
+                {
+                    border.Focus();
+                    return;
+                }
+
+                Border? emptySlot = MasterGrid.Children.OfType<Border>()
+                    .FirstOrDefault(candidate =>
+                        candidate.Focusable
+                        && RovingGridBehavior.GetRowIndex(candidate) == coordinate.Row
+                        && RovingGridBehavior.GetColumnIndex(candidate) == coordinate.Column);
+                emptySlot?.Focus();
+            });
+        }
+    }
+
+    private Border? FindLessonCard(RovingGridCoordinate coordinate)
+    {
+        foreach (ContentPresenter presenter in MasterGrid.Children.OfType<ContentPresenter>())
+        {
+            if (presenter.Content is not TimetableGridCell cell
+                || cell.NavigationRow != coordinate.Row
+                || cell.NavigationColumn != coordinate.Column)
+            {
+                continue;
+            }
+
+            if (GetLessonCard(presenter) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
+    internal bool FocusIssue(TimetableIssueItem issue)
+    {
+        Border? card = FindActivityCard(issue.ActivityId) ?? FindActivityCard(issue.ConflictingActivityId);
+        if (card is null)
+        {
+            return false;
+        }
+
+        card.BringIntoView();
+        return card.Focus();
+    }
+
+    private Border? FindActivityCard(string? activityId)
+    {
+        if (string.IsNullOrWhiteSpace(activityId))
+        {
+            return null;
+        }
+
+        var presenter = MasterGrid.Children.OfType<ContentPresenter>().FirstOrDefault(card =>
+            card.Content is TimetableGridCell cell && cell.Lessons.Any(lesson => lesson.ActivityId == activityId));
+        return presenter is null ? null : GetLessonCard(presenter);
+    }
+
+    private static Border? GetLessonCard(ContentPresenter presenter)
+    {
+        presenter.ApplyTemplate();
+        return FindVisualChildren<Border>(presenter).FirstOrDefault(border => border.Name == "CellCard");
+    }
+
+    private static IEnumerable<T> FindVisualChildren<T>(DependencyObject root) where T : DependencyObject
+    {
+        int count = VisualTreeHelper.GetChildrenCount(root);
+        for (int index = 0; index < count; index++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(root, index);
+            if (child is T match)
+            {
+                yield return match;
+            }
+
+            foreach (T nested in FindVisualChildren<T>(child))
+            {
+                yield return nested;
+            }
+        }
+    }
+
+    private void RefreshLegendItems()
+    {
+        if (FindName("LegendItemsControl") is not ItemsControl legend)
+        {
+            return;
+        }
+
+        IReadOnlyList<TimetableLegendItem>? items = GridModel?.LegendItems;
+        legend.ItemsSource = items;
     }
 
     private ContentPresenter CreateLessonCard(TimetableGridCell cell)
@@ -295,6 +397,7 @@ public partial class WeeklyTimetableGrid : UserControl
         foreach (var slot in MasterGrid.Children.OfType<Border>().Where(border => border.Tag is string))
         {
             var cell = ResolveEmptySlot(slot);
+            slot.DataContext = cell;
             slot.Focusable = TeacherTab is not null && cell?.IsOccupied != true;
             slot.AllowDrop = TeacherTab?.CanEdit == true;
             AutomationProperties.SetName(slot, cell?.AccessibleName ?? (string)slot.Tag);
@@ -308,8 +411,9 @@ public partial class WeeklyTimetableGrid : UserControl
             string border = available is not null ? available.Value ? "Pencil.Success" : "Pencil.Danger"
                 : highlighted ? "Pencil.Primary" : "Pencil.Border";
             slot.SetResourceReference(Border.BorderBrushProperty, border);
-            slot.BorderThickness = new Thickness(highlighted ? 2 : 0.5);
-            slot.Opacity = available is not null || highlighted ? 1 : 0.35;
+            slot.BorderThickness = new Thickness(highlighted ? 2 : 1);
+            slot.Opacity = 1.0;
+            SlotRangeBehavior.SetIsSelected(slot, cell?.IsSelected == true);
         }
     }
 
@@ -711,18 +815,6 @@ public partial class WeeklyTimetableGrid : UserControl
             }
         }
 
-        FocusNavigationDirection? direction = e.Key switch
-        {
-            Key.Left => FocusNavigationDirection.Left,
-            Key.Right => FocusNavigationDirection.Right,
-            Key.Up => FocusNavigationDirection.Up,
-            Key.Down => FocusNavigationDirection.Down,
-            _ => null,
-        };
-        if (direction is { } focusDirection && sender is UIElement focused)
-        {
-            e.Handled = focused.MoveFocus(new TraversalRequest(focusDirection));
-        }
     }
 
     private void OnEditCellActivityClick(object sender, RoutedEventArgs e)

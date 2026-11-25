@@ -388,7 +388,7 @@ public sealed class ImportCenterViewModelTests
             CanCommit: true)
         {
             Warnings = [new RowReject(0, "FET_REPLACES_EXISTING", "Existing timetable will be replaced.")]
-        });
+        }, []);
 
         Assert.True(vm.IsSingleConfirmationVisible);
         Assert.False(vm.CanCommit);
@@ -419,7 +419,7 @@ public sealed class ImportCenterViewModelTests
             [
                 new RowReject(0, ImportErrorCodes.InstitutionCodeMismatch, "Institution does not match.")
             ]
-        });
+        }, []);
 
         Assert.True(vm.IsSingleConfirmationVisible);
         Assert.False(vm.CanCommit);
@@ -1115,6 +1115,177 @@ public sealed class ImportCenterViewModelTests
     }
 
     [Fact]
+    public async Task RepeatedSingleFilePreviewDiscardsPreviousStageToken()
+    {
+        using TestHost host = new();
+        ILocalizer localizer = host.Services.GetRequiredService<ILocalizer>();
+        var clock = new AcademicYear2025Clock();
+        var stages = new ImportStageStore(clock);
+        ImportPipeline pipeline = new(
+            [new FixedImportReader(
+            [
+                new ImportRow(1, new Dictionary<string, string?> { ["code"] = "S1" }),
+            ])],
+            [new PassingValidator()],
+            [new SuccessfulCommitter(ImportKind.MassarStudents)],
+            TestActorProvider.Admin(),
+            localizer.GetString,
+            stages: stages,
+            clock: clock);
+        ImportCenterViewModel vm = CreateImportVm(
+            host, pipeline, localizer, new RecordingErrorSink(), clock);
+        vm.Context = new ImportContext("2025/2026", "INST1", CycleCodes.Collegial, 1);
+        vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.MassarStudents);
+        vm.FilePath = "students.xlsx";
+
+        await vm.PreviewAsync(default);
+        ImportStageToken firstToken = vm.StageTokenForTesting!;
+
+        await vm.PreviewAsync(default);
+
+        Assert.Equal(1, stages.GetUsage().LiveStages);
+        var (_, failure) = await pipeline.CommitAsync(firstToken);
+        Assert.Equal(ImportErrorCodes.StageExpired, failure?.Code);
+        Assert.NotNull(vm.StageTokenForTesting);
+
+        vm.FilePath = "replacement.xlsx";
+
+        Assert.False(vm.CanCommit);
+        Assert.False(vm.CommitCommand.CanExecute(null));
+        Assert.Equal(default, stages.GetUsage());
+    }
+
+    [Fact]
+    public async Task ChangingSingleFileDuringFailedCommitDiscardsReleasedStage()
+    {
+        using TestHost host = new();
+        ILocalizer localizer = host.Services.GetRequiredService<ILocalizer>();
+        var clock = new AcademicYear2025Clock();
+        var stages = new ImportStageStore(clock);
+        var committer = new ThrowingCommitter(new OperationCanceledException());
+        ImportPipeline pipeline = new(
+            [new FixedImportReader(
+            [
+                new ImportRow(1, new Dictionary<string, string?> { ["code"] = "S1" }),
+            ])],
+            [new PassingValidator()],
+            [committer],
+            TestActorProvider.Admin(),
+            localizer.GetString,
+            stages: stages,
+            clock: clock);
+        using ImportCenterViewModel vm = CreateImportVm(
+            host, pipeline, localizer, new RecordingErrorSink(), clock);
+        vm.Context = new ImportContext("2025/2026", "INST1", CycleCodes.Collegial, 1);
+        vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.MassarStudents);
+        vm.FilePath = "students.xlsx";
+        committer.BeforeThrow = () => vm.FilePath = "replacement.xlsx";
+
+        await vm.PreviewAsync(default);
+        ImportStageToken token = Assert.IsType<ImportStageToken>(vm.StageTokenForTesting);
+        await vm.CommitAsync(default);
+
+        Assert.Equal("replacement.xlsx", vm.FilePath);
+        Assert.False(vm.CanCommit);
+        Assert.Equal(default, stages.GetUsage());
+        Assert.Null(stages.Claim(token, out string? errorCode));
+        Assert.Equal(ImportErrorCodes.StageExpired, errorCode);
+    }
+
+    [Fact]
+    public async Task MassarStudentsCommitDetectsDepartedStudentsFromTypedCoverageWithoutKeptRows()
+    {
+        using TestHost host = await CreateSignedInHostAsync();
+        await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2026/2027");
+        await host.Services.GetRequiredService<IStudentRepository>().InsertAsync(new Student
+        {
+            Code = "DEPARTED-001",
+            FullName = "Departed Student",
+            SchoolYear = "2026/2027",
+            CycleCode = CycleCodes.Collegial,
+            Section = "1APIC-1",
+        });
+
+        IReadOnlyList<ImportRow> rows =
+        [
+            new ImportRow(1, new Dictionary<string, string?>(
+                StringComparer.OrdinalIgnoreCase)
+            {
+                ["code"] = "PRESENT-001",
+                ["section"] = "1APIC-1",
+            }),
+        ];
+        StudentRosterCoverage coverage = DepartedStudentsDetector.ExtractCoverage(rows);
+        ImportPipeline pipeline = new(
+            [new FixedImportReader(rows)],
+            [new PassingValidator()],
+            [new SuccessfulCommitter(ImportKind.MassarStudents, coverage)],
+            host.Services.GetRequiredService<IActorProvider>(),
+            host.Services.GetRequiredService<ILocalizer>().GetString);
+        ImportCenterViewModel vm = CreateImportVm(
+            host,
+            pipeline,
+            host.Services.GetRequiredService<ILocalizer>(),
+            new RecordingErrorSink());
+        await vm.RefreshStateAsync();
+        vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.MassarStudents);
+        vm.FilePath = "students.xlsx";
+
+        await vm.PreviewAsync(default);
+        await vm.CommitAsync(default);
+
+        DepartedStudentItem departed = Assert.Single(vm.DepartedStudents);
+        Assert.Equal("DEPARTED-001", departed.Code);
+        Assert.Equal("1APIC-1", departed.Section);
+    }
+
+    [Fact]
+    public async Task FetPreviewPopulatesCycleSwitchBannerFromTypedFetSummary()
+    {
+        using TestHost host = await CreateSignedInHostAsync();
+        await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2026/2027");
+        var stages = new ImportStageStore();
+        FetTimetableSummary summary = new()
+        {
+            SkippedOtherCycleSlots = 1,
+            SkippedOtherCycleCodes = [CycleCodes.Qualifiant],
+        };
+        ImportPipeline pipeline = new(
+            [new FixedImportReader(
+            [
+                new ImportRow(
+                    1,
+                    new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+                    {
+                        ["activity"] = "A1",
+                    }),
+            ])],
+            [new FetSummaryValidator(summary)],
+            [new SuccessfulCommitter(ImportKind.FetTimetable)],
+            host.Services.GetRequiredService<IActorProvider>(),
+            host.Services.GetRequiredService<ILocalizer>().GetString,
+            stages: stages);
+        ImportCenterViewModel vm = CreateGradesImportVm(
+            host,
+            pipeline,
+            new ImportResumeSlot(),
+            new FakeCycleProvider(
+                (CycleCodes.Collegial, "الثانوي الإعدادي", true, "import"),
+                (CycleCodes.Qualifiant, "الثانوي التأهيلي", true, "import")),
+            new FakeDestinationSwitcher(result: true));
+        await vm.RefreshStateAsync();
+        vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.FetTimetable);
+        vm.FilePath = "other-cycle.fet";
+
+        await vm.PreviewAsync(default);
+
+        Assert.True(vm.IsSwitchBannerVisible);
+        Assert.True(vm.CanSwitch);
+        Assert.Contains("الثانوي التأهيلي", vm.SwitchTargetText);
+        Assert.NotNull(vm.StageTokenForTesting);
+    }
+
+    [Fact]
     public async Task CommitCommandExecutesCommitAndPersistsStudentsWhenInvokedThroughGuardedCommand()
     {
         using TestHost host = await CreateSignedInHostAsync();
@@ -1275,6 +1446,54 @@ public sealed class ImportCenterViewModelTests
     }
 
     [Fact]
+    public async Task ClearDataAsyncDiscardsActiveSingleStageTokenEvenWhenContextIsUnchanged()
+    {
+        using TestHost host = await CreateSignedInHostAsync();
+        await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2025/2026");
+        var clock = new AcademicYear2025Clock();
+        var stages = new ImportStageStore(clock);
+        var yearClear = new RecordingYearClear(3);
+        var prompts = new RecordingPrompts();
+        ImportPipeline pipeline = new(
+            [new FixedImportReader([new ImportRow(1, new Dictionary<string, string?> { ["code"] = "S1" })])],
+            [new PassingValidator()],
+            [new SuccessfulCommitter(ImportKind.MassarStudents)],
+            TestActorProvider.Admin(),
+            host.Services.GetRequiredService<ILocalizer>().GetString,
+            stages: stages,
+            clock: clock);
+        using ImportCenterViewModel vm = new(
+            pipeline,
+            host.Services.GetRequiredService<IStudentRepository>(),
+            yearClear,
+            host.Services.GetRequiredService<ISchoolIdentityStore>(),
+            host.Services.GetRequiredService<IActorProvider>(),
+            host.Services.GetRequiredService<Pencil2.Infrastructure.Audit.IAuditReader>(),
+            prompts,
+            host.Services.GetRequiredService<ILocalizer>(),
+            host.Services.GetRequiredService<ISchoolYearProvider>(),
+            new RecordingErrorSink());
+
+        await vm.RefreshStateAsync();
+        ImportTypeCardViewModel card = vm.Cards.Single(c => c.Kind == ImportKind.MassarStudents);
+        card.RecordCount = 3;
+        vm.SelectedCard = card;
+        vm.FilePath = "students.xlsx";
+        await vm.PreviewAsync(default);
+        ImportStageToken token = Assert.IsType<ImportStageToken>(vm.StageTokenForTesting);
+        Assert.Equal(1, stages.GetUsage().LiveStages);
+
+        await ((IAsyncRelayCommand)vm.ClearCommand).ExecuteAsync(null);
+
+        Assert.Null(vm.Review);
+        Assert.Null(vm.StageTokenForTesting);
+        Assert.Empty(vm.UnmappableCodes);
+        Assert.Equal(default, stages.GetUsage());
+        Assert.Null(stages.Claim(token, out string? claimError));
+        Assert.Equal(ImportErrorCodes.StageExpired, claimError);
+    }
+
+    [Fact]
     public async Task CommitUserFacingFailureShowsTheLocalizedReferenceAndNotTheExceptionText()
     {
         using TestHost host = new();
@@ -1291,8 +1510,8 @@ public sealed class ImportCenterViewModelTests
             stages: new ImportStageStore(clock),
             clock: clock);
         var vm = CreateImportVm(host, pipeline, localizer, CreateErrorSink(localizer, FixedId), clock);
-        vm.SetPreviewForTesting(GoodReview(), [new ImportRow(1, new Dictionary<string, string?> { ["code"] = "S1" })]);
         vm.Context = new ImportContext("2025/2026", "INST1", CycleCodes.Collegial, 1);
+        vm.SetPreviewForTesting(GoodReview(), [new ImportRow(1, new Dictionary<string, string?> { ["code"] = "S1" })]);
 
         await vm.CommitAsync(default);
 
@@ -1325,8 +1544,8 @@ public sealed class ImportCenterViewModelTests
             stages: new ImportStageStore(clock),
             clock: clock);
         var vm = CreateImportVm(host, pipeline, localizer, sink, clock);
-        vm.SetPreviewForTesting(GoodReview(), [new ImportRow(1, new Dictionary<string, string?> { ["code"] = "S1" })]);
         vm.Context = new ImportContext("2025/2026", "INST1", CycleCodes.Collegial, 1);
+        vm.SetPreviewForTesting(GoodReview(), [new ImportRow(1, new Dictionary<string, string?> { ["code"] = "S1" })]);
 
         await vm.CommitAsync(default);
 
@@ -1493,6 +1712,7 @@ public sealed class ImportCenterViewModelTests
         ImportCenterViewModel vm = (ImportCenterViewModel)PageViewModelFactory.Create(host.Services, typeof(ImportCenterViewModel));
 
         await vm.ActivateAsync();
+        Assert.Equal(ImportKind.MassarStudents, vm.RecommendedCard?.Kind);
         ImportTypeCardViewModel gradesCard = vm.Cards.Single(c => c.Kind == ImportKind.Grades);
         Assert.False(gradesCard.IsEnabled);
         Assert.Equal(
@@ -1511,7 +1731,7 @@ public sealed class ImportCenterViewModelTests
             SchoolName = "Synthetic School",
         });
         await host.Services.GetRequiredService<IGradeImportStore>()
-            .EnsureSubjectsAsync(["الرياضيات (فرض 1)"]);
+            .EnsureSubjectsAsync(["الرياضيات (فرض 1)", "0019"]);
         await host.Services.GetRequiredService<IGradeStore>().SaveManyAsync(
         [
             new GradeRecord
@@ -1531,6 +1751,7 @@ public sealed class ImportCenterViewModelTests
 
         await vm.RefreshStateAsync();
 
+        Assert.Equal(ImportKind.PprTeachers, vm.RecommendedCard?.Kind);
         Assert.True(gradesCard.IsEnabled);
         Assert.Equal(1, gradesCard.RecordCount);
         Assert.Equal(ImportCardStatus.Imported, gradesCard.Status);
@@ -1869,6 +2090,15 @@ public sealed class ImportCenterViewModelTests
     private static ImportReviewReport GoodReview() =>
         new(ImportKind.MassarStudents, "f.csv", 1, 1, Array.Empty<RowReject>(), Array.Empty<string>(), true);
 
+    private sealed class FixedImportReader(IReadOnlyList<ImportRow> rows) : IImportReader
+    {
+        public bool CanRead(string fileName) => true;
+
+        public Task<IReadOnlyList<ImportRow>> ReadAsync(
+            string path, ImportKind kind, CancellationToken ct = default) =>
+            Task.FromResult(rows);
+    }
+
     private sealed class PassingValidator : IImportValidator
     {
         public ImportKind Kind => ImportKind.MassarStudents;
@@ -1879,14 +2109,63 @@ public sealed class ImportCenterViewModelTests
                 Kind, fileName, rows.Count, rows.Count, Array.Empty<RowReject>(), Array.Empty<string>(), true));
     }
 
+    private sealed class FetSummaryValidator(FetTimetableSummary summary) : IImportValidator
+    {
+        public ImportKind Kind => ImportKind.FetTimetable;
+
+        public Task<ImportReviewReport> ValidateAsync(
+            IReadOnlyList<ImportRow> rows,
+            string fileName,
+            ImportContext context,
+            CancellationToken ct = default) =>
+            Task.FromResult(new ImportReviewReport(
+                Kind,
+                fileName,
+                rows.Count,
+                rows.Count,
+                Array.Empty<RowReject>(),
+                Array.Empty<string>(),
+                CanCommit: true)
+            {
+                FetSummary = summary,
+            });
+    }
+
+    private sealed class SuccessfulCommitter(
+        ImportKind kind,
+        StudentRosterCoverage? studentCoverage = null) : IImportCommitter
+    {
+        public ImportKind Kind => kind;
+
+        public Task<ImportCommitResult> CommitAsync(
+            IReadOnlyList<ImportRow> validRows,
+            ImportReviewReport review,
+            ImportContext context,
+            CancellationToken ct = default) =>
+            Task.FromResult(new ImportCommitResult(
+                Kind,
+                review.FileName,
+                validRows.Count,
+                0,
+                Array.Empty<RowReject>(),
+                ImportSaveState.FullySaved)
+            {
+                StudentCoverage = studentCoverage,
+            });
+    }
+
     private sealed class ThrowingCommitter(Exception error) : IImportCommitter
     {
         public ImportKind Kind => ImportKind.MassarStudents;
+        public Action? BeforeThrow { get; set; }
 
         public Task<ImportCommitResult> CommitAsync(
             IReadOnlyList<ImportRow> validRows, ImportReviewReport review, ImportContext context,
-            CancellationToken ct = default) =>
-            Task.FromException<ImportCommitResult>(error);
+            CancellationToken ct = default)
+        {
+            BeforeThrow?.Invoke();
+            return Task.FromException<ImportCommitResult>(error);
+        }
     }
 
     private sealed class FixedGradesReader(IReadOnlyDictionary<string, string?> metadata) : IKindImportReader

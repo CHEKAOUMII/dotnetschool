@@ -296,9 +296,10 @@ public sealed class FkMatrixTests
     {
         IModel model = ScratchModel();
         List<IForeignKey> keys = model.GetEntityTypes().SelectMany(e => e.GetForeignKeys()).ToList();
-        // 35 after 0010: grades.import_batch_id → grade_import_batches (the batch
+        // 35 after 0010, plus 2 in 0026: grades.subject_code and
+        // teacher_teaching_assignments.subject_code → education_subjects (the batch
         // and change tables themselves are not part of this scratch model).
-        Assert.Equal(35, keys.Count);
+        Assert.Equal(37, keys.Count);
         Assert.All(keys, key => Assert.Equal(DeleteBehavior.Restrict, key.DeleteBehavior));
     }
 
@@ -1219,7 +1220,7 @@ public sealed class FkMatrixTests
         var (success, error, updated) = await commands.UpdateAsync(
             1, new Dictionary<string, object?> { ["level"] = "L9" });
         Assert.False(success);
-        Assert.Equal("No valid fields to update", error);
+        Assert.Equal("لا توجد حقول صالحة للتحديث.", error);
         Assert.Equal(0, updated);
         Assert.Null(repo.UpdatedFields);
     }

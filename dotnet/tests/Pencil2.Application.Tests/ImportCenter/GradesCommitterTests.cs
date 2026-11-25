@@ -178,9 +178,10 @@ public sealed class GradesCommitterTests
         double? newGrade,
         string? newAbsence,
         double? oldGrade = null,
-        string? oldAbsence = null) =>
+        string? oldAbsence = null,
+        string? assessmentCode = null) =>
         new(18, code, "تلميذ تجريبي", assessmentLabel,
-            oldGrade, oldAbsence, newGrade, newAbsence);
+            oldGrade, oldAbsence, newGrade, newAbsence, assessmentCode ?? string.Empty);
 
     private static ImportReviewReport Review(
         GradeChange[] changes, int newCount, int changedCount = 0) =>
@@ -393,6 +394,76 @@ public sealed class GradesCommitterTests
         Assert.Equal(ImportErrorCodes.ImportUnavailable, error.Code);
         Assert.Empty(grades.Saved);
         Assert.Empty(import.Batches);
+    }
+
+    [Fact]
+    public async Task ADisplayLabelChangeWithTheSameCanonicalCodeKeepsTheAssessmentTarget()
+    {
+        (GradesCommitter committer, RecordingGradeStore grades, RecordingImportStore import) = Create();
+        // Fresh validation renamed the row-16 header but the marker (and thus the
+        // canonical code) is unchanged: the write must keep its assessment identity.
+        GradeChange change = Change(
+            Code1, "عنوان معدل", newGrade: 14, newAbsence: null,
+            assessmentCode: "EXAM_1");
+
+        ImportCommitResult result = await committer.CommitAsync(
+            [Row(18, Code1, "1")],
+            Review([change], newCount: 1),
+            Context(),
+            NotesCcPreflightFixtures.Extra(),
+            Hash);
+
+        Assert.Equal(ImportSaveState.FullySaved, result.SaveState);
+        GradeRecord saved = Assert.Single(grades.Saved);
+        Assert.Equal("EXAM_1", saved.Assessment);
+        Assert.Equal("الرياضيات (فرض 1)", saved.Subject);
+        Assert.Equal(14, saved.Grade);
+        Assert.Equal(["الرياضيات (فرض 1)"], import.SubjectLabels);
+    }
+
+    [Fact]
+    public async Task AnUnknownCanonicalAssessmentCodeIsRefusedBeforeAnyWrite()
+    {
+        (GradesCommitter committer, RecordingGradeStore grades, RecordingImportStore import) = Create();
+        GradeChange change = Change(
+            Code1, "الفرض الأول", newGrade: 14, newAbsence: null,
+            assessmentCode: "EXAM_99");
+
+        ImportCommitException error = await Assert.ThrowsAsync<ImportCommitException>(() =>
+            committer.CommitAsync(
+                [Row(18, Code1, "1")],
+                Review([change], newCount: 1),
+                Context(),
+                NotesCcPreflightFixtures.Extra(),
+                Hash));
+
+        Assert.Equal(ImportErrorCodes.AssessmentUnresolved, error.Code);
+        Assert.Empty(grades.Saved);
+        Assert.Empty(import.Batches);
+        Assert.Empty(import.Changes);
+    }
+
+    [Fact]
+    public async Task ALegacyLabelOnlyChangeStillResolvesTheKnownHeader()
+    {
+        (GradesCommitter committer, RecordingGradeStore grades, _) = Create();
+        // No canonical code (legacy producer): the known Arabic header is the fallback.
+        GradeChange change = Change(
+            Code1, "الفرض الشفهي", newGrade: null, newAbsence: GradeValues.JustifiedAbsence,
+            assessmentCode: null);
+
+        ImportCommitResult result = await committer.CommitAsync(
+            [Row(18, Code1, "1")],
+            Review([change], newCount: 1),
+            Context(),
+            NotesCcPreflightFixtures.Extra(),
+            Hash);
+
+        Assert.Equal(ImportSaveState.FullySaved, result.SaveState);
+        GradeRecord saved = Assert.Single(grades.Saved);
+        Assert.Equal("ORAL", saved.Assessment);
+        Assert.Equal("الرياضيات (الفرض الشفهي)", saved.Subject);
+        Assert.Equal(GradeValues.JustifiedAbsence, saved.Absence);
     }
 
     [Fact]

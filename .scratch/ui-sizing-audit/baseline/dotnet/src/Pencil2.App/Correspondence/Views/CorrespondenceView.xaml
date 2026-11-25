@@ -1,0 +1,75 @@
+<UserControl x:Class="Pencil2.App.Correspondence.Views.CorrespondenceView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="urn:pencil2-ui"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}">
+  <ui:PageScaffold Title="المراسلات"
+                   Subtitle="متابعة المراسلات الصادرة والواردة وطباعتها">
+    <ui:PageScaffold.Actions>
+      <Button Style="{StaticResource Ui.Button.Toolbar}"
+              Command="{Binding RefreshCommand}"
+              AutomationProperties.Name="تحديث المراسلات">
+        <StackPanel Orientation="Horizontal">
+          <TextBlock Text="{x:Static ui:Icons.Refresh}" Style="{StaticResource Ui.Icon}"
+                     Margin="0,0,8,0" />
+          <TextBlock Text="تحديث" VerticalAlignment="Center" />
+        </StackPanel>
+      </Button>
+    </ui:PageScaffold.Actions>
+
+    <ui:PageScaffold.Filters>
+      <ui:FormField Label="السنة الدراسية" Width="160">
+        <TextBox Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}"
+                 FlowDirection="LeftToRight"
+                 IsReadOnly="True"
+                 AutomationProperties.Name="السنة الدراسية" />
+      </ui:FormField>
+    </ui:PageScaffold.Filters>
+
+    <ui:StateView IsBusy="{Binding IsBusy}"
+                  BusyText="جارٍ تحميل المراسلات…"
+                  IsEmpty="{Binding IsEmpty}"
+                  EmptyIcon="{x:Static ui:Icons.Document}"
+                  EmptyTitle="لا توجد مراسلات"
+                  EmptyText="لم تُسجَّل أي مراسلات لهذه السنة الدراسية بعد."
+                  RetryCommand="{Binding RefreshCommand}">
+      <DataGrid ItemsSource="{Binding Letters}"
+                AutoGenerateColumns="False"
+                CanUserAddRows="False"
+                IsReadOnly="True"
+                SelectionMode="Single"
+                AutomationProperties.Name="جدول المراسلات">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="رمز التلميذ" Binding="{Binding StudentCode}"
+                              ElementStyle="{StaticResource Ui.Cell.Number}" />
+          <DataGridTextColumn Header="الاسم الكامل" Binding="{Binding FullName}"
+                              ElementStyle="{StaticResource Ui.Text.Body}" />
+          <DataGridTextColumn Header="القسم" Binding="{Binding Section}"
+                              ElementStyle="{StaticResource Ui.Text.Body}" />
+          <DataGridTextColumn Header="نوع المراسلة" Binding="{Binding LetterType}"
+                              ElementStyle="{StaticResource Ui.Text.Body}" />
+          <DataGridTextColumn Header="التاريخ" Binding="{Binding LetterDate, StringFormat={}{0:dd/MM/yyyy}}"
+                              ElementStyle="{StaticResource Ui.Cell.Number}" />
+          <DataGridTextColumn Header="مجموع الساعات" Binding="{Binding TotalHours}"
+                              ElementStyle="{StaticResource Ui.Cell.Number}" />
+          <DataGridCheckBoxColumn Header="طبع" Binding="{Binding Printed}">
+            <DataGridCheckBoxColumn.ElementStyle>
+              <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+                <Setter Property="HorizontalAlignment" Value="Center" />
+                <Setter Property="VerticalAlignment" Value="Center" />
+              </Style>
+            </DataGridCheckBoxColumn.ElementStyle>
+          </DataGridCheckBoxColumn>
+        </DataGrid.Columns>
+      </DataGrid>
+    </ui:StateView>
+
+    <ui:PageScaffold.Footer>
+      <ui:InfoBar Message="{Binding StatusMessage}"
+                  Visibility="{Binding StatusMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
+                  AutomationProperties.LiveSetting="Polite"
+                  Margin="0" />
+    </ui:PageScaffold.Footer>
+  </ui:PageScaffold>
+</UserControl>

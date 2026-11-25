@@ -20,6 +20,7 @@ public sealed class StudentProfileViewModelTests
         public string? LastUpdatedBy { get; private set; }
         public IReadOnlyList<ProfileTabRow> Rows { get; set; } = [];
         public int SaveCalls { get; private set; }
+        public Task<SaveTabOutcome>? PendingSave { get; init; }
 
         public Task<IReadOnlyList<ProfileTabRow>> ListTabsAsync(
             string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
@@ -31,7 +32,7 @@ public sealed class StudentProfileViewModelTests
         {
             LastUpdatedBy = updatedBy;
             SaveCalls++;
-            return Task.FromResult(new SaveTabOutcome(SaveTabStatus.Saved, DateTime.UtcNow));
+            return PendingSave ?? Task.FromResult(new SaveTabOutcome(SaveTabStatus.Saved, DateTime.UtcNow));
         }
 
         public Task SaveRiskSnapshotAsync(
@@ -468,5 +469,132 @@ public sealed class StudentProfileViewModelTests
         Assert.True(vm.HasUnsavedChanges);
         Assert.Equal("الجانب الاجتماعي", vm.DirtyTabSummary);
         Assert.Contains("الجانب الاجتماعي", vm.StatusMessage);
+    }
+
+    private sealed class MutableCorrectionSession(ChangingActor actor) : ICorrectionSession
+    {
+        public ActorContext Current => actor.Current;
+        public CorrectionSessionStamp Stamp { get; set; } = new(7, 42, "2025/2026");
+        public CorrectionSessionStamp CorrectionStamp => Stamp;
+    }
+
+    /// <summary>Bumps the session context stamp on the first tab write, simulating a destination switch published mid-save.</summary>
+    private sealed class ScopeBumpRepository(MutableCorrectionSession session) : IProfileRepository
+    {
+        public List<string> SavedTabs { get; } = [];
+        public int SaveCalls { get; private set; }
+        public int SnapshotCalls { get; private set; }
+
+        public Task<IReadOnlyList<ProfileTabRow>> ListTabsAsync(
+            string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<ProfileTabRow>>([]);
+
+        public Task<SaveTabOutcome> SaveTabAsync(
+            string studentCode, string schoolYear, string cycleCode, string tabKey,
+            string sanitizedDataJson, string? updatedBy, DateTime? expectedUpdatedAt = null,
+            CancellationToken ct = default)
+        {
+            SaveCalls++;
+            SavedTabs.Add(tabKey);
+            session.Stamp = session.Stamp with { ContextGeneration = 43, SelectedYear = "2026/2027" };
+            return Task.FromResult(new SaveTabOutcome(SaveTabStatus.Saved, DateTime.UtcNow));
+        }
+
+        public Task SaveRiskSnapshotAsync(
+            string studentCode, string schoolYear, string cycleCode, long? riskScore, string? riskLevel,
+            string? updatedBy, CancellationToken ct = default)
+        {
+            SnapshotCalls++;
+            return Task.CompletedTask;
+        }
+    }
+
+    private static ProfileTabService CreateTabs(
+        IProfileRepository repository, IActorProvider actor, ICorrectionSession? session) =>
+        new(repository, actor, new AcademicWriteGuard(actor,
+            Pencil2.Application.Calendar.PermissiveSchoolYearCalendarSnapshot.Instance, new AcademicYear2025Clock()),
+            session: session);
+
+    [Fact]
+    public async Task SaveAllPinsWritesToCapturedScopeWhenTheContextChangesMidSave()
+    {
+        ChangingActor actor = new();
+        MutableCorrectionSession session = new(actor);
+        ScopeBumpRepository repo = new(session);
+        var vm = new StudentProfileViewModel(
+            CreateTabs(repo, actor, session), actor, new RecordingErrorSink(), new GuidanceProfileQuery(),
+            correctionSession: session)
+        {
+            StudentCode = "ST001",
+            SchoolYear = "2025/2026",
+        };
+        await vm.LoadAsync();
+        vm.Economic.EcoStatus = "poor";
+        vm.Social.FamilyStatus = "orphan";
+
+        await vm.SaveAllTabsAsync();
+
+        // The first tab committed in the captured scope; every later write and the
+        // risk snapshot were refused because the session context moved on.
+        Assert.Equal(["economic"], repo.SavedTabs);
+        Assert.Equal(1, repo.SaveCalls);
+        Assert.Equal(0, repo.SnapshotCalls);
+        Assert.True(vm.HasUnsavedChanges);
+        Assert.Contains("فشل", vm.StatusMessage);
+    }
+
+    [Fact]
+    public async Task LateTabConflictDoesNotChangeTheNewlyLoadedProfilesState()
+    {
+        var pending = new TaskCompletionSource<SaveTabOutcome>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var repository = new EmptyProfileRepository { PendingSave = pending.Task };
+        var actor = TestActorProvider.Admin();
+        var vm = new StudentProfileViewModel(CreateTabs(repository, actor), actor,
+            new RecordingErrorSink(), new GuidanceProfileQuery())
+        {
+            StudentCode = "S1",
+            SchoolYear = "2025/2026",
+        };
+        await vm.LoadAsync();
+        vm.Economic.EcoStatus = "poor";
+        Task<bool> save = vm.SaveTabAsync("economic");
+        Assert.Equal(1, repository.SaveCalls);
+
+        vm.StudentCode = "S2";
+        await vm.LoadAsync();
+        vm.Social.FamilyStatus = "orphan";
+        pending.SetResult(new SaveTabOutcome(SaveTabStatus.Conflict, null));
+
+        Assert.False(await save);
+        Assert.Equal("S2", vm.Profile?.Student?.Code);
+        Assert.False(vm.HasConflict);
+        Assert.True(vm.HasUnsavedChanges);
+        Assert.Null(vm.StatusMessage);
+    }
+
+    [Fact]
+    public async Task SaveTabRefusesWhenTheScopeDriftedBeforeTheSaveBegins()
+    {
+        ChangingActor actor = new();
+        MutableCorrectionSession session = new(actor);
+        ScopeBumpRepository repo = new(session);
+        var vm = new StudentProfileViewModel(
+            CreateTabs(repo, actor, session), actor, new RecordingErrorSink(), new GuidanceProfileQuery(),
+            correctionSession: session)
+        {
+            StudentCode = "ST001",
+            SchoolYear = "2025/2026",
+        };
+        await vm.LoadAsync();
+        vm.Economic.EcoStatus = "poor";
+        // A destination switch was published between loading and saving.
+        session.Stamp = session.Stamp with { ContextGeneration = 43, SelectedYear = "2026/2027" };
+
+        bool saved = await vm.SaveTabAsync("economic");
+
+        Assert.False(saved);
+        Assert.Equal(0, repo.SaveCalls);
+        Assert.True(vm.HasUnsavedChanges);
+        Assert.False(vm.HasConflict);
     }
 }

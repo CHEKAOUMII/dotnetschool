@@ -111,7 +111,7 @@ public sealed class EfCalculationIssuanceStore : ICalculationIssuanceStore
         {
             IssuanceEntitlement.RequireRead(actor, expectedCycleCode);
         }
-        catch (InvalidOperationException)
+        catch (AuthorizationException)
         {
             return null;
         }
@@ -140,7 +140,7 @@ public sealed class EfCalculationIssuanceStore : ICalculationIssuanceStore
         {
             IssuanceEntitlement.RequireRead(actor, expectedCycleCode);
         }
-        catch (InvalidOperationException)
+        catch (AuthorizationException)
         {
             return null;
         }
@@ -169,7 +169,7 @@ public sealed class EfCalculationIssuanceStore : ICalculationIssuanceStore
         {
             IssuanceEntitlement.RequireRead(actor);
         }
-        catch (InvalidOperationException)
+        catch (AuthorizationException)
         {
             return [];
         }

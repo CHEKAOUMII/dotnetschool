@@ -86,7 +86,7 @@ public static class GradeTeacherCorrection
         ArgumentNullException.ThrowIfNull(request);
         ArgumentException.ThrowIfNullOrWhiteSpace(cycleCode);
 
-        byte[] bytes = JsonSerializer.SerializeToUtf8Bytes(new
+        string inputDigest = ConfirmedCorrectionMatching.ComputeInputDigest(new
         {
             request.GradeId,
             request.SchoolYear,
@@ -107,16 +107,15 @@ public static class GradeTeacherCorrection
             request.ReviewedTarget,
         });
 
-        return new CorrectionOperation(
+        return ConfirmedCorrectionMatching.BuildOperation(
             Operation,
             request.SchoolYear,
             cycleCode,
             Capability.GradesWrite,
-            new CorrectionTarget(
-                "GradeRecord",
-                request.GradeId.ToString(CultureInfo.InvariantCulture),
-                RelatedSection: request.Section,
-                InputDigest: Convert.ToHexString(SHA256.HashData(bytes))));
+            "GradeRecord",
+            request.GradeId.ToString(CultureInfo.InvariantCulture),
+            relatedSection: request.Section,
+            inputDigest: inputDigest);
     }
 
     public static void Validate(GradeTeacherCorrectionRequest request)

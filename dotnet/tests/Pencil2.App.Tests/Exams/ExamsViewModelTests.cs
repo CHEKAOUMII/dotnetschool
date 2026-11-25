@@ -2,6 +2,7 @@
 // with failure-to-sink and busy reset.
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Common.Session;
 using Pencil2.App.Exams;
 using Pencil2.App.Tests.TestDoubles;
 using Pencil2.Application.Exams;
@@ -42,6 +43,37 @@ public sealed class ExamsViewModelTests
     private static ExamSession Session(int id, DateOnly date, TimeOnly startsAt) => new(
         id, "c-prim", "Session " + id, date, startsAt, startsAt.AddHours(2),
         ExamSessionKind.Written, "Math", "TC");
+
+    private sealed class FakeSchoolYearProvider(string? activeYear = "2026/2027") : ISchoolYearProvider
+    {
+        public string? ActiveYear { get; set; } = activeYear;
+        public event Action<string>? ActiveYearChanged;
+
+        public Task<string?> GetActiveAsync(CancellationToken ct = default) =>
+            Task.FromResult(ActiveYear);
+
+        public Task<IReadOnlyList<string>> ListAsync(CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<string>>([ActiveYear ?? "2026/2027"]);
+
+        public Task SetActiveAsync(string schoolYear, CancellationToken ct = default)
+        {
+            ActiveYear = schoolYear;
+            ActiveYearChanged?.Invoke(schoolYear);
+            return Task.CompletedTask;
+        }
+    }
+
+    [Fact]
+    public async Task RoomsActivationSeedsTheSessionSchoolYearFromTheProvider()
+    {
+        FakeExamScheduleService service = new();
+        FakeSchoolYearProvider provider = new("2026/2027");
+        ExamsRoomsViewModel vm = new(service, new RecordingErrorSink(), provider);
+
+        await vm.ActivateAsync();
+
+        Assert.Equal("2026/2027", vm.SchoolYear);
+    }
 
     [Fact]
     public async Task ScheduleLoadCommandLoadsSessionsOrderedByDateAndStart()

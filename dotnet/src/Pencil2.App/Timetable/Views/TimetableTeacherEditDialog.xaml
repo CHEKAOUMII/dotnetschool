@@ -33,7 +33,8 @@
         <ItemsControl.ItemTemplate>
           <DataTemplate>
             <StackPanel Orientation="Horizontal" Margin="0,0">
-              <TextBlock Text="⚠️" Margin="0,0,8,0" Foreground="{DynamicResource Pencil.Danger}" />
+              <TextBlock Text="{x:Static ui:Icons.Warning}" Style="{StaticResource Ui.Icon}"
+                         FontSize="{DynamicResource Pencil.IconSize.Accent}" Margin="0,0,8,0" Foreground="{DynamicResource Pencil.Danger}" />
               <TextBlock Text="{Binding}" Foreground="{DynamicResource Pencil.Danger}" TextWrapping="Wrap" />
             </StackPanel>
           </DataTemplate>
@@ -97,7 +98,7 @@
         <StackPanel Margin="0,0,0,16">
           <TextBlock Text="القاعة" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
           <ComboBox ItemsSource="{Binding AvailableRooms}" SelectedItem="{Binding SelectedRoom}"
-                    IsEnabled="{Binding IsNewRoom, Converter={StaticResource Ui.NotBoolConverter}}"
+                    IsEnabled="{Binding IsNewRoom, Converter={StaticResource Ui.InverseBoolean}}"
                     Margin="0,0,0,4" />
           <CheckBox IsChecked="{Binding IsNewRoom}" Content="قاعة جديدة غير مسجلة" Margin="0,0,0,4" />
           <TextBox Text="{Binding NewRoomLabel, UpdateSourceTrigger=PropertyChanged}"
@@ -116,18 +117,18 @@
         <ColumnDefinition Width="Auto" />
       </Grid.ColumnDefinitions>
 
+      <!-- Save and Cancel (Primary first in RTL reading order) -->
+      <StackPanel Grid.Column="0" Orientation="Horizontal">
+        <Button Content="حفظ" Style="{StaticResource Ui.Button.Primary}"
+                Command="{Binding SaveCommand}" IsDefault="True" Margin="0,0,8,0" />
+        <Button Content="إلغاء" Style="{StaticResource Ui.Button.Secondary}"
+                Command="{Binding CancelCommand}" IsCancel="True" />
+      </StackPanel>
+
       <!-- Delete Button (if editing) -->
-      <Button Grid.Column="0" Content="حذف الحصة" Style="{StaticResource Ui.Button.Danger}"
+      <Button Grid.Column="2" Content="حذف الحصة" Style="{StaticResource Ui.Button.DangerOutline}"
               Command="{Binding DeleteCommand}"
               Visibility="{Binding CanDelete, Converter={StaticResource Ui.BoolToVisibility}}" />
-
-      <!-- Save and Cancel -->
-      <StackPanel Grid.Column="2" Orientation="Horizontal">
-        <Button Content="إلغاء" Style="{StaticResource Ui.Button.Default}"
-                Command="{Binding CancelCommand}" IsCancel="True" Margin="0,0,8,0" />
-        <Button Content="تطبيق وحفظ" Style="{StaticResource Ui.Button.Primary}"
-                Command="{Binding SaveCommand}" IsDefault="True" />
-      </StackPanel>
     </Grid>
 
   </Grid>

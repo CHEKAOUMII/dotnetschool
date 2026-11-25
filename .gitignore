@@ -3,6 +3,7 @@ bin/
 obj/
 out/
 TestResults/
+/dotnet/artifacts/
 .vs/
 *.user
 *.suo
@@ -32,3 +33,10 @@ acl-recovery/
 
 # Generated migration SQL preview
 dotnet/migrations-preview.sql
+
+# Local build/vendor artifacts (kept on disk, not versioned)
+.scratch/directory-spacing-build/
+dotnet/.grade-sheet-verification/
+.scratch/teacher-personal-form/execution/pylibs/
+__pycache__/
+*.pyc

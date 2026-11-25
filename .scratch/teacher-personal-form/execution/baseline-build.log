@@ -1,0 +1,13 @@
+  Determining projects to restore...
+  All projects are up-to-date for restore.
+  Pencil2.Domain -> D:\Projects\dotnetschool\.scratch\teacher-personal-form\execution\baseline-artifacts\bin\Pencil2.Domain\debug\Pencil2.Domain.dll
+  Pencil2.Application -> D:\Projects\dotnetschool\.scratch\teacher-personal-form\execution\baseline-artifacts\bin\Pencil2.Application\debug\Pencil2.Application.dll
+  Pencil2.UI -> D:\Projects\dotnetschool\.scratch\teacher-personal-form\execution\baseline-artifacts\bin\Pencil2.UI\debug\Pencil2.UI.dll
+  Pencil2.Infrastructure -> D:\Projects\dotnetschool\.scratch\teacher-personal-form\execution\baseline-artifacts\bin\Pencil2.Infrastructure\debug\Pencil2.Infrastructure.dll
+  Pencil2.App -> D:\Projects\dotnetschool\.scratch\teacher-personal-form\execution\baseline-artifacts\bin\Pencil2.App\debug\Pencil2.App.dll
+
+Build succeeded.
+    0 Warning(s)
+    0 Error(s)
+
+Time Elapsed 00:00:26.87

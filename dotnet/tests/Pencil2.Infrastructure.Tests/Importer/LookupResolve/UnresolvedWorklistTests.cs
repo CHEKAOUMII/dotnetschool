@@ -477,15 +477,15 @@ public sealed class UnresolvedWorklistTests : IDisposable
         await sink.UpsertAsync(PendingRow(entityRowId: 8, suggested: null));
         var service = new UnresolvedWorklistService(sink, new RecordingAliasWriter(), NoTransactionUnit);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        await Assert.ThrowsAsync<BusinessRuleException>(() =>
             service.AcceptSuggestionAsync("students", 3, "level", "r"));
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        await Assert.ThrowsAsync<BusinessRuleException>(() =>
             service.AcceptSuggestionAsync("students", 8, "level", "r", scopeCycle: Qualifiant));
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        await Assert.ThrowsAsync<BusinessRuleException>(() =>
             service.AcceptSuggestionAsync("students", 404, "level", "r", scopeCycle: Qualifiant));
 
         await service.RejectAsync("students", 3, "level", "r");
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        await Assert.ThrowsAsync<BusinessRuleException>(() =>
             service.AcceptSuggestionAsync("students", 3, "level", "r", scopeCycle: Qualifiant));
     }
 
@@ -496,9 +496,9 @@ public sealed class UnresolvedWorklistTests : IDisposable
         await sink.UpsertAsync(PendingRow(column: "cycle_code", suggested: Qualifiant));
         var service = new UnresolvedWorklistService(sink, new RecordingAliasWriter(), NoTransactionUnit);
 
-        InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        BusinessRuleException ex = await Assert.ThrowsAsync<BusinessRuleException>(() =>
             service.AcceptSuggestionAsync("students", 3, "cycle_code", "r", scopeCycle: Qualifiant));
-        Assert.Contains("cycle", ex.Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("السلك", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]

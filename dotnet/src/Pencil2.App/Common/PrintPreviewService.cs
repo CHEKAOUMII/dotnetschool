@@ -3,6 +3,7 @@
 // (A4, letterhead from SchoolIdentity, row count, school year, date, optional
 // signature block) so every reconstructed page previews the same way. Print
 // with zero rows is rejected, like the legacy pages.
+using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Infrastructure.Reporting;
@@ -20,7 +21,10 @@ public sealed record PrintPreviewRequest(
     string? CycleCode = null,
     IReadOnlyDictionary<string, object?>? ExtraFields = null);
 
-public sealed record PrintPreviewOutcome(bool Ok, string? Error, byte[]? Pdf = null);
+public sealed record PrintPreviewOutcome(bool Ok, string? Error, byte[]? Pdf = null, bool IsCancelled = false)
+{
+    public static PrintPreviewOutcome Cancelled { get; } = new(false, null, null, IsCancelled: true);
+}
 
 public sealed class PrintPreviewService
 {
@@ -90,14 +94,25 @@ public sealed class PrintPreviewService
 
         try
         {
+            ct.ThrowIfCancellationRequested();
             SchoolIdentity identity = await _identity.GetAsync(ct).ConfigureAwait(false);
             ReportData data = BuildReportData(request, identity);
             byte[] pdf = await _renderer.RenderPreviewAsync(data, 1, ct).ConfigureAwait(false);
             return new PrintPreviewOutcome(true, null, pdf);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (OperationCanceledException)
         {
-            return new PrintPreviewOutcome(false, _errors.Describe(ex).Message);
+            return PrintPreviewOutcome.Cancelled;
+        }
+        catch (Exception ex)
+        {
+            UserError err = _errors.Describe(ex);
+            if (err.Kind == ErrorKind.Cancelled)
+            {
+                return PrintPreviewOutcome.Cancelled;
+            }
+
+            return new PrintPreviewOutcome(false, err.Message);
         }
     }
 
@@ -111,14 +126,25 @@ public sealed class PrintPreviewService
 
         try
         {
+            ct.ThrowIfCancellationRequested();
             SchoolIdentity identity = await _identity.GetAsync(ct).ConfigureAwait(false);
             ReportData data = BuildReportData(request, identity);
             byte[] pdf = await _renderer.RenderPdfAsync(data, ct).ConfigureAwait(false);
             return new PrintPreviewOutcome(true, null, pdf);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (OperationCanceledException)
         {
-            return new PrintPreviewOutcome(false, _errors.Describe(ex).Message);
+            return PrintPreviewOutcome.Cancelled;
+        }
+        catch (Exception ex)
+        {
+            UserError err = _errors.Describe(ex);
+            if (err.Kind == ErrorKind.Cancelled)
+            {
+                return PrintPreviewOutcome.Cancelled;
+            }
+
+            return new PrintPreviewOutcome(false, err.Message);
         }
     }
 }

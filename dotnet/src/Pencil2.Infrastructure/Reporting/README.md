@@ -2,7 +2,7 @@
 
 ## Overview
 
-Report definition catalog, page geometry standards, required field validation, and PDF rendering abstractions (`Pencil2.Infrastructure.Reporting`).
+Report definition catalog, page geometry standards, required field validation, and the `IReportRenderer` port (`Pencil2.Infrastructure.Reporting`). `IReportRenderer` is a port only: the app composition registers no production renderer, so the `reports-forms` page is intentionally hidden and unimplemented.
 
 ## Interface
 

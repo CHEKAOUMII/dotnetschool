@@ -15,6 +15,9 @@ using Pencil2.Infrastructure.Encryption;
 using Serilog;
 using System.Windows;
 using System.Windows.Threading;
+#if DEBUG
+using Pencil2.App.Diagnostics;
+#endif
 
 namespace Pencil2.App.Services;
 
@@ -46,22 +49,35 @@ public sealed record Pencil2Options(
 
 public static class AppHostFactory
 {
-    public static IHost Create(string[]? args = null)
+    private static volatile bool s_isFatalOrFailedShutdown;
+
+    internal static bool IsFatalOrFailedShutdown
+    {
+        get => s_isFatalOrFailedShutdown;
+        set => s_isFatalOrFailedShutdown = value;
+    }
+
+    internal static bool ShouldRunExitBackup(
+        bool recoveryMode,
+        bool isFatalOrFailedShutdown,
+        DatabaseLifecycleState? lifecycleState) =>
+        !recoveryMode && !isFatalOrFailedShutdown && lifecycleState != DatabaseLifecycleState.Closing;
+
+    public static IHost Create(string[]? args = null) => CreateHostBuilder(args).Build();
+
+    /// <summary>
+    /// Builds the host pipeline without building the container, so configuration
+    /// composition can be exercised with a temporary content root.
+    /// </summary>
+    internal static IHostBuilder CreateHostBuilder(string[]? args)
     {
         // Production startup ordering: the SQLCipher native provider must win
         // before any connection (EF or direct) opens. App.OnStartup also calls
         // this first; repeating it here keeps non-WPF hosts (tests, tools) safe.
         SqliteConnectionFactory.EnsureInitialized();
 
-        var host = Host.CreateDefaultBuilder(args)
-            .ConfigureAppConfiguration(config =>
-            {
-                config.AddJsonFile("appsettings.json", optional: true, reloadOnChange: true);
-                if (args is { Length: > 0 })
-                {
-                    config.AddCommandLine(args);
-                }
-            })
+        // Keep the generic host's provider order: command line > environment > JSON.
+        return Host.CreateDefaultBuilder(args)
             // N16: fail at startup, in every environment, when the graph is
             // incomplete or a singleton captures a scoped service.
             .UseDefaultServiceProvider((_, options) => ConfigureProviderValidation(options))
@@ -81,10 +97,7 @@ public static class AppHostFactory
                     .ReadFrom.Services(services);
                 AppLogging.ConfigureFileSink(logger, logPath);
             })
-            .ConfigureServices((context, services) => ConfigureServices(services, context.Configuration))
-            .Build();
-
-        return host;
+            .ConfigureServices((context, services) => ConfigureServices(services, context.Configuration));
     }
 
     /// <summary>Provider validation is mandatory, so a broken graph never waits for the first navigation.</summary>
@@ -160,6 +173,9 @@ public static class AppHostFactory
             new EfUnitOfWork(provider.GetRequiredService<AmbientDbScope>()),
             provider.GetRequiredService<DatabaseLifecycle>()));
         services.AddPencil2Application();
+#if DEBUG
+        services.AddSingleton<AgentUiBridge>();
+#endif
         services.AddCorrectionStores();
     }
 
@@ -178,6 +194,7 @@ public static class AppHostFactory
                 return;
             }
 
+            IsFatalOrFailedShutdown = true;
             UserError error = errors.Describe(e.Exception);
             Log.Fatal("Fatal UI exception {ErrorId}; shutting down", error.ErrorId);
             System.Windows.MessageBox.Show(

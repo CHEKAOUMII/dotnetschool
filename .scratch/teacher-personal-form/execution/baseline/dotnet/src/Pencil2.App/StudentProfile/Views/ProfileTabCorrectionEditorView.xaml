@@ -1,0 +1,324 @@
+<UserControl xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="urn:pencil2-ui"
+             xmlns:tabs="clr-namespace:Pencil2.App.StudentProfile.Tabs"
+             xmlns:local="clr-namespace:Pencil2.App.StudentProfile.Views"
+             x:Class="Pencil2.App.StudentProfile.Views.ProfileTabCorrectionEditorView"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}">
+  <UserControl.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/Pencil2.UI;component/Themes/ProfileForms.xaml"/>
+      </ResourceDictionary.MergedDictionaries>
+
+      <!-- Radio and Toggle Option Templates -->
+      <DataTemplate x:Key="ProfileRadioOption">
+        <RadioButton Style="{StaticResource Ui.Profile.Radio}"
+                     Foreground="{DynamicResource Pencil.TextMain}"
+                     Content="{Binding Option.LabelAr}"
+                     IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                     GroupName="{Binding Tag, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                     AutomationProperties.Name="{Binding Option.LabelAr}"
+                     Margin="0,0,12,8"/>
+      </DataTemplate>
+      <DataTemplate x:Key="ProfileToggleOption">
+        <ToggleButton Content="{Binding Option.LabelAr}"
+                      IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                      Style="{StaticResource Ui.Profile.Toggle}"
+                      AutomationProperties.Name="{Binding Option.LabelAr}"/>
+      </DataTemplate>
+
+    <!-- 1. Economic Tab Template -->
+    <DataTemplate DataType="{x:Type tabs:EconomicTabViewModel}">
+      <StackPanel>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="الوضع الاقتصادي العام" Margin="0,0,0,8">
+          <ItemsControl ItemsSource="{Binding RadioGroups[eco_status]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Correction_Economic_eco_status">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </ui:FormField>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="مصدر الدخل الأساسي" Margin="0,0,0,8">
+          <ItemsControl ItemsSource="{Binding RadioGroups[income_source]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Correction_Economic_income_source">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </ui:FormField>
+        <UniformGrid Columns="3" Margin="0,0,0,8">
+          <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="عدد أفراد الأسرة" Margin="0,0,8,0">
+            <TextBox Text="{Binding FamilySize, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="عدد أفراد الأسرة"/>
+          </ui:FormField>
+          <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="عدد الأبناء في التمدرس" Margin="0,0,8,0">
+            <TextBox Text="{Binding SchoolingChildren, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="عدد الأبناء في التمدرس"/>
+          </ui:FormField>
+          <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="مسافة المنزل (كم)">
+            <TextBox Text="{Binding DistanceKm, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="مسافة المنزل (كم)"/>
+          </ui:FormField>
+        </UniformGrid>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="وسيلة التنقل" Margin="0,0,0,8">
+          <ItemsControl ItemsSource="{Binding RadioGroups[transport]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Correction_Economic_transport">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </ui:FormField>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="برامج الدعم" Margin="0,0,0,8">
+          <ItemsControl ItemsSource="{Binding SupportPrograms}" ItemTemplate="{StaticResource ProfileToggleOption}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </ui:FormField>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="الاحتياجات غير المغطاة" Margin="0,0,0,8">
+          <ItemsControl ItemsSource="{Binding UnmetNeeds}" ItemTemplate="{StaticResource ProfileToggleOption}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </ui:FormField>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="ملاحظات اقتصادية" Margin="0,0,0,8">
+          <TextBox Text="{Binding Notes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" AutomationProperties.Name="ملاحظات اقتصادية"/>
+        </ui:FormField>
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- 2. Social Tab Template -->
+    <DataTemplate DataType="{x:Type tabs:SocialTabViewModel}">
+      <StackPanel>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="الوضع الأسري" Margin="0,0,0,8">
+          <ItemsControl ItemsSource="{Binding RadioGroups[family_status]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Correction_Social_family_status">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </ui:FormField>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="المستوى التعليمي للوالدين" Margin="0,0,0,8">
+          <ItemsControl ItemsSource="{Binding RadioGroups[parents_edu]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Correction_Social_parents_edu">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </ui:FormField>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="مساحة السكن" Margin="0,0,0,8">
+          <ItemsControl ItemsSource="{Binding RadioGroups[housing]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Correction_Social_housing">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </ui:FormField>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="مكان للمراجعة بالمنزل" Margin="0,0,0,8">
+          <ItemsControl ItemsSource="{Binding RadioGroups[study_place]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Correction_Social_study_place">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </ui:FormField>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="العلاقة مع الأساتذة" Margin="0,0,0,8">
+          <ItemsControl ItemsSource="{Binding RadioGroups[teachers_rel]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Correction_Social_teachers_rel">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </ui:FormField>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="العلاقة مع الزملاء" Margin="0,0,0,8">
+          <ItemsControl ItemsSource="{Binding RadioGroups[peers_rel]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Correction_Social_peers_rel">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </ui:FormField>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="المخاطر الاجتماعية" Margin="0,0,0,8">
+          <ItemsControl ItemsSource="{Binding SocialRisks}" ItemTemplate="{StaticResource ProfileToggleOption}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </ui:FormField>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="ملاحظات اجتماعية" Margin="0,0,0,8">
+          <TextBox Text="{Binding Notes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" AutomationProperties.Name="ملاحظات اجتماعية"/>
+        </ui:FormField>
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- 3. Health Tab Template -->
+    <DataTemplate DataType="{x:Type tabs:HealthTabViewModel}">
+      <StackPanel>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="الحالة الصحية العامة" Margin="0,0,0,8">
+          <ItemsControl ItemsSource="{Binding RadioGroups[health_gen]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Correction_Health_health_gen">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </ui:FormField>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="إعاقة أو احتياج خاص" Margin="0,0,0,8">
+          <ItemsControl ItemsSource="{Binding RadioGroups[disability]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Correction_Health_disability">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </ui:FormField>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="صعوبات التعلم والإعاقات" Margin="0,0,0,8">
+          <ItemsControl ItemsSource="{Binding LearningDisorders}" ItemTemplate="{StaticResource ProfileToggleOption}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </ui:FormField>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="النوم" Margin="0,0,0,8">
+          <ItemsControl ItemsSource="{Binding RadioGroups[sleep]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Correction_Health_sleep">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </ui:FormField>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="التغذية" Margin="0,0,0,8">
+          <ItemsControl ItemsSource="{Binding RadioGroups[nutrition]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Correction_Health_nutrition">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </ui:FormField>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="السلوكيات المؤثرة على الصحة" Margin="0,0,0,8">
+          <ItemsControl ItemsSource="{Binding Substances}" ItemTemplate="{StaticResource ProfileToggleOption}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </ui:FormField>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="أمراض مزمنة" Margin="0,0,0,8">
+          <TextBox Text="{Binding Chronic, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="أمراض مزمنة"/>
+        </ui:FormField>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="يتلقى علاجاً" Margin="0,0,0,8">
+          <ItemsControl ItemsSource="{Binding RadioGroups[treatment]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Correction_Health_treatment">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </ui:FormField>
+        <UniformGrid Columns="3" Margin="0,0,0,8">
+          <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="الحالة المزاجية (1-5)" Margin="0,0,8,0">
+            <TextBox Text="{Binding Mood, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="الحالة المزاجية"/>
+          </ui:FormField>
+          <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="الدافعية (1-5)" Margin="0,0,8,0">
+            <TextBox Text="{Binding Motivation, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="الدافعية"/>
+          </ui:FormField>
+          <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="الثقة بالنفس (1-5)">
+            <TextBox Text="{Binding Confidence, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="الثقة بالنفس"/>
+          </ui:FormField>
+        </UniformGrid>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="الأعراض النفسية" Margin="0,0,0,8">
+          <ItemsControl ItemsSource="{Binding PsychSymptoms}" ItemTemplate="{StaticResource ProfileToggleOption}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </ui:FormField>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="دعم نفسي حالي" Margin="0,0,0,8">
+          <ItemsControl ItemsSource="{Binding RadioGroups[psych_support]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Correction_Health_psych_support">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </ui:FormField>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="الحاجة إلى إحالة" Margin="0,0,0,8">
+          <ItemsControl ItemsSource="{Binding RadioGroups[psych_referral]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Correction_Health_psych_referral">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </ui:FormField>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="ملاحظات صحية" Margin="0,0,0,8">
+          <TextBox Text="{Binding HealthNotes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="50" AutomationProperties.Name="ملاحظات صحية"/>
+        </ui:FormField>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="ملاحظات نفسية" Margin="0,0,0,8">
+          <TextBox Text="{Binding PsychNotes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="50" AutomationProperties.Name="ملاحظات نفسية"/>
+        </ui:FormField>
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- 4. Followup Tab Template -->
+    <DataTemplate DataType="{x:Type tabs:FollowupTabViewModel}">
+      <StackPanel>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="اسم ولي الأمر" Margin="0,0,0,8">
+          <TextBox Text="{Binding GuardianName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="اسم ولي الأمر"/>
+        </ui:FormField>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="هاتف ولي الأمر" Margin="0,0,0,8">
+          <TextBox Text="{Binding GuardianPhone, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="هاتف ولي الأمر"/>
+        </ui:FormField>
+        <UniformGrid Columns="2" Margin="0,0,0,8">
+          <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="عدد الاتصالات" Margin="0,0,8,0">
+            <TextBox Text="{Binding CallsCount, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="عدد الاتصالات"/>
+          </ui:FormField>
+          <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="عدد اللقاءات">
+            <TextBox Text="{Binding MeetingsCount, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="عدد اللقاءات"/>
+          </ui:FormField>
+        </UniformGrid>
+        <UniformGrid Columns="2" Margin="0,0,0,8">
+          <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="آخر اتصال (yyyy-MM-dd)" Margin="0,0,8,0">
+            <TextBox Text="{Binding LastContact, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="آخر اتصال (yyyy-MM-dd)"/>
+          </ui:FormField>
+          <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="تاريخ المتابعة القادمة (yyyy-MM-dd)">
+            <TextBox Text="{Binding NextDate, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="تاريخ المتابعة القادمة (yyyy-MM-dd)"/>
+          </ui:FormField>
+        </UniformGrid>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="الإجراءات المتخذة" Margin="0,0,0,8">
+          <ItemsControl ItemsSource="{Binding ActionsTaken}" ItemTemplate="{StaticResource ProfileToggleOption}">
+            <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+          </ItemsControl>
+        </ui:FormField>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="ملاحظات المقابلة" Margin="0,0,0,8">
+          <TextBox Text="{Binding InterviewNotes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="50" AutomationProperties.Name="ملاحظات المقابلة"/>
+        </ui:FormField>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="خطة التدخل" Margin="0,0,0,8">
+          <TextBox Text="{Binding PlanNotes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="50" AutomationProperties.Name="خطة التدخل"/>
+        </ui:FormField>
+      </StackPanel>
+    </DataTemplate>
+
+    <!-- 5. Guidance Tab Template -->
+    <DataTemplate DataType="{x:Type tabs:GuidanceTabViewModel}">
+      <StackPanel>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="الشعبة الحالية" Margin="0,0,0,8">
+          <TextBox Text="{Binding CurrentStream, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="الشعبة الحالية"/>
+        </ui:FormField>
+        <UniformGrid Columns="2" Margin="0,0,0,8">
+          <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="اللغة العربية" Margin="0,0,8,8">
+            <TextBox Text="{Binding LitArabic, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="اللغة العربية"/>
+          </ui:FormField>
+          <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="اللغة الفرنسية" Margin="0,0,0,8">
+            <TextBox Text="{Binding LitFrench, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="اللغة الفرنسية"/>
+          </ui:FormField>
+          <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="اللغة الإنجليزية" Margin="0,0,8,8">
+            <TextBox Text="{Binding LitEnglish, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="اللغة الإنجليزية"/>
+          </ui:FormField>
+          <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="الفلسفة" Margin="0,0,0,8">
+            <TextBox Text="{Binding LitPhilosophy, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="الفلسفة"/>
+          </ui:FormField>
+          <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="التاريخ والجغرافيا" Margin="0,0,8,8">
+            <TextBox Text="{Binding LitHistory, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="التاريخ والجغرافيا"/>
+          </ui:FormField>
+          <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="الرياضيات" Margin="0,0,0,8">
+            <TextBox Text="{Binding SciMath, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="الرياضيات"/>
+          </ui:FormField>
+          <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="الفيزياء والكيمياء" Margin="0,0,8,8">
+            <TextBox Text="{Binding SciPhysics, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="الفيزياء والكيمياء"/>
+          </ui:FormField>
+          <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="علوم الحياة والأرض" Margin="0,0,0,8">
+            <TextBox Text="{Binding SciSvt, Mode=TwoWay, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="علوم الحياة والأرض"/>
+          </ui:FormField>
+        </UniformGrid>
+        <ui:FormField Style="{StaticResource Ui.Profile.FormField}" Label="ملاحظات وتوصيات التوجيه" Margin="0,0,0,8">
+          <TextBox Text="{Binding Notes, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" AutomationProperties.Name="ملاحظات وتوصيات التوجيه"/>
+        </ui:FormField>
+      </StackPanel>
+    </DataTemplate>
+    </ResourceDictionary>
+  </UserControl.Resources>
+
+  <Border Style="{StaticResource Ui.Card}" Padding="16" Margin="0,0,0,12" BorderThickness="1" BorderBrush="{DynamicResource Pencil.Primary}">
+    <StackPanel>
+      <Grid Margin="0,0,0,12">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <StackPanel>
+          <TextBlock Text="تصحيح تبويب تاريخي" Style="{StaticResource Ui.Text.Title}" Foreground="{DynamicResource Pencil.Primary}" />
+          <WrapPanel Margin="0,4,0,0">
+            <TextBlock Text="{Binding StudentName}" Style="{StaticResource Ui.Text.BodyStrong}" Margin="0,0,12,0" />
+            <TextBlock Text="{Binding StudentCode}" FlowDirection="LeftToRight" Style="{StaticResource Ui.Text.Muted}" Margin="0,0,12,0" />
+            <TextBlock Text="{Binding SchoolYear, StringFormat='السنة: {0}'}" Style="{StaticResource Ui.Text.Muted}" Margin="0,0,12,0" />
+            <TextBlock Text="{Binding CycleCode, StringFormat='السلك: {0}'}" Style="{StaticResource Ui.Text.Muted}" Margin="0,0,12,0" />
+            <TextBlock Text="{Binding TabLabel, StringFormat='التبويب: {0}'}" Style="{StaticResource Ui.Text.BodyStrong}" Margin="0,0,12,0" />
+            <TextBlock Text="{Binding ExistingStatusText}" Style="{StaticResource Ui.Text.Muted}" />
+          </WrapPanel>
+        </StackPanel>
+      </Grid>
+
+      <ui:InfoBar Severity="Info"
+                  Title="نطاق التعديل الاستثنائي"
+                  Message="يقتصر هذا التعديل على هذا التبويب فقط للسنة الدراسية المحددة. مؤشر الخطر وسجلات الإصدارات السابقة تبقى دون أي تغيير، ولن يتم تدوين أي بيانات حساسة في سجل التدقيق."
+                  IsClosable="False"
+                  Margin="0,0,0,12" />
+
+      <!-- Typed Tab Editor Content -->
+      <Border Background="{DynamicResource Pencil.Surface}" Padding="12" CornerRadius="8" Margin="0,0,0,12">
+        <StackPanel>
+          <TextBlock Text="القيم المصرح بتعديلها في هذا التبويب:" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8" />
+          <ContentControl Content="{Binding ProposedTab}" />
+        </StackPanel>
+      </Border>
+
+      <!-- Action Buttons -->
+      <WrapPanel HorizontalAlignment="Left">
+        <Button Content="مراجعة وتأكيد التصحيح"
+                Command="{Binding ConfirmCommand}"
+                Style="{StaticResource Ui.Button.Primary}"
+                Margin="0,0,8,0"
+                AutomationProperties.Name="تأكيد تصحيح التبويب" />
+        <Button Content="إلغاء"
+                Command="{Binding CancelCommand}"
+                Style="{StaticResource Ui.Button.Toolbar}"
+                AutomationProperties.Name="إلغاء التصحيح" />
+      </WrapPanel>
+    </StackPanel>
+  </Border>
+</UserControl>

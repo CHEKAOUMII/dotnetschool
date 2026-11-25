@@ -127,9 +127,10 @@ public sealed class Pencil2DbContextFactory : IDbContextFactory<Pencil2DbContext
         // R4: fail closed before the first encrypted connection is opened.
         _ = _encryptionEnabled && _cipherProviderVerified.Value;
 
+        // Do not suppress PendingModelChangesWarning: a model/migration mismatch must
+        // fail at migrate/startup instead of silently running against a stale schema.
         var options = new DbContextOptionsBuilder<Pencil2DbContext>()
             .UseSqlite(SqliteConnectionFactory.BuildConnectionString(_dbPath))
-            .ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning))
             .AddInterceptors(
                 new SqlitePragmaInterceptor(_keyProvider, _encryptionEnabled),
                 _auditInterceptor)

@@ -4,12 +4,17 @@
 // No business logic lives in these viewmodels — role/cycle checks stay in
 // Application services.
 
+using System.ComponentModel;
 using System.Windows.Input;
+using Pencil2.App.Common.Documents;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
+using Pencil2.App.Services;
+using Pencil2.App.StudentProfile;
 using Pencil2.Application.Auth;
+using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
 
 namespace Pencil2.App.Students;
@@ -17,8 +22,8 @@ namespace Pencil2.App.Students;
 /// <summary>
 /// students-list page: read-only roster with free-text search (name/Massar code,
 /// birth-date fallback), level/class/gender filters, sortable headers (ar),
-/// 25/page paging, count badge, student card dialog, print of all filtered rows,
-/// full-profile navigation and an import shortcut. Legacy parity: searchStudents,
+/// 25/page paging, count badge, inline student profile, print of all filtered rows,
+/// and an import shortcut. Legacy parity: searchStudents,
 /// sl_filters persistence, PAGE_SIZE 25, '#' unsortable, Ctrl+F in the view.
 /// Delete stays in students-register (PF-5, pending Q2): the command is kept for
 /// compatibility but unbound in the view.
@@ -34,10 +39,14 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
     private readonly StudentCommandService _commands;
     private readonly IActorProvider _actor;
     private readonly IUserPrompts _prompts;
+    private readonly IMessageService? _messages;
     private readonly IStudentListQueryService _listQueries;
-    private readonly IStudentCardQuery _cardQuery;
+    private readonly Func<StudentProfileViewModel> _createProfile;
     private readonly IStudentListFilterStore _filterStore;
     private readonly IStudentListPrintService _printer;
+    private readonly IDocumentOutputService? _documents;
+    private readonly ISchoolIdentityStore? _identityStore;
+    private readonly IAsyncRelayCommand _pdfPreviewCommand;
     private readonly INavigationService? _navigation;
     private readonly ISchoolYearProvider? _yearProvider;
     private readonly TimeProvider _clock;
@@ -57,6 +66,10 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
 
     private bool _restoringFilters;
     private bool _optionsLoaded;
+    private bool _hasPendingSearch;
+    private bool _showSeal;
+    private int _loadGeneration;
+    private CancellationTokenSource? _loadCts;
     private string? _loadedSchoolYear;
     private List<StudentDto> _roster = [];
     private List<StudentDto> _filtered = [];
@@ -69,28 +82,36 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
         IActorProvider actor, IUserPrompts prompts,
         ICommandErrorSink errors,
         IStudentListQueryService listQueries,
-        IStudentCardQuery cardQuery,
+        Func<StudentProfileViewModel> createProfile,
         IStudentListFilterStore filterStore,
         IStudentListPrintService printer,
         INavigationService? navigation = null,
         ISchoolYearProvider? yearProvider = null,
-        TimeProvider? timeProvider = null)
+        TimeProvider? timeProvider = null,
+        IDocumentOutputService? documentOutput = null,
+        ISchoolIdentityStore? identityStore = null,
+        IMessageService? messages = null)
         : base(errors)
     {
         _queries = queries;
         _commands = commands;
         _actor = actor;
         _prompts = prompts;
+        _messages = messages;
         _listQueries = listQueries;
-        _cardQuery = cardQuery;
+        _createProfile = createProfile;
         _filterStore = filterStore;
         _printer = printer;
+        _documents = documentOutput;
+        _identityStore = identityStore;
         _navigation = navigation;
         _yearProvider = yearProvider;
         _clock = timeProvider ?? TimeProvider.System;
         _searchDebouncer = new Debouncer(TimeSpan.FromMilliseconds(SearchDebounceMs), errors.Report, timeProvider);
 
-        _loadCommand = GuardedCommand(ct => LoadAsync(ct));
+        _loadCommand = GuardedCommand(
+            ct => LoadAsync(ct),
+            options: AsyncRelayCommandOptions.AllowConcurrentExecutions);
         LoadCommand = _loadCommand;
         SearchCommand = GuardedCommand(ct => SearchNowAsync(ct));
         ClearFiltersCommand = GuardedCommand(ct => ClearFiltersAsync(ct));
@@ -107,16 +128,11 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
             (parameter, _) => parameter is int page ? GoToPageAsync(page) : Task.CompletedTask,
             parameter => parameter is int page && page >= 1 && page <= TotalPages && page != Page);
         GoToPageCommand = _goToPageCommand;
-        OpenCardCommand = GuardedCommand<object?>(
-            (parameter, ct) => OpenCardAsync(ResolveCardStudent(parameter), ct));
-        CloseCardCommand = GuardedCommand(_ =>
-        {
-            CloseCard();
-            return Task.CompletedTask;
-        });
+        OpenProfileCommand = GuardedCommand<StudentListRow>(OpenProfileAsync);
         _printCommand = GuardedCommand(ct => PrintAsync(ct), () => Total > 0);
         PrintCommand = _printCommand;
-        NavigateToProfileCommand = GuardedCommand(ct => NavigateToProfileAsync(ct));
+        _pdfPreviewCommand = GuardedCommand(PreviewPdfAsync, () => _documents is not null && Total > 0 && !IsBusy);
+        PdfPreviewCommand = _pdfPreviewCommand;
         OpenImportCommand = GuardedCommand(ct => OpenImportCenterAsync(ct));
         _deleteCommand = GuardedCommand(ct => DeleteSelectedAsync(ct), () => Selected is not null);
         DeleteCommand = _deleteCommand;
@@ -131,10 +147,9 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
     public ICommand NextPageCommand { get; }
     public ICommand LastPageCommand { get; }
     public ICommand GoToPageCommand { get; }
-    public ICommand OpenCardCommand { get; }
-    public ICommand CloseCardCommand { get; }
+    public ICommand OpenProfileCommand { get; }
     public ICommand PrintCommand { get; }
-    public ICommand NavigateToProfileCommand { get; }
+    public ICommand PdfPreviewCommand { get; }
     public ICommand OpenImportCommand { get; }
     public ICommand DeleteCommand { get; }
 
@@ -312,39 +327,11 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
         private set => SetProperty(ref _errorMessage, value);
     }
 
-    private bool _isCardOpen;
-    public bool IsCardOpen
+    private StudentProfileViewModel? _openedProfile;
+    public StudentProfileViewModel? OpenedProfile
     {
-        get => _isCardOpen;
-        private set => SetProperty(ref _isCardOpen, value);
-    }
-
-    private bool _isCardLoading;
-    public bool IsCardLoading
-    {
-        get => _isCardLoading;
-        private set => SetProperty(ref _isCardLoading, value);
-    }
-
-    private StudentDto? _cardStudent;
-    public StudentDto? CardStudent
-    {
-        get => _cardStudent;
-        private set => SetProperty(ref _cardStudent, value);
-    }
-
-    private StudentCardDto? _card;
-    public StudentCardDto? Card
-    {
-        get => _card;
-        private set => SetProperty(ref _card, value);
-    }
-
-    private string? _cardError;
-    public string? CardError
-    {
-        get => _cardError;
-        private set => SetProperty(ref _cardError, value);
+        get => _openedProfile;
+        private set => SetProperty(ref _openedProfile, value);
     }
 
     public bool HasActiveSearch =>
@@ -358,38 +345,59 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
     /// <summary>Cancels a pending debounced search. The shell disposes pages on navigation.</summary>
     public override void Dispose()
     {
+        _loadGeneration++;
+        _loadCts?.Cancel();
+        _loadCts?.Dispose();
+        _loadCts = null;
         _searchDebouncer.Dispose();
+        CloseProfile();
         base.Dispose();
     }
 
     /// <summary>Initial load: restores persisted filters, loads the roster, renders page 1.</summary>
     public async Task LoadAsync(CancellationToken ct = default)
     {
+        _loadCts?.Cancel();
+        _loadCts?.Dispose();
+        _loadCts = CancellationTokenSource.CreateLinkedTokenSource(ct, PageToken);
+        CancellationToken loadToken = _loadCts.Token;
+        int myGen = ++_loadGeneration;
         IDisposable busy = BeginBusy();
         try
         {
             if (_yearProvider is not null)
             {
-                SchoolYear = await _yearProvider.GetActiveAsync(ct).ConfigureAwait(true) ?? string.Empty;
+                string activeYear = await _yearProvider.GetActiveAsync(loadToken).ConfigureAwait(true) ?? string.Empty;
+                if (loadToken.IsCancellationRequested || myGen != _loadGeneration)
+                {
+                    return;
+                }
+
+                SetProperty(ref _schoolYear, activeYear, nameof(SchoolYear));
             }
 
             RestoreFilters();
-            // Microsoft.Data.Sqlite "async" calls run synchronously, so both
-            // queries run on the thread pool to keep the UI responsive; the
+            // Microsoft.Data.Sqlite "async" calls run synchronously, so the
+            // load runs on the thread pool to keep the UI responsive; the
             // continuation returns to the UI thread before any bound state changes.
-            // Filter options come from the query service, which merges the
-            // sections-table level derivation (Step 3). Building them from
-            // the stored students.level alone leaves the level filter empty
-            // whenever that column is blank.
+            // Candidate 07: one scoped application load returns the roster rows,
+            // the derived levels, and the initial filter options together, so a
+            // refresh performs exactly one roster read and one derived-level read.
+            // Filter options merge the sections-table level derivation (Step 3);
+            // building them from the stored students.level alone leaves the level
+            // filter empty whenever that column is blank.
             string year = SchoolYear;
             (List<StudentDto> roster, StudentListFilterOptions options) = await Task.Run(async () =>
             {
-                List<StudentDto> rows = (await _listQueries.ListAllAsync(new StudentListFilter(), year, ct)
-                    .ConfigureAwait(false)).ToList();
-                StudentListFilterOptions filterOptions = await _listQueries
-                    .GetFilterOptionsAsync(year, ct).ConfigureAwait(false);
-                return (rows, filterOptions);
-            }, ct).ConfigureAwait(true);
+                StudentListLoad load = await _listQueries.LoadListAsync(year, loadToken)
+                    .ConfigureAwait(false);
+                return (load.Roster.ToList(), load.Options);
+            }, loadToken).ConfigureAwait(true);
+            if (loadToken.IsCancellationRequested || myGen != _loadGeneration)
+            {
+                return;
+            }
+
             _roster = roster;
             _loadedSchoolYear = year;
             _sectionToLevel = options.SectionToLevel;
@@ -405,18 +413,32 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
             ErrorMessage = null;
             ApplyView(resetPage: true, persist: true);
         }
+        catch (OperationCanceledException) when (loadToken.IsCancellationRequested)
+        {
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            if (loadToken.IsCancellationRequested || myGen != _loadGeneration)
+            {
+                return;
+            }
+
             UserError error = DescribeError(ex);
+            if (error.Kind == ErrorKind.Cancelled)
+            {
+                return;
+            }
+
             _roster = [];
             _filtered = [];
+            _hasPendingSearch = false;
             Rows = [];
             Total = 0;
             Page = 1;
             TotalPages = 1;
             PageNumbers = [];
             RangeText = string.Empty;
-            ErrorMessage = error.Kind == ErrorKind.Expected
+            ErrorMessage = error.Kind is ErrorKind.Expected or ErrorKind.Known
                 ? error.Message
                 : "تعذر جلب بيانات التلاميذ. حاول مرة أخرى." + error.ReferenceSuffix;
             FeedbackMessage = "تعذر جلب بيانات التلاميذ.";
@@ -471,58 +493,83 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
         return Task.CompletedTask;
     }
 
-    public async Task OpenCardAsync(StudentDto? student, CancellationToken ct = default)
+    private async Task OpenProfileAsync(StudentListRow? row, CancellationToken ct)
     {
-        if (student is null)
+        if (OpenedProfile is not null || row is null || string.IsNullOrWhiteSpace(row.Student.Code))
         {
             return;
         }
 
-        IsCardOpen = true;
-        IsCardLoading = true;
-        CardError = null;
-        CardStudent = student;
-        Card = null;
+        StudentProfileViewModel profile = _createProfile();
+        profile.PropertyChanged += OnProfilePropertyChanged;
         try
         {
-            Card = await _cardQuery.BuildAsync(student, _loadedSchoolYear ?? SchoolYear, ct).ConfigureAwait(true);
+            Task loading = profile.LoadFromRosterAsync(
+                row.Student, _loadedSchoolYear ?? SchoolYear, ReturnToRosterAsync, ct);
+            OpenedProfile = profile;
+            await loading.ConfigureAwait(true);
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch
         {
-            UserError error = DescribeError(ex);
-            CardError = error.Kind == ErrorKind.Expected
-                ? error.Message
-                : "تعذر تحميل بطاقة التلميذ." + error.ReferenceSuffix;
-            _prompts.Toast(CardError, isError: true);
-        }
-        finally
-        {
-            IsCardLoading = false;
+            if (ReferenceEquals(OpenedProfile, profile))
+            {
+                CloseProfile();
+            }
+            throw;
         }
     }
 
-    public void CloseCard()
+    private async Task ReturnToRosterAsync(CancellationToken ct)
     {
-        IsCardOpen = false;
-        CardStudent = null;
-        Card = null;
-        CardError = null;
+        StudentProfileViewModel? profile = OpenedProfile;
+        if (IsDirty && (_navigation is null || !await _navigation.CanLeaveAsync(ct).ConfigureAwait(true)))
+        {
+            return;
+        }
+        if (ReferenceEquals(OpenedProfile, profile))
+        {
+            CloseProfile();
+        }
+    }
+
+    private void CloseProfile()
+    {
+        if (OpenedProfile is { } profile)
+        {
+            profile.PropertyChanged -= OnProfilePropertyChanged;
+            OpenedProfile = null;
+            IsDirty = false;
+            profile.Dispose();
+        }
+    }
+
+    private void OnProfilePropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(IsDirty) && sender is StudentProfileViewModel profile)
+        {
+            IsDirty = profile.IsDirty;
+        }
+    }
+
+    public bool ShowSeal
+    {
+        get => _showSeal;
+        set => SetProperty(ref _showSeal, value);
     }
 
     public async Task PrintAsync(CancellationToken ct = default)
     {
-        if (Total == 0)
-        {
-            _prompts.Toast("لا توجد بيانات للطباعة", isError: true);
-            return;
-        }
-
         using IDisposable busy = BeginBusy();
         try
         {
-            string classLabel = SelectedClass.Length > 0 ? SelectedClass : "كل الأقسام";
-            await _printer.PrintAsync(
-                new StudentListPrintRequest(_filtered, classLabel, _loadedSchoolYear ?? SchoolYear, _clock.GetLocalNow().DateTime), ct).ConfigureAwait(true);
+            StudentListDocumentSnapshot? snapshot = await PrepareDocumentSnapshotAsync(
+                DocumentOutputTarget.Print, ct).ConfigureAwait(true);
+            if (snapshot is null)
+            {
+                return;
+            }
+
+            await _printer.PrintAsync(snapshot.ToPrintRequest(), ct).ConfigureAwait(true);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -530,32 +577,64 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
         }
     }
 
-    public async Task NavigateToProfileAsync(CancellationToken ct = default)
+    public async Task PreviewPdfAsync(CancellationToken ct = default)
     {
-        string code = Card?.Student.Code ?? Selected?.Student.Code ?? string.Empty;
-        if (code.Length == 0)
+        if (_documents is null)
         {
             return;
         }
 
-        if (_navigation is null)
+        using CancellationTokenSource admission = CancellationTokenSource.CreateLinkedTokenSource(ct, PageToken);
+        StudentListDocumentSnapshot? snapshot = await PrepareDocumentSnapshotAsync(
+            DocumentOutputTarget.Pdf, admission.Token).ConfigureAwait(true);
+        if (snapshot is null)
         {
-            _prompts.Toast("التنقل غير متوفر", isError: true);
             return;
         }
 
-        if (!await _navigation.CanLeaveAsync(ct).ConfigureAwait(true))
-        {
-            return;
-        }
-        bool navigated = await _navigation.NavigateAsync("student-profile-prototype", new Pencil2.App.StudentProfile.StudentProfileRequest(code), ct).ConfigureAwait(true);
-        if (!navigated)
-        {
-            _prompts.Toast("تعذر فتح الملف الكامل", isError: true);
-            return;
-        }
-
+        var document = snapshot.ToPdfDocument();
+        PdfDocumentMetadata metadata = document.Metadata;
+        PreviewAdmission result = await _documents.TryOpenPreviewAsync(
+            new(metadata, document, document.InputSize),
+            admission.Token).ConfigureAwait(true);
+        DocumentPreviewFeedback.NotifyIfClosing(result, _messages, prompts: _prompts);
     }
+
+    private Task<StudentListDocumentSnapshot?> PrepareDocumentSnapshotAsync(
+        DocumentOutputTarget target, CancellationToken ct) =>
+        DocumentSnapshotFactory.PrepareAsync(target, new DocumentSnapshotPreparation<StudentListDocumentSnapshot>
+        {
+            ResolveSelectionAsync = EnsureSelectionFreshAsync,
+            CaptureSelection = CaptureDocumentSnapshot,
+            IdentityStore = _identityStore,
+            AttachBranding = static (snapshot, branding) => snapshot with { Branding = branding },
+            OnEmpty = () => _prompts.Toast(target == DocumentOutputTarget.Print
+                ? "لا توجد بيانات للطباعة" : "لا توجد بيانات للمعاينة", isError: true),
+        }, ct);
+
+    private Task EnsureSelectionFreshAsync(CancellationToken ct)
+    {
+        if (!_optionsLoaded || _hasPendingSearch)
+        {
+            return SearchNowAsync(ct);
+        }
+
+        return Task.CompletedTask;
+    }
+
+    private StudentListDocumentSnapshot CaptureDocumentSnapshot() =>
+        StudentListDocumentSnapshot.Capture(new StudentListDocumentSelection
+        {
+            Rows = _filtered,
+            DocumentSchoolYear = _loadedSchoolYear ?? SchoolYear,
+            SelectedClass = SelectedClass,
+            SelectedLevel = SelectedLevel,
+            SelectedGender = SelectedGender,
+            SearchText = SearchText,
+            SortColumn = SortColumn,
+            SortDescending = SortDescending
+        },
+            _clock.GetLocalNow(), ShowSeal);
 
     public async Task OpenImportCenterAsync(CancellationToken ct = default)
     {
@@ -575,8 +654,14 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
             return;
         }
 
-        bool ok = await _prompts.ConfirmAsync("تأكيد الحذف",
-            $"سيتم حذف التلميذ {student.FullName} ({student.Code}). يمكن استرجاعه لاحقاً.", ct);
+        string confirmMessage = $"سيتم حذف التلميذ {student.FullName} ({student.Code}). يمكن استرجاعه لاحقاً.";
+        bool ok = _messages is not null
+            ? (await _messages.ConfirmAsync(new ConfirmRequest(
+                "تأكيد حذف التلميذ",
+                confirmMessage,
+                ConfirmType.Danger,
+                ConfirmText: "حذف التلميذ"), ct)).Confirmed
+            : await _prompts.ConfirmAsync("تأكيد الحذف", confirmMessage, ct);
         if (!ok)
         {
             return;
@@ -633,6 +718,7 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
     /// <summary>Legacy renderStudents(): filter → sort → slice, all client-side.</summary>
     private void ApplyView(bool resetPage, bool persist)
     {
+        _hasPendingSearch = false;
         _filtered = StudentListFiltering.Sort(
             StudentListFiltering.Apply(_roster, SearchText, SelectedLevel, SelectedClass, SelectedGender, _sectionToLevel, _derivedLevels),
             SortColumn,
@@ -717,6 +803,7 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
             return;
         }
 
+        _hasPendingSearch = true;
         _searchDebouncer.Debounce(_ =>
         {
             ApplyView(resetPage: true, persist: true);
@@ -751,15 +838,19 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
         _nextPageCommand.NotifyCanExecuteChanged();
         _lastPageCommand.NotifyCanExecuteChanged();
         _printCommand.NotifyCanExecuteChanged();
+        _pdfPreviewCommand.NotifyCanExecuteChanged();
         _goToPageCommand.NotifyCanExecuteChanged();
     }
 
-    private StudentDto? ResolveCardStudent(object? parameter) => parameter switch
+    protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
     {
-        StudentListRow row => row.Student,
-        StudentDto student => student,
-        _ => Selected?.Student,
-    };
+        base.OnPropertyChanged(e);
+        if (e.PropertyName == nameof(IsBusy))
+        {
+            _pdfPreviewCommand?.NotifyCanExecuteChanged();
+        }
+    }
+
 }
 
 /// <summary>One grid row: global 1-based index, student, and its effective level

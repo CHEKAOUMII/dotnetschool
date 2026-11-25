@@ -117,6 +117,7 @@ public sealed class DashboardTests
 
             var vm = (DashboardViewModel)PageViewModelFactory.Create(host.Services, typeof(DashboardViewModel));
             Assert.False(vm.IsLoaded);
+            Assert.Equal("بانتظار البيانات", vm.GenderBalanceStatusText);
             // Task 22: awaiting the command's own task replaces the loaded-poll.
             await ((IAsyncRelayCommand)vm.RefreshCommand).ExecuteAsync(null);
 
@@ -124,6 +125,7 @@ public sealed class DashboardTests
             Assert.Equal(cycle, vm.CycleCode);
             Assert.False(vm.HasError);
             Assert.Equal("3", vm.TotalText);
+            Assert.True(vm.HasGenderData);
             BarPair bar = Assert.Single(vm.AgeBars);
             Assert.Equal(DashboardViewModel.MaxBarHeight, bar.FirstHeight);
             Assert.Equal(DashboardViewModel.MaxBarHeight / 2, bar.SecondHeight);
@@ -240,6 +242,162 @@ public sealed class DashboardTests
             RiskCohort unjoinedRisk = vm.Risks.First(r => r.Level == RiskLevel.Warning);
             Assert.Equal(0, unjoinedRisk.Value);
             Assert.Equal(RiskLevel.Monitor, unjoinedRisk.EffectiveLevel);
+        }
+    }
+
+    [Fact]
+    public async Task HomePageComputesSubjectRatiosFromTimetableAndCrossFiltersByLevel()
+    {
+        (TestHost host, string year, string cycle) = await SignedInHostAsync();
+        using (host)
+        {
+            IStudentRepository repo = host.Services.GetRequiredService<IStudentRepository>();
+            int now = DateTime.UtcNow.Year;
+            await repo.InsertAsync(NewStudent("S1", year, cycle, "ذكر", now - 13, "1A"));
+            await repo.InsertAsync(NewStudent("S2", year, cycle, "أنثى", now - 13, "1A"));
+            await repo.InsertAsync(NewStudent("S3", year, cycle, "ذكر", now - 14, "2B"));
+            await repo.InsertAsync(NewStudent("S4", year, cycle, "أنثى", now - 18, "2B"));
+
+            Pencil2.Application.ImportCenter.ITimetableDataStore timetableStore =
+                host.Services.GetRequiredService<Pencil2.Application.ImportCenter.ITimetableDataStore>();
+
+            const string timetableJson = """
+            {
+              "version": 4,
+              "activities": [
+                {
+                  "id": "act-1",
+                  "teacherKey": "tafwij:أستاذ الرياضيات",
+                  "subject": "الرياضيات",
+                  "subjectCode": "MATH",
+                  "students": "1A",
+                  "classes": ["1A"],
+                  "day": "الاثنين",
+                  "period": "morning",
+                  "startSlot": "H1",
+                  "duration": 1
+                },
+                {
+                  "id": "act-2",
+                  "teacherKey": "tafwij:أستاذ الرياضيات",
+                  "subject": "الرياضيات",
+                  "subjectCode": "MATH",
+                  "students": "2B",
+                  "classes": ["2B"],
+                  "day": "الثلاثاء",
+                  "period": "morning",
+                  "startSlot": "H1",
+                  "duration": 1
+                },
+                {
+                  "id": "act-3",
+                  "teacherKey": "tafwij:أستاذ الفيزياء",
+                  "subject": "فيزياء",
+                  "students": "2B G1",
+                  "classes": ["2B"],
+                  "day": "الأربعاء",
+                  "period": "morning",
+                  "startSlot": "H1",
+                  "duration": 1
+                }
+              ]
+            }
+            """;
+
+            await timetableStore.UpsertAsync(year, cycle, timetableJson);
+
+            var vm = (DashboardViewModel)PageViewModelFactory.Create(host.Services, typeof(DashboardViewModel));
+            await ((IAsyncRelayCommand)vm.RefreshCommand).ExecuteAsync(null);
+
+            Assert.True(vm.HasRatioData);
+            Assert.Equal(2, vm.SubjectRatios.Count);
+            Assert.Equal("نسبة الطلاب حسب المادة", vm.SubjectCardTitle);
+
+            SubjectRatioItem math = Assert.Single(vm.SubjectRatios, r => r.Subject == "الرياضيات");
+            Assert.Equal("100% (4 تلميذ)", math.PrimaryMetricText);
+            Assert.Equal("4 تلميذ/أستاذ", math.SecondaryMetricText);
+
+            SubjectRatioItem physics = Assert.Single(vm.SubjectRatios, r => r.Subject == "الفيزياء والكيمياء");
+            Assert.Equal("50% (2 تلميذ)", physics.PrimaryMetricText);
+
+            // Switch to per-teacher view mode
+            vm.SetSubjectViewModeCommand.Execute("teachers");
+            Assert.Equal("نسبة الطلاب لكل معلم حسب المادة", vm.SubjectCardTitle);
+            Assert.Equal("4 تلميذ/أستاذ", vm.SubjectRatios.First(r => r.Subject == "الرياضيات").PrimaryMetricText);
+
+            // Cross-filter by Level 1 ("1A" only has Math, not Physics)
+            vm.SelectLevelCommand.Execute("1");
+            Assert.Single(vm.SubjectRatios);
+            Assert.Equal("الرياضيات", vm.SubjectRatios[0].Subject);
+
+            // Compact zero-risk bar is active when all risks are 0
+            Assert.True(vm.AreAllRisksZero);
+            Assert.True(vm.ShowCompactZeroRisksBar);
+            vm.ToggleExpandZeroRiskCardsCommand.Execute(null);
+            Assert.False(vm.ShowCompactZeroRisksBar);
+            Assert.True(vm.ShowFullRiskCards);
+        }
+    }
+
+    [Fact]
+    public async Task GuardedCommandsAllowNullParameterAndPreserveFallbackBehavior()
+    {
+        (TestHost host, string year, string cycle) = await SignedInHostAsync();
+        using (host)
+        {
+            await host.Services.GetRequiredService<IStudentRepository>()
+                .InsertAsync(NewStudent("COMMANDS-1", year, cycle, "ذكر", 2010, "1A"));
+            var vm = (DashboardViewModel)PageViewModelFactory.Create(host.Services, typeof(DashboardViewModel));
+            await ((IAsyncRelayCommand)vm.RefreshCommand).ExecuteAsync(null);
+
+            Assert.True(vm.SetAgeGenderFilterCommand.CanExecute(null));
+            Assert.True(vm.ToggleAgePercentagesCommand.CanExecute(null));
+            Assert.True(vm.SelectAgeBarCommand.CanExecute(null));
+            Assert.True(vm.ClearSelectedAgeBarCommand.CanExecute(null));
+            Assert.True(vm.SelectLevelCommand.CanExecute(null));
+            Assert.True(vm.ResetLevelFilterCommand.CanExecute(null));
+            Assert.True(vm.SetSubjectViewModeCommand.CanExecute(null));
+            Assert.True(vm.ToggleExpandZeroRiskCardsCommand.CanExecute(null));
+
+            vm.SetAgeGenderFilterCommand.Execute("males");
+            Assert.True(vm.IsAgeFilterMales);
+            vm.SetAgeGenderFilterCommand.Execute(null);
+            Assert.True(vm.IsAgeFilterAll);
+
+            var sampleBar = new BarPair("15", "1", 10, 10, "m", "f", "desc") { Age = 15 };
+            vm.SelectAgeBarCommand.Execute(sampleBar);
+            Assert.Same(sampleBar, vm.SelectedAgeBar);
+            Assert.True(vm.HasSelectedAgeBar);
+            vm.SelectAgeBarCommand.Execute(null);
+            Assert.False(vm.HasSelectedAgeBar);
+
+            vm.SelectAgeBarCommand.Execute(sampleBar);
+            Assert.True(vm.HasSelectedAgeBar);
+            vm.ClearSelectedAgeBarCommand.Execute(null);
+            Assert.False(vm.HasSelectedAgeBar);
+
+            vm.SelectLevelCommand.Execute("1");
+            Assert.True(vm.IsLevelFiltered);
+            vm.SelectLevelCommand.Execute(null);
+            Assert.False(vm.IsLevelFiltered);
+
+            vm.SelectLevelCommand.Execute("1");
+            Assert.True(vm.IsLevelFiltered);
+            vm.ResetLevelFilterCommand.Execute(null);
+            Assert.False(vm.IsLevelFiltered);
+
+            vm.SetSubjectViewModeCommand.Execute("teachers");
+            Assert.Equal("نسبة الطلاب لكل معلم حسب المادة", vm.SubjectCardTitle);
+            vm.SetSubjectViewModeCommand.Execute(null);
+            Assert.Equal("نسبة الطلاب حسب المادة", vm.SubjectCardTitle);
+
+            bool initialExpanded = vm.ExpandZeroRiskCards;
+            vm.ToggleExpandZeroRiskCardsCommand.Execute(null);
+            Assert.NotEqual(initialExpanded, vm.ExpandZeroRiskCards);
+
+            bool initialPercentages = vm.ShowAgePercentages;
+            vm.ToggleAgePercentagesCommand.Execute(null);
+            Assert.NotEqual(initialPercentages, vm.ShowAgePercentages);
         }
     }
 

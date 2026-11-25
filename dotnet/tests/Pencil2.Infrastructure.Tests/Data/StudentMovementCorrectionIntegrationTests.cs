@@ -671,10 +671,11 @@ public sealed class StudentMovementCorrectionIntegrationTests
         using PendingCorrection pending = harness.Execution.Prepare(op);
         using ConfirmedCorrection confirmed = pending.Confirm(request.Reason);
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+        BusinessRuleException ex = await Assert.ThrowsAsync<BusinessRuleException>(
             () => confirmed.ExecuteAsync(token => harness.Service.CorrectHistoricalMovementAsync(request, token)));
 
-        Assert.Contains("not the latest live movement", ex.Message);
+        Assert.Equal("CONCURRENT_CHANGE", ex.Code);
+        Assert.Contains("أحدث حركة نشطة", ex.Message);
     }
 
     [Fact]
@@ -775,7 +776,8 @@ public sealed class StudentMovementCorrectionIntegrationTests
         };
 
         // Keep the genuine reviewed hashes: contradictory descriptors must not decide which rows are saved.
-        await Assert.ThrowsAsync<InvalidOperationException>(() => harness.CorrectAsync(request));
+        BusinessRuleException statusEx = await Assert.ThrowsAsync<BusinessRuleException>(() => harness.CorrectAsync(request));
+        Assert.Equal("CONCURRENT_CHANGE", statusEx.Code);
 
         await using Pencil2DbContext check = harness.Factory.CreateDbContext();
         Assert.Equal(StudentStatus.Active, (await check.Students.SingleAsync(s => s.Id == studentId)).Status);
@@ -835,7 +837,8 @@ public sealed class StudentMovementCorrectionIntegrationTests
             _ => throw new InvalidOperationException($"Unknown forged field {forgedField}"),
         };
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => harness.CorrectAsync(request));
+        BusinessRuleException forgedEx = await Assert.ThrowsAsync<BusinessRuleException>(() => harness.CorrectAsync(request));
+        Assert.Equal("CONCURRENT_CHANGE", forgedEx.Code);
 
         await using Pencil2DbContext check = harness.Factory.CreateDbContext();
         StudentMovement row = await check.StudentMovements.SingleAsync(m => m.Id == movementId);
@@ -885,7 +888,8 @@ public sealed class StudentMovementCorrectionIntegrationTests
             Assert.Equal(1, affected);
         }
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => harness.CorrectAsync(request));
+        BusinessRuleException scalarEx = await Assert.ThrowsAsync<BusinessRuleException>(() => harness.CorrectAsync(request));
+        Assert.Equal("CONCURRENT_CHANGE", scalarEx.Code);
 
         await using Pencil2DbContext check = harness.Factory.CreateDbContext();
         Assert.Equal("Arrival raw note", (await check.StudentMovements.SingleAsync(m => m.Id == movementId)).Notes);
@@ -932,7 +936,8 @@ public sealed class StudentMovementCorrectionIntegrationTests
             Assert.Equal(1, affected);
         }
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => harness.CorrectAsync(request));
+        BusinessRuleException deletedDriftEx = await Assert.ThrowsAsync<BusinessRuleException>(() => harness.CorrectAsync(request));
+        Assert.Equal("CONCURRENT_CHANGE", deletedDriftEx.Code);
 
         await using Pencil2DbContext check = harness.Factory.CreateDbContext();
         Assert.Equal("Arrival raw note", (await check.StudentMovements.SingleAsync(m => m.Id == movementId)).Notes);
@@ -961,7 +966,8 @@ public sealed class StudentMovementCorrectionIntegrationTests
             Assert.Equal(1, affected);
         }
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => harness.CorrectAsync(request));
+        BusinessRuleException sectionDriftEx = await Assert.ThrowsAsync<BusinessRuleException>(() => harness.CorrectAsync(request));
+        Assert.Equal("CONCURRENT_CHANGE", sectionDriftEx.Code);
 
         await using Pencil2DbContext check = harness.Factory.CreateDbContext();
         Assert.Equal("Arrival raw note", (await check.StudentMovements.SingleAsync(m => m.Id == movementId)).Notes);
@@ -1001,10 +1007,11 @@ public sealed class StudentMovementCorrectionIntegrationTests
         using PendingCorrection pending = harness.Execution.Prepare(op);
         using ConfirmedCorrection confirmed = pending.Confirm(request.Reason);
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+        BusinessRuleException ex = await Assert.ThrowsAsync<BusinessRuleException>(
             () => confirmed.ExecuteAsync(token => harness.Service.CorrectHistoricalMovementAsync(request, token)));
 
-        Assert.Contains("student record was modified concurrently", ex.Message);
+        Assert.Equal("CONCURRENT_CHANGE", ex.Code);
+        Assert.Contains("تم تعديل سجل التلميذ", ex.Message);
     }
 
     [Fact]
@@ -1044,10 +1051,11 @@ public sealed class StudentMovementCorrectionIntegrationTests
         using PendingCorrection pending = harness.Execution.Prepare(op);
         using ConfirmedCorrection confirmed = pending.Confirm(request.Reason);
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(
+        BusinessRuleException ex = await Assert.ThrowsAsync<BusinessRuleException>(
             () => confirmed.ExecuteAsync(token => harness.Service.CorrectHistoricalMovementAsync(request, token)));
 
-        Assert.Contains("timeline was modified concurrently", ex.Message);
+        Assert.Equal("CONCURRENT_CHANGE", ex.Code);
+        Assert.Contains("تم تعديل سجل حركات التلميذ", ex.Message);
     }
 
     [Fact]
@@ -1320,7 +1328,6 @@ public sealed class StudentMovementCorrectionIntegrationTests
     [InlineData("UPDATE student_movements SET to_section = 'OTHER' WHERE id = {MOVEMENT_ID}")]
     [InlineData("UPDATE student_movements SET movement_date = '2024-09-01' WHERE id = {MOVEMENT_ID}")]
     [InlineData("UPDATE student_movements SET notes = 'Hacked note' WHERE id = {MOVEMENT_ID}")]
-    [InlineData("UPDATE student_movements SET school_year = '2023/2024' WHERE id = {MOVEMENT_ID}")]
     [InlineData("UPDATE student_movements SET cycle_code = 'college' WHERE id = {MOVEMENT_ID}")]
     [InlineData("UPDATE student_movements SET created_at = '2024-01-01T00:00:00.000Z' WHERE id = {MOVEMENT_ID}")]
     [InlineData("UPDATE student_movements SET updated_at = '2026-11-06T05:00:00.000Z' WHERE id = {MOVEMENT_ID}")]
@@ -1335,6 +1342,50 @@ public sealed class StudentMovementCorrectionIntegrationTests
         await using Pencil2DbContext check = harness.Factory.CreateDbContext();
         StudentMovement row = await check.StudentMovements.SingleAsync(m => m.Id == movementId);
         Assert.Equal("Arrival raw note", row.Notes);
+    }
+
+    [Fact]
+    public async Task PostCompletionTargetMovementSchoolYearMutationFailsAtCompositeFkAndRollsBack()
+    {
+        await using ImportBatchTestDatabase database = await ImportBatchTestDatabase.CreateAsync();
+        var (_, movementId, _) = await SeedAsync(database);
+        var harness = new Harness(database);
+        StudentMovementCorrectionRequest request = await harness.CaptureLatestAsync(movementId);
+        request = request with
+        {
+            ProposedMovementType = MovementType.Internal,
+            ProposedFromSection = "1BAC-1",
+            ProposedToSection = "1BAC-2",
+            ProposedStudentSection = "1BAC-2",
+            ProposedStudentStatus = StudentStatus.Active,
+            EnrollmentExplicitlyReviewed = true,
+            Reason = "Authorized historical latest movement correction - Post completion FK tamper test",
+        };
+
+        using PendingCorrection pending = harness.Execution.Prepare(StudentMovementCorrection.For(request, Cycle));
+        using ConfirmedCorrection confirmed = pending.Confirm(request.Reason);
+
+        Microsoft.Data.Sqlite.SqliteException ex = await Assert.ThrowsAsync<Microsoft.Data.Sqlite.SqliteException>(async () =>
+        {
+            await confirmed.ExecuteAsync(async ct =>
+            {
+                await harness.Unit.ExecuteAsync(async token =>
+                {
+                    await harness.Service.CorrectHistoricalMovementAsync(request, token);
+                    await using DbContextLease lease = harness.Scope.Lease();
+                    await lease.Context.Database.ExecuteSqlInterpolatedAsync(
+                        $"UPDATE student_movements SET school_year = '2023/2024' WHERE id = {movementId}",
+                        token);
+                }, ct);
+            });
+        });
+
+        Assert.Contains("FOREIGN KEY constraint failed", ex.Message, StringComparison.OrdinalIgnoreCase);
+
+        await using Pencil2DbContext check = harness.Factory.CreateDbContext();
+        StudentMovement row = await check.StudentMovements.SingleAsync(m => m.Id == movementId);
+        Assert.Equal("Arrival raw note", row.Notes);
+        Assert.Equal(HistoricalYear, row.SchoolYear);
     }
 
     [Theory]

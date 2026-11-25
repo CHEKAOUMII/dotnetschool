@@ -256,6 +256,11 @@ public sealed class ImportStageTokenTests : IDisposable
 
         Assert.Equal(400, tokens.Select(token => token.Id).Distinct().Count());
         Assert.Equal(TimeSpan.FromMinutes(30), ImportStageStore.DefaultLifetime);
+        ImportStageUsage usage = store.GetUsage();
+        Assert.Equal(400, usage.LiveStages);
+        Assert.Equal(400, usage.LiveRows);
+        Assert.True(usage.LiveEstimatedBytes > 0);
+        Assert.Equal(0, usage.CommittedTombstones);
 
         clock.Now = clock.Now.AddMinutes(29);
         foreach (ImportStageToken token in tokens)
@@ -264,6 +269,191 @@ public sealed class ImportStageTokenTests : IDisposable
             Assert.NotNull(stage);
             Assert.Null(error);
         }
+
+        Assert.Equal(400, store.GetUsage().LiveStages);
+    }
+
+    [Fact]
+    public async Task BudgetExhaustionReturnsStructuredNoneSavedFailureWithoutRegisteringToken()
+    {
+        var clock = CurrentYearClock();
+        var store = new ImportStageStore(
+            clock,
+            budget: new ImportStageBudgetOptions(
+                MaxLiveStages: 2,
+                MaxTotalRows: 100,
+                MaxTotalEstimatedBytes: 1_000_000));
+        ImportPipeline pipeline = Pipeline(
+            new Validator(), new Committer(), stages: store, clock: clock);
+
+        ImportPreview first = await pipeline.PreviewAsync(
+            ImportKind.MassarStudents, _path, Context());
+        ImportPreview second = await pipeline.PreviewAsync(
+            ImportKind.MassarStudents, _path, Context());
+        ImportPreview blocked = await pipeline.PreviewAsync(
+            ImportKind.MassarStudents, _path, Context());
+
+        Assert.NotNull(first.Token);
+        Assert.NotNull(second.Token);
+        Assert.Null(blocked.Review);
+        Assert.Null(blocked.Token);
+        Assert.NotNull(blocked.Failure);
+        Assert.Equal(ImportErrorCodes.StageCapacityExceeded, blocked.Failure.Code);
+        Assert.Equal(ImportSaveState.NoneSaved, blocked.Failure.SaveState);
+        Assert.Equal(2, store.GetUsage().LiveStages);
+    }
+
+    [Fact]
+    public void RowAndByteBudgetCeilingsRejectOversizedPreviewWithoutLeakingBudget()
+    {
+        var clock = CurrentYearClock();
+        IReadOnlyList<ImportRow> rows =
+        [
+            new ImportRow(1, new Dictionary<string, string?> { ["code"] = "S1" }),
+            new ImportRow(2, new Dictionary<string, string?> { ["code"] = "S2" }),
+        ];
+        ImportReviewReport review = Review(2, Array.Empty<RowReject>());
+
+        var rowStore = new ImportStageStore(
+            clock,
+            budget: new ImportStageBudgetOptions(
+                MaxLiveStages: 10,
+                MaxTotalRows: 2,
+                MaxTotalEstimatedBytes: 1_000_000));
+        Assert.True(rowStore.TryRegister(
+            ImportKind.MassarStudents, "one.csv", "one.csv", null, rows, review, Context(),
+            out ImportStageToken? firstRowToken, out string? firstRowError));
+        Assert.NotNull(firstRowToken);
+        Assert.Null(firstRowError);
+        ImportStageUsage rowUsageBefore = rowStore.GetUsage();
+
+        Assert.False(rowStore.TryRegister(
+            ImportKind.MassarStudents, "two.csv", "two.csv", null, rows, review, Context(),
+            out ImportStageToken? rejectedRowToken, out string? rejectedRowError));
+        Assert.Null(rejectedRowToken);
+        Assert.Equal(ImportErrorCodes.StageCapacityExceeded, rejectedRowError);
+        Assert.Equal(rowUsageBefore, rowStore.GetUsage());
+
+        var byteStore = new ImportStageStore(
+            clock,
+            budget: new ImportStageBudgetOptions(
+                MaxLiveStages: 10,
+                MaxTotalRows: 100,
+                MaxTotalEstimatedBytes: 700));
+        Assert.True(byteStore.TryRegister(
+            ImportKind.MassarStudents, "one.csv", "one.csv", null, rows, review, Context(),
+            out ImportStageToken? firstByteToken, out string? firstByteError));
+        Assert.NotNull(firstByteToken);
+        Assert.Null(firstByteError);
+        ImportStageUsage byteUsageBefore = byteStore.GetUsage();
+
+        Assert.False(byteStore.TryRegister(
+            ImportKind.MassarStudents, "two.csv", "two.csv", null, rows, review, Context(),
+            out ImportStageToken? rejectedByteToken, out string? rejectedByteError));
+        Assert.Null(rejectedByteToken);
+        Assert.Equal(ImportErrorCodes.StageCapacityExceeded, rejectedByteError);
+        Assert.Equal(byteUsageBefore, byteStore.GetUsage());
+    }
+
+    [Fact]
+    public async Task DiscardTerminalCompletionAndExpiryEachReleaseBudgetAndAdmitNewPreview()
+    {
+        var clock = CurrentYearClock();
+        var store = new ImportStageStore(
+            clock,
+            budget: new ImportStageBudgetOptions(
+                MaxLiveStages: 1,
+                MaxTotalRows: 100,
+                MaxTotalEstimatedBytes: 1_000_000));
+        ImportPipeline pipeline = Pipeline(
+            new Validator(), new Committer(), stages: store, clock: clock);
+
+        ImportPreview first = await pipeline.PreviewAsync(
+            ImportKind.MassarStudents, _path, Context());
+        Assert.NotNull(first.Token);
+        ImportPreview blocked = await pipeline.PreviewAsync(
+            ImportKind.MassarStudents, _path, Context());
+        Assert.Equal(ImportErrorCodes.StageCapacityExceeded, blocked.Failure?.Code);
+
+        pipeline.DiscardStage(first.Token);
+        ImportStageUsage afterDiscard = store.GetUsage();
+        Assert.Equal(0, afterDiscard.LiveStages);
+        Assert.Equal(0, afterDiscard.LiveRows);
+        Assert.Equal(0, afterDiscard.LiveEstimatedBytes);
+
+        ImportPreview committedPreview = await pipeline.PreviewAsync(
+            ImportKind.MassarStudents, _path, Context());
+        Assert.NotNull(committedPreview.Token);
+        var (committed, commitFailure) = await pipeline.CommitAsync(committedPreview.Token);
+        Assert.NotNull(committed);
+        Assert.Null(commitFailure);
+        ImportStageUsage afterCommit = store.GetUsage();
+        Assert.Equal(0, afterCommit.LiveStages);
+        Assert.Equal(0, afterCommit.LiveRows);
+        Assert.Equal(0, afterCommit.LiveEstimatedBytes);
+        Assert.Equal(1, afterCommit.CommittedTombstones);
+
+        ImportPreview replacement = await pipeline.PreviewAsync(
+            ImportKind.MassarStudents, _path, Context());
+        Assert.NotNull(replacement.Token);
+        var (_, replayFailure) = await pipeline.CommitAsync(committedPreview.Token);
+        Assert.Equal(ImportErrorCodes.AlreadyCommitted, replayFailure?.Code);
+
+        clock.Now = clock.Now.Add(ImportStageStore.DefaultLifetime).AddSeconds(1);
+        ImportPreview afterExpiry = await pipeline.PreviewAsync(
+            ImportKind.MassarStudents, _path, Context());
+        Assert.NotNull(afterExpiry.Token);
+        ImportStageUsage usageAfterExpiry = store.GetUsage();
+        Assert.Equal(1, usageAfterExpiry.LiveStages);
+        Assert.Equal(0, usageAfterExpiry.CommittedTombstones);
+    }
+
+    [Fact]
+    public async Task InFlightCommitRetainsBudgetUntilCompleteAndReleasesOnFailureWithContextChange()
+    {
+        var clock = CurrentYearClock();
+        var store = new ImportStageStore(
+            clock,
+            budget: new ImportStageBudgetOptions(
+                MaxLiveStages: 1,
+                MaxTotalRows: 100,
+                MaxTotalEstimatedBytes: 1_000_000));
+        var committer = new PausedCommitter();
+        ImportPipeline pipeline = Pipeline(
+            new Validator(), committer, stages: store, clock: clock);
+        ImportPreview preview = await pipeline.PreviewAsync(
+            ImportKind.MassarStudents, _path, Context());
+        Assert.NotNull(preview.Token);
+        using var cancellation = new CancellationTokenSource();
+
+        Task<(ImportCommitResult? Result, ImportFailure? Failure)> commit =
+            pipeline.CommitAsync(preview.Token, cancellation.Token);
+        await committer.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        ImportStageUsage whileCommitting = store.GetUsage();
+        Assert.Equal(1, whileCommitting.LiveStages);
+        Assert.Equal(2, whileCommitting.LiveRows);
+        Assert.True(whileCommitting.LiveEstimatedBytes > 0);
+
+        ImportPreview blocked = await pipeline.PreviewAsync(
+            ImportKind.MassarStudents, _path, Context());
+        Assert.Equal(ImportErrorCodes.StageCapacityExceeded, blocked.Failure?.Code);
+        Assert.Equal(whileCommitting, store.GetUsage());
+
+        Assert.Equal(0, store.InvalidatePending());
+        cancellation.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => commit);
+        ImportStageUsage afterRelease = store.GetUsage();
+        Assert.Equal(0, afterRelease.LiveStages);
+        Assert.Equal(0, afterRelease.LiveRows);
+        Assert.Equal(0, afterRelease.LiveEstimatedBytes);
+        Assert.Equal(0, afterRelease.CommittedTombstones);
+
+        var (_, staleFailure) = await pipeline.CommitAsync(preview.Token);
+        Assert.Equal(ImportErrorCodes.StageExpired, staleFailure?.Code);
+        ImportPreview replacement = await pipeline.PreviewAsync(
+            ImportKind.MassarStudents, _path, Context());
+        Assert.NotNull(replacement.Token);
+        Assert.Equal(1, store.GetUsage().LiveStages);
     }
 
     [Fact]
@@ -279,7 +469,9 @@ public sealed class ImportStageTokenTests : IDisposable
         Task<(ImportCommitResult? Result, ImportFailure? Failure)> first = pipeline.CommitAsync(preview.Token);
         await committer.Started.Task.WaitAsync(TimeSpan.FromSeconds(10));
         clock.Now = clock.Now.AddMinutes(31);
-        await pipeline.PreviewAsync(ImportKind.MassarStudents, _path, Context());
+        ImportPreview cleanupPreview = await pipeline.PreviewAsync(
+            ImportKind.MassarStudents, _path, Context());
+        pipeline.DiscardStage(cleanupPreview.Token);
         var (_, concurrentFailure) = await pipeline.CommitAsync(preview.Token);
         Assert.Equal(ImportErrorCodes.AlreadyCommitted, concurrentFailure?.Code);
 
@@ -287,6 +479,11 @@ public sealed class ImportStageTokenTests : IDisposable
         var (committed, failure) = await first;
         Assert.Null(failure);
         Assert.NotNull(committed);
+        ImportStageUsage usage = store.GetUsage();
+        Assert.Equal(0, usage.LiveStages);
+        Assert.Equal(0, usage.LiveRows);
+        Assert.Equal(0, usage.LiveEstimatedBytes);
+        Assert.Equal(1, usage.CommittedTombstones);
         var (_, secondFailure) = await pipeline.CommitAsync(preview.Token);
         Assert.Equal(ImportErrorCodes.AlreadyCommitted, secondFailure?.Code);
     }
@@ -545,5 +742,78 @@ public sealed class ImportStageTokenTests : IDisposable
         Assert.NotNull(preview.Failure);
         Assert.Equal(AcademicWriteGuardErrorCodes.NonCurrentYear, preview.Failure.Code);
         Assert.Equal(0, committer.Calls);
+    }
+
+    [Fact]
+    public void BudgetOptionsDefaultsAndValidationEnforcePositiveCeilingsAndRegisterThrowsWhenExhausted()
+    {
+        ImportStageBudgetOptions defaults = ImportStageBudgetOptions.Default;
+        Assert.Equal(600, defaults.MaxLiveStages);
+        Assert.Equal(250_000, defaults.MaxTotalRows);
+        Assert.Equal(128L * 1024 * 1024, defaults.MaxTotalEstimatedBytes);
+
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new ImportStageStore(budget: new ImportStageBudgetOptions(MaxLiveStages: 0)));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new ImportStageStore(budget: new ImportStageBudgetOptions(MaxTotalRows: 0)));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new ImportStageStore(budget: new ImportStageBudgetOptions(MaxTotalEstimatedBytes: -1)));
+
+        var clock = CurrentYearClock();
+        var store = new ImportStageStore(clock, budget: new ImportStageBudgetOptions(MaxLiveStages: 1));
+        ImportRow[] rows = [new ImportRow(1, new Dictionary<string, string?> { ["code"] = "S1" })];
+        ImportReviewReport review = Review(1, Array.Empty<RowReject>());
+
+        store.Register(ImportKind.MassarStudents, "one.csv", "one.csv", null, rows, review, Context());
+
+        InvalidOperationException ex = Assert.Throws<InvalidOperationException>(() =>
+            store.Register(ImportKind.MassarStudents, "two.csv", "two.csv", null, rows, review, Context()));
+        Assert.Equal(ImportErrorCodes.StageCapacityExceeded, ex.Message);
+    }
+
+    [Fact]
+    public void CommittedTombstonesEvictOldestExpiringEntriesAtCapAndRejectNonCommittingComplete()
+    {
+        var clock = CurrentYearClock();
+        var store = new ImportStageStore(
+            clock,
+            lifetime: TimeSpan.FromMinutes(30),
+            budget: new ImportStageBudgetOptions(
+                MaxLiveStages: 5_000,
+                MaxTotalRows: 100_000,
+                MaxTotalEstimatedBytes: 128L * 1024 * 1024));
+        ImportRow[] rows = [new ImportRow(1, new Dictionary<string, string?> { ["code"] = "S1" })];
+        ImportReviewReport review = Review(1, Array.Empty<RowReject>());
+
+        Assert.True(store.TryRegister(
+            ImportKind.MassarStudents, "pending.csv", "pending.csv", null, rows, review, Context(),
+            out ImportStageToken? pendingOnly, out _));
+        store.Complete(pendingOnly!);
+        Assert.Equal(0, store.GetUsage().CommittedTombstones);
+        Assert.Equal(1, store.GetUsage().LiveStages);
+        store.Discard(pendingOnly);
+
+        ImportStageToken? earliestCompleted = null;
+        ImportStageToken? latestCompleted = null;
+        for (int i = 0; i < 4097; i++)
+        {
+            Assert.True(store.TryRegister(
+                ImportKind.MassarStudents, $"f{i}.csv", $"f{i}.csv", null, rows, review, Context(),
+                out ImportStageToken? token, out _));
+            Assert.NotNull(store.Claim(token!, out _));
+            store.Complete(token!);
+            earliestCompleted ??= token;
+            latestCompleted = token;
+            clock.Now = clock.Now.AddMilliseconds(1);
+        }
+
+        ImportStageUsage usage = store.GetUsage();
+        Assert.Equal(0, usage.LiveStages);
+        Assert.Equal(4096, usage.CommittedTombstones);
+
+        Assert.Null(store.Claim(earliestCompleted!, out string? evictedError));
+        Assert.Equal(ImportErrorCodes.StageExpired, evictedError);
+        Assert.Null(store.Claim(latestCompleted!, out string? retainedError));
+        Assert.Equal(ImportErrorCodes.AlreadyCommitted, retainedError);
     }
 }

@@ -13,6 +13,7 @@ using Pencil2.Application.Staff;
 using Pencil2.Application.Timetable;
 using Pencil2.Domain.Teachers;
 using Pencil2.Infrastructure.Data;
+using StaffTeacherIdentity = Pencil2.Application.Staff.TeacherIdentity;
 
 namespace Pencil2.Infrastructure.Repositories;
 
@@ -60,10 +61,40 @@ public sealed class JsonStaffTimetableReader : IStaffTimetableReader
         int? teacherId, string teacherName, string schoolYear, string cycleCode,
         CancellationToken ct = default)
     {
+        StaffTeacherIdentity key = StaffTeacherIdentity.Normalize(teacherId, teacherName);
+        IReadOnlyDictionary<StaffTeacherIdentity, IReadOnlyList<StaffLesson>> batch =
+            await GetTeachersLessonsBatchAsync([key], schoolYear, cycleCode, ct).ConfigureAwait(false);
+        return batch.TryGetValue(key, out IReadOnlyList<StaffLesson>? lessons) ? lessons : [];
+    }
+
+    public async Task<IReadOnlyDictionary<StaffTeacherIdentity, IReadOnlyList<StaffLesson>>> GetTeachersLessonsBatchAsync(
+        IReadOnlyCollection<StaffTeacherIdentity> teachers,
+        string schoolYear,
+        string cycleCode,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(teachers);
+
+        List<StaffTeacherIdentity> distinctTeachers = [];
+        HashSet<StaffTeacherIdentity> seen = [];
+        foreach (StaffTeacherIdentity teacher in teachers)
+        {
+            StaffTeacherIdentity key = StaffTeacherIdentity.Normalize(teacher.Id, teacher.Name);
+            if (seen.Add(key))
+            {
+                distinctTeachers.Add(key);
+            }
+        }
+
+        if (distinctTeachers.Count == 0)
+        {
+            return new Dictionary<StaffTeacherIdentity, IReadOnlyList<StaffLesson>>();
+        }
+
         JsonDocument? document = await LoadAsync(schoolYear, cycleCode, ct).ConfigureAwait(false);
         if (document is null)
         {
-            return [];
+            return BuildEmptyBatchResult(distinctTeachers);
         }
 
         using (document)
@@ -79,55 +110,115 @@ public sealed class JsonStaffTimetableReader : IStaffTimetableReader
                     throw new InvalidOperationException($"The typed timetable cannot be read: {error}");
                 }
 
-                List<string> keys = ResolveTeacherKeysFromTyped(typed, root, teacherId, teacherName);
-                if (keys.Count == 0)
-                {
-                    return [];
-                }
-
-                return ReadActivities(typed, keys, cycleCode);
+                return ReadTypedBatch(typed, root, distinctTeachers, cycleCode);
             }
 
             if (!root.TryGetProperty("timetables", out JsonElement timetables)
                 || timetables.ValueKind != JsonValueKind.Object)
             {
-                return [];
+                return BuildEmptyBatchResult(distinctTeachers);
             }
 
-            List<string> legacyKeys = ResolveTeacherKeys(timetables, root, teacherId, teacherName);
-            if (legacyKeys.Count == 0)
+            return ReadLegacyBatch(timetables, root, distinctTeachers, cycleCode);
+        }
+    }
+
+    private static Dictionary<StaffTeacherIdentity, IReadOnlyList<StaffLesson>> BuildEmptyBatchResult(
+        List<StaffTeacherIdentity> teachers)
+    {
+        Dictionary<StaffTeacherIdentity, IReadOnlyList<StaffLesson>> result = new(teachers.Count);
+        foreach (StaffTeacherIdentity teacher in teachers)
+        {
+            result[teacher] = [];
+        }
+
+        return result;
+    }
+
+    private static Dictionary<StaffTeacherIdentity, IReadOnlyList<StaffLesson>> ReadTypedBatch(
+        TimetableDocument typed,
+        JsonElement root,
+        List<StaffTeacherIdentity> teachers,
+        string cycleCode)
+    {
+        List<string> allKeys = CollectTypedTeacherKeys(typed, root);
+        Dictionary<string, (int? Id, string[] Names)> meta = BuildTypedTeacherMeta(typed, root, allKeys);
+        Dictionary<StaffTeacherIdentity, IReadOnlyList<StaffLesson>> result = new(teachers.Count);
+
+        foreach (StaffTeacherIdentity teacher in teachers)
+        {
+            if (teacher.Id is not > 0 && teacher.Name.Length == 0)
             {
-                return [];
+                result[teacher] = [];
+                continue;
             }
 
-            List<StaffLesson> lessons = [];
-            foreach (string key in legacyKeys)
+            List<string> keys = FilterTeacherKeys(allKeys, meta, teacher.Id, teacher.Name);
+            result[teacher] = keys.Count == 0
+                ? []
+                : ReadActivities(typed, keys, cycleCode);
+        }
+
+        return result;
+    }
+
+    private static Dictionary<StaffTeacherIdentity, IReadOnlyList<StaffLesson>> ReadLegacyBatch(
+        JsonElement timetables,
+        JsonElement root,
+        List<StaffTeacherIdentity> teachers,
+        string cycleCode)
+    {
+        List<string> allKeys = [.. timetables.EnumerateObject().Select(p => p.Name)];
+        Dictionary<string, (int? Id, string[] Names)> meta = TeacherMeta(root, allKeys);
+        Dictionary<StaffTeacherIdentity, IReadOnlyList<StaffLesson>> result = new(teachers.Count);
+
+        foreach (StaffTeacherIdentity teacher in teachers)
+        {
+            if (teacher.Id is not > 0 && teacher.Name.Length == 0)
             {
-                if (!timetables.TryGetProperty(key, out JsonElement entry)
-                    || entry.ValueKind != JsonValueKind.Object)
+                result[teacher] = [];
+                continue;
+            }
+
+            List<string> legacyKeys = FilterTeacherKeys(allKeys, meta, teacher.Id, teacher.Name);
+            result[teacher] = legacyKeys.Count == 0
+                ? []
+                : ReadLegacyLessons(timetables, legacyKeys, cycleCode);
+        }
+
+        return result;
+    }
+
+    private static List<StaffLesson> ReadLegacyLessons(
+        JsonElement timetables, List<string> legacyKeys, string cycleCode)
+    {
+        List<StaffLesson> lessons = [];
+        foreach (string key in legacyKeys)
+        {
+            if (!timetables.TryGetProperty(key, out JsonElement entry)
+                || entry.ValueKind != JsonValueKind.Object)
+            {
+                continue;
+            }
+
+            for (int day = 0; day < DayNames.Length; day++)
+            {
+                if (!entry.TryGetProperty(DayNames[day], out JsonElement dayData)
+                    || dayData.ValueKind != JsonValueKind.Object)
                 {
                     continue;
                 }
 
-                for (int day = 0; day < DayNames.Length; day++)
-                {
-                    if (!entry.TryGetProperty(DayNames[day], out JsonElement dayData)
-                        || dayData.ValueKind != JsonValueKind.Object)
-                    {
-                        continue;
-                    }
-
-                    lessons.AddRange(ReadPeriod(
-                        dayData,
-                        new StaffLessonReadContext((DayOfWeek)day, DayPeriod.Morning, key, cycleCode)));
-                    lessons.AddRange(ReadPeriod(
-                        dayData,
-                        new StaffLessonReadContext((DayOfWeek)day, DayPeriod.Afternoon, key, cycleCode)));
-                }
+                lessons.AddRange(ReadPeriod(
+                    dayData,
+                    new StaffLessonReadContext((DayOfWeek)day, DayPeriod.Morning, key, cycleCode)));
+                lessons.AddRange(ReadPeriod(
+                    dayData,
+                    new StaffLessonReadContext((DayOfWeek)day, DayPeriod.Afternoon, key, cycleCode)));
             }
-
-            return lessons;
         }
+
+        return lessons;
     }
 
     private static List<StaffLesson> ReadActivities(
@@ -151,7 +242,7 @@ public sealed class JsonStaffTimetableReader : IStaffTimetableReader
                 foreach (string section in sections)
                 {
                     lessons.Add(new StaffLesson(day, activity.Span.Period, slot, SlotOrder(slot),
-                        section, activity.Subject.SubjectName, activity.TeacherKey, cycleCode));
+                        section, activity.Subject.SubjectName, activity.TeacherKey, cycleCode, activity.Room.IsEmpty ? null : activity.Room.OriginalLabel, activity.Id));
                 }
             }
         }
@@ -211,7 +302,8 @@ public sealed class JsonStaffTimetableReader : IStaffTimetableReader
             section,
             subject,
             context.TeacherKey,
-            context.CycleCode);
+            context.CycleCode,
+            ReadString(lesson, "room") is { Length: > 0 } room ? room : null);
     }
 
     private readonly record struct StaffLessonReadContext(
@@ -220,15 +312,8 @@ public sealed class JsonStaffTimetableReader : IStaffTimetableReader
         string TeacherKey,
         string CycleCode);
 
-    private static List<string> ResolveTeacherKeysFromTyped(
-        TimetableDocument typed, JsonElement root, int? teacherId, string teacherName)
+    private static List<string> CollectTypedTeacherKeys(TimetableDocument typed, JsonElement root)
     {
-        string target = (teacherName ?? string.Empty).Trim();
-        if (teacherId is not > 0 && target.Length == 0)
-        {
-            return [];
-        }
-
         var keySet = new HashSet<string>(StringComparer.Ordinal);
         foreach (string key in typed.TeacherMetaByKey.Keys)
         {
@@ -257,10 +342,7 @@ public sealed class JsonStaffTimetableReader : IStaffTimetableReader
             }
         }
 
-        List<string> allKeys = [.. keySet];
-        Dictionary<string, (int? Id, string[] Names)> meta = BuildTypedTeacherMeta(typed, root, allKeys);
-
-        return FilterTeacherKeys(allKeys, meta, teacherId, target);
+        return [.. keySet];
     }
 
     private static Dictionary<string, (int? Id, string[] Names)> BuildTypedTeacherMeta(
@@ -339,21 +421,6 @@ public sealed class JsonStaffTimetableReader : IStaffTimetableReader
     }
 
     /// <summary>Legacy ttResolveTeacherKeys: 1) id 2) exact 3) normalized 4) partial.</summary>
-    private static List<string> ResolveTeacherKeys(
-        JsonElement timetables, JsonElement root, int? teacherId, string teacherName)
-    {
-        string target = (teacherName ?? string.Empty).Trim();
-        if (teacherId is not > 0 && target.Length == 0)
-        {
-            return [];
-        }
-
-        List<string> allKeys = [.. timetables.EnumerateObject().Select(p => p.Name)];
-        Dictionary<string, (int? Id, string[] Names)> meta = TeacherMeta(root, allKeys);
-
-        return FilterTeacherKeys(allKeys, meta, teacherId, target);
-    }
-
     private static List<string> FilterTeacherKeys(
         List<string> allKeys,
         Dictionary<string, (int? Id, string[] Names)> meta,

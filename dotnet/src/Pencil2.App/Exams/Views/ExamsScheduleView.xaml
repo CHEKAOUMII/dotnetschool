@@ -5,7 +5,8 @@
              FlowDirection="RightToLeft"
              FontFamily="{DynamicResource Pencil.FontMain}">
   <ui:PageScaffold Title="جدول الامتحانات"
-                   Subtitle="حصص الامتحانات المبرمجة حسب السلك والسنة الدراسية">
+                   Subtitle="حصص الامتحانات المبرمجة حسب السلك والسنة الدراسية"
+                   Badge="{Binding SchoolYear, StringFormat='سنة الجلسة: {0}'}">
     <ui:PageScaffold.Actions>
       <Button Style="{StaticResource Ui.Button.Toolbar}"
               Command="{Binding LoadCommand}"

@@ -6,7 +6,7 @@
              FontFamily="{DynamicResource Pencil.FontMain}">
   <ui:PageScaffold Title="{Binding Title}"
                    Subtitle="أدخل بيانات الأستاذ ثم احفظ التغييرات"
-                   Badge="{Binding SchoolYear}">
+                   Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
     <ui:PageScaffold.Actions>
       <Button Style="{StaticResource Ui.Button.Toolbar}"
               Command="{Binding NewCommand}"

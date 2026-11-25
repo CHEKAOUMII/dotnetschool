@@ -1,0 +1,10 @@
+cycle_code,level_code,label_ar,sort_order,is_wildcard
+primary,*,*,9999,true
+secondary_collegial,1APIC,الأولى إعدادي,1,false
+secondary_collegial,2APIC,الثانية إعدادي,2,false
+secondary_collegial,3APIC,الثالثة إعدادي,3,false
+secondary_collegial,*,*,9999,true
+secondary_qualifiant,TC,الجذع المشترك,1,false
+secondary_qualifiant,1BAC,الأولى باكالوريا,2,false
+secondary_qualifiant,2BAC,الثانية باكالوريا,3,false
+secondary_qualifiant,*,*,9999,true

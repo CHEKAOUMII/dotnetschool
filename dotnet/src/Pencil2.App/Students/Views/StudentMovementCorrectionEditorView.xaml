@@ -121,7 +121,7 @@
 
       <!-- Validation Error Display -->
       <TextBlock Text="{Binding ValidationError}"
-                 Foreground="{DynamicResource Pencil.Destructive}"
+                 Foreground="{DynamicResource Pencil.Danger}"
                  Style="{StaticResource Ui.Text.BodyStrong}"
                  Margin="0,0,0,8"
                  Visibility="{Binding HasValidationError, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}" />

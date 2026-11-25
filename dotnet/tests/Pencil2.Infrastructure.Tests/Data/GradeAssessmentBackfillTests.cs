@@ -40,7 +40,10 @@ public sealed class GradeAssessmentBackfillTests
                     "PHYSIQUE CHIMIE",
                     "PHYSIQUE CHIMIE (فرض 1)",
                     "الفيزياء والكيمياء (الفرض الشفهي)",
-                    "MATH");
+                    "MATH",
+                    "ENGLISH",
+                    "EARTH_SCIENCES",
+                    "PHYSICS_CHEMISTRY");
 
                 db.Grades.AddRange(
                     Row("S1", "MATHEMATIQUES (فرض 2)"),
@@ -189,7 +192,10 @@ public sealed class GradeAssessmentBackfillTests
         {
             await using (Pencil2DbContext setupDb = await OpenAsync(dbPath))
             {
-                await SeedLookupsAsync(setupDb, "MATHEMATIQUES (فرض 1)", "ANGLAIS");
+                await SeedLookupsAsync(setupDb, "MATHEMATIQUES (فرض 1)", "ANGLAIS", "MATH", "ENGLISH");
+                setupDb.Teachers.AddRange(
+                    new Pencil2.Domain.Teachers.Teacher { Id = 101, SchoolYear = historicalYear, FullName = "Teacher History" },
+                    new Pencil2.Domain.Teachers.Teacher { Id = 102, SchoolYear = currentYear, FullName = "Teacher Current" });
                 setupDb.Grades.AddRange(
                     new GradeRecord
                     {
@@ -267,7 +273,7 @@ public sealed class GradeAssessmentBackfillTests
         {
             await using (Pencil2DbContext setupDb = await OpenAsync(dbPath))
             {
-                await SeedLookupsAsync(setupDb, "MATHEMATIQUES (فرض 1)");
+                await SeedLookupsAsync(setupDb, "MATHEMATIQUES (فرض 1)", "MATH");
                 setupDb.Grades.Add(Row("S-PENDING", "MATHEMATIQUES (فرض 1)"));
                 await setupDb.SaveChangesAsync();
             }
@@ -345,7 +351,7 @@ public sealed class GradeAssessmentBackfillTests
         {
             await using (Pencil2DbContext setupDb = await OpenAsync(dbPath))
             {
-                await SeedLookupsAsync(setupDb, "MATHEMATIQUES (فرض 1)");
+                await SeedLookupsAsync(setupDb, "MATHEMATIQUES (فرض 1)", "MATH");
                 setupDb.Grades.Add(Row("S-OUTER-TX", "MATHEMATIQUES (فرض 1)"));
                 await setupDb.SaveChangesAsync();
             }
@@ -434,7 +440,7 @@ public sealed class GradeAssessmentBackfillTests
         {
             await using (Pencil2DbContext setupDb = await OpenAsync(dbPath))
             {
-                await SeedLookupsAsync(setupDb, "MATHEMATIQUES (فرض 1)");
+                await SeedLookupsAsync(setupDb, "MATHEMATIQUES (فرض 1)", "MATH");
                 setupDb.Grades.AddRange(
                     new GradeRecord
                     {

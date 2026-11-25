@@ -1,0 +1,43 @@
+# Implement the teacher window and two individual documents
+
+The user has now explicitly authorized implementation, delegated specifically to CommandCode CLI with deepseek/deepseek-v4.1-flash (latest), effort max. Do the implementation yourself. Do not delegate, spawn agents, or switch models. Finish working code and focused validation, not another design proposal or skeleton.
+
+## Workspace and preservation
+
+Work in D:/Projects/dotnetschool, the existing shared checkout. There are extensive pre-existing modified and untracked files, including new PDF/document infrastructure and UI sizing work. Treat the entire current file state as your base. Preserve unrelated work and integrate narrowly. Never reset, restore, stash, clean, stage, commit, push, switch branches, create worktrees, delete user files, or open a PR. Do not edit the baseline snapshot under .scratch/teacher-personal-form/execution/baseline. Do not open or migrate the user's live application database. Use isolated test databases. Do not inspect credential/config secrets or unrelated personal documents.
+
+Follow root AGENTS.md, docs/agents/domain.md, GLOSSARY.md, relevant ADRs, local feature READMEs, .impeccable.md, and the existing architecture/design system. Read .scratch/teacher-personal-form/spec.md completely. Its earlier design-only descriptions are historical; the user has since authorized implementation as stated above. Do not expand into unrelated staff/student redesigns.
+
+## Mandatory implementation outcomes
+
+1. Replace the teacher data side drawer/popup with a real independent modeless desktop WPF window. Arabic RTL and existing Pencil2 light/dark tokens/fonts. Native move/resize/minimize/maximize/close and taskbar presence. Keep the directory usable and retain its filters/page/selection. Capture teacher identity AND data school year; an open window must not silently follow subsequent directory teacher/year changes. Reopening the same teacher/year activates the existing window. Clean up window/view-model event subscriptions on close. Preserve editing, permissions, assignment/affiliation review, closed-year guards, confirmations, concurrency checks and historical corrections.
+
+2. Organize the individual teacher window for readable personal/contact, professional/administrative and teaching/affiliation data. Provide persistent editing for the additional personal-form data: nationality, salary scale (distinct from grade), institution appointment date (distinct from hire date), latest academic and professional qualifications plus further qualifications (type/title/specialty/awarding institution/year), inspection score/year, administrative score, children, spouse ministry employment and conditional PPR, service history (task/institution/locality/directorate/from/to). Reuse existing teacher fields instead of duplicating them. Use appropriately small cohesive models/services and a real EF migration/configuration where required. Preserve existing import behavior and values. Blank/unknown must stay distinct from false/zero. Ensure additional data is saved, reloaded, and guarded for the right data school year; expose meaningful save/validation feedback.
+
+3. Persist manually entered WEEKLY support and activity hours in the teacher's data-school-year context. Display teaching hours derived from the saved timetable separately from these manual values. User-selected reference workload: preparatory secondary 24/week, qualifying secondary 21/week. Show reference workload, assigned teaching, manual support, manual activities, total, remaining workload and excess if applicable. Same unit/weekly period; avoid duplicate counting of joint lessons, groups or support present in multiple sources. Do not invent timed timetable positions from manually entered totals. Distinguish planned from actually performed work, and numerical excess from compensation eligibility. Use clear labels rather than misleading 'performed hours' for a weekly planned allocation.
+
+4. Provide TWO distinct working document actions, both using the existing institutional branding, document-school-year, snapshot, preview/save-PDF and print infrastructure rather than an unrelated new pipeline:
+   - A comprehensive teacher information card, with concise/comprehensive choice and optional supporting sections where practical.
+   - The teacher personal form (الورقة الشخصية), normally compact in TWO A4 pages, automatically populated from this teacher's stored profile and actual saved timetable/assigned classes. The blank prototype is a layout reference ONLY, not the final printed content. It must not print dummy data or empty teaching grids when data exists.
+
+5. Personal form layout/content follows spec.md and the user's references:
+   D:/work/2026 2027/الورقة الشخصية/الورقة الشخصية اعدادي.pdf
+   D:/work/2026 2027/الورقة الشخصية/الورقة الشخصية اعدادي.docx
+   Visual aids: output/pdf/teacher-personal-form-concept.pdf and .scratch/teacher-personal-form/concept-1.png / concept-2.png.
+   Page 1: institution, year and teacher identity; personal and professional fields; qualifications; family/evaluation/contact.
+   Page 2: repeat identity/year; service history; assigned classes/subjects/weekly load/pupil counts; workload and manual support/activity summary; institutional educational structure; actual timetable; employee/head/inspector signature spaces.
+   Use names and codes where needed instead of wasting a whole code dictionary on every form; allow the full dictionary as contextual reference if necessary. Dynamic rows based on actual data, not the four-row prototype cap. Avoid unreadable font shrinking or silent record truncation; explicit continuation/selection for exceptional overflow. A clear light paper output even when app is dark. Do not copy reference's wrong 2026-2026 year, fixed institution or conflicting cycle headings.
+
+6. Resolve teacher/timetable identity reliably in the same school year and relevant cycle. Use the persisted timetable, not an unsaved draft. Timetable cells contain class/group + subject (+ room where useful). Derive pupil counts from actual enrolments/class rosters, not the subset of students with grades. Resolve ambiguous identities explicitly. If confirmed assigned classes differ from classes in the saved timetable, show the concrete differences and REQUIRE resolution before final printing/output; do not silently pick one data source or omit the difference. Keep timetable, summary and profile capture consistent. Surface missing timetable/data/identity problems with actionable Arabic messages.
+
+## Architecture guidance
+
+Inspect Teachers, Application/Teachers, Infrastructure repositories/configuration/migrations and the current Common/Documents output contracts. Existing document files may be untracked and still are valid workspace dependencies. Reuse QuestPDF/shared output services and branding snapshots. Compare student-profile independent/document patterns where appropriate without changing unrelated student features. Data access stays behind application queries/repositories; keep WPF view models free of EF logic and pure calculation/snapshot logic separate from the window.
+
+## Verification and completion
+
+Build the impacted solution/projects and run focused, meaningful tests for teacher profile persistence/validation/year guards, workload arithmetic, teacher/timetable identity and assignment mismatch gating, independent-window behavior where testable, PDF data/content and the normal two-page layout. Run existing affected teacher/theming/document tests. Do not rewrite unrelated tests to make failures disappear. If the GUI executable locks build outputs, use a separate output/artifacts path rather than killing the user's running app.
+
+Inspect rendering of a realistically populated personal-form PDF using synthetic data (clearly report synthetic provenance in your handoff, not in production output). Include actual nonempty class/timetable data, missing optional fields, and a realistic number of classes. Confirm two A4 pages for the normal example and no clipping/overlap. Keep generated validation artifacts under .scratch/teacher-personal-form/execution, not the user's reference files. No extra agents.
+
+At completion, write .scratch/teacher-personal-form/execution/handoff.md with modified/new paths, design choices, actual commands and outcomes, sample PDF path, any real limitations and unresolved failures. Update relevant feature README documentation for changed behavior, avoiding unrelated documentation churn. Give the same concise summary as your final CLI response. Do not claim completion until the feature is wired from the directory through saved data to both working output actions.

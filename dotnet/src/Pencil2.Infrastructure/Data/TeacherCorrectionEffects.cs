@@ -5,6 +5,7 @@ using Pencil2.Application.Auth;
 using Pencil2.Application.Teachers;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Teachers;
+using Pencil2.Infrastructure.Audit;
 
 namespace Pencil2.Infrastructure.Data;
 
@@ -31,8 +32,17 @@ internal static class TeacherCorrectionEffects
     public static bool IsConfirmed(DbContext context, EntityEntry entry, ConfirmedCorrection correction)
     {
         if (correction.Operation.Name != TeacherCorrection.Operation
-            || correction.Operation.Capability != Capability.TeachersWrite
-            || entry.Entity is not Teacher teacher || entry.State != EntityState.Modified
+            || correction.Operation.Capability != Capability.TeachersWrite)
+        {
+            return false;
+        }
+
+        if (entry.Entity is AuditLogEntry)
+        {
+            return AuditSaveChangesInterceptor.IsOwnedPassTwoAudit(context, entry, correction);
+        }
+
+        if (entry.Entity is not Teacher teacher || entry.State != EntityState.Modified
             || entry.Properties.Any(property => !EditableProperties.Contains(property.Metadata.Name)
                 && !Equals(property.OriginalValue, property.CurrentValue)))
         {

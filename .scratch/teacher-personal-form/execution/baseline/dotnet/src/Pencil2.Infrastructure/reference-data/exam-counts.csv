@@ -1,0 +1,16 @@
+cycle_code,level_code,subject_code,exam_count,provenance
+secondary_qualifiant,*,MATH,3,electron:exam-count-defaults.js
+secondary_qualifiant,*,PHYSICS_CHEMISTRY,3,electron:exam-count-defaults.js
+secondary_qualifiant,*,EARTH_SCIENCES,2,electron:exam-count-defaults.js
+secondary_qualifiant,*,ARABIC,2,electron:exam-count-defaults.js
+secondary_qualifiant,*,FRENCH,4,electron:exam-count-defaults.js
+secondary_qualifiant,*,PHILOSOPHY,2,electron:exam-count-defaults.js
+secondary_qualifiant,*,HISTORY_GEOGRAPHY,2,electron:exam-count-defaults.js
+secondary_qualifiant,*,ISLAMIC_EDUCATION,2,electron:exam-count-defaults.js
+secondary_qualifiant,*,SOCIAL_STUDIES,2,electron:exam-count-defaults.js
+secondary_qualifiant,*,ENGLISH,2,electron:exam-count-defaults.js
+secondary_qualifiant,*,FOREIGN_LANGUAGE_2,2,electron:exam-count-defaults.js
+secondary_qualifiant,*,COMPUTER_SCIENCE,2,electron:exam-count-defaults.js
+secondary_qualifiant,*,PHYSICAL_EDUCATION,2,electron:exam-count-defaults.js
+secondary_qualifiant,*,ECONOMICS_STATS,2,electron:exam-count-defaults.js
+secondary_qualifiant,*,ACCOUNTING_FINANCE,2,electron:exam-count-defaults.js

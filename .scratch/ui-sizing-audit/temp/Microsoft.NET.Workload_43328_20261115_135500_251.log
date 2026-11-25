@@ -1,0 +1,14 @@
+[2026-11-15 13:55:00.253] [0000A940] === Logging started ===
+[2026-11-15 13:55:00.261] [0000A940] Executing: "C:\Program Files\dotnet\dotnet.exe" run --project .scratch/ui-sizing-audit/probe/SizingProbe.csproj --artifacts-path .scratch/icon-sizing-build --no-restore --verbosity quiet -- --visual, PID: 43328, PPID: 27140
+[2026-11-15 13:55:00.263] [0000A940] IsElevated: False
+[2026-11-15 13:55:00.263] [0000A940] Is64BitProcess: True
+[2026-11-15 13:55:00.263] [0000A940] RebootPending: False
+[2026-11-15 13:55:00.263] [0000A940] ProcessorArchitecture: amd64
+[2026-11-15 13:55:00.263] [0000A940] HostArchitecture: x64
+[2026-11-15 13:55:00.263] [0000A940] SdkDirectory: 10.0.404
+[2026-11-15 13:55:00.263] [0000A940] VerifySignatures: False
+[2026-11-15 13:55:00.263] [0000A940] SDK feature band: 10.0.400
+[2026-11-15 13:55:06.083] [0000A940] Shutting down
+[2026-11-15 13:55:06.083] [0000A940] Shutdown completed.
+[2026-11-15 13:55:06.083] [0000A940] Restart required: False
+[2026-11-15 13:55:06.083] [0000A940] === Logging ended ===

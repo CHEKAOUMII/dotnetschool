@@ -18,7 +18,7 @@
             <TextBlock Text="تحديث" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-        <Button Content="إعادة المحاولة"
+        <Button Style="{StaticResource Ui.Button.Toolbar}" Content="إعادة المحاولة"
                 Command="{Binding ReResolveCommand}"
                 AutomationProperties.Name="إعادة محاولة حل العناصر" />
       </StackPanel>

@@ -1,0 +1,444 @@
+<UserControl x:Class="Pencil2.App.Councils.Views.ClassCouncilView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="urn:pencil2-ui"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}">
+  <ui:DetailDrawer IsOpen="{Binding IsReviewDrawerOpen}"
+                   Title="مراجعة قرار مجلس القسم"
+                   DrawerWidth="480">
+    <ui:DetailDrawer.Content>
+      <ui:PageScaffold Title="قرار مجلس القسم"
+                       Subtitle="معاينة النتائج والرتب، مراجعة القرارات الفردية، والاعتماد الموثّق"
+                       Badge="{Binding SchoolYearBadge}">
+        <ui:PageScaffold.Actions>
+          <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Button Style="{StaticResource Ui.Button.Toolbar}"
+                    Command="{Binding PreviewCollectivePdfCommand}"
+                    Margin="0,0,8,0"
+                    AutomationProperties.Name="معاينة وحفظ محضر مجلس القسم بصيغة PDF">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{x:Static ui:Icons.Document}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+                <TextBlock Text="معاينة PDF" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+
+            <Button Style="{StaticResource Ui.Button.Toolbar}"
+                    Command="{Binding PrintCollectiveCommand}"
+                    Margin="0,0,8,0"
+                    AutomationProperties.Name="طباعة قرارات مجلس القسم">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{x:Static ui:Icons.Print}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+                <TextBlock Text="طباعة المحضر" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+
+            <Button Style="{StaticResource Ui.Button.Toolbar}"
+                    Command="{Binding ApproveSectionCommand}"
+                    Margin="0,0,8,0"
+                    AutomationProperties.Name="اعتماد القرارات الجاهزة للقسم">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{x:Static ui:Icons.CheckMark}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+                <TextBlock Text="اعتماد القسم" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+
+            <Button Style="{StaticResource Ui.Button.Primary}"
+                    Command="{Binding GeneratePreviewCommand}"
+                    AutomationProperties.Name="توليد ومعاينة نتائج مجلس القسم">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{x:Static ui:Icons.Refresh}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+                <TextBlock Text="توليد المعاينة" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+          </WrapPanel>
+        </ui:PageScaffold.Actions>
+
+        <ui:PageScaffold.Filters>
+          <StackPanel>
+            <ui:InfoBar Severity="Info"
+                        Message="{Binding InstitutionalNotice}"
+                        Margin="0,0,0,8" />
+
+            <ui:InfoBar Severity="Warning"
+                        Message="{Binding ConflictBannerText}"
+                        Visibility="{Binding ConflictBannerText, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
+                        Margin="0,0,0,8" />
+
+            <WrapPanel Orientation="Horizontal">
+              <ui:FormField Label="الدورة" Width="180" Margin="0,0,12,8">
+                <ui:LookupPicker ItemsSource="{Binding TermOptions}"
+                                 DisplayMemberPath="LabelAr"
+                                 SecondaryMemberPath="LabelFr"
+                                 IdentifierMemberPath="Code"
+                                 SelectedValuePath="Value"
+                                 SelectedValue="{Binding SelectedTermCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 Placeholder="اختر الدورة"
+                                 AutomationProperties.Name="الدورة لمجلس القسم" />
+              </ui:FormField>
+
+              <ui:FormField Label="القسم" Width="180" Margin="0,0,12,8">
+                <ui:LookupPicker ItemsSource="{Binding SectionOptions}"
+                                 DisplayMemberPath="LabelAr"
+                                 SecondaryMemberPath="LabelFr"
+                                 IdentifierMemberPath="Code"
+                                 SelectedValuePath="Value"
+                                 SelectedValue="{Binding SelectedSectionCode, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 Placeholder="اختر القسم"
+                                 AutomationProperties.Name="القسم لمجلس القسم" />
+              </ui:FormField>
+
+              <ui:FormField Label="تاريخ الحساب المرجعي" Width="170" Margin="0,0,12,8">
+                <TextBox Text="{Binding ReferenceDateText, UpdateSourceTrigger=LostFocus}"
+                         FlowDirection="LeftToRight"
+                         AutomationProperties.Name="تاريخ الحساب المرجعي لمجلس القسم" />
+              </ui:FormField>
+
+              <ui:FormField Label="بحث بالاسم أو رمز مسار" Width="200" Margin="0,0,12,8">
+                <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                         AutomationProperties.Name="بحث بالاسم أو رمز مسار" />
+              </ui:FormField>
+
+              <ui:FormField Label="وضعية القرار" Width="150" Margin="0,0,12,8">
+                <ui:LookupPicker ItemsSource="{Binding StatusFilterOptions}"
+                                 DisplayMemberPath="LabelAr"
+                                 SelectedValuePath="Value"
+                                 SelectedValue="{Binding SelectedStatusFilter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 AutomationProperties.Name="تصفية حسب وضعية القرار" />
+              </ui:FormField>
+
+              <ui:FormField Label="المؤشر الحسابي" Width="150" Margin="0,0,12,8">
+                <ui:LookupPicker ItemsSource="{Binding PassingFilterOptions}"
+                                 DisplayMemberPath="LabelAr"
+                                 SelectedValuePath="Value"
+                                 SelectedValue="{Binding SelectedPassingFilter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 AutomationProperties.Name="تصفية حسب النجاح الحسابي" />
+              </ui:FormField>
+
+              <ui:FormField Label="تصفية بالقرار" Width="170" Margin="0,0,12,8">
+                <ui:LookupPicker ItemsSource="{Binding DecisionFilterOptions}"
+                                 DisplayMemberPath="LabelAr"
+                                 SelectedValuePath="Value"
+                                 SelectedValue="{Binding SelectedDecisionFilter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 AutomationProperties.Name="تصفية حسب قرار المجلس" />
+              </ui:FormField>
+            </WrapPanel>
+
+            <WrapPanel Orientation="Horizontal" Margin="0,0,0,8">
+              <TextBlock Text="{Binding CycleLabel, StringFormat='السلك: {0}'}"
+                         Style="{StaticResource Ui.Text.Caption}"
+                         Margin="0,0,16,0" />
+              <TextBlock Text="{Binding ReferenceDateLabel, StringFormat='المرجع الزمني: {0}'}"
+                         Style="{StaticResource Ui.Text.Caption}"
+                         Margin="0,0,16,0" />
+              <TextBlock Text="{Binding ReadOnlyReason}"
+                         Visibility="{Binding ReadOnlyReason, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
+                         Style="{StaticResource Ui.Text.Caption}" />
+            </WrapPanel>
+
+            <Border Style="{StaticResource Ui.Card.Subtle}"
+                    Padding="12"
+                    Margin="0,0,0,8">
+              <WrapPanel Orientation="Horizontal">
+                <TextBlock Text="{Binding TotalStudents, StringFormat='التلاميذ: {0}'}"
+                           Style="{StaticResource Ui.Text.BodyStrong}"
+                           Margin="0,0,16,0" />
+                <TextBlock Text="{Binding ApprovedCount, StringFormat='معتمد: {0}'}"
+                           Style="{StaticResource Ui.Text.Body}"
+                           Margin="0,0,16,0" />
+                <TextBlock Text="{Binding DraftCount, StringFormat='مسودة: {0}'}"
+                           Style="{StaticResource Ui.Text.Body}"
+                           Margin="0,0,16,0" />
+                <TextBlock Text="{Binding PendingReviewCount, StringFormat='في الانتظار: {0}'}"
+                           Style="{StaticResource Ui.Text.Body}"
+                           Margin="0,0,16,0" />
+                <TextBlock Text="{Binding IncompleteCount, StringFormat='ناقص: {0}'}"
+                           Style="{StaticResource Ui.Text.Body}"
+                           Margin="0,0,16,0" />
+                <TextBlock Text="{Binding TieCount, StringFormat='حالات التعادل: {0}'}"
+                           Style="{StaticResource Ui.Text.Body}"
+                           Margin="0,0,16,0" />
+                <TextBlock Text="{Binding CategorySummaryText, StringFormat='ملخص القرارات: {0}'}"
+                           Visibility="{Binding IsTerm2View, Converter={StaticResource Ui.BoolToVisibility}}"
+                           Style="{StaticResource Ui.Text.Caption}" />
+              </WrapPanel>
+            </Border>
+          </StackPanel>
+        </ui:PageScaffold.Filters>
+
+        <ui:StateView IsBusy="{Binding IsBusy}"
+                      BusyText="جارٍ حساب ومعالجة معطيات مجلس القسم…"
+                      IsEmpty="{Binding IsEmpty}"
+                      EmptyIcon="{x:Static ui:Icons.Document}"
+                      EmptyTitle="لا توجد معطيات معروضة"
+                      EmptyText="اختر الدورة والقسم ثم اضغط على «توليد المعاينة» لعرض لائحة التلاميذ."
+                      RetryCommand="{Binding GeneratePreviewCommand}">
+          <ui:StateView.EmptyAction>
+            <Button Content="توليد المعاينة"
+                    Style="{StaticResource Ui.Button.Toolbar}"
+                    Command="{Binding GeneratePreviewCommand}"
+                    AutomationProperties.Name="توليد معاينة مجلس القسم" />
+          </ui:StateView.EmptyAction>
+
+          <DataGrid ItemsSource="{Binding FilteredRows}"
+                    SelectedItem="{Binding SelectedRow, Mode=TwoWay}"
+                    AutoGenerateColumns="False"
+                    CanUserAddRows="False"
+                    CanUserDeleteRows="False"
+                    IsReadOnly="True"
+                    SelectionMode="Single"
+                    AutomationProperties.Name="جدول قرارات مجلس القسم">
+            <DataGrid.Columns>
+              <DataGridTextColumn Header="رمز مسار"
+                                  Binding="{Binding StudentCode}"
+                                  ElementStyle="{StaticResource Ui.Cell.Number}"
+                                  Width="110" />
+              <DataGridTextColumn Header="الاسم الكامل"
+                                  Binding="{Binding StudentName}"
+                                  ElementStyle="{StaticResource Ui.Text.Body}"
+                                  Width="1.6*" />
+              <DataGridTextColumn Header="الدورة 1"
+                                  Binding="{Binding Term1Text}"
+                                  ElementStyle="{StaticResource Ui.Cell.Number}"
+                                  Width="80" />
+              <DataGridTextColumn x:Name="Term2Column"
+                                  Header="الدورة 2"
+                                  Binding="{Binding Term2Text}"
+                                  ElementStyle="{StaticResource Ui.Cell.Number}"
+                                  Width="80" />
+              <DataGridTextColumn x:Name="GeneralAverageColumn"
+                                  Header="المعدل العام"
+                                  Binding="{Binding GeneralText}"
+                                  ElementStyle="{StaticResource Ui.Cell.Number}"
+                                  Width="90" />
+              <DataGridTextColumn Header="رتبة القسم"
+                                  Binding="{Binding ClassRankText}"
+                                  ElementStyle="{StaticResource Ui.Cell.Number}"
+                                  Width="95" />
+              <DataGridTextColumn Header="رتبة المستوى"
+                                  Binding="{Binding LevelRankText}"
+                                  ElementStyle="{StaticResource Ui.Cell.Number}"
+                                  Width="100" />
+              <DataGridTextColumn Header="الميزة"
+                                  Binding="{Binding MentionText}"
+                                  ElementStyle="{StaticResource Ui.Text.Body}"
+                                  Width="95" />
+              <DataGridTextColumn Header="المؤشر"
+                                  Binding="{Binding PassingText}"
+                                  ElementStyle="{StaticResource Ui.Text.Body}"
+                                  Width="85" />
+              <DataGridTextColumn Header="قرار المجلس"
+                                  Binding="{Binding DecisionLabelText}"
+                                  ElementStyle="{StaticResource Ui.Text.BodyStrong}"
+                                  Width="1.2*" />
+              <DataGridTextColumn Header="الوضعية"
+                                  Binding="{Binding StateLabel}"
+                                  ElementStyle="{StaticResource Ui.Text.Body}"
+                                  Width="95" />
+              <DataGridTextColumn Header="الإصدار"
+                                  Binding="{Binding RevisionText}"
+                                  ElementStyle="{StaticResource Ui.Cell.Number}"
+                                  Width="65" />
+              <DataGridTextColumn Header="سبب النقص / الملاحظة"
+                                  Binding="{Binding MissingSummaryText}"
+                                  ElementStyle="{StaticResource Ui.Text.Caption}"
+                                  Width="1.4*" />
+              <DataGridTemplateColumn Header="مراجعة" Width="90">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <Button Content="مراجعة"
+                            Style="{StaticResource Ui.Button.Toolbar}"
+                            Command="{Binding DataContext.OpenReviewCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                            CommandParameter="{Binding}"
+                            AutomationProperties.Name="مراجعة قرار التلميذ" />
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+            </DataGrid.Columns>
+          </DataGrid>
+        </ui:StateView>
+
+        <ui:PageScaffold.Footer>
+          <ui:InfoBar Message="{Binding StatusMessage}"
+                      Visibility="{Binding StatusMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
+                      AutomationProperties.LiveSetting="Polite"
+                      Margin="0">
+            <ui:InfoBar.Style>
+              <Style TargetType="{x:Type ui:InfoBar}" BasedOn="{StaticResource {x:Type ui:InfoBar}}">
+                <Setter Property="Severity" Value="Info" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding HasWarning}" Value="True">
+                    <Setter Property="Severity" Value="Warning" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </ui:InfoBar.Style>
+          </ui:InfoBar>
+        </ui:PageScaffold.Footer>
+      </ui:PageScaffold>
+    </ui:DetailDrawer.Content>
+
+    <ui:DetailDrawer.DrawerContent>
+      <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="16">
+          <TextBlock Text="{Binding SelectedRow.StudentName}"
+                     Style="{StaticResource Ui.Text.Title}"
+                     Margin="0,0,0,4" />
+          <TextBlock Text="{Binding SelectedRow.StudentCode, StringFormat='رمز مسار: {0}'}"
+                     Style="{StaticResource Ui.Text.Caption}"
+                     Margin="0,0,0,12" />
+
+          <Border Style="{StaticResource Ui.Card.Subtle}" Padding="12" Margin="0,0,0,12">
+            <StackPanel>
+              <TextBlock Text="{Binding SelectedRow.Term1Text, StringFormat='معدل الدورة الأولى: {0}'}" Style="{StaticResource Ui.Text.Body}" Margin="0,0,0,4" />
+              <TextBlock Text="{Binding SelectedRow.Term2Text, StringFormat='معدل الدورة الثانية: {0}'}"
+                         Visibility="{Binding IsTerm2View, Converter={StaticResource Ui.BoolToVisibility}}"
+                         Style="{StaticResource Ui.Text.Body}" Margin="0,0,0,4" />
+              <TextBlock Text="{Binding SelectedRow.GeneralText, StringFormat='المعدل العام: {0}'}"
+                         Visibility="{Binding IsTerm2View, Converter={StaticResource Ui.BoolToVisibility}}"
+                         Style="{StaticResource Ui.Text.BodyStrong}" Margin="0,0,0,4" />
+              <TextBlock Text="{Binding SelectedRow.ClassRankText, StringFormat='رتبة القسم: {0}'}" Style="{StaticResource Ui.Text.Body}" Margin="0,0,0,4" />
+              <TextBlock Text="{Binding SelectedRow.LevelRankText, StringFormat='رتبة المستوى: {0}'}" Style="{StaticResource Ui.Text.Body}" Margin="0,0,0,4" />
+              <TextBlock Text="{Binding SelectedRow.PassingText, StringFormat='المؤشر الحسابي (للقراءة فقط): {0}'}" Style="{StaticResource Ui.Text.Caption}" Margin="0,0,0,4" />
+              <TextBlock Text="{Binding SelectedRow.Dto.SuggestedDecisionLabel, StringFormat='اقتراح النظام: {0}'}" Style="{StaticResource Ui.Text.Caption}" />
+            </StackPanel>
+          </Border>
+
+          <ui:InfoBar Severity="Warning"
+                      Message="{Binding SelectedRow.MissingSummaryText}"
+                      Visibility="{Binding SelectedRow.IsIncomplete, Converter={StaticResource Ui.BoolToVisibility}}"
+                      Margin="0,0,0,12" />
+
+          <StackPanel Visibility="{Binding SelectedRow.HasStaleInputs, Converter={StaticResource Ui.BoolToVisibility}}"
+                      Margin="0,0,0,12">
+            <TextBlock Text="فروق المدخلات منذ المعاينة السابقة:" Style="{StaticResource Ui.Text.BodyStrong}" Margin="0,0,0,4" />
+            <ItemsControl ItemsSource="{Binding SelectedStudentDiffs}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Style="{StaticResource Ui.Text.Caption}" Margin="0,0,0,4">
+                    <Run Text="{Binding FieldLabel, Mode=OneWay}" />
+                    <Run Text=": " />
+                    <Run Text="{Binding SavedValue, Mode=OneWay}" />
+                    <Run Text=" ← " />
+                    <Run Text="{Binding CurrentValue, Mode=OneWay}" />
+                  </TextBlock>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+
+          <ui:FormField Label="قرار مجلس القسم" Margin="0,0,0,12">
+            <TextBox Text="{Binding EditorDecisionLabel, UpdateSourceTrigger=PropertyChanged}"
+                     AutomationProperties.Name="قرار مجلس القسم الفردي" />
+          </ui:FormField>
+
+          <ui:FormField Label="رمز القرار (اختياري)" Margin="0,0,0,12">
+            <TextBox Text="{Binding EditorDecisionCode, UpdateSourceTrigger=PropertyChanged}"
+                     FlowDirection="LeftToRight"
+                     AutomationProperties.Name="رمز قرار مجلس القسم" />
+          </ui:FormField>
+
+          <ui:FormField Label="سبب تجاوز الاقتراح (عند التجاوز)" Margin="0,0,0,12">
+            <TextBox Text="{Binding EditorOverrideReason, UpdateSourceTrigger=PropertyChanged}"
+                     AcceptsReturn="True"
+                     TextWrapping="Wrap"
+                     AutomationProperties.Name="سبب تجاوز القرار المقترح" />
+          </ui:FormField>
+
+          <ui:FormField Label="ملاحظة المجلس" Margin="0,0,0,12">
+            <TextBox Text="{Binding EditorCouncilNote, UpdateSourceTrigger=PropertyChanged}"
+                     AcceptsReturn="True"
+                     TextWrapping="Wrap"
+                     AutomationProperties.Name="ملاحظة مجلس القسم" />
+          </ui:FormField>
+
+          <ui:FormField Label="سبب المراجعة الموثقة"
+                        Visibility="{Binding IsRevisionMode, Converter={StaticResource Ui.BoolToVisibility}}"
+                        Margin="0,0,0,12">
+            <TextBox Text="{Binding EditorRevisionReason, UpdateSourceTrigger=PropertyChanged}"
+                     AcceptsReturn="True"
+                     TextWrapping="Wrap"
+                     AutomationProperties.Name="سبب المراجعة الموثقة للقرار المعتمد" />
+          </ui:FormField>
+
+          <WrapPanel Orientation="Horizontal" Margin="0,0,0,16">
+            <Button Content="حفظ كمسودة"
+                    Style="{StaticResource Ui.Button.Toolbar}"
+                    Command="{Binding SaveReviewCommand}"
+                    Margin="0,0,8,8"
+                    AutomationProperties.Name="حفظ مراجعة قرار التلميذ" />
+            <Button Content="اعتماد القرار"
+                    Style="{StaticResource Ui.Button.Primary}"
+                    Command="{Binding ApproveSelectedCommand}"
+                    Margin="0,0,8,8"
+                    AutomationProperties.Name="اعتماد قرار التلميذ" />
+            <Button Content="إنشاء مراجعة"
+                    Style="{StaticResource Ui.Button.Toolbar}"
+                    Command="{Binding BeginRevisionCommand}"
+                    Margin="0,0,8,8"
+                    AutomationProperties.Name="بدء مراجعة قرار معتمد" />
+            <Button Content="تأكيد المراجعة"
+                    Style="{StaticResource Ui.Button.Primary}"
+                    Command="{Binding ConfirmRevisionCommand}"
+                    Visibility="{Binding IsRevisionMode, Converter={StaticResource Ui.BoolToVisibility}}"
+                    Margin="0,0,8,8"
+                    AutomationProperties.Name="تأكيد المراجعة الموثقة" />
+            <Button Content="PDF فردي"
+                    Style="{StaticResource Ui.Button.Toolbar}"
+                    Command="{Binding PreviewIndividualPdfCommand}"
+                    Margin="0,0,8,8"
+                    AutomationProperties.Name="معاينة قرار التلميذ بصيغة PDF" />
+            <Button Content="طباعة فردية"
+                    Style="{StaticResource Ui.Button.Toolbar}"
+                    Command="{Binding PrintIndividualCommand}"
+                    Margin="0,0,8,8"
+                    AutomationProperties.Name="طباعة قرار التلميذ الفردي" />
+          </WrapPanel>
+
+          <StackPanel Visibility="{Binding IsTerm2View, Converter={StaticResource Ui.BoolToVisibility}}"
+                      Margin="0,0,0,12">
+            <TextBlock Text="سجل التمدرس المتاح" Style="{StaticResource Ui.Text.BodyStrong}" Margin="0,0,0,4" />
+            <ItemsControl ItemsSource="{Binding SelectedStudentHistory}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Style="{StaticResource Ui.Text.Caption}" Margin="0,0,0,4">
+                    <Run Text="{Binding SchoolYear, Mode=OneWay}" />
+                    <Run Text=" — " />
+                    <Run Text="{Binding Level, Mode=OneWay}" />
+                    <Run Text=" (" />
+                    <Run Text="{Binding Section, Mode=OneWay}" />
+                    <Run Text=") — " />
+                    <Run Text="{Binding DecisionLabel, Mode=OneWay}" />
+                  </TextBlock>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+
+          <StackPanel Margin="0,0,0,12">
+            <TextBlock Text="سجل الإصدارات والمراجعات" Style="{StaticResource Ui.Text.BodyStrong}" Margin="0,0,0,4" />
+            <ItemsControl ItemsSource="{Binding SelectedStudentRevisions}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Style="{StaticResource Ui.Text.Caption}" Margin="0,0,0,4">
+                    <Run Text="#" />
+                    <Run Text="{Binding Revision, Mode=OneWay}" />
+                    <Run Text=" (" />
+                    <Run Text="{Binding Status, Mode=OneWay}" />
+                    <Run Text="): " />
+                    <Run Text="{Binding DecisionLabel, Mode=OneWay}" />
+                  </TextBlock>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+
+          <Button Content="إغلاق"
+                  Style="{StaticResource Ui.Button.Secondary}"
+                  Command="{Binding CloseReviewCommand}"
+                  HorizontalAlignment="Left" />
+        </StackPanel>
+      </ScrollViewer>
+    </ui:DetailDrawer.DrawerContent>
+  </ui:DetailDrawer>
+</UserControl>

@@ -7,7 +7,24 @@
              FontFamily="{DynamicResource Pencil.FontMain}">
   <ui:PageScaffold Title="بطاقة الأستاذ"
                    Subtitle="بيانات الاتصال والمسار المهني والانتماءات إلى الأسلاك"
-                   Badge="{Binding SchoolYear}">
+                   Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
+    <ui:PageScaffold.Style>
+      <Style TargetType="ui:PageScaffold" BasedOn="{StaticResource {x:Type ui:PageScaffold}}">
+        <Style.Triggers>
+          <DataTrigger Binding="{Binding IsEmbedded, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Template">
+              <Setter.Value>
+                <ControlTemplate TargetType="ui:PageScaffold">
+                  <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                    VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                </ControlTemplate>
+              </Setter.Value>
+            </Setter>
+          </DataTrigger>
+        </Style.Triggers>
+      </Style>
+    </ui:PageScaffold.Style>
     <ui:PageScaffold.Actions>
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
                   Visibility="{Binding HasTeacher, Converter={StaticResource Ui.BoolToVisibility}}">
@@ -33,8 +50,27 @@
                   AutomationProperties.Name="بطاقة الأستاذ">
       <ScrollViewer VerticalScrollBarVisibility="Auto"
                     HorizontalScrollBarVisibility="Disabled">
-        <StackPanel Margin="0,0,0,24">
-          <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,12">
+        <StackPanel>
+          <StackPanel.Style>
+            <Style TargetType="StackPanel">
+              <Setter Property="Margin" Value="0,0,0,24" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsEmbedded, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                  <Setter Property="Margin" Value="4,8,4,16" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </StackPanel.Style>
+          <Border Margin="0,0,0,12">
+            <Border.Style>
+              <Style TargetType="Border" BasedOn="{StaticResource Ui.Card}">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsEmbedded, RelativeSource={RelativeSource AncestorType=UserControl}}" Value="True">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </Border.Style>
             <Grid>
               <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="Auto" />
@@ -215,91 +251,6 @@
               </StackPanel>
             </Border>
           </Grid>
-
-          <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,12">
-            <StackPanel>
-              <DockPanel LastChildFill="False" Margin="0,0,0,8">
-                <TextBlock Text="تعيينات التدريس" Style="{StaticResource Ui.Text.Subtitle}" />
-                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal"
-                            Visibility="{Binding CanReviewAssignments, Converter={StaticResource Ui.BoolToVisibility}}">
-                  <TextBlock Text="السلك المستهدف" Style="{StaticResource Ui.Text.Label}"
-                             VerticalAlignment="Center" Margin="0,0,8,0" />
-                  <TextBox Text="{Binding MoveCycleCode, UpdateSourceTrigger=PropertyChanged}"
-                           Width="90" FlowDirection="LeftToRight"
-                           AutomationProperties.Name="السلك المستهدف للتعيين" />
-                </StackPanel>
-              </DockPanel>
-
-              <teachers:TeacherAssignmentCorrectionEditorView
-                  DataContext="{Binding AssignmentCorrectionEditor}"
-                  Visibility="{Binding HasAssignmentCorrectionEditor, Converter={StaticResource Ui.BoolToVisibility}}"
-                  Margin="0,0,0,12" />
-
-              <DataGrid Style="{StaticResource Ui.DataGrid.Comfortable}"
-                        ItemsSource="{Binding AssignmentRows}"
-                        AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False"
-                        CanUserSortColumns="False" MaxHeight="220"
-                        AutomationProperties.Name="تعيينات التدريس">
-                <DataGrid.Columns>
-                  <DataGridTextColumn Binding="{Binding Cycle}" Width="90" Header="السلك" />
-                  <DataGridTextColumn Binding="{Binding LevelSection}" Width="130" Header="المستوى/القسم" />
-                  <DataGridTextColumn Binding="{Binding Subject}" Width="*" Header="المادة" />
-                  <DataGridTextColumn Binding="{Binding SourceLabel}" Width="90" Header="المصدر" />
-                  <DataGridTemplateColumn Width="120" Header="الحالة">
-                    <DataGridTemplateColumn.CellTemplate>
-                      <DataTemplate>
-                        <Border x:Name="ConfidenceBadge" Style="{StaticResource Ui.Chip.Success}"
-                                HorizontalAlignment="Center">
-                          <TextBlock Style="{StaticResource Ui.Chip.Text}" Text="{Binding ConfidenceLabel}" />
-                        </Border>
-                        <DataTemplate.Triggers>
-                          <DataTrigger Binding="{Binding IsReviewRequired}" Value="True">
-                            <Setter TargetName="ConfidenceBadge" Property="Background"
-                                    Value="{DynamicResource Pencil.WarningSoft}" />
-                          </DataTrigger>
-                        </DataTemplate.Triggers>
-                      </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                  </DataGridTemplateColumn>
-                  <DataGridTemplateColumn Width="220" Header="مراجعة">
-                    <DataGridTemplateColumn.CellTemplate>
-                      <DataTemplate>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
-                                    Visibility="{Binding DataContext.CanReviewAssignments, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Ui.BoolToVisibility}}">
-                          <Button Style="{StaticResource Ui.Button.Toolbar}" Content="تأكيد"
-                                  Command="{Binding DataContext.ConfirmAssignmentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                  CommandParameter="{Binding}"
-                                  Margin="0,0,8,0"
-                                  AutomationProperties.Name="تأكيد التعيين" />
-                          <Button Style="{StaticResource Ui.Button.DangerOutline}" Content="رفض"
-                                  Command="{Binding DataContext.RejectAssignmentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                  CommandParameter="{Binding}"
-                                  Margin="0,0,8,0"
-                                  AutomationProperties.Name="رفض التعيين" />
-                          <Button Style="{StaticResource Ui.Button.Ghost}" Content="نقل"
-                                  Command="{Binding DataContext.MoveAssignmentCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                  CommandParameter="{Binding}"
-                                  AutomationProperties.Name="نقل التعيين إلى السلك المستهدف" />
-                        </StackPanel>
-                      </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                  </DataGridTemplateColumn>
-                  <DataGridTemplateColumn Width="100" Header="تصحيح">
-                    <DataGridTemplateColumn.CellTemplate>
-                      <DataTemplate>
-                        <Button Style="{StaticResource Ui.Button.Toolbar}" Content="تصحيح"
-                                Command="{Binding DataContext.BeginAssignmentCorrectionCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                                CommandParameter="{Binding}"
-                                HorizontalAlignment="Center"
-                                AutomationProperties.Name="تصحيح التعيين التاريخي"
-                                Visibility="{Binding DataContext.CanCorrectAssignments, RelativeSource={RelativeSource AncestorType=UserControl}, Converter={StaticResource Ui.BoolToVisibility}}" />
-                      </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                  </DataGridTemplateColumn>
-                </DataGrid.Columns>
-              </DataGrid>
-            </StackPanel>
-          </Border>
 
           <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,12">
             <StackPanel>

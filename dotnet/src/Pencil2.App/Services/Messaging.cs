@@ -140,8 +140,12 @@ public sealed class WpfMessageService : IMessageService
 
     public ILoadingHandle Loading(string message) => new LoadingHandle(this, message);
 
-    public void ReportValidation(IEnumerable<FieldValidation> issues) =>
-        ValidationReported?.Invoke(this, issues.ToList());
+    public void ReportValidation(IEnumerable<FieldValidation> issues)
+    {
+        ArgumentNullException.ThrowIfNull(issues);
+        List<FieldValidation> snapshot = issues.ToList();
+        RunOnUi(() => ValidationReported?.Invoke(this, snapshot));
+    }
 
     public Task<ConfirmResult> ConfirmAsync(ConfirmRequest request, CancellationToken ct = default)
     {
@@ -232,16 +236,7 @@ public sealed class WpfMessageService : IMessageService
             }
 
             var dialog = CreateDialog();
-            var buttons = new List<DialogButton>(request.Buttons.Count);
-            for (int i = 0; i < request.Buttons.Count; i++)
-            {
-                bool emphasis = i == 0;
-                buttons.Add(new DialogButton(
-                    request.Buttons[i],
-                    Primary: emphasis && request.Type != ConfirmType.Danger,
-                    Danger: emphasis && request.Type == ConfirmType.Danger,
-                    IsDefault: emphasis));
-            }
+            List<DialogButton> buttons = BuildActionButtons(request);
 
             dialog.Configure(
                 request.Title,
@@ -281,6 +276,25 @@ public sealed class WpfMessageService : IMessageService
         return tcs.Task;
     }
 
+    internal static List<DialogButton> BuildActionButtons(ActionRequest request)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var buttons = new List<DialogButton>(request.Buttons.Count);
+        for (int i = 0; i < request.Buttons.Count; i++)
+        {
+            bool emphasis = i == 0;
+            bool isCancel = request.Buttons.Count > 1 && i == request.Buttons.Count - 1;
+            buttons.Add(new DialogButton(
+                request.Buttons[i],
+                Primary: emphasis && request.Type != ConfirmType.Danger,
+                Danger: emphasis && request.Type == ConfirmType.Danger,
+                IsDefault: emphasis,
+                IsCancel: isCancel));
+        }
+
+        return buttons;
+    }
+
     private string DefaultConfirmText(ConfirmType type) => type switch
     {
         ConfirmType.Danger => _localizer.GetString("DialogConfirmDanger"),
@@ -315,8 +329,8 @@ public sealed class WpfMessageService : IMessageService
 
     private static void RunOnUi(Action action)
     {
-        var dispatcher = System.Windows.Application.Current?.Dispatcher;
-        if (dispatcher is null || dispatcher.CheckAccess())
+        Dispatcher? dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess() || dispatcher.HasShutdownStarted)
         {
             action();
         }
@@ -330,29 +344,41 @@ public sealed class WpfMessageService : IMessageService
     {
         private readonly WpfMessageService _owner;
         private string _message;
-        private bool _disposed;
+        private int _disposed;
 
         public LoadingHandle(WpfMessageService owner, string message)
         {
             _owner = owner;
             _message = message;
+            RunOnUi(() => _owner.ToastRaised?.Invoke(_owner, (message, MessageSeverity.Info)));
         }
 
-        public void Update(string message)
-        {
-            _message = message;
-            _owner.ToastRaised?.Invoke(_owner, (message, MessageSeverity.Info));
-        }
+        public void Update(string message) =>
+            RunOnUi(() =>
+            {
+                if (Volatile.Read(ref _disposed) != 0)
+                {
+                    return;
+                }
+
+                string previous = _message;
+                _message = message;
+                if (!string.Equals(previous, message, StringComparison.Ordinal))
+                {
+                    _owner.ToastRaised?.Invoke(_owner, ($"DONE:{previous}", MessageSeverity.Info));
+                }
+
+                _owner.ToastRaised?.Invoke(_owner, (message, MessageSeverity.Info));
+            });
 
         public void Dispose()
         {
-            if (_disposed)
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
             {
                 return;
             }
 
-            _disposed = true;
-            _owner.ToastRaised?.Invoke(_owner, ($"DONE:{_message}", MessageSeverity.Info));
+            RunOnUi(() => _owner.ToastRaised?.Invoke(_owner, ($"DONE:{_message}", MessageSeverity.Info)));
         }
     }
 }

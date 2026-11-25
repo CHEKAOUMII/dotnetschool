@@ -20,6 +20,7 @@ public static class ImportErrorCodes
     public const string TeachersUnavailable = "TEACHERS_UNAVAILABLE";
     public const string TimetableUnavailable = "TIMETABLE_UNAVAILABLE";
     public const string AssessmentUnresolved = "ASSESSMENT_UNRESOLVED";
+    public const string AssessmentChanged = "ASSESSMENT_CHANGED";
     public const string InvalidGrade = "INVALID_GRADE";
     public const string InvalidAbsence = "INVALID_ABSENCE";
     public const string AbsenceWithMark = "ABSENCE_WITH_MARK";
@@ -95,6 +96,7 @@ public static class ImportErrorCodes
     public const string AlreadyCommitted = "ALREADY_COMMITTED";
     public const string SourceChanged = "SOURCE_CHANGED";
     public const string StageExpired = "STAGE_EXPIRED";
+    public const string StageCapacityExceeded = "STAGE_CAPACITY_EXCEEDED";
     public const string Unknown = "UNKNOWN";
     public const string Forbidden = "FORBIDDEN";
 

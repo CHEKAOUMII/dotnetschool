@@ -108,7 +108,25 @@ public abstract class PageViewModel : ObservableObject, IDirtyAware, IDisposable
     /// Creates a synchronous guarded command. Handled exceptions are reported to the error sink;
     /// cancellations are ignored. Does not set busy state.
     /// </summary>
-    protected IRelayCommand GuardedSyncCommand(Action execute, Func<bool>? canExecute = null)
+    protected IRelayCommand GuardedSyncCommand(Action execute, Func<bool>? canExecute = null) =>
+        CreateGuardedSyncCommand(_errorSink, execute, canExecute);
+
+    /// <summary>
+    /// Creates a generic synchronous guarded command. Handled exceptions are reported to the error sink;
+    /// cancellations are ignored. Does not set busy state.
+    /// </summary>
+    protected IRelayCommand<T> GuardedSyncCommand<T>(Action<T?> execute, Predicate<T?>? canExecute = null) =>
+        CreateGuardedSyncCommand(_errorSink, execute, canExecute);
+
+    /// <summary>
+    /// Shared guarded sync command factory for child sub-ViewModels owned by a <see cref="PageViewModel"/>.
+    /// When <paramref name="errorSink"/> is provided, exceptions route through the unified error policy;
+    /// if omitted in standalone unit tests, non-cancellation exceptions propagate normally.
+    /// </summary>
+    public static IRelayCommand CreateGuardedSyncCommand(
+        ICommandErrorSink? errorSink,
+        Action execute,
+        Func<bool>? canExecute = null)
     {
         ArgumentNullException.ThrowIfNull(execute);
         return new RelayCommand(
@@ -121,19 +139,21 @@ public abstract class PageViewModel : ObservableObject, IDirtyAware, IDisposable
                 catch (OperationCanceledException)
                 {
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (errorSink is not null)
                 {
-                    _errorSink.Report(ex);
+                    errorSink.Report(ex);
                 }
             },
             canExecute ?? (() => true));
     }
 
     /// <summary>
-    /// Creates a generic synchronous guarded command. Handled exceptions are reported to the error sink;
-    /// cancellations are ignored. Does not set busy state.
+    /// Shared generic guarded sync command factory for child sub-ViewModels owned by a <see cref="PageViewModel"/>.
     /// </summary>
-    protected IRelayCommand<T> GuardedSyncCommand<T>(Action<T?> execute, Predicate<T?>? canExecute = null)
+    public static IRelayCommand<T> CreateGuardedSyncCommand<T>(
+        ICommandErrorSink? errorSink,
+        Action<T?> execute,
+        Predicate<T?>? canExecute = null)
     {
         ArgumentNullException.ThrowIfNull(execute);
         return new RelayCommand<T>(
@@ -146,9 +166,9 @@ public abstract class PageViewModel : ObservableObject, IDirtyAware, IDisposable
                 catch (OperationCanceledException)
                 {
                 }
-                catch (Exception ex)
+                catch (Exception ex) when (errorSink is not null)
                 {
-                    _errorSink.Report(ex);
+                    errorSink.Report(ex);
                 }
             },
             canExecute ?? (_ => true));

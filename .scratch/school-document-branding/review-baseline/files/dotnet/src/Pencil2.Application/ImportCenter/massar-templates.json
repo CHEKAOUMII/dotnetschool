@@ -1,0 +1,54 @@
+{
+  "version": "1.0",
+  "templates": [
+    {
+      "id": "massar_students_standard",
+      "kind": "MassarStudents",
+      "description": "Massar standard students export (لائحة تلاميذ المؤسسة)",
+      "sheetPatterns": ["لائحة التلاميذ", ".*"],
+      "maxHeaderScanRows": 60,
+      "metadata": {
+        "schoolName": ["المؤسسة", "اسم المؤسسة", "school", "school name", "institution", "établissement", "etablissement", "nom établissement"],
+        "level": ["المستوى", "المستوى الدراسي", "level", "school level", "schoollevel", "niveau"],
+        "section": ["القسم", "الفصل", "section", "class", "classe", "group"],
+        "schoolYear": ["الموسم الدراسي", "السنة الدراسية", "السنة", "anné scolaire", "annee scolaire", "school year", "schoolyear"]
+      },
+      "columns": {
+        "code": ["code", "studentcode", "massar", "massarcode", "codemassar", "codeeleve", "الرمز", "رمز", "رقم التلميذ", "cne"],
+        "familyName": ["familyname", "lastname", "nom", "النسب", "العائلي", "الاسم العائلي"],
+        "firstName": ["firstname", "name", "prenom", "الاسم", "الإسم", "الاسم الشخصي"],
+        "fullName": ["fullname", "studentname", "nomcomplet", "الاسم الكامل", "الاسم والنسب"],
+        "gender": ["gender", "sex", "genre", "النوع", "الجنس"],
+        "birthDate": ["birthdate", "dateofbirth", "datedenaissance", "تاريخ الازدياد", "تاريخ الميلاد"],
+        "birthPlace": ["birthplace", "placeofbirth", "lieudenaissance", "مكان الازدياد", "مكان الميلاد", "مسقط الرأس"],
+        "section": ["القسم", "الفصل", "section", "class", "classe", "group"],
+        "level": ["المستوى", "المستوى الدراسي", "level", "school level", "schoollevel", "niveau"],
+        "schoolName": ["المؤسسة", "اسم المؤسسة", "school", "school name", "institution", "établissement", "etablissement", "nom établissement"]
+      },
+      "requiredColumns": ["code"]
+    },
+    {
+      "id": "student_status_standard",
+      "kind": "StudentStatus",
+      "description": "Student status file (code + status)",
+      "sheetPatterns": [".*"],
+      "maxHeaderScanRows": 60,
+      "metadata": {
+        "schoolName": ["المؤسسة", "اسم المؤسسة", "school", "school name", "institution", "établissement", "etablissement", "nom établissement"],
+        "level": ["المستوى", "المستوى الدراسي", "level", "school level", "schoollevel", "niveau"],
+        "section": ["القسم", "الفصل", "section", "class", "classe", "group"],
+        "schoolYear": ["الموسم الدراسي", "السنة الدراسية", "السنة", "anné scolaire", "annee scolaire", "school year", "schoolyear"]
+      },
+      "columns": {
+        "code": ["code", "studentcode", "massar", "massarcode", "codemassar", "codeeleve", "الرمز", "رمز", "رقم التلميذ", "cne"],
+        "familyName": ["familyname", "lastname", "nom", "النسب", "العائلي", "الاسم العائلي"],
+        "firstName": ["firstname", "name", "prenom", "الاسم", "الإسم", "الاسم الشخصي"],
+        "fullName": ["fullname", "studentname", "nomcomplet", "الاسم الكامل", "الاسم والنسب"],
+        "section": ["القسم", "الفصل", "section", "class", "classe", "group"],
+        "level": ["المستوى", "المستوى الدراسي", "level", "school level", "schoollevel", "niveau"],
+        "status": ["status", "statut", "situation", "الوضعية", "الوضعية الدراسية", "الحالة"]
+      },
+      "requiredColumns": ["code", "status"]
+    }
+  ]
+}

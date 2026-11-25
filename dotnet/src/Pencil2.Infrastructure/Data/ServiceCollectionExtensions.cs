@@ -62,6 +62,10 @@ public static class Pencil2ServiceCollectionExtensions
         services.AddTransient<IStudentMovementCorrectionStore, EfStudentMovementCorrectionStore>();
         services.AddTransient<IStudentRepository, EfStudentRepository>();
         services.AddTransient<ITeacherRepository, EfTeacherRepository>();
+        services.AddTransient<Pencil2.Application.Teachers.ITeacherProfileDetailsRepository,
+            Pencil2.Infrastructure.Repositories.EfTeacherProfileDetailsRepository>();
+        services.AddTransient<Pencil2.Application.Teachers.ITeacherRosterQuery,
+            Pencil2.Infrastructure.Repositories.EfTeacherRosterQuery>();
         services.AddTransient<IAffiliationRepository, EfAffiliationRepository>();
         services.AddTransient<IAssignmentReviewRepository,
             Pencil2.Infrastructure.Repositories.EfAssignmentReviewRepository>();
@@ -77,6 +81,13 @@ public static class Pencil2ServiceCollectionExtensions
         services.AddTransient<IGradeCorrectionStore, Pencil2.Infrastructure.Repositories.EfGradeCorrectionStore>();
         services.AddTransient<IGradeTeacherCorrectionStore, Pencil2.Infrastructure.Repositories.EfGradeTeacherCorrectionStore>();
         services.AddTransient<IGradeImportStore, Pencil2.Infrastructure.Repositories.EfGradeImportStore>();
+        services.AddTransient<IPeriodicTeachingAssignmentReader, EfPeriodicTeachingAssignmentReader>();
+        services.AddTransient<IPeriodicGradeSheetExcelExporter, Pencil2.Infrastructure.Reporting.ClosedXmlPeriodicGradeSheetExporter>();
+        services.AddTransient<IExamPaperReceiptRepository, EfExamPaperReceiptRepository>();
+        services.AddTransient<Pencil2.Application.Councils.IClassCouncilRepository, EfClassCouncilRepository>();
+        services.AddTransient<Pencil2.Application.Councils.IClassCouncilDecisionSummaryReader, EfClassCouncilRepository>();
+        services.AddTransient<Pencil2.Application.Profile.IOrientationRepository, EfOrientationRepository>();
+        services.AddTransient<Pencil2.Application.Profile.IOrientationExcelExporter, Pencil2.Infrastructure.Reporting.ClosedXmlOrientationExporter>();
         services.AddTransient<ITeacherImportStore, Pencil2.Infrastructure.Repositories.EfTeacherImportStore>();
         services.AddTransient<ITimetableDataStore, Pencil2.Infrastructure.Repositories.EfTimetableDataStore>();
         services.AddTransient<Pencil2.Application.ImportCenter.Fet.ISubjectAliasStore, Pencil2.Infrastructure.Repositories.EfSubjectAliasStore>();

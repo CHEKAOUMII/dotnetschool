@@ -1,10 +1,11 @@
 using System.Collections.ObjectModel;
+using Pencil2.App.Common.Mvvm;
 
 namespace Pencil2.App.StudentProfile.Tabs;
 
 public sealed class SocialTabViewModel : ProfileTabViewModel
 {
-    public SocialTabViewModel() : base("social", "social_risks") { }
+    public SocialTabViewModel(ICommandErrorSink? errorSink = null) : base("social", errorSink, "social_risks") { }
 
     public string? FamilyStatus
     {
