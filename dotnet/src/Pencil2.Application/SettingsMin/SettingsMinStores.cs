@@ -18,11 +18,12 @@ public static class AllowedSettingsKeys
     public const string PageVisibilityMap = "pageVisibilityMap";
     public const string SchoolInfo = "school_info";
     public const string SystemLogsRetentionDays = "systemLogsRetentionDays";
+    public const string LevelAgePolicies = "levelAgePolicies";
 
     public static readonly IReadOnlySet<string> All = new HashSet<string>
     {
         CurrentSchoolYear, SchoolYear, Levels, LevelsMapping,
-        PageVisibilityMap, SchoolInfo, SystemLogsRetentionDays,
+        PageVisibilityMap, SchoolInfo, SystemLogsRetentionDays, LevelAgePolicies,
     };
 }
 
@@ -68,6 +69,10 @@ public sealed class SettingsMinService
                     "يجب أن تكون مدة الاحتفاظ بسجلات النظام عددًا صحيحًا بين 365 و 3650 يومًا.",
                     "SETTING_OUT_OF_RANGE");
             }
+        }
+        if (string.Equals(key, AllowedSettingsKeys.LevelAgePolicies, StringComparison.Ordinal))
+        {
+            LevelAgePolicyValidator.ParseAndValidate(value);
         }
 
         await _store.SetAsync(key, value, ct);

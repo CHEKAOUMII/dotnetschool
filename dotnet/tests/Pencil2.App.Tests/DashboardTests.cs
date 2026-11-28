@@ -5,6 +5,7 @@ using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Dashboard;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
+using Pencil2.App.Students;
 using Pencil2.App.Tests.TestDoubles;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
@@ -23,6 +24,59 @@ public sealed class DashboardTests
     {
         public Task<DashboardSnapshot> GetSnapshotAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
             throw new InvalidOperationException("boom");
+    }
+
+    private sealed class AgeRiskQuery : IDashboardQuery
+    {
+        public Task<DashboardSnapshot> GetSnapshotAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult(new DashboardSnapshot(
+                new JourneySummary(2, 2, 2, 2, 1),
+                [new AgeBucket(15, 1, 0, CriticalCount: 1)],
+                [],
+                [new RiskCohort(
+                    RiskLevel.Critical,
+                    "المتجاوزون للسن / الأكثر تكراراً",
+                    "ملاحظة",
+                    2,
+                    100) { IsAgeRisk = true, WithinCompulsoryAgeCount = 2 }],
+                [])
+            {
+                LevelBreakdowns =
+                [
+                    new LevelBreakdown(
+                        "1", "الأولى إعدادي", 1, 1, 1, 0, 1, 100,
+                        [new AgeBucket(15, 1, 0, CriticalCount: 1)],
+                        CanonicalLevelKey: "1AC",
+                        OverAgeCriticalCount: 1,
+                        AtRiskWithinCompulsoryAgeCount: 1)
+                    {
+                        ActiveStudents = 1,
+                        NotEnrolledStudents = 0,
+                    },
+                ],
+            });
+    }
+
+    private sealed class CapturingNavigation : INavigationService
+    {
+        public string? CurrentPageId { get; private set; }
+        public object? CurrentViewModel => null;
+        public IReadOnlyCollection<string> RegisteredPageIds { get; } = ["students-list"];
+        public object? LastParameter { get; private set; }
+        public event EventHandler<string>? Navigated;
+        public void RegisterFactory(string pageId, Func<object> viewModelFactory) { }
+        public Task<bool> CanLeaveAsync(CancellationToken ct = default) => Task.FromResult(true);
+        public Task<bool> NavigateAsync(string pageId, CancellationToken ct = default) =>
+            NavigateAsync(pageId, null, ct);
+        public Task<bool> NavigateAsync(
+            string pageId, object? parameter, CancellationToken ct = default)
+        {
+            CurrentPageId = pageId;
+            LastParameter = parameter;
+            Navigated?.Invoke(this, pageId);
+            return Task.FromResult(true);
+        }
     }
 
     private static async Task<(TestHost Host, string Year, string Cycle)> SignedInHostAsync()
@@ -91,14 +145,16 @@ public sealed class DashboardTests
                 .GetSnapshotAsync(year, cycle);
 
             Assert.Equal(new JourneySummary(4, 2, 2, 2, 2), snapshot.Summary);
-            Assert.Equal([new AgeBucket(15, 1, 1), new AgeBucket(16, 1, 1)], snapshot.Ages);
+            Assert.Equal([new AgeBucket(15, 1, 1, CriticalCount: 2)], snapshot.Ages);
             Assert.Empty(snapshot.Ratios);
             Assert.Equal(
-                [RiskLevel.Critical, RiskLevel.Warning, RiskLevel.Monitor, RiskLevel.Stable],
+                [RiskLevel.Critical, RiskLevel.Critical, RiskLevel.Warning, RiskLevel.Monitor, RiskLevel.Stable],
                 snapshot.Risks.Select(r => r.Level));
-            Assert.Equal(1, snapshot.Risks[0].Value);
-            Assert.Equal(25, snapshot.Risks[0].WidthPercent);
+            Assert.True(snapshot.Risks[0].IsAgeRisk);
+            Assert.Equal(2, snapshot.Risks[0].Value);
             Assert.Equal(1, snapshot.Risks[1].Value);
+            Assert.Equal(25, snapshot.Risks[1].WidthPercent);
+            Assert.Equal(1, snapshot.Risks[2].Value);
             Assert.Equal(3, snapshot.Milestones.Count);
         }
     }
@@ -131,7 +187,7 @@ public sealed class DashboardTests
             Assert.Equal(DashboardViewModel.MaxBarHeight / 2, bar.SecondHeight);
             Assert.True(vm.HasAgeData);
             Assert.False(vm.HasRatioData);
-            Assert.Equal(4, vm.Risks.Count);
+            Assert.Equal(5, vm.Risks.Count);
         }
     }
 
@@ -155,6 +211,37 @@ public sealed class DashboardTests
             Assert.Equal("تعذر تحميل بيانات مسار الطالب. حاول مرة أخرى.", vm.ErrorMessage);
             Assert.False(vm.IsBusy);
             Assert.Empty(vm.AgeBars);
+        }
+    }
+
+    [Fact]
+    public async Task AgeRiskCardDrillsIntoRosterWithCanonicalLevelAndFilter()
+    {
+        (TestHost host, string year, string cycle) = await SignedInHostAsync();
+        using (host)
+        {
+            CapturingNavigation navigation = new();
+            DashboardViewModel vm = new(
+                new AgeRiskQuery(),
+                host.Services.GetRequiredService<AppSession>(),
+                host.Services.GetRequiredService<AppSession>(),
+                new RecordingErrorSink(),
+                navigation);
+            await ((IAsyncRelayCommand)vm.RefreshCommand).ExecuteAsync(null);
+            Assert.Equal(2, Assert.Single(vm.Risks).Value);
+            vm.SelectLevelCommand.Execute("1");
+            RiskCohort cohort = Assert.Single(vm.Risks);
+            Assert.Equal(1, cohort.Value);
+            Assert.Equal(1, cohort.WithinCompulsoryAgeCount);
+            await vm.OpenAgeRiskStudentsCommand.ExecuteAsync(cohort);
+
+            StudentsListNavigationRequest request =
+                Assert.IsType<StudentsListNavigationRequest>(navigation.LastParameter);
+            Assert.Equal("students-list", navigation.CurrentPageId);
+            Assert.Equal(year, request.SchoolYear);
+            Assert.Equal(cycle, request.CycleCode);
+            Assert.Equal("1AC", request.CanonicalLevelKey);
+            Assert.Equal("risk_or_critical", request.AgeRiskFilter);
         }
     }
 
@@ -235,7 +322,8 @@ public sealed class DashboardTests
 
             // 4. When a RiskCohort has Value == 0, its EffectiveLevel is RiskLevel.Monitor (calm zero-state),
             // and when Value > 0, its EffectiveLevel preserves RiskLevel.Critical.
-            RiskCohort dropoutRisk = vm.Risks.First(r => r.Level == RiskLevel.Critical);
+            RiskCohort dropoutRisk = vm.Risks.First(r =>
+                r.Level == RiskLevel.Critical && !r.IsAgeRisk);
             Assert.Equal(1, dropoutRisk.Value);
             Assert.Equal(RiskLevel.Critical, dropoutRisk.EffectiveLevel);
 
@@ -330,9 +418,12 @@ public sealed class DashboardTests
             Assert.Single(vm.SubjectRatios);
             Assert.Equal("الرياضيات", vm.SubjectRatios[0].Subject);
 
-            // Compact zero-risk bar is active when all risks are 0
             Assert.True(vm.AreAllRisksZero);
             Assert.True(vm.ShowCompactZeroRisksBar);
+
+            vm.ResetLevelFilterCommand.Execute(null);
+            Assert.False(vm.AreAllRisksZero);
+            Assert.False(vm.ShowCompactZeroRisksBar);
             vm.ToggleExpandZeroRiskCardsCommand.Execute(null);
             Assert.False(vm.ShowCompactZeroRisksBar);
             Assert.True(vm.ShowFullRiskCards);

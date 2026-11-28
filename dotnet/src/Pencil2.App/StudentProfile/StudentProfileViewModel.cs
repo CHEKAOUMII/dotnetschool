@@ -714,6 +714,22 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
             PsychSupport = Health.PsychSupport, PsychReferral = Health.PsychReferral,
         };
         RiskInputs inputs = RiskInputsBuilder.Build(_guidanceProfile, social, economic, health, GuidanceResult);
+        if (_guidanceProfile?.AgeEvaluation is { FinalRiskLevel: { } ageLevel } age)
+        {
+            inputs = inputs with
+            {
+                AgeOverLevel = new(
+                    age.Age,
+                    age.ExpectedAge,
+                    age.AgeGap,
+                    age.CompulsoryStatus,
+                    age.HistoryAvailable,
+                    age.CurrentLevelRepetitions,
+                    age.TotalObservedRepetitions,
+                    ageLevel,
+                    age.ReasonText),
+            };
+        }
         ComputeRisk(inputs);
         ComputeBmScores();
         RiskTab.Update(inputs, Risk!, _guidanceProfile?.Preliminary == true);

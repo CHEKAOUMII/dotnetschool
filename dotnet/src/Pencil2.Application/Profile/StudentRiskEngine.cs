@@ -42,6 +42,10 @@ public static class StudentRiskEngine
             new("D", "الجانب الاقتصادي", d.Level, d.Detail),
             new("E", "الصحي والنفسي", e.Level, e.Detail),
         };
+        if (inputs.AgeOverLevel is { EvaluatedLevel: { } ageLevel } ageInput)
+        {
+            criteria.Add(new("AGE", "تجاوز السن / التكرار", ageLevel, ageInput.Detail));
+        }
         var present = criteria.Where(x => x.Level.HasValue).Select(x => x.Level!.Value).ToList();
         var layer1Level = present.Count > 0 ? present.Max() : RiskLevel.Normal;
 

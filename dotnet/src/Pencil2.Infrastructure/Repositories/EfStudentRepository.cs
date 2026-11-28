@@ -59,6 +59,47 @@ public sealed class EfStudentRepository : IStudentRepository
             .ToListAsync(ct).ConfigureAwait(false);
     }
 
+    public async Task<IReadOnlyList<StudentHistoricalEnrollment>> ListPriorEnrollmentsByCodesAsync(
+        IReadOnlyCollection<string> codes,
+        string beforeSchoolYear,
+        string cycleCode,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(codes);
+        if (codes.Count == 0)
+        {
+            return [];
+        }
+
+        if (!StudentAge.TryParseStartYear(beforeSchoolYear, out int beforeStartYear))
+        {
+            throw new ArgumentException("السنة الدراسية غير صالحة.", nameof(beforeSchoolYear));
+        }
+
+        string[] distinctCodes = codes.Where(code => !string.IsNullOrWhiteSpace(code))
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        var rows = new List<StudentHistoricalEnrollment>();
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        foreach (string[] batch in distinctCodes.Chunk(400))
+        {
+            List<StudentHistoricalEnrollment> projected = await context.Students
+                .AsNoTracking()
+                .Where(student => batch.Contains(student.Code)
+                    && student.CycleCode == cycleCode
+                    && student.Status == StudentStatus.Active)
+                .Select(student => new StudentHistoricalEnrollment(
+                    student.Code, student.SchoolYear, student.Section, student.Level, student.Status))
+                .ToListAsync(ct).ConfigureAwait(false);
+            rows.AddRange(projected.Where(row =>
+                StudentAge.TryParseStartYear(row.SchoolYear, out int startYear)
+                && startYear < beforeStartYear));
+        }
+
+        return rows;
+    }
+
     public async Task<IReadOnlyList<Student>> GetActiveCodesAsync(
         string schoolYear, string cycleCode, CancellationToken ct = default)
     {

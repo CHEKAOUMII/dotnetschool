@@ -15,6 +15,7 @@ public sealed class RiskTabViewModel : ObservableObject
     private string _levelLabel = string.Empty;
     private string _recommendation = string.Empty;
     private RiskAxisRow? _triggeringAxis;
+    private RiskCriterion? _ageCriterion;
     private bool _preliminary;
     private string? _snapshotError;
 
@@ -23,6 +24,18 @@ public sealed class RiskTabViewModel : ObservableObject
     public string LevelLabel { get => _levelLabel; private set => SetProperty(ref _levelLabel, value); }
     public string Recommendation { get => _recommendation; private set => SetProperty(ref _recommendation, value); }
     public RiskAxisRow? TriggeringAxis { get => _triggeringAxis; private set => SetProperty(ref _triggeringAxis, value); }
+    public RiskCriterion? AgeCriterion
+    {
+        get => _ageCriterion;
+        private set
+        {
+            if (SetProperty(ref _ageCriterion, value))
+            {
+                OnPropertyChanged(nameof(HasAgeCriterion));
+            }
+        }
+    }
+    public bool HasAgeCriterion => AgeCriterion is not null;
     public bool Preliminary { get => _preliminary; private set => SetProperty(ref _preliminary, value); }
     public string? SnapshotError { get => _snapshotError; set => SetProperty(ref _snapshotError, value); }
     public ObservableCollection<RiskAxisRow> Axes { get; } = [];
@@ -35,6 +48,7 @@ public sealed class RiskTabViewModel : ObservableObject
         Level = assessment.Final.Level;
         LevelLabel = assessment.Final.Label;
         Preliminary = preliminary;
+        AgeCriterion = assessment.Layer1.Criteria.FirstOrDefault(criterion => criterion.Key == "AGE");
         Axes.Clear();
         AddAxis("A", "النتائج الدراسية", assessment.Layer2.A);
         AddAxis("B", "الغياب والمواظبة", assessment.Layer2.B);
@@ -53,6 +67,10 @@ public sealed class RiskTabViewModel : ObservableObject
         foreach (string flag in RiskInputsBuilder.ActiveFlags(inputs, assessment))
         {
             Flags.Add(new RiskFlag(flag, FlagLabel(flag)));
+        }
+        if (AgeCriterion is { Level: RiskLevel.Risk or RiskLevel.Critical } age)
+        {
+            Flags.Add(new RiskFlag(age.Key, age.Label));
         }
         OnPropertyChanged(nameof(HasFlags));
     }

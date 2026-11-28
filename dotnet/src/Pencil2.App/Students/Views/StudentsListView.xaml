@@ -6,6 +6,7 @@
              xmlns:common="clr-namespace:Pencil2.App.Common"
              xmlns:profile="clr-namespace:Pencil2.App.StudentProfile.Views"
              xmlns:profileModels="clr-namespace:Pencil2.App.StudentProfile"
+             xmlns:risk="clr-namespace:Pencil2.Domain.Profile;assembly=Pencil2.Domain"
              xmlns:ui="urn:pencil2-ui"
              FlowDirection="RightToLeft"
              FontFamily="{DynamicResource Pencil.FontMain}">
@@ -45,6 +46,12 @@
             <Button Style="{StaticResource Ui.Button.Toolbar}" Content="معاينة PDF"
                     Command="{Binding PdfPreviewCommand}" Margin="0,0,8,0"
                     AutomationProperties.Name="معاينة قائمة التلاميذ وحفظ PDF" />
+            <Button Style="{StaticResource Ui.Button.Toolbar}" Content="خطر السن PDF"
+                    Command="{Binding AgeRiskPdfPreviewCommand}" Margin="0,0,8,0"
+                    AutomationProperties.Name="معاينة تقرير خطر السن والتكرار وحفظ PDF" />
+            <Button Style="{StaticResource Ui.Button.Toolbar}" Content="تصدير Excel"
+                    Command="{Binding ExportAgeRiskExcelCommand}" Margin="0,0,8,0"
+                    AutomationProperties.Name="تصدير لائحة مؤشرات السن والتكرار إلى Excel" />
             <Button Style="{StaticResource Ui.Button.Toolbar}" Margin="0,0,8,0"
                     Command="{Binding PrintCommand}"
                     AutomationProperties.Name="طباعة" ToolTip="طباعة كل الصفوف المصفاة">
@@ -74,6 +81,8 @@
                            Foreground="{DynamicResource Pencil.TextMain}">
                 <MenuItem Header="طباعة" Command="{Binding PrintCommand}" />
                 <MenuItem Header="معاينة PDF" Command="{Binding PdfPreviewCommand}" />
+                <MenuItem Header="خطر السن PDF" Command="{Binding AgeRiskPdfPreviewCommand}" />
+                <MenuItem Header="تصدير Excel" Command="{Binding ExportAgeRiskExcelCommand}" />
                 <MenuItem Header="طابع المؤسسة" IsCheckable="True" IsChecked="{Binding ShowSeal, Mode=TwoWay}" />
               </ContextMenu>
             </Button.ContextMenu>
@@ -102,6 +111,7 @@
             <ColumnDefinition Width="1.5*" />
             <ColumnDefinition Width="*" />
             <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="1.5*" />
             <ColumnDefinition Width="Auto" />
           </Grid.ColumnDefinitions>
 
@@ -111,7 +121,7 @@
                 <Setter Property="Margin" Value="0,0,12,0" />
                 <Style.Triggers>
                   <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=ui:PageScaffold}}" Value="True">
-                    <Setter Property="Grid.ColumnSpan" Value="5" />
+                    <Setter Property="Grid.ColumnSpan" Value="6" />
                     <Setter Property="Margin" Value="0,0,0,8" />
                   </DataTrigger>
                 </Style.Triggers>
@@ -184,7 +194,13 @@
                       AutomationProperties.Name="الجنس" />
           </ui:FormField>
 
-          <Button Grid.Column="4" VerticalAlignment="Bottom"
+          <ui:FormField Grid.Column="4" Label="خطر السن / التكرار" Margin="0,0,12,0">
+            <ComboBox ItemsSource="{Binding AgeRiskOptions}" DisplayMemberPath="Label"
+                      SelectedValuePath="Value" SelectedValue="{Binding SelectedAgeRisk}"
+                      AutomationProperties.Name="فلتر خطر السن والتكرار" />
+          </ui:FormField>
+
+          <Button Grid.Column="5" VerticalAlignment="Bottom"
                   Content="مسح التصفية" Command="{Binding ClearFiltersCommand}"
                   AutomationProperties.Name="إعادة تعيين الفلاتر"
                   ToolTip="مسح البحث وكل الفلاتر">
@@ -374,6 +390,25 @@
                   <views:StudentSortHeader SortKey="birth_date" Label="تاريخ الازدياد"
                           AutomationProperties.Name="ترتيب حسب تاريخ الازدياد" />
                 </DataGridTextColumn.Header>
+              </DataGridTextColumn>
+
+              <DataGridTextColumn Binding="{Binding AgeRiskText}"
+                                  CanUserSort="False" Width="2.4*" MinWidth="230">
+                <DataGridTextColumn.Header>
+                  <TextBlock Text="السن (+الفارق) / التكرار / سن التمدرس" />
+                </DataGridTextColumn.Header>
+                <DataGridTextColumn.ElementStyle>
+                  <Style TargetType="TextBlock" BasedOn="{StaticResource Ui.Cell.Ellipsis}">
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding AgeEvaluation.FinalRiskLevel}" Value="{x:Static risk:RiskLevel.Risk}">
+                        <Setter Property="Foreground" Value="{DynamicResource Pencil.Warning}" />
+                      </DataTrigger>
+                      <DataTrigger Binding="{Binding AgeEvaluation.FinalRiskLevel}" Value="{x:Static risk:RiskLevel.Critical}">
+                        <Setter Property="Foreground" Value="{DynamicResource Pencil.Danger}" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </DataGridTextColumn.ElementStyle>
               </DataGridTextColumn>
 
             </DataGrid.Columns>

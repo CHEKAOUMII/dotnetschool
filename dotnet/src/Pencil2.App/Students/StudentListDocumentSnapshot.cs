@@ -16,6 +16,10 @@ public sealed record StudentListDocumentSelection
     public string SearchText { get; init; } = string.Empty;
     public string? SortColumn { get; init; }
     public bool SortDescending { get; init; }
+    public string AgeRiskFilter { get; init; } = string.Empty;
+    public IReadOnlyDictionary<string, StudentAgeEvaluation> AgeEvaluations { get; init; }
+        = new Dictionary<string, StudentAgeEvaluation>(StringComparer.Ordinal);
+    public LevelAgePolicy? Policy { get; init; }
 }
 
 public sealed record StudentListDocumentSnapshot(
@@ -34,6 +38,9 @@ public sealed record StudentListDocumentSnapshot(
     public const string DocumentTitle = "لائحة التلاميذ";
     public const string DefaultSuggestedFileName = "students.pdf";
 
+    public ImmutableArray<AgeRiskPdfRow> AgeRiskRows { get; init; } =
+        ImmutableArray<AgeRiskPdfRow>.Empty;
+    public LevelAgePolicy? AgeRiskPolicy { get; init; }
     public int RowCount => PdfRows.Length;
 
     public static StudentListDocumentSnapshot Capture(
@@ -50,7 +57,7 @@ public sealed record StudentListDocumentSnapshot(
         string safeGender = selection.SelectedGender;
         string safeSearch = selection.SearchText;
         string classLabel = safeClass.Length > 0 ? safeClass : "كل الأقسام";
-        string filterContext = $"القسم: {safeClass} — المستوى: {safeLevel} — الجنس: {safeGender} — البحث: {safeSearch} — الترتيب: {selection.SortColumn} {(selection.SortDescending ? "تنازلي" : "تصاعدي")}";
+        string filterContext = $"القسم: {safeClass} — المستوى: {safeLevel} — الجنس: {safeGender} — البحث: {safeSearch} — خطر السن/التكرار: {selection.AgeRiskFilter} — الترتيب: {selection.SortColumn} {(selection.SortDescending ? "تنازلي" : "تصاعدي")}";
 
         ImmutableArray<StudentDto>.Builder studentsBuilder = ImmutableArray.CreateBuilder<StudentDto>(selection.Rows.Count);
         ImmutableArray<StudentPdfRow>.Builder pdfRowsBuilder = ImmutableArray.CreateBuilder<StudentPdfRow>(selection.Rows.Count);
@@ -92,6 +99,17 @@ public sealed record StudentListDocumentSnapshot(
             + cycle.Length
             + rowTextCharacters;
 
+        ImmutableArray<AgeRiskPdfRow>.Builder ageRiskRows =
+            ImmutableArray.CreateBuilder<AgeRiskPdfRow>();
+        if (selection.Policy is not null)
+        {
+            foreach (StudentDto row in selection.Rows)
+            {
+                selection.AgeEvaluations.TryGetValue(row.Code, out StudentAgeEvaluation? evaluation);
+                ageRiskRows.Add(AgeRiskPdfRow.From(row, evaluation, selection.Policy));
+            }
+        }
+
         return new StudentListDocumentSnapshot(
             studentsBuilder.ToImmutable(),
             pdfRowsBuilder.ToImmutable(),
@@ -102,7 +120,11 @@ public sealed record StudentListDocumentSnapshot(
             capturedAt,
             showSeal,
             new PdfInputSize(pdfRowsBuilder.Count, totalCharacters),
-            branding);
+            branding)
+        {
+            AgeRiskRows = ageRiskRows.ToImmutable(),
+            AgeRiskPolicy = selection.Policy,
+        };
     }
 
     public static StudentListDocumentSnapshot FromPrintRequest(
@@ -153,6 +175,16 @@ public sealed record StudentListDocumentSnapshot(
 
     public StudentListPdfDocument ToPdfDocument() =>
         new(ToPdfMetadata(), PdfRows);
+
+    public AgeRiskListPdfDocument ToAgeRiskPdfDocument() =>
+        new(ToPdfMetadata() with
+        {
+            Title = "لائحة خطر تجاوز السن / التكرار",
+            SuggestedFileName = "age-risk-students.pdf",
+            Context = AgeRiskPolicy is { } policy
+                ? $"{FilterContext} — {AgeRiskReportText.DescribeThresholds(policy)}"
+                : FilterContext,
+        }, AgeRiskRows);
 
     public StudentListPrintRequest ToPrintRequest() =>
         new(Students, ClassLabel, DocumentSchoolYear, CapturedAt.DateTime)

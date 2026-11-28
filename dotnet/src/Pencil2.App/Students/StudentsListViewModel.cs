@@ -5,6 +5,8 @@
 // Application services.
 
 using System.ComponentModel;
+using System.Globalization;
+using Microsoft.Win32;
 using System.Windows.Input;
 using Pencil2.App.Common.Documents;
 using CommunityToolkit.Mvvm.Input;
@@ -16,6 +18,8 @@ using Pencil2.App.StudentProfile;
 using Pencil2.Application.Auth;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
+using Pencil2.Domain.Profile;
+using Pencil2.Domain.Students;
 
 namespace Pencil2.App.Students;
 
@@ -28,7 +32,14 @@ namespace Pencil2.App.Students;
 /// Delete stays in students-register (PF-5, pending Q2): the command is kept for
 /// compatibility but unbound in the view.
 /// </summary>
-public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDisposable
+public sealed record StudentsListNavigationRequest(
+    string? SchoolYear,
+    string? CycleCode,
+    string? CanonicalLevelKey,
+    string? AgeRiskFilter);
+
+public sealed class StudentsListViewModel :
+    PageViewModel, IPageActivation, INavigationTarget, IDisposable
 {
     /// <summary>Legacy students-list page size (students-list.js PAGE_SIZE = 25; PQ §5.1).</summary>
     public const int ListPageSize = 25;
@@ -50,6 +61,8 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
     private readonly INavigationService? _navigation;
     private readonly ISchoolYearProvider? _yearProvider;
     private readonly TimeProvider _clock;
+    private readonly IStudentAgeRiskQueryService? _ageRisk;
+    private readonly IAgeRiskExcelExporter? _ageRiskExcel;
     private readonly Debouncer _searchDebouncer;
 
     /// <summary>Task 22: the pending debounce run, so tests await it instead of sleeping.</summary>
@@ -76,6 +89,11 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
     private IReadOnlyDictionary<string, string> _sectionToLevel =
         new Dictionary<string, string>(StringComparer.Ordinal);
     private IReadOnlyDictionary<string, string>? _derivedLevels;
+    private AgeRiskCohortSnapshot? _ageRiskSnapshot;
+    private IReadOnlyDictionary<string, StudentAgeEvaluation> _ageEvaluations =
+        new Dictionary<string, StudentAgeEvaluation>(StringComparer.Ordinal);
+    private string? _canonicalLevelFilter;
+    private bool _navigationFiltersApplied;
 
     public StudentsListViewModel(
         StudentQueryService queries, StudentCommandService commands,
@@ -90,7 +108,9 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
         TimeProvider? timeProvider = null,
         IDocumentOutputService? documentOutput = null,
         ISchoolIdentityStore? identityStore = null,
-        IMessageService? messages = null)
+        IMessageService? messages = null,
+        IStudentAgeRiskQueryService? ageRisk = null,
+        IAgeRiskExcelExporter? ageRiskExcel = null)
         : base(errors)
     {
         _queries = queries;
@@ -107,6 +127,8 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
         _navigation = navigation;
         _yearProvider = yearProvider;
         _clock = timeProvider ?? TimeProvider.System;
+        _ageRisk = ageRisk;
+        _ageRiskExcel = ageRiskExcel;
         _searchDebouncer = new Debouncer(TimeSpan.FromMilliseconds(SearchDebounceMs), errors.Report, timeProvider);
 
         _loadCommand = GuardedCommand(
@@ -133,9 +155,15 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
         PrintCommand = _printCommand;
         _pdfPreviewCommand = GuardedCommand(PreviewPdfAsync, () => _documents is not null && Total > 0 && !IsBusy);
         PdfPreviewCommand = _pdfPreviewCommand;
+        AgeRiskPdfPreviewCommand = GuardedCommand(
+            ct => PreviewPdfDocumentAsync(includeAgeRisk: true, ct),
+            () => _documents is not null && _ageRiskSnapshot is not null && Total > 0 && !IsBusy);
         OpenImportCommand = GuardedCommand(ct => OpenImportCenterAsync(ct));
         _deleteCommand = GuardedCommand(ct => DeleteSelectedAsync(ct), () => Selected is not null);
         DeleteCommand = _deleteCommand;
+        ExportAgeRiskExcelCommand = GuardedCommand(
+            ct => ExportAgeRiskExcelAsync(ct),
+            () => _ageRiskExcel is not null && _ageRiskSnapshot is not null && Total > 0);
     }
 
     public ICommand LoadCommand { get; }
@@ -150,8 +178,12 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
     public ICommand OpenProfileCommand { get; }
     public ICommand PrintCommand { get; }
     public ICommand PdfPreviewCommand { get; }
+    public IAsyncRelayCommand AgeRiskPdfPreviewCommand { get; }
     public ICommand OpenImportCommand { get; }
     public ICommand DeleteCommand { get; }
+    public ICommand ExportAgeRiskExcelCommand { get; }
+    public Func<string, string?>? SaveAgeRiskExcelPathPicker { get; set; }
+    public object? NavigationParameter { get; private set; }
 
     private string _schoolYear = string.Empty;
     public string SchoolYear
@@ -187,6 +219,10 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
         {
             if (SetProperty(ref _selectedLevel, value ?? string.Empty))
             {
+                if (!_restoringFilters)
+                {
+                    _canonicalLevelFilter = null;
+                }
                 CascadeClasses();
                 TriggerAutoSearch();
             }
@@ -218,6 +254,34 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
             }
         }
     }
+
+    private string _selectedAgeRisk = string.Empty;
+    public string SelectedAgeRisk
+    {
+        get => _selectedAgeRisk;
+        set
+        {
+            if (SetProperty(ref _selectedAgeRisk, value ?? string.Empty))
+            {
+                TriggerAutoSearch();
+            }
+        }
+    }
+
+    public IReadOnlyList<GenderOption> AgeRiskOptions =>
+    [
+        new(string.Empty, "الكل"),
+        new("risk_or_critical", "خطر أو حرج"),
+        new("risk", "خطر فقط"),
+        new("critical", "حرج فقط"),
+        new(
+            "within_compulsory_at_risk",
+            (_ageRiskSnapshot?.Policy.CompulsorySchoolingMaxAge
+                ?? LevelAgePolicy.DefaultCompulsorySchoolingMaxAge)
+                    == LevelAgePolicy.DefaultCompulsorySchoolingMaxAge
+                ? "ضمن السن الإلزامي وفي حالة خطر"
+                : "ضمن الحد المبلّغ المضبوط وفي حالة خطر"),
+    ];
 
     private IReadOnlyList<string> _levels = [];
     public IReadOnlyList<string> Levels
@@ -336,11 +400,21 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
 
     public bool HasActiveSearch =>
         SearchText.Trim().Length > 0 || SelectedLevel.Length > 0 ||
-        SelectedClass.Length > 0 || SelectedGender.Length > 0;
+        SelectedClass.Length > 0 || SelectedGender.Length > 0
+        || SelectedAgeRisk.Length > 0 || _canonicalLevelFilter is not null;
 
     /// <summary>Called by the shell each time the page is shown.</summary>
     public Task ActivateAsync(CancellationToken ct = default) =>
         IsBusy ? Task.CompletedTask : LoadAsync(ct);
+
+    public void SetNavigationParameter(object? parameter)
+    {
+        NavigationParameter = parameter;
+        if (parameter is StudentsListNavigationRequest && _optionsLoaded)
+        {
+            _loadCommand.Execute(null);
+        }
+    }
 
     /// <summary>Cancels a pending debounced search. The shell disposes pages on navigation.</summary>
     public override void Dispose()
@@ -365,7 +439,15 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
         IDisposable busy = BeginBusy();
         try
         {
-            if (_yearProvider is not null)
+            StudentsListNavigationRequest? request = NavigationParameter as StudentsListNavigationRequest;
+            if (request?.CycleCode is { Length: > 0 } cycle
+                && !string.Equals(cycle, AccessPolicy.RequireCycle(_actor.Current), StringComparison.Ordinal))
+            {
+                NavigationParameter = null;
+                throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, string.Empty);
+            }
+
+            if (request is null && !_navigationFiltersApplied && _yearProvider is not null)
             {
                 string activeYear = await _yearProvider.GetActiveAsync(loadToken).ConfigureAwait(true) ?? string.Empty;
                 if (loadToken.IsCancellationRequested || myGen != _loadGeneration)
@@ -376,7 +458,15 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
                 SetProperty(ref _schoolYear, activeYear, nameof(SchoolYear));
             }
 
-            RestoreFilters();
+            if (request is null && !_navigationFiltersApplied)
+            {
+                RestoreFilters();
+            }
+
+            if (!string.IsNullOrWhiteSpace(request?.SchoolYear))
+            {
+                SetProperty(ref _schoolYear, request.SchoolYear.Trim(), nameof(SchoolYear));
+            }
             // Microsoft.Data.Sqlite "async" calls run synchronously, so the
             // load runs on the thread pool to keep the UI responsive; the
             // continuation returns to the UI thread before any bound state changes.
@@ -387,11 +477,15 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
             // building them from the stored students.level alone leaves the level
             // filter empty whenever that column is blank.
             string year = SchoolYear;
-            (List<StudentDto> roster, StudentListFilterOptions options) = await Task.Run(async () =>
+            (List<StudentDto> roster, StudentListFilterOptions options,
+                AgeRiskCohortSnapshot? loadedAgeRisk) = await Task.Run(async () =>
             {
                 StudentListLoad load = await _listQueries.LoadListAsync(year, loadToken)
                     .ConfigureAwait(false);
-                return (load.Roster.ToList(), load.Options);
+                AgeRiskCohortSnapshot? ageRisk = _ageRisk is null
+                    ? null
+                    : await _ageRisk.BuildAsync(year, loadToken).ConfigureAwait(false);
+                return (load.Roster.ToList(), load.Options, ageRisk);
             }, loadToken).ConfigureAwait(true);
             if (loadToken.IsCancellationRequested || myGen != _loadGeneration)
             {
@@ -402,6 +496,11 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
             _loadedSchoolYear = year;
             _sectionToLevel = options.SectionToLevel;
             _derivedLevels = options.DerivedLevels;
+            AgeRiskCohortSnapshot? ageRisk = loadedAgeRisk;
+            _ageRiskSnapshot = ageRisk;
+            OnPropertyChanged(nameof(AgeRiskOptions));
+            _ageEvaluations = ageRisk?.ByStudentCode
+                ?? new Dictionary<string, StudentAgeEvaluation>(StringComparer.Ordinal);
             Levels = WithAllOption(options.Levels);
             if (!Levels.Contains(SelectedLevel))
             {
@@ -411,7 +510,11 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
             CascadeClasses();
             _optionsLoaded = true;
             ErrorMessage = null;
-            ApplyView(resetPage: true, persist: true);
+            if (request is not null)
+            {
+                ApplyNavigationRequest(request);
+            }
+            ApplyView(resetPage: true, persist: false);
         }
         catch (OperationCanceledException) when (loadToken.IsCancellationRequested)
         {
@@ -475,6 +578,9 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
             SelectedLevel = string.Empty;
             SelectedClass = string.Empty;
             SelectedGender = string.Empty;
+            SelectedAgeRisk = string.Empty;
+            _canonicalLevelFilter = null;
+            _navigationFiltersApplied = false;
             SortColumn = null;
             SortDescending = false;
             CascadeClasses();
@@ -577,7 +683,10 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
         }
     }
 
-    public async Task PreviewPdfAsync(CancellationToken ct = default)
+    public Task PreviewPdfAsync(CancellationToken ct = default) =>
+        PreviewPdfDocumentAsync(includeAgeRisk: false, ct);
+
+    private async Task PreviewPdfDocumentAsync(bool includeAgeRisk, CancellationToken ct)
     {
         if (_documents is null)
         {
@@ -592,10 +701,28 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
             return;
         }
 
-        var document = snapshot.ToPdfDocument();
-        PdfDocumentMetadata metadata = document.Metadata;
+        if (includeAgeRisk && snapshot.AgeRiskRows.IsEmpty)
+        {
+            return;
+        }
+
+        ISealToggleablePdfDocument document;
+        PdfInputSize inputSize;
+        if (includeAgeRisk)
+        {
+            AgeRiskListPdfDocument ageRiskDocument = snapshot.ToAgeRiskPdfDocument();
+            document = ageRiskDocument;
+            inputSize = ageRiskDocument.InputSize;
+        }
+        else
+        {
+            StudentListPdfDocument studentDocument = snapshot.ToPdfDocument();
+            document = studentDocument;
+            inputSize = studentDocument.InputSize;
+        }
+
         PreviewAdmission result = await _documents.TryOpenPreviewAsync(
-            new(metadata, document, document.InputSize),
+            new(document.Metadata, document, inputSize),
             admission.Token).ConfigureAwait(true);
         DocumentPreviewFeedback.NotifyIfClosing(result, _messages, prompts: _prompts);
     }
@@ -628,11 +755,15 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
             Rows = _filtered,
             DocumentSchoolYear = _loadedSchoolYear ?? SchoolYear,
             SelectedClass = SelectedClass,
-            SelectedLevel = SelectedLevel,
+            SelectedLevel = _canonicalLevelFilter ?? SelectedLevel,
             SelectedGender = SelectedGender,
             SearchText = SearchText,
             SortColumn = SortColumn,
-            SortDescending = SortDescending
+            SortDescending = SortDescending,
+            AgeRiskFilter = AgeRiskOptions.FirstOrDefault(option => option.Value == SelectedAgeRisk)?.Label
+                ?? string.Empty,
+            AgeEvaluations = _ageEvaluations,
+            Policy = _ageRiskSnapshot?.Policy,
         },
             _clock.GetLocalNow(), ShowSeal);
 
@@ -723,6 +854,21 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
             StudentListFiltering.Apply(_roster, SearchText, SelectedLevel, SelectedClass, SelectedGender, _sectionToLevel, _derivedLevels),
             SortColumn,
             SortDescending);
+        if (_canonicalLevelFilter is not null)
+        {
+            _filtered = _filtered.Where(row =>
+                _ageEvaluations.TryGetValue(row.Code, out StudentAgeEvaluation? evaluation)
+                && string.Equals(
+                    evaluation.CanonicalLevelKey,
+                    _canonicalLevelFilter,
+                    StringComparison.OrdinalIgnoreCase)).ToList();
+        }
+        if (SelectedAgeRisk.Length > 0)
+        {
+            _filtered = _filtered.Where(row =>
+                _ageEvaluations.TryGetValue(row.Code, out StudentAgeEvaluation? evaluation)
+                && StudentAgeRiskFilter.Matches(evaluation, SelectedAgeRisk)).ToList();
+        }
 
         PagedResult<StudentDto> paged = StudentListFiltering.Page(_filtered, resetPage ? 1 : Page, PageSize);
         Total = paged.Total;
@@ -732,7 +878,12 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
             .Select((row, index) => new StudentListRow(
                 (paged.Page - 1) * paged.PageSize + index + 1,
                 row,
-                StudentListFiltering.EffectiveLevel(row, _sectionToLevel, _derivedLevels)))
+                StudentListFiltering.EffectiveLevel(row, _sectionToLevel, _derivedLevels),
+                _ageEvaluations.TryGetValue(row.Code, out StudentAgeEvaluation? evaluation)
+                    ? evaluation
+                    : null,
+                _ageRiskSnapshot?.Policy.CompulsorySchoolingMaxAge
+                    ?? LevelAgePolicy.DefaultCompulsorySchoolingMaxAge))
             .ToList();
         PageNumbers = BuildPageNumbers(paged.Page, paged.TotalPages);
         RangeText = paged.Total == 0
@@ -821,6 +972,8 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
             SelectedLevel = saved.Level;
             SelectedClass = saved.Class;
             SelectedGender = saved.Gender;
+            SelectedAgeRisk = saved.AgeRisk;
+            _canonicalLevelFilter = saved.CanonicalLevel;
         }
         finally
         {
@@ -829,7 +982,112 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
     }
 
     private void PersistFilters() =>
-        _filterStore.Save(new StudentListFilterState(SearchText, SelectedLevel, SelectedClass, SelectedGender));
+        _filterStore.Save(new StudentListFilterState(
+            SearchText, SelectedLevel, SelectedClass, SelectedGender, SelectedAgeRisk, _canonicalLevelFilter));
+
+    private void ApplyNavigationRequest(StudentsListNavigationRequest request)
+    {
+        _restoringFilters = true;
+        try
+        {
+            SearchText = string.Empty;
+            SelectedLevel = string.Empty;
+            SelectedClass = string.Empty;
+            SelectedGender = string.Empty;
+            SelectedAgeRisk = request.AgeRiskFilter?.Trim() ?? string.Empty;
+            _canonicalLevelFilter = string.IsNullOrWhiteSpace(request.CanonicalLevelKey)
+                ? null
+                : request.CanonicalLevelKey.Trim();
+            _navigationFiltersApplied = true;
+            NavigationParameter = null;
+        }
+        finally
+        {
+            _restoringFilters = false;
+        }
+    }
+
+    private async Task ExportAgeRiskExcelAsync(CancellationToken ct)
+    {
+        await EnsureSelectionFreshAsync(ct).ConfigureAwait(true);
+        if (_ageRiskExcel is null || _ageRiskSnapshot is null || _filtered.Count == 0)
+        {
+            return;
+        }
+
+        string defaultName = $"age-risk_{(_loadedSchoolYear ?? SchoolYear).Replace('/', '-')}.xlsx";
+        string? path = SaveAgeRiskExcelPathPicker is { } pickPath
+            ? pickPath(defaultName)
+            : PickExcelPath(defaultName);
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return;
+        }
+
+        Dictionary<string, AgeRiskStudent> available = _ageRiskSnapshot.Students
+            .ToDictionary(row => row.Student.Code, StringComparer.Ordinal);
+        IReadOnlyList<AgeRiskStudent> visible = _filtered
+            .Select(dto => available.TryGetValue(dto.Code, out AgeRiskStudent? row)
+                ? row
+                : AgeRiskReportText.FromUnevaluatedRosterRow(dto))
+            .ToArray();
+        var request = new AgeRiskExportRequest(
+            _loadedSchoolYear ?? SchoolYear,
+            _ageRiskSnapshot.CycleCode,
+            _ageRiskSnapshot.CycleCode,
+            CurrentAgeRiskFilters(),
+            _ageRiskSnapshot.Policy,
+            visible,
+            path);
+        await Task.Run(() => _ageRiskExcel.ExportAsync(request, ct), ct).ConfigureAwait(true);
+        _prompts.Toast("تم تصدير لائحة مؤشرات السن والتكرار بصيغة Excel.");
+    }
+
+    private static string? PickExcelPath(string defaultName)
+    {
+        var dialog = new SaveFileDialog
+        {
+            FileName = defaultName,
+            DefaultExt = ".xlsx",
+            Filter = "Excel Workbook (*.xlsx)|*.xlsx",
+            AddExtension = true,
+            OverwritePrompt = true,
+        };
+        return dialog.ShowDialog() == true ? dialog.FileName : null;
+    }
+
+    private Dictionary<string, string> CurrentAgeRiskFilters()
+    {
+        var filters = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (!string.IsNullOrWhiteSpace(_canonicalLevelFilter))
+        {
+            filters["المستوى"] = _canonicalLevelFilter;
+        }
+        if (!string.IsNullOrWhiteSpace(SelectedLevel))
+        {
+            filters["المستوى"] = SelectedLevel;
+        }
+        if (!string.IsNullOrWhiteSpace(SelectedClass))
+        {
+            filters["القسم"] = SelectedClass;
+        }
+        if (!string.IsNullOrWhiteSpace(SelectedGender))
+        {
+            filters["الجنس"] = SelectedGender;
+        }
+        if (!string.IsNullOrWhiteSpace(SelectedAgeRisk))
+        {
+            filters["خطر السن / التكرار"] =
+                AgeRiskOptions.FirstOrDefault(option => option.Value == SelectedAgeRisk)?.Label
+                ?? SelectedAgeRisk;
+        }
+        if (!string.IsNullOrWhiteSpace(SearchText))
+        {
+            filters["البحث"] = SearchText;
+        }
+
+        return filters;
+    }
 
     private void RefreshCommands()
     {
@@ -840,6 +1098,8 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
         _printCommand.NotifyCanExecuteChanged();
         _pdfPreviewCommand.NotifyCanExecuteChanged();
         _goToPageCommand.NotifyCanExecuteChanged();
+        AgeRiskPdfPreviewCommand.NotifyCanExecuteChanged();
+        (ExportAgeRiskExcelCommand as IRelayCommand)?.NotifyCanExecuteChanged();
     }
 
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
@@ -848,14 +1108,41 @@ public sealed class StudentsListViewModel : PageViewModel, IPageActivation, IDis
         if (e.PropertyName == nameof(IsBusy))
         {
             _pdfPreviewCommand?.NotifyCanExecuteChanged();
+            AgeRiskPdfPreviewCommand?.NotifyCanExecuteChanged();
         }
     }
 
 }
 
-/// <summary>One grid row: global 1-based index, student, and its effective level
-/// (sections-derived when the stored level is empty), shown in the grid.</summary>
-public sealed record StudentListRow(int Index, StudentDto Student, string Level = "");
+/// <summary>One grid row: global 1-based index, student, and its effective level.</summary>
+public sealed record StudentListRow(
+    int Index,
+    StudentDto Student,
+    string Level = "",
+    StudentAgeEvaluation? AgeEvaluation = null,
+    int ReportingCutoff = LevelAgePolicy.DefaultCompulsorySchoolingMaxAge)
+{
+    public string AgeRiskText => AgeEvaluation is null
+        ? "—"
+        : $"{(AgeEvaluation.Age.HasValue ? AgeEvaluation.Age.Value.ToString(CultureInfo.InvariantCulture) : "—")}"
+            + (AgeEvaluation.AgeGap.HasValue ? $" ({AgeEvaluation.AgeGap:+0;-0;0})" : string.Empty)
+            + $" · تكرار {AgeEvaluation.TotalObservedRepetitions}"
+            + $" · {CompulsoryText(AgeEvaluation, ReportingCutoff)}";
+
+    private static string CompulsoryText(StudentAgeEvaluation evaluation, int cutoff) =>
+        evaluation.CompulsoryStatus switch
+        {
+            CompulsorySchoolingStatus.WithinCompulsoryAge
+                when cutoff != LevelAgePolicy.DefaultCompulsorySchoolingMaxAge
+                    => "ضمن الحد المبلّغ المضبوط",
+            CompulsorySchoolingStatus.PastCompulsoryAge
+                when cutoff != LevelAgePolicy.DefaultCompulsorySchoolingMaxAge
+                    => "فوق الحد المبلّغ المضبوط",
+            CompulsorySchoolingStatus.WithinCompulsoryAge => "ضمن السن الإلزامي",
+            CompulsorySchoolingStatus.PastCompulsoryAge => "فوق سن التمدرس الإلزامي",
+            _ => "سن إبلاغ غير معروف",
+        };
+}
 
 /// <summary>One pager button.</summary>
 public sealed record PageNumberItem(int Number, bool IsCurrent);

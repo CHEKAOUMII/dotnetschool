@@ -11,6 +11,8 @@ using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.Domain.Common;
+using Pencil2.Domain.Students;
+using Pencil2.App.Students;
 
 namespace Pencil2.App.Dashboard;
 
@@ -62,6 +64,9 @@ public sealed record LevelBreakdownItem(
     public string CrowdingBadgeText { get; init; } = string.Empty;
     public RiskLevel CrowdingLevel { get; init; } = RiskLevel.Stable;
     public int MaleSharePercent { get; init; } = 50;
+    public string AverageAgeText { get; init; } = string.Empty;
+    public string AgeRiskText { get; init; } = string.Empty;
+    public string BirthDateCoverageText { get; init; } = string.Empty;
 }
 
 public sealed class DashboardViewModel : PageViewModel, IPageActivation
@@ -74,6 +79,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
     private readonly ISchoolYearProvider _years;
     private readonly ICycleProvider _cycles;
     private readonly IAsyncRelayCommand _refreshCommand;
+    private readonly INavigationService? _navigation;
 
     private DashboardSnapshot? _lastSnapshot;
     private bool _isLoaded;
@@ -126,7 +132,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
 
     public DashboardViewModel(
         IDashboardQuery query, ISchoolYearProvider years, ICycleProvider cycles,
-        ICommandErrorSink errors)
+        ICommandErrorSink errors, INavigationService? navigation = null)
         : base(errors)
     {
         ArgumentNullException.ThrowIfNull(query);
@@ -135,6 +141,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
         _query = query;
         _years = years;
         _cycles = cycles;
+        _navigation = navigation;
         _refreshCommand = GuardedCommand(ct => RefreshAsync(ct), () => !IsBusy);
         RefreshCommand = _refreshCommand;
 
@@ -146,6 +153,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
         ResetLevelFilterCommand = GuardedSyncCommand(ResetLevelFilter);
         SetSubjectViewModeCommand = GuardedSyncCommand<string?>(SetSubjectViewMode);
         ToggleExpandZeroRiskCardsCommand = GuardedSyncCommand(ToggleExpandZeroRiskCards);
+        OpenAgeRiskStudentsCommand = GuardedCommand<RiskCohort>(OpenAgeRiskStudentsAsync);
     }
 
     public ObservableCollection<BarPair> AgeBars { get; } = new();
@@ -165,6 +173,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
     public IRelayCommand ResetLevelFilterCommand { get; }
     public IRelayCommand<string?> SetSubjectViewModeCommand { get; }
     public IRelayCommand ToggleExpandZeroRiskCardsCommand { get; }
+    public IAsyncRelayCommand<RiskCohort> OpenAgeRiskStudentsCommand { get; }
 
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
     {
@@ -404,7 +413,8 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
     }
 
     public bool HasOverAgeStudents => OverAgeCount > 0;
-    public string OverAgeBadgeText => $"منطقة يقظة: تجاوز السن الطبيعي ({OverAgeCount} تلميذ)";
+    public string OverAgeBadgeText =>
+        $"منطقة يقظة: تجاوز السن المعياري أو تكرار مرصود ({OverAgeCount} تلميذ)";
 
     public string SubjectViewMode
     {
@@ -536,12 +546,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
     {
         _lastSnapshot = snapshot;
 
-        Replace(Risks, snapshot.Risks);
         Replace(Milestones, snapshot.Milestones);
-        OnPropertyChanged(nameof(AreAllRisksZero));
-        OnPropertyChanged(nameof(ShowCompactZeroRisksBar));
-        OnPropertyChanged(nameof(ShowFullRiskCards));
-        OnPropertyChanged(nameof(RiskHeaderBadgeText));
 
         ReapplyCurrentSnapshot();
     }
@@ -598,7 +603,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
             {
                 SelectedLevelLabel = match.Name;
                 total = match.TotalStudents;
-                active = match.TotalStudents;
+                active = match.ActiveStudents;
                 sections = match.Classes;
                 levelsCount = 1;
                 average = (int)Math.Round(match.AvgPerClass, MidpointRounding.AwayFromZero);
@@ -646,7 +651,9 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
                 ? $"التحاق {(int)Math.Round(active * 100d / total, MidpointRounding.AwayFromZero)}%"
                 : "التحاق —";
 
-        int unjoined = snapshot.Risks.FirstOrDefault(r => r.Level == RiskLevel.Warning)?.Value ?? 0;
+        int unjoined = FindSelectedLevel(snapshot)?.NotEnrolledStudents
+            ?? snapshot.Risks.FirstOrDefault(r => r.Level == RiskLevel.Warning)?.Value
+            ?? 0;
         UnjoinedSummary = $"{unjoined} غير ملتحقين";
 
         GenderBalanceText = $"{FemalePercentage}%";
@@ -687,6 +694,15 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
                 CrowdingBadgeText = crowdingBadge,
                 CrowdingLevel = crowdingLevel,
                 MaleSharePercent = maleShare,
+                AverageAgeText = l.AverageAge.HasValue
+                    ? $"متوسط {l.AverageAge:0.#} سنة · معياري {l.ExpectedAge}"
+                    : "لا تتوفر أعمار صالحة",
+                AgeRiskText = l.OverAgeRiskCount + l.OverAgeCriticalCount > 0
+                    ? $"{l.OverAgeRiskCount} خطر · {l.OverAgeCriticalCount} حرج · {l.AtRiskWithinCompulsoryAgeCount} ضمن سن الالتزام"
+                    : "لا توجد حالات خطر سن/تكرار",
+                BirthDateCoverageText = l.MissingBirthDateCount > 0
+                    ? $"{l.MissingBirthDateCount} بتاريخ ازدياد ناقص أو غير صالح"
+                    : string.Empty,
             };
         }).ToList();
         Replace(Levels, levelItems);
@@ -694,7 +710,47 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
 
         RebuildSubjectRatios(total);
         RebuildAgeBars();
+        RebuildRisks(snapshot);
     }
+
+    private void RebuildRisks(DashboardSnapshot snapshot)
+    {
+        LevelBreakdown? level = FindSelectedLevel(snapshot);
+        string cutoffLabel = snapshot.AgeRiskCohort?.Policy.CompulsorySchoolingMaxAge
+            is null or LevelAgePolicy.DefaultCompulsorySchoolingMaxAge
+                ? "ضمن السن الإلزامي"
+                : "ضمن الحد المبلّغ المضبوط";
+        Replace(Risks, snapshot.Risks
+            .Where(cohort => !cohort.IsAgeRisk || level is null || level.CanonicalLevelKey is not null)
+            .Select(cohort =>
+        {
+            if (!cohort.IsAgeRisk || level is null)
+            {
+                return cohort;
+            }
+
+            int count = level.OverAgeRiskCount + level.OverAgeCriticalCount;
+            int width = level.TotalStudents == 0
+                ? 0
+                : (int)Math.Round(count * 100d / level.TotalStudents, MidpointRounding.AwayFromZero);
+            return cohort with
+            {
+                Value = count,
+                WidthPercent = width,
+                WithinCompulsoryAgeCount = level.AtRiskWithinCompulsoryAgeCount,
+                Note = $"{level.AtRiskWithinCompulsoryAgeCount} منهم {cutoffLabel}",
+            };
+        }));
+        OnPropertyChanged(nameof(AreAllRisksZero));
+        OnPropertyChanged(nameof(ShowCompactZeroRisksBar));
+        OnPropertyChanged(nameof(ShowFullRiskCards));
+        OnPropertyChanged(nameof(RiskHeaderBadgeText));
+    }
+
+    private LevelBreakdown? FindSelectedLevel(DashboardSnapshot snapshot) => IsLevelFiltered
+        ? snapshot.LevelBreakdowns.FirstOrDefault(l =>
+            string.Equals(l.LevelCode, SelectedLevel, StringComparison.OrdinalIgnoreCase))
+        : null;
 
     private void RebuildSubjectRatios(int currentScopeTotalStudents)
     {
@@ -730,20 +786,29 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
     private void RebuildAgeBars()
     {
         IReadOnlyList<AgeBucket> ages = GetCurrentAges();
-        bool isQualifiant = string.Equals(CycleCode, "secondary_qualifiant", StringComparison.OrdinalIgnoreCase);
-        int maxNormalAge = isQualifiant ? 19 : 16;
-        NormalAgeRangeText = isQualifiant
-            ? "الفئات العمرية الاعتيادية للسلك التأهيلي (15 - 18 سنة)"
-            : "الفئات العمرية الاعتيادية للسلك الإعدادي (11 - 16 سنة)";
+        LevelAgePolicy policy = _lastSnapshot?.AgeRiskCohort?.Policy ?? LevelAgePolicy.Default;
+        LevelBreakdown? level = _lastSnapshot is { } snapshot ? FindSelectedLevel(snapshot) : null;
+        int? expectedAge = level?.ExpectedAge;
+        string cutoffText = policy.CompulsorySchoolingMaxAge == LevelAgePolicy.DefaultCompulsorySchoolingMaxAge
+            ? $"السن الإلزامي حتى {policy.CompulsorySchoolingMaxAge} سنة"
+            : $"حد الإبلاغ المضبوط: {policy.CompulsorySchoolingMaxAge} سنة";
+        NormalAgeRangeText = expectedAge.HasValue
+            ? $"العمر المعياري للمستوى: {expectedAge} سنة · {cutoffText}"
+            : $"الأعمار مصنفة حسب مستوى كل تلميذ · {cutoffText}";
 
-        List<BarPair> bars = BuildAgeBars(ages, ShowAgePercentages, AgeGenderFilter, maxNormalAge);
+        List<BarPair> bars = BuildAgeBars(
+            ages, ShowAgePercentages, AgeGenderFilter, policy, expectedAge,
+            _lastSnapshot?.AgeRiskCohort is null);
         Replace(AgeBars, bars);
         OnPropertyChanged(nameof(HasAgeData));
 
-        OverAgeCount = ages.Where(a => a.Age > maxNormalAge).Sum(a => a.Males + a.Females);
+        OverAgeCount = level is not null
+            ? level.OverAgeRiskCount + level.OverAgeCriticalCount
+            : _lastSnapshot?.AgeRiskCohort?.AtRiskStudents.Count
+                ?? ages.Sum(a => a.RiskCount + a.CriticalCount);
         PeakAgeSummaryText = OverAgeCount > 0
-            ? $"تجاوز السن القانوني: {OverAgeCount} تلميذ • يستوجب مواكبة تربوية"
-            : "توزيع الفئات العمرية القانونية ومؤشرات المواكبة";
+            ? $"تجاوز السن المعياري أو تكرر مرصود: {OverAgeCount} تلميذ"
+            : "توزيع الفئات العمرية حسب المستوى المعياري";
 
         int count = AgeGenderFilter switch
         {
@@ -877,8 +942,11 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
         IReadOnlyList<AgeBucket> ages,
         bool showAgePercentages = false,
         string ageGenderFilter = "all",
-        int maxNormalAge = 16)
+        LevelAgePolicy? policy = null,
+        int? expectedAge = null,
+        bool useCompulsoryFallback = true)
     {
+        policy ??= LevelAgePolicy.Default;
         double max = Math.Max(ages.Select(a => Math.Max(a.Males, a.Females)).DefaultIfEmpty(0).Max(), 1);
         int totalStudentsAllAges = ages.Sum(a => a.Males + a.Females);
         int maxTotalInBucket = ages.Select(a => a.Males + a.Females).DefaultIfEmpty(0).Max();
@@ -890,7 +958,9 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
         {
             int totalInBucket = a.Males + a.Females;
             bool isPeak = totalInBucket > 0 && totalInBucket == maxTotalInBucket;
-            bool isOverAge = maxNormalAge > 0 && a.Age > maxNormalAge;
+            bool classified = a.RiskCount + a.CriticalCount > 0;
+            bool isOverAge = classified || (useCompulsoryFallback && a.Age > policy.CompulsorySchoolingMaxAge
+                && a.RiskCount == 0 && a.CriticalCount == 0);
             int sharePercent = totalStudentsAllAges > 0
                 ? (int)Math.Round(totalInBucket * 100d / totalStudentsAllAges, MidpointRounding.AwayFromZero)
                 : 0;
@@ -911,7 +981,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
                 };
             }
 
-            string legalStatus = DetermineLegalStatus(a.Age, isPeak);
+            string legalStatus = DescribeAgeBucket(a, policy, expectedAge, isPeak);
 
             return new BarPair(
                 $"{a.Age} سنة",
@@ -935,19 +1005,54 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
         }).ToList();
     }
 
-    private static string DetermineLegalStatus(int age, bool isPeak)
+    private static string DescribeAgeBucket(
+        AgeBucket bucket, LevelAgePolicy policy, int? expectedAge, bool isPeak)
     {
-        if (age <= 14)
+        int compulsoryCutoff = policy.CompulsorySchoolingMaxAge;
+        bool configuredCutoff = compulsoryCutoff != LevelAgePolicy.DefaultCompulsorySchoolingMaxAge;
+        string withinLabel = configuredCutoff
+            ? "ضمن الحد المبلّغ المضبوط"
+            : "ضمن السن الإلزامي للتمدرس";
+        string pastLabel = configuredCutoff
+            ? "فوق الحد المبلّغ المضبوط"
+            : "فوق سن التمدرس الإلزامي";
+        string statutory = bucket.Age switch
         {
-            return isPeak ? "السن القانوني (الذروة)" : "السن القانوني";
-        }
-        return age switch
-        {
-            15 => "تأخر بسنة واحدة",
-            16 => "تأخر دراسي",
-            17 => "تأخر دراسي ملحوظ",
-            _ => "فئة تتطلب مواكبة",
+            < LevelAgePolicy.CompulsorySchoolingMinAge => "دون سن بداية التمدرس الإلزامي",
+            var age when age <= compulsoryCutoff => $"{withinLabel} (≤ {compulsoryCutoff})",
+            _ => $"{pastLabel} (> {compulsoryCutoff})",
         };
+        string level = expectedAge.HasValue
+            ? (bucket.Age - expectedAge.Value) switch
+            {
+                var gap when gap >= policy.CriticalGapYears => $"فارق عمري حرج (+{gap})",
+                var gap when gap >= policy.RiskGapYears => $"فارق عمري يستدعي المواكبة (+{gap})",
+                _ => "ضمن النطاق العمري للمستوى",
+            }
+            : "مصنف وفق المستوى الفردي";
+        if (bucket.RiskCount + bucket.CriticalCount > 0)
+        {
+            return $"{statutory} · منهم {bucket.RiskCount} خطر و{bucket.CriticalCount} حرج · {level}";
+        }
+
+        return isPeak ? $"{statutory} (الذروة) · {level}" : $"{statutory} · {level}";
+    }
+
+    private async Task OpenAgeRiskStudentsAsync(RiskCohort? cohort, CancellationToken ct)
+    {
+        if (_navigation is null || cohort is not { IsAgeRisk: true })
+        {
+            return;
+        }
+
+        string? canonicalLevel = _lastSnapshot is { } snapshot
+            ? FindSelectedLevel(snapshot)?.CanonicalLevelKey
+            : null;
+        await _navigation.NavigateAsync(
+            "students-list",
+            new StudentsListNavigationRequest(
+                SchoolYear, CycleCode, canonicalLevel, "risk_or_critical"),
+            ct).ConfigureAwait(true);
     }
 
     private static List<BarPair> BuildRatioBars(IReadOnlyList<SubjectRatio> ratios)

@@ -112,9 +112,10 @@
 
     <!-- Risk cohort tile. Semantic colors come from the shared palette and chips. -->
     <DataTemplate x:Key="Dashboard.Risk" DataType="{x:Type dash:RiskCohort}">
-      <Border x:Name="Card" Style="{StaticResource Ui.Card.Tile}" Margin="4,0">
+      <Border x:Name="Card" Style="{StaticResource Ui.Card.Tile}" Margin="4,0"
+              AutomationProperties.Name="{Binding Label}">
         <StackPanel>
-          <Grid>
+          <Grid Margin="0,8,0,0">
             <Grid.ColumnDefinitions>
               <ColumnDefinition Width="*" />
               <ColumnDefinition Width="Auto" />
@@ -133,6 +134,10 @@
                        AutomationProperties.Name="{Binding Label}" />
           <TextBlock Text="{Binding DisplayNote}" Style="{StaticResource Ui.Text.Caption}"
                      TextWrapping="Wrap" Margin="0,8,0,0" />
+          <Button Style="{StaticResource Ui.Button.Toolbar}" Content="عرض لائحة التلاميذ"
+                  Visibility="{Binding IsAgeRisk, Converter={StaticResource Ui.BoolToVisibility}}"
+                  Command="{Binding DataContext.OpenAgeRiskStudentsCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                  CommandParameter="{Binding}" Margin="0,8,0,0" HorizontalAlignment="Right" />
         </StackPanel>
       </Border>
       <DataTemplate.Triggers>
@@ -272,6 +277,12 @@
               <TextBlock x:Name="CrowdingChipText" Text="{Binding CrowdingBadgeText}" Style="{StaticResource Ui.Chip.Text}" />
             </Border>
           </Grid>
+          <TextBlock Text="{Binding AverageAgeText}" Style="{StaticResource Ui.Text.Caption}"
+                     Margin="0,8,0,4" Foreground="{DynamicResource Pencil.TextMuted}" />
+          <TextBlock Text="{Binding AgeRiskText}" Style="{StaticResource Ui.Text.Caption}"
+                     Foreground="{DynamicResource Pencil.TextMuted}" />
+          <TextBlock Text="{Binding BirthDateCoverageText}" Style="{StaticResource Ui.Text.Caption}"
+                     Visibility="{Binding BirthDateCoverageText, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
         </StackPanel>
       </Button>
       <DataTemplate.Triggers>
@@ -572,7 +583,7 @@
                               Background="{DynamicResource Pencil.DangerSoft}"
                               BorderBrush="{DynamicResource Pencil.Danger}" BorderThickness="1"
                               Visibility="{Binding HasOverAgeStudents, Converter={StaticResource Ui.BoolToVisibility}}" />
-                      <TextBlock Text="تجاوز السن القانوني" Style="{StaticResource Ui.Text.Caption}"
+                      <TextBlock Text="خطر السن / التكرار" Style="{StaticResource Ui.Text.Caption}"
                                  Foreground="{DynamicResource Pencil.TextMuted}" Margin="4,0,0,0"
                                  Visibility="{Binding HasOverAgeStudents, Converter={StaticResource Ui.BoolToVisibility}}" />
                     </StackPanel>

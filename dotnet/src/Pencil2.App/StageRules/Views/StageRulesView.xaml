@@ -386,6 +386,52 @@
             </Grid>
           </TabItem>
 
+          <TabItem Header="سياسة السن والتكرار" AutomationProperties.Name="تبويب سياسة السن والتكرار">
+            <ScrollViewer DataContext="{Binding AgePolicy}" VerticalScrollBarVisibility="Auto">
+              <StackPanel Margin="0,8">
+                <TextBlock Text="{Binding LegalExplanation}" TextWrapping="Wrap"
+                           Style="{StaticResource Ui.Text.Muted}" Margin="0,0,0,12" />
+                <DataGrid ItemsSource="{Binding ExpectedAges}" AutoGenerateColumns="False"
+                          CanUserAddRows="False" CanUserDeleteRows="False"
+                          IsReadOnly="{Binding CanWrite, Converter={StaticResource Ui.InverseBoolean}}"
+                          MinHeight="120" MaxHeight="260" Margin="0,0,0,12"
+                          AutomationProperties.Name="الأعمار المعيارية للمستويات">
+                  <DataGrid.Columns>
+                    <DataGridTextColumn Header="المستوى" Binding="{Binding Level}" IsReadOnly="True" />
+                    <DataGridTextColumn Header="العمر المعياري" Binding="{Binding Age, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="*" />
+                  </DataGrid.Columns>
+                </DataGrid>
+                <UniformGrid Columns="3" Rows="2" IsEnabled="{Binding CanWrite}">
+                  <ui:FormField Label="خطر (فارق سنوات)" Margin="4">
+                    <TextBox Text="{Binding RiskGapYears}" />
+                  </ui:FormField>
+                  <ui:FormField Label="حرج (فارق سنوات)" Margin="4">
+                    <TextBox Text="{Binding CriticalGapYears}" />
+                  </ui:FormField>
+                  <ui:FormField Label="حد مبلّغ مضبوط" Margin="4">
+                    <TextBox Text="{Binding CompulsoryCutoff}" />
+                  </ui:FormField>
+                  <ui:FormField Label="خطر التكرار" Margin="4">
+                    <TextBox Text="{Binding RepetitionRiskCount}" />
+                  </ui:FormField>
+                  <ui:FormField Label="حرج التكرار الإجمالي" Margin="4">
+                    <TextBox Text="{Binding RepetitionCriticalCount}" />
+                  </ui:FormField>
+                  <ui:FormField Label="حرج تكرار المستوى الحالي" Margin="4">
+                    <TextBox Text="{Binding CurrentLevelCriticalRepetitions}" />
+                  </ui:FormField>
+                </UniformGrid>
+                <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="4,8" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,8,0,0">
+                  <Button Content="استعادة الافتراضي" Command="{Binding ResetCommand}"
+                          Style="{StaticResource Ui.Button.Toolbar}" Margin="0,0,8,0" />
+                  <Button Content="حفظ السياسة" Command="{Binding SaveCommand}"
+                          Style="{StaticResource Ui.Button.Primary}" />
+                </StackPanel>
+              </StackPanel>
+            </ScrollViewer>
+          </TabItem>
+
           <!-- 6. Append-only change log, newest first. -->
           <TabItem Header="السجل" AutomationProperties.Name="تبويب السجل">
             <Grid Margin="0,4,0,0">

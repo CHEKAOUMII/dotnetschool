@@ -3,6 +3,7 @@ using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Grades;
 using Pencil2.Application.StageRules;
+using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Absences;
 using Pencil2.Domain.Calendar;
@@ -12,14 +13,19 @@ using Pencil2.Domain.Students;
 namespace Pencil2.Application.Profile;
 
 public sealed record ProfileAbsenceMonth(string Key, double JustifiedHours, double UnjustifiedHours);
-public sealed record ProfileEnrollment(string SchoolYear, string? Section, string Level);
+public sealed record ProfileEnrollment(
+    string SchoolYear,
+    string? Section,
+    string Level,
+    StudentStatus Status = StudentStatus.Active);
 public sealed record StudentProfileDto(
     StudentDto? Student, bool IdentityAvailable,
     StudentAveragesResult? Averages, IReadOnlyList<StudentCardSubject> Subjects,
     IReadOnlyDictionary<string, double> SubjectAverages, bool GradesAvailable, bool RulesAvailable, bool Preliminary,
     double JustifiedHours, double UnjustifiedHours, IReadOnlyList<ProfileAbsenceMonth> AbsenceMonths,
     bool AbsencesAvailable, IReadOnlyList<ProfileEnrollment> History, bool HistoryAvailable,
-    CalculationReferenceDateSelection? ReferenceDate = null)
+    CalculationReferenceDateSelection? ReferenceDate = null,
+    StudentAgeEvaluation? AgeEvaluation = null)
 {
     public int SubjectCount => Subjects.Count;
     public bool HasSubjects => Subjects.Count > 0;
@@ -45,7 +51,9 @@ public interface IStudentProfileQuery
 public sealed class StudentProfileQuery(
     IActorProvider actor, IStudentRepository students, IGradeStore? grades = null,
     IAbsenceRepository? absences = null, IStageRuleSetStore? rules = null,
-    TimeProvider? clock = null) : IStudentProfileQuery
+    TimeProvider? clock = null,
+    ISectionLevelProvider? sectionLevels = null,
+    LevelAgePolicyService? agePolicies = null) : IStudentProfileQuery
 {
     [ReadOnlyOperation]
     public Task<StudentProfileDto> BuildAsync(string studentCode, string schoolYear, CancellationToken ct = default) =>
@@ -58,11 +66,12 @@ public sealed class StudentProfileQuery(
         string cycle = AccessPolicy.RequireCycle(actor.Current);
         string year = StudentValidation.NormalizeYear(schoolYear);
         StudentDto? student = null;
+        Student? currentRow = null;
         bool identityAvailable = true;
         try
         {
-            Student? row = await students.GetByCodeAsync(studentCode, year, cycle, ct).ConfigureAwait(false);
-            student = row is null ? null : StudentMapper.ToDto(row);
+            currentRow = await students.GetByCodeAsync(studentCode, year, cycle, ct).ConfigureAwait(false);
+            student = currentRow is null ? null : StudentMapper.ToDto(currentRow);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -74,7 +83,7 @@ public sealed class StudentProfileQuery(
         {
             var rows = await students.ListEnrollmentsByCodeAsync(studentCode, cycle, ct).ConfigureAwait(false);
             history = rows.OrderByDescending(x => x.SchoolYear, StringComparer.Ordinal)
-                .Select(x => new ProfileEnrollment(x.SchoolYear, x.Section, x.Level)).ToArray();
+                .Select(x => new ProfileEnrollment(x.SchoolYear, x.Section, x.Level, x.Status)).ToArray();
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -84,10 +93,77 @@ public sealed class StudentProfileQuery(
             CalculationReferenceDate.Resolve(year, referenceDate, clock ?? TimeProvider.System);
         var gradeData = await LoadGradesAsync(studentCode, year, cycle, student?.Section, selection, ct).ConfigureAwait(false);
         var absenceData = await LoadAbsencesAsync(studentCode, year, cycle, ct).ConfigureAwait(false);
+        StudentAgeEvaluation? ageEvaluation = await BuildAgeEvaluationAsync(
+            currentRow, year, cycle, historyAvailable, history, ct).ConfigureAwait(false);
         return new StudentProfileDto(student, identityAvailable, gradeData.Averages, gradeData.Subjects,
             gradeData.SubjectAverages, gradeData.Available, gradeData.RulesAvailable, gradeData.Preliminary,
             absenceData.Justified, absenceData.Unjustified, absenceData.Months, absenceData.Available,
-            history, historyAvailable, selection);
+            history, historyAvailable, selection, ageEvaluation);
+    }
+
+    private async Task<StudentAgeEvaluation?> BuildAgeEvaluationAsync(
+        Student? current,
+        string year,
+        string cycle,
+        bool historyAvailable,
+        IReadOnlyList<ProfileEnrollment> history,
+        CancellationToken ct)
+    {
+        if (current is null || sectionLevels is null)
+        {
+            return null;
+        }
+
+        LevelAgePolicy policy = agePolicies is null
+            ? LevelAgePolicy.Default
+            : await agePolicies.GetForCycleAsync(cycle, ct).ConfigureAwait(false);
+        IReadOnlyDictionary<string, string> currentLevels =
+            await sectionLevels.GetLevelsAsync(year, cycle, ct).ConfigureAwait(false);
+        string? canonical = EducationLevelStageResolver.ResolveFromSections(
+            cycle, currentLevels, current.Section, current.Level);
+        var prior = new List<PriorEnrollmentRecord>();
+        bool effectiveHistoryAvailable = historyAvailable;
+        if (historyAvailable && StudentAge.TryParseStartYear(year, out int targetStartYear))
+        {
+            var historyByYear = history
+                .Where(row => row.Status == StudentStatus.Active
+                    && StudentAge.TryParseStartYear(row.SchoolYear, out int startYear)
+                    && startYear < targetStartYear)
+                .GroupBy(row => row.SchoolYear, StringComparer.Ordinal);
+            foreach (IGrouping<string, ProfileEnrollment> historyYear in historyByYear)
+            {
+                IReadOnlyDictionary<string, string> derived;
+                try
+                {
+                    derived = await sectionLevels.GetLevelsAsync(historyYear.Key, cycle, ct).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    effectiveHistoryAvailable = false;
+                    prior.Clear();
+                    break;
+                }
+
+                foreach (ProfileEnrollment row in historyYear)
+                {
+                    prior.Add(new(
+                        row.SchoolYear,
+                        EducationLevelStageResolver.ResolveFromSections(
+                            cycle, derived, row.Section, row.Level),
+                        row.Status));
+                }
+            }
+        }
+
+        return StudentAgeRiskEvaluator.Evaluate(
+            current.Status,
+            current.BirthDate,
+            StudentAge.ReferenceDateForSchoolYear(year),
+            canonical,
+            prior,
+            effectiveHistoryAvailable,
+            policy,
+            year);
     }
 
     private async Task<GradeData> LoadGradesAsync(string code, string year, string cycle, string? section, CalculationReferenceDateSelection? selection, CancellationToken ct)

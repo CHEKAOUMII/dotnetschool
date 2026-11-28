@@ -138,6 +138,11 @@ public static class AppComposition
         services.AddTransient<AbsenceService>();
         services.AddTransient<CorrespondenceService>();
         services.AddTransient<SettingsMinService>();
+        services.AddTransient<LevelAgePolicyService>();
+        services.AddTransient<Pencil2.App.Settings.AgePolicySettingsViewModel>();
+        services.AddTransient<StudentAgeRiskQueryService>();
+        services.AddTransient<IStudentAgeRiskQueryService>(sp =>
+            sp.GetRequiredService<StudentAgeRiskQueryService>());
         services.AddTransient<ISchoolIdentityImageNormalizer, Pencil2.App.Settings.WpfSchoolIdentityImageNormalizer>();
         services.AddTransient<Pencil2.App.Settings.ISchoolIdentityImagePicker, Pencil2.App.Settings.WpfSchoolIdentityImagePicker>();
         services.AddTransient<ISchoolIdentityService, SchoolIdentityService>();

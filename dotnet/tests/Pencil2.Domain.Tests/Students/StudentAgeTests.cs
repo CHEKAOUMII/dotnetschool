@@ -32,4 +32,13 @@ public sealed class StudentAgeTests
 
         Assert.Equal(expectedAge, actualAge);
     }
+
+    [Fact]
+    public void SchoolYearUsesStableEndOfStartYearReferenceDate()
+    {
+        Assert.True(StudentAge.TryParseStartYear("2024/2025", out int year));
+        Assert.Equal(2024, year);
+        Assert.Equal(new DateOnly(2024, 12, 31), StudentAge.ReferenceDateForSchoolYear("2024/2025"));
+        Assert.False(StudentAge.TryParseStartYear("2024", out _));
+    }
 }

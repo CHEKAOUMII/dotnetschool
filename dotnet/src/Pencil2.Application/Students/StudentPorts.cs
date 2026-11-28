@@ -18,6 +18,12 @@ namespace Pencil2.Application.Students;
 /// </summary>
 public interface IStudentRepository
 {
+    Task<IReadOnlyList<StudentHistoricalEnrollment>> ListPriorEnrollmentsByCodesAsync(
+        IReadOnlyCollection<string> codes,
+        string beforeSchoolYear,
+        string cycleCode,
+        CancellationToken ct = default) => throw new NotSupportedException();
+
     Task<(IReadOnlyList<Student> Rows, int Total)> ListPagedAsync(
         string schoolYear, string cycleCode, int pageSize, int offset, CancellationToken ct = default);
 
@@ -164,6 +170,13 @@ public interface IStudentRepository
     /// </summary>
     Task<IReadOnlyList<string>> ListSchoolYearsAsync(CancellationToken ct = default);
 }
+
+public sealed record StudentHistoricalEnrollment(
+    string Code,
+    string SchoolYear,
+    string? Section,
+    string Level,
+    StudentStatus Status);
 
 /// <summary>
 /// Status-sheet Excel export (ClosedXML adapter lives in Infrastructure/Reporting,

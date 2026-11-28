@@ -142,6 +142,32 @@ public sealed class StudentValidationException : UserFacingException
 /// <summary>SF4: Canonical domain student age calculation.</summary>
 public static class StudentAge
 {
+    public static bool TryParseStartYear(string? schoolYear, out int startYear)
+    {
+        startYear = default;
+        if (string.IsNullOrWhiteSpace(schoolYear))
+        {
+            return false;
+        }
+
+        string[] parts = schoolYear.Trim().Split('/', StringSplitOptions.TrimEntries);
+        return parts.Length == 2
+            && int.TryParse(parts[0], out startYear)
+            && startYear is >= 1900 and <= 2999
+            && int.TryParse(parts[1], out int endYear)
+            && endYear == startYear + 1;
+    }
+
+    public static DateOnly ReferenceDateForSchoolYear(string schoolYear)
+    {
+        if (!TryParseStartYear(schoolYear, out int startYear))
+        {
+            throw new ArgumentException("السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY.", nameof(schoolYear));
+        }
+
+        return new DateOnly(startYear, 12, 31);
+    }
+
     /// <summary>
     /// Computes student age in full years on a given date.
     /// Accurately handles leap day birthdays (Feb 29): in a non-leap year,

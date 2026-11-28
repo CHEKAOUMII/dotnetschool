@@ -28,18 +28,21 @@ public sealed class StudentDashboardQuery : IDashboardQuery
     private readonly ITimetableDataStore? _timetableStore;
     private readonly ISubjectAliasStore? _subjectAliases;
     private readonly TimeProvider _clock;
+    private readonly IStudentAgeRiskQueryService? _ageRisk;
 
     public StudentDashboardQuery(
         IStudentRepository students,
         TimeProvider? clock = null,
         ITimetableDataStore? timetableStore = null,
-        ISubjectAliasStore? subjectAliases = null)
+        ISubjectAliasStore? subjectAliases = null,
+        IStudentAgeRiskQueryService? ageRisk = null)
     {
         ArgumentNullException.ThrowIfNull(students);
         _students = students;
         _clock = clock ?? TimeProvider.System;
         _timetableStore = timetableStore;
         _subjectAliases = subjectAliases;
+        _ageRisk = ageRisk;
     }
 
     public async Task<DashboardSnapshot> GetSnapshotAsync(
@@ -47,6 +50,9 @@ public sealed class StudentDashboardQuery : IDashboardQuery
     {
         IReadOnlyList<Student> rows = await _students.ListByYearAsync(schoolYear, cycleCode, ct).ConfigureAwait(false);
         MovementStats movements = await _students.GetMovementStatsAsync(schoolYear, cycleCode, ct).ConfigureAwait(false);
+        AgeRiskCohortSnapshot? ageRisk = _ageRisk is null
+            ? null
+            : await _ageRisk.BuildAsync(schoolYear, cycleCode, ct).ConfigureAwait(false);
 
         TimetableDocument? timetableDoc = null;
         IReadOnlyCollection<SubjectAlias>? aliases = null;
@@ -77,29 +83,29 @@ public sealed class StudentDashboardQuery : IDashboardQuery
         int total = rows.Count;
         int dropouts = rows.Count(s => s.Status == StudentStatus.Dropout);
         int notEnrolled = rows.Count(s => s.Status == StudentStatus.NotEnrolled);
-        int expelled = rows.Count(s => s.Status == StudentStatus.Expelled);
 
         int sections = rows.Select(s => s.Section?.Trim()).Where(s => !string.IsNullOrEmpty(s)).Distinct().Count();
-        int levels = rows.Select(s => s.Level?.Trim()).Where(s => !string.IsNullOrEmpty(s)).Distinct().Count();
-        int active = Math.Max(total - dropouts - notEnrolled - expelled, 0);
+        int active = rows.Count(s => s.Status == StudentStatus.Active);
         int average = sections > 0 ? (int)Math.Round(total / (double)sections, MidpointRounding.AwayFromZero) : 0;
 
         int males = rows.Count(s => IsMale(s.Gender));
         int females = Math.Max(total - males, 0);
 
         List<SubjectRatio> ratios = BuildSubjectRatios(rows, timetableDoc, aliases);
-        List<LevelBreakdown> levelBreakdowns = BuildLevelBreakdowns(rows, total, timetableDoc, aliases);
+        List<LevelBreakdown> levelBreakdowns =
+            BuildLevelBreakdowns(rows, total, timetableDoc, aliases, ageRisk, cycleCode);
 
         return new DashboardSnapshot(
-            new JourneySummary(total, active, sections, levels, average),
-            BuildAges(rows),
+            new JourneySummary(total, active, sections, levelBreakdowns.Count, average),
+            ageRisk is null ? BuildAges(rows) : ToAgeBuckets(ageRisk.AllLevelsAgeBuckets),
             ratios,
-            BuildRisks(total, dropouts, notEnrolled, movements),
+            BuildRisks(total, dropouts, notEnrolled, movements, ageRisk),
             BuildMilestones(schoolYear, total, sections))
         {
             Males = males,
             Females = females,
             LevelBreakdowns = levelBreakdowns,
+            AgeRiskCohort = ageRisk,
         };
     }
 
@@ -107,20 +113,35 @@ public sealed class StudentDashboardQuery : IDashboardQuery
         IReadOnlyList<Student> rows,
         int total,
         TimetableDocument? timetableDoc,
-        IReadOnlyCollection<SubjectAlias>? aliases)
+        IReadOnlyCollection<SubjectAlias>? aliases,
+        AgeRiskCohortSnapshot? ageRisk,
+        string cycleCode)
     {
-        return rows
-            .Where(s => !string.IsNullOrEmpty(s.Level?.Trim()))
-            .GroupBy(s => s.Level!.Trim())
+        string? ResolveLevel(Student student) => ageRisk is null
+            ? null
+            : EducationLevelStageResolver.ResolveFromSections(
+                cycleCode, ageRisk.SectionLevels, student.Section, student.Level);
+
+        return rows.Select(student => (
+                Student: student,
+                Level: ResolveLevel(student) ?? student.Level?.Trim()))
+            .Where(row => !string.IsNullOrEmpty(row.Level))
+            .GroupBy(row => row.Level!, row => row.Student, StringComparer.OrdinalIgnoreCase)
             .OrderBy(g => g.Key)
             .Select(g =>
             {
                 string key = g.Key;
                 string name = key switch
                 {
-                    "1" => "الأولى ثانوي إعدادي",
-                    "2" => "الثانية ثانوي إعدادي",
-                    "3" => "الثالثة ثانوي إعدادي",
+                    "1" or "1AC" => "الأولى ثانوي إعدادي",
+                    "2" or "2AC" => "الثانية ثانوي إعدادي",
+                    "3" or "3AC" => "الثالثة ثانوي إعدادي",
+                    "1AP" => "الأولى ابتدائي",
+                    "2AP" => "الثانية ابتدائي",
+                    "3AP" => "الثالثة ابتدائي",
+                    "4AP" => "الرابعة ابتدائي",
+                    "5AP" => "الخامسة ابتدائي",
+                    "6AP" => "السادسة ابتدائي",
                     "TC" or "tc" => "الجذع المشترك",
                     "1BAC" or "1bac" => "الأولى بكالوريا",
                     "2BAC" or "2bac" => "الثانية بكالوريا",
@@ -128,6 +149,10 @@ public sealed class StudentDashboardQuery : IDashboardQuery
                 };
 
                 List<Student> levelRows = g.ToList();
+                string levelCode = key is "1AC" or "2AC" or "3AC"
+                    && levelRows.Any(student => student.Level?.Trim() == key[..1])
+                        ? key[..1]
+                        : key;
                 int classes = levelRows.Select(s => s.Section?.Trim()).Where(s => !string.IsNullOrEmpty(s)).Distinct().Count();
                 int totalStudents = levelRows.Count;
                 int levelMales = levelRows.Count(s => IsMale(s.Gender));
@@ -139,8 +164,20 @@ public sealed class StudentDashboardQuery : IDashboardQuery
                     ? (int)Math.Round(totalStudents * 100d / total, MidpointRounding.AwayFromZero)
                     : 0;
 
+                string? canonical = ageRisk is not null
+                    ? ResolveLevel(levelRows[0])
+                    : EducationLevelStageResolver.Canonicalize(key, cycleCode);
+                LevelAgeSummary? ageSummary = ageRisk?.ByLevel.FirstOrDefault(summary =>
+                    string.Equals(summary.CanonicalLevelKey, canonical, StringComparison.OrdinalIgnoreCase));
+                IReadOnlyList<AgeBucket> ages = ageRisk is null
+                    ? BuildAges(levelRows)
+                    : canonical is not null
+                        && ageRisk.AgeBucketsByLevel.TryGetValue(canonical, out IReadOnlyList<AgeRiskBucket>? riskBuckets)
+                            ? ToAgeBuckets(riskBuckets)
+                            : [];
+
                 return new LevelBreakdown(
-                    key,
+                    levelCode,
                     name,
                     classes,
                     totalStudents,
@@ -148,8 +185,20 @@ public sealed class StudentDashboardQuery : IDashboardQuery
                     levelFemales,
                     avgPerClass,
                     sharePercent,
-                    BuildAges(levelRows),
-                    BuildSubjectRatios(levelRows, timetableDoc, aliases));
+                    ages,
+                    BuildSubjectRatios(levelRows, timetableDoc, aliases),
+                    canonical,
+                    ageSummary?.AverageAge,
+                    ageSummary?.ExpectedAge,
+                    ageSummary?.RiskCount ?? 0,
+                    ageSummary?.CriticalCount ?? 0,
+                    ageSummary?.AtRiskWithinCompulsoryAgeCount ?? 0,
+                    ageSummary?.InvalidOrMissingBirthDateCount ?? 0,
+                    ageSummary?.RiskRatePercent ?? 0)
+                {
+                    ActiveStudents = levelRows.Count(s => s.Status == StudentStatus.Active),
+                    NotEnrolledStudents = levelRows.Count(s => s.Status == StudentStatus.NotEnrolled),
+                };
             })
             .ToList();
     }
@@ -368,18 +417,48 @@ public sealed class StudentDashboardQuery : IDashboardQuery
             || value.Equals("male", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static List<RiskCohort> BuildRisks(int total, int dropouts, int notEnrolled, MovementStats movements)
+    private static List<RiskCohort> BuildRisks(
+        int total,
+        int dropouts,
+        int notEnrolled,
+        MovementStats movements,
+        AgeRiskCohortSnapshot? ageRisk)
     {
         int denom = Math.Max(total, 1);
         int Width(int value) => Math.Min((int)Math.Round(value * 100d / denom, MidpointRounding.AwayFromZero), 100);
-        return
-        [
+        var risks = new List<RiskCohort>
+        {
             new(RiskLevel.Critical, "المنقطعون عن الدراسة", "غياب متكرر أو توقف كامل عن التمدرس", dropouts, Width(dropouts)),
             new(RiskLevel.Warning, "غير الملتحقين", "مسجلون لكنهم لم يباشروا الدراسة", notEnrolled, Width(notEnrolled)),
             new(RiskLevel.Monitor, "المغادرون", "انتقلوا إلى مؤسسة أخرى", movements.Departure, Width(movements.Departure)),
             new(RiskLevel.Stable, "الوافدون الجدد", "استقرار في الالتحاق هذا الموسم", movements.Arrival, Width(movements.Arrival)),
-        ];
+        };
+        if (ageRisk is not null)
+        {
+            int within = ageRisk.AtRiskStudents.Count(item =>
+                item.Evaluation.CompulsoryStatus == CompulsorySchoolingStatus.WithinCompulsoryAge);
+            string cutoffLabel = ageRisk.Policy.CompulsorySchoolingMaxAge
+                == LevelAgePolicy.DefaultCompulsorySchoolingMaxAge
+                    ? "ضمن السن الإلزامي"
+                    : "ضمن الحد المبلّغ المضبوط";
+            risks.Insert(0, new(
+                RiskLevel.Critical,
+                "المتجاوزون للسن / الأكثر تكراراً",
+                $"{within} منهم {cutoffLabel}",
+                ageRisk.AtRiskStudents.Count,
+                Width(ageRisk.AtRiskStudents.Count))
+            {
+                IsAgeRisk = true,
+                WithinCompulsoryAgeCount = within,
+            });
+        }
+
+        return risks;
     }
+
+    private static List<AgeBucket> ToAgeBuckets(IReadOnlyList<AgeRiskBucket> buckets) =>
+        buckets.Select(bucket => new AgeBucket(
+            bucket.Age, bucket.Males, bucket.Females, bucket.RiskCount, bucket.CriticalCount)).ToList();
 
     private List<Milestone> BuildMilestones(string schoolYear, int total = 0, int sections = 0)
     {

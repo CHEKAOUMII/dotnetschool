@@ -61,6 +61,8 @@ public static class Pencil2ServiceCollectionExtensions
         services.AddTransient<IStudentFileCorrectionStore, EfStudentFileCorrectionStore>();
         services.AddTransient<IStudentMovementCorrectionStore, EfStudentMovementCorrectionStore>();
         services.AddTransient<IStudentRepository, EfStudentRepository>();
+        services.AddTransient<Pencil2.Application.Students.IAgeRiskExcelExporter,
+            Pencil2.Infrastructure.Reporting.ClosedXmlAgeRiskExporter>();
         services.AddTransient<ITeacherRepository, EfTeacherRepository>();
         services.AddTransient<Pencil2.Application.Teachers.ITeacherProfileDetailsRepository,
             Pencil2.Infrastructure.Repositories.EfTeacherProfileDetailsRepository>();

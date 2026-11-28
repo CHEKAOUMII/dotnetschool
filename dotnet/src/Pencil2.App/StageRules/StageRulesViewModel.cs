@@ -17,7 +17,7 @@ using Pencil2.Domain.Grading;
 
 namespace Pencil2.App.StageRules;
 
-public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActivation
+public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActivation, IDirtyAware
 {
     private const int HistoryLimit = 200;
     private const string AllLevelsLabel = "كل المستويات";
@@ -50,6 +50,7 @@ public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActiv
     private readonly IAsyncRelayCommand resolveMissingCommand;
 
     private CancellationTokenSource? loadCts;
+    private IDisposable? agePolicyBusyScope;
     private bool isInitialized;
     private string schoolYear = string.Empty;
     private string cycleCode = string.Empty;
@@ -72,7 +73,8 @@ public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActiv
         ICycleProvider cycles,
         ICommandErrorSink errors,
         HistoricalRuleEditor? historicalRules = null,
-        RulePackagePanelViewModel? packagePanel = null)
+        RulePackagePanelViewModel? packagePanel = null,
+        Pencil2.App.Settings.AgePolicySettingsViewModel? agePolicy = null)
         : base(errors)
     {
         ArgumentNullException.ThrowIfNull(referenceData);
@@ -85,6 +87,7 @@ public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActiv
         this.cycles = cycles;
         this.historicalRules = historicalRules;
         PackagePanel = packagePanel;
+        AgePolicy = agePolicy;
         if (PackagePanel is not null)
         {
             PackagePanel.AfterPublicationAsync = RefreshAsync;
@@ -176,6 +179,31 @@ public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActiv
                 return Task.CompletedTask;
             },
             () => CanEdit && !IsBusy && HasContext && SelectedMissingRule is not null);
+
+        if (AgePolicy is not null)
+        {
+            AgePolicy.PropertyChanged += OnAgePolicyChanged;
+        }
+    }
+
+    bool IDirtyAware.IsDirty => IsDirty || AgePolicy?.IsDirty == true;
+
+    private void OnAgePolicyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(PageViewModel.IsBusy))
+        {
+            return;
+        }
+
+        if (AgePolicy?.IsBusy == true)
+        {
+            agePolicyBusyScope ??= BeginBusy();
+        }
+        else
+        {
+            agePolicyBusyScope?.Dispose();
+            agePolicyBusyScope = null;
+        }
     }
 
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
@@ -202,6 +230,7 @@ public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActiv
     public string SchoolYear => schoolYear;
 
     public RulePackagePanelViewModel? PackagePanel { get; }
+    public Pencil2.App.Settings.AgePolicySettingsViewModel? AgePolicy { get; }
 
     public string CycleCode => cycleCode;
 
@@ -456,6 +485,10 @@ public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActiv
                 return;
             }
 
+            if (AgePolicy is not null)
+            {
+                await AgePolicy.LoadAsync(cycleCode, token).ConfigureAwait(true);
+            }
             ReferenceDataCatalogs catalogs = await referenceData.GetCatalogsAsync(cycleCode, token).ConfigureAwait(true);
             ApplyCatalogs(catalogs);
             await LoadTabDataAsync(token).ConfigureAwait(true);
@@ -1181,6 +1214,13 @@ public sealed class StageRulesViewModel : PageViewModel, IDisposable, IPageActiv
         loadCts?.Dispose();
         loadCts = null;
         PackagePanel?.Dispose();
+        if (AgePolicy is not null)
+        {
+            AgePolicy.PropertyChanged -= OnAgePolicyChanged;
+            AgePolicy.Dispose();
+        }
+        agePolicyBusyScope?.Dispose();
+        agePolicyBusyScope = null;
         base.Dispose();
     }
 }

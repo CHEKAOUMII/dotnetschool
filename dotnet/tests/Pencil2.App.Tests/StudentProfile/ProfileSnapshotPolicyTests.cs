@@ -122,6 +122,31 @@ public sealed class ProfileSnapshotPolicyTests
         Assert.True(tab.Preliminary);
     }
 
+    [Fact]
+    public void RiskTabShowsAndClearsRepetitionOnlyAgeCriterion()
+    {
+        Pencil2.Domain.Profile.RiskInputs inputs = new();
+        var tab = new Pencil2.App.StudentProfile.Tabs.RiskTabViewModel();
+        var criticalInputs = inputs with
+        {
+            AgeOverLevel = new(
+                null, 12, null, Pencil2.Domain.Students.CompulsorySchoolingStatus.Unknown,
+                true, 2, 2, Pencil2.Domain.Profile.RiskLevel.Critical, "تكراران مرصودان"),
+        };
+
+        tab.Update(criticalInputs, StudentRiskEngine.Compute(criticalInputs), preliminary: false);
+
+        Assert.True(tab.HasAgeCriterion);
+        Assert.Equal("تكراران مرصودان", tab.AgeCriterion?.Detail);
+        Assert.Contains(tab.Flags, flag => flag.Key == "AGE");
+        Assert.Equal(6, tab.Axes.Count);
+
+        tab.Update(inputs, StudentRiskEngine.Compute(inputs), preliminary: false);
+
+        Assert.False(tab.HasAgeCriterion);
+        Assert.DoesNotContain(tab.Flags, flag => flag.Key == "AGE");
+    }
+
     private static StudentProfileViewModel Create(ProfileRepository repo, bool closed = false, RecordingErrorSink? errors = null)
     {
         var actor = TestActorProvider.Admin();

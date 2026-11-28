@@ -96,6 +96,17 @@ public sealed record RiskHealthInputs
 
 public sealed record RiskGuidanceInputs(bool Applicable, double? AlignmentScore, string? Stream);
 
+public sealed record RiskAgeInputs(
+    int? Age,
+    int? ExpectedAge,
+    int? AgeGap,
+    Students.CompulsorySchoolingStatus CompulsoryStatus,
+    bool HistoryAvailable,
+    int CurrentLevelRepetitions,
+    int TotalObservedRepetitions,
+    RiskLevel? EvaluatedLevel,
+    string Detail);
+
 /// <summary>Inputs to <c>computeStudentRisk</c>. Mirrors the JS inputs object.</summary>
 public sealed record RiskInputs
 {
@@ -109,6 +120,7 @@ public sealed record RiskInputs
     public RiskEconomicInputs Economic { get; init; } = new();
     public RiskHealthInputs Health { get; init; } = new();
     public RiskGuidanceInputs Guidance { get; init; } = new(false, null, null);
+    public RiskAgeInputs? AgeOverLevel { get; init; }
 }
 
 public sealed record RiskCriterion(string Key, string Label, RiskLevel? Level, string Detail);

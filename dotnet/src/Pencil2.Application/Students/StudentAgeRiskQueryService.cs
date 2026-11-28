@@ -1,0 +1,213 @@
+using Pencil2.Application.Auth;
+using Pencil2.Application.Common;
+using Pencil2.Application.SettingsMin;
+using Pencil2.Domain.Profile;
+using Pencil2.Domain.Students;
+
+namespace Pencil2.Application.Students;
+
+public sealed record AgeRiskStudent(
+    Student Student,
+    StudentAgeEvaluation Evaluation);
+
+public sealed record AgeRiskBucket(
+    int Age,
+    int Count,
+    int Males,
+    int Females,
+    int RiskCount,
+    int CriticalCount);
+
+public sealed record AgeRiskCohortSnapshot(
+    string SchoolYear,
+    string CycleCode,
+    LevelAgePolicy Policy,
+    IReadOnlyList<LevelAgeSummary> ByLevel,
+    IReadOnlyDictionary<string, StudentAgeEvaluation> ByStudentCode,
+    IReadOnlyList<AgeRiskStudent> AtRiskStudents,
+    IReadOnlyList<AgeRiskBucket> AllLevelsAgeBuckets,
+    IReadOnlyDictionary<string, IReadOnlyList<AgeRiskBucket>> AgeBucketsByLevel,
+    IReadOnlyList<AgeRiskStudent> Students)
+{
+    public IReadOnlyDictionary<string, string> SectionLevels { get; init; }
+        = new Dictionary<string, string>(StringComparer.Ordinal);
+}
+
+public interface IStudentAgeRiskQueryService
+{
+    Task<AgeRiskCohortSnapshot> BuildAsync(
+        string schoolYear, CancellationToken ct = default);
+    Task<AgeRiskCohortSnapshot> BuildAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default);
+}
+
+public sealed class StudentAgeRiskQueryService(
+    IStudentRepository students,
+    IActorProvider actor,
+    ISectionLevelProvider sections,
+    LevelAgePolicyService? policies = null) : IStudentAgeRiskQueryService
+{
+    [ReadOnlyOperation]
+    public async Task<AgeRiskCohortSnapshot> BuildAsync(
+        string schoolYear, CancellationToken ct = default)
+    {
+        string cycle = AccessPolicy.RequireCycle(actor.Current);
+        return await BuildAsync(schoolYear, cycle, ct).ConfigureAwait(false);
+    }
+
+    [ReadOnlyOperation]
+    public async Task<AgeRiskCohortSnapshot> BuildAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        string actorCycle = AccessPolicy.RequireCycle(actor.Current);
+        if (!string.Equals(actorCycle, cycleCode, StringComparison.Ordinal))
+        {
+            throw new AuthorizationException(
+                AuthorizationErrorCodes.Forbidden, string.Empty);
+        }
+
+        string year = StudentValidation.NormalizeYear(schoolYear);
+        DateOnly referenceDate = StudentAge.ReferenceDateForSchoolYear(year);
+        LevelAgePolicy policy = policies is null
+            ? LevelAgePolicy.Default
+            : await policies.GetForCycleAsync(cycleCode, ct).ConfigureAwait(false);
+        Student[] active = (await students.ListByYearAsync(year, cycleCode, ct).ConfigureAwait(false))
+            .Where(student => student.Status == StudentStatus.Active)
+            .ToArray();
+        IReadOnlyDictionary<string, string> currentSections =
+            await sections.GetLevelsAsync(year, cycleCode, ct).ConfigureAwait(false);
+
+        var historyByCode = new Dictionary<string, List<PriorEnrollmentRecord>>(StringComparer.Ordinal);
+        bool historyAvailable = true;
+        try
+        {
+            IReadOnlyList<StudentHistoricalEnrollment> history =
+                await students.ListPriorEnrollmentsByCodesAsync(
+                    active.Select(student => student.Code).ToArray(), year, cycleCode, ct).ConfigureAwait(false);
+            string[] historyYears = history.Select(row => row.SchoolYear)
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+            var levelsByYear = new Dictionary<string, IReadOnlyDictionary<string, string>>(
+                StringComparer.Ordinal);
+            foreach (string historyYear in historyYears)
+            {
+                levelsByYear[historyYear] =
+                    await sections.GetLevelsAsync(historyYear, cycleCode, ct).ConfigureAwait(false);
+            }
+
+            foreach (StudentHistoricalEnrollment row in history)
+            {
+                string? canonical = EducationLevelStageResolver.ResolveFromSections(
+                    cycleCode, levelsByYear[row.SchoolYear], row.Section, row.Level);
+                if (!historyByCode.TryGetValue(row.Code, out List<PriorEnrollmentRecord>? records))
+                {
+                    records = [];
+                    historyByCode[row.Code] = records;
+                }
+
+                records.Add(new PriorEnrollmentRecord(row.SchoolYear, canonical, row.Status));
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            historyAvailable = false;
+            historyByCode.Clear();
+        }
+
+        var rows = new List<AgeRiskStudent>(active.Length);
+        foreach (Student student in active)
+        {
+            string? canonical = EducationLevelStageResolver.ResolveFromSections(
+                cycleCode, currentSections, student.Section, student.Level);
+            StudentAgeEvaluation evaluation = StudentAgeRiskEvaluator.Evaluate(
+                student.Status,
+                student.BirthDate,
+                referenceDate,
+                canonical,
+                historyByCode.TryGetValue(student.Code, out List<PriorEnrollmentRecord>? prior)
+                    ? prior
+                    : [],
+                historyAvailable,
+                policy,
+                year);
+            rows.Add(new AgeRiskStudent(student, evaluation));
+        }
+
+        var byStudent = rows
+            .GroupBy(row => row.Student.Code, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First().Evaluation, StringComparer.Ordinal);
+        string[] levels = rows.Select(row => row.Evaluation.CanonicalLevelKey)
+            .Where(level => level is not null)
+            .Select(level => level!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(LevelOrder)
+            .ToArray();
+        LevelAgeSummary[] summaries = levels.Select(level =>
+            StudentAgeRiskEvaluator.Summarize(level, policy,
+                rows.Select(row => row.Evaluation))).ToArray();
+        AgeRiskStudent[] atRisk = rows
+            .Where(row => row.Evaluation.FinalRiskLevel is RiskLevel.Risk or RiskLevel.Critical)
+            .OrderByDescending(row => row.Evaluation.FinalRiskLevel)
+            .ThenByDescending(row => row.Evaluation.AgeGap ?? int.MinValue)
+            .ThenByDescending(row => row.Evaluation.TotalObservedRepetitions)
+            .ThenByDescending(row =>
+                row.Evaluation.CompulsoryStatus == CompulsorySchoolingStatus.WithinCompulsoryAge)
+            .ThenBy(row => row.Student.FullName, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        var bucketsByLevel = new Dictionary<string, IReadOnlyList<AgeRiskBucket>>(
+            StringComparer.OrdinalIgnoreCase);
+        foreach (string level in levels)
+        {
+            bucketsByLevel[level] = BuildBuckets(rows.Where(row =>
+                string.Equals(row.Evaluation.CanonicalLevelKey, level, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        return new(
+            year,
+            cycleCode,
+            policy,
+            summaries,
+            byStudent,
+            atRisk,
+            BuildBuckets(rows),
+            bucketsByLevel,
+            rows)
+        {
+            SectionLevels = currentSections,
+        };
+    }
+
+    private static AgeRiskBucket[] BuildBuckets(IEnumerable<AgeRiskStudent> rows) =>
+        rows.Where(row => row.Evaluation.Age.HasValue)
+            .GroupBy(row => row.Evaluation.Age!.Value)
+            .OrderBy(group => group.Key)
+            .Select(group =>
+            {
+                int males = group.Count(row => IsMale(row.Student.Gender));
+                return new AgeRiskBucket(
+                    group.Key,
+                    group.Count(),
+                    males,
+                    group.Count() - males,
+                    group.Count(row => row.Evaluation.FinalRiskLevel == RiskLevel.Risk),
+                    group.Count(row => row.Evaluation.FinalRiskLevel == RiskLevel.Critical));
+            })
+            .ToArray();
+
+    private static bool IsMale(string? gender) =>
+        gender?.Trim() is "ذكر" or "M" or "m"
+        || string.Equals(gender?.Trim(), "male", StringComparison.OrdinalIgnoreCase);
+
+    private static int LevelOrder(string level) => level.ToUpperInvariant() switch
+    {
+        "1AP" => 1, "2AP" => 2, "3AP" => 3, "4AP" => 4, "5AP" => 5, "6AP" => 6,
+        "1AC" => 7, "2AC" => 8, "3AC" => 9,
+        "TC" => 10, "1BAC" => 11, "2BAC" => 12,
+        _ => 99,
+    };
+}

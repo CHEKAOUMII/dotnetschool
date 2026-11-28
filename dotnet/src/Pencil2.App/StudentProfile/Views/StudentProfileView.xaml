@@ -1676,6 +1676,14 @@
                           </StackPanel>
                         </Border>
 
+                        <StackPanel Margin="0,4,0,12"
+                                    Visibility="{Binding RiskTab.HasAgeCriterion, Converter={StaticResource Ui.BoolToVisibility}}">
+                          <TextBlock Text="الطبقة الأولى" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,4"/>
+                          <TextBlock Text="{Binding RiskTab.AgeCriterion.Label}" Style="{StaticResource Ui.Text.BodyStrong}"
+                                     Foreground="{Binding RiskTab.AgeCriterion.Level, Converter={StaticResource RiskBrush}}"/>
+                          <TextBlock Text="{Binding RiskTab.AgeCriterion.Detail}" Style="{StaticResource Ui.Text.Body}" TextWrapping="Wrap"/>
+                        </StackPanel>
+
                         <!-- Six Axes Breakdown -->
                         <TextBlock Text="تفصيل المحاور الستة" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,4,0,8"/>
                         <ItemsControl x:Name="RiskAxesList" Tag="2" ItemsSource="{Binding RiskTab.Axes}" Margin="0,0,0,4">

@@ -62,7 +62,9 @@ public sealed class StudentsListViewModelTests
         TimeProvider? timeProvider = null,
         IDocumentOutputService? documentOutput = null,
         ISchoolIdentityStore? identityStore = null,
-        INavigationService? navigationOverride = null)
+        INavigationService? navigationOverride = null,
+        IStudentAgeRiskQueryService? ageRisk = null,
+        IAgeRiskExcelExporter? ageRiskExcel = null)
     {
         queries = new FakeListQueries(roster, listThrows, derivedLevels);
         store = new FakeFilterStore(saved ?? new StudentListFilterState());
@@ -85,7 +87,9 @@ public sealed class StudentsListViewModelTests
             yearProvider: yearProvider,
             timeProvider: timeProvider,
             documentOutput: documentOutput,
-            identityStore: identityStore)
+            identityStore: identityStore,
+            ageRisk: ageRisk,
+            ageRiskExcel: ageRiskExcel)
         {
             SchoolYear = schoolYear,
         };
@@ -703,6 +707,65 @@ public sealed class StudentsListViewModelTests
         Assert.Equal("أحمد", vm.Rows.Single().Student.FullName);
     }
 
+    [Fact]
+    public async Task NavigationRequestClearsSavedFiltersAndKeepsFilteredExportParity()
+    {
+        List<StudentDto> roster =
+        [
+            Dto(1, "M1", "أحمد", "m", "S1", "1AC", "2009-01-01"),
+            Dto(2, "M2", "بدر", "f", "S1", "1AC", "2012-01-01"),
+        ];
+        StudentAgeEvaluation critical = new(
+            "1AC", 15, true, 12, 3, CompulsorySchoolingStatus.WithinCompulsoryAge,
+            true, 0, 0, Pencil2.Domain.Profile.RiskLevel.Critical,
+            Pencil2.Domain.Profile.RiskLevel.Normal,
+            Pencil2.Domain.Profile.RiskLevel.Critical, "فارق +3");
+        StudentAgeEvaluation normal = new(
+            "1AC", 12, true, 12, 0, CompulsorySchoolingStatus.WithinCompulsoryAge,
+            true, 0, 0, Pencil2.Domain.Profile.RiskLevel.Normal,
+            Pencil2.Domain.Profile.RiskLevel.Normal,
+            Pencil2.Domain.Profile.RiskLevel.Normal, "مطابق");
+        var ageService = new FakeAgeRiskService(roster, critical, normal);
+        var exporter = new FakeAgeRiskExporter();
+        var documents = new FakeDocumentOutput();
+        StudentListFilterState saved = new("قديم", "الأولى", "S9", "f");
+        using StudentsListViewModel vm = Create(
+            roster, out _, out FakeFilterStore? store, out _, out _, out _,
+            saved,
+            actor: new ActorContext(7, "secondary_collegial", new HashSet<string> { "admin" }),
+            ageRisk: ageService,
+            ageRiskExcel: exporter,
+            documentOutput: documents);
+        vm.SetNavigationParameter(new StudentsListNavigationRequest(
+            "2025/2026", "secondary_collegial", "1AC", "risk_or_critical"));
+        vm.SaveAgeRiskExcelPathPicker = _ => @"C:\temp\age-risk.xlsx";
+        IAsyncRelayCommand pdfCommand = vm.AgeRiskPdfPreviewCommand;
+        var pdfAvailability = new List<bool>();
+        pdfCommand.CanExecuteChanged += (_, _) => pdfAvailability.Add(pdfCommand.CanExecute(null));
+        Assert.False(pdfCommand.CanExecute(null));
+
+        await vm.LoadAsync();
+        Assert.Contains(true, pdfAvailability);
+        await vm.LoadAsync();
+        await ((IAsyncRelayCommand)vm.ExportAgeRiskExcelCommand).ExecuteAsync(null);
+        await pdfCommand.ExecuteAsync(null);
+
+        Assert.Single(vm.Rows);
+        Assert.Equal("M1", vm.Rows[0].Student.Code);
+        Assert.Empty(vm.SearchText);
+        Assert.Empty(vm.SelectedClass);
+        Assert.Empty(vm.SelectedGender);
+        Assert.Equal(saved, store!.LastSaved);
+        Assert.NotNull(exporter.LastRequest);
+        Assert.Single(exporter.LastRequest!.Rows);
+        Assert.Equal("M1", exporter.LastRequest.Rows[0].Student.Code);
+        Assert.NotNull(documents.Request);
+        AgeRiskListPdfDocument pdf = Assert.IsType<AgeRiskListPdfDocument>(documents.Request.Document);
+        Assert.Equal("M1", Assert.Single(pdf.Rows).Code);
+        Assert.Contains("1AC", pdf.Metadata.Context, StringComparison.Ordinal);
+        Assert.Contains("إجمالي التكرار", pdf.Metadata.Context, StringComparison.Ordinal);
+    }
+
     private sealed class FakeDocumentOutput : IDocumentOutputService
     {
         public PdfPreviewRequest? Request { get; private set; }
@@ -1158,6 +1221,66 @@ public sealed class StudentsListViewModelTests
         public Task<bool> NavigateAsync(string pageId, object? parameter, CancellationToken ct = default) =>
             NavigateAsync(pageId, ct);
     }
+
+        private sealed class FakeAgeRiskService(
+            IReadOnlyList<StudentDto> roster,
+            params StudentAgeEvaluation[] evaluations) : IStudentAgeRiskQueryService
+        {
+            private AgeRiskCohortSnapshot Snapshot()
+            {
+                var byCode = roster.Zip(evaluations)
+                    .ToDictionary(pair => pair.First.Code, pair => pair.Second, StringComparer.Ordinal);
+                AgeRiskStudent[] students = roster.Zip(evaluations)
+                    .Select(pair =>
+                        new AgeRiskStudent(new Student
+                        {
+                            Code = pair.First.Code,
+                            FullName = pair.First.FullName,
+                            Gender = pair.First.Gender,
+                            BirthDate = DateOnly.TryParse(pair.First.BirthDate, out DateOnly birth)
+                                ? birth
+                                : null,
+                            Section = pair.First.Section,
+                            Level = pair.First.Level,
+                            SchoolYear = pair.First.SchoolYear,
+                            CycleCode = pair.First.CycleCode,
+                            Status = StudentStatus.Active,
+                        }, pair.Second))
+                    .ToArray();
+                return new(
+                    "2025/2026",
+                    "secondary_collegial",
+                    LevelAgePolicy.Default,
+                    [],
+                    byCode,
+                    students.Where(row =>
+                        row.Evaluation.FinalRiskLevel
+                            is Pencil2.Domain.Profile.RiskLevel.Risk
+                            or Pencil2.Domain.Profile.RiskLevel.Critical)
+                        .ToArray(),
+                    [],
+                    new Dictionary<string, IReadOnlyList<AgeRiskBucket>>(),
+                    students);
+            }
+
+            public Task<AgeRiskCohortSnapshot> BuildAsync(
+                string schoolYear, CancellationToken ct = default) =>
+                Task.FromResult(Snapshot());
+
+            public Task<AgeRiskCohortSnapshot> BuildAsync(
+                string schoolYear, string cycleCode, CancellationToken ct = default) =>
+                Task.FromResult(Snapshot());
+        }
+
+        private sealed class FakeAgeRiskExporter : IAgeRiskExcelExporter
+        {
+            public AgeRiskExportRequest? LastRequest { get; private set; }
+            public Task ExportAsync(AgeRiskExportRequest request, CancellationToken ct = default)
+            {
+                LastRequest = request;
+                return Task.CompletedTask;
+            }
+        }
 
     private sealed class RouterMessages : IMessageService
     {

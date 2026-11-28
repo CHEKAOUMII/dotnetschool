@@ -10,7 +10,9 @@ public sealed record StudentListFilterState(
     string Query = "",
     string Level = "",
     string Class = "",
-    string Gender = "");
+    string Gender = "",
+    string AgeRisk = "",
+    string? CanonicalLevel = null);
 
 public interface IStudentListFilterStore
 {
