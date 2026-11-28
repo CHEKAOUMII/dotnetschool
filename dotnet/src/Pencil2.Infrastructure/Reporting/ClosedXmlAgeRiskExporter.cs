@@ -125,8 +125,16 @@ public sealed class ClosedXmlAgeRiskExporter : IAgeRiskExcelExporter
             list.Cell(row, 8).Value = evaluation.ExpectedAge;
             list.Cell(row, 9).Value = evaluation.AgeGap;
             list.Cell(row, 10).Value = CompulsoryLabel(evaluation.CompulsoryStatus, request.Policy);
-            list.Cell(row, 11).Value = evaluation.CurrentLevelRepetitions;
-            list.Cell(row, 12).Value = evaluation.TotalObservedRepetitions;
+            if (evaluation.HistoryAvailable)
+            {
+                list.Cell(row, 11).Value = evaluation.CurrentLevelRepetitions;
+                list.Cell(row, 12).Value = evaluation.TotalObservedRepetitions;
+            }
+            else
+            {
+                list.Cell(row, 11).Value = AgeRiskReportText.RepetitionUnavailable;
+                list.Cell(row, 12).Value = AgeRiskReportText.RepetitionUnavailable;
+            }
             list.Cell(row, 13).Value = evaluation.FinalRiskLevel.HasValue
                 ? RiskLevelLabels.Label(evaluation.FinalRiskLevel.Value)
                 : "غير متاح";

@@ -32,6 +32,8 @@ public static class LevelAgePolicyValidator
             throw new ApplicationValidationException("يجب تحديد سياسة عمر واحدة على الأقل.", "LEVEL_AGE_POLICY_EMPTY");
         }
 
+        var normalized = new Dictionary<string, LevelAgePolicy>(
+            policies.Count, StringComparer.Ordinal);
         foreach ((string cycle, LevelAgePolicy policy) in policies)
         {
             if (!CycleCodes.IsKnown(cycle) || policy is null)
@@ -39,23 +41,19 @@ public static class LevelAgePolicyValidator
                 throw Invalid($"السلك غير صالح: {cycle}");
             }
 
-            Validate(policy);
+            normalized[cycle] = NormalizeAndValidate(policy);
         }
 
-        return policies;
+        return normalized;
     }
 
-    public static void Validate(LevelAgePolicy policy)
+    public static void Validate(LevelAgePolicy policy) => _ = NormalizeAndValidate(policy);
+
+    internal static LevelAgePolicy NormalizeAndValidate(LevelAgePolicy policy)
     {
         ArgumentNullException.ThrowIfNull(policy);
-        if (policy.ExpectedAgesByLevel is null
-            || policy.ExpectedAgesByLevel.Count == 0
-            || policy.ExpectedAgesByLevel.Any(pair =>
-                !LevelAgePolicy.DefaultExpectedAges.ContainsKey(pair.Key)
-                || pair.Value is < 5 or > 25))
-        {
-            throw Invalid("يجب أن تتضمن السياسة مستويات معيارية معروفة وأعماراً بين 5 و25.");
-        }
+        IReadOnlyDictionary<string, int> expectedAges = NormalizeExpectedAges(
+            policy.ExpectedAgesByLevel);
 
         if (policy.CompulsorySchoolingMaxAge is < 14 or > 18
             || policy.RiskGapYears < 1
@@ -66,6 +64,34 @@ public static class LevelAgePolicyValidator
         {
             throw Invalid("عتبات سياسة العمر أو التكرار غير صالحة.");
         }
+
+        return policy with { ExpectedAgesByLevel = expectedAges };
+    }
+
+    private static Dictionary<string, int> NormalizeExpectedAges(
+        IReadOnlyDictionary<string, int> expectedAges)
+    {
+        if (expectedAges is null || expectedAges.Count == 0)
+        {
+            throw Invalid("يجب أن تتضمن السياسة مستويات معيارية معروفة وأعماراً بين 5 و25.");
+        }
+
+        var normalized = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        foreach ((string level, int age) in expectedAges)
+        {
+            string? canonical = LevelAgePolicy.DefaultExpectedAges.Keys.FirstOrDefault(
+                key => string.Equals(key, level, StringComparison.OrdinalIgnoreCase));
+            if (canonical is null || age is < 5 or > 25)
+            {
+                throw Invalid("يجب أن تتضمن السياسة مستويات معيارية معروفة وأعماراً بين 5 و25.");
+            }
+
+            // Preserve the age used by existing policies that already had a canonical key.
+            normalized.TryAdd(canonical,
+                expectedAges.TryGetValue(canonical, out int canonicalAge) ? canonicalAge : age);
+        }
+
+        return normalized;
     }
 
     private static ApplicationValidationException Invalid(string message) =>
@@ -106,14 +132,14 @@ public sealed class LevelAgePolicyService
         string cycleCode, LevelAgePolicy policy, CancellationToken ct = default)
     {
         AccessPolicy.Require(_actor.Current, Capability.SchoolSettingsWrite);
-        LevelAgePolicyValidator.Validate(policy);
+        LevelAgePolicy normalized = LevelAgePolicyValidator.NormalizeAndValidate(policy);
         if (!CycleCodes.IsKnown(cycleCode))
         {
             throw new ApplicationValidationException("السلك غير صالح.", "LEVEL_AGE_POLICY_INVALID");
         }
 
         Task SaveInTransactionAsync(CancellationToken token) =>
-            SavePolicyAsync(cycleCode, policy, token);
+            SavePolicyAsync(cycleCode, normalized, token);
         await (_unitOfWork is null
             ? SaveInTransactionAsync(ct)
             : _unitOfWork.ExecuteAsync(SaveInTransactionAsync, ct)).ConfigureAwait(false);

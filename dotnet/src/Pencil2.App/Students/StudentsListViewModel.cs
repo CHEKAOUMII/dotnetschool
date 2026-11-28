@@ -93,6 +93,7 @@ public sealed class StudentsListViewModel :
     private IReadOnlyDictionary<string, StudentAgeEvaluation> _ageEvaluations =
         new Dictionary<string, StudentAgeEvaluation>(StringComparer.Ordinal);
     private string? _canonicalLevelFilter;
+    private string? _canonicalLevelOption;
     private bool _navigationFiltersApplied;
 
     public StudentsListViewModel(
@@ -217,12 +218,11 @@ public sealed class StudentsListViewModel :
         get => _selectedLevel;
         set
         {
-            if (SetProperty(ref _selectedLevel, value ?? string.Empty))
+            if (SetProperty(ref _selectedLevel, value ?? string.Empty) && !_restoringFilters)
             {
-                if (!_restoringFilters)
-                {
-                    _canonicalLevelFilter = null;
-                }
+                _canonicalLevelFilter = string.Equals(_selectedLevel, _canonicalLevelOption, StringComparison.Ordinal)
+                    ? _selectedLevel.ToUpperInvariant()
+                    : null;
                 CascadeClasses();
                 TriggerAutoSearch();
             }
@@ -501,19 +501,14 @@ public sealed class StudentsListViewModel :
             OnPropertyChanged(nameof(AgeRiskOptions));
             _ageEvaluations = ageRisk?.ByStudentCode
                 ?? new Dictionary<string, StudentAgeEvaluation>(StringComparer.Ordinal);
-            Levels = WithAllOption(options.Levels);
-            if (!Levels.Contains(SelectedLevel))
-            {
-                _selectedLevel = string.Empty;
-            }
-
-            CascadeClasses();
-            _optionsLoaded = true;
-            ErrorMessage = null;
             if (request is not null)
             {
                 ApplyNavigationRequest(request);
             }
+
+            UpdateLevelOptions(options.Levels);
+            _optionsLoaded = true;
+            ErrorMessage = null;
             ApplyView(resetPage: true, persist: false);
         }
         catch (OperationCanceledException) when (loadToken.IsCancellationRequested)
@@ -850,18 +845,18 @@ public sealed class StudentsListViewModel :
     private void ApplyView(bool resetPage, bool persist)
     {
         _hasPendingSearch = false;
+        string rawLevelFilter = _canonicalLevelFilter is null
+            ? SelectedLevel
+            : string.Empty;
         _filtered = StudentListFiltering.Sort(
-            StudentListFiltering.Apply(_roster, SearchText, SelectedLevel, SelectedClass, SelectedGender, _sectionToLevel, _derivedLevels),
+            StudentListFiltering.Apply(
+                _roster, SearchText, rawLevelFilter, SelectedClass, SelectedGender,
+                _sectionToLevel, _derivedLevels),
             SortColumn,
             SortDescending);
         if (_canonicalLevelFilter is not null)
         {
-            _filtered = _filtered.Where(row =>
-                _ageEvaluations.TryGetValue(row.Code, out StudentAgeEvaluation? evaluation)
-                && string.Equals(
-                    evaluation.CanonicalLevelKey,
-                    _canonicalLevelFilter,
-                    StringComparison.OrdinalIgnoreCase)).ToList();
+            _filtered = _filtered.Where(MatchesCanonicalLevel).ToList();
         }
         if (SelectedAgeRisk.Length > 0)
         {
@@ -929,15 +924,61 @@ public sealed class StudentsListViewModel :
         return items;
     }
 
+    private void UpdateLevelOptions(IReadOnlyList<string> availableLevels)
+    {
+        List<string> options = WithAllOption(availableLevels);
+        _canonicalLevelOption = null;
+        if (_canonicalLevelFilter is { } canonical)
+        {
+            _canonicalLevelOption = options.FirstOrDefault(level =>
+                string.Equals(level, canonical, StringComparison.OrdinalIgnoreCase));
+            if (_canonicalLevelOption is null)
+            {
+                options.Add(canonical);
+                _canonicalLevelOption = canonical;
+            }
+        }
+
+        string selectedLevel = _canonicalLevelOption
+            ?? (options.Contains(SelectedLevel) ? SelectedLevel : string.Empty);
+        PublishLevelOptions(options, selectedLevel);
+    }
+
+    private void PublishLevelOptions(List<string> options, string selectedLevel)
+    {
+        _restoringFilters = true;
+        try
+        {
+            if (!Levels.SequenceEqual(options, StringComparer.Ordinal))
+            {
+                Levels = options;
+            }
+            _selectedLevel = selectedLevel;
+            OnPropertyChanged(nameof(SelectedLevel));
+            CascadeClasses();
+        }
+        finally
+        {
+            _restoringFilters = false;
+        }
+    }
+
+    private bool MatchesCanonicalLevel(StudentDto row) =>
+        _ageEvaluations.TryGetValue(row.Code, out StudentAgeEvaluation? evaluation)
+        && string.Equals(evaluation.CanonicalLevelKey, _canonicalLevelFilter, StringComparison.OrdinalIgnoreCase);
+
     private void CascadeClasses()
     {
+        string selectedClass = SelectedClass;
+        IEnumerable<StudentDto> scoped = _canonicalLevelFilter is null
+            ? _roster
+            : _roster.Where(MatchesCanonicalLevel);
         IReadOnlyList<string> classes =
-            StudentListFiltering.DistinctClasses(_roster, SelectedLevel, _sectionToLevel, _derivedLevels);
+            StudentListFiltering.DistinctClasses(
+                scoped, _canonicalLevelFilter is null ? SelectedLevel : string.Empty,
+                _sectionToLevel, _derivedLevels);
         Classes = WithAllOption(classes);
-        if (!Classes.Contains(SelectedClass))
-        {
-            _selectedClass = string.Empty;
-        }
+        SelectedClass = Classes.Contains(selectedClass) ? selectedClass : string.Empty;
     }
 
     private static List<string> WithAllOption(IReadOnlyList<string> values)
@@ -1059,13 +1100,10 @@ public sealed class StudentsListViewModel :
     private Dictionary<string, string> CurrentAgeRiskFilters()
     {
         var filters = new Dictionary<string, string>(StringComparer.Ordinal);
-        if (!string.IsNullOrWhiteSpace(_canonicalLevelFilter))
+        string level = _canonicalLevelFilter ?? SelectedLevel;
+        if (!string.IsNullOrWhiteSpace(level))
         {
-            filters["المستوى"] = _canonicalLevelFilter;
-        }
-        if (!string.IsNullOrWhiteSpace(SelectedLevel))
-        {
-            filters["المستوى"] = SelectedLevel;
+            filters["المستوى"] = level;
         }
         if (!string.IsNullOrWhiteSpace(SelectedClass))
         {
@@ -1126,7 +1164,10 @@ public sealed record StudentListRow(
         ? "—"
         : $"{(AgeEvaluation.Age.HasValue ? AgeEvaluation.Age.Value.ToString(CultureInfo.InvariantCulture) : "—")}"
             + (AgeEvaluation.AgeGap.HasValue ? $" ({AgeEvaluation.AgeGap:+0;-0;0})" : string.Empty)
-            + $" · تكرار {AgeEvaluation.TotalObservedRepetitions}"
+            + " · تكرار "
+            + (AgeEvaluation.HistoryAvailable
+                ? AgeEvaluation.TotalObservedRepetitions.ToString(CultureInfo.InvariantCulture)
+                : AgeRiskReportText.RepetitionUnavailable)
             + $" · {CompulsoryText(AgeEvaluation, ReportingCutoff)}";
 
     private static string CompulsoryText(StudentAgeEvaluation evaluation, int cutoff) =>

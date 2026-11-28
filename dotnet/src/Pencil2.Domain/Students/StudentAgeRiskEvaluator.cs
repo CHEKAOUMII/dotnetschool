@@ -81,13 +81,13 @@ public static class StudentAgeRiskEvaluator
         IReadOnlyList<PriorEnrollmentRecord> eligible = priorEnrollments
             .Where(record => targetYearAvailable
                 && record.Status == StudentStatus.Active
-                && record.CanonicalLevelKey is not null
+                && !string.IsNullOrWhiteSpace(record.CanonicalLevelKey)
                 && StudentAge.TryParseStartYear(record.SchoolYear, out int year)
                 && year < targetStartYear)
             .GroupBy(record => record.SchoolYear, StringComparer.Ordinal)
             .Select(group => group.First())
             .ToArray();
-        int currentLevelRepetitions = canonicalLevelKey is null
+        int currentLevelRepetitions = string.IsNullOrWhiteSpace(canonicalLevelKey)
             ? 0
             : eligible.Count(record =>
                 string.Equals(record.CanonicalLevelKey, canonicalLevelKey, StringComparison.OrdinalIgnoreCase));
@@ -154,13 +154,12 @@ public static class StudentAgeRiskEvaluator
         string? currentLevel,
         IReadOnlyCollection<PriorEnrollmentRecord> prior)
     {
-        if (string.IsNullOrWhiteSpace(currentLevel))
+        var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(currentLevel))
         {
-            return 0;
+            counts[currentLevel] = 1;
         }
 
-        var counts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
-        counts[currentLevel] = 1;
         foreach (PriorEnrollmentRecord record in prior)
         {
             string key = record.CanonicalLevelKey!;

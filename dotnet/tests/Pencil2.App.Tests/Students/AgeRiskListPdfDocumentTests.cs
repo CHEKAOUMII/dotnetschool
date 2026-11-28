@@ -50,4 +50,45 @@ public sealed class AgeRiskListPdfDocumentTests
         });
         Assert.True(pdf.Length > 100);
     }
+
+    [Fact]
+    public void PdfRepetitionFieldDistinguishesUnavailableHistoryFromKnownZero()
+    {
+        StudentDto unavailableStudent = Student("M1");
+        StudentDto knownStudent = Student("M2");
+        StudentAgeEvaluation unavailable = new(
+            "1AC", null, false, 12, null, CompulsorySchoolingStatus.Unknown,
+            false, 0, 0, null, null, null, "سجل التكرار غير متاح");
+        StudentAgeEvaluation knownZero = unavailable with
+        {
+            HistoryAvailable = true,
+            ReasonText = string.Empty,
+        };
+        StudentListDocumentSnapshot snapshot = StudentListDocumentSnapshot.Capture(
+            new StudentListDocumentSelection
+            {
+                Rows = [unavailableStudent, knownStudent],
+                DocumentSchoolYear = "2025/2026",
+                AgeEvaluations = new Dictionary<string, StudentAgeEvaluation>
+                {
+                    ["M1"] = unavailable,
+                    ["M2"] = knownZero,
+                },
+                Policy = LevelAgePolicy.Default,
+            },
+            DateTimeOffset.UtcNow,
+            showSeal: false);
+
+        AgeRiskListPdfDocument document = snapshot.ToAgeRiskPdfDocument();
+
+        Assert.Equal(AgeRiskReportText.RepetitionUnavailable, document.Rows[0].RepetitionText);
+        Assert.Equal("0/0", document.Rows[1].RepetitionText);
+        Assert.False(document.Rows[0].HistoryAvailable);
+        Assert.True(document.Rows[1].HistoryAvailable);
+    }
+
+    private static StudentDto Student(string code) => new(
+        1, code, "أحمد", null, null, "م", "m", "1AC-1",
+        "1AC", "م", "2025/2026", "active", "new",
+        "secondary_collegial");
 }

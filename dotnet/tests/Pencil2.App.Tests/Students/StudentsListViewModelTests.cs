@@ -766,6 +766,121 @@ public sealed class StudentsListViewModelTests
         Assert.Contains("إجمالي التكرار", pdf.Metadata.Context, StringComparison.Ordinal);
     }
 
+    [Theory]
+    [InlineData("1ACSM", "1AC")]
+    [InlineData("1ac", "1ac")]
+    public Task CanonicalNavigationLevelIsVisibleAndClearsWithoutDroppingOtherFilters(
+        string storedLevel, string displayedLevel) =>
+        WpfTestApp.Run(async () =>
+        {
+            List<StudentDto> roster =
+            [
+                Dto(1, "M1", "طالب أول", "m", "S1", "الأولى إعدادي"),
+                Dto(2, "M2", "طالب ثاني", "m", "S2", storedLevel),
+                Dto(3, "M3", "طالب ثالث", "m", "S3", "2AC"),
+            ];
+            StudentAgeEvaluation Critical(string level) => new(
+                level, 15, true, 12, 3, CompulsorySchoolingStatus.WithinCompulsoryAge,
+                true, 0, 0, Pencil2.Domain.Profile.RiskLevel.Critical,
+                Pencil2.Domain.Profile.RiskLevel.Normal,
+                Pencil2.Domain.Profile.RiskLevel.Critical, "فارق +3");
+            var ageService = new FakeAgeRiskService(
+                roster, Critical("1AC"), Critical("1AC"), Critical("2AC"));
+            var exporter = new FakeAgeRiskExporter();
+            var documents = new FakeDocumentOutput();
+            StudentListFilterState saved = new("محفوظ", "2AC", "S3", "m");
+            using StudentsListViewModel vm = Create(
+                roster, out _, out FakeFilterStore? store, out _, out _, out _,
+                saved,
+                actor: new ActorContext(7, "secondary_collegial", new HashSet<string> { "admin" }),
+                ageRisk: ageService,
+                ageRiskExcel: exporter,
+                documentOutput: documents);
+            vm.SetNavigationParameter(new StudentsListNavigationRequest(
+                "2025/2026", "secondary_collegial", "1AC", "risk_or_critical"));
+            vm.SaveAgeRiskExcelPathPicker = _ => @"C:\temp\age-risk.xlsx";
+            StudentsListView view = new() { DataContext = vm };
+            view.Measure(new Size(1500, 850));
+            view.Arrange(new Rect(0, 0, 1500, 850));
+            view.UpdateLayout();
+            await view.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Loaded);
+            ComboBox levelPicker = Assert.Single(VisualDescendants<ComboBox>(view),
+                combo => AutomationProperties.GetName(combo) == "المستوى");
+
+            await vm.LoadAsync();
+            await view.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+            Assert.Contains(displayedLevel, levelPicker.Items.Cast<string>());
+            Assert.Equal(displayedLevel, levelPicker.SelectedItem);
+            await vm.LoadAsync();
+            await view.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+
+            Assert.Equal(displayedLevel, vm.SelectedLevel);
+            Assert.Equal(displayedLevel, levelPicker.SelectedItem);
+            Assert.Contains(displayedLevel, vm.Levels);
+            Assert.Equal(2, vm.Total);
+            Assert.Equal(["M1", "M2"], vm.Rows.Select(row => row.Student.Code).ToArray());
+            Assert.Equal(saved, store!.LastSaved);
+            await ((IAsyncRelayCommand)vm.ExportAgeRiskExcelCommand).ExecuteAsync(null);
+            Assert.Equal(2, exporter.LastRequest!.Rows.Count);
+            Assert.Equal("1AC", exporter.LastRequest.AppliedFilters["المستوى"]);
+            await vm.AgeRiskPdfPreviewCommand.ExecuteAsync(null);
+            Assert.Contains("المستوى: 1AC",
+                Assert.IsType<AgeRiskListPdfDocument>(documents.Request!.Document).Metadata.Context,
+                StringComparison.Ordinal);
+
+            vm.SearchText = "طالب";
+            vm.SelectedGender = "m";
+            levelPicker.SetCurrentValue(ComboBox.SelectedItemProperty, string.Empty);
+            await vm.SearchNowAsync();
+            await ((IAsyncRelayCommand)vm.ExportAgeRiskExcelCommand).ExecuteAsync(null);
+
+            Assert.Empty(vm.SelectedLevel);
+            Assert.Equal("risk_or_critical", vm.SelectedAgeRisk);
+            Assert.Equal("طالب", vm.SearchText);
+            Assert.Equal("m", vm.SelectedGender);
+            Assert.Equal(3, vm.Total);
+            Assert.Equal(3, exporter.LastRequest!.Rows.Count);
+            Assert.DoesNotContain("المستوى", exporter.LastRequest.AppliedFilters);
+            Assert.Equal(
+                new StudentListFilterState("طالب", string.Empty, string.Empty, "m", "risk_or_critical"),
+                store.LastSaved);
+
+            levelPicker.SetCurrentValue(ComboBox.SelectedItemProperty, displayedLevel);
+            await vm.SearchNowAsync();
+            Assert.Equal(["M1", "M2"], vm.Rows.Select(row => row.Student.Code).ToArray());
+            Assert.Equal("1AC", store.LastSaved.CanonicalLevel);
+
+            vm.SelectedClass = "S1";
+            levelPicker.SetCurrentValue(ComboBox.SelectedItemProperty, string.Empty);
+            await vm.SearchNowAsync();
+            Assert.Equal("S1", vm.SelectedClass);
+            Assert.Equal("M1", Assert.Single(vm.Rows).Student.Code);
+        });
+
+    [Fact]
+    public void RosterRepetitionTextDistinguishesUnavailableHistoryFromKnownZero()
+    {
+        StudentDto student = Dto(1, "M1", "أحمد");
+        StudentAgeEvaluation unavailable = new(
+            null, null, false, null, null, CompulsorySchoolingStatus.Unknown,
+            false, 0, 0, null, null, null, "سجل التكرار غير متاح");
+        StudentAgeEvaluation knownZero = unavailable with
+        {
+            HistoryAvailable = true,
+            ReasonText = string.Empty,
+        };
+
+        StudentListRow unavailableRow = new(1, student, "", unavailable);
+        StudentListRow knownRow = new(1, student, "", knownZero);
+
+        Assert.Contains(
+            $"تكرار {AgeRiskReportText.RepetitionUnavailable}",
+            unavailableRow.AgeRiskText,
+            StringComparison.Ordinal);
+        Assert.DoesNotContain("تكرار 0", unavailableRow.AgeRiskText, StringComparison.Ordinal);
+        Assert.Contains("تكرار 0", knownRow.AgeRiskText, StringComparison.Ordinal);
+    }
+
     private sealed class FakeDocumentOutput : IDocumentOutputService
     {
         public PdfPreviewRequest? Request { get; private set; }

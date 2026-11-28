@@ -18,6 +18,21 @@ public sealed class EducationLevelStageResolverTests
         string cycle, string level, string expected) =>
         Assert.Equal(expected, EducationLevelStageResolver.Resolve(cycle, null, level, level));
 
+    [Theory]
+    [InlineData("الأولى ابتدائي", "1AP")]
+    [InlineData("الثانية ابتدائي", "2AP")]
+    [InlineData("الثالثة ابتدائي", "3AP")]
+    [InlineData("الرابعة ابتدائي", "4AP")]
+    [InlineData("الخامسة ابتدائي", "5AP")]
+    [InlineData("السادسة ابتدائي", "6AP")]
+    [InlineData("الأولى ابتداي", "1AP")]
+    [InlineData("الثاني ابتدائي", "2AP")]
+    public void StandardArabicPrimaryNamesResolveWithoutAUsableSection(
+        string level, string expected) =>
+        Assert.Equal(
+            expected,
+            EducationLevelStageResolver.Resolve("primary", null, level, null));
+
     [Fact]
     public void DerivedSectionLevelHasPriority()
     {

@@ -62,6 +62,27 @@ public sealed class StudentAgeRiskEvaluatorTests
     }
 
     [Fact]
+    public void RepetitionUsesKnownHistoryWhenCurrentLevelAndBirthDateAreMissing()
+    {
+        PriorEnrollmentRecord[] prior =
+        [
+            new("2023/2024", "1AC", StudentStatus.Active),
+            new("2022/2023", "1AC", StudentStatus.Active),
+            new("2021/2022", "1AC", StudentStatus.Active),
+        ];
+
+        StudentAgeEvaluation evaluation = StudentAgeRiskEvaluator.Evaluate(
+            StudentStatus.Active, null, Reference, null, prior, true,
+            LevelAgePolicy.Default, "2024/2025");
+
+        Assert.Null(evaluation.CanonicalLevelKey);
+        Assert.Equal(0, evaluation.CurrentLevelRepetitions);
+        Assert.Equal(2, evaluation.TotalObservedRepetitions);
+        Assert.Equal(RiskLevel.Risk, evaluation.RepetitionRiskLevel);
+        Assert.Equal(RiskLevel.Risk, evaluation.FinalRiskLevel);
+    }
+
+    [Fact]
     public void FutureBirthDatesAndUnavailableHistoryHaveSafeDenominators()
     {
         StudentAgeEvaluation invalid = StudentAgeRiskEvaluator.Evaluate(

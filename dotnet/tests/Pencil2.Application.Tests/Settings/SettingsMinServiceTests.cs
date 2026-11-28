@@ -3,6 +3,7 @@ using Pencil2.Application.Common;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Tests.Auth;
 using Pencil2.Domain.Grading;
+using Pencil2.Domain.Profile;
 using Pencil2.Domain.Students;
 using Xunit;
 
@@ -108,5 +109,92 @@ public sealed class SettingsMinServiceTests
         await service.ResetForCycleAsync(CycleCodes.Collegial);
         Assert.Equal(LevelAgePolicy.Default.RiskGapYears,
             (await service.GetForCycleAsync(CycleCodes.Collegial)).RiskGapYears);
+    }
+
+    [Fact]
+    public async Task PersistedLevelKeyCasingIsResolvedForCanonicalEvaluation()
+    {
+        InMemorySettingsStore store = new();
+        SettingsMinService settings = new(store, new StubActorProvider(Admin));
+        LevelAgePolicyService policies = new(settings, new StubActorProvider(Admin));
+        string persisted = $$"""
+            {
+              "{{CycleCodes.Collegial}}": {
+                "riskGapYears": 2,
+                "criticalGapYears": 3,
+                "repetitionRiskCount": 2,
+                "repetitionCriticalCount": 3,
+                "currentLevelCriticalRepetitions": 2,
+                "compulsorySchoolingMaxAge": 16,
+                "expectedAgesByLevel": { "1ac": 12, "2Ac": 13, "3AC": 14 }
+              }
+            }
+            """;
+
+        await settings.SetAsync(AllowedSettingsKeys.LevelAgePolicies, persisted);
+        LevelAgePolicy loaded = await policies.GetForCycleAsync(CycleCodes.Collegial);
+        Assert.True(loaded.TryGetExpectedAge("1AC", out int expectedAge));
+        Assert.Equal(12, expectedAge);
+        StudentAgeEvaluation evaluation = StudentAgeRiskEvaluator.Evaluate(
+            StudentStatus.Active,
+            new DateOnly(2009, 1, 1),
+            new DateOnly(2024, 12, 31),
+            "1AC",
+            [],
+            true,
+            loaded,
+            "2024/2025");
+        Assert.Equal(12, evaluation.ExpectedAge);
+        Assert.Equal(RiskLevel.Critical, evaluation.FinalRiskLevel);
+    }
+
+    [Fact]
+    public async Task TypedMixedCasePolicySaveNormalizesKeysAndStillEvaluates()
+    {
+        InMemorySettingsStore store = new();
+        StubActorProvider actor = new(Admin);
+        SettingsMinService settings = new(store, actor);
+        LevelAgePolicyService policies = new(settings, actor);
+        var expectedAges = new Dictionary<string, int>(StringComparer.Ordinal)
+        {
+            ["1aC"] = 12,
+            ["2ac"] = 13,
+            ["3Ac"] = 14,
+        };
+
+        await policies.SaveForCycleAsync(
+            CycleCodes.Collegial,
+            LevelAgePolicy.Default with { ExpectedAgesByLevel = expectedAges });
+
+        LevelAgePolicy loaded = await policies.GetForCycleAsync(CycleCodes.Collegial);
+        Assert.Equal(12, loaded.ExpectedAgesByLevel["1AC"]);
+        StudentAgeEvaluation evaluation = StudentAgeRiskEvaluator.Evaluate(
+            StudentStatus.Active, null, new DateOnly(2024, 12, 31), "1AC",
+            [], true, loaded, "2024/2025");
+        Assert.Equal(12, evaluation.ExpectedAge);
+        Assert.Contains("\"1AC\":12",
+            store.Values[AllowedSettingsKeys.LevelAgePolicies], StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PreviouslySavedConflictingAliasKeepsTheCanonicalAge()
+    {
+        InMemorySettingsStore store = new();
+        StubActorProvider actor = new(Admin);
+        SettingsMinService settings = new(store, actor);
+        LevelAgePolicyService policies = new(settings, actor);
+        string persisted = $$"""
+            {
+              "{{CycleCodes.Collegial}}": {
+                "expectedAgesByLevel": { "1ac": 12, "1AC": 14 }
+              }
+            }
+            """;
+        await store.SetAsync(AllowedSettingsKeys.LevelAgePolicies, persisted);
+
+        LevelAgePolicy loaded = await policies.GetForCycleAsync(CycleCodes.Collegial);
+
+        Assert.Equal(14, loaded.ExpectedAgesByLevel["1AC"]);
+        Assert.Single(loaded.ExpectedAgesByLevel);
     }
 }

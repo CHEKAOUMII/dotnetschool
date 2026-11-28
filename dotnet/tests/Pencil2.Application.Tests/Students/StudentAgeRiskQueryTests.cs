@@ -98,6 +98,80 @@ public sealed class StudentAgeRiskQueryTests
         Assert.Equal(cohort.ByStudentCode["M1"], profile.AgeEvaluation);
     }
 
+    [Fact]
+    public async Task SectionLevelFailureOnlyMarksStudentsWhoNeedThatHistoryUnavailable()
+    {
+        Student currentOne = Student("M1", "أحمد", Year, "1AC-1", "1AC", null);
+        Student currentTwo = Student("M2", "بدر", Year, "1AC-2", "1AC", null);
+        Student m1PriorOne = Student(
+            "M1", "أحمد", "2023/2024", "1AC-1", "1AC", null);
+        Student m1PriorTwo = Student(
+            "M1", "أحمد", "2022/2023", "1AC-1", "1AC", null);
+        Student m2Prior = Student(
+            "M2", "بدر", "2021/2022", "1AC-2", "1AC", null);
+        var proxy = DispatchProxy.Create<IStudentRepository, AgeRepositoryProxy>();
+        var repository = (AgeRepositoryProxy)proxy;
+        repository.Current =
+        [
+            currentOne, currentTwo, m1PriorOne, m1PriorTwo, m2Prior,
+        ];
+        repository.Prior =
+        [
+            new("M1", "2023/2024", "1AC-1", "1AC", StudentStatus.Active),
+            new("M1", "2022/2023", "1AC-1", "1AC", StudentStatus.Active),
+            new("M2", "2021/2022", "1AC-2", "1AC", StudentStatus.Active),
+        ];
+        Sections sections = new();
+        sections.ThrowOnYears.Add("2021/2022");
+
+        AgeRiskCohortSnapshot cohort =
+            await new StudentAgeRiskQueryService(proxy, Actor, sections).BuildAsync(Year);
+        StudentProfileQuery profileQuery = new(Actor, proxy, sectionLevels: sections);
+        StudentProfileDto profileOne = await profileQuery.BuildAsync("M1", Year);
+        StudentProfileDto profileTwo = await profileQuery.BuildAsync("M2", Year);
+
+        StudentAgeEvaluation one = cohort.ByStudentCode["M1"];
+        Assert.Equal(RiskLevel.Critical, one.FinalRiskLevel);
+        Assert.Equal(2, one.TotalObservedRepetitions);
+        Assert.True(one.HistoryAvailable);
+        Assert.Equal(one, profileOne.AgeEvaluation);
+        StudentAgeEvaluation two = cohort.ByStudentCode["M2"];
+        Assert.False(two.HistoryAvailable);
+        Assert.Null(two.RepetitionRiskLevel);
+        Assert.Equal(two, profileTwo.AgeEvaluation);
+    }
+
+    [Fact]
+    public async Task HistoricalSectionCancellationIsPropagated()
+    {
+        Student current = Student("M1", "أحمد", Year, "1AC-1", "1AC", null);
+        var proxy = DispatchProxy.Create<IStudentRepository, AgeRepositoryProxy>();
+        var repository = (AgeRepositoryProxy)proxy;
+        repository.Current = [current];
+        repository.Prior =
+        [
+            new("M1", "2023/2024", "1AC-1", "1AC", StudentStatus.Active),
+        ];
+        Sections sections = new();
+        sections.CancelOnYears.Add("2023/2024");
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            new StudentAgeRiskQueryService(proxy, Actor, sections).BuildAsync(Year));
+    }
+
+    [Fact]
+    public async Task HistoricalRepositoryCancellationIsPropagated()
+    {
+        Student current = Student("M1", "أحمد", Year, "1AC-1", "1AC", null);
+        var proxy = DispatchProxy.Create<IStudentRepository, AgeRepositoryProxy>();
+        var repository = (AgeRepositoryProxy)proxy;
+        repository.Current = [current];
+        repository.CancelOnPrior = true;
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            new StudentAgeRiskQueryService(proxy, Actor, new Sections()).BuildAsync(Year));
+    }
+
     private static Student Student(
         string code, string name, string year, string section, string level, DateOnly? birthDate) =>
         new()
@@ -115,15 +189,30 @@ public sealed class StudentAgeRiskQueryTests
 
     private sealed class Sections : ISectionLevelProvider
     {
+        public HashSet<string> ThrowOnYears { get; } = new(StringComparer.Ordinal);
+        public HashSet<string> CancelOnYears { get; } = new(StringComparer.Ordinal);
+
         public Task<IReadOnlyDictionary<string, string>> GetLevelsAsync(
-            string schoolYear, string cycleCode, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyDictionary<string, string>>(
+            string schoolYear, string cycleCode, CancellationToken ct = default)
+        {
+            if (CancelOnYears.Contains(schoolYear))
+            {
+                throw new OperationCanceledException(ct);
+            }
+
+            if (ThrowOnYears.Contains(schoolYear))
+            {
+                throw new InvalidOperationException("section levels unavailable");
+            }
+
+            return Task.FromResult<IReadOnlyDictionary<string, string>>(
                 new Dictionary<string, string>(StringComparer.Ordinal)
                 {
                     ["1AC-1"] = "1AC",
                     ["1AC-2"] = "1AC",
                     ["1APIC-1"] = "1APIC",
                 });
+        }
     }
 
     public class AgeRepositoryProxy : DispatchProxy
@@ -131,6 +220,7 @@ public sealed class StudentAgeRiskQueryTests
         public Student[] Current { get; set; } = [];
         public StudentHistoricalEnrollment[] Prior { get; set; } = [];
         public bool ThrowOnPrior { get; set; }
+        public bool CancelOnPrior { get; set; }
 
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) =>
             targetMethod?.Name switch
@@ -141,7 +231,10 @@ public sealed class StudentAgeRiskQueryTests
                             row.SchoolYear == (string)args![0]!
                             && row.CycleCode == (string)args[1]!).ToArray()),
                 nameof(IStudentRepository.ListPriorEnrollmentsByCodesAsync) =>
-                    ThrowOnPrior
+                    CancelOnPrior
+                        ? Task.FromException<IReadOnlyList<StudentHistoricalEnrollment>>(
+                            new OperationCanceledException())
+                        : ThrowOnPrior
                         ? Task.FromException<IReadOnlyList<StudentHistoricalEnrollment>>(
                             new InvalidOperationException("unavailable"))
                         : Task.FromResult<IReadOnlyList<StudentHistoricalEnrollment>>(Prior),

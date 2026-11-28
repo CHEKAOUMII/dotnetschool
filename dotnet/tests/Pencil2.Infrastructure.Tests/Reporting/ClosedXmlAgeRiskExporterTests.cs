@@ -53,4 +53,58 @@ public sealed class ClosedXmlAgeRiskExporterTests
         Assert.False(list.Cell(6, 2).HasFormula);
         Assert.Contains("18", list.Cell(6, 10).GetString());
     }
+
+    [Fact]
+    public void RepetitionCellsUseTextOnlyWhenHistoryIsUnavailable()
+    {
+        var unavailableStudent = new Student
+        {
+            Code = "M1",
+            FullName = "أحمد",
+            Level = "1AC",
+            SchoolYear = "2024/2025",
+            CycleCode = CycleCodes.Collegial,
+            Status = StudentStatus.Active,
+        };
+        var knownStudent = new Student
+        {
+            Code = "M2",
+            FullName = "بدر",
+            Level = "1AC",
+            SchoolYear = "2024/2025",
+            CycleCode = CycleCodes.Collegial,
+            Status = StudentStatus.Active,
+        };
+        StudentAgeEvaluation unavailable = new(
+            "1AC", null, false, 12, null, CompulsorySchoolingStatus.Unknown,
+            false, 0, 0, null, null, null, "سجل التكرار غير متاح");
+        StudentAgeEvaluation knownZero = unavailable with
+        {
+            HistoryAvailable = true,
+            ReasonText = "لا تكرار",
+        };
+        AgeRiskExportRequest request = new(
+            "2024/2025",
+            CycleCodes.Collegial,
+            "الثانوي الإعدادي",
+            new Dictionary<string, string>(),
+            LevelAgePolicy.Default,
+            [
+                new AgeRiskStudent(unavailableStudent, unavailable),
+                new AgeRiskStudent(knownStudent, knownZero),
+            ],
+            "unused.xlsx");
+
+        using var workbook = new XLWorkbook(
+            new MemoryStream(ClosedXmlAgeRiskExporter.BuildWorkbookBytes(request)));
+        IXLWorksheet list = workbook.Worksheet("لائحة التلاميذ");
+
+        Assert.Equal(AgeRiskReportText.RepetitionUnavailable, list.Cell(6, 11).GetString());
+        Assert.Equal(AgeRiskReportText.RepetitionUnavailable, list.Cell(6, 12).GetString());
+        Assert.Equal(XLDataType.Text, list.Cell(6, 11).DataType);
+        Assert.Equal(0, list.Cell(7, 11).GetDouble());
+        Assert.Equal(0, list.Cell(7, 12).GetDouble());
+        Assert.Equal(XLDataType.Number, list.Cell(7, 11).DataType);
+        Assert.Equal(XLDataType.Number, list.Cell(7, 12).DataType);
+    }
 }

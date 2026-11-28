@@ -103,16 +103,15 @@ public static class EducationLevelStageResolver
                 ?? OrdinalLevel(normalized, ["الثالثة", "الثالث"], "3AC");
         }
 
-        if (normalized.Contains("ابتداي", StringComparison.Ordinal))
+        if (normalized.Contains("ابتداي", StringComparison.Ordinal)
+            || normalized.Contains("ابتدائي", StringComparison.Ordinal))
         {
-            string?[] ordinals = ["الاولى", "الثانية", "الثالثة", "الرابعة", "الخامسة", "السادسة"];
-            for (int index = 0; index < ordinals.Length; index++)
-            {
-                if (normalized.Contains(ordinals[index]!, StringComparison.Ordinal))
-                {
-                    return $"{index + 1}AP";
-                }
-            }
+            return OrdinalLevel(normalized, ["الاولى", "الاول"], "1AP")
+                ?? OrdinalLevel(normalized, ["الثانية", "الثاني"], "2AP")
+                ?? OrdinalLevel(normalized, ["الثالثة", "الثالث"], "3AP")
+                ?? OrdinalLevel(normalized, ["الرابعة", "الرابع"], "4AP")
+                ?? OrdinalLevel(normalized, ["الخامسة", "الخامس"], "5AP")
+                ?? OrdinalLevel(normalized, ["السادسة", "السادس"], "6AP");
         }
 
         if (IsQualifiant(cycleCode) || compact.StartsWith("TC", StringComparison.Ordinal)

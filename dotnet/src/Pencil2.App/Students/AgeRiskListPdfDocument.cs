@@ -20,6 +20,11 @@ public sealed record AgeRiskPdfRow(
     string RiskLevel,
     string CompulsoryStatus)
 {
+    public bool HistoryAvailable { get; init; } = true;
+    public string RepetitionText => HistoryAvailable
+        ? $"{CurrentLevelRepetitions}/{TotalObservedRepetitions}"
+        : AgeRiskReportText.RepetitionUnavailable;
+
     public static AgeRiskPdfRow From(
         StudentDto student,
         StudentAgeEvaluation? evaluation,
@@ -55,7 +60,10 @@ public sealed record AgeRiskPdfRow(
                         ? $"فوق الحد المبلّغ المضبوط (> {cutoff})"
                         : $"فوق سن التمدرس الإلزامي (> {cutoff})",
                 _ => "غير معروف",
-            });
+            })
+        {
+            HistoryAvailable = evaluation.HistoryAvailable,
+        };
     }
 }
 
@@ -140,7 +148,7 @@ public sealed class AgeRiskListPdfDocument : ISealToggleablePdfDocument
                         row.Level,
                         row.Section,
                         age,
-                        $"{row.CurrentLevelRepetitions}/{row.TotalObservedRepetitions}",
+                        row.RepetitionText,
                         row.RiskLevel,
                         row.CompulsoryStatus,
                     ];

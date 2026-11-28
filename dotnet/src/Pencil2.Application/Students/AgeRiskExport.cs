@@ -20,6 +20,8 @@ public interface IAgeRiskExcelExporter
 
 public static class AgeRiskReportText
 {
+    public const string RepetitionUnavailable = "غير متاح";
+
     public static string DescribeThresholds(LevelAgePolicy policy) =>
         $"الفارق العمري: خطر +{policy.RiskGapYears}، حرج +{policy.CriticalGapYears} · "
         + $"إجمالي التكرار: خطر {policy.RepetitionRiskCount}، حرج {policy.RepetitionCriticalCount} · "

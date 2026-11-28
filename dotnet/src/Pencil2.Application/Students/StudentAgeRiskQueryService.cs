@@ -77,60 +77,40 @@ public sealed class StudentAgeRiskQueryService(
         IReadOnlyDictionary<string, string> currentSections =
             await sections.GetLevelsAsync(year, cycleCode, ct).ConfigureAwait(false);
 
-        var historyByCode = new Dictionary<string, List<PriorEnrollmentRecord>>(StringComparer.Ordinal);
-        bool historyAvailable = true;
-        try
-        {
-            IReadOnlyList<StudentHistoricalEnrollment> history =
-                await students.ListPriorEnrollmentsByCodesAsync(
-                    active.Select(student => student.Code).ToArray(), year, cycleCode, ct).ConfigureAwait(false);
-            string[] historyYears = history.Select(row => row.SchoolYear)
-                .Distinct(StringComparer.Ordinal)
-                .ToArray();
-            var levelsByYear = new Dictionary<string, IReadOnlyDictionary<string, string>>(
-                StringComparer.Ordinal);
-            foreach (string historyYear in historyYears)
-            {
-                levelsByYear[historyYear] =
-                    await sections.GetLevelsAsync(historyYear, cycleCode, ct).ConfigureAwait(false);
-            }
-
-            foreach (StudentHistoricalEnrollment row in history)
-            {
-                string? canonical = EducationLevelStageResolver.ResolveFromSections(
-                    cycleCode, levelsByYear[row.SchoolYear], row.Section, row.Level);
-                if (!historyByCode.TryGetValue(row.Code, out List<PriorEnrollmentRecord>? records))
-                {
-                    records = [];
-                    historyByCode[row.Code] = records;
-                }
-
-                records.Add(new PriorEnrollmentRecord(row.SchoolYear, canonical, row.Status));
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception)
-        {
-            historyAvailable = false;
-            historyByCode.Clear();
-        }
+        HashSet<string> activeCodes = active.Select(student => student.Code).ToHashSet(StringComparer.Ordinal);
+        IReadOnlyList<StudentHistoricalEnrollment>? history =
+            await LoadHistoricalEnrollmentsAsync(activeCodes, year, cycleCode, ct).ConfigureAwait(false);
+        StudentHistoricalEnrollment[] eligibleHistory = (history ?? [])
+            .Where(row => activeCodes.Contains(row.Code)
+                && row.Status == StudentStatus.Active
+                && StudentAge.TryParseStartYear(row.SchoolYear, out int startYear)
+                && startYear < referenceDate.Year)
+            .ToArray();
+        var historyByCode = eligibleHistory.ToLookup(row => row.Code, StringComparer.Ordinal);
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>> levelsByYear =
+            await LoadHistoricalSectionLevelsAsync(
+                eligibleHistory.Select(row => row.SchoolYear).Distinct(StringComparer.Ordinal),
+                cycleCode, ct).ConfigureAwait(false);
 
         var rows = new List<AgeRiskStudent>(active.Length);
         foreach (Student student in active)
         {
             string? canonical = EducationLevelStageResolver.ResolveFromSections(
                 cycleCode, currentSections, student.Section, student.Level);
+            IEnumerable<StudentHistoricalEnrollment> prior = historyByCode[student.Code];
+            bool historyAvailable = history is not null && prior.All(row => levelsByYear.ContainsKey(row.SchoolYear));
+            PriorEnrollmentRecord[] resolvedPrior = historyAvailable
+                ? prior.Select(row => new PriorEnrollmentRecord(row.SchoolYear,
+                    EducationLevelStageResolver.ResolveFromSections(
+                        cycleCode, levelsByYear[row.SchoolYear], row.Section, row.Level),
+                    row.Status)).ToArray()
+                : [];
             StudentAgeEvaluation evaluation = StudentAgeRiskEvaluator.Evaluate(
                 student.Status,
                 student.BirthDate,
                 referenceDate,
                 canonical,
-                historyByCode.TryGetValue(student.Code, out List<PriorEnrollmentRecord>? prior)
-                    ? prior
-                    : [],
+                resolvedPrior,
                 historyAvailable,
                 policy,
                 year);
@@ -180,6 +160,40 @@ public sealed class StudentAgeRiskQueryService(
         {
             SectionLevels = currentSections,
         };
+    }
+
+    private async Task<IReadOnlyList<StudentHistoricalEnrollment>?> LoadHistoricalEnrollmentsAsync(
+        IReadOnlyCollection<string> codes, string year, string cycleCode, CancellationToken ct)
+    {
+        try
+        {
+            return await students.ListPriorEnrollmentsByCodesAsync(codes, year, cycleCode, ct)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Age-gap evaluation can proceed even if the repository cannot load history.
+            return null;
+        }
+    }
+
+    private async Task<IReadOnlyDictionary<string, IReadOnlyDictionary<string, string>>> LoadHistoricalSectionLevelsAsync(
+        IEnumerable<string> years, string cycleCode, CancellationToken ct)
+    {
+        var levelsByYear = new Dictionary<string, IReadOnlyDictionary<string, string>>(StringComparer.Ordinal);
+        foreach (string year in years)
+        {
+            try
+            {
+                levelsByYear.Add(year, await sections.GetLevelsAsync(year, cycleCode, ct).ConfigureAwait(false));
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                // Only students with eligible history in this year lose their repetition signal.
+            }
+        }
+
+        return levelsByYear;
     }
 
     private static AgeRiskBucket[] BuildBuckets(IEnumerable<AgeRiskStudent> rows) =>
