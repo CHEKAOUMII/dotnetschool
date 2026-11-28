@@ -638,7 +638,7 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
     {
         _validationErrors.Clear();
 
-        if (Workspace is null)
+        if (Workspace is not { } workspace)
         {
             HasValidationConflicts = false;
             ValidationSummary = null;
@@ -647,13 +647,13 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
 
         var domainRows = _allRowItems.Select(i => i.DomainRow).ToList();
         TimetableRedistributionBatchResult result = TimetableRedistributionBatchBuilder.BuildBatch(
-            draftDocument: Workspace.DraftDocument,
+            draftDocument: workspace.DraftDocument,
             rows: domainRows,
             reassignments: _pendingAssignments,
             validator: _validator,
-            baselineDocument: Workspace.BaselineDocument,
-            otherCycles: Workspace.OtherCycles,
-            policy: Workspace.Policy);
+            baselineDocument: workspace.BaselineDocument,
+            otherCycles: workspace.OtherCycles,
+            policy: workspace.Policy);
 
         if (!result.Success)
         {
@@ -670,31 +670,55 @@ public sealed class TimetableRedistributionViewModel : PageViewModel, IPageActiv
             ValidationSummary = _pendingAssignments.Count > 0 ? "التوزيع المقترح صالح بدون تعارضات" : null;
         }
 
-        // Annotate individual rows with conflict status
+        AnnotatePendingAssignments(result, workspace.CycleCode);
+        return result;
+    }
+
+    private void AnnotatePendingAssignments(TimetableRedistributionBatchResult result, string currentCycleCode)
+    {
+        TimetableViolation[] conflicts = result.Success ? [] : result.ValidationResult.BlockingViolations
+            .Where(violation => !violation.IsBaseline || violation.IsWorsened).ToArray();
+        var unambiguousTeacherKeys = _pendingAssignments.Values
+            .GroupBy(teacher => teacher.TeacherKey, StringComparer.OrdinalIgnoreCase)
+            .Where(rows => rows.Count() == 1)
+            .Select(rows => rows.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        string defaultStatus = result.Success ? "صالح" : "راجع تعارضات التوزيع";
+
         foreach (var item in _allRowItems)
         {
-            if (_pendingAssignments.TryGetValue(item.RowKey, out var targetTeacher))
-            {
-                List<string> rowConflicts = result.Conflicts.Where(c => c.Contains(targetTeacher.DisplayName, StringComparison.OrdinalIgnoreCase)).ToList();
-                if (rowConflicts.Count > 0)
-                {
-                    item.HasConflict = true;
-                    item.ValidationMessage = rowConflicts[0];
-                }
-                else
-                {
-                    item.HasConflict = false;
-                    item.ValidationMessage = targetTeacher.IsAlternativeSpecialty ? targetTeacher.Warning : "صالح";
-                }
-            }
-            else
+            if (!_pendingAssignments.TryGetValue(item.RowKey, out var targetTeacher))
             {
                 item.HasConflict = false;
                 item.ValidationMessage = null;
+                continue;
             }
+
+            string? fallbackTeacherKey = unambiguousTeacherKeys.Contains(targetTeacher.TeacherKey) ? targetTeacher.TeacherKey : null;
+            TimetableViolation? conflict = conflicts.FirstOrDefault(violation =>
+                MatchesRow(violation, item, fallbackTeacherKey, currentCycleCode));
+            item.HasConflict = conflict is not null;
+            item.ValidationMessage = conflict?.Message ?? (targetTeacher.IsAlternativeSpecialty ? targetTeacher.Warning : defaultStatus);
+        }
+    }
+
+    private static bool MatchesRow(
+        TimetableViolation violation,
+        TimetableRedistributionRowItemViewModel row,
+        string? fallbackTeacherKey,
+        string currentCycleCode)
+    {
+        if (violation.ActivityId is not null || violation.ConflictingActivityId is not null)
+        {
+            return (violation.ActivityId is { } activityId && row.ActivityIds.Contains(activityId))
+                || (violation.ConflictingActivityId is { } conflictingId
+                    && (string.IsNullOrWhiteSpace(violation.CycleCode)
+                        || string.Equals(violation.CycleCode, currentCycleCode, StringComparison.OrdinalIgnoreCase))
+                    && row.ActivityIds.Contains(conflictingId));
         }
 
-        return result;
+        return fallbackTeacherKey is not null
+            && string.Equals(violation.TeacherKey, fallbackTeacherKey, StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>

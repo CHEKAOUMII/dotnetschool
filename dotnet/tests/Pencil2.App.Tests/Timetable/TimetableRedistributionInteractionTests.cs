@@ -236,6 +236,202 @@ public sealed class TimetableRedistributionInteractionTests
             Task.FromResult(result);
     }
 
+    [Fact]
+    public async Task ConflictMarksOnlyTheRowWithTheOverlappingActivity()
+    {
+        using var fixture = new Fixture();
+        var assigned = new TeacherIdentity("T2", 2, "Alex Senior");
+        var original = new TeacherIdentity("T1", 1, "Old teacher");
+        var overlapping = new RedistributionCandidateTeacher(2, "T2", "Alex Senior", "Math", false);
+        var similarName = new RedistributionCandidateTeacher(3, "T3", "Alex", "Math", false);
+        fixture.CandidateSource.Replace([overlapping, similarName]);
+        fixture.Workspace.Initialize(new TimetableDocument
+        {
+            Activities =
+            [
+                Lesson("C1", TimetableDays.Monday, assigned),
+                Lesson("C2", TimetableDays.Monday, original),
+                Lesson("C3", TimetableDays.Tuesday, original),
+                Lesson("C4", TimetableDays.Wednesday, original),
+            ],
+        }, 1, "initial");
+        await fixture.ViewModel.ActivateAsync();
+        var rows = fixture.ViewModel.PagedRows.ToDictionary(row => row.ClassName);
+
+        rows["C2"].SelectedTargetTeacher = overlapping;
+        rows["C3"].SelectedTargetTeacher = similarName;
+        rows["C4"].SelectedTargetTeacher = overlapping;
+
+        Assert.Equal("C2", Assert.Single(rows.Values, row => row.HasConflict).ClassName);
+        Assert.True(fixture.ViewModel.HasValidationConflicts);
+        Assert.NotEmpty(fixture.ViewModel.ValidationErrors);
+
+        static TimetableActivity Lesson(string section, string day, TeacherIdentity teacher) =>
+            new($"lesson-{section}", teacher.TeacherKey, new SubjectIdentity("MATH", "Math"),
+                section, RoomIdentity.Create($"room-{section}"),
+                TimetableSpan.Create(day, DayPeriod.Morning, "H1", 1), teacher);
+    }
+
+    [Fact]
+    public async Task CrossCycleConflictDoesNotAttributeItsExternalActivityToAnotherLocalRow()
+    {
+        var violation = new TimetableViolation(
+            TimetableViolationKind.TeacherOverlap,
+            ViolationSeverity.Blocking,
+            "Cross-cycle conflict",
+            teacherKey: "T2",
+            cycleCode: CycleCodes.Collegial,
+            activityId: "lesson-1",
+            conflictingActivityId: "lesson-2");
+        using var fixture = new Fixture(2, new FixedValidator(new TimetableValidationResult([violation])));
+        await fixture.ViewModel.ActivateAsync();
+        var rows = fixture.ViewModel.PagedRows.ToDictionary(row => row.ClassName);
+
+        rows["C1"].SelectedTargetTeacher = fixture.Candidates[0];
+        rows["C2"].SelectedTargetTeacher = fixture.Candidates[1];
+
+        Assert.True(rows["C1"].HasConflict);
+        Assert.False(rows["C2"].HasConflict);
+        Assert.Equal("Cross-cycle conflict", Assert.Single(fixture.ViewModel.ValidationErrors));
+    }
+
+    [Fact]
+    public async Task UnattributedBlockingViolationRemainsPageLevelWithoutFlaggingRows()
+    {
+        var violation = new TimetableViolation(
+            TimetableViolationKind.TeacherOverlap,
+            ViolationSeverity.Blocking,
+            "Unattributed conflict",
+            teacherKey: "external-teacher");
+        using var fixture = new Fixture(validator: new FixedValidator(new TimetableValidationResult([violation])));
+        await fixture.ViewModel.ActivateAsync();
+        var row = Assert.Single(fixture.ViewModel.PagedRows);
+
+        row.SelectedTargetTeacher = fixture.Candidates[0];
+
+        Assert.False(row.HasConflict);
+        Assert.Equal("راجع تعارضات التوزيع", row.ValidationMessage);
+        Assert.Equal("Unattributed conflict", Assert.Single(fixture.ViewModel.ValidationErrors));
+    }
+
+    [Fact]
+    public async Task StrictGapOnSharedTargetShowsBatchStatusUntilSelectionIsCleared()
+    {
+        var firstTeacher = new TeacherIdentity("T1", 1, "Old teacher", "Old teacher");
+        var secondTeacher = new TeacherIdentity("T4", 4, "Second teacher", "Second teacher");
+        using var fixture = new Fixture();
+        fixture.Workspace.Initialize(new TimetableDocument
+        {
+            Activities =
+            [
+                MondayLesson("lesson-c1", "C1", "H1", firstTeacher),
+                MondayLesson("lesson-c2", "C2", "H3", secondTeacher),
+            ],
+        }, 2, "strict", new TimetableValidationPolicy(internalGapSeverity: ViolationSeverity.Blocking));
+        await fixture.ViewModel.ActivateAsync();
+        var rows = fixture.ViewModel.PagedRows.ToDictionary(row => row.ClassName);
+        var target = fixture.Candidates[0];
+
+        rows["C1"].SelectedTargetTeacher = target;
+        Assert.Equal("صالح", rows["C1"].ValidationMessage);
+
+        rows["C2"].SelectedTargetTeacher = target;
+
+        Assert.True(fixture.ViewModel.HasValidationConflicts);
+        string gap = Assert.Single(fixture.ViewModel.ValidationErrors);
+        Assert.Contains("New teacher", gap);
+        Assert.Contains("H2", gap);
+        Assert.False(rows["C1"].HasConflict);
+        Assert.False(rows["C2"].HasConflict);
+        Assert.Equal("راجع تعارضات التوزيع", rows["C1"].ValidationMessage);
+        Assert.Equal("راجع تعارضات التوزيع", rows["C2"].ValidationMessage);
+
+        Assert.False(await fixture.ViewModel.ApplyBatchAsync());
+        Assert.False(fixture.Workspace.IsDirty);
+        Assert.Equal("T1", fixture.Workspace.DraftDocument.Activities.Single(a => a.Id == "lesson-c1").TeacherKey);
+        Assert.Equal("T4", fixture.Workspace.DraftDocument.Activities.Single(a => a.Id == "lesson-c2").TeacherKey);
+
+        rows["C2"].SelectedTargetTeacher = null;
+
+        Assert.Equal("صالح", rows["C1"].ValidationMessage);
+        Assert.Null(rows["C2"].ValidationMessage);
+        Assert.False(fixture.ViewModel.HasValidationConflicts);
+        Assert.Empty(fixture.ViewModel.ValidationErrors);
+    }
+
+    [Fact]
+    public async Task StrictGapOnOriginalTeacherShowsBatchStatusAndPreventsApply()
+    {
+        var original = new TeacherIdentity("T1", 1, "Old teacher", "Old teacher");
+        using var fixture = new Fixture();
+        fixture.Workspace.Initialize(new TimetableDocument
+        {
+            Activities =
+            [
+                MondayLesson("lesson-c1", "C1", "H1", original),
+                MondayLesson("lesson-c2", "C2", "H2", original),
+                MondayLesson("lesson-c3", "C3", "H3", original),
+            ],
+        }, 2, "strict", new TimetableValidationPolicy(internalGapSeverity: ViolationSeverity.Blocking));
+        await fixture.ViewModel.ActivateAsync();
+        var rows = fixture.ViewModel.PagedRows.ToDictionary(row => row.ClassName);
+
+        rows["C2"].SelectedTargetTeacher = fixture.Candidates[0];
+
+        Assert.True(fixture.ViewModel.HasValidationConflicts);
+        string gap = Assert.Single(fixture.ViewModel.ValidationErrors);
+        Assert.Contains("Old teacher", gap);
+        Assert.Contains("H2", gap);
+        Assert.False(rows["C2"].HasConflict);
+        Assert.Equal("راجع تعارضات التوزيع", rows["C2"].ValidationMessage);
+
+        Assert.False(await fixture.ViewModel.ApplyBatchAsync());
+        Assert.False(fixture.Workspace.IsDirty);
+        Assert.Equal("T1", fixture.Workspace.DraftDocument.Activities.Single(a => a.Id == "lesson-c2").TeacherKey);
+    }
+
+    [Fact]
+    public async Task PendingSpecialtyWarningTakesPrecedenceOverRejectedBatchStatus()
+    {
+        var violation = new TimetableViolation(
+            TimetableViolationKind.TeacherOverlap,
+            ViolationSeverity.Blocking,
+            "Unattributed conflict",
+            teacherKey: "external-teacher");
+        using var fixture = new Fixture(validator: new FixedValidator(new TimetableValidationResult([violation])));
+        fixture.CandidateSource.Replace([
+            new RedistributionCandidateTeacher(2, "T2", "New teacher", "Physics", false)
+        ]);
+        await fixture.ViewModel.ActivateAsync();
+        var row = Assert.Single(fixture.ViewModel.PagedRows);
+        RedistributionCandidateTeacher candidate = Assert.Single(row.CandidateTeachers);
+
+        row.SelectedTargetTeacher = candidate;
+
+        Assert.True(fixture.ViewModel.HasValidationConflicts);
+        Assert.Equal("Unattributed conflict", Assert.Single(fixture.ViewModel.ValidationErrors));
+        Assert.False(row.HasConflict);
+        Assert.Equal("تخصص: Physics", row.ValidationMessage);
+    }
+
+    private static TimetableActivity MondayLesson(
+        string id,
+        string section,
+        string slot,
+        TeacherIdentity teacher) =>
+        new(id, teacher.TeacherKey, new SubjectIdentity("MATH", "Math"), section,
+            RoomIdentity.Create($"room-{section}"),
+            TimetableSpan.Create(TimetableDays.Monday, DayPeriod.Morning, slot, 1), teacher);
+
+    private sealed class FixedValidator(TimetableValidationResult result) : ITimetableValidator
+    {
+        public TimetableValidationResult Validate(
+            TimetableDocument candidate,
+            TimetableDocument? baseline = null,
+            OtherCycleOccupancy? otherCycles = null,
+            TimetableValidationPolicy? policy = null) => result;
+    }
+
     private sealed class RecordingMessages : IMessageService
     {
         public List<(string Message, MessageSeverity Severity)> Toasts { get; } = [];
@@ -259,7 +455,7 @@ public sealed class TimetableRedistributionInteractionTests
         public RedistributionCandidateTeacher[] Candidates { get; } =
             [new(2, "T2", "New teacher", "Math", false), new(3, "T3", "Other teacher", "Math", false)];
 
-        public Fixture(int rows = 1)
+        public Fixture(int rows = 1, ITimetableValidator? validator = null)
         {
             var teacher = new TeacherIdentity("T1", 1, "Old teacher", "Old teacher");
             var document = new TimetableDocument
@@ -268,7 +464,7 @@ public sealed class TimetableRedistributionInteractionTests
                     new SubjectIdentity("MATH", "Math"), $"C{i}", RoomIdentity.Create($"R{i}"),
                     TimetableSpan.Create(TimetableDays.Monday, DayPeriod.Morning, "H1", 1), teacher)).ToArray(),
             };
-            var validator = new TimetableValidator();
+            validator ??= new TimetableValidator();
             Workspace = new TimetableWorkspace(validator, "2026/2027", CycleCodes.Qualifiant);
             Workspace.Initialize(document, 1, "initial");
             var actor = new ActorProvider();
