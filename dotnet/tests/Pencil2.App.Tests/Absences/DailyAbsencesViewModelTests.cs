@@ -250,7 +250,7 @@ public sealed class DailyAbsencesViewModelTests
     }
 
     [Fact]
-    public void FutureDateIsRejected()
+    public async Task FutureDateIsRejected()
     {
         FakeAbsenceRepository repo = new();
         AbsenceService service = CreateService(repo);
@@ -264,6 +264,7 @@ public sealed class DailyAbsencesViewModelTests
 
         // Future date
         vm.Date = DateOnly.FromDateTime(DateTime.Today).AddDays(1);
+        await vm.ValidateDateAsync();
 
         Assert.False(vm.IsDateValid);
         Assert.False(vm.CanSave);
@@ -272,7 +273,7 @@ public sealed class DailyAbsencesViewModelTests
     }
 
     [Fact]
-    public void ConfiguredHolidayIsRejected()
+    public async Task ConfiguredHolidayIsRejected()
     {
         DateOnly holiday = new(2025, 11, 18); // National holiday
         FakeAbsenceRepository repo = new();
@@ -286,6 +287,7 @@ public sealed class DailyAbsencesViewModelTests
             SelectedSection = "1AC-1",
             Date = holiday,
         };
+        await vm.ValidateDateAsync();
 
         Assert.False(vm.IsDateValid);
         Assert.False(vm.CanSave);
@@ -294,7 +296,7 @@ public sealed class DailyAbsencesViewModelTests
     }
 
     [Fact]
-    public void UnavailableHolidayValidationDisablesSavingUntilValidationRecovers()
+    public async Task UnavailableHolidayValidationDisablesSavingUntilValidationRecovers()
     {
         FixtureClock clock = new();
         RecoverableHolidayProvider holidays = new();
@@ -302,6 +304,8 @@ public sealed class DailyAbsencesViewModelTests
         RecordingErrorSink sink = new();
         using DailyAbsencesViewModel vm = new(
             CreateService(repo, clock, holidays), sink, cycleCode: Cycle, timeProvider: clock);
+        vm.SchoolYear = Year;
+        await vm.ValidateDateAsync();
 
         Assert.False(vm.IsDateValid);
         Assert.False(vm.CanSave);
@@ -311,7 +315,7 @@ public sealed class DailyAbsencesViewModelTests
         Assert.Empty(repo.SavedDayRows);
 
         holidays.IsAvailable = true;
-        vm.ValidateDate();
+        await vm.ValidateDateAsync();
 
         Assert.True(vm.IsDateValid);
         Assert.Null(vm.DateValidationError);
@@ -559,6 +563,8 @@ public sealed class DailyAbsencesViewModelTests
             SelectedSection = "1AC-1",
             Date = testDate,
         };
+        await vm.ValidateDateAsync();
+        await vm.RefreshCommand.ExecutionTask!;
 
         DailyAbsenceStudentRow row1 = new()
         {

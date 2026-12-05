@@ -317,7 +317,6 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
     private string? _selectedLevel;
     private string? _selectedSection;
     private DateOnly _date;
-    private string? _dateValidationError;
     private string? _statusMessage;
 
     private IReadOnlyList<(string Section, string? Level)> _sectionCatalog = [];
@@ -384,7 +383,6 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
             }
         };
         InitializeSessionSlots();
-        ValidateDate();
         UpdateReadOnlyState();
     }
 
@@ -403,6 +401,7 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
         {
             if (SetProperty(ref _schoolYear, value))
             {
+                RestartDateValidation();
                 SetSelectedSectionCore(null);
                 UpdateReadOnlyState();
             }
@@ -576,7 +575,7 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
         if (SetProperty(ref _date, value))
         {
             OnPropertyChanged(nameof(SelectedDate));
-            ValidateDate();
+            RestartDateValidation();
             UpdateReadOnlyState();
             ReloadForScope();
         }
@@ -612,20 +611,6 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
             }
         }
     }
-
-    public string? DateValidationError
-    {
-        get => _dateValidationError;
-        private set
-        {
-            if (SetProperty(ref _dateValidationError, value))
-            {
-                OnPropertyChanged(nameof(IsDateValid));
-            }
-        }
-    }
-
-    public bool IsDateValid => DateValidationError == null;
 
     private bool _isReadOnly;
     private bool _hasLoadedRoster;
@@ -718,6 +703,7 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
             _correctionSessionEvents.ContextChanged -= OnCorrectionSessionChanged;
         }
 
+        InvalidateDateValidation();
         CancelRosterLoad();
 
         _correctionGeneration++;
@@ -742,7 +728,8 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
         set => SetProperty(ref _statusMessage, value);
     }
 
-    public bool IsEmpty => Students.Count == 0 && string.IsNullOrEmpty(DateValidationError);
+    public bool IsEmpty =>
+        Students.Count == 0 && !IsDateValidationPending && string.IsNullOrEmpty(DateValidationError);
 
     public async Task ActivateAsync(CancellationToken ct = default)
     {
@@ -764,6 +751,7 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
         }
 
         await LoadFiltersAsync(ct).ConfigureAwait(true);
+        await AwaitCurrentDateValidationAsync(ct).ConfigureAwait(true);
     }
 
     public async Task LoadFiltersAsync(CancellationToken ct = default)
@@ -799,8 +787,9 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
     {
         CancelRosterLoad();
         ClearRoster();
-        if (CanLoadRoster)
+        if (_students is not null && HasSelectedSection && !string.IsNullOrWhiteSpace(SchoolYear))
         {
+            // Queue the reload; LoadRosterAsync waits for date validation before reading data.
             RefreshCommand.Execute(null);
         }
     }
@@ -826,25 +815,6 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
         _loadCts = null;
     }
 
-    public void ValidateDate()
-    {
-        try
-        {
-            _service.ValidateDailyDate(Date);
-            DateValidationError = null;
-        }
-        catch (AbsenceValidationException ex)
-        {
-            // Shown inline: the error sink resolves the localized message without a toast.
-            DateValidationError = DescribeError(ex).Message;
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            // Failed holiday validation must disable saving, including when the page first opens.
-            DateValidationError = "تعذر التحقق من العطل المدرسية. أعد المحاولة." + DescribeError(ex).ReferenceSuffix;
-        }
-    }
-
     public async Task LoadRosterAsync(CancellationToken ct = default)
     {
         InvalidateAbsenceCorrection();
@@ -853,7 +823,7 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
         string? section = SelectedSection;
         DateOnly date = Date;
 
-        if (string.IsNullOrWhiteSpace(year) || string.IsNullOrWhiteSpace(section) || !IsDateValid)
+        if (string.IsNullOrWhiteSpace(year) || string.IsNullOrWhiteSpace(section))
         {
             ClearRoster();
             return;
@@ -866,6 +836,14 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
 
         try
         {
+            await AwaitCurrentDateValidationAsync(loadToken).ConfigureAwait(true);
+            if (loadToken.IsCancellationRequested || myGen != _loadGeneration
+                || year != SchoolYear || section != SelectedSection || date != Date || !IsDateValid)
+            {
+                ClearRoster();
+                return;
+            }
+
             IReadOnlyList<Student> sectionStudents = _students is null
                 ? []
                 : await _students.SearchAsync(year, _cycleCode, string.Empty, section, string.Empty, loadToken)
@@ -1016,6 +994,9 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
         using IDisposable busy = BeginBusy();
 
         int scopeGeneration = _loadGeneration;
+        string year = SchoolYear;
+        string section = SelectedSection!;
+        DateOnly date = Date;
         List<AbsenceDay> dayRows = [];
         List<string> deleteCodes = [];
 
@@ -1052,14 +1033,14 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
                 {
                     StudentId = student.StudentId,
                     StudentCode = student.StudentCode,
-                    AbsenceDate = Date,
+                    AbsenceDate = date,
                     IsFullDay = student.IsFullDay,
                     Slots = student.IsFullDay ? string.Empty : string.Join(",", checkedSlots),
                     Hours = hours,
                     AbsenceType = student.AbsenceType,
                     Reason = string.IsNullOrWhiteSpace(student.Reason) ? null : student.Reason.Trim(),
                     Source = "manual",
-                    SchoolYear = SchoolYear,
+                    SchoolYear = year,
                 });
             }
             else
@@ -1078,28 +1059,28 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
             {
                 sessionStatuses.Add(new ClassSessionStatus
                 {
-                    Section = SelectedSection!,
-                    SessionDate = Date,
+                    Section = section,
+                    SessionDate = date,
                     Slot = slot.Slot,
                     Status = ClassSessionStatus.NotHeld,
-                    SchoolYear = SchoolYear,
+                    SchoolYear = year,
                 });
             }
             else if (slot.NoAbsence)
             {
                 sessionStatuses.Add(new ClassSessionStatus
                 {
-                    Section = SelectedSection!,
-                    SessionDate = Date,
+                    Section = section,
+                    SessionDate = date,
                     Slot = slot.Slot,
                     Status = ClassSessionStatus.NoAbsence,
-                    SchoolYear = SchoolYear,
+                    SchoolYear = year,
                 });
             }
         }
 
-        await _service.RecordDailySaveAsync(
-            SchoolYear, SelectedSection!, Date, dayRows, deleteCodes, sessionStatuses, ct).ConfigureAwait(true);
+        await Task.Run(() => _service.RecordDailySaveAsync(
+            year, section, date, dayRows, deleteCodes, sessionStatuses, ct), ct).ConfigureAwait(true);
 
         if (scopeGeneration != _loadGeneration)
         {

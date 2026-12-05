@@ -25,6 +25,14 @@ public sealed record AbsenceStatsDto(
     IReadOnlyList<MonthAbsenceDto> ByMonth,
     IReadOnlyList<TopAbsenteeDto> TopAbsentees);
 
+/// <summary>
+/// Combined absence-analytics read containing the display statistics and the
+/// per-student hours needed by the ratio buckets.
+/// </summary>
+public sealed record AbsenceAnalyticsDto(
+    AbsenceStatsDto Stats,
+    IReadOnlyList<double> StudentAbsenceHours);
+
 public sealed record SectionAbsenceDto(string? Section, double TotalHours, int StudentsCount);
 public sealed record MonthAbsenceDto(string? Month, double TotalHours);
 

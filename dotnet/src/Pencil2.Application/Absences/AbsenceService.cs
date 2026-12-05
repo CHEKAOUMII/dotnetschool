@@ -210,6 +210,14 @@ public sealed class AbsenceService
             .ConfigureAwait(false);
     }
 
+    public async Task<AbsenceAnalyticsDto> GetAnalyticsAsync(
+        string schoolYear, CancellationToken ct = default)
+    {
+        string cycle = AccessPolicy.RequireCycle(_actor.Current);
+        return await _repo.GetAnalyticsAsync(RequireSchoolYear(schoolYear), cycle, ct)
+            .ConfigureAwait(false);
+    }
+
     public async Task<int> DeleteByIdAsync(long id, CancellationToken ct = default)
     {
         ActorContext actor = _actor.Current;

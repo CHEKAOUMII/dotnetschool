@@ -71,6 +71,18 @@ public interface IAbsenceRepository
         string schoolYear, string cycleCode, CancellationToken ct = default);
     Task<IReadOnlyList<StudentAbsenceSummaryDto>> GetSummaryByStudentAsync(
         string schoolYear, string cycleCode, CancellationToken ct = default);
+    async Task<AbsenceAnalyticsDto> GetAnalyticsAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        AbsenceStatsDto stats = await GetStatsAsync(schoolYear, cycleCode, ct)
+            .ConfigureAwait(false);
+        IReadOnlyList<StudentAbsenceSummaryDto> summaries =
+            await GetSummaryByStudentAsync(schoolYear, cycleCode, ct)
+                .ConfigureAwait(false);
+        return new AbsenceAnalyticsDto(
+            stats,
+            summaries.Select(summary => summary.TotalHours).ToList());
+    }
 
     /// <summary>Distinct (student_code, month, absence_type) keys for the coverage guard.</summary>
     Task<IReadOnlyList<(string StudentCode, string Month, string AbsenceType)>> DistinctKeysByYearAsync(

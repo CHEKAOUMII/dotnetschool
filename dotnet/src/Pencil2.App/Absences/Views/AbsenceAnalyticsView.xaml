@@ -69,7 +69,7 @@
         </Border>
 
         <TextBlock Grid.Row="1"
-                   Text="فئات النسب"
+                   Text="حصة كل تلميذ من إجمالي ساعات غياب السلك"
                    Style="{StaticResource Ui.Text.Subtitle}"
                    Margin="0,0,0,8" />
 
@@ -79,7 +79,7 @@
                   CanUserAddRows="False"
                   IsReadOnly="True"
                   SelectionMode="Single"
-                  AutomationProperties.Name="جدول فئات النسب"
+                  AutomationProperties.Name="جدول حصة كل تلميذ من إجمالي ساعات غياب السلك"
                   Margin="0,0,0,12">
           <DataGrid.Columns>
             <DataGridTextColumn Header="الفئة" Binding="{Binding Label}"

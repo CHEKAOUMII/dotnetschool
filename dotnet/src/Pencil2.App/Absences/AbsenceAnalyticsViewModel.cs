@@ -89,12 +89,13 @@ public sealed class AbsenceAnalyticsViewModel : PageViewModel, IPageActivation
     public async Task RefreshAsync(CancellationToken ct = default)
     {
         using IDisposable busy = BeginBusy();
-        AbsenceStatsDto stats = await _service.GetStatsAsync(SchoolYear, ct).ConfigureAwait(true);
-        var summary = await _service.GetSummaryByStudentAsync(SchoolYear, ct).ConfigureAwait(true);
-        double total = stats.TotalHours;
+        AbsenceAnalyticsDto analytics =
+            await _service.GetAnalyticsAsync(SchoolYear, ct).ConfigureAwait(true);
+        double total = analytics.Stats.TotalHours;
         IReadOnlyList<AnalyticsBand> buckets = AbsenceAnalytics.BucketRatios(
-            summary.Select(s => total > 0 ? s.TotalHours / total * 100.0 : 0));
-        Stats = stats;
+            analytics.StudentAbsenceHours.Select(
+                hours => total > 0 ? hours / total * 100.0 : 0));
+        Stats = analytics.Stats;
         RatioBuckets = buckets;
     }
 

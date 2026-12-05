@@ -1,6 +1,7 @@
 // Pencil2 — M3/M4 stage rules + grades (package rules-grades-core).
 // Term/student averaging mirrors js/student-averages.js:
-// dedup by subject||semester → group by base subject → per-subject averages →
+// dedup by canonical subject + assessment + normalized semester → group by
+// canonical subject (legacy display fallback) → per-subject averages →
 // weighted general average Σ(avg×coef)/Σ(coef). Partition rule: semester == 1
 // → term 1, semester == 2 → term 2, everything else excluded from both.
 // General rule: both terms → mean, one term → that term, none → null; then
@@ -132,6 +133,12 @@ public static class StudentAverages
         var result1 = ComputeTermAverage(term1, branch, context);
         var result2 = ComputeTermAverage(term2, branch, context);
 
+        return ComposeStudentAverages(result1, result2, context);
+    }
+
+    internal static StudentAveragesResult ComposeStudentAverages(
+        TermAverageResult result1, TermAverageResult result2, GradingContextInput? context)
+    {
         double? general = ComputeSemesterFirstAnnualAverage(result1.Value, result2.Value);
         if (general is { } g && (double.IsNaN(g) || double.IsInfinity(g) || !GradeValues.IsInRange(g)))
         {
@@ -210,40 +217,21 @@ public static class StudentAverages
     private static (List<(string Subject, double Avg)> Averages, List<GradingContext> Gaps, string? Code)
         BuildSubjectAverages(IReadOnlyList<GradeRecord> entered, string? branch, GradingContextInput? context)
     {
-        var dedup = new Dictionary<string, GradeRecord>(StringComparer.Ordinal);
-        foreach (var grade in entered)
-        {
-            dedup[$"{(grade.Subject ?? string.Empty).Trim()}||{grade.Semester ?? string.Empty}"] = grade;
-        }
-
-        var groups = new Dictionary<string, List<GradeRecord>>(StringComparer.Ordinal);
-        foreach (var grade in dedup.Values)
-        {
-            string subject = SubjectAveraging.NormalizeSubjectName(grade.Subject);
-            if (string.IsNullOrEmpty(subject))
-            {
-                subject = "غير محدد";
-            }
-
-            if (!groups.TryGetValue(subject, out var list))
-            {
-                list = new List<GradeRecord>();
-                groups[subject] = list;
-            }
-
-            list.Add(grade);
-        }
+        List<GradeRecord> dedup = StudentGradeIdentity.Deduplicate(entered);
+        IReadOnlyList<StudentGradeSubjectGroup> groups = StudentGradeIdentity.GroupBySubject(dedup);
 
         var averages = new List<(string Subject, double Avg)>(groups.Count);
         var gaps = new List<GradingContext>();
         string? code = null;
-        foreach (var (subject, list) in groups)
+        foreach (StudentGradeSubjectGroup group in groups)
         {
             SubjectAverageResult result = SubjectAveraging.ComputeOfficialSubjectAverage(
-                subject, list.Select(g => ((string?)g.Subject, (object?)g.Grade)), context);
+                group.Subject,
+                group.Grades.Select(g => ((string?)g.Subject, (string?)g.Assessment, (object?)g.Grade)),
+                context);
             if (result is { Ok: true, Value: { } value })
             {
-                averages.Add((subject, value));
+                averages.Add((group.Subject, value));
                 continue;
             }
 
@@ -258,7 +246,7 @@ public static class StudentAverages
             {
                 code = StageRuleErrorCodes.MissingRule;
                 gaps.Add(GradingContextBuilder.Build(
-                    subject, SubjectAveraging.NormalizeSubjectName(subject), branch, context));
+                    group.Subject, SubjectAveraging.NormalizeSubjectName(group.Subject), branch, context));
             }
         }
 

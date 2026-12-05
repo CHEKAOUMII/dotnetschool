@@ -66,6 +66,63 @@ public sealed class ClassCouncilServiceTests
     }
 
     [Fact]
+    public async Task ApprovalRejectsHigherPrecisionGradeChangesWhenDisplayedRankIsStable()
+    {
+        var actor = PrincipalActor();
+        var repo = new InMemoryCouncilRepository();
+        var grades = new MutableGradeList(
+        [
+            Grade("S1", 10.001, "الرياضيات (فرض 1)", 11),
+            Grade("S1", 10.006, "الرياضيات (فرض 2)", 12),
+            Grade("S2", 9.0, id: 21),
+        ]);
+        ClassCouncilService service = CreateService(actor, repo, grades);
+
+        ClassCouncilStudentRowDto preview = (await service.LoadSectionCouncilAsync(
+            SchoolYear, "1", "2BACSPF-1")).Rows.Single(r => r.StudentCode == "S1");
+        Assert.Equal("10.00", preview.Term1Text);
+        Assert.Equal(1, preview.ClassRank);
+
+        grades.Rows[0] = Grade("S1", 10.004, "الرياضيات (فرض 1)", 11);
+        grades.Rows[1] = Grade("S1", 10.014, "الرياضيات (فرض 2)", 12);
+
+        ApproveClassCouncilResult stale = await service.ApproveDecisionsAsync(
+            new ApproveClassCouncilRequest(
+                SchoolYear,
+                "1",
+                "2BACSPF-1",
+                [new ApproveClassCouncilStudentInput(
+                    "S1",
+                    preview.LiveInputSnapshotHash,
+                    DecisionLabel: "تشجيع")]));
+
+        Assert.False(stale.Succeeded);
+        Assert.Single(stale.Conflicts);
+        Assert.Empty(repo.Decisions);
+
+        ClassCouncilStudentRowDto refreshed = (await service.LoadSectionCouncilAsync(
+            SchoolYear, "1", "2BACSPF-1")).Rows.Single(r => r.StudentCode == "S1");
+        Assert.Equal("10.01", refreshed.Term1Text);
+        Assert.Equal(1, refreshed.ClassRank);
+        Assert.NotEqual(preview.LiveInputSnapshotHash, refreshed.LiveInputSnapshotHash);
+
+        ApproveClassCouncilResult approved = await service.ApproveDecisionsAsync(
+            new ApproveClassCouncilRequest(
+                SchoolYear,
+                "1",
+                "2BACSPF-1",
+                [new ApproveClassCouncilStudentInput(
+                    "S1",
+                    refreshed.LiveInputSnapshotHash,
+                    DecisionLabel: "تشجيع")]));
+
+        Assert.True(approved.Succeeded);
+        ClassCouncilDecision decision = Assert.Single(repo.Decisions);
+        Assert.Equal(10.01, decision.Term1Average);
+        Assert.Equal(refreshed.LiveInputSnapshotHash, decision.InputSnapshotHash);
+    }
+
+    [Fact]
     public async Task ApprovedDecisionIsImmutableOnRecalculationAndReproducesFrozenSnapshot()
     {
         var actor = PrincipalActor();
@@ -455,6 +512,70 @@ public sealed class ClassCouncilServiceTests
         Assert.Equal(legacyHash, approved.SnapshotHash);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task HistoricalHigherPrecisionFingerprintIsSurfacedAsStaleWithoutChangingFrozenSnapshot(
+        bool unprefixed)
+    {
+        var actor = PrincipalActor();
+        var legacyGrades = new MutableGradeList([Grade("S1", 10.0), Grade("S2", 9.0)]);
+        ClassCouncilService legacyService = CreateService(
+            actor,
+            new InMemoryCouncilRepository(),
+            legacyGrades,
+            out ClassResultsCalculationService legacyCalculation);
+        ComputedCohortStudentResult historical = (await legacyCalculation
+                .ComputeCohortCouncilResultsAsync(
+                    new ClassCohortResultsQuery(SchoolYear, Cycle, "1", "2BACSPF-1")))
+            .Rows.Single(r => r.Student.StudentCode == "S1");
+        string historicalHash = unprefixed
+            ? historical.Student.InputSnapshotHash
+            : historical.TermInputSnapshotHash;
+
+        var repo = new InMemoryCouncilRepository();
+        var grades = new MutableGradeList([Grade("S1", 10.001), Grade("S2", 9.0)]);
+        ClassCouncilService service = CreateService(actor, repo, grades);
+        ClassCouncilStudentRowDto preview = (await service.LoadSectionCouncilAsync(
+            SchoolYear, "1", "2BACSPF-1")).Rows.Single(r => r.StudentCode == "S1");
+        Assert.Equal("10.00", preview.Term1Text);
+        Assert.True((await service.ApproveDecisionsAsync(
+            new ApproveClassCouncilRequest(
+                SchoolYear,
+                "1",
+                "2BACSPF-1",
+                [new ApproveClassCouncilStudentInput(
+                    "S1",
+                    preview.LiveInputSnapshotHash,
+                    DecisionLabel: "تشجيع")]))).Succeeded);
+
+        ClassCouncilDecision approved = Assert.Single(repo.Decisions);
+        ClassCouncilSnapshotPayload snapshot = Assert.IsType<ClassCouncilSnapshotPayload>(
+            ClassCouncilSnapshotPayload.Deserialize(approved.SnapshotJson));
+        approved.InputSnapshotHash = historicalHash;
+        (approved.SnapshotJson, approved.SnapshotHash) =
+            ClassCouncilSnapshotPayload.SerializeAndHash(
+                snapshot with { InputSnapshotHash = historicalHash });
+        string frozenJson = approved.SnapshotJson;
+        string frozenHash = approved.SnapshotHash;
+
+        ClassCouncilLoadResult reloaded = await service.LoadSectionCouncilAsync(
+            SchoolYear, "1", "2BACSPF-1");
+        ClassCouncilStudentRowDto live = reloaded.Rows.Single(r => r.StudentCode == "S1");
+        Assert.True(live.HasStaleInputs);
+        Assert.Contains(
+            live.InputDiffs,
+            d => d.FieldLabel == "مدخلات النقط التفصيلية"
+                && d.SavedValue != d.CurrentValue);
+
+        ClassCouncilStudentRowDto printed = (await service.GetPrintableRowsAsync(
+            SchoolYear, "1", "2BACSPF-1", reloaded.Rows))
+            .Single(r => r.StudentCode == "S1");
+        Assert.Equal("10.00", printed.Term1Text);
+        Assert.Equal(frozenJson, approved.SnapshotJson);
+        Assert.Equal(frozenHash, approved.SnapshotHash);
+    }
+
     [Fact]
     public async Task BlankOrNullExpectedFingerprintReturnsConflictWithoutThrowing()
     {
@@ -597,13 +718,17 @@ public sealed class ClassCouncilServiceTests
         Status = StudentStatus.Active,
     };
 
-    private static GradeRecord Grade(string studentCode, double grade) => new()
+    private static GradeRecord Grade(
+        string studentCode,
+        double grade,
+        string subject = "الرياضيات",
+        int? id = null) => new()
     {
-        Id = int.Parse(studentCode[1..], System.Globalization.CultureInfo.InvariantCulture),
+        Id = id ?? int.Parse(studentCode[1..], System.Globalization.CultureInfo.InvariantCulture),
         SchoolYear = SchoolYear,
         CycleCode = Cycle,
         StudentCode = studentCode,
-        Subject = "الرياضيات",
+        Subject = subject,
         Semester = "1",
         Grade = grade,
     };

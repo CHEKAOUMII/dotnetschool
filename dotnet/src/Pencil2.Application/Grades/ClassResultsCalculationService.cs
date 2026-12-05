@@ -85,15 +85,6 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
             ? await _ruleStore.GetForCalculationAsync(query.SchoolYear, query.CycleCode, d, ct).ConfigureAwait(false)
             : null;
 
-        var context = new GradingContextInput
-        {
-            SchoolYear = query.SchoolYear,
-            CycleCode = query.CycleCode,
-            Section = query.ClassName,
-            RuleSet = rules,
-        };
-        string? branch = BranchDetection.DetectBranch(query.ClassName);
-
         // Complete scoped read (data school year + education cycle + optional section),
         // replacing the old page-one request whose page size the store clamps to 500 and
         // which silently dropped the tail of the grade input. A read error or a partial
@@ -121,7 +112,11 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
         }
 
         Dictionary<string, Student> studentMap = new(StringComparer.OrdinalIgnoreCase);
+        string? requestedSection = string.IsNullOrWhiteSpace(query.ClassName)
+            ? null
+            : query.ClassName.Trim();
         Exception? lookupException = null;
+        bool hasUnmatchedRosterStudents = false;
         if (_students is not null
             && !string.IsNullOrWhiteSpace(query.SchoolYear)
             && !string.IsNullOrWhiteSpace(query.CycleCode))
@@ -130,7 +125,12 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
             {
                 IReadOnlyList<Student> studentList =
                     await _students.ListByYearAsync(query.SchoolYear, query.CycleCode, ct).ConfigureAwait(false);
-                foreach (Student s in studentList)
+                foreach (Student s in studentList.Where(s =>
+                    requestedSection is null
+                    || string.Equals(
+                        s.Section?.Trim(),
+                        requestedSection,
+                        StringComparison.OrdinalIgnoreCase)))
                 {
                     studentMap[s.Code] = s;
                 }
@@ -138,6 +138,24 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 lookupException = ex;
+            }
+        }
+
+        IReadOnlyDictionary<string, string> sectionLevelMap =
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (_sectionLevels is not null
+            && !string.IsNullOrWhiteSpace(query.SchoolYear)
+            && !string.IsNullOrWhiteSpace(query.CycleCode))
+        {
+            try
+            {
+                sectionLevelMap = await _sectionLevels
+                    .GetLevelsAsync(query.SchoolYear, query.CycleCode, ct)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                lookupException ??= ex;
             }
         }
 
@@ -153,6 +171,26 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
             .Where(r => !IsExcludedUnifiedExamGrade(r))
             .GroupBy(r => r.StudentCode))
         {
+            if (!studentMap.TryGetValue(group.Key, out Student? student) && _students is not null)
+            {
+                hasUnmatchedRosterStudents = true;
+            }
+
+            string section = !string.IsNullOrWhiteSpace(student?.Section)
+                ? student.Section.Trim()
+                : ResolveGradeSection(group, requestedSection);
+            string levelCode = ResolveLevelCode(student, section, query.CycleCode, sectionLevelMap);
+            string? branch = BranchDetection.DetectBranch(section);
+            var context = new GradingContextInput
+            {
+                SchoolYear = query.SchoolYear,
+                CycleCode = query.CycleCode,
+                Section = section,
+                LevelCode = levelCode,
+                StreamCode = branch,
+                RuleSet = rules,
+            };
+
             StudentAveragesResult averages = StudentAverages.ComputeStudentAverages(group, branch, context);
             if (policy is null)
             {
@@ -175,14 +213,13 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
                 || averages.Incomplete
                 || (averages.General is not null && (mention?.Ok != true || comment?.Ok != true));
 
-            studentMap.TryGetValue(group.Key, out Student? student);
             string digest = ComputeInputSnapshotHash(
                 query.SchoolYear,
                 query.CycleCode,
                 termCode: "2",
                 group.Key,
-                student?.Section ?? query.ClassName,
-                student?.Level,
+                section,
+                levelCode,
                 rules,
                 selection,
                 group);
@@ -191,8 +228,8 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
                 StudentId: student?.Id,
                 StudentCode: group.Key,
                 StudentName: student?.FullName ?? string.Empty,
-                Section: student?.Section ?? query.ClassName,
-                LevelCode: student?.Level,
+                Section: section,
+                LevelCode: levelCode,
                 Status: student?.Status,
                 Term1Average: averages.Term1,
                 Term2Average: averages.Term2,
@@ -210,6 +247,12 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
                 HasGrades: group.Any(r => GradeValues.IsGradeEntered(r.Grade)),
                 MissingReasons: [],
                 InputSnapshotHash: digest));
+        }
+
+        if (hasUnmatchedRosterStudents && lookupException is null)
+        {
+            lookupException = new InvalidOperationException(
+                "One or more grade records could not be matched to the scoped student roster.");
         }
 
         bool officialExportBlocked = blocked
@@ -326,7 +369,8 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
 
             TermAverageResult term1Result = StudentAverages.ComputeTermAverage(term1Grades, branch, context);
             TermAverageResult term2Result = StudentAverages.ComputeTermAverage(term2Grades, branch, context);
-            StudentAveragesResult averages = StudentAverages.ComputeStudentAverages(studentGrades, branch, context);
+            StudentAveragesResult averages =
+                StudentAverages.ComposeStudentAverages(term1Result, term2Result, context);
             if (policy is null)
             {
                 averages = averages with
@@ -378,21 +422,6 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
                     : "بيانات أو قواعد غير مكتملة للاعتماد الرسمي.";
             }
 
-            IEnumerable<GradeRecord> hashGrades = query.TermCode == "1"
-                ? studentGrades.Where(g => TrySemester(g.Semester) == 1)
-                : studentGrades;
-
-            string inputHash = ComputeInputSnapshotHash(
-                query.SchoolYear,
-                query.CycleCode,
-                query.TermCode,
-                student.Code,
-                section,
-                levelCode,
-                rules,
-                selection,
-                hashGrades);
-
             var baseRow = new ComputedStudentResult(
                 StudentId: student.Id,
                 StudentCode: student.Code,
@@ -415,7 +444,7 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
                 IsIncomplete: query.TermCode == "1" ? term1Incomplete : (term1Incomplete || term2Incomplete || averages.Incomplete),
                 HasGrades: hasTerm1 || hasTerm2,
                 MissingReasons: missingReasons,
-                InputSnapshotHash: inputHash);
+                InputSnapshotHash: string.Empty);
 
             computed.Add(new CohortDraftRow(
                 Base: baseRow,
@@ -429,7 +458,7 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
                 EligibleForApproval: eligibleForApproval,
                 IneligibilityReason: ineligibilityReason,
                 MissingReasons: missingReasons,
-                InputSnapshotHash: inputHash));
+                StudentGrades: studentGrades));
         }
 
         // Compute class and level ranks across the ENTIRE eligible cohort before section filtering.
@@ -453,12 +482,26 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
             {
                 classRanks.TryGetValue(r.Base.StudentCode, out RankInfo classRank);
                 levelRanks.TryGetValue(r.Base.StudentCode, out RankInfo levelRank);
+
+                IEnumerable<GradeRecord> hashGrades = query.TermCode == "1"
+                    ? r.StudentGrades.Where(g => TrySemester(g.Semester) == 1)
+                    : r.StudentGrades;
+                string inputHash = ComputeInputSnapshotHash(
+                    query.SchoolYear,
+                    query.CycleCode,
+                    query.TermCode,
+                    r.Base.StudentCode,
+                    r.Base.Section,
+                    r.Base.LevelCode,
+                    rules,
+                    selection,
+                    hashGrades);
                 string cohortFingerprint = ComputeCohortResultFingerprint(
-                    r.InputSnapshotHash,
+                    inputHash,
                     classRank,
                     levelRank);
                 return new ComputedCohortStudentResult(
-                    Student: r.Base,
+                    Student: r.Base with { InputSnapshotHash = inputHash },
                     Term1Incomplete: r.Term1Incomplete,
                     Term2Incomplete: r.Term2Incomplete,
                     HasTerm1Grades: r.HasTerm1Grades,
@@ -641,7 +684,7 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
     }
 
     private static string ResolveLevelCode(
-        Student student,
+        Student? student,
         string section,
         string cycleCode,
         IReadOnlyDictionary<string, string> sectionLevelMap)
@@ -671,7 +714,28 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
             }
         }
 
-        return student.Level?.Trim() ?? string.Empty;
+        return student?.Level?.Trim() ?? string.Empty;
+    }
+
+    private static string ResolveGradeSection(
+        IEnumerable<GradeRecord> grades,
+        string? requestedSection)
+    {
+        string[] sections = grades
+            .Select(g => g.Section?.Trim())
+            .Where(s => !string.IsNullOrWhiteSpace(s))
+            .Select(s => s!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+
+        if (sections.Length == 1)
+        {
+            return sections[0];
+        }
+
+        return sections.Length == 0
+            ? requestedSection?.Trim() ?? string.Empty
+            : string.Empty;
     }
 
     private static string ComputeInputSnapshotHash(
@@ -698,7 +762,7 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
                 Subject = g.Subject?.Trim(),
                 SubjectCode = g.SubjectCode?.Trim(),
                 Assessment = g.Assessment?.Trim(),
-                Grade = g.Grade is { } v ? GradeValues.Round2(v) : (double?)null,
+                Grade = g.Grade,
                 Absence = g.Absence?.Trim(),
             })
             .ToArray();
@@ -772,7 +836,7 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
         bool EligibleForApproval,
         string? IneligibilityReason,
         IReadOnlyList<string> MissingReasons,
-        string InputSnapshotHash);
+        IReadOnlyList<GradeRecord> StudentGrades);
 
     private readonly record struct RankInfo(int? Rank, int CohortSize, bool IsTie);
 }

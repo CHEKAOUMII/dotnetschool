@@ -3,6 +3,7 @@
 // in js/cc-rules.js. Weights resolve against the active rule set; when the
 // resolver fails, the legacy table below is explicitly PROVISIONAL
 // (non-authoritative) for display only — authoritative paths fail closed.
+using Pencil2.Application.Grading;
 using Pencil2.Application.StageRules;
 using Pencil2.Domain.Grading;
 
@@ -34,6 +35,16 @@ public static class SubjectAveraging
 
     public static bool IsActivity(string? subject) =>
         (subject ?? string.Empty).Contains(ActivityMarker, StringComparison.Ordinal);
+
+    public static bool IsActivity(string? subject, string? assessment)
+    {
+        if (!string.IsNullOrWhiteSpace(assessment))
+        {
+            return string.Equals(assessment.Trim(), "ACTIVITIES", StringComparison.OrdinalIgnoreCase);
+        }
+
+        return LegacyAssessmentSuffix.Parse(subject) == "ACTIVITIES" || IsActivity(subject);
+    }
 
     /// <summary>
     /// Local stand-in for normalizeSubjectName (utils.js): base-subject trim.
@@ -91,7 +102,20 @@ public static class SubjectAveraging
     /// resolver code (MISSING_RULE / RULES_UNAVAILABLE) and no value, never 75/25.
     /// </summary>
     public static SubjectAverageResult ComputeOfficialSubjectAverage(
-        string? baseSubjectName, IEnumerable<(string? Subject, object? Grade)> grades, GradingContextInput? context)
+        string? baseSubjectName, IEnumerable<(string? Subject, object? Grade)>? grades, GradingContextInput? context)
+        => ComputeOfficialSubjectAverage(
+            baseSubjectName,
+            grades?.Select(grade => (grade.Subject, (string?)null, grade.Grade)),
+            context);
+
+    /// <summary>
+    /// Official subject average with canonical assessment identity. An explicit
+    /// assessment wins; absent identity falls back to the legacy subject suffix.
+    /// </summary>
+    public static SubjectAverageResult ComputeOfficialSubjectAverage(
+        string? baseSubjectName,
+        IEnumerable<(string? Subject, string? Assessment, object? Grade)>? grades,
+        GradingContextInput? context)
     {
         var (exams, activities) = SplitEntered(grades);
         if (exams.Count == 0 && activities.Count == 0)
@@ -121,10 +145,15 @@ public static class SubjectAveraging
 
     private static (List<double> Exams, List<double> Activities) SplitEntered(
         IEnumerable<(string? Subject, object? Grade)>? grades)
+        => SplitEntered(grades?.Select(grade => (grade.Subject, (string?)null, grade.Grade)));
+
+    private static (List<double> Exams, List<double> Activities) SplitEntered(
+        IEnumerable<(string? Subject, string? Assessment, object? Grade)>? grades)
     {
         var exams = new List<double>();
         var activities = new List<double>();
-        foreach (var (subject, grade) in grades ?? Enumerable.Empty<(string?, object?)>())
+        foreach (var (subject, assessment, grade)
+                 in grades ?? Enumerable.Empty<(string?, string?, object?)>())
         {
             double? entered = GradeValues.CoerceEntered(grade);
             if (entered is null)
@@ -132,7 +161,7 @@ public static class SubjectAveraging
                 continue;
             }
 
-            if (IsActivity(subject))
+            if (IsActivity(subject, assessment))
             {
                 activities.Add(entered.Value);
             }

@@ -1,4 +1,6 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.Data.Sqlite;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Pencil2.Application.Absences;
 using Pencil2.Domain.Absences;
 using Pencil2.Domain.Students;
@@ -359,74 +361,25 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
     public async Task<AbsenceStatsDto> GetStatsAsync(
         string schoolYear, string cycleCode, CancellationToken ct = default)
     {
-        await using DbContextLease lease = _db.Lease();
-        Pencil2DbContext context = lease.Context;
-        List<Absence> rows = await Base(context, schoolYear, cycleCode).ToListAsync(ct)
-            .ConfigureAwait(false);
-        List<Student> students = await StudentsAsync(context, schoolYear, cycleCode, ct)
-            .ConfigureAwait(false);
-        Dictionary<int, Student> byId = students.ToDictionary(s => s.Id);
-        Dictionary<string, Student> byCode = students.ToDictionary(s => s.Code, StringComparer.Ordinal);
-        List<SectionAbsenceDto> bySection = rows
-            .GroupBy(a => OwnerOf(a, byId, byCode)?.Section, StringComparer.Ordinal)
-            .Select(g => new SectionAbsenceDto(
-                g.Key,
-                g.Sum(a => a.Hours),
-                g.Select(a => a.StudentCode).Distinct(StringComparer.Ordinal).Count()))
-            .OrderBy(s => s.Section, StringComparer.Ordinal)
-            .ToList();
-        List<MonthAbsenceDto> byMonth = rows
-            .GroupBy(a => a.Month, StringComparer.Ordinal)
-            .Select(g => new MonthAbsenceDto(g.Key, g.Sum(a => a.Hours)))
-            .OrderBy(m => m.Month, StringComparer.Ordinal)
-            .ToList();
-        List<TopAbsenteeDto> top = rows
-            .GroupBy(a => a.StudentCode, StringComparer.Ordinal)
-            .Select(g => new
-            {
-                Code = g.Key,
-                StudentId = g.FirstOrDefault(a => a.StudentId.HasValue)?.StudentId,
-                Hours = g.Sum(a => a.Hours),
-            })
-            .OrderByDescending(x => x.Hours)
-            .Take(10)
-            .Select(x =>
-            {
-                byCode.TryGetValue(x.Code, out Student? s);
-                return new TopAbsenteeDto(x.StudentId, x.Code, s?.FullName, s?.Section, x.Hours);
-            })
-            .ToList();
-        return new AbsenceStatsDto(rows.Sum(a => a.Hours), bySection, byMonth, top);
+        AnalyticsSnapshot snapshot =
+            await LoadAnalyticsSnapshotAsync(schoolYear, cycleCode, ct).ConfigureAwait(false);
+        return snapshot.Stats;
     }
 
     public async Task<IReadOnlyList<StudentAbsenceSummaryDto>> GetSummaryByStudentAsync(
         string schoolYear, string cycleCode, CancellationToken ct = default)
     {
-        await using DbContextLease lease = _db.Lease();
-        Pencil2DbContext context = lease.Context;
-        List<Absence> rows = await Base(context, schoolYear, cycleCode).ToListAsync(ct)
-            .ConfigureAwait(false);
-        List<Student> students = await StudentsAsync(context, schoolYear, cycleCode, ct)
-            .ConfigureAwait(false);
-        Dictionary<int, Student> byId = students.ToDictionary(s => s.Id);
-        Dictionary<string, Student> byCode = students.ToDictionary(s => s.Code, StringComparer.Ordinal);
-        return rows
-            .GroupBy(a => a.StudentCode, StringComparer.Ordinal)
-            .Select(g =>
-            {
-                Student? s = g.Select(a => OwnerOf(a, byId, byCode)).FirstOrDefault(o => o != null);
-                return new StudentAbsenceSummaryDto(
-                    g.FirstOrDefault(a => a.StudentId.HasValue)?.StudentId,
-                    g.Key,
-                    s?.FullName,
-                    s?.FamilyName,
-                    s?.Section,
-                    g.Sum(a => a.Hours),
-                    g.Where(a => a.AbsenceType == AbsenceType.Justified).Sum(a => a.Hours),
-                    g.Where(a => a.AbsenceType == AbsenceType.Unjustified).Sum(a => a.Hours));
-            })
-            .OrderBy(s => s.StudentCode, StringComparer.Ordinal)
-            .ToList();
+        AnalyticsSnapshot snapshot =
+            await LoadAnalyticsSnapshotAsync(schoolYear, cycleCode, ct).ConfigureAwait(false);
+        return snapshot.Summaries;
+    }
+
+    public async Task<AbsenceAnalyticsDto> GetAnalyticsAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        AnalyticsSnapshot snapshot =
+            await LoadAnalyticsSnapshotAsync(schoolYear, cycleCode, ct).ConfigureAwait(false);
+        return new AbsenceAnalyticsDto(snapshot.Stats, snapshot.StudentAbsenceHours);
     }
 
     public async Task<IReadOnlyList<(string StudentCode, string Month, string AbsenceType)>>
@@ -911,6 +864,213 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
             .AsNoTracking()
             .Where(a => a.SchoolYear == schoolYear && a.CycleCode == cycleCode)
             .OrderBy(a => a.StudentCode).ThenBy(a => a.Month);
+
+    private async Task<AnalyticsSnapshot> LoadAnalyticsSnapshotAsync(
+        string schoolYear, string cycleCode, CancellationToken ct)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        var (absences, roster) = await InReadSnapshotAsync(
+            context,
+            async () =>
+            {
+                List<AnalyticsAbsenceRow> rows =
+                    await Base(context, schoolYear, cycleCode)
+                        .Select(absence => new AnalyticsAbsenceRow(
+                            absence.StudentId,
+                            absence.StudentCode,
+                            absence.Month,
+                            absence.AbsenceType,
+                            absence.Hours))
+                        .ToListAsync(ct)
+                        .ConfigureAwait(false);
+                List<AnalyticsStudentRow> students =
+                    await context.Students
+                        .AsNoTracking()
+                        .Where(student =>
+                            student.SchoolYear == schoolYear &&
+                            student.CycleCode == cycleCode)
+                        .Select(student => new AnalyticsStudentRow(
+                            student.Id,
+                            student.Code,
+                            student.FullName,
+                            student.FamilyName,
+                            student.Section))
+                        .ToListAsync(ct)
+                        .ConfigureAwait(false);
+                return (rows, students);
+            },
+            ct).ConfigureAwait(false);
+        return AggregateAnalytics(absences, roster);
+    }
+
+    private static async Task<T> InReadSnapshotAsync<T>(
+        Pencil2DbContext context, Func<Task<T>> read, CancellationToken ct)
+    {
+        if (context.Database.CurrentTransaction is not null)
+        {
+            return await read().ConfigureAwait(false);
+        }
+
+        await context.Database.OpenConnectionAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var connection = (SqliteConnection)context.Database.GetDbConnection();
+            // Keep both reads on one snapshot without taking a SQLite writer lock.
+            await using SqliteTransaction transaction = connection.BeginTransaction(deferred: true);
+            await using IDbContextTransaction? enlisted = await context.Database
+                .UseTransactionAsync(transaction, ct).ConfigureAwait(false);
+            T result = await read().ConfigureAwait(false);
+            await transaction.CommitAsync(ct).ConfigureAwait(false);
+            return result;
+        }
+        finally
+        {
+            await context.Database.CloseConnectionAsync().ConfigureAwait(false);
+        }
+    }
+
+    private static AnalyticsSnapshot AggregateAnalytics(
+        IReadOnlyList<AnalyticsAbsenceRow> rows,
+        IReadOnlyList<AnalyticsStudentRow> students)
+    {
+        Dictionary<int, AnalyticsStudentRow> byId = students.ToDictionary(student => student.Id);
+        Dictionary<string, AnalyticsStudentRow> byCode =
+            students.ToDictionary(student => student.Code, StringComparer.Ordinal);
+        List<AnalyticsOwnedAbsence> ownedRows = rows
+            .Select(row => new AnalyticsOwnedAbsence(row, OwnerOf(row, byId, byCode)))
+            .ToList();
+        List<AnalyticsStudentTotal> totals = ownedRows
+            .GroupBy(row => row.StudentCode, StringComparer.Ordinal)
+            .Select(group =>
+            {
+                AnalyticsStudentRow? owner = group
+                    .Select(row => row.Owner)
+                    .FirstOrDefault(student => student is not null);
+                long? studentId = owner?.Id ?? group
+                    .Select(row => row.Row.StudentId)
+                    .FirstOrDefault(id => id.HasValue);
+                return new AnalyticsStudentTotal(
+                    studentId,
+                    group.Key,
+                    owner?.FullName,
+                    owner?.FamilyName,
+                    owner?.Section,
+                    group.Sum(row => row.Row.Hours),
+                    group
+                        .Where(row => row.Row.AbsenceType == AbsenceType.Justified)
+                        .Sum(row => row.Row.Hours),
+                    group
+                        .Where(row => row.Row.AbsenceType == AbsenceType.Unjustified)
+                        .Sum(row => row.Row.Hours));
+            })
+            .OrderBy(total => total.StudentCode, StringComparer.Ordinal)
+            .ToList();
+
+        List<SectionAbsenceDto> bySection = ownedRows
+            .GroupBy(row => row.Owner?.Section, StringComparer.Ordinal)
+            .Select(group => new SectionAbsenceDto(
+                group.Key,
+                group.Sum(row => row.Row.Hours),
+                group
+                    .Select(row => row.StudentCode)
+                    .Distinct(StringComparer.Ordinal)
+                    .Count()))
+            .OrderBy(section => section.Section, StringComparer.Ordinal)
+            .ToList();
+        List<MonthAbsenceDto> byMonth = rows
+            .GroupBy(row => row.Month, StringComparer.Ordinal)
+            .Select(group => new MonthAbsenceDto(group.Key, group.Sum(row => row.Hours)))
+            .OrderBy(month => month.Month, StringComparer.Ordinal)
+            .ToList();
+        List<TopAbsenteeDto> top = totals
+            .OrderByDescending(total => total.TotalHours)
+            .ThenBy(total => total.StudentCode, StringComparer.Ordinal)
+            .Take(10)
+            .Select(total => new TopAbsenteeDto(
+                total.StudentId,
+                total.StudentCode,
+                total.FullName,
+                total.Section,
+                total.TotalHours))
+            .ToList();
+        List<StudentAbsenceSummaryDto> summaries = totals
+            .Select(total => new StudentAbsenceSummaryDto(
+                total.StudentId,
+                total.StudentCode,
+                total.FullName,
+                total.FamilyName,
+                total.Section,
+                total.TotalHours,
+                total.JustifiedHours,
+                total.UnjustifiedHours))
+            .ToList();
+        double[] studentHours = totals
+            .Select(total => total.TotalHours)
+            .ToArray();
+
+        return new AnalyticsSnapshot(
+            new AbsenceStatsDto(
+                rows.Sum(row => row.Hours),
+                bySection,
+                byMonth,
+                top),
+            summaries,
+            studentHours);
+    }
+
+    private sealed record AnalyticsAbsenceRow(
+        long? StudentId,
+        string StudentCode,
+        string Month,
+        AbsenceType AbsenceType,
+        double Hours);
+
+    private sealed record AnalyticsStudentRow(
+        int Id,
+        string Code,
+        string FullName,
+        string? FamilyName,
+        string? Section);
+
+    private sealed record AnalyticsOwnedAbsence(
+        AnalyticsAbsenceRow Row,
+        AnalyticsStudentRow? Owner)
+    {
+        public string StudentCode => Owner?.Code ?? Row.StudentCode;
+    }
+
+    private sealed record AnalyticsStudentTotal(
+        long? StudentId,
+        string StudentCode,
+        string? FullName,
+        string? FamilyName,
+        string? Section,
+        double TotalHours,
+        double JustifiedHours,
+        double UnjustifiedHours);
+
+    private sealed record AnalyticsSnapshot(
+        AbsenceStatsDto Stats,
+        IReadOnlyList<StudentAbsenceSummaryDto> Summaries,
+        IReadOnlyList<double> StudentAbsenceHours);
+
+    private static AnalyticsStudentRow? OwnerOf(
+        AnalyticsAbsenceRow row,
+        Dictionary<int, AnalyticsStudentRow> byId,
+        Dictionary<string, AnalyticsStudentRow> byCode)
+    {
+        if (row.StudentId.HasValue &&
+            row.StudentId.Value > 0 &&
+            row.StudentId.Value <= int.MaxValue &&
+            byId.TryGetValue((int)row.StudentId.Value, out AnalyticsStudentRow? byIdStudent))
+        {
+            return byIdStudent;
+        }
+
+        byCode.TryGetValue(row.StudentCode, out AnalyticsStudentRow? byCodeStudent);
+        return byCodeStudent;
+    }
 
     /// <summary>
     /// Resolves the authoritative student owner for an absence write. The owner is

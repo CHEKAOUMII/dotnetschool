@@ -327,6 +327,66 @@ public sealed class ClassResultsCalculationServiceTests
     }
 
     [Fact]
+    public async Task CohortDefersFingerprintSerializationUntilAfterSectionFilter()
+    {
+        Student[] students =
+        [
+            Student("S1", "أحمد", "2BACSPF-1", "2BAC"),
+            Student("S2", "سلمى", "2BACSMA-1", "2BAC"),
+        ];
+        GradeRecord[] grades =
+        [
+            Grade("S1", "الرياضيات", "1", 15.0, section: "2BACSPF-1"),
+            Grade("S2", "الرياضيات", "1", double.NaN, section: "2BACSMA-1"),
+        ];
+
+        ClassCohortResultsOutput output = await CreateService(
+                students,
+                grades,
+                CompleteRules())
+            .ComputeCohortCouncilResultsAsync(
+                new ClassCohortResultsQuery(SchoolYear, Cycle, "1", "2BACSPF-1"));
+
+        ComputedCohortStudentResult row = Assert.Single(output.Rows);
+        Assert.Equal("S1", row.Student.StudentCode);
+        Assert.StartsWith("v2:", row.TermInputSnapshotHash, StringComparison.Ordinal);
+        Assert.Equal(1, row.ClassCohortSize);
+        Assert.Equal(1, row.LevelCohortSize);
+    }
+
+    [Fact]
+    public async Task OrdinaryPrecisionFingerprintsRemainByteCompatible()
+    {
+        Student[] students =
+        [
+            Student("S1", "أحمد", "2BACSPF-1", "2BAC"),
+        ];
+        GradeRecord[] grades =
+        [
+            Grade(
+                "S1",
+                "الرياضيات",
+                "1",
+                15.25,
+                section: "2BACSPF-1",
+                id: 101),
+        ];
+
+        ComputedCohortStudentResult row = Assert.Single(
+            (await CreateService(students, grades, CompleteRules())
+                .ComputeCohortCouncilResultsAsync(
+                    new ClassCohortResultsQuery(SchoolYear, Cycle, "1", "2BACSPF-1")))
+            .Rows);
+
+        Assert.Equal(
+            "1f5476e2d5ba2f93bb4cc944c70d6a76d2b511e4ccb47d2b8d42037090157681",
+            row.Student.InputSnapshotHash);
+        Assert.Equal(
+            "v2:f4a2c9d161a166ca5a7b7ef9afa6d9d026b08454f774df5d0279d252ddd1b4ac",
+            row.TermInputSnapshotHash);
+    }
+
+    [Fact]
     public async Task PartialScopedGradeReadBlocksOfficialExportAndSurfacesTheIncompleteRead()
     {
         var students = new[] { Student("S1", "أحمد", "2BACSPF-1", "2BAC") };
@@ -387,16 +447,167 @@ public sealed class ClassResultsCalculationServiceTests
         Assert.Equal(15.0, row.Term1Average);
     }
 
+    [Fact]
+    public async Task GroupedResultsUsePerStudentSectionContextAcrossSectionFilter()
+    {
+        Student[] students =
+        [
+            Student("S1", "أحمد", "2BACSPF-1", "STALE_LEVEL"),
+            Student("S2", "سلمى", "2BACSMA-1", "STALE_LEVEL"),
+        ];
+        GradeRecord[] grades =
+        [
+            Grade("S1", "الرياضيات", "1", 20.0, section: "2BACSPF-1"),
+            Grade("S1", "اللغة العربية", "1", 10.0, section: "2BACSPF-1"),
+            Grade("S2", "الرياضيات", "1", 20.0, section: "2BACSMA-1"),
+            Grade("S2", "اللغة العربية", "1", 10.0, section: "2BACSMA-1"),
+        ];
+        var sectionLevels = new FixedSectionLevels(new Dictionary<string, string>(
+            StringComparer.OrdinalIgnoreCase)
+        {
+            ["2BACSPF-1"] = "2BAC",
+            ["2BACSMA-1"] = "2BAC",
+        });
+        ClassResultsCalculationService service = CreateService(
+            students,
+            grades,
+            StreamScopedRules(),
+            sectionLevels);
+
+        ClassResultsOutput wholeCycle = await service.ComputeGradeGroupedResultsAsync(
+            new ClassResultsQuery(SchoolYear, Cycle));
+        ClassResultsOutput filtered = await service.ComputeGradeGroupedResultsAsync(
+            new ClassResultsQuery(SchoolYear, Cycle, "2BACSPF-1"));
+        ClassCohortResultsOutput council = await service.ComputeCohortCouncilResultsAsync(
+            new ClassCohortResultsQuery(SchoolYear, Cycle, "1", "2BACSPF-1"));
+
+        ComputedStudentResult wholeS1 = wholeCycle.Rows.Single(r => r.StudentCode == "S1");
+        ComputedStudentResult filteredS1 = Assert.Single(filtered.Rows);
+        ComputedCohortStudentResult councilS1 = Assert.Single(council.Rows);
+
+        Assert.Equal(12.5, wholeS1.Term1Average);
+        Assert.Equal(wholeS1.Term1Average, filteredS1.Term1Average);
+        Assert.Equal(councilS1.Student.Term1Average, filteredS1.Term1Average);
+        Assert.Equal(wholeS1.InputSnapshotHash, filteredS1.InputSnapshotHash);
+        Assert.Equal("2BACSPF-1", filteredS1.Section);
+        Assert.Equal("2BAC", filteredS1.LevelCode);
+        Assert.False(wholeCycle.OfficialExportBlocked);
+        Assert.False(filtered.OfficialExportBlocked);
+
+        ComputedStudentResult wholeS2 = wholeCycle.Rows.Single(r => r.StudentCode == "S2");
+        Assert.Equal(17.5, wholeS2.Term1Average);
+    }
+
+    [Fact]
+    public async Task GroupedResultsKeepGradeSectionFallbackButBlockOfficialOutputWithoutRosterMatch()
+    {
+        GradeRecord[] grades =
+        [
+            Grade("S1", "الرياضيات", "1", 15.0, section: "2BACSPF-1"),
+        ];
+        ClassResultsCalculationService service = CreateService([], grades, CompleteRules());
+
+        ClassResultsOutput output = await service.ComputeGradeGroupedResultsAsync(
+            new ClassResultsQuery(SchoolYear, Cycle));
+
+        ComputedStudentResult row = Assert.Single(output.Rows);
+        Assert.Equal(15.0, row.Term1Average);
+        Assert.Equal("2BACSPF-1", row.Section);
+        Assert.Equal("2BAC", row.LevelCode);
+        Assert.Null(row.StudentId);
+        Assert.Empty(row.StudentName);
+        Assert.NotNull(output.StudentLookupException);
+        Assert.True(output.OfficialExportBlocked);
+    }
+
+    [Fact]
+    public async Task GroupedResultsDoNotMatchTransferredStudentOutsideSelectedRosterScope()
+    {
+        Student[] students =
+        [
+            Student("S1", "أحمد", "2BACSMA-1", "2BAC"),
+        ];
+        GradeRecord[] grades =
+        [
+            Grade("S1", "الرياضيات", "1", 20.0, section: "2BACSPF-1"),
+            Grade("S1", "اللغة العربية", "1", 10.0, section: "2BACSPF-1"),
+        ];
+        var sectionLevels = new FixedSectionLevels(new Dictionary<string, string>(
+            StringComparer.OrdinalIgnoreCase)
+        {
+            ["2BACSPF-1"] = "2BAC",
+            ["2BACSMA-1"] = "2BAC",
+        });
+        ClassResultsCalculationService service = CreateService(
+            students,
+            grades,
+            StreamScopedRules(),
+            sectionLevels);
+
+        ClassResultsOutput wholeCycle = await service.ComputeGradeGroupedResultsAsync(
+            new ClassResultsQuery(SchoolYear, Cycle));
+        ComputedStudentResult transferred = Assert.Single(wholeCycle.Rows);
+        Assert.Equal("أحمد", transferred.StudentName);
+        Assert.Equal("2BACSMA-1", transferred.Section);
+        Assert.Equal(17.5, transferred.Term1Average);
+        Assert.Null(wholeCycle.StudentLookupException);
+        Assert.False(wholeCycle.OfficialExportBlocked);
+
+        ClassResultsOutput oldSection = await service.ComputeGradeGroupedResultsAsync(
+            new ClassResultsQuery(SchoolYear, Cycle, "2BACSPF-1"));
+        ComputedStudentResult fallback = Assert.Single(oldSection.Rows);
+        Assert.Empty(fallback.StudentName);
+        Assert.Null(fallback.StudentId);
+        Assert.Equal("2BACSPF-1", fallback.Section);
+        Assert.Equal(12.5, fallback.Term1Average);
+        Assert.NotNull(oldSection.StudentLookupException);
+        Assert.True(oldSection.OfficialExportBlocked);
+    }
+
+    [Fact]
+    public async Task GroupedResultsRemainFailClosedForHistoricalScopeAndUnavailableRules()
+    {
+        Student[] students =
+        [
+            Student("S1", "أحمد", "2BACSPF-1", "2BAC"),
+        ];
+        GradeRecord[] grades =
+        [
+            Grade("S1", "الرياضيات", "1", 15.0),
+        ];
+
+        ClassResultsOutput historical = await CreateService(
+                students,
+                grades,
+                CompleteRules())
+            .ComputeGradeGroupedResultsAsync(
+                new ClassResultsQuery("2025/2026", Cycle, "2BACSPF-1"));
+        Assert.True(historical.ReferenceDateSelection?.IsHistoricalDefault);
+        Assert.True(historical.OfficialExportBlocked);
+
+        ClassResultsOutput unavailable = await CreateService(
+                students,
+                grades,
+                rules: null)
+            .ComputeGradeGroupedResultsAsync(
+                new ClassResultsQuery(SchoolYear, Cycle, "2BACSPF-1"));
+        Assert.False(unavailable.RulesAvailable);
+        Assert.False(unavailable.PolicyAvailable);
+        Assert.True(unavailable.OfficialExportBlocked);
+        Assert.True(Assert.Single(unavailable.Rows).IsIncomplete);
+    }
+
     private static ClassResultsCalculationService CreateService(
         IReadOnlyList<Student> students,
         IReadOnlyList<GradeRecord> grades,
-        RuleSetPayload? rules)
+        RuleSetPayload? rules,
+        ISectionLevelProvider? sectionLevels = null)
     {
         var gradeStore = new FakeGradeStore(grades);
         var ruleStore = new FakeRuleSetStore(rules);
         var studentRepo = DispatchProxy.Create<IStudentRepository, StudentRepoProxy>();
         ((StudentRepoProxy)studentRepo).Students = students;
-        var sectionLevels = new FakeSectionLevels(students);
+        sectionLevels ??= new FakeSectionLevels(students);
         return new ClassResultsCalculationService(gradeStore, ruleStore, studentRepo, sectionLevels, new FixedClock());
     }
 
@@ -418,9 +629,10 @@ public sealed class ClassResultsCalculationServiceTests
         string semester,
         double value,
         string? assessment = null,
-        string? section = "2BACSPF-1") => new()
+        string? section = "2BACSPF-1",
+        int? id = null) => new()
     {
-        Id = Math.Abs((studentCode + subject + semester + assessment).GetHashCode(StringComparison.Ordinal)) + 1,
+        Id = id ?? Math.Abs((studentCode + subject + semester + assessment).GetHashCode(StringComparison.Ordinal)) + 1,
         SchoolYear = SchoolYear,
         CycleCode = Cycle,
         StudentCode = studentCode,
@@ -450,6 +662,55 @@ public sealed class ClassResultsCalculationServiceTests
         ],
     };
 
+    private static RuleSetPayload StreamScopedRules() => new()
+    {
+        RuleSet = new StageRuleSet { Id = 10, Revision = 2, SchoolYear = SchoolYear, Status = RuleSetStatuses.Active },
+        CalculationPolicy = CalculationPolicy.Legacy(10, 2, Cycle),
+        Coefficients =
+        [
+            new CoefficientRuleRow
+            {
+                RuleSetId = 10,
+                CycleCode = Cycle,
+                LevelCode = "2BAC",
+                StreamCode = "2BACSP",
+                SubjectCode = "MATH",
+                Coefficient = 1,
+                Source = RuleSource.Official,
+            },
+            new CoefficientRuleRow
+            {
+                RuleSetId = 10,
+                CycleCode = Cycle,
+                LevelCode = "2BAC",
+                StreamCode = "2BACSP",
+                SubjectCode = "ARABIC",
+                Coefficient = 3,
+                Source = RuleSource.Official,
+            },
+            new CoefficientRuleRow
+            {
+                RuleSetId = 10,
+                CycleCode = Cycle,
+                LevelCode = "2BAC",
+                StreamCode = "2BACSMA",
+                SubjectCode = "MATH",
+                Coefficient = 3,
+                Source = RuleSource.Official,
+            },
+            new CoefficientRuleRow
+            {
+                RuleSetId = 10,
+                CycleCode = Cycle,
+                LevelCode = "2BAC",
+                StreamCode = "2BACSMA",
+                SubjectCode = "ARABIC",
+                Coefficient = 1,
+                Source = RuleSource.Official,
+            },
+        ],
+    };
+
     private sealed class FixedClock : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => new(2026, 11, 1, 10, 0, 0, TimeSpan.Zero);
@@ -467,6 +728,16 @@ public sealed class ClassResultsCalculationServiceTests
                 .ToDictionary(g => g.Key, g => g.First().Level, StringComparer.OrdinalIgnoreCase);
             return Task.FromResult<IReadOnlyDictionary<string, string>>(map);
         }
+    }
+
+    private sealed class FixedSectionLevels(
+        IReadOnlyDictionary<string, string> levels) : ISectionLevelProvider
+    {
+        public Task<IReadOnlyDictionary<string, string>> GetLevelsAsync(
+            string schoolYear,
+            string cycleCode,
+            CancellationToken ct = default) =>
+            Task.FromResult(levels);
     }
 
     public class StudentRepoProxy : DispatchProxy
