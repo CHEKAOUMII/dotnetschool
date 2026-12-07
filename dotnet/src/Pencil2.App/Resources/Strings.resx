@@ -84,7 +84,8 @@
   <data name="Nav.exam-papers" xml:space="preserve"><value>أوراق الامتحان</value></data>
   <data name="Nav.periodic-grade-sheets" xml:space="preserve"><value>أوراق التنقيط الدورية</value></data>
   <data name="Nav.exam-paper-tracking" xml:space="preserve"><value>تتبع أوراق التحرير</value></data>
-  <data name="Nav.grades-results" xml:space="preserve"><value>نتائج التلاميذ</value></data>
+  <data name="Nav.grades-results" xml:space="preserve"><value>معدلات المراقبة المستمرة</value></data>
+  <data name="Nav.grades-continuous-assessment-marks" xml:space="preserve"><value>نقاط المراقبة المستمرة</value></data>
   <data name="Nav.class-council" xml:space="preserve"><value>قرار مجلس القسم</value></data>
   <data name="Nav.results-hub" xml:space="preserve"><value>مركز النتائج</value></data>
   <data name="Nav.exams-schedule" xml:space="preserve"><value>جدولة الامتحانات</value></data>

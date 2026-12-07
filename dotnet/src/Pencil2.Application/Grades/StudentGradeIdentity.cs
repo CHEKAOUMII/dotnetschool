@@ -30,7 +30,7 @@ internal static class StudentGradeIdentity
                     : "LEGACY:" + (row.Grade.Subject ?? string.Empty).Trim());
             var key = (row.SubjectKey, assessment, row.Semester);
             if (!dedup.TryGetValue(key, out ResolvedGrade? current)
-                || IsPreferred(row, current))
+                || IsPreferred(row.Grade, row.Position, current.Grade, current.Position))
             {
                 dedup[key] = row;
             }
@@ -101,9 +101,6 @@ internal static class StudentGradeIdentity
         string subjectKey = subjectCode is not null
             ? "CODE:" + subjectCode
             : "LEGACY:" + displaySubject;
-        int identityStrength = (explicitCode is not null ? 2 : 0)
-            + (NormalizeCode(grade.Assessment) is not null ? 1 : 0);
-
         return new ResolvedGrade(
             grade,
             subjectKey,
@@ -111,46 +108,51 @@ internal static class StudentGradeIdentity
             displaySubject,
             ResolveAssessment(grade),
             NormalizeSemester(grade.Semester),
-            identityStrength,
             position);
     }
 
-    private static bool IsPreferred(ResolvedGrade candidate, ResolvedGrade current)
+    internal static bool IsPreferred(
+        GradeRecord candidate, int candidatePosition, GradeRecord current, int currentPosition)
     {
         // Stored canonical identity outranks a legacy projection even when the
         // latter has newer persistence metadata. Fully legacy duplicates retain
         // the old last-row store order; resolved rows use stable provenance.
-        int comparison = candidate.IdentityStrength.CompareTo(current.IdentityStrength);
+        int candidateStrength = IdentityStrength(candidate);
+        int comparison = candidateStrength.CompareTo(IdentityStrength(current));
         if (comparison != 0)
         {
             return comparison > 0;
         }
 
-        comparison = candidate.Grade.UpdatedAt.CompareTo(current.Grade.UpdatedAt);
+        comparison = candidate.UpdatedAt.CompareTo(current.UpdatedAt);
         if (comparison != 0)
         {
             return comparison > 0;
         }
 
-        comparison = candidate.Grade.CreatedAt.CompareTo(current.Grade.CreatedAt);
+        comparison = candidate.CreatedAt.CompareTo(current.CreatedAt);
         if (comparison != 0)
         {
             return comparison > 0;
         }
 
-        comparison = candidate.Grade.Id.CompareTo(current.Grade.Id);
+        comparison = candidate.Id.CompareTo(current.Id);
         if (comparison != 0)
         {
             return comparison > 0;
         }
 
-        if (candidate.IdentityStrength == 0 && current.IdentityStrength == 0)
+        if (candidateStrength == 0)
         {
-            return candidate.Position > current.Position;
+            return candidatePosition > currentPosition;
         }
 
-        return string.CompareOrdinal(StableTieBreaker(candidate.Grade), StableTieBreaker(current.Grade)) > 0;
+        return string.CompareOrdinal(StableTieBreaker(candidate), StableTieBreaker(current)) > 0;
     }
+
+    private static int IdentityStrength(GradeRecord grade) =>
+        (string.IsNullOrWhiteSpace(grade.SubjectCode) ? 0 : 2)
+        + (string.IsNullOrWhiteSpace(grade.Assessment) ? 0 : 1);
 
     private static string StableTieBreaker(GradeRecord grade) =>
         string.Join(
@@ -174,7 +176,6 @@ internal static class StudentGradeIdentity
         string DisplaySubject,
         string? Assessment,
         string Semester,
-        int IdentityStrength,
         int Position);
 
     private sealed class SubjectGroupBuilder(string displaySubject, string? subjectCode)

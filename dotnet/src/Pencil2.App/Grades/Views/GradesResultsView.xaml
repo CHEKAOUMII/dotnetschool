@@ -4,7 +4,7 @@
              xmlns:ui="urn:pencil2-ui"
              FlowDirection="RightToLeft"
              FontFamily="{DynamicResource Pencil.FontMain}">
-  <ui:PageScaffold Title="النتائج والمعدلات"
+  <ui:PageScaffold Title="معدلات المراقبة المستمرة"
                    Subtitle="حساب المعدلات والميزات وكشف النتائج الناقصة"
                    Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
     <ui:PageScaffold.Actions>
@@ -81,7 +81,7 @@
                 CanUserDeleteRows="False"
                 IsReadOnly="True"
                 SelectionMode="Single"
-                AutomationProperties.Name="جدول النتائج والمعدلات">
+                AutomationProperties.Name="جدول معدلات المراقبة المستمرة">
         <DataGrid.Columns>
           <DataGridTextColumn Header="رمز التلميذ" Binding="{Binding StudentCode}"
                               ElementStyle="{StaticResource Ui.Cell.Number}" />

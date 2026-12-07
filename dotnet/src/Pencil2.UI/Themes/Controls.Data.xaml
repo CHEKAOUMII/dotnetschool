@@ -237,6 +237,18 @@
     <Setter Property="HorizontalContentAlignment" Value="Center" />
   </Style>
 
+  <Style x:Key="Ui.DataGrid.KeyboardHeader" TargetType="DataGridColumnHeader"
+         BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+    <Setter Property="Focusable" Value="True" />
+    <Setter Property="IsTabStop" Value="True" />
+    <Setter Property="FocusVisualStyle" Value="{StaticResource Ui.FocusVisual}" />
+  </Style>
+
+  <Style x:Key="Ui.DataGrid.KeyboardCenteredHeader" TargetType="DataGridColumnHeader"
+         BasedOn="{StaticResource Ui.DataGrid.KeyboardHeader}">
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+  </Style>
+
   <Style TargetType="DataGridRowHeader">
     <Setter Property="Background" Value="{DynamicResource Pencil.SurfaceAlt}" />
     <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMuted}" />

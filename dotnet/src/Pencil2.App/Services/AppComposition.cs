@@ -204,6 +204,8 @@ public static class AppComposition
         services.AddTransient<Pencil2.App.Grades.Documents.IExamPaperTrackingPrintService,
             Pencil2.App.Grades.Documents.FlowDocumentExamPaperTrackingPrintService>();
         services.AddTransient<Pencil2.App.Grades.ExamPaperTrackingViewModel>();
+        services.AddTransient<IContinuousAssessmentMarksQuery, ContinuousAssessmentMarksService>();
+        services.AddTransient<Pencil2.App.Grades.ContinuousAssessmentMarksViewModel>();
         services.AddTransient<Pencil2.Application.Councils.ClassCouncilService>();
         services.AddTransient<Pencil2.App.Councils.Documents.IClassCouncilPrintService,
             Pencil2.App.Councils.Documents.FlowDocumentClassCouncilPrintService>();

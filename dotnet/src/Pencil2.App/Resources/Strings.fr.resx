@@ -82,7 +82,8 @@
   <data name="Nav.grades-sheets" xml:space="preserve"><value>Saisie des notes</value></data>
   <data name="Nav.periodic-grade-sheets" xml:space="preserve"><value>Fiches de notes périodiques</value></data>
   <data name="Nav.exam-paper-tracking" xml:space="preserve"><value>Suivi des copies d’examen</value></data>
-  <data name="Nav.grades-results" xml:space="preserve"><value>Résultats</value></data>
+  <data name="Nav.grades-results" xml:space="preserve"><value>Moyennes du contrôle continu</value></data>
+  <data name="Nav.grades-continuous-assessment-marks" xml:space="preserve"><value>Notes du contrôle continu</value></data>
   <data name="Nav.class-council" xml:space="preserve"><value>Décision du conseil de classe</value></data>
   <data name="Nav.results-hub" xml:space="preserve"><value>Centre des résultats</value></data>
   <data name="Nav.teachers-list" xml:space="preserve"><value>Liste des enseignants</value></data>

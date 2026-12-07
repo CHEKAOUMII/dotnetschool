@@ -31,7 +31,7 @@ public static class SidebarMenu
         new("exams", "\uE70F",
             ["exams-schedule", "exams-rooms", "exams-proctors", "exams-tests", "exam-papers"]),
         new("results", "\uE8A5",
-            ["grades-sheets", "periodic-grade-sheets", "exam-paper-tracking", "grades-results",
+            ["grades-sheets", "periodic-grade-sheets", "exam-paper-tracking", "grades-results", "grades-continuous-assessment-marks",
              "class-council", "students-orientation", "results-hub"]),
         new("staff", "\uE716",
             ["teachers-list", "inspectors", "tracking-teachers-performance", "staff-attendance",

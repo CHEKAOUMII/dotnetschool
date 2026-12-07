@@ -1,0 +1,88 @@
+<UserControl x:Class="Pencil2.App.Grades.Views.ContinuousAssessmentMarksView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="urn:pencil2-ui"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}"
+             Background="{DynamicResource Pencil.Background}"
+             PreviewKeyDown="OnPageKeyDown">
+  <UserControl.InputBindings>
+    <KeyBinding Key="F5" Command="{Binding RefreshCommand}" />
+  </UserControl.InputBindings>
+  <ui:PageScaffold Title="نقاط المراقبة المستمرة"
+                   Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
+    <ui:PageScaffold.Filters>
+      <WrapPanel KeyboardNavigation.TabNavigation="Continue">
+        <ui:FormField Label="القسم" Width="180" Margin="0,0,8,8">
+          <ComboBox ItemsSource="{Binding SectionOptions}"
+                    DisplayMemberPath="Label"
+                    SelectedValuePath="Key"
+                    SelectedValue="{Binding SelectedSection, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                    AutomationProperties.Name="اختيار القسم" />
+        </ui:FormField>
+        <ui:FormField Label="الدورة" Width="150" Margin="0,0,8,8">
+          <ComboBox ItemsSource="{Binding SemesterOptions}"
+                    DisplayMemberPath="Label"
+                    SelectedValuePath="Key"
+                    SelectedValue="{Binding SelectedSemester, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                    AutomationProperties.Name="اختيار الدورة" />
+        </ui:FormField>
+        <ui:FormField Label="المادة" Width="200" Margin="0,0,8,8">
+          <ComboBox ItemsSource="{Binding SubjectOptions}"
+                    DisplayMemberPath="Label"
+                    SelectedValuePath="Key"
+                    SelectedValue="{Binding SelectedSubject, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                    AutomationProperties.Name="اختيار المادة" />
+        </ui:FormField>
+        <ui:FormField Label="بحث" Width="220" Margin="0,0,8,8">
+          <TextBox x:Name="SearchBox" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=120}"
+                   AutomationProperties.Name="البحث بالاسم أو رمز مسار" />
+        </ui:FormField>
+      </WrapPanel>
+    </ui:PageScaffold.Filters>
+    <ui:PageScaffold.Footer>
+      <ui:PagerControl Page="{Binding Page}" Total="{Binding Total}" TotalPages="{Binding TotalPages}"
+                       PrevCommand="{Binding PreviousPageCommand}" NextCommand="{Binding NextPageCommand}"
+                       GoToPageCommand="{Binding GoToPageCommand}"
+                       Visibility="{Binding IsEmpty, Converter={StaticResource Ui.InverseBoolToVisibility}}" />
+    </ui:PageScaffold.Footer>
+
+    <ui:StateView IsBusy="{Binding IsLoading}" IsEmpty="{Binding IsEmpty}" EmptyTitle="{Binding EmptyTitle}"
+                  ErrorText="{Binding ErrorText}" RetryCommand="{Binding RefreshCommand}">
+      <ui:StateView.EmptyAction>
+        <Button Content="مسح التصفية" Command="{Binding ClearSearchCommand}"
+                Visibility="{Binding HasSearch, Converter={StaticResource Ui.BoolToVisibility}}" />
+      </ui:StateView.EmptyAction>
+      <Grid>
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+        <TextBlock Grid.Row="0"
+                   Text="{Binding StatusText}"
+                   Style="{StaticResource Ui.Text.Muted}"
+                   TextWrapping="Wrap"
+                   AutomationProperties.LiveSetting="Polite"
+                   Margin="0,0,0,8" />
+        <DataGrid x:Name="MarksGrid"
+                  Grid.Row="1"
+                  ItemsSource="{Binding VisibleRows}"
+                  AutoGenerateColumns="False"
+                  CanUserAddRows="False"
+                  CanUserDeleteRows="False"
+                  IsReadOnly="True"
+                  SelectionMode="Single"
+                  HeadersVisibility="Column"
+                  EnableRowVirtualization="True"
+                  EnableColumnVirtualization="True"
+                  VirtualizingPanel.IsVirtualizing="True"
+                  VirtualizingPanel.VirtualizationMode="Recycling"
+                  ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                  ScrollViewer.VerticalScrollBarVisibility="Auto"
+                  Sorting="OnMarksSorting"
+                  RowHeaderWidth="0"
+                  AutomationProperties.Name="جدول نقاط المراقبة المستمرة" />
+      </Grid>
+    </ui:StateView>
+  </ui:PageScaffold>
+</UserControl>

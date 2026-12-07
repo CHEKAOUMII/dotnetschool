@@ -51,6 +51,7 @@ public static class PageRegistrations
         new("periodic-grade-sheets", typeof(Grades.PeriodicGradeSheetsViewModel), typeof(Grades.Views.PeriodicGradeSheetsView)),
         new("exam-paper-tracking", typeof(Grades.ExamPaperTrackingViewModel), typeof(Grades.Views.ExamPaperTrackingView)),
         new("grades-results", typeof(Grades.GradesResultsViewModel), typeof(Grades.Views.GradesResultsView)),
+        new("grades-continuous-assessment-marks", typeof(Grades.ContinuousAssessmentMarksViewModel), typeof(Grades.Views.ContinuousAssessmentMarksView)),
         new("class-council", typeof(Councils.ClassCouncilViewModel), typeof(Councils.Views.ClassCouncilView)),
         new("students-orientation", typeof(Orientation.OrientationViewModel), typeof(Orientation.Views.OrientationView)),
         new("exams-schedule", typeof(Exams.ExamsScheduleViewModel), typeof(Exams.Views.ExamsScheduleView),

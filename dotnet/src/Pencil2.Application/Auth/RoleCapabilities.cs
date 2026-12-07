@@ -99,6 +99,7 @@ public static class RoleCapabilities
             ],
             ["exam-papers"] = [],
             ["grades-results"] = Grades,
+            ["grades-continuous-assessment-marks"] = Grades,
             ["results-hub"] = Grades,
             ["exams-schedule"] = [],
             ["exams-rooms"] = [],
