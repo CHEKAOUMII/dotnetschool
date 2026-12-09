@@ -73,8 +73,7 @@ public sealed class GoldenManifestTests
         using JsonDocument divergences = JsonDocument.Parse(File.ReadAllText(path));
         Assert.Equal("permissions", divergences.RootElement.GetProperty("engine").GetString());
         Assert.Equal(3, divergences.RootElement.GetProperty("canAccessPage").GetArrayLength());
-        // 3 original divergences plus the new absence-daily page for each of the 13 roles
-        // (absence-import-plan.md C3; the page has no Electron counterpart).
-        Assert.Equal(16, divergences.RootElement.GetProperty("getAllowedPages").GetArrayLength());
+        // Includes the port-specific daily absences, arrivals, departures, access codes and school-file pages.
+        Assert.Equal(55, divergences.RootElement.GetProperty("getAllowedPages").GetArrayLength());
     }
 }

@@ -1,0 +1,24 @@
+{"fn":"IsNotesCc","args":[null]}
+{"fn":"IsNotesCc","args":[{}]}
+{"fn":"IsNotesCc","args":[{"schoolYear":"2025/2026","level":"2A1"}]}
+{"fn":"IsNotesCc","args":[{"massar.schoolCode":"123456"}]}
+{"fn":"IsNotesCc","args":[{"Massar.subjectCode":"#0019#"}]}
+{"fn":"IsNotesCc","args":[{"MASSAR.markers":"G:#1#"}]}
+{"fn":"IsNotesCc","args":[{"massar.":""}]}
+{"fn":"IsNotesCc","args":[{"notmassar.x":"1"}]}
+{"fn":"ParsePairs","args":["G:#1#;I:#2#;K:#3#;M:#5#;O:#6#;Q:#4#;S:#100#"]}
+{"fn":"ParsePairs","args":["G:#1#;I:#2#;g:#9#"]}
+{"fn":"ParsePairs","args":[" G : #1# ; bad ; :x ; H: ; I:#0019# "]}
+{"fn":"ParsePairs","args":["G:#1#;;H:#2#"]}
+{"fn":"ParsePairs","args":["G:#1#:extra"]}
+{"fn":"ParsePairs","args":["أ:#1#"]}
+{"fn":"ParsePairs","args":["G:#1#؛I:#2#"]}
+{"fn":"ParsePairs","args":[null]}
+{"fn":"ParsePairs","args":["   "]}
+{"fn":"ParsePairs","args":[""]}
+{"fn":"ReadAssessmentColumns","args":[{"massar.markers":"G:#1#;I:#2#;K:#3#;M:#5#;O:#6#;Q:#4#;S:#100#","massar.assessmentHeaders":"G:الفرض الأول;I:الفرض الثاني;K:الفرض الثالث;M:الفرض الرابع;O:الفرض الشفهي;Q:الأنشطة المندمجة;S:ملاحظات الأستاذ"}]}
+{"fn":"ReadAssessmentColumns","args":[{"massar.markers":"G:#1#;g:#2#;H:#6#","massar.assessmentHeaders":"g:الفرض الأول;H:الفرض الشفهي"}]}
+{"fn":"ReadAssessmentColumns","args":[{"massar.markers":"","massar.assessmentHeaders":"G:الفرض الأول"}]}
+{"fn":"ReadAssessmentColumns","args":[{"Massar.markers":"G:#1#"}]}
+{"fn":"ReadAssessmentColumns","args":[{"massar.markers":"G:#1#;bad;I:"}]}
+{"fn":"ReadAssessmentColumns","args":[{}]}

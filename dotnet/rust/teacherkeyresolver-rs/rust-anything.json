@@ -1,0 +1,69 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/Timetable/TeacherKeyResolver.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "teacherkeyresolver-rs",
+  "exports": [
+    {
+      "name": "ResolveKeys",
+      "file": "src/Pencil2.Application/Timetable/TeacherKeyResolver.cs",
+      "line": 19,
+      "params": [
+        {
+          "name": "entries",
+          "ts_type": "({ Key: string; TeacherId: int | undefined; TeacherName: string; DisplayName: string; SourceName: string; SourceDisplayName: string })[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "IEnumerable<StoredTeacherEntry>"
+        },
+        {
+          "name": "teacherId",
+          "ts_type": "int | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "int?"
+        },
+        {
+          "name": "teacherName",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "IReadOnlyList<string>",
+      "prototype": "Pencil2.Application.Timetable.TeacherKeyResolver.ResolveKeys(IEnumerable<StoredTeacherEntry> entries, int? teacherId, string? teacherName)"
+    },
+    {
+      "name": "NormalizeName",
+      "file": "src/Pencil2.Application/Timetable/TeacherKeyResolver.cs",
+      "line": 80,
+      "params": [
+        {
+          "name": "name",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.Timetable.TeacherKeyResolver.NormalizeName(string? name)"
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}

@@ -1,6 +1,5 @@
 // Validator for student imports.
 // Checks required fields, code formats, duplicates, and cross-cycle isolation.
-using System.Text.RegularExpressions;
 using Pencil2.Application.Students;
 
 namespace Pencil2.Application.ImportCenter;
@@ -8,7 +7,6 @@ namespace Pencil2.Application.ImportCenter;
 public sealed class StudentsValidator : IImportValidator
 {
     private readonly IStudentRepository _studentRepo;
-    private static readonly Regex CodeFormatRegex = new(@"^[A-Za-z0-9\-_]{5,20}$", RegexOptions.Compiled);
 
     public StudentsValidator(IStudentRepository studentRepo)
     {
@@ -25,7 +23,10 @@ public sealed class StudentsValidator : IImportValidator
     {
         var rejects = new List<RowReject>();
         var unmappable = new List<string>();
-        var seenCodes = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var seenCodes = new Dictionary<string, ImportRow>(StringComparer.OrdinalIgnoreCase);
+        var coveredSections = new HashSet<string>(StringComparer.Ordinal);
+        MassarStudentRosterAnalysis roster =
+            MassarStudentRosterPolicy.Analyze(rows, context.CycleCode);
 
         // Fetch live code → cycle pairs to report students already present in another
         // cycle for this school year. Repository failures propagate: the pipeline fails
@@ -35,11 +36,16 @@ public sealed class StudentsValidator : IImportValidator
 
         int validCount = 0;
 
-        foreach (var row in rows)
+        foreach (MassarStudentRosterRowDecision decision in roster.Rows)
         {
+            ImportRow row = decision.Row;
             int rowNum = row.RowNumber;
-            row.Values.TryGetValue("code", out string? rawCode);
-            string code = ImportNormalizer.NormalizeStudentCode(rawCode);
+            string code = decision.NormalizedCode;
+
+            if (decision.IsForeignCycle)
+            {
+                continue;
+            }
 
             if (string.IsNullOrWhiteSpace(code))
             {
@@ -47,24 +53,52 @@ public sealed class StudentsValidator : IImportValidator
                 continue;
             }
 
-            if (!CodeFormatRegex.IsMatch(code))
+            if (!MassarStudentRosterPolicy.IsValidStudentCode(code))
             {
                 rejects.Add(new RowReject(rowNum, "INVALID_STUDENT_CODE", $"رمز مسار غير صالح: «{code}»."));
                 continue;
             }
 
-            if (seenCodes.TryGetValue(code, out int firstRow))
+            if (decision.IsConflicting)
             {
-                rejects.Add(new RowReject(rowNum, "DUPLICATE_STUDENT_CODE", $"رمز مسار مكرر «{code}» (سبق ظهوره في الصف {firstRow})."));
+                string detail = decision.SourceCycleConflicts.Count > 0
+                    ? $"رمز مسار «{code}» أُسند إلى أكثر من سلك في الملف ({string.Join("، ", decision.SourceCycleConflicts)})."
+                    : $"تعذر حسم سلك التلميذ «{code}» لأن أدلة القسم والمستوى متعارضة.";
+                rejects.Add(new RowReject(
+                    rowNum,
+                    ImportErrorCodes.CycleMismatch,
+                    $"{MassarStudentRosterPolicy.RowLocation(row)}: {detail}"));
                 continue;
             }
-            seenCodes[code] = rowNum;
 
-            // Cross cycle check: reject only when the live row belongs elsewhere.
-            if (cyclesByCode.TryGetValue(code, out string? owningCycle)
-                && !string.Equals(owningCycle, context.CycleCode, StringComparison.OrdinalIgnoreCase))
+            if (!decision.IsDestinationCycle)
             {
-                rejects.Add(new RowReject(rowNum, "CYCLE_MISMATCH", $"التلميذ «{code}» مسجل بالفعل في سلك تعليمي آخر لهذا الموسم."));
+                rejects.Add(new RowReject(
+                    rowNum,
+                    ImportErrorCodes.CycleMismatch,
+                    $"{MassarStudentRosterPolicy.RowLocation(row)}: تعذر تحديد السلك التعليمي لهذا الصف."));
+                continue;
+            }
+
+            if (seenCodes.TryGetValue(code, out ImportRow? firstRow))
+            {
+                rejects.Add(new RowReject(
+                    rowNum,
+                    "DUPLICATE_STUDENT_CODE",
+                    $"{MassarStudentRosterPolicy.RowLocation(row)}: رمز مسار مكرر «{code}» (سبق ظهوره في {MassarStudentRosterPolicy.RowLocation(firstRow)})."));
+                continue;
+            }
+            seenCodes[code] = row;
+
+            // Cross-cycle identity remains authoritative even when the row's
+            // source evidence otherwise matches the destination.
+            if (cyclesByCode.TryGetValue(code, out string? owningCycle)
+                && !MassarStudentRosterPolicy.CyclesMatch(owningCycle, context.CycleCode))
+            {
+                rejects.Add(new RowReject(
+                    rowNum,
+                    ImportErrorCodes.CycleMismatch,
+                    $"{MassarStudentRosterPolicy.RowLocation(row)}: التلميذ «{code}» مسجل بالفعل في سلك تعليمي آخر لهذا الموسم."));
                 continue;
             }
 
@@ -94,14 +128,19 @@ public sealed class StudentsValidator : IImportValidator
             }
 
             // Level check
-            row.Values.TryGetValue("level", out string? rawLevel);
-            if (string.IsNullOrWhiteSpace(rawLevel))
+            string? rawLevel = MassarStudentRosterPolicy.PlacementValue(row, "level");
+            string section = MassarStudentRosterPolicy.RealSection(row);
+            if (string.IsNullOrWhiteSpace(rawLevel) && section.Length == 0)
             {
                 rejects.Add(new RowReject(rowNum, "LEVEL_UNRESOLVED", "المستوى الدراسي غير محدد للتلميذ."));
                 continue;
             }
 
             validCount++;
+            if (section.Length > 0)
+            {
+                coveredSections.Add(section);
+            }
         }
 
         bool canCommit = validCount > 0;
@@ -115,7 +154,9 @@ public sealed class StudentsValidator : IImportValidator
             UnmappableCodes: unmappable,
             CanCommit: canCommit)
         {
-            StudentCoverage = DepartedStudentsDetector.ExtractCoverage(rows),
+            StudentCoverage = new StudentRosterCoverage(roster.FileCodes, coveredSections.Order(StringComparer.Ordinal).ToArray()),
+            StudentRosterScope = roster.Scope,
+            ValidationPayload = MassarStudentRosterPolicy.ToValidationPayload(roster),
         };
     }
 }

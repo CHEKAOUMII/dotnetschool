@@ -131,9 +131,9 @@ internal sealed class HarnessHost : IDisposable
             DatabaseKeySource keySource = provider.GetRequiredService<DatabaseKeySource>();
             DatabaseLifecycle lifecycle = provider.GetRequiredService<DatabaseLifecycle>();
             IUserAdminStore userAdmin = provider.GetRequiredService<IUserAdminStore>();
-            const string adminName = "admin";
-            const string adminEmail = "admin@pencil2.local";
-            const string adminPassword = "AdminPassword123!";
+            const string adminName = SyntheticLogin.UserName;
+            const string adminEmail = SyntheticLogin.Email;
+            const string adminPassword = SyntheticLogin.Password;
             string provisioningSummary;
 
             if (!reuse)

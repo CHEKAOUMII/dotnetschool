@@ -1,0 +1,88 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/Grades/GradeTeacherCorrection.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "gradeteachercorrection-rs",
+  "exports": [
+    {
+      "name": "TeacherAuditJson",
+      "file": "src/Pencil2.Application/Grades/GradeTeacherCorrection.cs",
+      "line": 214,
+      "params": [
+        {
+          "name": "gradeId",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        },
+        {
+          "name": "schoolYear",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "cycleCode",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "teacherId",
+          "ts_type": "int | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "int?"
+        },
+        {
+          "name": "teacherName",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        },
+        {
+          "name": "teacherResolution",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.Grades.GradeTeacherCorrection.TeacherAuditJson(int gradeId, string schoolYear, string cycleCode, int? teacherId, string? teacherName, string? teacherResolution)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "For",
+      "file": "src/Pencil2.Application/Grades/GradeTeacherCorrection.cs",
+      "line": 84,
+      "reason": "`GradeTeacherCorrectionRequest.ExpectedUpdatedAt` uses the type `DateTime`"
+    },
+    {
+      "name": "Validate",
+      "file": "src/Pencil2.Application/Grades/GradeTeacherCorrection.cs",
+      "line": 121,
+      "reason": "`GradeTeacherCorrectionRequest.ExpectedUpdatedAt` uses the type `DateTime`"
+    },
+    {
+      "name": "Fingerprint",
+      "file": "src/Pencil2.Application/Grades/GradeTeacherCorrection.cs",
+      "line": 200,
+      "reason": "uses the type `GradeRecord`, which is not a plain record or class (generic, inherited, with constructor arguments, public fields, or declared twice)"
+    }
+  ],
+  "end_state": "scaffold"
+}

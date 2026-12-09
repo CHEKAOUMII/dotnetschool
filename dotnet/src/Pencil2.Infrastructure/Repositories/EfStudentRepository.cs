@@ -1,6 +1,8 @@
 ﻿using System.Globalization;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Levels;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Lookups;
@@ -39,7 +41,7 @@ public sealed class EfStudentRepository : IStudentRepository
         Pencil2DbContext context = lease.Context;
         IQueryable<Student> query = context.Students
             .AsNoTracking()
-            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode);
+            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode && s.ArchivedAt == null);
         int total = await query.CountAsync(ct).ConfigureAwait(false);
         List<Student> rows = await query.OrderBy(s => s.Section).ThenBy(s => s.FullName)
             .Skip(offset).Take(pageSize)
@@ -54,7 +56,7 @@ public sealed class EfStudentRepository : IStudentRepository
         Pencil2DbContext context = lease.Context;
         return await context.Students
             .AsNoTracking()
-            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
+            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode && s.ArchivedAt == null)
             .OrderBy(s => s.Section).ThenBy(s => s.FullName)
             .ToListAsync(ct).ConfigureAwait(false);
     }
@@ -107,7 +109,7 @@ public sealed class EfStudentRepository : IStudentRepository
         Pencil2DbContext context = lease.Context;
         return await context.Students
             .AsNoTracking()
-            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode && s.Status == StudentStatus.Active)
+            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode && s.ArchivedAt == null && s.Status == StudentStatus.Active)
             .OrderBy(s => s.Section).ThenBy(s => s.FullName)
             .ToListAsync(ct).ConfigureAwait(false);
     }
@@ -119,6 +121,57 @@ public sealed class EfStudentRepository : IStudentRepository
         Pencil2DbContext context = lease.Context;
         return await context.Students.AsNoTracking().FirstOrDefaultAsync(
             s => s.Code == code && s.SchoolYear == schoolYear && s.CycleCode == cycleCode, ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<(string Code, string Name)>> ListDisplayNamesAsync(
+        IReadOnlyCollection<string> codes, string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        if (codes.Count == 0)
+        {
+            return [];
+        }
+
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        if (context.Database.IsNpgsql())
+        {
+            string[] normalizedCodes = codes
+                .Select(c => c.ToUpperInvariant())
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+            // Npgsql 10.0.4 translates ToUpper() to SQL UPPER(); ToUpperInvariant() throws at translation.
+#pragma warning disable CA1304, CA1311
+            var names = await context.Students.AsNoTracking()
+                .Where(student => student.SchoolYear == schoolYear && student.CycleCode == cycleCode
+                    && student.ArchivedAt == null && normalizedCodes.Contains(student.Code.ToUpper()))
+#pragma warning restore CA1304, CA1311
+                .OrderBy(student => student.Section)
+                .ThenBy(student => student.FullName)
+                .Select(student => new { student.Code, student.FullName })
+                .ToListAsync(ct).ConfigureAwait(false);
+            return names.Select(student => (student.Code, student.FullName)).ToArray();
+        }
+
+        await context.Database.OpenConnectionAsync(ct).ConfigureAwait(false);
+        try
+        {
+            // Match the case-insensitive lookup formerly performed over the whole roster.
+            const string codeCollation = "PENCIL2_ORDINAL_IGNORE_CASE";
+            var connection = (SqliteConnection)context.Database.GetDbConnection();
+            connection.CreateCollation(codeCollation, StringComparer.OrdinalIgnoreCase.Compare);
+            var names = await context.Students.AsNoTracking()
+                .Where(student => student.SchoolYear == schoolYear && student.CycleCode == cycleCode
+                    && student.ArchivedAt == null && codes.Contains(EF.Functions.Collate(student.Code, codeCollation)))
+                .OrderBy(student => student.Section)
+                .ThenBy(student => student.FullName)
+                .Select(student => new { student.Code, student.FullName })
+                .ToListAsync(ct).ConfigureAwait(false);
+            return names.Select(student => (student.Code, student.FullName)).ToArray();
+        }
+        finally
+        {
+            await context.Database.CloseConnectionAsync().ConfigureAwait(false);
+        }
     }
 
     public async Task<Student?> GetByIdAsync(long id, string cycleCode, CancellationToken ct = default)
@@ -135,6 +188,40 @@ public sealed class EfStudentRepository : IStudentRepository
             s => s.Id == key && s.CycleCode == cycleCode, ct).ConfigureAwait(false);
     }
 
+    public async Task<IReadOnlyList<StudentRecordYear>> ListRecordYearsByIdsAsync(
+        IReadOnlyCollection<long> studentIds, string cycleCode, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(studentIds);
+        ArgumentException.ThrowIfNullOrWhiteSpace(cycleCode);
+        int[] ids = studentIds
+            .Where(id => id > 0 && id <= int.MaxValue)
+            .Select(id => (int)id)
+            .Distinct()
+            .ToArray();
+        if (ids.Length == 0)
+        {
+            return [];
+        }
+
+        // AsNoTracking so this guard read does not pin the rows the batch
+        // write loads next on the same ambient context.
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        List<StudentRecordYear> years = new(ids.Length);
+        foreach (int[] chunk in ids.Chunk(500))
+        {
+            var rows = await context.Students
+                .AsNoTracking()
+                .Where(student => chunk.Contains(student.Id) && student.CycleCode == cycleCode)
+                .Select(student => new { student.Id, student.SchoolYear })
+                .ToListAsync(ct)
+                .ConfigureAwait(false);
+            years.AddRange(rows.Select(row => new StudentRecordYear(row.Id, row.SchoolYear)));
+        }
+
+        return years;
+    }
+
     public async Task<IReadOnlyList<Student>> SearchAsync(
         string schoolYear, string cycleCode, string name, string className, string code,
         CancellationToken ct = default)
@@ -143,12 +230,11 @@ public sealed class EfStudentRepository : IStudentRepository
         Pencil2DbContext context = lease.Context;
         IQueryable<Student> query = context.Students
             .AsNoTracking()
-            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode);
+            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode && s.ArchivedAt == null);
+        bool isNpgsql = context.Database.IsNpgsql();
+        string? normalizedPrefix = null;
         if (!string.IsNullOrWhiteSpace(name))
         {
-            // Step 4: normalized-prefix search over the indexed normalized_full_name
-            // column (sargable). Replaces the leading-% LIKE across three columns;
-            // family-name/code substring matches now go through className/code.
             string normalized = LookupNormalizer.Normalize(name);
             if (normalized.Length == 0)
             {
@@ -156,7 +242,12 @@ public sealed class EfStudentRepository : IStudentRepository
             }
 
             string pattern = EscapeLike(normalized) + "%";
-            query = query.Where(s => EF.Functions.Like(s.NormalizedFullName, pattern, "\\"));
+            normalizedPrefix = normalized;
+            query = isNpgsql
+                ? query.Where(s => s.NormalizedFullName == null || s.NormalizedFullName == ""
+                    || EF.Functions.ILike(s.NormalizedFullName, pattern, "\\"))
+                : query.Where(s => s.NormalizedFullName == null || s.NormalizedFullName == ""
+                    || EF.Functions.Like(s.NormalizedFullName, pattern, "\\"));
         }
 
         if (!string.IsNullOrWhiteSpace(className))
@@ -168,11 +259,20 @@ public sealed class EfStudentRepository : IStudentRepository
         if (!string.IsNullOrWhiteSpace(code))
         {
             string pattern = "%" + EscapeLike(code.Trim()) + "%";
-            query = query.Where(s => EF.Functions.Like(s.Code, pattern, "\\"));
+            query = isNpgsql
+                ? query.Where(s => EF.Functions.ILike(s.Code, pattern, "\\"))
+                : query.Where(s => EF.Functions.Like(s.Code, pattern, "\\"));
         }
 
-        return await query.OrderBy(s => s.Section).ThenBy(s => s.FullName)
+        List<Student> matches = await query.OrderBy(s => s.Section).ThenBy(s => s.FullName)
             .ToListAsync(ct).ConfigureAwait(false);
+        if (normalizedPrefix is not null)
+        {
+            // Old imports can lack the search key. Apply the same normalization without rewriting their history.
+            matches.RemoveAll(s => string.IsNullOrEmpty(s.NormalizedFullName)
+                && !LookupNormalizer.Normalize(s.FullName).StartsWith(normalizedPrefix, StringComparison.OrdinalIgnoreCase));
+        }
+        return matches;
     }
 
     public async Task<IReadOnlyList<CodeIndexEntry>> ListCodeIndexAsync(
@@ -182,9 +282,9 @@ public sealed class EfStudentRepository : IStudentRepository
         Pencil2DbContext context = lease.Context;
         return await context.Students
             .AsNoTracking()
-            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
+            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode && s.ArchivedAt == null)
             .OrderBy(s => s.Code)
-            .Select(s => new CodeIndexEntry(s.Id, s.Code))
+            .Select(s => new CodeIndexEntry(s.Id, s.Code) { Status = s.Status })
             .ToListAsync(ct).ConfigureAwait(false);
     }
 
@@ -223,7 +323,7 @@ public sealed class EfStudentRepository : IStudentRepository
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
         return await context.Students
-            .CountAsync(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode, ct).ConfigureAwait(false);
+            .CountAsync(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode && s.ArchivedAt == null, ct).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<(string? Gender, int Count)>> CountByGenderAsync(
@@ -233,7 +333,7 @@ public sealed class EfStudentRepository : IStudentRepository
         Pencil2DbContext context = lease.Context;
         return await context.Students
             .AsNoTracking()
-            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
+            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode && s.ArchivedAt == null)
             .GroupBy(s => s.Gender)
             .Select(g => new ValueTuple<string?, int>(g.Key, g.Count()))
             .ToListAsync(ct).ConfigureAwait(false);
@@ -246,7 +346,7 @@ public sealed class EfStudentRepository : IStudentRepository
         Pencil2DbContext context = lease.Context;
         return await context.Students
             .AsNoTracking()
-            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
+            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode && s.ArchivedAt == null)
             .GroupBy(s => s.Section)
             .Select(g => new ValueTuple<string?, int>(g.Key, g.Count()))
             .ToListAsync(ct).ConfigureAwait(false);
@@ -259,7 +359,7 @@ public sealed class EfStudentRepository : IStudentRepository
         Pencil2DbContext context = lease.Context;
         List<(string Section, string Level)> pairs = await context.Students
             .AsNoTracking()
-            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode &&
+            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode && s.ArchivedAt == null &&
                 s.Section != null && s.Section.Trim() != string.Empty)
             .Select(s => new ValueTuple<string, string>(s.Section!, s.Level))
             .Distinct()
@@ -294,6 +394,13 @@ public sealed class EfStudentRepository : IStudentRepository
         StampNormalizedName(student);
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
+        Student? held = await context.Students.FirstOrDefaultAsync(
+            row => row.Code == student.Code && row.SchoolYear == student.SchoolYear, ct).ConfigureAwait(false);
+        if (held?.ArchivedAt is DateTime archivedAt)
+        {
+            throw RosterArchiveException.ForStudent(held.Id, held.Code, archivedAt);
+        }
+
         context.Students.Add(student);
         await EnsureSectionsAsync(context, [student], student.CycleCode, ct).ConfigureAwait(false);
         await context.SaveChangesAsync(ct).ConfigureAwait(false);
@@ -308,6 +415,7 @@ public sealed class EfStudentRepository : IStudentRepository
         Pencil2DbContext context = lease.Context;
         int applied = 0;
         List<SkippedRow> skipped = new();
+        var appliedStudents = new List<Student>(items.Count);
         // M35: one batched SELECT per 500 (code, year) keys instead of one per
         // student. The year filter also keeps a cleared/older-year live row from
         // being mistaken for the row being imported in the current year.
@@ -339,11 +447,17 @@ public sealed class EfStudentRepository : IStudentRepository
                 StampNormalizedName(item);
                 context.Students.Add(item);
                 existingByKey[(item.Code, item.SchoolYear)] = item;
+                appliedStudents.Add(item);
                 applied++;
             }
             else if (!string.Equals(existing.CycleCode, cycleCode, StringComparison.Ordinal))
             {
                 skipped.Add(new SkippedRow(item.Code, item.SchoolYear, row.RowNumber));
+            }
+            else if (existing.ArchivedAt is DateTime archivedAt)
+            {
+                skipped.Add(new SkippedRow(
+                    item.Code, item.SchoolYear, row.RowNumber, RosterArchiveCodes.IdentityConflict, existing.Id, archivedAt));
             }
             else
             {
@@ -380,11 +494,12 @@ public sealed class EfStudentRepository : IStudentRepository
                     existing.RegistrationType = "new";
                 }
 
+                appliedStudents.Add(existing);
                 applied++;
             }
         }
 
-        await EnsureSectionsAsync(context, items.Select(r => r.Student), cycleCode, ct).ConfigureAwait(false);
+        await EnsureSectionsAsync(context, appliedStudents, cycleCode, ct).ConfigureAwait(false);
         await context.SaveChangesAsync(ct).ConfigureAwait(false);
         return new BulkUpsertResult(applied, skipped);
     }
@@ -430,6 +545,12 @@ public sealed class EfStudentRepository : IStudentRepository
                     found.IsActive = true;
                 }
 
+                if (QualifiantLevels.IsCoarseLevelCode(found.LevelCode) && HasSpecificStudentLevel(group))
+                {
+                    found.LevelCode = ResolveLevel(
+                        context, levels, levelsByCode, cycleCode, group.Key.Section, group);
+                }
+
                 continue;
             }
 
@@ -448,6 +569,11 @@ public sealed class EfStudentRepository : IStudentRepository
             });
         }
     }
+
+    private static bool HasSpecificStudentLevel(IEnumerable<Student> sectionStudents) =>
+        sectionStudents.Any(s =>
+            !string.IsNullOrWhiteSpace(s.Level)
+            && !QualifiantLevels.IsCoarseLevelLabel(s.Level));
 
     private static string ResolveLevel(
         Pencil2DbContext context,
@@ -469,17 +595,23 @@ public sealed class EfStudentRepository : IStudentRepository
             .FirstOrDefault(level => level.Length > 0) ?? string.Empty;
 
         EducationLevel? match = levelsByCode.GetValueOrDefault(prefix)
-            ?? levelsByCode.GetValueOrDefault(section)
-            ?? (label.Length == 0
-                ? null
-                : levels.FirstOrDefault(l => string.Equals(l.LabelAr, label, StringComparison.Ordinal)));
+            ?? levelsByCode.GetValueOrDefault(section);
+        if (match is null && label.Length > 0 && !QualifiantLevels.IsCoarseLevelLabel(label))
+        {
+            match = levels.FirstOrDefault(l => string.Equals(l.LabelAr, label, StringComparison.Ordinal));
+        }
+
         if (match is null)
         {
+            bool hasSpecificTrack = QualifiantLevels.TryMatchSpecificTrack(section, out _, out string trackName);
+            string resolvedLabel = label.Length > 0 && !QualifiantLevels.IsCoarseLevelLabel(label)
+                ? label
+                : hasSpecificTrack ? trackName : label.Length > 0 ? label : prefix;
             match = new EducationLevel
             {
                 LevelCode = prefix,
                 CycleCode = cycleCode,
-                LabelAr = label.Length > 0 ? label : prefix,
+                LabelAr = resolvedLabel,
                 SortOrder = 99,
                 IsActive = true,
                 Source = Domain.Grading.RuleSource.Custom,
@@ -515,6 +647,7 @@ public sealed class EfStudentRepository : IStudentRepository
             return 0;
         }
 
+        ThrowIfArchived(student);
         foreach (KeyValuePair<string, object?> field in fields)
         {
             ApplyField(student, field.Key, field.Value);
@@ -577,6 +710,17 @@ public sealed class EfStudentRepository : IStudentRepository
             .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
             .ToListAsync(ct).ConfigureAwait(false);
         await SoftDeleteCascadeAsync(context, students, ct).ConfigureAwait(false);
+        var transfers = await context.StudentTransfers.Where(t => t.SchoolYear == schoolYear && t.CycleCode == cycleCode)
+            .ToListAsync(ct).ConfigureAwait(false);
+        if (transfers.Count > 0)
+        {
+            int[] transferIds = transfers.Select(transfer => transfer.Id).ToArray();
+            var letters = await context.SchoolFileLetters.Where(letter => transferIds.Contains(letter.TransferId))
+                .ToListAsync(ct).ConfigureAwait(false);
+            context.SchoolFileLetters.RemoveRange(letters);
+            context.StudentTransfers.RemoveRange(transfers);
+            await context.SaveChangesAsync(ct).ConfigureAwait(false);
+        }
         return students.Count;
     }
 
@@ -600,6 +744,13 @@ public sealed class EfStudentRepository : IStudentRepository
             .Where(f => ids.Contains(f.StudentId)).ToListAsync(ct).ConfigureAwait(false);
         List<StudentMovement> movements = await context.StudentMovements
             .Where(m => ids.Contains(m.StudentId)).ToListAsync(ct).ConfigureAwait(false);
+        int[] movementIds = movements.Select(m => m.Id).ToArray();
+        var transfers = await context.StudentTransfers.Where(t => t.MovementId.HasValue && movementIds.Contains(t.MovementId.Value))
+            .ToListAsync(ct).ConfigureAwait(false);
+        foreach (StudentTransfer transfer in transfers)
+        {
+            transfer.MovementId = null;
+        }
         List<Domain.Absences.Absence> absences = await context.Absences
             .Where(a => years.Contains(a.SchoolYear) && codes.Contains(a.StudentCode))
             .ToListAsync(ct).ConfigureAwait(false);
@@ -635,7 +786,7 @@ public sealed class EfStudentRepository : IStudentRepository
         Pencil2DbContext context = lease.Context;
         IQueryable<Student> baseQuery = context.Students
             .AsNoTracking()
-            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode);
+            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode && s.ArchivedAt == null);
 
         // M36: let SQLite count the summary and return only the filtered page
         // instead of materializing every student and filtering in memory.
@@ -672,9 +823,13 @@ public sealed class EfStudentRepository : IStudentRepository
         if (!string.IsNullOrWhiteSpace(searchTerm))
         {
             string pattern = "%" + EscapeLike(searchTerm.Trim()) + "%";
-            filtered = filtered.Where(s =>
-                EF.Functions.Like(s.FullName, pattern, "\\") ||
-                EF.Functions.Like(s.Code, pattern, "\\"));
+            filtered = context.Database.IsNpgsql()
+                ? filtered.Where(s =>
+                    EF.Functions.ILike(s.FullName, pattern, "\\") ||
+                    EF.Functions.ILike(s.Code, pattern, "\\"))
+                : filtered.Where(s =>
+                    EF.Functions.Like(s.FullName, pattern, "\\") ||
+                    EF.Functions.Like(s.Code, pattern, "\\"));
         }
 
         List<Student> rows = await filtered
@@ -714,6 +869,11 @@ public sealed class EfStudentRepository : IStudentRepository
             {
                 studentsById[row.Id] = row;
             }
+        }
+
+        if (studentsById.Values.FirstOrDefault(student => student.ArchivedAt != null) is Student archived)
+        {
+            ThrowIfArchived(archived);
         }
 
         int updated = 0;
@@ -757,7 +917,11 @@ public sealed class EfStudentRepository : IStudentRepository
             return new StudentMovementRow(
                 m.Id, m.StudentId, s?.Code, s?.FullName,
                 MovementTypeCodes.ToCode(m.MovementType), m.FromSection, m.ToSection,
-                m.MovementDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), m.Notes, m.SchoolYear);
+                m.MovementDate.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture), m.Notes, m.SchoolYear)
+            {
+                CurrentSection = s?.Section,
+                Level = s?.Level,
+            };
         }).ToList();
     }
 
@@ -784,6 +948,13 @@ public sealed class EfStudentRepository : IStudentRepository
         ArgumentNullException.ThrowIfNull(movement);
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
+        Student? owner = await context.Students.FirstOrDefaultAsync(
+            student => student.Id == movement.StudentId && student.SchoolYear == movement.SchoolYear, ct).ConfigureAwait(false);
+        if (owner is not null)
+        {
+            ThrowIfArchived(owner);
+        }
+
         context.StudentMovements.Add(movement);
         await context.SaveChangesAsync(ct).ConfigureAwait(false);
     }
@@ -799,6 +970,7 @@ public sealed class EfStudentRepository : IStudentRepository
             return 0;
         }
 
+        ThrowIfArchived(student);
         student.Section = section;
         // M28: the target section may not exist yet; create it before the FK check.
         await EnsureSectionsAsync(context, [student], student.CycleCode, ct).ConfigureAwait(false);
@@ -817,6 +989,7 @@ public sealed class EfStudentRepository : IStudentRepository
             return 0;
         }
 
+        ThrowIfArchived(student);
         student.Status = status;
         await context.SaveChangesAsync(ct).ConfigureAwait(false);
         return 1;
@@ -1077,6 +1250,14 @@ public sealed class EfStudentRepository : IStudentRepository
     /// character: <c>\</c> first, then <c>%</c> and <c>_</c>. Callers must pass
     /// <c>"\\"</c> to <see cref="EF.Functions.Like"/> for the clause to apply.
     /// </summary>
+    private static void ThrowIfArchived(Student student)
+    {
+        if (student.ArchivedAt is DateTime archivedAt)
+        {
+            throw RosterArchiveException.ForStudent(student.Id, student.Code, archivedAt);
+        }
+    }
+
     private static string EscapeLike(string value) =>
         value.Replace("\\", "\\\\", StringComparison.Ordinal)
             .Replace("%", "\\%", StringComparison.Ordinal)

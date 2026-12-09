@@ -588,7 +588,7 @@ public sealed class SchemaMigrationRecoveryTests
             {
                 await setup.GetService<IMigrator>().MigrateAsync(Migration0025);
                 await SeedPopulated0025DataAsync(setup);
-                await SqliteMigrationRunner.MigrateAsync(setup);
+                await SqliteMigrationRunner.MigrateToAsync(setup, Migration0026);
             }
 
             long auditCountBeforeReplay;
@@ -677,8 +677,8 @@ public sealed class SchemaMigrationRecoveryTests
                     VALUES (310, '2026/2027', 'secondary_collegial', 20, 'S20', 'MATH', 'MATH', 'CC1', NULL, 17.5, 10, 300, '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z');
                     INSERT INTO grade_import_changes (id, batch_id, grade_id, action, new_grade)
                     VALUES (320, 300, 310, 'insert', 17.5);
-                    INSERT INTO import_batches (id, actor_user_id, cycle_code, executor_instance_id, started_at_utc, status, committed_count, skipped_count, rejected_count, grade_batch_id, raw_coverage)
-                    VALUES (330, 1, 'secondary_collegial', 'exec-1', '2026-11-01T00:00:00.000Z', 'Committed', 1, 0, 0, 300, 'none');
+                    INSERT INTO import_batches (id, actor_user_id, school_year, cycle_code, executor_instance_id, started_at_utc, status, committed_count, skipped_count, rejected_count, grade_batch_id, raw_coverage)
+                    VALUES (330, 1, '2026/2027', 'secondary_collegial', 'exec-1', '2026-11-01T00:00:00.000Z', 'Committed', 1, 0, 0, 300, 'none');
 
                     INSERT INTO absences (id, student_id, student_code, month, absence_type, hours, days, school_year, cycle_code, created_at)
                     VALUES

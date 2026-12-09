@@ -1,4 +1,5 @@
 using Pencil2.Application.ImportCenter;
+using Pencil2.Application.Levels;
 using Xunit;
 
 namespace Pencil2.Application.Tests.ImportCenter;
@@ -196,5 +197,379 @@ public sealed class ImportPreflightPolicyTests
         Assert.True(result.CanProceed);
         Assert.False(result.IsBlocked);
         Assert.Null(result.PrimaryErrorCode);
+    }
+
+    [Fact]
+    public void MixedMassarRosterDoesNotCreateACycleMismatchBlock()
+    {
+        var context = new ImportContext(
+            "2026/2027", "INST001", "secondary_collegial", 1);
+        var rows = new List<ImportRow>
+        {
+            new(1, new Dictionary<string, string?> { ["level"] = "1AC" }),
+            new(2, new Dictionary<string, string?> { ["level"] = "1BAC" }),
+        };
+
+        PreflightResult result = ImportPreflight.Evaluate(
+            ImportKind.MassarStudents, "mixed.xlsx", context, parsedRows: rows);
+
+        Assert.True(result.CanProceed);
+        Assert.DoesNotContain(result.Checks, check =>
+            check.Key == "cycle" && check.IsBlocking);
+    }
+
+    [Theory]
+    [InlineData("secondary_collegial", "1BAC", "secondary_qualifiant")]
+    [InlineData("secondary_qualifiant", "1AC", "secondary_collegial")]
+    public void PureConfidentForeignRosterBlocksAndOffersOnlyTheUniqueSwitch(
+        string destinationCycle,
+        string sourceLevel,
+        string expectedTargetCycle)
+    {
+        var context = new ImportContext(
+            "2026/2027", "INST001", destinationCycle, 1);
+        var rows = new List<ImportRow>
+        {
+            new(1, new Dictionary<string, string?> { ["level"] = sourceLevel }),
+        };
+
+        PreflightResult result = ImportPreflight.Evaluate(
+            ImportKind.MassarStudents, "students.xlsx", context, parsedRows: rows);
+
+        Assert.True(result.IsBlocked);
+        Assert.Equal(ImportErrorCodes.CycleMismatch, result.PrimaryErrorCode);
+        Assert.Equal(expectedTargetCycle, result.Switch?.TargetCycleCode);
+    }
+
+    [Fact]
+    public void LaterWorksheetYearConflictBlocksTheWholeRoster()
+    {
+        var context = new ImportContext(
+            "2026/2027", "INST001", "secondary_collegial", 1);
+        var rows = new List<ImportRow>
+        {
+            new(1, new Dictionary<string, string?>
+            {
+                ["level"] = "1AC",
+                ["__sheet"] = "Current",
+                ["schoolYear"] = "2026/2027",
+                ["__sheet_year"] = "2026/2027",
+            }),
+            new(2, new Dictionary<string, string?>
+            {
+                ["level"] = "2AC",
+                ["__sheet"] = "Older",
+                ["schoolYear"] = "2025/2026",
+                ["__sheet_year"] = "2025/2026",
+            }),
+        };
+
+        PreflightResult result = ImportPreflight.Evaluate(
+            ImportKind.MassarStudents, "students.xlsx", context, parsedRows: rows);
+
+        Assert.True(result.IsBlocked);
+        Assert.Equal(ImportErrorCodes.SchoolYearMismatch, result.PrimaryErrorCode);
+        PreflightCheck yearConflict = Assert.Single(
+            result.BlockingChecks,
+            check => check.Key == "schoolYear");
+        Assert.Contains("متعارضة", yearConflict.Message);
+    }
+
+    [Fact]
+    public void ConflictingExplicitYearsPreventADestinationSwitch()
+    {
+        var context = new ImportContext(
+            "2026/2027", "INST001", "secondary_collegial", 1);
+        var rows = new List<ImportRow>
+        {
+            new(1, new Dictionary<string, string?>
+            {
+                ["level"] = "1BAC",
+                ["schoolYear"] = "2026/2027",
+            }),
+            new(2, new Dictionary<string, string?>
+            {
+                ["level"] = "2BAC",
+                ["schoolYear"] = "2025/2026",
+            }),
+        };
+
+        PreflightResult result = ImportPreflight.Evaluate(
+            ImportKind.MassarStudents, "students.xlsx", context, parsedRows: rows);
+
+        Assert.True(result.IsBlocked);
+        Assert.Null(result.Switch);
+    }
+
+    [Fact]
+    public void InstitutionWarningsAreRetainedForEveryExplicitWorksheetGroup()
+    {
+        var context = new ImportContext(
+            "2026/2027",
+            "INST001",
+            "secondary_collegial",
+            1,
+            InstitutionName: "المؤسسة الحالية");
+        var rows = new List<ImportRow>
+        {
+            new(1, new Dictionary<string, string?>
+            {
+                ["level"] = "1AC",
+                ["__sheet"] = "A",
+                ["__sheet_school"] = "مؤسسة ألف",
+            }),
+            new(2, new Dictionary<string, string?>
+            {
+                ["level"] = "2AC",
+                ["__sheet"] = "B",
+                ["__sheet_school"] = "مؤسسة باء",
+            }),
+        };
+
+        PreflightResult result = ImportPreflight.Evaluate(
+            ImportKind.MassarStudents, "students.xlsx", context, parsedRows: rows);
+
+        Assert.True(result.CanProceed);
+        PreflightCheck[] warnings = result.WarningChecks
+            .Where(check => check.Key == "institutionName")
+            .ToArray();
+        Assert.Equal(2, warnings.Length);
+        Assert.Contains(warnings, warning => warning.Message!.Contains('A'));
+        Assert.Contains(warnings, warning => warning.Message!.Contains('B'));
+    }
+
+    [Fact]
+    public void AbsenceL1SchoolCodeMismatchBlocksWithoutASwitch()
+    {
+        var context = new ImportContext("2025/2026", "INST001", "secondary_collegial", 1);
+        var metadata = new SheetMetadata("INST001", "1AC", "1AC-1", "2025/2026")
+        {
+            Extra = new Dictionary<string, string?>
+            {
+                ["absence.layout"] = "L1",
+                ["school_code"] = "OTHER01",
+                ["level"] = "1AC",
+                ["section"] = "1AC-1",
+            },
+        };
+        var rows = new List<ImportRow>
+        {
+            new(11, new Dictionary<string, string?> { ["level"] = "1AC", ["section"] = "1AC-1" }),
+        };
+
+        PreflightResult result = ImportPreflight.Evaluate(
+            ImportKind.Absences, "export_abs_mois_1.xlsx", context,
+            fileMetadata: metadata, parsedRows: rows);
+
+        Assert.True(result.IsBlocked);
+        Assert.Equal(ImportErrorCodes.InstitutionCodeMismatch, result.PrimaryErrorCode);
+        Assert.Contains(result.BlockingChecks, c => c.Key == "institutionCode" && c.Status == "mismatch");
+        Assert.Null(result.Switch);
+    }
+
+    [Fact]
+    public void AbsenceWithoutSchoolCodeProducesNoInstitutionCodeFinding()
+    {
+        var context = new ImportContext("2025/2026", "INST001", "secondary_collegial", 1);
+        var metadata = new SheetMetadata("INST001", "1AC", "1AC-1", "2025/2026")
+        {
+            Extra = new Dictionary<string, string?>
+            {
+                ["absence.layout"] = "L2",
+                ["level"] = "1AC",
+                ["section"] = "1AC-1",
+            },
+        };
+        var rows = new List<ImportRow>
+        {
+            new(12, new Dictionary<string, string?> { ["level"] = "1AC", ["section"] = "1AC-1" }),
+        };
+
+        PreflightResult result = ImportPreflight.Evaluate(
+            ImportKind.Absences, "export_abs_classe_x_mois_1.xlsx", context,
+            fileMetadata: metadata, parsedRows: rows);
+
+        Assert.True(result.CanProceed);
+        Assert.DoesNotContain(result.Checks, c => c.Key == "institutionCode");
+    }
+
+    [Fact]
+    public void AbsenceCycleMismatchSuggestsOnlyTheCycleSwitch()
+    {
+        var context = new ImportContext("2025/2026", "INST001", "secondary_collegial", 1);
+        var metadata = new SheetMetadata("", "الأولى باكالوريا", "1BAC-1", "2025/2026");
+        var rows = new List<ImportRow>
+        {
+            new(11, new Dictionary<string, string?> { ["level"] = "الأولى باكالوريا", ["section"] = "1BAC-1" }),
+        };
+
+        PreflightResult result = ImportPreflight.Evaluate(
+            ImportKind.Absences, "absences.xlsx", context,
+            fileMetadata: metadata, parsedRows: rows);
+
+        Assert.True(result.IsBlocked);
+        DestinationSwitch target = Assert.IsType<DestinationSwitch>(result.Switch);
+        Assert.Equal("secondary_qualifiant", target.TargetCycleCode);
+        Assert.Null(target.TargetSchoolYear);
+    }
+
+    [Fact]
+    public void AbsenceYearMismatchSuggestsOnlyTheYearSwitch()
+    {
+        var context = new ImportContext("2025/2026", "INST001", "secondary_collegial", 1);
+        var metadata = new SheetMetadata("", "1AC", "1AC-1", "2024/2025");
+        var rows = new List<ImportRow>
+        {
+            new(11, new Dictionary<string, string?> { ["level"] = "1AC", ["section"] = "1AC-1" }),
+        };
+
+        PreflightResult result = ImportPreflight.Evaluate(
+            ImportKind.Absences, "absences.xlsx", context,
+            fileMetadata: metadata, parsedRows: rows);
+
+        Assert.True(result.IsBlocked);
+        DestinationSwitch target = Assert.IsType<DestinationSwitch>(result.Switch);
+        Assert.Equal("2024/2025", target.TargetSchoolYear);
+        Assert.Null(target.TargetCycleCode);
+    }
+
+    [Fact]
+    public void AbsenceNefstatIsExplicitCycleEvidence()
+    {
+        var context = new ImportContext("2025/2026", "INST001", "secondary_collegial", 1);
+        var metadata = new SheetMetadata("", "", "", "2025/2026")
+        {
+            Extra = new Dictionary<string, string?>
+            {
+                ["absence.layout"] = "L1",
+                ["absence.nefstat"] = "3A31101110",
+            },
+        };
+        var rows = new List<ImportRow>
+        {
+            new(11, new Dictionary<string, string?> { ["level"] = "مستوى", ["section"] = "قسم" }),
+        };
+
+        PreflightResult result = ImportPreflight.Evaluate(
+            ImportKind.Absences, "export_abs_mois_1.xlsx", context,
+            fileMetadata: metadata, parsedRows: rows);
+
+        Assert.True(result.IsBlocked);
+        Assert.Contains(result.BlockingChecks, c => c.Key == "cycle" && c.Status == "mismatch");
+        Assert.Equal("secondary_qualifiant", result.Switch?.TargetCycleCode);
+    }
+
+    [Fact]
+    public void ConflictingAbsenceCycleEvidenceBlocksWithoutASwitch()
+    {
+        var context = new ImportContext("2025/2026", "INST001", "secondary_collegial", 1);
+        var rows = new List<ImportRow>
+        {
+            new(11, new Dictionary<string, string?> { ["level"] = "1AC", ["section"] = "1AC-1" }),
+            new(12, new Dictionary<string, string?> { ["level"] = "1BAC", ["section"] = "1BAC-1" }),
+        };
+
+        PreflightResult result = ImportPreflight.Evaluate(
+            ImportKind.Absences, "absences.xlsx", context, parsedRows: rows);
+
+        Assert.True(result.IsBlocked);
+        Assert.Contains(result.BlockingChecks, c => c.Key == "cycle" && c.Status == "conflict");
+        Assert.Null(result.Switch);
+    }
+
+    [Fact]
+    public void StudentStatusUnknownExplicitLevelBlocksWithoutASwitch()
+    {
+        var context = new ImportContext("2025/2026", "INST001", "secondary_collegial", 1);
+        var rows = new List<ImportRow>
+        {
+            new(2, new Dictionary<string, string?> { ["level"] = "مستوى غير معروف", ["section"] = "قسم" }),
+        };
+
+        PreflightResult result = ImportPreflight.Evaluate(
+            ImportKind.StudentStatus, "status.xlsx", context, parsedRows: rows);
+
+        Assert.True(result.IsBlocked);
+        Assert.Contains(result.BlockingChecks, c => c.Key == "cycle" && c.Status == "unknown");
+        Assert.Null(result.Switch);
+    }
+
+    [Fact]
+    public void TransferInstitutionMismatchSuppressesTheYearSwitch()
+    {
+        var context = new ImportContext(
+            "2025/2026", "INST001", "secondary_collegial", 1,
+            InstitutionName: "المؤسسة الحالية");
+        var metadata = new SheetMetadata("مؤسسة أخرى", "1AC", "1AC-1", "2024/2025");
+        var rows = new List<ImportRow>
+        {
+            new(3, new Dictionary<string, string?> { ["level"] = "1AC", ["section"] = "1AC-1" }),
+        };
+
+        PreflightResult result = ImportPreflight.Evaluate(
+            ImportKind.StudentDepartures, "departures.xlsx", context,
+            fileMetadata: metadata, parsedRows: rows);
+
+        Assert.True(result.IsBlocked);
+        Assert.Contains(result.Checks, c => c.Key == "institutionName" && c.Status == "mismatch");
+        Assert.Null(result.Switch);
+    }
+
+    [Theory]
+    [InlineData("الأولى بكالوريا", "secondary_qualifiant")]
+    [InlineData("الأولى باكالوريا", "secondary_qualifiant")]
+    [InlineData("الجذع المشترك العلمي", "secondary_qualifiant")]
+    [InlineData("tronc commun", "secondary_qualifiant")]
+    [InlineData("collegial", "secondary_collegial")]
+    [InlineData("qualifiant", "secondary_qualifiant")]
+    [InlineData("2A", "secondary_collegial")]
+    [InlineData("3A", "secondary_qualifiant")]
+    [InlineData("3APIC", "secondary_collegial")]
+    [InlineData("1AC", "secondary_collegial")]
+    [InlineData("الأولى إعدادي", "secondary_collegial")]
+    [InlineData("السادسة ابتدائي", "primary")]
+    [InlineData("مستوى غير معروف", null)]
+    [InlineData("", null)]
+    [InlineData("1APIC و الأولى باكالوريا", null)]
+    public void DetectCycleFromLevelLabelUsesSharedEvidence(string? label, string? expected)
+    {
+        Assert.Equal(expected, ImportPreflight.DetectCycleFromLevelLabel(label));
+    }
+
+    [Theory]
+    [InlineData("2a", "secondary_collegial")]
+    [InlineData("3A", "secondary_qualifiant")]
+    [InlineData("00", "primary")]
+    [InlineData("10", "primary")]
+    [InlineData("college", "secondary_collegial")]
+    [InlineData("qualifying", "secondary_qualifiant")]
+    [InlineData("3APIC", null)]
+    [InlineData("secondary_unknown", null)]
+    public void CanonicalizeCycleCodeMapsWholeAliasesOnly(string? code, string? expected)
+    {
+        Assert.Equal(expected, EducationCycles.CanonicalizeCycleCode(code));
+    }
+
+    [Fact]
+    public void MissingExplicitYearKeepsFilenameReviewPolicy()
+    {
+        var context = new ImportContext(
+            "2026/2027", "INST001", "secondary_collegial", 1);
+        var rows = new List<ImportRow>
+        {
+            new(1, new Dictionary<string, string?> { ["level"] = "1AC" }),
+        };
+
+        PreflightResult result = ImportPreflight.Evaluate(
+            ImportKind.MassarStudents,
+            "roster-2025-2026.xlsx",
+            context,
+            parsedRows: rows);
+
+        Assert.True(result.CanProceed);
+        Assert.True(result.RequiresReview);
+        PreflightCheck warning = Assert.Single(result.WarningChecks, check =>
+            check.Key == "schoolYear");
+        Assert.Equal("filename", warning.Source);
     }
 }

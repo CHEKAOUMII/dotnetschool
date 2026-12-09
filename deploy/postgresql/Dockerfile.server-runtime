@@ -1,0 +1,17 @@
+# Staging runtime wrapper. The build context is a framework-dependent
+# Linux publish output of Pencil2.Server for the Docker engine architecture.
+FROM mcr.microsoft.com/dotnet/aspnet:10.0
+
+WORKDIR /app
+
+ENV ASPNETCORE_URLS=http://+:8080 \
+    DOTNET_EnableDiagnostics=0
+
+COPY . .
+RUN chmod -R a+rX /app
+
+USER app
+
+EXPOSE 8080
+
+ENTRYPOINT ["dotnet", "Pencil2.Server.dll"]

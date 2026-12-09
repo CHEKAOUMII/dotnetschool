@@ -199,7 +199,7 @@ public sealed class ExamPaperTrackingRowViewModel : ObservableObject
 
 public sealed class ExamPaperTrackingViewModel : PageViewModel, IPageActivation
 {
-    private readonly ExamPaperTrackingService _service;
+    private readonly IExamPaperTracking _service;
     private readonly ISchoolYearProvider? _schoolYears;
     private readonly ICycleProvider? _cycles;
     private readonly INavigationService? _navigation;
@@ -244,7 +244,7 @@ public sealed class ExamPaperTrackingViewModel : PageViewModel, IPageActivation
     private string _correctionReason = string.Empty;
 
     public ExamPaperTrackingViewModel(
-        ExamPaperTrackingService service,
+        IExamPaperTracking service,
         ICommandErrorSink errors,
         ISchoolYearProvider? schoolYears = null,
         ICycleProvider? cycles = null,

@@ -1,0 +1,15 @@
+{
+  "unit": "src/Pencil2.Application/Auth/PageAccess.cs",
+  "files": 1,
+  "fingerprint": "985397fd8fdcf407",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 805,
+  "cases_hash": "92e16600dd42d1a3",
+  "generated": 876,
+  "dropped": 0,
+  "inapplicable": 71
+}

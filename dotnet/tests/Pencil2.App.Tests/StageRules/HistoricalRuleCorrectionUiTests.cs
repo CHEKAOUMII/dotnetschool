@@ -175,7 +175,6 @@ public sealed class HistoricalRuleCorrectionUiTests
         Assert.True((await services.GetRequiredService<LoginService>().LoginAsync("admin", Password)).Succeeded);
         AppSession session = services.GetRequiredService<AppSession>();
         await session.InitializeAfterLoginAsync();
-        await session.SetActiveSchoolYearAsync(Year);
         string cycle = services.GetRequiredService<IActorProvider>().Current.CycleCode!;
         var change = new RuleCorrectionChange(RuleCorrectionKind.Coefficient, false, Year, cycle,
             "TC", "TCS", "MATH", 8, 0, "reason", null);

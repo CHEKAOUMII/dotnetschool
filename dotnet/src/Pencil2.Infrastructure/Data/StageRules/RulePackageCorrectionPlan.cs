@@ -563,7 +563,7 @@ internal sealed class RulePackageCorrectionPlan
         if (type == typeof(SubjectWeightRule))
         {
             SubjectWeightRule row = (SubjectWeightRule)entry.Entity;
-            return WeightKey(row.SubjectCode, row.ExamWeightBps, row.ActivityWeightBps, row.Source);
+            return WeightKey(row.LevelCode, row.SubjectCode, row.ExamWeightBps, row.ActivityWeightBps, row.Source);
         }
 
         if (type == typeof(RuleCyclePolicy))
@@ -604,11 +604,15 @@ internal sealed class RulePackageCorrectionPlan
         ExamCountKey(expected.LevelCode, expected.SubjectCode, expected.ExamCount,
             RuleSourceExtensions.Parse(expected.Source));
 
-    private static string WeightKey(string subjectCode, int examWeightBps, int activityWeightBps, RuleSource source) =>
-        JsonSerializer.Serialize(new object?[] { "weight", subjectCode, examWeightBps, activityWeightBps, source });
+    private static string WeightKey(
+        string levelCode, string subjectCode, int examWeightBps, int activityWeightBps, RuleSource source) =>
+        JsonSerializer.Serialize(new object?[]
+        {
+            "weight", levelCode, subjectCode, examWeightBps, activityWeightBps, source,
+        });
 
     private static string WeightKey(RulePackageSubjectWeight expected) =>
-        WeightKey(expected.SubjectCode, expected.ExamWeightBps, expected.ActivityWeightBps,
+        WeightKey(expected.LevelCode, expected.SubjectCode, expected.ExamWeightBps, expected.ActivityWeightBps,
             RuleSourceExtensions.Parse(expected.Source));
 
     private static string PolicyKey(string algorithm, string effectiveFrom, string effectiveTo,
@@ -957,8 +961,8 @@ internal sealed class RulePackageCorrectionPlan
                     : type == ExamCountType
                         ? ExamCountKey((string)row["LevelCode"]!, (string)row["SubjectCode"]!,
                             (int)row["ExamCount"]!, (RuleSource)row["Source"]!)
-                        : WeightKey((string)row["SubjectCode"]!, (int)row["ExamWeightBps"]!,
-                            (int)row["ActivityWeightBps"]!, (RuleSource)row["Source"]!);
+                        : WeightKey((string)row["LevelCode"]!, (string)row["SubjectCode"]!,
+                            (int)row["ExamWeightBps"]!, (int)row["ActivityWeightBps"]!, (RuleSource)row["Source"]!);
                 if (!ConsumeNewRow(newPool, key))
                 {
                     throw new InvalidOperationException("The confirmed package successor contains an unreviewed row.");

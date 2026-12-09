@@ -1,0 +1,15 @@
+{
+  "unit": "src/Pencil2.Application/Profile/ProfileCorrection.cs",
+  "files": 1,
+  "fingerprint": "fd2afdbf5af8a23b",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 700,
+  "cases_hash": "4faaaa5ce9fee6ab",
+  "generated": 781,
+  "dropped": 0,
+  "inapplicable": 81
+}

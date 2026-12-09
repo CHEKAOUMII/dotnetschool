@@ -134,7 +134,7 @@ public sealed class SchoolIdentityServiceTests
             [SchoolIdentityKeys.SchoolName] = "ثانوية الفارابي",
             [SchoolIdentityKeys.SchoolYear] = "2024/2025",
             [SchoolIdentityKeys.MinistryLogoBase64] = ministryBase64,
-            [SchoolIdentityKeys.MinistryLogoScale] = "135",
+            [SchoolIdentityKeys.MinistryLogoScale] = "400",
             [SchoolIdentityKeys.LogoBase64] = institutionBase64,
             [SchoolIdentityKeys.LogoScale] = "85",
             [SchoolIdentityKeys.SealBase64] = sealBase64,
@@ -145,7 +145,7 @@ public sealed class SchoolIdentityServiceTests
 
         SchoolIdentity loaded = SchoolIdentity.FromMap(map);
         Assert.Equal(ministryBase64, loaded.MinistryLogoBase64);
-        Assert.Equal(135, loaded.MinistryLogoScale);
+        Assert.Equal(400, loaded.MinistryLogoScale);
         Assert.Equal(institutionBase64, loaded.LogoBase64);
         Assert.Equal(85, loaded.LogoScale);
         Assert.Equal(sealBase64, loaded.SealBase64);
@@ -155,6 +155,7 @@ public sealed class SchoolIdentityServiceTests
 
         IReadOnlyDictionary<string, string> serialized = loaded.ToMap();
         Assert.Equal(ministryBase64, serialized[SchoolIdentityKeys.MinistryLogoBase64]);
+        Assert.Equal("400", serialized[SchoolIdentityKeys.MinistryLogoScale]);
         Assert.Equal(institutionBase64, serialized[SchoolIdentityKeys.LogoBase64]);
         Assert.Equal(legacySignature, serialized[SchoolIdentityKeys.SignatureBase64]);
 
@@ -179,10 +180,26 @@ public sealed class SchoolIdentityServiceTests
         var store = new InMemorySchoolIdentityStore();
         var teacherService = new SchoolIdentityService(store, new StubActorProvider(Teacher), UnusedNormalizer);
 
-        var command = new SchoolIdentitySaveCommand(
-            "البلد", "الوزارة", "الأكاديمية", "المديرية", "المؤسسة", "C1",
-            "المدير", "مدير", "فاس", "فاس", "تذييل",
-            "", 100, "", 100, "", 100);
+        var command = new SchoolIdentitySaveCommand
+        {
+            Country = "البلد",
+            Ministry = "الوزارة",
+            Academy = "الأكاديمية",
+            Directorate = "المديرية",
+            SchoolName = "المؤسسة",
+            SchoolCode = "C1",
+            DirectorName = "المدير",
+            DirectorTitle = "مدير",
+            City = "فاس",
+            Commune = "فاس",
+            FooterText = "تذييل",
+            MinistryLogoBase64 = "",
+            MinistryLogoScale = 100,
+            LogoBase64 = "",
+            LogoScale = 100,
+            SealBase64 = "",
+            SealScale = 100,
+        };
 
         await Assert.ThrowsAsync<AuthorizationException>(() => teacherService.SaveAsync(command));
         Assert.Equal(0, store.SaveCount);
@@ -220,10 +237,26 @@ public sealed class SchoolIdentityServiceTests
             false, string.Empty, [], 0, 0, "ملف الصورة تالف."));
         var service = new SchoolIdentityService(store, new StubActorProvider(Admin), normalizer);
 
-        var badCommand = new SchoolIdentitySaveCommand(
-            "جديد", "جديد", "جديد", "جديد", "المؤسسة المعدلة", "999",
-            "اسم", "صفة", "المدينة", "الجماعة", "تذييل",
-            Convert.ToBase64String(CreateMinimalPngHeaderBytes(51, 50)), 140, oldLogo, 80, oldSeal, 95);
+        var badCommand = new SchoolIdentitySaveCommand
+        {
+            Country = "جديد",
+            Ministry = "جديد",
+            Academy = "جديد",
+            Directorate = "جديد",
+            SchoolName = "المؤسسة المعدلة",
+            SchoolCode = "999",
+            DirectorName = "اسم",
+            DirectorTitle = "صفة",
+            City = "المدينة",
+            Commune = "الجماعة",
+            FooterText = "تذييل",
+            MinistryLogoBase64 = Convert.ToBase64String(CreateMinimalPngHeaderBytes(51, 50)),
+            MinistryLogoScale = 140,
+            LogoBase64 = oldLogo,
+            LogoScale = 80,
+            SealBase64 = oldSeal,
+            SealScale = 95,
+        };
 
         ApplicationValidationException validationError =
             await Assert.ThrowsAsync<ApplicationValidationException>(() => service.SaveAsync(badCommand));
@@ -237,10 +270,26 @@ public sealed class SchoolIdentityServiceTests
         var validService = new SchoolIdentityService(store, new StubActorProvider(Admin), passingNormalizer);
 
         string newMinistry = Convert.ToBase64String(CreateMinimalPngHeaderBytes(64, 64));
-        var updateMinistryOnly = new SchoolIdentitySaveCommand(
-            initial.Country, initial.Ministry, initial.Academy, initial.Directorate, "ثانوية التميز", initial.SchoolCode,
-            initial.DirectorName, initial.DirectorTitle, initial.City, initial.Commune, initial.FooterText,
-            newMinistry, 150, oldLogo, 90, oldSeal, 110);
+        var updateMinistryOnly = new SchoolIdentitySaveCommand
+        {
+            Country = initial.Country,
+            Ministry = initial.Ministry,
+            Academy = initial.Academy,
+            Directorate = initial.Directorate,
+            SchoolName = "ثانوية التميز",
+            SchoolCode = initial.SchoolCode,
+            DirectorName = initial.DirectorName,
+            DirectorTitle = initial.DirectorTitle,
+            City = initial.City,
+            Commune = initial.Commune,
+            FooterText = initial.FooterText,
+            MinistryLogoBase64 = newMinistry,
+            MinistryLogoScale = 150,
+            LogoBase64 = oldLogo,
+            LogoScale = 90,
+            SealBase64 = oldSeal,
+            SealScale = 110,
+        };
 
         store.FailNextSave = true;
         await Assert.ThrowsAsync<InvalidOperationException>(() => validService.SaveAsync(updateMinistryOnly));

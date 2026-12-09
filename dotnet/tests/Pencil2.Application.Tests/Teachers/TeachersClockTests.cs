@@ -1,4 +1,5 @@
 ﻿using Pencil2.Application.Auth;
+using Pencil2.Application.Calendar;
 using Pencil2.Application.Teachers;
 using Pencil2.Application.Tests.Auth;
 using Pencil2.Domain.Common;
@@ -15,6 +16,17 @@ public sealed class TeachersClockTests
         new(1, "collegial", new HashSet<string> { "principal" });
 
     private static FixedTestClock FixedClock() => new(FixedNow);
+
+    private static TeacherService CreateService(ITeacherRepository repo)
+    {
+        var actor = new StubActorProvider(Writer);
+        FixedTestClock clock = FixedClock();
+        return new TeacherService(
+            repo,
+            actor,
+            clock,
+            guard: new AcademicWriteGuard(actor, PermissiveSchoolYearCalendarSnapshot.Instance, clock));
+    }
 
     private sealed class CapturingTeacherRepository : ITeacherRepository
     {
@@ -38,6 +50,8 @@ public sealed class TeachersClockTests
         }
 
         public int SoftDeleteByYear(string schoolYear, CancellationToken ct = default) => 0;
+        public IReadOnlyList<Teacher> ListActiveForCycle(string schoolYear, string cycleCode, CancellationToken ct = default) => [];
+        public void Update(Teacher teacher, DateTime? expectedUpdatedAt, CancellationToken ct = default) => Update(teacher, ct);
     }
 
 
@@ -64,7 +78,7 @@ public sealed class TeachersClockTests
     public void AddingATeacherUsesTheInjectedClock()
     {
         var repo = new CapturingTeacherRepository();
-        var service = new TeacherService(repo, new StubActorProvider(Writer), FixedClock());
+        var service = CreateService(repo);
 
         TeacherFailure? failure = service.Add(Upsert());
 
@@ -86,7 +100,7 @@ public sealed class TeachersClockTests
         };
         var repo = new CapturingTeacherRepository();
         repo.Update(existing);
-        var service = new TeacherService(repo, new StubActorProvider(Writer), FixedClock());
+        var service = CreateService(repo);
 
         TeacherFailure? failure = service.Update(1, Upsert());
 
@@ -98,7 +112,7 @@ public sealed class TeachersClockTests
     public void AddingATeacherForNonCurrentYearIsRefused()
     {
         var repo = new CapturingTeacherRepository();
-        var service = new TeacherService(repo, new StubActorProvider(Writer), FixedClock());
+        var service = CreateService(repo);
 
         BusinessRuleException error = Assert.Throws<BusinessRuleException>(
             () => service.Add(new TeacherUpsert("Teacher", "2025/2026", null, null, null, null, null)));

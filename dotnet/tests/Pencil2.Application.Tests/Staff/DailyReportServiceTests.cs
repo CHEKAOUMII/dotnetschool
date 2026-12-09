@@ -76,17 +76,44 @@ public sealed class DailyReportServiceTests
     {
         public List<CompensationSession> Rows { get; } = [];
 
+        /// <summary>When set, the completion read returns this list instead of filtering <see cref="Rows"/>.</summary>
+        public IReadOnlyList<CompensationSession>? CompletedRows { get; set; }
+
+        public int QueryCalls { get; private set; }
+
+        public int YearListCalls { get; private set; }
+
+        public int CompletedCalls { get; private set; }
+
         public Task<CompensationSeedOutcome> InsertIgnoreBatchAsync(
             IReadOnlyList<CompensationSession> rows, CancellationToken ct = default) =>
             throw new NotSupportedException();
 
         public Task<IReadOnlyList<CompensationSession>> QueryAsync(
-            CompensationFilter filter, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyList<CompensationSession>>(Rows);
+            CompensationFilter filter, CancellationToken ct = default)
+        {
+            QueryCalls++;
+            return Task.FromResult<IReadOnlyList<CompensationSession>>(Rows);
+        }
 
         public Task<IReadOnlyList<CompensationSession>> ListByYearAsync(
-            string schoolYear, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyList<CompensationSession>>(Rows);
+            string schoolYear, CancellationToken ct = default)
+        {
+            YearListCalls++;
+            return Task.FromResult<IReadOnlyList<CompensationSession>>(Rows);
+        }
+
+        public Task<IReadOnlyList<CompensationSession>> ListCompletedOnDateAsync(
+            string schoolYear, DateOnly day, CancellationToken ct = default)
+        {
+            CompletedCalls++;
+            IReadOnlyList<CompensationSession> matches = CompletedRows ?? Rows
+                .Where(row => row.SchoolYear == schoolYear
+                    && row.Compensated
+                    && (row.CompensatedDate ?? row.AbsenceDate) == day)
+                .ToList();
+            return Task.FromResult(matches);
+        }
 
         public Task<int> CountFilteredAsync(
             CompensationFilter filter, CancellationToken ct = default) => Task.FromResult(Rows.Count);
@@ -306,6 +333,8 @@ public sealed class DailyReportServiceTests
         public void Update(Teacher teacher, CancellationToken ct = default) => throw new NotImplementedException();
         public void SoftDelete(int id, CancellationToken ct = default) => throw new NotImplementedException();
         public int SoftDeleteByYear(string schoolYear, CancellationToken ct = default) => throw new NotImplementedException();
+        public IReadOnlyList<Teacher> ListActiveForCycle(string schoolYear, string cycleCode, CancellationToken ct = default) => [];
+        public void Update(Teacher teacher, DateTime? expectedUpdatedAt, CancellationToken ct = default) => Update(teacher, ct);
     }
 
     private static StaffLesson Lesson(
@@ -1163,4 +1192,132 @@ public sealed class DailyReportServiceTests
         Assert.Equal(DailyReportService.MissingTeacherNameLabel, session.TeacherName);
         Assert.Equal("3AS", session.Section);
     }
+
+    [Fact]
+    public async Task CompensationReportReusesTheDayReadAndKeepsEarlierCompletions()
+    {
+        DateOnly earlier = Monday.AddDays(-7);
+        FakeCompensationRepository compensation = new();
+        compensation.Rows.Add(Session(2, Monday, Monday, compensated: true, slot: "h1", section: "1AS"));
+        compensation.Rows.Add(Session(4, Monday, null, compensated: false, slot: "h2", section: "1AS"));
+        compensation.CompletedRows =
+        [
+            Session(2, Monday, Monday, compensated: true, slot: "h1", section: "1AS"),
+            Session(1, earlier, Monday, compensated: true, slot: "h3", section: "2AS", teacher: "سعاد بناني"),
+            Session(5, Monday, null, compensated: true, slot: "h4", section: "3AS", teacher: "أستاذ بلا تاريخ"),
+        ];
+
+        DailyReportDto report = await CreateService(
+            new FakeAttendanceRepository(), new FakeTimetable(), compensation,
+            new FakeCompensationService(), new FakeTagNoteService(), Admin())
+            .BuildAsync(Monday);
+
+        Assert.Equal(1, compensation.QueryCalls);
+        Assert.Equal(1, compensation.CompletedCalls);
+        Assert.Equal(0, compensation.YearListCalls);
+        Assert.Equal(1, report.CompensatedDone);
+        Assert.Equal(2, report.CompensatedTotal);
+        Assert.NotNull(report.CompensatedToday);
+        IReadOnlyList<DailyReportCompensatedSessionRow> compensatedToday = report.CompensatedToday;
+        Assert.Equal(["h1", "h3", "h4"], compensatedToday.Select(row => row.PeriodSlot).ToList());
+        Assert.Equal(earlier, compensatedToday[1].AbsenceDate);
+        Assert.Equal(Monday, compensatedToday[2].AbsenceDate);
+    }
+
+    [Fact]
+    public async Task CompensationReportKeepsCompletionListEmptyWhenTheCompletionReadReturnsNoRows()
+    {
+        FakeCompensationRepository compensation = new()
+        {
+            CompletedRows = [],
+        };
+        compensation.Rows.Add(Session(2, Monday, Monday, compensated: true, slot: "h1", section: "1AS"));
+
+        DailyReportDto report = await CreateService(
+            new FakeAttendanceRepository(), new FakeTimetable(), compensation,
+            new FakeCompensationService(), new FakeTagNoteService(), Admin())
+            .BuildAsync(Monday);
+
+        Assert.Equal(1, compensation.QueryCalls);
+        Assert.Equal(1, compensation.CompletedCalls);
+        Assert.Equal(0, compensation.YearListCalls);
+        Assert.NotNull(report.CompensatedToday);
+        Assert.Empty(report.CompensatedToday);
+        Assert.Equal(1, report.CompensatedDone);
+        Assert.Equal(1, report.CompensatedTotal);
+    }
+
+    [Fact]
+    public async Task NoCandidatesStillReadsCompensationOnce()
+    {
+        FakeCompensationRepository compensation = new();
+        compensation.Rows.Add(Session(
+            1, Monday.AddDays(-2), Monday, compensated: true, slot: "h3", section: "2AS"));
+        FakeCompensationService seed = new();
+
+        DailyReportDto report = await CreateService(
+            new FakeAttendanceRepository(), new FakeTimetable(), compensation,
+            seed, new FakeTagNoteService(), Admin())
+            .BuildAsync(Monday);
+
+        Assert.Empty(seed.SeedCalculatedCalls);
+        Assert.Equal(DailyReportPersistenceStatus.Seeded, report.CompensationPersistence?.Status);
+        Assert.Equal(0, report.CompensationPersistence?.Inserted);
+        Assert.Equal(1, compensation.QueryCalls);
+        Assert.Equal(1, compensation.CompletedCalls);
+        Assert.Equal(0, compensation.YearListCalls);
+        Assert.Equal(0, report.CompensatedDone);
+        Assert.Equal(0, report.CompensatedTotal);
+        Assert.NotNull(report.CompensatedToday);
+        DailyReportCompensatedSessionRow row = Assert.Single(report.CompensatedToday);
+        Assert.Equal(Monday.AddDays(-2), row.AbsenceDate);
+    }
+
+    [Fact]
+    public async Task AdministrativeReportSkipsCompensationReads()
+    {
+        FakeCompensationRepository compensation = new();
+        compensation.Rows.Add(Session(1, Monday, Monday, compensated: true, slot: "h1", section: "1AS"));
+        FakeAttendanceRepository attendance = new();
+        attendance.Absences.Add(Absence());
+        FakeTimetable timetable = new();
+        timetable.LessonsByTeacher["1"] = [Lesson("1AS", "h1", 1)];
+
+        DailyReportDto report = await CreateService(
+            attendance, timetable, compensation, new FakeCompensationService(),
+            new FakeTagNoteService(), Admin())
+            .BuildAsync(Monday, administrative: true);
+
+        Assert.Equal(0, compensation.QueryCalls);
+        Assert.Equal(0, compensation.CompletedCalls);
+        Assert.Equal(0, compensation.YearListCalls);
+        Assert.Equal(0, report.CompensatedDone);
+        Assert.Equal(0, report.CompensatedTotal);
+        Assert.NotNull(report.CompensatedToday);
+        Assert.Empty(report.CompensatedToday);
+        Assert.False(report.SessionsNeedingCompensation[0].Persisted);
+    }
+
+    private static CompensationSession Session(
+        int id,
+        DateOnly absenceDate,
+        DateOnly? compensatedDate,
+        bool compensated,
+        string slot,
+        string section,
+        string teacher = "أحمد العلمي") =>
+        new()
+        {
+            Id = id,
+            AbsenceDate = absenceDate,
+            Compensated = compensated,
+            CompensatedDate = compensatedDate,
+            TeacherId = 1,
+            TeacherName = teacher,
+            Section = section,
+            PeriodSlot = slot,
+            PeriodTime = "08:30-09:30",
+            Subject = "رياضيات",
+            SchoolYear = Year,
+        };
 }

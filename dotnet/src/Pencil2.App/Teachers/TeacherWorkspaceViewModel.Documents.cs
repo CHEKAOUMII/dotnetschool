@@ -2,6 +2,7 @@
 using System.Globalization;
 using Pencil2.App.Common.Documents;
 using Pencil2.App.Teachers.Documents;
+using Pencil2.Application.ImportCenter;
 using Pencil2.Application.SettingsMin;
 using Pencil2.App.Services;
 using Pencil2.Application.Teachers;
@@ -12,15 +13,40 @@ public sealed partial class TeacherWorkspaceViewModel
 {
     private void RequestReturnToList()
     {
+        if (IsEditorOpen)
+        {
+            return;
+        }
+        CancelPendingEditorOpen();
         if (_editor?.IsDirty == true)
         {
-            Feedback("احفظ تعديل البيانات الأساسية أو ألغِه قبل الرجوع إلى اللائحة.", true);
+            ReportFailure("احفظ تعديل البيانات الأساسية أو ألغِه قبل الرجوع إلى اللائحة.");
             return;
         }
         if (EnsureProfileSaved())
         {
-            IsEditorOpen = false;
+            _isEditorHostActive = false;
+            CloseCommand.NotifyCanExecuteChanged();
+            OpenEditorCommand.NotifyCanExecuteChanged();
             CloseRequested?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private bool CanCloseWorkspace() =>
+        _isEditorHostActive
+        && !IsEditorOpen
+        && (!IsBusy || _editorOpenCancellation is not null);
+
+    private void CancelPendingEditorOpen()
+    {
+        CancellationTokenSource? pending = _editorOpenCancellation;
+        _editorOpenGeneration++;
+        _editorOpenCancellation = null;
+        pending?.Cancel();
+        if (pending is not null)
+        {
+            _editor?.Cancel();
+            CloseCommand.NotifyCanExecuteChanged();
         }
     }
 
@@ -28,40 +54,50 @@ public sealed partial class TeacherWorkspaceViewModel
     {
         if (!HasTeacher)
         {
-            Feedback("لم تُحمّل بيانات الأستاذ بعد.", true);
+            ReportFailure("لم تُحمّل بيانات الأستاذ بعد.");
             return;
         }
         if (!IsEditable)
         {
-            Feedback("هذه السنة الدراسية للقراءة فقط؛ لا يمكن حفظ بيانات الورقة الشخصية.", true);
+            ReportFailure("هذه السنة الدراسية للقراءة فقط؛ لا يمكن حفظ بيانات الورقة الشخصية.");
             return;
         }
-        if (!TryParseDouble(WeeklySupportHoursText, "ساعات الدعم", out double? support, out string? error))
+        if (!TryBuildProfileDetails(out TeacherProfileDetailsData? data, out string? error))
         {
-            Feedback(error!, true);
+            ReportFailure(error!);
             return;
         }
-        if (!TryParseDouble(WeeklyActivityHoursText, "ساعات الأنشطة", out double? activity, out error))
+
+        TeacherProfileSaveResult result = await _profiles.SaveAsync(new TeacherProfileSaveRequest(
+            TeacherId, SchoolYear, data!,
+            Qualifications.Select(q => q.ToEntry()).ToList(),
+            ServiceHistory.Select(s => s.ToEntry()).ToList(),
+            _profile?.UpdatedAt, _profile is null), ct).ConfigureAwait(true);
+        if (!result.Succeeded)
         {
-            Feedback(error!, true);
+            ReportFailure(result.ErrorMessage ?? "تعذر حفظ بيانات الورقة الشخصية.");
             return;
         }
-        if (!TryParseDouble(InspectionScoreText, "نقطة التفتيش", out double? inspection, out error))
+        _profile = result.Snapshot;
+        if (await LoadAsync(TeacherId, SchoolYear, CycleCode, ct).ConfigureAwait(true))
         {
-            Feedback(error!, true);
-            return;
+            ReportSuccess("تم حفظ بيانات الورقة الشخصية.");
         }
-        if (!TryParseDouble(AdministrativeScoreText, "النقطة الإدارية", out double? administrative, out error))
+    }
+
+    private bool TryBuildProfileDetails(out TeacherProfileDetailsData? data, out string? error)
+    {
+        data = null;
+        if (!TryParseDouble(WeeklySupportHoursText, "ساعات الدعم", out double? support, out error)
+            || !TryParseDouble(WeeklyActivityHoursText, "ساعات الأنشطة", out double? activity, out error)
+            || !TryParseDouble(InspectionScoreText, "نقطة التفتيش", out double? inspection, out error)
+            || !TryParseDouble(AdministrativeScoreText, "النقطة الإدارية", out double? administrative, out error)
+            || !TryParseInt(ChildrenCountText, "عدد الأطفال", out int? children, out error))
         {
-            Feedback(error!, true);
-            return;
+            return false;
         }
-        if (!TryParseInt(ChildrenCountText, "عدد الأطفال", out int? children, out error))
-        {
-            Feedback(error!, true);
-            return;
-        }
-        TeacherProfileDetailsData data = new()
+
+        data = new TeacherProfileDetailsData
         {
             Nationality = Nationality,
             SalaryScale = SalaryScale,
@@ -93,21 +129,7 @@ public sealed partial class TeacherWorkspaceViewModel
             ReferenceWeeklyHours = SelectedReferenceOption?.Hours,
             Notes = Notes,
         };
-        TeacherProfileSaveResult result = await _profiles.SaveAsync(new TeacherProfileSaveRequest(
-            TeacherId, SchoolYear, data,
-            Qualifications.Select(q => q.ToEntry()).ToList(),
-            ServiceHistory.Select(s => s.ToEntry()).ToList(),
-            _profile?.UpdatedAt, _profile is null), ct).ConfigureAwait(true);
-        if (!result.Succeeded)
-        {
-            Feedback(result.ErrorMessage ?? "تعذر حفظ بيانات الورقة الشخصية.", true);
-            return;
-        }
-        _profile = result.Snapshot;
-        if (await LoadAsync(TeacherId, SchoolYear, CycleCode, ct).ConfigureAwait(true))
-        {
-            Feedback("تم حفظ بيانات الورقة الشخصية.", false);
-        }
+        return true;
     }
     private void AddQualification() =>
         Qualifications.Add(new TeacherQualificationRow(
@@ -137,26 +159,74 @@ public sealed partial class TeacherWorkspaceViewModel
         {
             return;
         }
-        if (_editor is null || !CanEditCore)
+        if (_editor is null || !_isEditorHostActive || !HasTeacher || IsEditorOpen)
         {
-            Feedback("التعديل الأساسي غير متاح في هذه السنة أو لهذا الحساب.", true);
+            ReportFailure("التعديل الأساسي غير متاح في هذه السنة أو لهذا الحساب.");
             return;
         }
-        if (await _editor.BeginEditAsync(TeacherId, ct).ConfigureAwait(true))
+
+        int teacherId = TeacherId;
+        string year = SchoolYear;
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, PageToken);
+        CancelPendingEditorOpen();
+        int generation = ++_editorOpenGeneration;
+        _editorOpenCancellation = cancellation;
+        CloseCommand.NotifyCanExecuteChanged();
+        try
         {
-            IsEditorOpen = true;
+            bool loaded = await _editor
+                .BeginEditAsync(teacherId, cancellation.Token)
+                .ConfigureAwait(true);
+            cancellation.Token.ThrowIfCancellationRequested();
+            if (generation != _editorOpenGeneration
+                || !ReferenceEquals(_editorOpenCancellation, cancellation)
+                || !_isEditorHostActive
+                || !HasTeacher
+                || teacherId != TeacherId
+                || !string.Equals(year, SchoolYear, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            if (loaded)
+            {
+                IsEditorOpen = true;
+            }
+            else
+            {
+                ReportFailure(_editor.StatusMessage ?? "تعذر فتح نموذج التعديل.");
+            }
         }
-        else
+        catch (OperationCanceledException)
         {
-            Feedback(_editor.StatusMessage ?? "تعذر فتح نموذج التعديل.", true);
+        }
+        finally
+        {
+            if (ReferenceEquals(_editorOpenCancellation, cancellation))
+            {
+                _editorOpenCancellation = null;
+                CloseCommand.NotifyCanExecuteChanged();
+            }
         }
     }
 
-    private void CloseEditor() => IsEditorOpen = false;
+    private void CloseEditor()
+    {
+        CancelPendingEditorOpen();
+        if (IsEditorOpen && _editor?.CloseCommand.CanExecute(null) == true)
+        {
+            _editor.CloseCommand.Execute(null);
+        }
+    }
 
     private void OnDetailDeleted(object? sender, int teacherId)
     {
-        Feedback("تم حذف الأستاذ؛ سيتم الرجوع إلى اللائحة.", false);
+        ReportSuccess("تم حذف الأستاذ؛ سيتم الرجوع إلى اللائحة.");
+        CancelPendingEditorOpen();
+        _isEditorHostActive = false;
+        IsEditorOpen = false;
+        CloseCommand.NotifyCanExecuteChanged();
+        OpenEditorCommand.NotifyCanExecuteChanged();
         CloseRequested?.Invoke(this, EventArgs.Empty);
     }
 
@@ -168,73 +238,104 @@ public sealed partial class TeacherWorkspaceViewModel
         _reloadAfterEditorCommand.Execute(null);
     }
 
+    private void OnEditorCloseRequested(object? sender, EventArgs e) => IsEditorOpen = false;
+
     private async Task ReloadAfterEditorAsync(CancellationToken ct)
     {
-        IsEditorOpen = false;
-        try
+        if (await LoadAsync(TeacherId, SchoolYear, CycleCode, ct).ConfigureAwait(true))
         {
-            if (await LoadAsync(TeacherId, SchoolYear, CycleCode, ct).ConfigureAwait(true))
-            {
-                Feedback("تم حفظ التعديل الأساسي.", false);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-        }
-        catch (Exception ex)
-        {
-            ReportError(ex);
+            ReportSuccess("تم حفظ التعديل الأساسي.");
         }
     }
 
-    private void Feedback(string message, bool error)
+    private void ReportSuccess(string message)
     {
         StatusMessage = message;
-        StatusIsError = error;
-        _messages?.Toast(message, error ? MessageSeverity.Error : MessageSeverity.Success);
+        StatusIsError = false;
+        _messages?.Toast(message, MessageSeverity.Success);
     }
-    private async Task<TeacherDocumentSnapshot?> BuildSnapshotAsync(bool personalForm, CancellationToken ct)
+
+    private void ReportFailure(string message)
+    {
+        StatusMessage = message;
+        StatusIsError = true;
+        _messages?.Toast(message, MessageSeverity.Error);
+    }
+
+    private bool EnsureDocumentSourceLoaded()
     {
         if (!EnsureProfileSaved())
         {
-            return null;
+            return false;
         }
         if (_data is null)
         {
-            Feedback("لم تُحمّل بيانات الأستاذ بعد.", true);
-            return null;
+            ReportFailure("لم تُحمّل بيانات الأستاذ بعد.");
+            return false;
         }
-        if (personalForm && !HasLessons)
+
+        return true;
+    }
+
+    private TeacherDocumentOptions CurrentDocumentOptions() =>
+        new(
+            SelectedCardScopeOption?.Scope ?? TeacherCardScope.Comprehensive,
+            CardIncludeContact, CardIncludeQualifications, CardIncludeFamily,
+            CardIncludeService, CardIncludeTeaching);
+
+    private async Task<TeacherDocumentSnapshot?> BuildCardSnapshotAsync(CancellationToken ct)
+    {
+        if (!EnsureDocumentSourceLoaded())
         {
-            Feedback(TimetableProblemMessage ?? "لا توجد حصص محفوظة لإصدار الورقة الشخصية.", true);
             return null;
         }
-        if (personalForm && AssignmentProblemMessage is { } assignmentProblem)
+
+        TeacherDocumentOptions options = CurrentDocumentOptions();
+        string context = $"بطاقة {(options.CardScope == TeacherCardScope.Concise ? "مختصرة" : "جامعة")} — {TeacherDocumentLabels.Cycle(CycleCode)}";
+        return await CreateDocumentSnapshotAsync(isPersonalForm: false, context, options, ct).ConfigureAwait(true);
+    }
+
+    private async Task<TeacherDocumentSnapshot?> BuildPersonalFormSnapshotAsync(CancellationToken ct)
+    {
+        if (!EnsureDocumentSourceLoaded())
         {
-            Feedback(assignmentProblem, true);
             return null;
         }
+        if (!HasLessons)
+        {
+            ReportFailure(TimetableProblemMessage ?? "لا توجد حصص محفوظة لإصدار الورقة الشخصية.");
+            return null;
+        }
+        if (AssignmentProblemMessage is { } assignmentProblem)
+        {
+            ReportFailure(assignmentProblem);
+            return null;
+        }
+
+        return await CreateDocumentSnapshotAsync(
+            isPersonalForm: true,
+            "الورقة الشخصية — بيانات محفوظة",
+            CurrentDocumentOptions(),
+            ct).ConfigureAwait(true);
+    }
+
+    private async Task<TeacherDocumentSnapshot> CreateDocumentSnapshotAsync(
+        bool isPersonalForm, string context, TeacherDocumentOptions options, CancellationToken ct)
+    {
         DocumentBrandingSnapshot? branding = null;
         if (_identity is not null)
         {
             SchoolIdentity identity = await _identity.GetAsync(ct).ConfigureAwait(true);
             branding = DocumentBrandingSnapshot.FromIdentity(identity, SchoolYear, ShowSeal);
         }
-        TeacherDocumentOptions options = new(
-            SelectedCardScopeOption?.Scope ?? TeacherCardScope.Comprehensive,
-            CardIncludeContact, CardIncludeQualifications, CardIncludeFamily,
-            CardIncludeService, CardIncludeTeaching);
-        string context = personalForm
-            ? "الورقة الشخصية — بيانات محفوظة"
-            : $"بطاقة {(options.CardScope == TeacherCardScope.Concise ? "مختصرة" : "جامعة")} — {TeacherDocumentLabels.Cycle(CycleCode)}";
         TeacherDocumentSnapshot snapshot = new()
         {
             DocumentSchoolYear = SchoolYear,
             Cycle = CycleCode,
             Context = context,
             CapturedAt = _clock.GetLocalNow(),
-            IsPersonalForm = personalForm,
-            Teacher = TeacherDocumentSnapshot.CloneTeacher(_data.Teacher),
+            IsPersonalForm = isPersonalForm,
+            Teacher = TeacherDocumentSnapshot.CloneTeacher(_data!.Teacher),
             Profile = TeacherDocumentSnapshot.CloneProfile(_profile),
             Affiliations = _detail?.AffiliationRows.Select(row => row.CycleCode).ToList() ?? [],
             TeachingRows = _data.TimetableSections.ToArray(),
@@ -249,24 +350,58 @@ public sealed partial class TeacherWorkspaceViewModel
         return snapshot.WithComputedInputSize();
     }
 
-    private Task PreviewCardAsync(CancellationToken ct) => PreviewAsync(false, ct);
-
-    private Task PreviewPersonalFormAsync(CancellationToken ct) => PreviewAsync(true, ct);
-
-    private async Task PreviewAsync(bool personalForm, CancellationToken ct)
+    private bool EnsurePreviewAvailable()
     {
-        if (_documents is null)
+        if (_documents is not null)
         {
-            Feedback("معاينة PDF غير متاحة في هذا التشغيل.", true);
+            return true;
+        }
+
+        ReportFailure("معاينة PDF غير متاحة في هذا التشغيل.");
+        return false;
+    }
+
+    private bool EnsurePrinterAvailable()
+    {
+        if (_printer is not null)
+        {
+            return true;
+        }
+
+        ReportFailure("الطباعة غير متاحة في هذا التشغيل.");
+        return false;
+    }
+
+    private async Task PreviewCardAsync(CancellationToken ct)
+    {
+        if (!EnsurePreviewAvailable())
+        {
             return;
         }
-        TeacherDocumentSnapshot? snapshot = await BuildSnapshotAsync(personalForm, ct).ConfigureAwait(true);
+
+        TeacherDocumentSnapshot? snapshot = await BuildCardSnapshotAsync(ct).ConfigureAwait(true);
+        await OpenPreviewAsync(snapshot, ct).ConfigureAwait(true);
+    }
+
+    private async Task PreviewPersonalFormAsync(CancellationToken ct)
+    {
+        if (!EnsurePreviewAvailable())
+        {
+            return;
+        }
+
+        TeacherDocumentSnapshot? snapshot = await BuildPersonalFormSnapshotAsync(ct).ConfigureAwait(true);
+        await OpenPreviewAsync(snapshot, ct).ConfigureAwait(true);
+    }
+
+    private async Task OpenPreviewAsync(TeacherDocumentSnapshot? snapshot, CancellationToken ct)
+    {
         if (snapshot is null)
         {
             return;
         }
         var document = snapshot.ToPdfDocument();
-        PreviewAdmission admission = await _documents.TryOpenPreviewAsync(
+        PreviewAdmission admission = await _documents!.TryOpenPreviewAsync(
             new PdfPreviewRequest(snapshot.ToPdfMetadata(), document, snapshot.InputSize), ct)
             .ConfigureAwait(true);
         DocumentPreviewFeedback.NotifyIfClosing(admission, _messages, message =>
@@ -276,29 +411,29 @@ public sealed partial class TeacherWorkspaceViewModel
         });
     }
 
-    private Task PrintCardAsync(CancellationToken ct) => PrintAsync(false, ct);
-
-    private Task PrintPersonalFormAsync(CancellationToken ct) => PrintAsync(true, ct);
-
-    private async Task PrintAsync(bool personalForm, CancellationToken ct)
+    private async Task PrintCardAsync(CancellationToken ct)
     {
-        if (_printer is null)
-        {
-            Feedback("الطباعة غير متاحة في هذا التشغيل.", true);
-            return;
-        }
-        TeacherDocumentSnapshot? snapshot = await BuildSnapshotAsync(personalForm, ct).ConfigureAwait(true);
-        if (snapshot is null)
+        if (!EnsurePrinterAvailable())
         {
             return;
         }
-        if (personalForm)
+
+        if (await BuildCardSnapshotAsync(ct).ConfigureAwait(true) is { } snapshot)
         {
-            await _printer.PrintPersonalFormAsync(snapshot, ct).ConfigureAwait(true);
+            await _printer!.PrintCardAsync(snapshot, ct).ConfigureAwait(true);
         }
-        else
+    }
+
+    private async Task PrintPersonalFormAsync(CancellationToken ct)
+    {
+        if (!EnsurePrinterAvailable())
         {
-            await _printer.PrintCardAsync(snapshot, ct).ConfigureAwait(true);
+            return;
+        }
+
+        if (await BuildPersonalFormSnapshotAsync(ct).ConfigureAwait(true) is { } snapshot)
+        {
+            await _printer!.PrintPersonalFormAsync(snapshot, ct).ConfigureAwait(true);
         }
     }
     private static bool TryParseDouble(
@@ -310,7 +445,7 @@ public sealed partial class TeacherWorkspaceViewModel
         {
             return true;
         }
-        string normalized = text.Trim().Replace('٫', '.').Replace(',', '.');
+        string normalized = ImportNormalizer.ToLatinDigits(text).Trim().Replace('٫', '.').Replace(',', '.');
         if (!double.TryParse(normalized, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed)
             || !double.IsFinite(parsed))
         {
@@ -330,7 +465,8 @@ public sealed partial class TeacherWorkspaceViewModel
         {
             return true;
         }
-        if (!int.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed))
+        string normalized = ImportNormalizer.ToLatinDigits(text).Trim();
+        if (!int.TryParse(normalized, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed))
         {
             error = $"{label}: عدد صحيح مطلوب";
             return false;
@@ -348,6 +484,9 @@ public sealed partial class TeacherWorkspaceViewModel
             return;
         }
         _workspaceDisposed = true;
+        CancelPendingEditorOpen();
+        _isEditorHostActive = false;
+        IsEditorOpen = false;
         if (_detail is not null)
         {
             _detail.Deleted -= OnDetailDeleted;
@@ -358,6 +497,8 @@ public sealed partial class TeacherWorkspaceViewModel
         if (_editor is not null)
         {
             _editor.Saved -= OnEditorSaved;
+            _editor.CloseRequested -= OnEditorCloseRequested;
+            _editor.PropertyChanged -= OnEditorPropertyChanged;
             _editor.Dispose();
         }
         base.Dispose();

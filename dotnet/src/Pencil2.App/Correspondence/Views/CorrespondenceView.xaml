@@ -2,71 +2,273 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="urn:pencil2-ui"
+             xmlns:cor="clr-namespace:Pencil2.App.Correspondence"
+             xmlns:views="clr-namespace:Pencil2.App.Correspondence.Views"
              FlowDirection="RightToLeft"
              FontFamily="{DynamicResource Pencil.FontMain}">
-  <ui:PageScaffold Title="المراسلات"
-                   Subtitle="متابعة المراسلات الصادرة والواردة وطباعتها">
+  <UserControl.Resources>
+    <views:CorrespondenceLetterTypeConverter x:Key="CorrespondenceLetterTypeConverter" />
+  </UserControl.Resources>
+  <ui:PageScaffold Title="مراسلة المتغيبين"
+                   Subtitle="انتقِ المتغيبين حسب العتبة، ثم عاين الرسائل أو اطبعها وسجّل تاريخ إرسالها"
+                   Badge="{Binding SchoolYearBadge}">
     <ui:PageScaffold.Actions>
-      <Button Style="{StaticResource Ui.Button.Toolbar}"
-              Command="{Binding RefreshCommand}"
-              AutomationProperties.Name="تحديث المراسلات">
-        <StackPanel Orientation="Horizontal">
-          <TextBlock Text="{x:Static ui:Icons.Refresh}" Style="{StaticResource Ui.Icon}"
-                     Margin="0,0,8,0" />
-          <TextBlock Text="تحديث" VerticalAlignment="Center" />
-        </StackPanel>
-      </Button>
+      <WrapPanel>
+        <Button Style="{StaticResource Ui.Button.Toolbar}"
+                Command="{Binding RefreshCommand}"
+                AutomationProperties.Name="تحديث مراسلات الغياب"
+                Margin="0,0,8,0">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static ui:Icons.Refresh}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+            <TextBlock Text="تحديث" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Style="{StaticResource Ui.Button.Toolbar}"
+                Command="{Binding PreviewCommand}"
+                AutomationProperties.Name="معاينة مراسلات المتغيبين"
+                Margin="0,0,8,0">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static ui:Icons.Document}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+            <TextBlock Text="معاينة الرسائل" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Style="{StaticResource Ui.Button.Primary}"
+                Command="{Binding PrintCommand}"
+                AutomationProperties.Name="طباعة وتسجيل مراسلات المتغيبين">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static ui:Icons.Print}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+            <TextBlock Text="طباعة وتسجيل" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </WrapPanel>
     </ui:PageScaffold.Actions>
 
     <ui:PageScaffold.Filters>
-      <ui:FormField Label="السنة الدراسية" Width="160">
-        <TextBox Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}"
-                 FlowDirection="LeftToRight"
-                 IsReadOnly="True"
-                 AutomationProperties.Name="السنة الدراسية" />
-      </ui:FormField>
+      <StackPanel IsEnabled="{Binding IsBusy, Converter={StaticResource Ui.InverseBoolean}}">
+        <WrapPanel>
+          <ui:FormField Label="السنة الدراسية" Width="160" Margin="0,0,12,12">
+            <TextBox Text="{Binding SchoolYear, Mode=OneWay}"
+                     IsReadOnly="True"
+                     FlowDirection="LeftToRight"
+                     AutomationProperties.Name="السنة الدراسية للمراسلات" />
+          </ui:FormField>
+
+          <ui:FormField Label="المستوى" Width="200" Margin="0,0,12,12">
+            <ComboBox ItemsSource="{Binding Levels}"
+                      SelectedItem="{Binding Level, Mode=TwoWay}"
+                      AutomationProperties.Name="المستوى للمراسلة" />
+          </ui:FormField>
+
+          <ui:FormField Label="القسم" Width="180" Margin="0,0,12,12">
+            <ComboBox ItemsSource="{Binding Sections}"
+                      SelectedItem="{Binding Section, Mode=TwoWay}"
+                      AutomationProperties.Name="القسم للمراسلة" />
+          </ui:FormField>
+
+          <ui:FormField Label="نوع الغياب" Width="205" Margin="0,0,12,12">
+            <ComboBox ItemsSource="{x:Static cor:CorrespondenceViewModel.Metrics}"
+                      DisplayMemberPath="Label"
+                      SelectedValuePath="Value"
+                      SelectedValue="{Binding Metric, Mode=TwoWay}"
+                      AutomationProperties.Name="نوع الغياب المحتسب" />
+          </ui:FormField>
+
+          <ui:FormField Label="العتبة" Hint="عدد الساعات"
+                        Error="{Binding MinimumHoursError}"
+                        Width="145" Margin="0,0,12,12">
+            <TextBox Text="{Binding MinimumHoursText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                     FlowDirection="LeftToRight"
+                     TextAlignment="Center"
+                     AutomationProperties.Name="الحد الأدنى لساعات الغياب" />
+          </ui:FormField>
+
+          <ui:FormField Label="نوع المراسلة" Width="210" Margin="0,0,12,12">
+            <ComboBox ItemsSource="{x:Static cor:CorrespondenceViewModel.LetterTypes}"
+                      DisplayMemberPath="Label"
+                      SelectedValuePath="Value"
+                      SelectedValue="{Binding LetterType, Mode=TwoWay}"
+                      AutomationProperties.Name="نوع مراسلة الغياب" />
+          </ui:FormField>
+
+          <ui:FormField Label="تاريخ المراسلة" Width="170" Margin="0,0,12,12">
+            <DatePicker SelectedDate="{Binding LetterDateValue, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                        AutomationProperties.Name="تاريخ مراسلة الغياب" />
+          </ui:FormField>
+        </WrapPanel>
+
+        <CheckBox Content="إظهار طابع المؤسسة"
+                  IsChecked="{Binding ShowSeal, Mode=TwoWay}"
+                  AutomationProperties.Name="إظهار طابع المؤسسة في المراسلات" />
+      </StackPanel>
     </ui:PageScaffold.Filters>
 
-    <ui:StateView IsBusy="{Binding IsBusy}"
-                  BusyText="جارٍ تحميل المراسلات…"
-                  IsEmpty="{Binding IsEmpty}"
-                  EmptyIcon="{x:Static ui:Icons.Document}"
-                  EmptyTitle="لا توجد مراسلات"
-                  EmptyText="لم تُسجَّل أي مراسلات لهذه السنة الدراسية بعد."
-                  RetryCommand="{Binding RefreshCommand}">
-      <DataGrid ItemsSource="{Binding Letters}"
-                AutoGenerateColumns="False"
-                CanUserAddRows="False"
-                IsReadOnly="True"
-                SelectionMode="Single"
-                AutomationProperties.Name="جدول المراسلات">
-        <DataGrid.Columns>
-          <DataGridTextColumn Header="رمز التلميذ" Binding="{Binding StudentCode}"
-                              ElementStyle="{StaticResource Ui.Cell.Number}" />
-          <DataGridTextColumn Header="الاسم الكامل" Binding="{Binding FullName}"
-                              ElementStyle="{StaticResource Ui.Text.Body}" />
-          <DataGridTextColumn Header="القسم" Binding="{Binding Section}"
-                              ElementStyle="{StaticResource Ui.Text.Body}" />
-          <DataGridTextColumn Header="نوع المراسلة" Binding="{Binding LetterType}"
-                              ElementStyle="{StaticResource Ui.Text.Body}" />
-          <DataGridTextColumn Header="التاريخ" Binding="{Binding LetterDate, StringFormat={}{0:dd/MM/yyyy}}"
-                              ElementStyle="{StaticResource Ui.Cell.Number}" />
-          <DataGridTextColumn Header="مجموع الساعات" Binding="{Binding TotalHours}"
-                              ElementStyle="{StaticResource Ui.Cell.Number}" />
-          <DataGridCheckBoxColumn Header="طبع" Binding="{Binding Printed}">
-            <DataGridCheckBoxColumn.ElementStyle>
-              <Style TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
-                <Setter Property="HorizontalAlignment" Value="Center" />
-                <Setter Property="VerticalAlignment" Value="Center" />
-              </Style>
-            </DataGridCheckBoxColumn.ElementStyle>
-          </DataGridCheckBoxColumn>
-        </DataGrid.Columns>
-      </DataGrid>
-    </ui:StateView>
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" MinHeight="240" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+
+      <ui:InfoBar Grid.Row="0"
+                  Severity="Warning"
+                  Title="للقراءة فقط"
+                  Message="{Binding ReadOnlyReason}"
+                  Visibility="{Binding IsReadOnly, Converter={StaticResource Ui.BoolToVisibility}}"
+                  AutomationProperties.LiveSetting="Polite"
+                  Margin="0,0,0,12" />
+
+      <ui:StateView Grid.Row="1"
+                    IsBusy="{Binding IsBusy}"
+                    BusyText="جارٍ تحميل المتغيبين…"
+                    IsEmpty="{Binding AreCandidatesEmpty}"
+                    EmptyIcon="{x:Static ui:Icons.Document}"
+                    RetryCommand="{Binding RefreshCommand}">
+        <ui:StateView.Style>
+          <Style TargetType="ui:StateView" BasedOn="{StaticResource Ui.StateView}">
+            <Setter Property="EmptyTitle" Value="لا توجد بيانات غياب" />
+            <Setter Property="EmptyText" Value="لم تُسجَّل ساعات غياب لهذه السنة الدراسية بعد." />
+            <Style.Triggers>
+              <DataTrigger Binding="{Binding IsPilotMode}" Value="True">
+                <Setter Property="EmptyTitle" Value="وضع القراءة فقط عبر الخادم المركزي" />
+                <Setter Property="EmptyText" Value="يعرض هذا المسار سجل المراسلات فقط؛ ترشيح المتغيبين والطباعة غير متاحين لأن ملخصات الغياب غير محمّلة." />
+              </DataTrigger>
+              <DataTrigger Binding="{Binding HasAnyAbsenceData}" Value="True">
+                <Setter Property="EmptyTitle" Value="لا يوجد تلاميذ مطابقون للتصفية" />
+                <Setter Property="EmptyText" Value="جرّب مسح التصفية أو خفض عتبة ساعات الغياب." />
+              </DataTrigger>
+            </Style.Triggers>
+          </Style>
+        </ui:StateView.Style>
+        <ui:StateView.EmptyAction>
+          <Button Style="{StaticResource Ui.Button.Ghost}"
+                  Content="مسح التصفية"
+                  Command="{Binding ClearFiltersCommand}"
+                  Visibility="{Binding ShowEmptyClearFilters, Converter={StaticResource Ui.BoolToVisibility}}"
+                  AutomationProperties.Name="مسح كل فلاتر المراسلة" />
+        </ui:StateView.EmptyAction>
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+          </Grid.RowDefinitions>
+
+          <Border Grid.Row="0" Style="{StaticResource Ui.Card}" Margin="0,0,0,12">
+            <DockPanel>
+              <CheckBox DockPanel.Dock="Left"
+                        Content="تحديد الكل"
+                        IsChecked="{Binding AllCandidatesSelected, Mode=TwoWay}"
+                        IsThreeState="True"
+                        AutomationProperties.Name="تحديد كل المتغيبين"
+                        VerticalAlignment="Center" />
+              <TextBlock Text="{Binding CandidateSummary}"
+                         Style="{StaticResource Ui.Text.BodyStrong}"
+                         VerticalAlignment="Center"
+                         Margin="12,0,0,0"
+                         TextWrapping="Wrap" />
+            </DockPanel>
+          </Border>
+
+          <DataGrid Grid.Row="1"
+                    ItemsSource="{Binding Candidates}"
+                    AutoGenerateColumns="False"
+                    CanUserAddRows="False"
+                    CanUserDeleteRows="False"
+                    CanUserReorderColumns="False"
+                    CanUserResizeRows="False"
+                    SelectionMode="Extended"
+                    AutomationProperties.Name="لائحة المتغيبين المرشحين للمراسلة">
+            <DataGrid.Columns>
+              <DataGridTemplateColumn Header="تحديد" Width="64"
+                                      HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}">
+                <DataGridTemplateColumn.CellTemplate>
+                  <DataTemplate>
+                    <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center"
+                              AutomationProperties.Name="{Binding FullName, StringFormat='تحديد {0} للمراسلة'}" />
+                  </DataTemplate>
+                </DataGridTemplateColumn.CellTemplate>
+              </DataGridTemplateColumn>
+              <DataGridTextColumn Header="#" Binding="{Binding OrderNumber}" IsReadOnly="True" Width="52"
+                                  HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
+                                  ElementStyle="{StaticResource Ui.Cell.Number}" />
+              <DataGridTextColumn Header="رمز مسار" Binding="{Binding StudentCode}" IsReadOnly="True" Width="128"
+                                  HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
+                                  ElementStyle="{StaticResource Ui.Cell.Number}" />
+              <DataGridTextColumn Header="الاسم الكامل" Binding="{Binding FullName}" IsReadOnly="True" Width="*"
+                                  ElementStyle="{StaticResource Ui.Text.Body}" />
+              <DataGridTextColumn Header="القسم" Binding="{Binding Section}" IsReadOnly="True" Width="110"
+                                  ElementStyle="{StaticResource Ui.Text.Body}" />
+              <DataGridTextColumn Header="الساعات المعتمدة"
+                                  Binding="{Binding MatchingHours, StringFormat={}{0:0.##}}"
+                                  IsReadOnly="True" Width="124"
+                                  HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
+                                  ElementStyle="{StaticResource Ui.Cell.Number}" />
+              <DataGridTextColumn Header="غير مبرر"
+                                  Binding="{Binding UnjustifiedHours, StringFormat={}{0:0.##}}"
+                                  IsReadOnly="True" Width="104"
+                                  HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
+                                  ElementStyle="{StaticResource Ui.Cell.Number}" />
+              <DataGridTextColumn Header="آخر مراسلة" Binding="{Binding LastLetterText}" IsReadOnly="True" Width="220"
+                                  ElementStyle="{StaticResource Ui.Text.Body}" />
+            </DataGrid.Columns>
+          </DataGrid>
+        </Grid>
+      </ui:StateView>
+
+      <Expander Grid.Row="2"
+                Header="{Binding HistoryCount, StringFormat='سجل المراسلات ({0})'}"
+                IsExpanded="{Binding IsHistoryExpanded, Mode=TwoWay}"
+                Margin="0,12,0,0">
+        <DataGrid ItemsSource="{Binding Letters}"
+                  MaxHeight="280"
+                  AutoGenerateColumns="False"
+                  CanUserAddRows="False"
+                  CanUserDeleteRows="False"
+                  IsReadOnly="True"
+                  SelectionMode="Single"
+                  AutomationProperties.Name="سجل مراسلات الغياب">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="رمز التلميذ" Binding="{Binding StudentCode}"
+                                HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
+                                ElementStyle="{StaticResource Ui.Cell.Number}" />
+            <DataGridTextColumn Header="الاسم الكامل" Binding="{Binding FullName}"
+                                ElementStyle="{StaticResource Ui.Text.Body}" />
+            <DataGridTextColumn Header="القسم" Binding="{Binding Section}"
+                                ElementStyle="{StaticResource Ui.Text.Body}" />
+            <DataGridTextColumn Header="نوع المراسلة"
+                                Binding="{Binding LetterType, Converter={StaticResource CorrespondenceLetterTypeConverter}}"
+                                ElementStyle="{StaticResource Ui.Text.Body}" />
+            <DataGridTextColumn Header="التاريخ" Binding="{Binding LetterDate, StringFormat={}{0:dd/MM/yyyy}}"
+                                HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
+                                ElementStyle="{StaticResource Ui.Cell.Number}" />
+            <DataGridTextColumn Header="الساعات" Binding="{Binding TotalHours, StringFormat={}{0:0.##}}"
+                                HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
+                                ElementStyle="{StaticResource Ui.Cell.Number}" />
+            <DataGridCheckBoxColumn Header="طُبعت" Binding="{Binding Printed}" IsReadOnly="True"
+                                    HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}" />
+            <DataGridTemplateColumn Header="إجراء" Width="136"
+                                    HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <Button Style="{StaticResource Ui.Button.Ghost.Compact}"
+                          Content="تعليم كمطبوعة"
+                          Command="{Binding DataContext.MarkPrintedCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="{Binding Id}"
+                          Visibility="{Binding Printed, Converter={StaticResource Ui.InverseBoolToVisibility}}"
+                          HorizontalAlignment="Center"
+                          AutomationProperties.Name="تعليم المراسلة كمطبوعة" />
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
+          </DataGrid.Columns>
+        </DataGrid>
+      </Expander>
+    </Grid>
 
     <ui:PageScaffold.Footer>
-      <ui:InfoBar Message="{Binding StatusMessage}"
+      <ui:InfoBar Severity="Info"
+                  Message="{Binding StatusMessage}"
                   Visibility="{Binding StatusMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
                   AutomationProperties.LiveSetting="Polite"
                   Margin="0" />

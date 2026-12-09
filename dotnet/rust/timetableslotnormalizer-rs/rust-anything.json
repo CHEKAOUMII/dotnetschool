@@ -1,0 +1,47 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/Timetable/TimetableSlotNormalizer.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "timetableslotnormalizer-rs",
+  "exports": [
+    {
+      "name": "IsHalfDaySlotKey",
+      "file": "src/Pencil2.Application/Timetable/TimetableSlotNormalizer.cs",
+      "line": 81,
+      "params": [
+        {
+          "name": "slotKey",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "bool",
+      "prototype": "Pencil2.Application.Timetable.TimetableSlotNormalizer.IsHalfDaySlotKey(string? slotKey)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "TryNormalize",
+      "file": "src/Pencil2.Application/Timetable/TimetableSlotNormalizer.cs",
+      "line": 20,
+      "reason": "uses the type `DayPeriod`"
+    },
+    {
+      "name": "Normalize",
+      "file": "src/Pencil2.Application/Timetable/TimetableSlotNormalizer.cs",
+      "line": 68,
+      "reason": "uses the type `DayPeriod`"
+    }
+  ],
+  "end_state": "scaffold"
+}

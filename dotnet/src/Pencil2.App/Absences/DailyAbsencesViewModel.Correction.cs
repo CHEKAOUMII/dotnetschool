@@ -11,27 +11,31 @@ namespace Pencil2.App.Absences;
 
 public sealed class AbsenceCorrectionSlot : ObservableObject
 {
-    private bool selected;
+    private bool _selected;
     public required string Key { get; init; }
-    public bool Selected { get => selected; set => SetProperty(ref selected, value); }
+    public bool Selected { get => _selected; set => SetProperty(ref _selected, value); }
 }
 
 public sealed class AbsenceCorrectionEditor : ObservableObject
 {
-    private bool isFullDay;
-    private bool clearDay;
-    private AbsenceType absenceType;
-    private string reason = string.Empty;
+    private bool _isFullDay;
+    private bool _clearDay;
+    private AbsenceType _absenceType;
+    private string _reason = string.Empty;
 
     public required AbsenceCorrectionSnapshot Snapshot { get; init; }
 
     public bool IsFullDay
     {
-        get => isFullDay;
+        get => _isFullDay;
         set
         {
-            if (SetProperty(ref isFullDay, value))
+            if (SetProperty(ref _isFullDay, value))
             {
+                if (value)
+                {
+                    ClearDay = false;
+                }
                 NotifyProposalChanged();
             }
         }
@@ -39,22 +43,39 @@ public sealed class AbsenceCorrectionEditor : ObservableObject
 
     public bool ClearDay
     {
-        get => clearDay;
+        get => _clearDay;
         set
         {
-            if (SetProperty(ref clearDay, value))
+            if (SetProperty(ref _clearDay, value))
             {
+                if (value)
+                {
+                    IsFullDay = false;
+                    foreach (AbsenceCorrectionSlot slot in Slots)
+                    {
+                        slot.Selected = false;
+                    }
+                }
                 NotifyProposalChanged();
             }
         }
     }
 
+    public bool CanEditSlots => !IsFullDay && !ClearDay;
+    public bool CanEditDetails => !ClearDay;
+
+    public bool IsProposalValid =>
+        ClearDay
+        || IsFullDay
+        || Slots.Any(slot => slot.Selected)
+        || (Snapshot.Day is { Slots.Length: 0, Hours: > 0 });
+
     public AbsenceType AbsenceType
     {
-        get => absenceType;
+        get => _absenceType;
         set
         {
-            if (SetProperty(ref absenceType, value))
+            if (SetProperty(ref _absenceType, value))
             {
                 NotifyProposalChanged();
             }
@@ -63,10 +84,10 @@ public sealed class AbsenceCorrectionEditor : ObservableObject
 
     public string Reason
     {
-        get => reason;
+        get => _reason;
         set
         {
-            if (SetProperty(ref reason, value))
+            if (SetProperty(ref _reason, value))
             {
                 NotifyProposalChanged();
             }
@@ -121,6 +142,9 @@ public sealed class AbsenceCorrectionEditor : ObservableObject
 
     private void NotifyProposalChanged()
     {
+        OnPropertyChanged(nameof(CanEditSlots));
+        OnPropertyChanged(nameof(CanEditDetails));
+        OnPropertyChanged(nameof(IsProposalValid));
         OnPropertyChanged(nameof(NewDayText));
         OnPropertyChanged(nameof(Proposal));
     }
@@ -253,8 +277,7 @@ public sealed partial class DailyAbsencesViewModel
             AbsenceType = snapshot.Day?.AbsenceType ?? AbsenceType.Unjustified,
             Reason = snapshot.Day?.Reason ?? string.Empty,
         };
-        HashSet<string> selected = (snapshot.Day?.Slots ?? string.Empty)
-            .Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+        HashSet<string> selected = AbsenceSlotMapping.ParseRecordedSlots(snapshot.Day?.Slots);
         foreach (string key in DailyAbsencesViewModel.SlotKeys)
         {
             editor.Slots.Add(new AbsenceCorrectionSlot { Key = key, Selected = selected.Contains(key) });
@@ -272,6 +295,11 @@ public sealed partial class DailyAbsencesViewModel
             InvalidateAbsenceCorrection();
             return;
         }
+        if (!editor.IsProposalValid)
+        {
+            StatusMessage = "اختر حصة واحدة على الأقل، أو فعّل خيار يوم كامل أو مسح السجل الخاطئ.";
+            return;
+        }
         using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(
             ct, PageToken, _correctionCts?.Token ?? PageToken);
         CancellationToken token = linked.Token;
@@ -284,7 +312,7 @@ public sealed partial class DailyAbsencesViewModel
                 + $"{row.OldDays} يوم/{row.OldHours} ساعة ← {row.NewDays} يوم/{row.NewHours} ساعة"));
         ConfirmResult answer = await _messages!.ConfirmAsync(new ConfirmRequest(
             "تصحيح غياب يومي تاريخي",
-            $"التلميذ: {editor.Snapshot.StudentName} ({editor.Snapshot.StudentCode})، التاريخ: {captured.Date:yyyy-MM-dd}، السنة: {captured.Year}.",
+            $"التلميذ: {editor.Snapshot.StudentName} ({editor.Snapshot.StudentCode})، التاريخ: {captured.Date:dd/MM/yyyy}، السنة: {captured.Year}.",
             ConfirmType.Warning,
             Detail: $"الحالة السابقة: {editor.OldDayText}\nالحالة المطلوبة: {editor.NewDayText}\n"
                 + $"الأثر على مجموع الشهر/النوع: {impactText}\n"

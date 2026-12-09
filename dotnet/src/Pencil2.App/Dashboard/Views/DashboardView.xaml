@@ -54,7 +54,7 @@
       </DataTemplate.Triggers>
     </DataTemplate>
 
-    <!-- Subject Ratio item (supports both Student Share by Subject and Students-per-Teacher by Subject) -->
+    <!-- Subject Ratio item (Students-per-Teacher) -->
     <DataTemplate x:Key="Dashboard.SubjectRatio" DataType="{x:Type dash:SubjectRatioItem}">
       <Border Style="{StaticResource Ui.Card.Tile}"
               Background="{DynamicResource Pencil.Secondary}"
@@ -110,62 +110,89 @@
       </DataTemplate.Triggers>
     </DataTemplate>
 
-    <!-- Risk cohort tile. Semantic colors come from the shared palette and chips. -->
-    <DataTemplate x:Key="Dashboard.Risk" DataType="{x:Type dash:RiskCohort}">
-      <Border x:Name="Card" Style="{StaticResource Ui.Card.Tile}" Margin="4,0"
-              AutomationProperties.Name="{Binding Label}">
-        <StackPanel>
-          <Grid Margin="0,8,0,0">
-            <Grid.ColumnDefinitions>
-              <ColumnDefinition Width="*" />
-              <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-            <TextBlock x:Name="Value" Grid.Column="0" Text="{Binding Value}"
-                       Style="{StaticResource Ui.Text.Display}" />
-            <Border x:Name="Pill" Grid.Column="1" Style="{StaticResource Ui.Chip.Neutral}" VerticalAlignment="Center">
-              <TextBlock x:Name="PillText" Text="{Binding LevelLabel}"
-                         Style="{StaticResource Ui.Chip.Text}" />
-            </Border>
-          </Grid>
-          <TextBlock Text="{Binding Label}" Style="{StaticResource Ui.Text.BodyStrong}"
-                     Margin="0,12,0,8" TextWrapping="Wrap" />
-          <ProgressBar x:Name="Bar" Value="{Binding WidthPercent, Mode=OneWay}"
-                       Background="{DynamicResource Pencil.Border}"
-                       AutomationProperties.Name="{Binding Label}" />
-          <TextBlock Text="{Binding DisplayNote}" Style="{StaticResource Ui.Text.Caption}"
-                     TextWrapping="Wrap" Margin="0,8,0,0" />
-          <Button Style="{StaticResource Ui.Button.Toolbar}" Content="عرض لائحة التلاميذ"
-                  Visibility="{Binding IsAgeRisk, Converter={StaticResource Ui.BoolToVisibility}}"
-                  Command="{Binding DataContext.OpenAgeRiskStudentsCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                  CommandParameter="{Binding}" Margin="0,8,0,0" HorizontalAlignment="Right" />
-        </StackPanel>
+    <DataTemplate x:Key="Dashboard.AgeRisk" DataType="{x:Type dash:RiskCohort}">
+      <Border Style="{StaticResource Ui.Card.Tile}" Padding="16">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <StackPanel>
+            <StackPanel Orientation="Horizontal">
+              <TextBlock x:Name="AgeRiskIcon" Text="{x:Static ui:Icons.Warning}"
+                         Style="{StaticResource Ui.Icon}" Foreground="{DynamicResource Pencil.Danger}"
+                         VerticalAlignment="Center" Margin="0,0,8,0" />
+              <TextBlock x:Name="AgeRiskStatus" Text="يتطلب إجراء"
+                         Style="{StaticResource Ui.Text.BodyStrong}" Foreground="{DynamicResource Pencil.Danger}" />
+            </StackPanel>
+            <TextBlock x:Name="AgeRiskValue" Text="{Binding Value, StringFormat={}{0:N0}}"
+                       Style="{StaticResource Ui.Text.Display}" Foreground="{DynamicResource Pencil.Danger}"
+                       Margin="0,8,0,4" />
+            <TextBlock Text="{Binding Label}" Style="{StaticResource Ui.Text.Subtitle}" TextWrapping="Wrap" />
+            <TextBlock x:Name="AgeRiskRate"
+                       Text="{Binding DataContext.AgeRiskRateText, RelativeSource={RelativeSource AncestorType=ui:PageScaffold}}"
+                       Style="{StaticResource Ui.Text.Muted}" TextWrapping="Wrap" Margin="0,4,0,0" />
+            <TextBlock Text="{Binding DisplayNote}" Style="{StaticResource Ui.Text.Muted}"
+                       TextWrapping="Wrap" Margin="0,4,0,0" />
+          </StackPanel>
+          <Button x:Name="OpenAgeRiskStudents" Grid.Row="1" Style="{StaticResource Ui.Button.Toolbar}"
+                  Content="عرض لائحة التلاميذ" HorizontalAlignment="Left" Margin="0,12,0,0"
+                  Command="{Binding DataContext.OpenAgeRiskStudentsCommand, RelativeSource={RelativeSource AncestorType=ui:PageScaffold}}"
+                  CommandParameter="{Binding}" />
+        </Grid>
       </Border>
       <DataTemplate.Triggers>
-        <DataTrigger Binding="{Binding EffectiveLevel}" Value="{x:Static dash:RiskLevel.Critical}">
-          <Setter TargetName="Card" Property="Background" Value="{DynamicResource Pencil.DangerSoft}" />
-          <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Pencil.Danger}" />
-          <Setter TargetName="Value" Property="Foreground" Value="{DynamicResource Pencil.Danger}" />
-          <Setter TargetName="Pill" Property="Background" Value="{DynamicResource Pencil.Danger}" />
-          <Setter TargetName="PillText" Property="Foreground" Value="{DynamicResource Pencil.OnPrimary}" />
-          <Setter TargetName="Bar" Property="Foreground" Value="{DynamicResource Pencil.Danger}" />
+        <DataTrigger Binding="{Binding IsZero}" Value="True">
+          <Setter TargetName="AgeRiskIcon" Property="Text" Value="{x:Static ui:Icons.Success}" />
+          <Setter TargetName="AgeRiskIcon" Property="Foreground" Value="{DynamicResource Pencil.Success}" />
+          <Setter TargetName="AgeRiskStatus" Property="Text" Value="لا توجد حالات" />
+          <Setter TargetName="AgeRiskStatus" Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
+          <Setter TargetName="AgeRiskValue" Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
+          <Setter TargetName="OpenAgeRiskStudents" Property="Visibility" Value="Collapsed" />
         </DataTrigger>
-        <DataTrigger Binding="{Binding EffectiveLevel}" Value="{x:Static dash:RiskLevel.Warning}">
-          <Setter TargetName="Card" Property="Background" Value="{DynamicResource Pencil.WarningSoft}" />
-          <Setter TargetName="Card" Property="BorderBrush" Value="{DynamicResource Pencil.Warning}" />
-          <Setter TargetName="Value" Property="Foreground" Value="{DynamicResource Pencil.Warning}" />
-          <Setter TargetName="Pill" Property="Background" Value="{DynamicResource Pencil.Warning}" />
-          <Setter TargetName="PillText" Property="Foreground" Value="{DynamicResource Pencil.OnPrimary}" />
-          <Setter TargetName="Bar" Property="Foreground" Value="{DynamicResource Pencil.Warning}" />
+        <DataTrigger Binding="{Binding Text, ElementName=AgeRiskRate}" Value="">
+          <Setter TargetName="AgeRiskRate" Property="Visibility" Value="Collapsed" />
         </DataTrigger>
-        <DataTrigger Binding="{Binding EffectiveLevel}" Value="{x:Static dash:RiskLevel.Stable}">
-          <Setter TargetName="Pill" Property="Background" Value="{DynamicResource Pencil.SuccessSoft}" />
-          <Setter TargetName="PillText" Property="Foreground" Value="{DynamicResource Pencil.Success}" />
-          <Setter TargetName="Bar" Property="Foreground" Value="{DynamicResource Pencil.Success}" />
+      </DataTemplate.Triggers>
+    </DataTemplate>
+
+    <DataTemplate x:Key="Dashboard.MobilityRisk" DataType="{x:Type dash:RiskCohort}">
+      <Grid Margin="0,4" ToolTip="{Binding DisplayNote}">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+        <TextBlock x:Name="MobilityIcon" Text="{x:Static ui:Icons.Info}" Style="{StaticResource Ui.Icon}"
+                   Foreground="{DynamicResource Pencil.TextMuted}" Margin="0,4,8,0" VerticalAlignment="Top" />
+        <StackPanel Grid.Column="1" Margin="0,0,8,0">
+          <TextBlock Text="{Binding Label}" Style="{StaticResource Ui.Text.Body}" TextWrapping="Wrap" />
+          <TextBlock x:Name="MobilityNote" Text="{Binding DisplayNote}" Style="{StaticResource Ui.Text.Caption}"
+                     TextWrapping="Wrap" />
+        </StackPanel>
+        <TextBlock x:Name="MobilityValue" Grid.Column="2" Text="{Binding Value, StringFormat={}{0:N0}}"
+                   Style="{StaticResource Ui.Text.BodyStrong}" Typography.NumeralAlignment="Tabular" />
+      </Grid>
+      <DataTemplate.Triggers>
+        <DataTrigger Binding="{Binding Level}" Value="{x:Static dash:RiskLevel.Critical}">
+          <Setter TargetName="MobilityIcon" Property="Text" Value="{x:Static ui:Icons.Warning}" />
+          <Setter TargetName="MobilityIcon" Property="Foreground" Value="{DynamicResource Pencil.Danger}" />
+          <Setter TargetName="MobilityValue" Property="Foreground" Value="{DynamicResource Pencil.Danger}" />
         </DataTrigger>
-        <DataTrigger Binding="{Binding EffectiveLevel}" Value="{x:Static dash:RiskLevel.Monitor}">
-          <Setter TargetName="Pill" Property="Background" Value="{DynamicResource Pencil.SurfaceAlt}" />
-          <Setter TargetName="PillText" Property="Foreground" Value="{DynamicResource Pencil.Neutral}" />
-          <Setter TargetName="Bar" Property="Foreground" Value="{DynamicResource Pencil.Neutral}" />
+        <DataTrigger Binding="{Binding Level}" Value="{x:Static dash:RiskLevel.Warning}">
+          <Setter TargetName="MobilityIcon" Property="Text" Value="{x:Static ui:Icons.Warning}" />
+          <Setter TargetName="MobilityIcon" Property="Foreground" Value="{DynamicResource Pencil.Warning}" />
+          <Setter TargetName="MobilityValue" Property="Foreground" Value="{DynamicResource Pencil.Warning}" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding IsZero}" Value="True">
+          <Setter TargetName="MobilityIcon" Property="Text" Value="{x:Static ui:Icons.Success}" />
+          <Setter TargetName="MobilityIcon" Property="Foreground" Value="{DynamicResource Pencil.Success}" />
+          <Setter TargetName="MobilityValue" Property="Foreground" Value="{DynamicResource Pencil.TextMuted}" />
+          <Setter TargetName="MobilityNote" Property="Visibility" Value="Collapsed" />
+        </DataTrigger>
+        <DataTrigger Binding="{Binding DataContext.ShowZeroRiskDetails, RelativeSource={RelativeSource AncestorType=ui:PageScaffold}}"
+                     Value="True">
+          <Setter TargetName="MobilityNote" Property="Visibility" Value="Visible" />
         </DataTrigger>
       </DataTemplate.Triggers>
     </DataTemplate>
@@ -224,12 +251,14 @@
           <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource Pencil.Success}" />
           <Setter TargetName="Title" Property="Foreground" Value="{DynamicResource Pencil.Success}" />
           <Setter TargetName="StatusChip" Property="Background" Value="{DynamicResource Pencil.SuccessSoft}" />
+          <Setter TargetName="StatusChip" Property="BorderBrush" Value="{DynamicResource Pencil.Success}" />
           <Setter TargetName="StatusChipText" Property="Foreground" Value="{DynamicResource Pencil.Success}" />
         </DataTrigger>
         <DataTrigger Binding="{Binding Kind}" Value="{x:Static dash:MilestoneKind.Danger}">
           <Setter TargetName="Dot" Property="Fill" Value="{DynamicResource Pencil.Danger}" />
           <Setter TargetName="Title" Property="Foreground" Value="{DynamicResource Pencil.Danger}" />
           <Setter TargetName="StatusChip" Property="Background" Value="{DynamicResource Pencil.DangerSoft}" />
+          <Setter TargetName="StatusChip" Property="BorderBrush" Value="{DynamicResource Pencil.Danger}" />
           <Setter TargetName="StatusChipText" Property="Foreground" Value="{DynamicResource Pencil.Danger}" />
         </DataTrigger>
       </DataTemplate.Triggers>
@@ -273,7 +302,7 @@
                        Style="{StaticResource Ui.Text.Caption}"
                        Foreground="{DynamicResource Pencil.TextMuted}"
                        VerticalAlignment="Center" />
-            <Border x:Name="CrowdingChip" Grid.Column="1" Style="{StaticResource Ui.Chip.Success}">
+            <Border x:Name="CrowdingChip" Grid.Column="1" Style="{StaticResource Ui.Chip.Success}" BorderThickness="0">
               <TextBlock x:Name="CrowdingChipText" Text="{Binding CrowdingBadgeText}" Style="{StaticResource Ui.Chip.Text}" />
             </Border>
           </Grid>
@@ -288,12 +317,12 @@
       <DataTemplate.Triggers>
         <DataTrigger Binding="{Binding CrowdingLevel}" Value="{x:Static dash:RiskLevel.Critical}">
           <Setter TargetName="CrowdingChip" Property="Background" Value="{DynamicResource Pencil.DangerSoft}" />
-          <Setter TargetName="CrowdingChip" Property="BorderBrush" Value="{DynamicResource Pencil.Danger}" />
+          <Setter TargetName="CrowdingChip" Property="TextElement.Foreground" Value="{DynamicResource Pencil.Danger}" />
           <Setter TargetName="CrowdingChipText" Property="Foreground" Value="{DynamicResource Pencil.Danger}" />
         </DataTrigger>
         <DataTrigger Binding="{Binding CrowdingLevel}" Value="{x:Static dash:RiskLevel.Warning}">
           <Setter TargetName="CrowdingChip" Property="Background" Value="{DynamicResource Pencil.WarningSoft}" />
-          <Setter TargetName="CrowdingChip" Property="BorderBrush" Value="{DynamicResource Pencil.Warning}" />
+          <Setter TargetName="CrowdingChip" Property="TextElement.Foreground" Value="{DynamicResource Pencil.Warning}" />
           <Setter TargetName="CrowdingChipText" Property="Foreground" Value="{DynamicResource Pencil.Warning}" />
         </DataTrigger>
       </DataTemplate.Triggers>
@@ -315,13 +344,13 @@
         </StackPanel>
       </Button>
     </ui:PageScaffold.Actions>
-    <ui:PageScaffold.Filters>
-      <DockPanel>
+    <ui:PageScaffold.InlineFilters>
+      <DockPanel LastChildFill="True" Margin="0,4,0,0">
         <Button DockPanel.Dock="Left" Content="جميع المستويات"
                 Style="{StaticResource Ui.Button.FilterPill}"
                 Command="{Binding ResetLevelFilterCommand}"
                 ui:Selection.IsSelected="{Binding IsAllLevelsSelected}"
-                VerticalAlignment="Top" Margin="0,0,8,0" />
+                VerticalAlignment="Top" Margin="0,0,8,4" />
         <ItemsControl ItemsSource="{Binding Levels}">
           <ItemsControl.ItemsPanel>
             <ItemsPanelTemplate>
@@ -340,7 +369,7 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
       </DockPanel>
-    </ui:PageScaffold.Filters>
+    </ui:PageScaffold.InlineFilters>
 
     <ui:StateView IsBusy="{Binding IsLoading}"
                   BusyText="جار تحميل بيانات مسار الطالب…"
@@ -349,10 +378,6 @@
       <ScrollViewer VerticalScrollBarVisibility="Auto"
                     HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="0,0,0,24">
-          <ui:InfoBar Severity="Warning" Title="اليقظة التربوية"
-                      Message="{Binding OverAgeBadgeText}"
-                      Visibility="{Binding HasOverAgeStudents, Converter={StaticResource Ui.BoolToVisibility}}"
-                      Margin="0,0,0,12" />
           <!-- Row 1: 4 Executive KPI Cards -->
           <UniformGrid Style="{StaticResource Ui.StatCardGrid}" Margin="0,0,0,12">
             <ui:StatCard Glyph="{x:Static ui:Icons.People}"
@@ -565,38 +590,29 @@
                 <!-- Footer -->
                 <Border Grid.Row="4" BorderBrush="{DynamicResource Pencil.Border}"
                         BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,8,0,0">
-                  <Grid>
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="*" />
-                      <ColumnDefinition Width="Auto" />
-                    </Grid.ColumnDefinitions>
-                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                      <Ellipse Width="10" Height="10" VerticalAlignment="Center"
-                               Fill="{DynamicResource Pencil.Chart.Primary}" />
-                      <TextBlock Text="ذكور" Style="{StaticResource Ui.Text.Caption}"
-                                 Margin="4,0,16,0" />
-                      <Ellipse Width="10" Height="10" VerticalAlignment="Center"
-                               Fill="{DynamicResource Pencil.Chart.Secondary}" />
-                      <TextBlock Text="إناث" Style="{StaticResource Ui.Text.Caption}"
-                                 Margin="4,0,16,0" />
+                  <WrapPanel VerticalAlignment="Center">
+                    <Ellipse Width="10" Height="10" VerticalAlignment="Center"
+                             Fill="{DynamicResource Pencil.Chart.Primary}" />
+                    <TextBlock Text="ذكور" Style="{StaticResource Ui.Text.Caption}"
+                               Margin="4,0,16,0" />
+                    <Ellipse Width="10" Height="10" VerticalAlignment="Center"
+                             Fill="{DynamicResource Pencil.Chart.Secondary}" />
+                    <TextBlock Text="إناث" Style="{StaticResource Ui.Text.Caption}"
+                               Margin="4,0,16,0" />
+                    <StackPanel Orientation="Horizontal"
+                                Visibility="{Binding HasOverAgeStudents, Converter={StaticResource Ui.BoolToVisibility}}">
                       <Border Width="10" Height="10" CornerRadius="2" VerticalAlignment="Center"
                               Background="{DynamicResource Pencil.DangerSoft}"
-                              BorderBrush="{DynamicResource Pencil.Danger}" BorderThickness="1"
-                              Visibility="{Binding HasOverAgeStudents, Converter={StaticResource Ui.BoolToVisibility}}" />
-                      <TextBlock Text="خطر السن / التكرار" Style="{StaticResource Ui.Text.Caption}"
-                                 Foreground="{DynamicResource Pencil.TextMuted}" Margin="4,0,0,0"
-                                 Visibility="{Binding HasOverAgeStudents, Converter={StaticResource Ui.BoolToVisibility}}" />
+                              BorderBrush="{DynamicResource Pencil.Danger}" BorderThickness="1" />
+                      <TextBlock Text="{Binding OverAgeBadgeText}" Style="{StaticResource Ui.Text.Caption}"
+                                 Foreground="{DynamicResource Pencil.TextMuted}" Margin="4,0,0,0" />
                     </StackPanel>
-                    <TextBlock Grid.Column="1" Text="{Binding PeakAgeSummaryText}"
-                               Style="{StaticResource Ui.Text.Caption}"
-                               Foreground="{DynamicResource Pencil.TextMuted}"
-                               VerticalAlignment="Center" />
-                  </Grid>
+                  </WrapPanel>
                 </Border>
               </Grid>
             </Border>
 
-            <!-- Column 2 (Left in RTL): Subject Ratio Card (Student Share by Subject & Students per Teacher) -->
+            <!-- Column 2 (Left in RTL): Students per Teacher Card -->
             <Border Style="{StaticResource Ui.Card.PairEnd}">
               <Grid HorizontalAlignment="Stretch">
                 <Grid.RowDefinitions>
@@ -605,47 +621,25 @@
                   <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
 
-                <!-- Card Header: Title on Right (Col 0), Mode Toggle Buttons on Left (Col 1) -->
+                <!-- Card Header -->
                 <Grid Grid.Row="0" Margin="0,0,0,12">
                   <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
                   </Grid.ColumnDefinitions>
-
-                  <Grid Grid.Column="0">
-                    <Grid.ColumnDefinitions>
-                      <ColumnDefinition Width="Auto" />
-                      <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Border Style="{StaticResource Ui.IconBadge}" Margin="0,0,8,0">
-                      <TextBlock Text="{x:Static ui:Icons.Document}" Style="{StaticResource Ui.Icon}"
-                                 Foreground="{DynamicResource Pencil.Success}"
-                                 HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <StackPanel Grid.Column="1">
-                      <TextBlock Text="{Binding SubjectCardTitle}"
-                                 Style="{StaticResource Ui.Text.Subtitle}"
-                                 TextWrapping="Wrap" />
-                      <TextBlock Text="{Binding SubjectCardSubtitle}"
-                                 Style="{StaticResource Ui.Text.Caption}"
-                                 Foreground="{DynamicResource Pencil.TextMuted}"
-                                 TextWrapping="Wrap" Margin="0,4,0,0" />
-                    </StackPanel>
-                  </Grid>
-
-                  <!-- Mode Toggle: نسبة الطلاب حسب المادة vs لكل أستاذ -->
-                  <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
-                    <Button Content="حسب المادة"
-                            Style="{StaticResource Ui.Button.FilterPill}"
-                            Command="{Binding SetSubjectViewModeCommand}"
-                            CommandParameter="students"
-                            ui:Selection.IsSelected="{Binding IsSubjectModeStudents}"
-                            Margin="0,0,4,0" />
-                    <Button Content="لكل أستاذ"
-                            Style="{StaticResource Ui.Button.FilterPill}"
-                            Command="{Binding SetSubjectViewModeCommand}"
-                            CommandParameter="teachers"
-                            ui:Selection.IsSelected="{Binding IsSubjectModeTeachers}" />
+                  <Border Style="{StaticResource Ui.IconBadge}" Margin="0,0,8,0">
+                    <TextBlock Text="{x:Static ui:Icons.Document}" Style="{StaticResource Ui.Icon}"
+                               Foreground="{DynamicResource Pencil.Success}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Border>
+                  <StackPanel Grid.Column="1">
+                    <TextBlock Text="{Binding SubjectCardTitle}"
+                               Style="{StaticResource Ui.Text.Subtitle}"
+                               TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding SubjectCardSubtitle}"
+                               Style="{StaticResource Ui.Text.Caption}"
+                               Foreground="{DynamicResource Pencil.TextMuted}"
+                               TextWrapping="Wrap" Margin="0,4,0,0" />
                   </StackPanel>
                 </Grid>
 
@@ -678,7 +672,7 @@
                       <TextBlock Text="لا توجد بيانات إسناد لهذا الموسم بعد"
                                  Style="{StaticResource Ui.Text.Subtitle}"
                                  TextAlignment="Center" Margin="0,0,0,4" />
-                      <TextBlock Text="يتم احتساب نسبة التلاميذ حسب المادة ولكل أستاذ تلقائياً فور استيراد جداول الحصص وإسناد المواد الدراسية."
+                      <TextBlock Text="يتم احتساب نسبة التلاميذ لكل أستاذ تلقائياً فور استيراد جداول الحصص وإسناد المواد الدراسية."
                                  Style="{StaticResource Ui.Text.Muted}"
                                  TextAlignment="Center" TextWrapping="Wrap" MaxWidth="320" />
                     </StackPanel>
@@ -707,97 +701,65 @@
             </Border>
           </Grid>
 
-          <!-- Row 3: Risk Groups & Student Mobility (with Compact Zero-State Bar) -->
+          <!-- Risk cohorts and student mobility -->
           <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,24">
             <StackPanel>
-              <Grid Margin="0,0,0,12">
+              <Grid Margin="4,0,4,8">
                 <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="Auto" />
                   <ColumnDefinition Width="*" />
                   <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <StackPanel Grid.Column="0" Orientation="Horizontal">
-                  <Border Style="{StaticResource Ui.IconBadge}" Margin="0,0,8,0">
-                    <TextBlock Text="{x:Static ui:Icons.Warning}" Style="{StaticResource Ui.Icon}"
-                               Foreground="{DynamicResource Pencil.Primary}"
-                               HorizontalAlignment="Center" VerticalAlignment="Center" />
-                  </Border>
-                  <StackPanel>
-                    <StackPanel Orientation="Horizontal">
-                      <TextBlock Text="المجموعات المعرضة للخطر وحركة التلاميذ"
-                                 Style="{StaticResource Ui.Text.Subtitle}"
-                                 Margin="0,0,8,0" />
-                      <Border Style="{StaticResource Ui.Chip.Success}"
-                              Visibility="{Binding AreAllRisksZero, Converter={StaticResource Ui.BoolToVisibility}}">
-                        <TextBlock Text="{Binding RiskHeaderBadgeText}" Style="{StaticResource Ui.Chip.Text}" />
-                      </Border>
-                    </StackPanel>
-                    <TextBlock Text="مؤشرات الانقطاع والالتحاق وحركية التلاميذ لهذا الموسم"
-                               Style="{StaticResource Ui.Text.Caption}"
-                               Foreground="{DynamicResource Pencil.TextMuted}"
-                               Margin="0,4,0,0" />
-                  </StackPanel>
-                </StackPanel>
-
-                <Button Grid.Column="1"
-                        Style="{StaticResource Ui.Button.FilterPill}"
+                <Border Style="{StaticResource Ui.IconBadge}" Margin="0,0,8,0">
+                  <TextBlock Text="{x:Static ui:Icons.Warning}" Style="{StaticResource Ui.Icon}"
+                             Foreground="{DynamicResource Pencil.Primary}"
+                             HorizontalAlignment="Center" VerticalAlignment="Center" />
+                </Border>
+                <TextBlock Grid.Column="1" Text="المجموعات المعرضة للخطر وحركة التلاميذ"
+                           Style="{StaticResource Ui.Text.Subtitle}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                <Button Grid.Column="2" Style="{StaticResource Ui.Button.Toolbar}"
                         Content="{Binding ZeroRisksToggleText}"
                         Command="{Binding ToggleExpandZeroRiskCardsCommand}"
                         Visibility="{Binding AreAllRisksZero, Converter={StaticResource Ui.BoolToVisibility}}"
-                        VerticalAlignment="Center" />
+                        Margin="8,0,0,0" VerticalAlignment="Center" />
               </Grid>
 
-              <!-- Compact summary bar when all risk cohorts are 0 -->
-              <Border Style="{StaticResource Ui.Card.Tile}"
-                      Background="{DynamicResource Pencil.Secondary}"
-                      BorderBrush="{DynamicResource Pencil.Border}"
-                      Padding="16,12" Margin="0"
-                      Visibility="{Binding ShowCompactZeroRisksBar, Converter={StaticResource Ui.BoolToVisibility}}">
-                <Grid>
-                  <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
-                  </Grid.ColumnDefinitions>
-                  <ItemsControl Grid.Column="0" ItemsSource="{Binding Risks}" VerticalAlignment="Center">
-                    <ItemsControl.ItemsPanel>
-                      <ItemsPanelTemplate>
-                        <WrapPanel Orientation="Horizontal" />
-                      </ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
-                    <ItemsControl.ItemTemplate>
-                      <DataTemplate DataType="{x:Type dash:RiskCohort}">
-                        <StackPanel Orientation="Horizontal" Margin="0,0,24,0" VerticalAlignment="Center">
-                          <Ellipse Width="8" Height="8" Fill="{DynamicResource Pencil.Success}"
-                                   VerticalAlignment="Center" Margin="0,0,8,0" />
-                          <TextBlock Text="{Binding Label}" Style="{StaticResource Ui.Text.Body}"
-                                     VerticalAlignment="Center" Margin="0,0,4,0" />
-                          <TextBlock Text=":" Style="{StaticResource Ui.Text.Body}"
-                                     VerticalAlignment="Center" Margin="0,0,4,0" />
-                          <TextBlock Text="{Binding Value}" Style="{StaticResource Ui.Text.BodyStrong}"
-                                     VerticalAlignment="Center" />
-                        </StackPanel>
-                      </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                  </ItemsControl>
-                  <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="تم دمج البطاقات تلقائياً لعدم وجود حالات مسجلة"
-                               Style="{StaticResource Ui.Text.Caption}" Foreground="{DynamicResource Pencil.Success}"
-                               FontWeight="SemiBold" VerticalAlignment="Center" />
-                    <TextBlock Text="{x:Static ui:Icons.CheckMark}" Style="{StaticResource Ui.Icon}"
-                               FontSize="{DynamicResource Pencil.IconSize.Small}" Foreground="{DynamicResource Pencil.Success}" Margin="8,0,0,0" />
-                  </StackPanel>
-                </Grid>
-              </Border>
+              <UniformGrid>
+                <UniformGrid.Style>
+                  <Style TargetType="UniformGrid">
+                    <Setter Property="Rows" Value="1" />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=ui:PageScaffold}}" Value="True">
+                        <Setter Property="Rows" Value="0" />
+                        <Setter Property="Columns" Value="1" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </UniformGrid.Style>
 
-              <!-- Full 4-card grid when expanded or when any risk > 0 -->
-              <ItemsControl ItemsSource="{Binding Risks}"
-                            ItemTemplate="{StaticResource Dashboard.Risk}"
-                            Visibility="{Binding ShowFullRiskCards, Converter={StaticResource Ui.BoolToVisibility}}">
-                <ItemsControl.ItemsPanel>
-                  <ItemsPanelTemplate>
-                    <UniformGrid Style="{StaticResource Ui.StatCardGrid}" />
-                  </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-              </ItemsControl>
+                <ContentControl Content="{Binding AgeRisk}" ContentTemplate="{StaticResource Dashboard.AgeRisk}"
+                                HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch">
+                  <ContentControl.Style>
+                    <Style TargetType="ContentControl">
+                      <Style.Triggers>
+                        <Trigger Property="Content" Value="{x:Null}">
+                          <Setter Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                      </Style.Triggers>
+                    </Style>
+                  </ContentControl.Style>
+                </ContentControl>
+
+                <Border Style="{StaticResource Ui.Card.Tile}" Padding="16">
+                  <StackPanel>
+                    <TextBlock Text="حركة التلاميذ والالتحاق" Style="{StaticResource Ui.Text.Subtitle}"
+                               TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding MobilityStatusText}" Style="{StaticResource Ui.Text.Muted}"
+                               TextWrapping="Wrap" Margin="0,4,0,12" />
+                    <ItemsControl ItemsSource="{Binding MobilityRisks}" ItemTemplate="{StaticResource Dashboard.MobilityRisk}" />
+                  </StackPanel>
+                </Border>
+              </UniformGrid>
             </StackPanel>
           </Border>
 

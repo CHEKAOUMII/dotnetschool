@@ -22,6 +22,36 @@ public sealed class EfGradeStoreTests
     private const string CycleB = "B";
 
     [Fact]
+    public async Task GradePageNameLookupUsesOneScopedReadWithCaseInsensitiveCodes()
+    {
+        string dbPath = TempDbPath();
+        try
+        {
+            await SeedAsync(dbPath);
+            await using (Pencil2DbContext db = await OpenAsync(dbPath))
+            {
+                Student archived = await db.Students.SingleAsync(student => student.Code == "S2");
+                Student deleted = await db.Students.SingleAsync(student => student.Code == "S3");
+                archived.ArchivedAt = DateTime.UtcNow;
+                deleted.DeletedAt = DateTime.UtcNow;
+                await db.SaveChangesAsync();
+            }
+
+            var counter = new StudentSelectCounter();
+            var repository = new EfStudentRepository(Factory(dbPath, counter));
+
+            var names = await repository.ListDisplayNamesAsync(["s1", "S2", "S3", "missing"], Year, CycleC);
+
+            Assert.Equal(("S1", "تلميذ 1"), Assert.Single(names));
+            Assert.Equal(1, counter.StudentSelects);
+        }
+        finally
+        {
+            DeleteDb(dbPath);
+        }
+    }
+
+    [Fact]
     public async Task InsertStampsTheOwnerAndReturnsTheInsertedCell()
     {
         string dbPath = TempDbPath();
@@ -100,7 +130,7 @@ public sealed class EfGradeStoreTests
                     Subject = "MATH",
                     SubjectCode = "MATH",
                     Assessment = "EXAM_1",
-                    Grade = 10,
+                    Grade = null,
                     Absence = GradeValues.JustifiedAbsence,
                     Semester = "1",
                     Section = "1AS",
@@ -116,7 +146,7 @@ public sealed class EfGradeStoreTests
                 [Cell("S1", grade: 14, absence: null, teacherName: "احمد العلمي")], "7");
             GradeWriteResult mark = Assert.Single(markResults);
             Assert.Equal(GradeImportChangeActions.Update, mark.Action);
-            Assert.Equal(10, mark.OldGrade);
+            Assert.Null(mark.OldGrade);
             Assert.Equal(GradeValues.JustifiedAbsence, mark.OldAbsence);
             Assert.Equal(14, mark.NewGrade);
             Assert.Null(mark.NewAbsence);
@@ -153,7 +183,7 @@ public sealed class EfGradeStoreTests
     }
 
     [Fact]
-    public async Task ManualSaveWithoutACellKeepsTheStoredAbsence()
+    public async Task EnteringAManualMarkClearsTheStoredAbsence()
     {
         string dbPath = TempDbPath();
         try
@@ -166,7 +196,7 @@ public sealed class EfGradeStoreTests
                 Subject = "MATH",
                 SubjectCode = "MATH",
                 Assessment = "EXAM_1",
-                Grade = 8,
+                Grade = null,
                 Absence = GradeValues.JustifiedAbsence,
                 Semester = "1",
             }));
@@ -189,14 +219,14 @@ public sealed class EfGradeStoreTests
                 "7");
 
             GradeWriteResult result = Assert.Single(results);
-            Assert.Equal(8, result.OldGrade);
+            Assert.Null(result.OldGrade);
             Assert.Equal(12, result.NewGrade);
-            Assert.Equal(GradeValues.JustifiedAbsence, result.NewAbsence);
+            Assert.Null(result.NewAbsence);
 
             await using Pencil2DbContext db = await OpenAsync(dbPath);
             GradeRecord row = Assert.Single(await db.Grades.AsNoTracking().ToListAsync());
             Assert.Equal(12, row.Grade);
-            Assert.Equal(GradeValues.JustifiedAbsence, row.Absence);
+            Assert.Null(row.Absence);
         }
         finally
         {

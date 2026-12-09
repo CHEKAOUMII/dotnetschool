@@ -12,7 +12,13 @@ public enum ContinuousAssessmentCellKind
     Empty,
 }
 
-public sealed record ContinuousAssessmentFilterOption(string Key, string Label);
+public sealed record ContinuousAssessmentFilterOption(
+    string Key,
+    string Label,
+    string? LevelCode = null)
+{
+    public string Value => Key;
+}
 
 public sealed record ContinuousAssessmentColumn(string Key, string Header);
 
@@ -28,7 +34,9 @@ public sealed record ContinuousAssessmentMarksRow(
     IReadOnlyList<ContinuousAssessmentCell> Cells,
     string AverageText,
     double? Average,
-    ContinuousAssessmentCellKind AverageKind);
+    ContinuousAssessmentCellKind AverageKind,
+    string? Mention = null,
+    string? PassingText = null);
 
 public sealed record ContinuousAssessmentMarksCatalog(
     string SchoolYear,
@@ -46,7 +54,10 @@ public sealed record ContinuousAssessmentMarksSheet(
     string? ReferenceDateText,
     string? LevelNotice,
     IReadOnlyList<ContinuousAssessmentColumn> Columns,
-    IReadOnlyList<ContinuousAssessmentMarksRow> Rows);
+    IReadOnlyList<ContinuousAssessmentMarksRow> Rows)
+{
+    public string? ReferencePreviewLabel { get; init; }
+}
 
 public sealed record ContinuousAssessmentMarksRequest(
     string SchoolYear,

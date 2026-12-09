@@ -29,6 +29,7 @@ internal static class TeacherCycleEligibilityQueries
             .Where(t =>
                 t.SchoolYear == year
                 && t.Active
+                && t.ArchivedAt == null
                 && context.TeacherCycleAffiliations.Any(a =>
                     a.TeacherId == t.Id
                     && a.SchoolYear == year
@@ -59,6 +60,7 @@ internal static class TeacherCycleEligibilityQueries
                 equals new { affiliation.TeacherId, affiliation.SchoolYear }
             where teacher.SchoolYear == year
                 && teacher.Active
+                && teacher.ArchivedAt == null
                 && affiliation.CycleCode == cycle
                 && affiliation.IsActive
             orderby teacher.FullName, teacher.Id
@@ -91,7 +93,7 @@ internal static class TeacherCycleEligibilityQueries
         Teacher? teacher = await context.Teachers
             .AsNoTracking()
             .SingleOrDefaultAsync(
-                t => t.Id == teacherId && t.SchoolYear == year && t.Active,
+                t => t.Id == teacherId && t.SchoolYear == year && t.Active && t.ArchivedAt == null,
                 ct)
             .ConfigureAwait(false);
         if (teacher is null)

@@ -1,6 +1,9 @@
 using System.IO;
+using System.Net;
+using System.Net.Http;
 using System.Printing;
 using System.Reflection;
+using Pencil2.Contracts.Client;
 using Pencil2.Domain.Common;
 using Pencil2.Infrastructure.Data;
 
@@ -68,7 +71,27 @@ public static class ErrorClassifier
 
         if (root is OperationCanceledException)
         {
+            if (root is TaskCanceledException && root.InnerException is TimeoutException timeoutEx)
+            {
+                return new ErrorClassification(ErrorKind.Known, timeoutEx, KnownFailureKeys.ServerTimeout);
+            }
+
             return new ErrorClassification(ErrorKind.Cancelled, root, null);
+        }
+
+        if (root is TimeoutException)
+        {
+            return new ErrorClassification(ErrorKind.Known, root, KnownFailureKeys.ServerTimeout);
+        }
+
+        if (root is HttpRequestException)
+        {
+            return new ErrorClassification(ErrorKind.Known, root, KnownFailureKeys.ServerConnectionFailed);
+        }
+
+        if (root is Pencil2ApiException apiEx)
+        {
+            return ClassifyApiException(apiEx);
         }
 
         if (root is UserFacingException)
@@ -132,5 +155,24 @@ public static class ErrorClassifier
         }
 
         return new ErrorClassification(ErrorKind.Unexpected, root, null);
+    }
+
+    private static ErrorClassification ClassifyApiException(Pencil2ApiException apiEx)
+    {
+        if (string.Equals(apiEx.ErrorCode, "DB_BUSY", StringComparison.OrdinalIgnoreCase)
+            || apiEx.StatusCode == HttpStatusCode.ServiceUnavailable)
+        {
+            return new ErrorClassification(ErrorKind.Known, apiEx, KnownFailureKeys.DatabaseBusy);
+        }
+
+        if ((int)apiEx.StatusCode >= 500)
+        {
+            return new ErrorClassification(ErrorKind.Known, apiEx, KnownFailureKeys.ServerUnavailable);
+        }
+
+        string? codeKey = !string.IsNullOrWhiteSpace(apiEx.ErrorCode)
+            ? $"Errors.{apiEx.ErrorCode}"
+            : null;
+        return new ErrorClassification(ErrorKind.Expected, apiEx, codeKey);
     }
 }

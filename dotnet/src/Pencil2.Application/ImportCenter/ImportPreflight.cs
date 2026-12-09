@@ -2,6 +2,7 @@
 // Ported from js/import-center/import-preflight-policy.js and import-context.js.
 
 using Pencil2.Application.ImportCenter.NotesCc;
+using Pencil2.Application.Levels;
 using Pencil2.Domain.Grading;
 
 namespace Pencil2.Application.ImportCenter;
@@ -49,6 +50,8 @@ public static class ImportPreflight
         nameof(ImportKind.Grades),
         nameof(ImportKind.Absences),
         nameof(ImportKind.StudentStatus),
+        nameof(ImportKind.StudentArrivals),
+        nameof(ImportKind.StudentDepartures),
         nameof(ImportKind.Orientation),
     };
 
@@ -155,9 +158,17 @@ public static class ImportPreflight
 
         // NotesCC grade files own their identity cells; the generic name/level
         // checks would compare the wrong fields (design §4).
-        if (fileMetadata is not null && NotesCcMetadata.IsNotesCc(fileMetadata.Extra))
+        if (kind == ImportKind.Grades && fileMetadata is not null && NotesCcMetadata.IsNotesCc(fileMetadata.Extra))
         {
             DestinationSwitch? suggestion = EvaluateNotesCc(checks, action, context, fileMetadata);
+            AddStaleFileCheck(checks, fileLastModifiedUtc, lastImportUtc);
+            return BuildResult(checks, suggestion);
+        }
+
+        if (kind == ImportKind.MassarStudents && parsedRows is not null)
+        {
+            DestinationSwitch? suggestion =
+                EvaluateMassarStudentRoster(checks, action, filePath, context, fileMetadata, parsedRows);
             AddStaleFileCheck(checks, fileLastModifiedUtc, lastImportUtc);
             return BuildResult(checks, suggestion);
         }
@@ -178,6 +189,10 @@ public static class ImportPreflight
         {
             fileYear = $"{ministryStartYear}/{ministryStartYear + 1}";
         }
+
+        // Only an explicit, valid metadata year is a resolvable destination
+        // year for a switch suggestion; a filename year stays review-only.
+        string? explicitFileYear = fileYear;
 
         string? source = "explicit";
         if (string.IsNullOrEmpty(fileYear))
@@ -220,6 +235,13 @@ public static class ImportPreflight
             EvaluateReaderSchoolCode(checks, context, fileMetadata.Extra);
         }
 
+        // Massar absence L1 carries the institution code (C2); L2/L3 normally
+        // carry none, which is not by itself a finding.
+        if (kind == ImportKind.Absences)
+        {
+            EvaluateAbsenceSchoolCode(checks, action, context, fileMetadata);
+        }
+
         // 3. Institution Code / Name check
         if (!string.IsNullOrWhiteSpace(fileMetadata?.SchoolName))
         {
@@ -227,7 +249,9 @@ public static class ImportPreflight
             // name, never with the institution code.
             string fileSchool = ImportNormalizer.NormalizeSchoolName(fileMetadata.SchoolName);
             string ctxSchool = ImportNormalizer.NormalizeSchoolName(context.InstitutionName);
-            if (!string.IsNullOrEmpty(ctxSchool) && !string.IsNullOrEmpty(fileSchool) && fileSchool != ctxSchool)
+            bool transferExport = kind is ImportKind.StudentArrivals or ImportKind.StudentDepartures;
+            if (!string.IsNullOrEmpty(ctxSchool) && !string.IsNullOrEmpty(fileSchool) && fileSchool != ctxSchool
+                && !(transferExport && ImportNormalizer.MatchesMassarTransferSchoolName(fileSchool, ctxSchool)))
             {
                 var dec = Decide(action, "institutionName", "mismatch", "medium", "explicit");
                 checks.Add(new PreflightCheck(
@@ -242,7 +266,26 @@ public static class ImportPreflight
             }
         }
 
-        // 4. Cycle check based on parsed levels if available
+        // 4. Cycle destination for absences/status/transfers: explicit
+        // level+section evidence (and L1 nefstat for absences) decides between
+        // known, unknown, and conflicting cycles, and only a resolvable
+        // year/cycle destination may be offered as a switch suggestion.
+        bool switchableDestination = kind is ImportKind.Absences
+            or ImportKind.StudentStatus
+            or ImportKind.StudentArrivals
+            or ImportKind.StudentDepartures;
+        if (switchableDestination)
+        {
+            string? resolvedCycle = EvaluateSwitchableCycleDestination(
+                checks, action, context, kind, fileMetadata, parsedRows);
+            AddStaleFileCheck(checks, fileLastModifiedUtc, lastImportUtc);
+            return BuildResult(
+                checks,
+                SuggestSwitch(checks, explicitFileYear, resolvedCycle, context));
+        }
+
+        // Cycle check based on parsed levels if available (other kinds keep
+        // their existing single-cycle detection).
         if (parsedRows is not null && parsedRows.Count > 0)
         {
             var detectedCycles = DetectCyclesFromRows(parsedRows);
@@ -268,6 +311,334 @@ public static class ImportPreflight
         // 5. Stale file check
         AddStaleFileCheck(checks, fileLastModifiedUtc, lastImportUtc);
         return BuildResult(checks, null);
+    }
+
+    /// <summary>
+    /// L1 absence school code: a non-empty actual code that differs from the
+    /// configured code blocks under the existing high-risk policy. An absent
+    /// code (normal for L2/L3) produces no check at all.
+    /// </summary>
+    private static void EvaluateAbsenceSchoolCode(
+        List<PreflightCheck> checks,
+        string action,
+        ImportContext context,
+        SheetMetadata? fileMetadata)
+    {
+        if (fileMetadata is null)
+        {
+            return;
+        }
+
+        string? fileCode = Value(fileMetadata.Extra, "school_code");
+        if (fileCode is null)
+        {
+            return;
+        }
+
+        string contextCode = ImportNormalizer.Text(context.InstitutionCode);
+        if (contextCode.Length == 0)
+        {
+            checks.Add(ReviewCheck(
+                "institutionCode",
+                "missing",
+                ImportErrorCodes.InstitutionCodeMismatch,
+                $"لم يتم إعداد رمز المؤسسة الحالي؛ تعذر التحقق من مطابقة رمز المؤسسة في الملف ({fileCode})."));
+            return;
+        }
+
+        if (string.Equals(fileCode, contextCode, StringComparison.OrdinalIgnoreCase))
+        {
+            checks.Add(new PreflightCheck("institutionCode", "match", null, "reader", "high"));
+            return;
+        }
+
+        PreflightDecision decision = Decide(action, "institutionCode", "mismatch", "high", "explicit");
+        checks.Add(new PreflightCheck(
+            Key: "institutionCode",
+            Status: "mismatch",
+            Code: ImportErrorCodes.InstitutionCodeMismatch,
+            Source: "explicit",
+            Confidence: "high",
+            Message: $"رمز المؤسسة في الملف ({fileCode}) لا يطابق رمز المؤسسة الحالية ({contextCode}).",
+            Decision: decision,
+            IsBlocking: decision == PreflightDecision.Block));
+    }
+
+    /// <summary>
+    /// Adds the cycle check for a switchable destination kind and returns the
+    /// single resolved file cycle (or null when unknown/conflicting).
+    /// </summary>
+    private static string? EvaluateSwitchableCycleDestination(
+        List<PreflightCheck> checks,
+        string action,
+        ImportContext context,
+        ImportKind kind,
+        SheetMetadata? fileMetadata,
+        IReadOnlyList<ImportRow>? parsedRows)
+    {
+        (EducationCycleEvidence evidence, bool hasExplicitSignal) =
+            CombineGenericCycleEvidence(kind, fileMetadata, parsedRows);
+
+        if (evidence.IsConflict)
+        {
+            PreflightDecision decision = Decide(action, "cycle", "mismatch", "high", "derived");
+            checks.Add(new PreflightCheck(
+                Key: "cycle",
+                Status: "conflict",
+                Code: ImportErrorCodes.CycleMismatch,
+                Source: "derived",
+                Confidence: "high",
+                Message: $"أدلة السلك التعليمي في الملف متعارضة ({string.Join("، ", evidence.CandidateCycles)}).",
+                Decision: decision,
+                IsBlocking: decision == PreflightDecision.Block));
+            return null;
+        }
+
+        if (evidence.IsKnown)
+        {
+            string detectedCycle = evidence.CycleCode!;
+            if (!EducationCycles.CyclesMatch(detectedCycle, context.CycleCode))
+            {
+                PreflightDecision decision = Decide(action, "cycle", "mismatch", "high", "derived");
+                checks.Add(new PreflightCheck(
+                    Key: "cycle",
+                    Status: "mismatch",
+                    Code: ImportErrorCodes.CycleMismatch,
+                    Source: "derived",
+                    Confidence: "high",
+                    Message: $"المستويات الدراسية في الملف تنتمي إلى سلك ({detectedCycle}) مختلف عن السلك النشط ({context.CycleCode}).",
+                    Decision: decision,
+                    IsBlocking: decision == PreflightDecision.Block));
+            }
+
+            return detectedCycle;
+        }
+
+        if (hasExplicitSignal)
+        {
+            PreflightDecision decision = Decide(action, "cycle", "unknown", "high", "derived");
+            checks.Add(new PreflightCheck(
+                Key: "cycle",
+                Status: "unknown",
+                Code: ImportErrorCodes.CycleMismatch,
+                Source: "derived",
+                Confidence: "high",
+                Message: "تعذر تحديد السلك التعليمي من بيانات الملف.",
+                Decision: decision,
+                IsBlocking: decision == PreflightDecision.Block));
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Combines explicit cycle evidence from file metadata and parsed rows:
+    /// metadata/row level and section for every switchable kind, plus the L1
+    /// absence <c>nefstat</c> code. Identical row signals are classified once.
+    /// </summary>
+    private static (EducationCycleEvidence Evidence, bool HasExplicitSignal) CombineGenericCycleEvidence(
+        ImportKind kind,
+        SheetMetadata? fileMetadata,
+        IReadOnlyList<ImportRow>? parsedRows)
+    {
+        var evidences = new List<EducationCycleEvidence>();
+        var seen = new HashSet<(string? Section, string? Level)>();
+        bool hasExplicitSignal = false;
+
+        void AddTextEvidence(string? section, string? level)
+        {
+            if ((string.IsNullOrWhiteSpace(section) && string.IsNullOrWhiteSpace(level))
+                || !seen.Add((section, level)))
+            {
+                return;
+            }
+
+            hasExplicitSignal = true;
+            evidences.Add(MassarStudentCycleClassifier.ClassifyEvidence(section, level));
+        }
+
+        if (fileMetadata is not null)
+        {
+            AddTextEvidence(fileMetadata.Section, fileMetadata.Level);
+            AddTextEvidence(
+                MassarStudentCycleClassifier.ExplicitSection(fileMetadata.Extra),
+                MassarStudentCycleClassifier.ExplicitLevel(fileMetadata.Extra));
+            if (kind == ImportKind.Absences)
+            {
+                AddTextEvidence(null, Value(fileMetadata.Extra, "absence.nefstat"));
+            }
+            else if (kind is ImportKind.StudentArrivals or ImportKind.StudentDepartures)
+            {
+                AddTextEvidence(null, Value(fileMetadata.Extra, StudentTransferImport.WorkbookCycleMetadataKey));
+            }
+        }
+
+        if (parsedRows is not null)
+        {
+            foreach (ImportRow row in parsedRows)
+            {
+                AddTextEvidence(
+                    MassarStudentCycleClassifier.ExplicitSection(row.Values),
+                    MassarStudentCycleClassifier.ExplicitLevel(row.Values));
+            }
+        }
+
+        return (EducationCycles.CombineEvidence(evidences), hasExplicitSignal);
+    }
+
+    private static DestinationSwitch? EvaluateMassarStudentRoster(
+        List<PreflightCheck> checks,
+        string action,
+        string filePath,
+        ImportContext context,
+        SheetMetadata? fileMetadata,
+        IReadOnlyList<ImportRow> rows)
+    {
+        IReadOnlyList<MassarStudentYearEvidence> yearEvidence =
+            MassarStudentRosterPolicy.ReadYearEvidence(rows, fileMetadata);
+        string[] fileYears = yearEvidence
+            .Select(item => item.SchoolYear)
+            .OfType<string>()
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToArray();
+        string? normalizedContextYear =
+            ImportNormalizer.NormalizeSchoolYear(context.SchoolYear) ?? context.SchoolYear.Trim();
+        string? source = fileYears.Length > 0 ? "explicit" : null;
+
+        if (yearEvidence.FirstOrDefault(item => item.SchoolYear is null) is { } malformedYear)
+        {
+            string sheet = malformedYear.Sheet.Length > 0 ? $" في الورقة «{malformedYear.Sheet}»" : string.Empty;
+            checks.Add(new PreflightCheck(
+                Key: "schoolYear",
+                Status: "invalid",
+                Code: ImportErrorCodes.SchoolYearMismatch,
+                Source: "explicit",
+                Confidence: "high",
+                Message: $"السنة الدراسية المكتوبة{sheet} ({malformedYear.RawValue}) غير صالحة.",
+                Decision: PreflightDecision.Block,
+                IsBlocking: true));
+        }
+        else if (fileYears.Length > 1)
+        {
+            checks.Add(new PreflightCheck(
+                Key: "schoolYear",
+                Status: "mismatch",
+                Code: ImportErrorCodes.SchoolYearMismatch,
+                Source: "explicit",
+                Confidence: "high",
+                Message: $"يتضمن الملف سنوات دراسية صريحة متعارضة ({string.Join("، ", fileYears)}).",
+                Decision: PreflightDecision.Block,
+                IsBlocking: true));
+        }
+        else if (fileYears.Length == 1)
+        {
+            string fileYear = fileYears[0];
+            if (!string.Equals(fileYear, normalizedContextYear, StringComparison.OrdinalIgnoreCase))
+            {
+                checks.Add(new PreflightCheck(
+                    Key: "schoolYear",
+                    Status: "mismatch",
+                    Code: ImportErrorCodes.SchoolYearMismatch,
+                    Source: source,
+                    Confidence: "high",
+                    Message: $"السنة الدراسية في الملف ({fileYear}) لا تطابق السنة المختارة ({context.SchoolYear}).",
+                    Decision: PreflightDecision.Block,
+                    IsBlocking: true));
+            }
+            else
+            {
+                checks.Add(new PreflightCheck("schoolYear", "match", null, source, "high"));
+            }
+        }
+        else
+        {
+            string? fileNameYear =
+                ImportNormalizer.NormalizeSchoolYear(System.IO.Path.GetFileName(filePath));
+            if (fileNameYear is not null)
+            {
+                if (!string.Equals(
+                    fileNameYear,
+                    normalizedContextYear,
+                    StringComparison.OrdinalIgnoreCase))
+                {
+                    PreflightDecision decision =
+                        Decide(action, "schoolYear", "mismatch", "high", "filename");
+                    checks.Add(new PreflightCheck(
+                        Key: "schoolYear",
+                        Status: "mismatch",
+                        Code: ImportErrorCodes.SchoolYearMismatch,
+                        Source: "filename",
+                        Confidence: "high",
+                        Message: $"السنة الدراسية في اسم الملف ({fileNameYear}) لا تطابق السنة المختارة ({context.SchoolYear}).",
+                        Decision: decision,
+                        IsBlocking: decision == PreflightDecision.Block));
+                }
+                else
+                {
+                    checks.Add(new PreflightCheck(
+                        "schoolYear", "match", null, "filename", "high"));
+                }
+            }
+        }
+
+        string destinationSchool =
+            ImportNormalizer.NormalizeSchoolName(context.InstitutionName);
+        if (destinationSchool.Length > 0)
+        {
+            foreach (MassarStudentInstitutionEvidence evidence in
+                     MassarStudentRosterPolicy.ReadInstitutionEvidence(rows, fileMetadata))
+            {
+                if (string.Equals(
+                    evidence.NormalizedName,
+                    destinationSchool,
+                    StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                string group = evidence.Sheet.Length > 0
+                    ? $" في الورقة «{evidence.Sheet}»"
+                    : string.Empty;
+                checks.Add(new PreflightCheck(
+                    Key: "institutionName",
+                    Status: "mismatch",
+                    Code: ImportErrorCodes.InstitutionCodeMismatch,
+                    Source: "explicit",
+                    Confidence: "medium",
+                    Message: $"اسم المؤسسة في الملف ({evidence.SchoolName}){group} يختلف عن المؤسسة الحالية.",
+                    Decision: PreflightDecision.RequireReview,
+                    IsBlocking: false));
+            }
+        }
+
+        MassarStudentRosterAnalysis roster =
+            MassarStudentRosterPolicy.Analyze(rows, context.CycleCode);
+        string? foreignCycle = MassarStudentRosterPolicy.UniqueForeignCycle(roster);
+        if (roster.IsPureConfidentForeign)
+        {
+            string sourceCycles = string.Join(
+                "، ",
+                roster.Rows
+                    .Select(row => row.CycleCode!)
+                    .Distinct(StringComparer.Ordinal)
+                    .Order(StringComparer.Ordinal));
+            checks.Add(new PreflightCheck(
+                Key: "cycle",
+                Status: "mismatch",
+                Code: ImportErrorCodes.CycleMismatch,
+                Source: "derived",
+                Confidence: "high",
+                Message: $"جميع الصفوف في الملف تنتمي إلى سلك ({sourceCycles}) مختلف عن السلك النشط ({context.CycleCode}).",
+                Decision: PreflightDecision.Block,
+                IsBlocking: true));
+        }
+
+        string? switchCycle = foreignCycle is CycleCodes.Collegial or CycleCodes.Qualifiant
+            ? foreignCycle
+            : null;
+        string? switchYear = fileYears.Length == 1 ? fileYears[0] : null;
+        return SuggestSwitch(checks, switchYear, switchCycle, context);
     }
 
     private static void EvaluateReaderSchoolCode(
@@ -580,6 +951,29 @@ public static class ImportPreflight
         string? fileCycle,
         ImportContext context)
     {
+        // Never mislead with a destination switch when the institution itself
+        // mismatches, or when a mismatched year/cycle has no resolvable
+        // destination (conflicting/unknown evidence, malformed explicit year).
+        if (checks.Any(c => c.Key is "institutionName" or "institutionCode"
+                && string.Equals(c.Status, "mismatch", StringComparison.Ordinal)))
+        {
+            return null;
+        }
+
+        if (checks.Any(c => c.Key == "schoolYear"
+                && string.Equals(c.Status, "mismatch", StringComparison.Ordinal)
+                && fileYear is null))
+        {
+            return null;
+        }
+
+        if (checks.Any(c => c.Key == "cycle"
+                && !string.Equals(c.Status, "match", StringComparison.Ordinal)
+                && fileCycle is null))
+        {
+            return null;
+        }
+
         List<PreflightCheck> blocking = checks.Where(c => c.IsBlocking).ToList();
         if (blocking.Count == 0
             || blocking.Any(c => c.Key is not ("schoolYear" or "cycle")
@@ -706,8 +1100,10 @@ public static class ImportPreflight
     }
 
     /// <summary>
-    /// Maps a free-text level label to its cycle, or null when unrecognized. Shared
-    /// with the NotesCC D9 cross-check (design §3.3).
+    /// Maps a free-text level label to its cycle through the shared cycle
+    /// evidence classifier, or null when unrecognized or conflicting. Shared
+    /// with the NotesCC D9 cross-check (design §3.3), where it is compared
+    /// only — the O5 prefix stays authoritative there.
     /// </summary>
     public static string? DetectCycleFromLevelLabel(string? levelLabel)
     {
@@ -716,30 +1112,17 @@ public static class ImportPreflight
             return null;
         }
 
-        string key = ImportNormalizer.NormalizeKey(levelLabel);
-        if (key.Contains("اعدادي") || key.Contains("apic") || key.Contains("1ac") || key.Contains("2ac") || key.Contains("3ac"))
-        {
-            return CycleCodes.Collegial;
-        }
-
-        if (key.Contains("تاهيلي") || key.Contains("باكالوريا") || key.Contains("bac") || key.Contains("جذع") || key.Contains("tc"))
-        {
-            return CycleCodes.Qualifiant;
-        }
-
-        if (key.Contains("ابتدائي") || key.Contains("ابتدايي") || key.Contains("primary"))
-        {
-            return CycleCodes.Primary;
-        }
-
-        return null;
+        EducationCycleEvidence evidence =
+            MassarStudentCycleClassifier.ClassifyEvidence(null, levelLabel);
+        return evidence.IsKnown ? evidence.CycleCode : null;
     }
 
-    // Accepts legacy short codes ("collegial"/"qualifiant") as well as the canonical ones.
-    private static string CanonicalCycle(string? cycleCode) => cycleCode?.Trim().ToLowerInvariant() switch
-    {
-        "collegial" => CycleCodes.Collegial,
-        "qualifiant" => CycleCodes.Qualifiant,
-        var other => other ?? string.Empty
-    };
+    public static EducationCycleEvidence ResolveMassarCycleEvidence(string? section, string? level) =>
+        MassarStudentCycleClassifier.ClassifyEvidence(section, level);
+
+    // Accepts legacy short codes ("collegial"/"qualifiant"/"college") as well as
+    // the canonical ones; unrecognized codes pass through trimmed (fail closed
+    // at comparison sites, which compare against canonical constants).
+    private static string CanonicalCycle(string? cycleCode) =>
+        EducationCycles.CanonicalizeCycleCode(cycleCode) ?? cycleCode?.Trim() ?? string.Empty;
 }

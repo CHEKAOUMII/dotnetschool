@@ -1,0 +1,19 @@
+<UserControl x:Class="Pencil2.App.Staff.Views.StaffDocumentActions"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:staff="clr-namespace:Pencil2.App.Staff">
+  <WrapPanel>
+    <Button Content="معاينة PDF" Style="{StaticResource Ui.Button.Toolbar}"
+            Command="{Binding}" CommandParameter="{x:Static staff:StaffOutputFormat.Preview}"
+            Margin="0,0,8,4" />
+    <Button Content="طباعة" Style="{StaticResource Ui.Button.Toolbar}"
+            Command="{Binding}" CommandParameter="{x:Static staff:StaffOutputFormat.Print}"
+            Margin="0,0,8,4" />
+    <Button Content="Word" Style="{StaticResource Ui.Button.Toolbar}" AutomationProperties.Name="تصدير إلى Word"
+            Command="{Binding}" CommandParameter="{x:Static staff:StaffOutputFormat.Word}"
+            Margin="0,0,8,4" />
+    <Button Content="Excel" Style="{StaticResource Ui.Button.Toolbar}" AutomationProperties.Name="تصدير إلى Excel"
+            Command="{Binding}" CommandParameter="{x:Static staff:StaffOutputFormat.Excel}"
+            Margin="0,0,8,4" />
+  </WrapPanel>
+</UserControl>

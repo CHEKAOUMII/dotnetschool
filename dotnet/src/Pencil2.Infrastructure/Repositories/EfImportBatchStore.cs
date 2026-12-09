@@ -30,7 +30,7 @@ namespace Pencil2.Infrastructure.Repositories;
 /// outcome already won.
 /// </para>
 /// </remarks>
-public sealed class EfImportBatchStore : IImportBatchStore
+public sealed class EfImportBatchStore : IImportBatchStore, IImportAttemptRecoveryStore
 {
     private readonly AmbientDbScope _db;
     private readonly IUnitOfWork _unit;
@@ -111,6 +111,116 @@ public sealed class EfImportBatchStore : IImportBatchStore
             .AsNoTracking()
             .FirstOrDefaultAsync(batch => batch.Id == batchId, ct).ConfigureAwait(false);
     }
+
+    public async Task<IReadOnlyList<ImportAttemptRecoveryRow>> ListStartedAsync(CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        return await lease.Context.ImportBatches
+            .AsNoTracking()
+            .Where(batch => batch.Status == ImportBatchStatus.Started)
+            .OrderBy(batch => batch.Id)
+            .Select(batch => new ImportAttemptRecoveryRow(
+                batch.Id,
+                batch.Status,
+                batch.ExecutorInstanceId,
+                batch.CommittedCount,
+                batch.SkippedCount,
+                batch.RejectedCount,
+                batch.GradeBatchId,
+                batch.FinishedAtUtc,
+                batch.ErrorCode))
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+    }
+
+    public async Task<ImportAttemptRecoveryRow?> FindRecoveryAsync(long batchId, CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(batchId);
+        await using DbContextLease lease = _db.Lease();
+        return await lease.Context.ImportBatches
+            .AsNoTracking()
+            .Where(batch => batch.Id == batchId)
+            .Select(batch => new ImportAttemptRecoveryRow(
+                batch.Id,
+                batch.Status,
+                batch.ExecutorInstanceId,
+                batch.CommittedCount,
+                batch.SkippedCount,
+                batch.RejectedCount,
+                batch.GradeBatchId,
+                batch.FinishedAtUtc,
+                batch.ErrorCode))
+            .FirstOrDefaultAsync(ct)
+            .ConfigureAwait(false);
+    }
+
+    public Task<bool> TryMarkInterruptedAsync(
+        long batchId,
+        DateTime finishedAtUtc,
+        string reasonCode,
+        CancellationToken ct = default)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(batchId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(reasonCode);
+        if (finishedAtUtc == default)
+        {
+            throw new ArgumentOutOfRangeException(
+                nameof(finishedAtUtc), "An interruption needs a finish timestamp.");
+        }
+
+        if (_db.HasActiveUnit)
+        {
+            throw new InvalidOperationException(
+                "TryMarkInterruptedAsync commits outside any ambient data unit.");
+        }
+
+        string reason = reasonCode.Trim();
+        return _unit.ExecuteAsync(
+            async token =>
+            {
+                await using DbContextLease lease = _db.Lease();
+                Pencil2DbContext context = lease.Context;
+                ImportBatch? batch = await context.ImportBatches
+                    .FirstOrDefaultAsync(row => row.Id == batchId, token).ConfigureAwait(false);
+                if (!IsCleanStarted(batch))
+                {
+                    return false;
+                }
+
+                DateTime startedAtUtc = NormalizeUtc(batch!.StartedAtUtc);
+                DateTime finished = NormalizeUtc(finishedAtUtc);
+                if (finished < startedAtUtc)
+                {
+                    throw new ArgumentException(
+                        "An interruption cannot finish before the attempt started.", nameof(finishedAtUtc));
+                }
+
+                batch.Status = ImportBatchStatus.Interrupted;
+                batch.FinishedAtUtc = finished;
+                batch.ErrorCode = reason;
+                try
+                {
+                    await context.SaveChangesAsync(token).ConfigureAwait(false);
+                    return true;
+                }
+                catch (DbUpdateConcurrencyException exception)
+                    when (exception.Entries.All(entry => ReferenceEquals(entry.Entity, batch)))
+                {
+                    context.Entry(batch).State = EntityState.Detached;
+                    return false;
+                }
+            },
+            ct);
+    }
+
+    private static bool IsCleanStarted(ImportBatch? batch) =>
+        batch is not null
+        && batch.Status == ImportBatchStatus.Started
+        && batch.FinishedAtUtc is null
+        && batch.CommittedCount == 0
+        && batch.SkippedCount == 0
+        && batch.RejectedCount == 0
+        && batch.GradeBatchId is null;
 
     private static void ValidateStarted(ImportBatch batch)
     {

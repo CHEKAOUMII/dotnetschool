@@ -1,0 +1,667 @@
+using System.Globalization;
+using System.Net;
+using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Pencil2.Application.Auth;
+using Pencil2.Application.Councils;
+using Pencil2.Contracts;
+using Pencil2.Contracts.Client;
+using Pencil2.Domain.Councils;
+using Pencil2.Domain.Grading;
+using Pencil2.Domain.Identity;
+using Pencil2.Domain.Lookups;
+using Pencil2.Infrastructure.Data;
+using Pencil2.Server.Endpoints;
+using Xunit;
+
+namespace Pencil2.Server.Tests;
+
+public sealed class ClassCouncilOverviewTests(Pencil2ServerTestFactory factory)
+    : IClassFixture<Pencil2ServerTestFactory>
+{
+    private readonly Pencil2ServerTestFactory _factory = factory;
+
+    [Fact]
+    public async Task ScopeAndOverviewReuseApplicationQueriesAndPreserveApprovedPrintableSnapshots()
+    {
+        await SeedCouncilDataAsync();
+
+        using HttpClient http = _factory.CreateClient();
+        LoginResponse login = await LoginAsync(
+            http,
+            Pencil2ServerTestFactory.PrincipalUserName,
+            Pencil2ServerTestFactory.TestPassword);
+
+        ClassCouncilOverviewHttpClient client = new(http);
+        ClassCouncilOverviewCallScope callScope = new(
+            login.SessionToken,
+            CycleCodes.Collegial,
+            _factory.CurrentSchoolYear,
+            "0.1.0");
+
+        ClassCouncilOverviewScopeResponse scope = await client.GetScopeAsync(
+            _factory.CurrentSchoolYear,
+            callScope);
+
+        Assert.True(client.HasObservedConfigVersion);
+        Assert.True(client.LastObservedConfigVersion >= 1);
+        Assert.Equal(CycleCodes.Collegial, scope.CycleCode);
+        Assert.Equal(_factory.CurrentSchoolYear, scope.SchoolYear);
+        Assert.True(scope.IsReadOnlyMode);
+        Assert.True(scope.CanView);
+        Assert.True(scope.CanReview);
+        Assert.True(scope.CanApprove);
+
+        ClassCouncilSectionOptionDto section = Assert.Single(scope.Sections);
+        Assert.Equal(Pencil2ServerTestFactory.CollegialSection, section.Code);
+        Assert.Equal(2, section.StudentCount);
+
+        Assert.NotNull(scope.DefaultOverview);
+        Assert.Equal(ClassCouncilTermCodes.Term1, scope.DefaultOverview.TermCode);
+        Assert.True(scope.DefaultOverview.IsReadOnlyMode);
+
+        ClassCouncilOverviewResponse overview = await client.GetOverviewAsync(
+            _factory.CurrentSchoolYear,
+            ClassCouncilTermCodes.Term1,
+            Pencil2ServerTestFactory.CollegialSection,
+            referenceDateText: null,
+            callScope);
+
+        Assert.Equal(CycleCodes.Collegial, overview.CycleCode);
+        Assert.Equal(_factory.CurrentSchoolYear, overview.SchoolYear);
+        Assert.Equal(ClassCouncilTermCodes.Term1, overview.TermCode);
+        Assert.Equal(Pencil2ServerTestFactory.CollegialSection, overview.SectionCode);
+        Assert.True(overview.IsReadOnlyMode);
+        Assert.True(overview.Result.RulesAvailable);
+        Assert.True(overview.Result.PolicyAvailable);
+
+        // Live grade was lowered after approval (16.0 -> 9.0): Result.Rows flags stale inputs,
+        // while PrintableRows reproduces the frozen approved snapshot (16.00).
+        ClassCouncilStudentRowDto liveStudent1 = overview.Result.Rows.Single(
+            r => r.StudentCode == Pencil2ServerTestFactory.CollegialStudent1Code);
+        Assert.True(liveStudent1.HasStaleInputs);
+        Assert.NotEmpty(liveStudent1.InputDiffs);
+        Assert.Equal("9.00", liveStudent1.Term1Text);
+        Assert.Equal(ClassCouncilDecisionStatus.Approved, liveStudent1.DecisionState);
+        Assert.Equal("لوحة الشرف", liveStudent1.DecisionLabel);
+
+        ClassCouncilStudentRowDto printableStudent1 = overview.PrintableRows.Single(
+            r => r.StudentCode == Pencil2ServerTestFactory.CollegialStudent1Code);
+        Assert.Equal("16.00", printableStudent1.Term1Text);
+        Assert.Equal("لوحة الشرف", printableStudent1.DecisionLabel);
+        Assert.Equal(ClassCouncilDecisionStatus.Approved, printableStudent1.DecisionState);
+
+        // Term 2 query and invalid referenceDateText handling reuse Application query semantics.
+        ClassCouncilOverviewResponse term2Overview = await client.GetOverviewAsync(
+            _factory.CurrentSchoolYear,
+            ClassCouncilTermCodes.Term2,
+            Pencil2ServerTestFactory.CollegialSection,
+            referenceDateText: null,
+            callScope);
+        Assert.Equal(ClassCouncilTermCodes.Term2, term2Overview.TermCode);
+        Assert.Equal(2, term2Overview.Result.Rows.Count);
+
+        ClassCouncilOverviewResponse invalidRefDate = await client.GetOverviewAsync(
+            _factory.CurrentSchoolYear,
+            ClassCouncilTermCodes.Term1,
+            Pencil2ServerTestFactory.CollegialSection,
+            referenceDateText: "not-a-date",
+            callScope);
+        Assert.True(invalidRefDate.Result.IsInvalidReferenceDate);
+        Assert.Empty(invalidRefDate.Result.Rows);
+        Assert.Empty(invalidRefDate.PrintableRows);
+    }
+
+    [Fact]
+    public async Task OverviewEnforcesCycleIsolationAndSectionScopeVerification()
+    {
+        await SeedCouncilDataAsync();
+
+        using HttpClient http = _factory.CreateClient();
+        LoginResponse principalLogin = await LoginAsync(
+            http,
+            Pencil2ServerTestFactory.PrincipalUserName,
+            Pencil2ServerTestFactory.TestPassword);
+        LoginResponse supervisorLogin = await LoginAsync(
+            http,
+            Pencil2ServerTestFactory.SupervisorUserName,
+            Pencil2ServerTestFactory.TestPassword);
+
+        ClassCouncilOverviewHttpClient client = new(http);
+
+        // Qualifiant scope returns only Qualifiant section.
+        ClassCouncilOverviewScopeResponse qualifiantScope = await client.GetScopeAsync(
+            _factory.CurrentSchoolYear,
+            new ClassCouncilOverviewCallScope(
+                principalLogin.SessionToken,
+                CycleCodes.Qualifiant,
+                _factory.CurrentSchoolYear,
+                "0.1.0"));
+        Assert.Equal(CycleCodes.Qualifiant, qualifiantScope.CycleCode);
+        Assert.Equal(Pencil2ServerTestFactory.QualifiantSection, Assert.Single(qualifiantScope.Sections).Code);
+
+        // Cross-cycle section request (2BAC-1 requested while active cycle is Collegial) must be rejected.
+        Pencil2ApiException crossCycleSectionEx = await Assert.ThrowsAsync<Pencil2ApiException>(() =>
+            client.GetOverviewAsync(
+                _factory.CurrentSchoolYear,
+                ClassCouncilTermCodes.Term1,
+                Pencil2ServerTestFactory.QualifiantSection,
+                referenceDateText: null,
+                new ClassCouncilOverviewCallScope(
+                    principalLogin.SessionToken,
+                    CycleCodes.Collegial,
+                    _factory.CurrentSchoolYear,
+                    "0.1.0")));
+        Assert.Equal(HttpStatusCode.BadRequest, crossCycleSectionEx.StatusCode);
+        Assert.Equal("SECTION_SCOPE_MISMATCH", crossCycleSectionEx.ErrorCode);
+
+        // Nonexistent section in active cycle must be rejected.
+        Pencil2ApiException unknownSectionEx = await Assert.ThrowsAsync<Pencil2ApiException>(() =>
+            client.GetOverviewAsync(
+                _factory.CurrentSchoolYear,
+                ClassCouncilTermCodes.Term1,
+                "NON-EXISTENT-SEC",
+                referenceDateText: null,
+                new ClassCouncilOverviewCallScope(
+                    principalLogin.SessionToken,
+                    CycleCodes.Collegial,
+                    _factory.CurrentSchoolYear,
+                    "0.1.0")));
+        Assert.Equal(HttpStatusCode.BadRequest, unknownSectionEx.StatusCode);
+        Assert.Equal("SECTION_SCOPE_MISMATCH", unknownSectionEx.ErrorCode);
+
+        // Invalid termCode must be rejected.
+        Pencil2ApiException invalidTermEx = await Assert.ThrowsAsync<Pencil2ApiException>(() =>
+            client.GetOverviewAsync(
+                _factory.CurrentSchoolYear,
+                "3",
+                Pencil2ServerTestFactory.CollegialSection,
+                referenceDateText: null,
+                new ClassCouncilOverviewCallScope(
+                    principalLogin.SessionToken,
+                    CycleCodes.Collegial,
+                    _factory.CurrentSchoolYear,
+                    "0.1.0")));
+        Assert.Equal(HttpStatusCode.BadRequest, invalidTermEx.StatusCode);
+        Assert.Equal("INVALID_TERM", invalidTermEx.ErrorCode);
+
+        // Missing sectionCode must be rejected.
+        using HttpRequestMessage missingSectionReq = CreateAuthedRequest(
+            HttpMethod.Get,
+            $"/api/v1/councils/class-council/overview?schoolYear={Uri.EscapeDataString(_factory.CurrentSchoolYear)}&termCode=1",
+            principalLogin.SessionToken,
+            CycleCodes.Collegial,
+            _factory.CurrentSchoolYear);
+        using HttpResponseMessage missingSectionRes = await http.SendAsync(missingSectionReq);
+        Assert.Equal(HttpStatusCode.BadRequest, missingSectionRes.StatusCode);
+        ApiErrorResponse? missingSectionErr = await missingSectionRes.Content.ReadFromJsonAsync<ApiErrorResponse>();
+        Assert.Equal("SECTION_REQUIRED", missingSectionErr?.Code);
+
+        // Supervisor only holds Collegial grant -> requesting Qualifiant returns 403 CYCLE_FORBIDDEN.
+        Pencil2ApiException forbiddenCycleEx = await Assert.ThrowsAsync<Pencil2ApiException>(() =>
+            client.GetScopeAsync(
+                _factory.CurrentSchoolYear,
+                new ClassCouncilOverviewCallScope(
+                    supervisorLogin.SessionToken,
+                    CycleCodes.Qualifiant,
+                    _factory.CurrentSchoolYear,
+                    "0.1.0")));
+        Assert.Equal(HttpStatusCode.Forbidden, forbiddenCycleEx.StatusCode);
+        Assert.Equal("CYCLE_FORBIDDEN", forbiddenCycleEx.ErrorCode);
+    }
+
+    [Fact]
+    public async Task OverviewEnforcesSessionSchoolYearPageAccessCapabilitiesAndDeniesWrites()
+    {
+        await SeedCouncilDataAsync();
+
+        string viewerUser = $"viewer-{Guid.NewGuid():N}";
+        string internalGuardianUser = $"intguard-{Guid.NewGuid():N}";
+
+        await using (Pencil2DbContext db = _factory.CreateUnguardedDbContext())
+        {
+            IPasswordHasher hasher = _factory.Services.GetRequiredService<IPasswordHasher>();
+            string hash = hasher.Hash(Pencil2ServerTestFactory.TestPassword);
+
+            UserAccount viewer = new()
+            {
+                Name = viewerUser,
+                Email = $"{viewerUser}@school.local",
+                Role = Roles.Viewer,
+                PasswordHash = hash,
+                Disabled = false,
+                CreatedAt = DateTime.UtcNow,
+            };
+            UserAccount internalGuardian = new()
+            {
+                Name = internalGuardianUser,
+                Email = $"{internalGuardianUser}@school.local",
+                Role = Roles.InternalGuardian,
+                PasswordHash = hash,
+                Disabled = false,
+                CreatedAt = DateTime.UtcNow,
+            };
+            db.Users.AddRange(viewer, internalGuardian);
+            await db.SaveChangesAsync();
+
+            db.UserCycleAccess.AddRange(
+                new UserCycleAccessRow { UserId = viewer.Id, CycleCode = CycleCodes.Collegial },
+                new UserCycleAccessRow { UserId = internalGuardian.Id, CycleCode = CycleCodes.Collegial });
+            await db.SaveChangesAsync();
+        }
+
+        using HttpClient http = _factory.CreateClient();
+
+        // 1. Unauthenticated request -> 401
+        using (HttpResponseMessage unauthRes = await http.GetAsync(
+            $"/api/v1/councils/class-council/scope?schoolYear={Uri.EscapeDataString(_factory.CurrentSchoolYear)}"))
+        {
+            Assert.Equal(HttpStatusCode.Unauthorized, unauthRes.StatusCode);
+        }
+
+        LoginResponse principalLogin = await LoginAsync(
+            http, Pencil2ServerTestFactory.PrincipalUserName, Pencil2ServerTestFactory.TestPassword);
+        LoginResponse guardianLogin = await LoginAsync(
+            http, Pencil2ServerTestFactory.GuardianUserName, Pencil2ServerTestFactory.TestPassword);
+        LoginResponse viewerLogin = await LoginAsync(
+            http, viewerUser, Pencil2ServerTestFactory.TestPassword);
+        LoginResponse internalGuardianLogin = await LoginAsync(
+            http, internalGuardianUser, Pencil2ServerTestFactory.TestPassword);
+
+        // 2. Session school year mismatch -> 400 COUNCIL_SCOPE_MISMATCH
+        using (HttpRequestMessage mismatchReq = CreateAuthedRequest(
+            HttpMethod.Get,
+            $"/api/v1/councils/class-council/scope?schoolYear={Uri.EscapeDataString(_factory.HistoricalSchoolYear)}",
+            principalLogin.SessionToken,
+            CycleCodes.Collegial,
+            _factory.CurrentSchoolYear))
+        using (HttpResponseMessage mismatchRes = await http.SendAsync(mismatchReq))
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, mismatchRes.StatusCode);
+            ApiErrorResponse? err = await mismatchRes.Content.ReadFromJsonAsync<ApiErrorResponse>();
+            Assert.Equal("COUNCIL_SCOPE_MISMATCH", err?.Code);
+        }
+
+        // 3. Role without class-council page access (InternalGuardian) -> 403 FORBIDDEN
+        using (HttpRequestMessage deniedPageReq = CreateAuthedRequest(
+            HttpMethod.Get,
+            $"/api/v1/councils/class-council/scope?schoolYear={Uri.EscapeDataString(_factory.CurrentSchoolYear)}",
+            internalGuardianLogin.SessionToken,
+            CycleCodes.Collegial,
+            _factory.CurrentSchoolYear))
+        using (HttpResponseMessage deniedPageRes = await http.SendAsync(deniedPageReq))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, deniedPageRes.StatusCode);
+            ApiErrorResponse? err = await deniedPageRes.Content.ReadFromJsonAsync<ApiErrorResponse>();
+            Assert.Equal(AuthorizationErrorCodes.Forbidden, err?.Code);
+        }
+
+        // 4. Viewer can read overview (with CanReview=false, CanApprove=false), but writes fail with 403 FORBIDDEN.
+        ClassCouncilOverviewHttpClient client = new(http);
+        ClassCouncilOverviewScopeResponse viewerScope = await client.GetScopeAsync(
+            _factory.CurrentSchoolYear,
+            new ClassCouncilOverviewCallScope(
+                viewerLogin.SessionToken,
+                CycleCodes.Collegial,
+                _factory.CurrentSchoolYear,
+                "0.1.0"));
+        Assert.True(viewerScope.IsReadOnlyMode);
+        Assert.True(viewerScope.CanView);
+        Assert.False(viewerScope.CanReview);
+        Assert.False(viewerScope.CanApprove);
+
+        foreach (string writeRoute in new[] { "/api/v1/councils/class-council/review", "/api/v1/councils/class-council/approve", "/api/v1/councils/class-council/revise" })
+        {
+            using HttpRequestMessage req = CreateAuthedRequest(
+                HttpMethod.Post,
+                writeRoute,
+                viewerLogin.SessionToken,
+                CycleCodes.Collegial,
+                _factory.CurrentSchoolYear,
+                new { });
+            using HttpResponseMessage res = await http.SendAsync(req);
+            Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
+        }
+
+        // 5. ExternalGuardian has ClassCouncilReview (denied as PILOT_WRITE_NOT_SUPPORTED) but lacks ClassCouncilApprove (403 FORBIDDEN).
+        using (HttpRequestMessage extReviewReq = CreateAuthedRequest(
+            HttpMethod.Post,
+            "/api/v1/councils/class-council/review",
+            guardianLogin.SessionToken,
+            CycleCodes.Collegial,
+            _factory.CurrentSchoolYear,
+            new { }))
+        using (HttpResponseMessage extReviewRes = await http.SendAsync(extReviewReq))
+        {
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, extReviewRes.StatusCode);
+            ApiErrorResponse? err = await extReviewRes.Content.ReadFromJsonAsync<ApiErrorResponse>();
+            Assert.Equal("PILOT_WRITE_NOT_SUPPORTED", err?.Code);
+        }
+
+        using (HttpRequestMessage extApproveReq = CreateAuthedRequest(
+            HttpMethod.Post,
+            "/api/v1/councils/class-council/approve",
+            guardianLogin.SessionToken,
+            CycleCodes.Collegial,
+            _factory.CurrentSchoolYear,
+            new { }))
+        using (HttpResponseMessage extApproveRes = await http.SendAsync(extApproveReq))
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, extApproveRes.StatusCode);
+            ApiErrorResponse? err = await extApproveRes.Content.ReadFromJsonAsync<ApiErrorResponse>();
+            Assert.Equal(AuthorizationErrorCodes.Forbidden, err?.Code);
+        }
+
+        // 6. Principal holds review + approve capabilities, yet Phase 3 write routes still deny with PILOT_WRITE_NOT_SUPPORTED.
+        int decisionsBefore;
+        await using (Pencil2DbContext db = _factory.CreateUnguardedDbContext())
+        {
+            decisionsBefore = await db.Set<ClassCouncilDecision>().CountAsync();
+        }
+
+        foreach (string writeRoute in new[] { "/api/v1/councils/class-council/review", "/api/v1/councils/class-council/approve", "/api/v1/councils/class-council/revise" })
+        {
+            using HttpRequestMessage req = CreateAuthedRequest(
+                HttpMethod.Post,
+                writeRoute,
+                principalLogin.SessionToken,
+                CycleCodes.Collegial,
+                _factory.CurrentSchoolYear,
+                new { });
+            using HttpResponseMessage res = await http.SendAsync(req);
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, res.StatusCode);
+            ApiErrorResponse? err = await res.Content.ReadFromJsonAsync<ApiErrorResponse>();
+            Assert.Equal("PILOT_WRITE_NOT_SUPPORTED", err?.Code);
+        }
+
+        await using (Pencil2DbContext db = _factory.CreateUnguardedDbContext())
+        {
+            int decisionsAfter = await db.Set<ClassCouncilDecision>().CountAsync();
+            Assert.Equal(decisionsBefore, decisionsAfter);
+        }
+
+        // 7. Page_role_access DB override denying Supervisor on class-council must take effect immediately.
+        await using (Pencil2DbContext db = _factory.CreateUnguardedDbContext())
+        {
+            db.PageRoleAccess.Add(new PageRoleAccessRow
+            {
+                PageKey = "class-council",
+                Role = Roles.Supervisor,
+                Allowed = false,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        try
+        {
+            LoginResponse supervisorLogin = await LoginAsync(
+                http, Pencil2ServerTestFactory.SupervisorUserName, Pencil2ServerTestFactory.TestPassword);
+            using HttpRequestMessage supReq = CreateAuthedRequest(
+                HttpMethod.Get,
+                $"/api/v1/councils/class-council/scope?schoolYear={Uri.EscapeDataString(_factory.CurrentSchoolYear)}",
+                supervisorLogin.SessionToken,
+                CycleCodes.Collegial,
+                _factory.CurrentSchoolYear);
+            using HttpResponseMessage supRes = await http.SendAsync(supReq);
+            Assert.Equal(HttpStatusCode.Forbidden, supRes.StatusCode);
+        }
+        finally
+        {
+            await using Pencil2DbContext db = _factory.CreateUnguardedDbContext();
+            List<PageRoleAccessRow> rows = await db.PageRoleAccess
+                .Where(r => r.PageKey == "class-council" && r.Role == Roles.Supervisor)
+                .ToListAsync();
+            db.PageRoleAccess.RemoveRange(rows);
+            await db.SaveChangesAsync();
+        }
+    }
+
+    private async Task SeedCouncilDataAsync()
+    {
+        await using Pencil2DbContext db = _factory.CreateUnguardedDbContext();
+        if (await db.Set<ClassCouncilDecision>().AnyAsync(d => d.SchoolYear == _factory.CurrentSchoolYear))
+        {
+            return;
+        }
+
+        if (!await db.EducationSubjects.AnyAsync(s => s.SubjectCode == "MATH"))
+        {
+            db.EducationSubjects.Add(new EducationSubject
+            {
+                SubjectCode = "MATH",
+                LabelAr = "الرياضيات",
+                LabelFr = "Mathématiques",
+                SortOrder = 1,
+                IsActive = true,
+            });
+        }
+
+        foreach (string cycleCode in new[] { CycleCodes.Collegial, CycleCodes.Qualifiant })
+        {
+            if (!await db.EducationLevels.AnyAsync(l => l.CycleCode == cycleCode && l.LevelCode == "*"))
+            {
+                db.EducationLevels.Add(new EducationLevel
+                {
+                    CycleCode = cycleCode,
+                    LevelCode = "*",
+                    LabelAr = "*",
+                    SortOrder = 0,
+                    IsActive = true,
+                    IsWildcard = true,
+                });
+            }
+
+            if (!await db.Set<StreamMaster>().AnyAsync(s => s.CycleCode == cycleCode && s.StreamCode == "*"))
+            {
+                db.Set<StreamMaster>().Add(new StreamMaster
+                {
+                    CycleCode = cycleCode,
+                    StreamCode = "*",
+                    LabelAr = "*",
+                    IsActive = true,
+                    IsWildcard = true,
+                });
+            }
+        }
+
+        await db.SaveChangesAsync();
+
+        if (!await db.RuleSets.AnyAsync(r => r.SchoolYear == _factory.CurrentSchoolYear && r.Status == RuleSetStatuses.Active))
+        {
+            RuleSet ruleSet = new()
+            {
+                SchoolYear = _factory.CurrentSchoolYear,
+                Revision = 1,
+                Status = "draft",
+                CreatedBy = "test-seed",
+                Reason = "Synthetic council overview seed",
+            };
+            db.RuleSets.Add(ruleSet);
+            await db.SaveChangesAsync();
+
+            db.CoefficientRules.AddRange(
+                new CoefficientRule
+                {
+                    RuleSetId = ruleSet.Id,
+                    CycleCode = CycleCodes.Collegial,
+                    LevelCode = "*",
+                    StreamCode = "*",
+                    SubjectCode = "MATH",
+                    Coefficient = 4,
+                },
+                new CoefficientRule
+                {
+                    RuleSetId = ruleSet.Id,
+                    CycleCode = CycleCodes.Qualifiant,
+                    LevelCode = "*",
+                    StreamCode = "*",
+                    SubjectCode = "MATH",
+                    Coefficient = 4,
+                });
+            await db.SaveChangesAsync();
+
+            ruleSet.Status = RuleSetStatuses.Active;
+            await db.SaveChangesAsync();
+        }
+
+        RuleSet activeRuleSet = await db.RuleSets
+            .AsNoTracking()
+            .Where(r => r.SchoolYear == _factory.CurrentSchoolYear && r.Status == RuleSetStatuses.Active)
+            .OrderByDescending(r => r.Revision)
+            .FirstAsync();
+
+        long collegialStudent1Id = await db.Students
+            .Where(s => s.Code == Pencil2ServerTestFactory.CollegialStudent1Code)
+            .Select(s => s.Id)
+            .SingleAsync();
+        long collegialStudent2Id = await db.Students
+            .Where(s => s.Code == Pencil2ServerTestFactory.CollegialStudent2Code)
+            .Select(s => s.Id)
+            .SingleAsync();
+
+        // Seed initial Term 1 grades so approved snapshot hash differs from later live grade (9.0 vs 16.0).
+        db.Grades.AddRange(
+            new GradeRecord
+            {
+                StudentId = (int)collegialStudent1Id,
+                StudentCode = Pencil2ServerTestFactory.CollegialStudent1Code,
+                SchoolYear = _factory.CurrentSchoolYear,
+                CycleCode = CycleCodes.Collegial,
+                Section = Pencil2ServerTestFactory.CollegialSection,
+                Subject = "MATH",
+                SubjectCode = "MATH",
+                Semester = "1",
+                Assessment = "c1",
+                Grade = 9.0,
+            },
+            new GradeRecord
+            {
+                StudentId = (int)collegialStudent2Id,
+                StudentCode = Pencil2ServerTestFactory.CollegialStudent2Code,
+                SchoolYear = _factory.CurrentSchoolYear,
+                CycleCode = CycleCodes.Collegial,
+                Section = Pencil2ServerTestFactory.CollegialSection,
+                Subject = "MATH",
+                SubjectCode = "MATH",
+                Semester = "1",
+                Assessment = "c1",
+                Grade = 13.0,
+            });
+
+        ClassCouncilSnapshotPayload payload = new(
+            SchoolYear: _factory.CurrentSchoolYear,
+            CycleCode: CycleCodes.Collegial,
+            TermCode: ClassCouncilTermCodes.Term1,
+            StudentCode: Pencil2ServerTestFactory.CollegialStudent1Code,
+            StudentName: "تلميذ إعدادي أول",
+            StudentId: (int)collegialStudent1Id,
+            SectionCode: Pencil2ServerTestFactory.CollegialSection,
+            LevelCode: "1AC",
+            Revision: 1,
+            RuleSetId: activeRuleSet.Id,
+            RuleRevision: activeRuleSet.Revision,
+            Algorithm: null,
+            ReferenceDate: DateOnly.FromDateTime(DateTime.UtcNow).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            ReferenceDateSource: "current-date",
+            ReferenceDateLabel: "تاريخ اليوم",
+            Term1Average: 16.0,
+            Term2Average: null,
+            GeneralAverage: null,
+            ClassRank: 1,
+            ClassCohortSize: 2,
+            IsClassTie: false,
+            LevelRank: 1,
+            LevelCohortSize: 2,
+            IsLevelTie: false,
+            Mention: "حسن جداً",
+            Comment: "ممتاز",
+            PassingText: "ناجح",
+            IsProvisional: false,
+            MissingDataSummary: null,
+            SuggestedDecisionCode: null,
+            SuggestedDecisionLabel: null,
+            DecisionCode: "HONOR",
+            DecisionLabel: "لوحة الشرف",
+            IsOverride: false,
+            OverrideReason: null,
+            CouncilNote: "تثبيت اللقطة المعتمدة",
+            InputSnapshotHash: "v2:prior-snapshot-hash",
+            History: []);
+        (string json, string hash) = ClassCouncilSnapshotPayload.SerializeAndHash(payload);
+
+        db.Set<ClassCouncilDecision>().Add(new ClassCouncilDecision
+        {
+            SchoolYear = _factory.CurrentSchoolYear,
+            CycleCode = CycleCodes.Collegial,
+            TermCode = ClassCouncilTermCodes.Term1,
+            StudentId = (int)collegialStudent1Id,
+            StudentCode = Pencil2ServerTestFactory.CollegialStudent1Code,
+            StudentName = "تلميذ إعدادي أول",
+            SectionCode = Pencil2ServerTestFactory.CollegialSection,
+            LevelCode = "1AC",
+            Revision = 1,
+            IsCurrent = true,
+            Status = ClassCouncilDecisionStatus.Approved,
+            RuleSetId = activeRuleSet.Id,
+            RuleRevision = activeRuleSet.Revision,
+            ReferenceDate = DateOnly.FromDateTime(DateTime.UtcNow),
+            ReferenceDateSource = "current-date",
+            ReferenceDateLabel = "تاريخ اليوم",
+            Term1Average = 16.0,
+            ClassRank = 1,
+            ClassCohortSize = 2,
+            IsClassTie = false,
+            LevelRank = 1,
+            LevelCohortSize = 2,
+            IsLevelTie = false,
+            Mention = "حسن جداً",
+            Comment = "ممتاز",
+            PassingText = "ناجح",
+            DecisionCode = "HONOR",
+            DecisionLabel = "لوحة الشرف",
+            InputSnapshotHash = "v2:prior-snapshot-hash",
+            SnapshotJson = json,
+            SnapshotHash = hash,
+            ReviewedByUserId = "1",
+            ReviewedByName = "principal",
+            ReviewedAt = DateTime.UtcNow,
+            ApprovedByUserId = "1",
+            ApprovedByName = "principal",
+            ApprovedAt = DateTime.UtcNow,
+        });
+
+        await db.SaveChangesAsync();
+    }
+
+    private static async Task<LoginResponse> LoginAsync(HttpClient http, string userName, string password)
+    {
+        using HttpResponseMessage response = await http.PostAsJsonAsync(
+            "/api/v1/auth/login",
+            new LoginRequest(userName, password));
+        response.EnsureSuccessStatusCode();
+        LoginResponse? payload = await response.Content.ReadFromJsonAsync<LoginResponse>();
+        Assert.NotNull(payload);
+        return payload;
+    }
+
+    private static HttpRequestMessage CreateAuthedRequest(
+        HttpMethod method,
+        string path,
+        string token,
+        string cycleCode,
+        string schoolYear,
+        object? jsonBody = null)
+    {
+        HttpRequestMessage req = new(method, path);
+        req.Headers.Add(Pencil2HttpHeaders.SessionToken, token);
+        req.Headers.Add(Pencil2HttpHeaders.CycleCode, cycleCode);
+        req.Headers.Add(Pencil2HttpHeaders.SchoolYear, schoolYear);
+        if (jsonBody is not null)
+        {
+            req.Content = JsonContent.Create(jsonBody);
+        }
+
+        return req;
+    }
+}

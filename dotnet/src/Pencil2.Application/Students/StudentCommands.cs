@@ -119,7 +119,7 @@ public sealed partial class StudentCommandService : IStudentYearClear
         };
         StudentValidation.RequireFields(fields, "code", "full_name", "school_year");
         string year = StudentValidation.RequireSchoolYear(request.SchoolYear);
-        string cycle = _guard.Require(AcademicWriteIntent.ForYear(Capability.StudentsWrite, year));
+        string cycle = _guard.Require(AcademicWriteIntent.ForStudentRoster(year));
 
         var student = new Student
         {
@@ -242,8 +242,10 @@ public sealed partial class StudentCommandService : IStudentYearClear
         Student? existing = await _repo.GetByIdAsync(id, cycle, ct).ConfigureAwait(false);
         if (existing is not null && !string.IsNullOrWhiteSpace(existing.SchoolYear))
         {
-            _guard.Require(new AcademicWriteIntent(Capability.StudentsWrite, existing.SchoolYear, StudentId: id,
-                Operation: operation));
+            _guard.Require(operation is null
+                ? AcademicWriteIntent.ForStudentRoster(existing.SchoolYear) with { StudentId = id }
+                : new AcademicWriteIntent(Capability.StudentsWrite, existing.SchoolYear,
+                    StudentId: id, Operation: operation));
         }
 
         if (updates.TryGetValue("status", out object? status))
@@ -353,7 +355,11 @@ public sealed partial class StudentCommandService : IStudentYearClear
             token => _repo.SoftDeleteByYearAsync(year, cycle, token), ct);
     }
 
-    /// <summary>students:updateStatusBulk — max 500 items; invalid rows skipped.</summary>
+    /// <summary>
+    /// students:updateStatusBulk — max 500 items; invalid rows skipped.
+    /// The data-school-year guard and the batch write share one unit of work.
+    /// A refusal rolls that unit back, and both steps lease its ambient context.
+    /// </summary>
     public async Task<int> UpdateStatusBulkAsync(
         IReadOnlyList<(long StudentId, string Status)> items, CancellationToken ct = default)
     {
@@ -365,16 +371,47 @@ public sealed partial class StudentCommandService : IStudentYearClear
             throw new StudentValidationException("حجم الدفعة يتجاوز الحد الأقصى المسموح به (500).");
         }
 
-        foreach (long studentId in items.Select(item => item.StudentId).Distinct())
+        return await _unit.ExecuteAsync(async token =>
         {
-            Student? student = await _repo.GetByIdAsync(studentId, cycle, ct).ConfigureAwait(false);
-            if (student is not null)
-            {
-                _guard.Require(AcademicWriteIntent.ForYear(Capability.StudentsWrite, student.SchoolYear));
-            }
+            await RequireBulkStatusYearsAsync(items, cycle, token).ConfigureAwait(false);
+            return await _repo.UpdateStatusBulkAsync(items, cycle, token).ConfigureAwait(false);
+        }, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// One cycle-scoped year lookup for every id the bulk write would load.
+    /// Invalid ids are not queried. An invalid student status still participates:
+    /// a closed data school year refuses the batch before any row is skipped.
+    /// </summary>
+    private async Task RequireBulkStatusYearsAsync(
+        IReadOnlyList<(long StudentId, string Status)> items, string cycle, CancellationToken ct)
+    {
+        long[] ids = items
+            .Select(item => item.StudentId)
+            .Where(id => id > 0 && id <= int.MaxValue)
+            .Distinct()
+            .ToArray();
+        if (ids.Length == 0)
+        {
+            return;
         }
 
-        return await _repo.UpdateStatusBulkAsync(items, cycle, ct);
+        IReadOnlyList<StudentRecordYear> rows = await _repo
+            .ListRecordYearsByIdsAsync(ids, cycle, ct)
+            .ConfigureAwait(false);
+        Dictionary<long, string> yearById = new(rows.Count);
+        foreach (StudentRecordYear row in rows)
+        {
+            yearById[row.StudentId] = row.SchoolYear;
+        }
+
+        foreach (long studentId in ids)
+        {
+            if (yearById.TryGetValue(studentId, out string? schoolYear))
+            {
+                _guard.Require(AcademicWriteIntent.ForYear(Capability.StudentsWrite, schoolYear));
+            }
+        }
     }
 
     /// <summary>

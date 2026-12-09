@@ -1,0 +1,122 @@
+# Pencil2 PostgreSQL Deployment Stack
+# Target: Ubuntu Server in OCI af-casablanca-1 (Casablanca, Morocco)
+# Portable unchanged to an on-premises school LAN Ubuntu host.
+#
+# Phase 0/1 usage:
+#   docker compose up -d postgres
+# Phase 2+ usage (with ASP.NET Core server & Caddy reverse proxy):
+#   docker compose --profile app up -d
+
+services:
+  postgres:
+    image: postgres:19.0-alpine
+    container_name: pencil2-postgres
+    restart: unless-stopped
+    init: true
+    # SECURITY: NEVER add a `ports:` block publishing 5432.
+    # Docker manipulates iptables directly and bypasses ufw rules; keeping
+    # PostgreSQL attached solely to `pencil2_internal` (internal: true)
+    # ensures port 5432 is unreachable from the host network and the internet.
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?POSTGRES_DB must be set in .env}
+      # Bootstrap/admin superuser (used ONLY for init, migrations, backup, and restore — NEVER by Pencil2.Server):
+      POSTGRES_USER: ${POSTGRES_USER:?POSTGRES_USER must be set in .env}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
+      # Dedicated least-privilege runtime role provisioned by initdb/01-create-app-role.sh:
+      POSTGRES_APP_USER: ${POSTGRES_APP_USER:?POSTGRES_APP_USER must be set in .env}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?POSTGRES_APP_PASSWORD must be set in .env}
+      # Deterministic byte-order collation (LC_COLLATE=C) preserves consistent
+      # student roster ordering across Linux/glibc/musl versions.
+      POSTGRES_INITDB_ARGS: "--locale=C --encoding=UTF8"
+    # Memory & connection tuning guidance:
+    # - OCI Always Free VM.Standard.E2.1.Micro (1 GB RAM):
+    #     max_connections=50, shared_buffers=128MB, effective_cache_size=384MB, work_mem=4MB
+    # - OCI Always Free VM.Standard.A1.Flex (2-4 OCPU, 12-24 GB RAM) or School LAN host (8+ GB RAM):
+    #     max_connections=100, shared_buffers=512MB, effective_cache_size=2GB, work_mem=8MB
+    # Uncomment and tune `command:` below for your host RAM tier:
+    # command:
+    #   - "postgres"
+    #   - "-c"
+    #   - "max_connections=100"
+    #   - "-c"
+    #   - "shared_buffers=256MB"
+    #   - "-c"
+    #   - "effective_cache_size=768MB"
+    #   - "-c"
+    #   - "work_mem=4MB"
+    #   - "-c"
+    #   - "log_min_duration_statement=500"
+    shm_size: 256mb
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    networks:
+      - pencil2_internal
+    healthcheck:
+      # The init scripts run against a temporary server that only listens on a Unix socket.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: pencil2-proxy
+    restart: unless-stopped
+    environment:
+      PENCIL2_DOMAIN: ${PENCIL2_DOMAIN:?PENCIL2_DOMAIN must be set in .env}
+      PENCIL2_CADDY_TLS_MODE: ${PENCIL2_CADDY_TLS_MODE:-default}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      # Edge-only: Caddy has NO access to `pencil2_internal` or PostgreSQL.
+      - pencil2_edge
+
+  # Phase 2 application server (enable with: docker compose --profile app up -d)
+  pencil2-server:
+    profiles: ["app"]
+    image: ${PENCIL2_SERVER_IMAGE:-pencil2-server:latest}
+    container_name: pencil2-server
+    restart: unless-stopped
+    init: true
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      # Structured settings (safe for passwords containing semicolons) using the
+      # dedicated least-privilege runtime role — NEVER the cluster superuser.
+      Database__Provider: PostgreSql
+      Database__Host: postgres
+      Database__Port: "5432"
+      Database__Database: ${POSTGRES_DB}
+      Database__Username: ${POSTGRES_APP_USER}
+      Database__Password: ${POSTGRES_APP_PASSWORD}
+    networks:
+      - pencil2_internal
+      - pencil2_edge
+
+networks:
+  pencil2_internal:
+    name: pencil2_internal
+    driver: bridge
+    internal: true
+  pencil2_edge:
+    name: pencil2_edge
+    driver: bridge
+
+volumes:
+  pgdata:
+    name: pencil2_pg19_data
+  caddy_data:
+    name: pencil2_caddy_data
+  caddy_config:
+    name: pencil2_caddy_config

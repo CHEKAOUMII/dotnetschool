@@ -13,6 +13,7 @@ using Pencil2.Domain.Grading;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
 using Pencil2.Infrastructure.Data;
+using Pencil2.Infrastructure.Data.StageRules;
 using Pencil2.Infrastructure.Encryption;
 using Pencil2.Infrastructure.Repositories;
 using Xunit;
@@ -149,6 +150,66 @@ public sealed class ClassResultsScopedGradeReadTests
         {
             DeleteDb(dbPath);
         }
+    }
+
+    [Fact]
+    public async Task HistoricalCollegialResultsPreviewUsesExistingMarksWhenTheYearHasNoRuleSet()
+    {
+        const string historicalSection = "1APIC-1";
+        string dbPath = TempDbPath();
+        try
+        {
+            await using Pencil2DbContext db = await OpenAsync(dbPath);
+            db.Cycles.Add(new Cycle { Code = OtherCycle, LabelAr = "الثانوي الإعدادي", IsActive = true });
+            db.EducationSubjects.AddRange(
+                new EducationSubject { SubjectCode = "ARABIC", LabelAr = "اللغة العربية", IsActive = true },
+                new EducationSubject { SubjectCode = "MATH", LabelAr = "الرياضيات", IsActive = true });
+            GradeRecord[] marks =
+            [
+                Mark("ARABIC", "اللغة العربية (فرض 1)", "EXAM_1", 12),
+                Mark("ARABIC", "اللغة العربية (الأنشطة المندمجة)", "ACTIVITIES", 16),
+                Mark("MATH", "الرياضيات (فرض 1)", "EXAM_1", 16),
+            ];
+            db.EducationSubjects.AddRange(marks.Select(mark => new EducationSubject
+            {
+                SubjectCode = mark.Subject, LabelAr = mark.Subject, IsActive = true,
+            }));
+            db.Grades.AddRange(marks);
+            await db.SaveChangesAsync();
+
+            var factory = Factory(dbPath);
+            var rules = new EfStageRuleSetStore(factory);
+            var service = new ClassResultsCalculationService(new EfGradeStore(factory), rules, clock: new FixedClock());
+            var query = new ClassResultsQuery(OtherYear, OtherCycle, historicalSection, ReferenceDate: new DateOnly(2026, 7, 31));
+            ClassResultsOutput output = await service.ComputeGradeGroupedResultsAsync(query);
+
+            Assert.Null(output.GradeReadException);
+            ComputedStudentResult student = Assert.Single(output.Rows);
+            Assert.Equal(13, student.AnnualSubjectAverages.Single(subject => subject.SubjectCode == "ARABIC").Average);
+            Assert.Equal(16, student.AnnualSubjectAverages.Single(subject => subject.SubjectCode == "MATH").Average);
+            Assert.Equal(14.5, student.Term1Average);
+            Assert.Equal(14.5, student.GeneralAverage);
+            Assert.True(output.OfficialExportBlocked);
+            Assert.Null(await rules.GetForCalculationAsync(OtherYear, OtherCycle, new DateOnly(2026, 7, 31)));
+            Assert.Empty(await db.RuleSets.ToListAsync());
+        }
+        finally
+        {
+            DeleteDb(dbPath);
+        }
+
+        static GradeRecord Mark(string subjectCode, string subject, string assessment, double value) => new()
+        {
+            SchoolYear = OtherYear,
+            CycleCode = OtherCycle,
+            Section = historicalSection,
+            StudentCode = "S01",
+            Subject = subject,
+            SubjectCode = subjectCode,
+            Assessment = assessment,
+            Semester = "1",
+            Grade = value,
+        };
     }
 
     private static ClassResultsCalculationService CreateService(

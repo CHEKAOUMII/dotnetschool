@@ -53,7 +53,14 @@ public sealed record PdfDocumentMetadata
     public bool IsDraft { get; init; }
     public int? RowCount { get; init; }
     public DocumentBrandingSnapshot? Branding { get; init; }
-    public bool ShowSeal { get; init; }
+    public bool ShowCaptureDate { get; init; } = true;
+    public bool ShowPageNumbers { get; init; } = true;
+    private readonly bool? _showSeal;
+    public bool ShowSeal
+    {
+        get => _showSeal ?? (Branding?.ShowSeal ?? false);
+        init => _showSeal = value;
+    }
 }
 
 public interface ISealToggleablePdfDocument : IDocument

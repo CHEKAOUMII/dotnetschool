@@ -53,7 +53,11 @@ public sealed class GradeLookupConfiguration : IEntityTypeConfiguration<GradeRec
 {
     public void Configure(EntityTypeBuilder<GradeRecord> builder)
     {
-        builder.ToTable("grades");
+        builder.ToTable("grades", t => t.HasCheckConstraint("CK_grades_mark_absence",
+            "(grade IS NULL OR (typeof(grade) IN ('integer','real') AND grade BETWEEN 0 AND CASE WHEN cycle_code = 'primary' THEN 10 ELSE 20 END)) " +
+            "AND (absence IS NULL OR (absence = 'justified' AND grade IS NULL))"));
+        builder.HasIndex(e => new { e.SchoolYear, e.CycleCode, e.Section, e.StudentCode, e.Subject, e.Semester })
+            .HasFilter("deleted_at IS NULL");
         builder.HasKey(e => e.Id);
         builder.Property(e => e.Id).HasColumnName("id").ValueGeneratedOnAdd();
         builder.Property(e => e.SchoolYear).HasColumnName("school_year").IsRequired();
@@ -164,6 +168,7 @@ public sealed class GradeImportBatchConfiguration : IEntityTypeConfiguration<Gra
     {
         builder.ToTable("grade_import_batches");
         builder.HasKey(e => e.Id);
+        builder.HasAlternateKey(e => new { e.Id, e.SchoolYear, e.CycleCode });
         builder.Property(e => e.Id).HasColumnName("id").ValueGeneratedOnAdd();
         builder.Property(e => e.SchoolYear).HasColumnName("school_year").IsRequired();
         builder.Property(e => e.CycleCode).HasColumnName("cycle_code").IsRequired();
@@ -195,11 +200,23 @@ public sealed class GradeImportBatchConfiguration : IEntityTypeConfiguration<Gra
 
 public sealed class GradeImportChangeConfiguration : IEntityTypeConfiguration<GradeImportChange>
 {
+    private static readonly string[] ValuePrefixes = ["old", "new"];
+
     public void Configure(EntityTypeBuilder<GradeImportChange> builder)
     {
         string allowedActions = string.Join(",", GradeImportChangeActions.All.Select(a => "'" + a + "'"));
         builder.ToTable("grade_import_changes", t =>
-            t.HasCheckConstraint("CK_grade_import_changes_action", $"action IN ({allowedActions})"));
+        {
+            t.HasCheckConstraint("CK_grade_import_changes_action", $"action IN ({allowedActions})");
+            foreach (string prefix in ValuePrefixes)
+            {
+                string grade = prefix + "_grade";
+                string absence = prefix + "_absence";
+                t.HasCheckConstraint($"CK_grade_import_changes_{prefix}_value",
+                    $"({grade} IS NULL OR (typeof({grade}) IN ('integer','real') AND {grade} BETWEEN 0 AND 20)) " +
+                    $"AND ({absence} IS NULL OR ({absence} = 'justified' AND {grade} IS NULL))");
+            }
+        });
         builder.HasKey(e => e.Id);
         builder.Property(e => e.Id).HasColumnName("id").ValueGeneratedOnAdd();
         builder.Property(e => e.BatchId).HasColumnName("batch_id").IsRequired();
@@ -410,6 +427,11 @@ public sealed class SubjectWeightRuleLookupConfiguration : IEntityTypeConfigurat
     {
         // --- STEP3-FK-BEGIN (owned by Step 3; keep at merge) ---
         // Base table mapping is the step-2a SubjectWeightRuleEntityConfiguration.
+        builder.HasOne<EducationLevel>().WithMany()
+            .HasForeignKey(e => new { e.LevelCode, e.CycleCode })
+            .HasPrincipalKey(l => new { l.LevelCode, l.CycleCode })
+            .IsRequired()
+            .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<EducationSubject>().WithMany()
             .HasForeignKey(e => e.SubjectCode)
             .HasPrincipalKey(s => s.SubjectCode)

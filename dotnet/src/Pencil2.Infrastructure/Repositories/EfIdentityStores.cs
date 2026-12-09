@@ -2,6 +2,7 @@
 // page-role overrides. Contexts are leased from the ambient unit-of-work scope;
 // outside a unit each operation keeps its short-lived context.
 
+using System.Data;
 using System.Data.Common;
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
@@ -113,10 +114,27 @@ public sealed class EfUserCredentialStore : IUserCredentialStore
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext db = lease.Context;
         string name = userName.Trim();
-        UserAccount? user = await db.Users.AsNoTracking()
-            .Where(u => !u.Disabled
-                && (EF.Functions.Collate(u.Name, "NOCASE") == name
-                    || (u.Email != null && EF.Functions.Collate(u.Email, "NOCASE") == name)))
+        IQueryable<UserAccount> query = db.Users.AsNoTracking().Where(u => !u.Disabled);
+        if (db.Database.IsNpgsql())
+        {
+            string lowerName = name.ToLowerInvariant();
+            // Npgsql 10.0.4 translates ToLower() to SQL LOWER(); ToLowerInvariant() throws at translation.
+            // UserAccount.Name uses the case-insensitive PostgreSQL ICU collation ("pencil2_nocase"),
+            // so direct equality uses the unique index while Email matches via LOWER().
+#pragma warning disable CA1304, CA1311, CA1862
+            query = query.Where(u =>
+                u.Name == name
+                || (u.Email != null && u.Email.ToLower() == lowerName));
+#pragma warning restore CA1304, CA1311, CA1862
+        }
+        else
+        {
+            query = query.Where(u =>
+                EF.Functions.Collate(u.Name, "NOCASE") == name
+                || (u.Email != null && EF.Functions.Collate(u.Email, "NOCASE") == name));
+        }
+
+        UserAccount? user = await query
             .OrderBy(u => u.Id)
             .FirstOrDefaultAsync(ct).ConfigureAwait(false);
         return user is null
@@ -202,11 +220,11 @@ public sealed class EfUserCredentialStore : IUserCredentialStore
             await using DbCommand update = db.Database.GetDbConnection().CreateCommand();
             update.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
             update.CommandText =
-                "UPDATE login_attempts SET locked_until_ms = $lockUntil WHERE user_id = $userId " +
-                "AND attempts = $attempts;";
-            AddParameter(update, "$lockUntil", lockUntil);
-            AddParameter(update, "$userId", userId);
-            AddParameter(update, "$attempts", row.Attempts);
+                "UPDATE login_attempts SET locked_until_ms = @lockUntil WHERE user_id = @userId " +
+                "AND attempts = @attempts;";
+            AddParameter(update, "@lockUntil", lockUntil);
+            AddParameter(update, "@userId", userId);
+            AddParameter(update, "@attempts", row.Attempts);
             await update.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
             row = (row.Attempts, lockUntil, row.UpdatedAtMs);
         }
@@ -222,26 +240,26 @@ public sealed class EfUserCredentialStore : IUserCredentialStore
         command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
         command.CommandText = """
             INSERT INTO login_attempts (user_id, attempts, locked_until_ms, updated_at_ms)
-            VALUES ($userId, 1, 0, $nowMs)
+            VALUES (@userId, 1, 0, @nowMs)
             ON CONFLICT(user_id) DO UPDATE SET
                 attempts = CASE
                     WHEN login_attempts.updated_at_ms > 0
-                     AND $nowMs - login_attempts.updated_at_ms > $ttl
+                     AND @nowMs - login_attempts.updated_at_ms > @ttl
                     THEN 1
                     ELSE login_attempts.attempts + 1
                 END,
                 locked_until_ms = CASE
                     WHEN login_attempts.updated_at_ms > 0
-                     AND $nowMs - login_attempts.updated_at_ms > $ttl
+                     AND @nowMs - login_attempts.updated_at_ms > @ttl
                     THEN 0
                     ELSE login_attempts.locked_until_ms
                 END,
-                updated_at_ms = $nowMs
+                updated_at_ms = @nowMs
             RETURNING attempts, locked_until_ms, updated_at_ms;
             """;
-        AddParameter(command, "$userId", userId);
-        AddParameter(command, "$nowMs", nowMs);
-        AddParameter(command, "$ttl", LockoutPolicy.AttemptTtlMs);
+        AddParameter(command, "@userId", userId);
+        AddParameter(command, "@nowMs", nowMs);
+        AddParameter(command, "@ttl", LockoutPolicy.AttemptTtlMs);
         await using DbDataReader reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         if (!await reader.ReadAsync(ct).ConfigureAwait(false))
         {
@@ -255,6 +273,7 @@ public sealed class EfUserCredentialStore : IUserCredentialStore
     {
         DbParameter parameter = command.CreateParameter();
         parameter.ParameterName = name;
+        parameter.DbType = DbType.Int64;
         parameter.Value = value;
         command.Parameters.Add(parameter);
     }

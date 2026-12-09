@@ -112,7 +112,8 @@ public sealed record StudentListFilterOptions(
     IReadOnlyList<string> Levels,
     IReadOnlyList<string> Classes,
     IReadOnlyDictionary<string, string> SectionToLevel,
-    IReadOnlyDictionary<string, string>? DerivedLevels = null);
+    IReadOnlyDictionary<string, string>? DerivedLevels = null,
+    IReadOnlyList<StudentSectionLevel>? SectionLevels = null);
 
 /// <summary>
 /// One scoped roster load: the production rows together with the derived
@@ -197,10 +198,14 @@ public static class StudentListFiltering
             (a, b) => compare.Compare(a, b, CompareOptions.IgnoreCase));
         // M: LINQ OrderBy is stable; List.Sort is not, so equal keys reordered
         // rows between renders (JS Array.prototype.sort is stable).
-        IEnumerable<StudentDto> ordered = descending
+        // Equal keys break by student id, ascending in both directions, so a
+        // page boundary cannot duplicate or drop a tied row. CompareInfo "ar"
+        // is not a SQLite collation; the id is the decisive key the database
+        // page uses as well (section, full name, id).
+        IOrderedEnumerable<StudentDto> ordered = descending
             ? list.OrderByDescending(row => SortKey(row, key), comparer)
             : list.OrderBy(row => SortKey(row, key), comparer);
-        return ordered.ToList();
+        return ordered.ThenBy(row => row.Id).ToList();
     }
 
     /// <summary>Legacy renderStudents(): clamps the page into range, PQ-4 empty total.</summary>
@@ -402,6 +407,23 @@ public interface IStudentListQueryService
 
     Task<StudentListFilterOptions> GetFilterOptionsAsync(
         string schoolYear, CancellationToken ct = default);
+
+    /// <summary>
+    /// One screen page. The default returns null so existing doubles keep
+    /// loading the roster through <see cref="LoadListAsync"/> and paging it
+    /// in memory. The production service returns a database-bounded page.
+    /// </summary>
+    Task<StudentListBoundedPage?> TryQueryBoundedPageAsync(
+        StudentListPageRequest request, CancellationToken ct = default) =>
+        Task.FromResult<StudentListBoundedPage?>(null);
+
+    /// <summary>
+    /// Every row that matches the request, in list order, for export and
+    /// print. Null when the caller should keep using its in-memory roster.
+    /// </summary>
+    Task<StudentListMatchSet?> TryListMatchesAsync(
+        StudentListPageRequest request, CancellationToken ct = default) =>
+        Task.FromResult<StudentListMatchSet?>(null);
 }
 
 /// <summary>
@@ -409,7 +431,7 @@ public interface IStudentListQueryService
 /// the legacy client logic exactly (see <see cref="StudentListFiltering"/>);
 /// roster loads stay cycle-scoped through the repository.
 /// </summary>
-public sealed class StudentListQueryService : IStudentListQueryService
+public sealed partial class StudentListQueryService : IStudentListQueryService
 {
     /// <summary>Default list page size: aligned to 20 per ux-rules and PagerControl.</summary>
     public const int DefaultListPageSize = 20;
@@ -420,26 +442,40 @@ public sealed class StudentListQueryService : IStudentListQueryService
 
     // --- STEP3-DERIVE-LEVEL-BEGIN (owned by Step 3; keep at merge) ---
     private readonly ISectionLevelProvider? _sections;
+    private readonly IStudentListPageStore? _pages;
+    private readonly IStudentAgeRiskQueryService? _ageRisk;
 
     public StudentListQueryService(
-        IStudentRepository repo, IActorProvider actor, ISectionLevelProvider? sections = null)
+        IStudentRepository repo,
+        IActorProvider actor,
+        ISectionLevelProvider? sections = null,
+        IStudentListPageStore? pages = null,
+        IStudentAgeRiskQueryService? ageRisk = null)
     {
         ArgumentNullException.ThrowIfNull(repo);
         ArgumentNullException.ThrowIfNull(actor);
         _repo = repo;
         _actor = actor;
         _sections = sections;
+        _pages = pages;
+        _ageRisk = ageRisk;
     }
 
     /// <summary>Loads the roster through <see cref="StudentQueryService"/> (same scope).</summary>
     public StudentListQueryService(
-        StudentQueryService queries, IActorProvider actor, ISectionLevelProvider? sections = null)
+        StudentQueryService queries,
+        IActorProvider actor,
+        ISectionLevelProvider? sections = null,
+        IStudentListPageStore? pages = null,
+        IStudentAgeRiskQueryService? ageRisk = null)
     {
         ArgumentNullException.ThrowIfNull(queries);
         ArgumentNullException.ThrowIfNull(actor);
         _queries = queries;
         _actor = actor;
         _sections = sections;
+        _pages = pages;
+        _ageRisk = ageRisk;
     }
     // --- STEP3-DERIVE-LEVEL-END ---
 

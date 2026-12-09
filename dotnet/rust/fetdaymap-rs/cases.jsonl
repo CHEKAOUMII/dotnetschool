@@ -1,0 +1,647 @@
+{"fn":"HasPeriodSuffix","args":["\uD83D\uDE00"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["hello world"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["ab"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":[""],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["é  padded  "],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["tab\tseparated"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":[".leading"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["trailing."],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["a"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["İstanbul"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["tab\tseparatedhello world"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["straße"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["{name} has {count} itemshello world"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["a:b:c"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["a.b.c"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["\uFEFFbom"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["./x/**/*.json"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["abcHELLO"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["a..b"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["a\uD83D\uDE00b\uD83D\uDE00c"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["日本語のテキスト"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["line1\nline2"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["tab\tseparatedHello World"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["abc"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":[":"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["Hello World"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["HELLO"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["  padded  trailing."],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["hello"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["  padded  "],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["src/a/b.tsstraße"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["key_name-1\uFEFFbom"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["./x/**/*.json:"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["key_name-1"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["aa.b.c"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["ünïcödé"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["é"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":[":straße"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["abc  padded  "],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["a:b:cHello World"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix  padded  "],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["hello./x/**/*.json"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["key_name-1{name} has {count} items"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["tab\tseparateda..b"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["ns:key.path"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["straße{name} has {count} items"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":[":ab"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["{name} has {count} items"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["İstanbulsrc/a/b.ts"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["İstanbulHELLO"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["ΣΊΣΥΦΟΣ"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["hello.leading"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["abca:b:c"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["éΣΊΣΥΦΟΣ"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["tab\tseparated.leading"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["src/a/b.ts"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["a\uD83D\uDE00b\uD83D\uDE00ca:b:c"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["HELLO\uD83D\uDE00"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["ΣΊΣΥΦΟΣünïcödé"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["日本語のテキストünïcödé"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["abc{name} has {count} items"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":[".leadinghello"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["abca.b.c"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["  padded  abc"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["a:b:ca\uD83D\uDE00b\uD83D\uDE00c"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":[":./x/**/*.json"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["hello world.leading"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["tab\tseparatedé"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["Hello World\uD83D\uDE00"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["straßestraße"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["\uFEFFbomΣΊΣΥΦΟΣ"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["abcline1\nline2"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixtab\tseparated"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["straße日本語のテキスト"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["ünïcödéab"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["Hello Worldhello"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["tab\tseparated\uD83D\uDE00"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["straßeünïcödé"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["a\uD83D\uDE00b\uD83D\uDE00c:"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["HELLOHello World"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["ΣΊΣΥΦΟΣns:key.path"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["hello world:"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["abcemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["\uD83D\uDE00straße"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["日本語のテキストns:key.path"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["a..bns:key.path"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["  padded  Hello World"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["src/a/b.tsa"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["HELLOHELLO"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["./x/**/*.json  padded  "],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["ünïcödéa"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["İstanbula"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["straße\uD83D\uDE00"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["\uD83D\uDE00abc"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["hello worldtrailing."],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["éé"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["{name} has {count} itemstab\tseparated"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["straßehello world"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["key_name-1日本語のテキスト"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["  padded  line1\nline2"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["{name} has {count} items./x/**/*.json"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["{name} has {count} itemsemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["a..bİstanbul"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["\uFEFFbomns:key.path"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["\uD83D\uDE00:"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["tab\tseparateda.b.c"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["aa"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["./x/**/*.jsonsrc/a/b.ts"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["tab\tseparatedHELLO"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["src/a/b.tsHello World"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["HELLOΣΊΣΥΦΟΣ"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["ΣΊΣΥΦΟΣ\uD83D\uDE00"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["a.b.cemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["hello world./x/**/*.json"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["helloab"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":[".leadingab"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["tab\tseparatedkey_name-1"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["Hello Worldemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["tab\tseparatedabc"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["hellons:key.path"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["ünïcödéa:b:c"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["a.b.cns:key.path"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["key_name-1Hello World"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["ns:key.pathns:key.path"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["ns:key.patha:b:c"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["ΣΊΣΥΦΟΣline1\nline2"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["Hello Worldé"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["a.b.cabc"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["a:b:cHELLO"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["a..ba..b"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["line1\nline2HELLO"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["line1\nline2line1\nline2"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["\uD83D\uDE00line1\nline2"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["./x/**/*.jsona:b:c"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["\uFEFFbom{name} has {count} items"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["a:b:cΣΊΣΥΦΟΣ"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixé"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["a:b:c\uFEFFbom"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["a\uD83D\uDE00b\uD83D\uDE00chello"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":[":a\uD83D\uDE00b\uD83D\uDE00c"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["./x/**/*.jsonΣΊΣΥΦΟΣ"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["abkey_name-1"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["hello worldhello"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["src/a/b.tsHELLO"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["HELLOhello"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["abcHello World"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["./x/**/*.jsonstraße"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixΣΊΣΥΦΟΣ"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["straßehello"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["\uD83D\uDE00\uD83D\uDE00"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["ns:key.path日本語のテキスト"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["aba..b"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["İstanbulİstanbul"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":[".leading:"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["a.b.cHELLO"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["ünïcödé.leading"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["  padded  a..b"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["tab\tseparated  padded  "],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["\uD83D\uDE00hello"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["ünïcödéΣΊΣΥΦΟΣ"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":[":a.b.c"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["line1\nline2\uD83D\uDE00"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["日本語のテキスト{name} has {count} items"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["  padded  \uFEFFbom"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["日本語のテキストabc"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["İstanbulünïcödé"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["日本語のテキストsrc/a/b.ts"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix./x/**/*.json"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["a.b.ca:b:c"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["aabc"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["ns:key.pathünïcödé"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["日本語のテキスト\uFEFFbom"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixhello world"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["abcab"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["./x/**/*.jsonab"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["\uD83D\uDE00src/a/b.ts"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["\uFEFFbomhello"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["ünïcödéhello"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["a:b:c  padded  "],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["Hello World\uFEFFbom"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["\uD83D\uDE00ünïcödé"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["ns:key.pathİstanbul"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["\uD83D\uDE00\uFEFFbom"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["Hello WorldHello World"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["HELLOünïcödé"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["line1\nline2Hello World"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["{name} has {count} items:"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["\uD83D\uDE00emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["  padded  İstanbul"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["a\uD83D\uDE00b\uD83D\uDE00ctab\tseparated"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["aa:b:c"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["trailing.a"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["a{name} has {count} items"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["aİstanbul"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["a:b:ca:b:c"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":[".leadingİstanbul"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixa\uD83D\uDE00b\uD83D\uDE00c"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["İstanbul{name} has {count} items"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["héllo wörld"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["\uD83D\uDC4D\uD83C\uDFFD thumbs"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["日本語"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["ılık ırmak"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["\uD83D\uDC68‍\uD83D\uDC69‍\uD83D\uDC67 family"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["a\u00A0b"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["a\uD83D\uDE00b"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["a²b x½ y①"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["aⅠb Ⅻ"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["a\uD801\uDC00b \uD835\uDC00bc"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["कि ٣٤"],"ok":false,"post":true}
+{"fn":"GetSlotKey","args":["ns:key.patha",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["line1\nline2trailing.",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["\uFEFFbom",-2147483648],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["line1\nline2",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["ab",-2147483648],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["key_name-1HELLO",-1],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["é",2147483647],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["hello world",255],"error":"FET hour index 255 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["Hello World",2],"ok":"H2","post":true}
+{"fn":"GetSlotKey","args":["ns:key.path",2147483647],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["HELLO",1],"ok":"H1","post":true}
+{"fn":"GetSlotKey","args":["a.b.c",1],"ok":"H1","post":true}
+{"fn":"GetSlotKey","args":["\uFEFFbom",2],"ok":"H2","post":true}
+{"fn":"GetSlotKey","args":["{name} has {count} items",255],"error":"FET hour index 255 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":[":",-1],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["a\uD83D\uDE00b\uD83D\uDE00c",2],"ok":"H2","post":true}
+{"fn":"GetSlotKey","args":["./x/**/*.json",-2147483648],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":[":",2147483647],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["line1\nline2",7],"ok":"H7","post":true}
+{"fn":"GetSlotKey","args":["src/a/b.ts",-2147483648],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["a..b",255],"error":"FET hour index 255 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["ns:key.path",100],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["ns:key.path",-2147483648],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":[".leadingHELLO",7],"ok":"H7","post":true}
+{"fn":"GetSlotKey","args":["./x/**/*.json",-100],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix",7],"ok":"H7","post":true}
+{"fn":"GetSlotKey","args":["éhello world",-1],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["a.b.c",-2147483648],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["a:b:c",100],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["key_name-1",2147483647],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["a:b:c",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":[".leading{name} has {count} items",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["a\uD83D\uDE00b\uD83D\uDE00c",-1],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["a..b",7],"ok":"H7","post":true}
+{"fn":"GetSlotKey","args":["ΣΊΣΥΦΟΣ./x/**/*.json",-2147483648],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["trailing.",-1],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["a:b:ckey_name-1",2147483647],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["\uFEFFbomünïcödé",255],"error":"FET hour index 255 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["İstanbul  padded  ",100],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["ünïcödé",2],"ok":"H2","post":true}
+{"fn":"GetSlotKey","args":["",2],"ok":"H2","post":true}
+{"fn":"GetSlotKey","args":["Hello World",7],"ok":"H7","post":true}
+{"fn":"GetSlotKey","args":["key_name-1",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["",-2147483648],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["a\uD83D\uDE00b\uD83D\uDE00c",255],"error":"FET hour index 255 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["straßeHello World",-1],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["key_name-1abc",42],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["trailing.",100],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["日本語のテキスト",42],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix",-1],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["{name} has {count} items",42],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["é",2],"ok":"H2","post":true}
+{"fn":"GetSlotKey","args":["é",-2147483648],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixkey_name-1",2147483647],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":[":",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["İstanbul",42],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["straßea.b.c",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["İstanbul.leading",-1],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["{name} has {count} items",2147483647],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["abc",42],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["tab\tseparated",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["trailing.",-100],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["İstanbul",2147483647],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["é",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["a\uD83D\uDE00b\uD83D\uDE00c",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix",2147483647],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["tab\tseparated",7],"ok":"H7","post":true}
+{"fn":"GetSlotKey","args":["./x/**/*.json",100],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["{name} has {count} items",2],"ok":"H2","post":true}
+{"fn":"GetSlotKey","args":["ns:key.path",42],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["trailing.",1],"ok":"H1","post":true}
+{"fn":"GetSlotKey","args":["é",-100],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["trailing.",2],"ok":"H2","post":true}
+{"fn":"GetSlotKey","args":["日本語のテキスト",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["é",42],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["日本語のテキスト",100],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":[":src/a/b.ts",-2147483648],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["abc",7],"ok":"H7","post":true}
+{"fn":"GetSlotKey","args":["Hello World",100],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["\uFEFFboma.b.c",-1],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["abctab\tseparated",100],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":[":",100],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":[".leading",-2147483648],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["\uD83D\uDE00",2],"ok":"H2","post":true}
+{"fn":"GetSlotKey","args":["./x/**/*.json",42],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["trailing.",42],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["é",100],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["straße",2],"ok":"H2","post":true}
+{"fn":"GetSlotKey","args":["key_name-1",42],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["HELLO",7],"ok":"H7","post":true}
+{"fn":"GetSlotKey","args":["abc",2147483647],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["ns:key.path",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["日本語のテキスト",-100],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["ΣΊΣΥΦΟΣtab\tseparated",2],"ok":"H2","post":true}
+{"fn":"GetSlotKey","args":["日本語のテキスト",7],"ok":"H7","post":true}
+{"fn":"GetSlotKey","args":["HELLO",42],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixa",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["abc",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["Hello World",255],"error":"FET hour index 255 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["ΣΊΣΥΦΟΣ",100],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["a.b.c",100],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["ns:key.path",1],"ok":"H1","post":true}
+{"fn":"GetSlotKey","args":["hellotab\tseparated",42],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["ab",-1],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["\uD83D\uDE00",2147483647],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["a\uD83D\uDE00b\uD83D\uDE00c",42],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["a:b:c",2],"ok":"H2","post":true}
+{"fn":"GetSlotKey","args":["src/a/b.ts",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["hello",100],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["Hello Worldline1\nline2",1],"ok":"H1","post":true}
+{"fn":"GetSlotKey","args":["a..ba",100],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["ns:key.path",7],"ok":"H7","post":true}
+{"fn":"GetSlotKey","args":["a\uD83D\uDE00b\uD83D\uDE00c./x/**/*.json",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["é",1],"ok":"H1","post":true}
+{"fn":"GetSlotKey","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix",255],"error":"FET hour index 255 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["abc",-1],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["a..b",2147483647],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["  padded  ",42],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["straße",7],"ok":"H7","post":true}
+{"fn":"GetSlotKey","args":["src/a/b.ts",42],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["ünïcödé",-2147483648],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["ab",-100],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["./x/**/*.json",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["ΣΊΣΥΦΟΣ",-100],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["a:b:ctrailing.",-1],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["",2147483647],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["ns:key.pathünïcödé",-2147483648],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["ünïcödé",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["  padded  ",255],"error":"FET hour index 255 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["a.b.c",255],"error":"FET hour index 255 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["\uD83D\uDE00",7],"ok":"H7","post":true}
+{"fn":"GetSlotKey","args":["",-1],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["İstanbul",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["\uD83D\uDE00",1],"ok":"H1","post":true}
+{"fn":"GetSlotKey","args":["tab\tseparatedé",255],"error":"FET hour index 255 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["src/a/b.tshello",100],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["a\uD83D\uDE00b\uD83D\uDE00c",2147483647],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["\uFEFFboma..b",255],"error":"FET hour index 255 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["line1\nline2a.b.c",-100],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["abc",255],"error":"FET hour index 255 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixünïcödé",2147483647],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["hello",-2147483648],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["Hello World日本語のテキスト",42],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["ns:key.path",-1],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["tab\tseparateda",-100],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["\uD83D\uDE00",42],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix",-100],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["straße",1],"ok":"H1","post":true}
+{"fn":"GetSlotKey","args":["a",-1],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["\uD83D\uDE00ab",-100],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":[":",2],"ok":"H2","post":true}
+{"fn":"GetSlotKey","args":[".leading",-1],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["tab\tseparated",2],"ok":"H2","post":true}
+{"fn":"GetSlotKey","args":["a\uD83D\uDE00b\uD83D\uDE00c",7],"ok":"H7","post":true}
+{"fn":"GetSlotKey","args":["  padded  ",2],"ok":"H2","post":true}
+{"fn":"GetSlotKey","args":[".leading",2147483647],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["hello\uD83D\uDE00",-1],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["HELLO",2147483647],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["\uFEFFbom",100],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["key_name-1",1],"ok":"H1","post":true}
+{"fn":"GetSlotKey","args":["a..b",1],"ok":"H1","post":true}
+{"fn":"GetSlotKey","args":["trailing.a",1],"ok":"H1","post":true}
+{"fn":"GetSlotKey","args":["a:b:c",7],"ok":"H7","post":true}
+{"fn":"GetSlotKey","args":["Hello World",-100],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix",1],"ok":"H1","post":true}
+{"fn":"GetSlotKey","args":["hello worldhello",42],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["hello world",100],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["src/a/b.tsa",-1],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["İstanbul",7],"ok":"H7","post":true}
+{"fn":"GetSlotKey","args":["ünïcödé",42],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["abc",-2147483648],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["Hello World",1],"ok":"H1","post":true}
+{"fn":"GetSlotKey","args":["hello world:",100],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["ab",255],"error":"FET hour index 255 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["a\uD83D\uDE00b\uD83D\uDE00csrc/a/b.ts",255],"error":"FET hour index 255 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["a..b",-2147483648],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["héllo wörld",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["\uD83D\uDC4D\uD83C\uDFFD thumbs",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["日本語",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["straße",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["ılık ırmak",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["\uD83D\uDC68‍\uD83D\uDC69‍\uD83D\uDC67 family",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["a\u00A0b",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["ΣΊΣΥΦΟΣ",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["a\uD83D\uDE00b",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["\uFEFFbom",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["a²b x½ y①",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["aⅠb Ⅻ",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["a\uD801\uDC00b \uD835\uDC00bc",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["कि ٣٤",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["ns:key.patha",-7],"error":"FET hour index -7 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["ns:key.patha",-1],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["ns:key.path",-100,2],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a:b:c",42,1],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["abcstraße",1,-100],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["  padded  ",-2147483648,-1],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["ns:key.path",2147483647,42],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["Hello World",-100,100],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["İstanbul",255,2147483647],"error":"FET hour index 255 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["hello",7,100],"ok":8,"post":true}
+{"fn":"LastHourOfHalfDay","args":["",7,100],"ok":8,"post":true}
+{"fn":"LastHourOfHalfDay","args":["İstanbulHELLO",-100,42],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["line1\nline2",0,-100],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["./x/**/*.json",-1,2147483647],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["hello",2147483647,2],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":[":./x/**/*.json",-1,100],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["\uD83D\uDE00",2147483647,-1],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["日本語のテキスト",2147483647,255],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a:b:c",-1,42],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix",-2147483648,2147483647],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["trailing.",-100,1],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["ns:key.path",42,7],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["ns:key.path",0,1],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["\uD83D\uDE00",2,255],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["a",-2147483648,42],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["\uFEFFbom",1,2],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["a",1,1],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["{name} has {count} itemsabc",255,0],"error":"FET hour index 255 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["\uD83D\uDE00ns:key.path",-2147483648,-2147483648],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a",2,100],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["\uD83D\uDE00",100,2],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["hello world",7,42],"ok":8,"post":true}
+{"fn":"LastHourOfHalfDay","args":["abΣΊΣΥΦΟΣ",-2147483648,1],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["HELLOé",0,2147483647],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["HELLO",2147483647,255],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["ns:key.path",2,2],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["a..b",7,-100],"ok":8,"post":true}
+{"fn":"LastHourOfHalfDay","args":["  padded  ",42,2147483647],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["key_name-1",-100,1],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["src/a/b.ts日本語のテキスト",-1,42],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a\uD83D\uDE00b\uD83D\uDE00c",2147483647,-2147483648],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a\uD83D\uDE00b\uD83D\uDE00c",-100,-1],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["  padded  ",-1,42],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["src/a/b.ts",-2147483648,-1],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a.b.c",-100,100],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["ns:key.path",-2147483648,-100],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["  padded  ",2,7],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["{name} has {count} items",255,100],"error":"FET hour index 255 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a.b.c",-1,0],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["",0,2147483647],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["{name} has {count} items",-1,255],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a.b.c日本語のテキスト",42,-100],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a.b.c",100,1],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["ns:key.pathΣΊΣΥΦΟΣ",42,7],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["tab\tseparated",-1,-1],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix",7,42],"ok":8,"post":true}
+{"fn":"LastHourOfHalfDay","args":["ΣΊΣΥΦΟΣ",2147483647,100],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["trailing.",255,42],"error":"FET hour index 255 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["\uD83D\uDE00",-1,2],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["Hello Worldİstanbul",2,0],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["hello",2,2147483647],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["a",-2147483648,1],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["trailing.",7,-2147483648],"ok":8,"post":true}
+{"fn":"LastHourOfHalfDay","args":["ünïcödé",2,1],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["a\uD83D\uDE00b\uD83D\uDE00c",100,1],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["日本語のテキスト",-1,0],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a\uD83D\uDE00",2,42],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["hello world",100,42],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a\uD83D\uDE00b\uD83D\uDE00c",7,2147483647],"ok":8,"post":true}
+{"fn":"LastHourOfHalfDay","args":["ab",7,255],"ok":8,"post":true}
+{"fn":"LastHourOfHalfDay","args":["src/a/b.ts",100,100],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix",1,2147483647],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["ünïcödé",42,-2147483648],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["ns:key.path",-1,-100],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a.b.c",0,1],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":[".leading",-100,255],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a:b:ca",2,0],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["trailing.",-2147483648,2],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["\uFEFFbom",-1,1],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["src/a/b.ts",2,-1],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["ab",2,2],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["Hello World",-1,255],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["HELLO",-100,0],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a:b:c",0,-2147483648],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["hello world",2,-100],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["ab",1,0],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["Hello World",7,-2147483648],"ok":8,"post":true}
+{"fn":"LastHourOfHalfDay","args":["ΣΊΣΥΦΟΣ",42,100],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["{name} has {count} items",42,7],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":[":",0,100],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["é",7,0],"ok":8,"post":true}
+{"fn":"LastHourOfHalfDay","args":["trailing.a:b:c",-2147483648,-100],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a..b",-1,100],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["src/a/b.ts",-1,1],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["İstanbul",2,-2147483648],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["\uD83D\uDE00",-1,-2147483648],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["hello world",0,42],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["./x/**/*.json",2147483647,100],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":[".leadinga..b",-2147483648,255],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["abc",7,255],"ok":8,"post":true}
+{"fn":"LastHourOfHalfDay","args":["trailing.",2147483647,1],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a.b.c",7,-100],"ok":8,"post":true}
+{"fn":"LastHourOfHalfDay","args":["./x/**/*.jsona.b.c",7,-2147483648],"ok":8,"post":true}
+{"fn":"LastHourOfHalfDay","args":["hello worldHello World",-2147483648,255],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a:b:cabc",42,-100],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix",42,2],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["ünïcödé",2147483647,-1],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["  padded  ",0,0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["ünïcödé",2147483647,-100],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["\uD83D\uDE00",-2147483648,1],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["trailing.",7,7],"ok":8,"post":true}
+{"fn":"LastHourOfHalfDay","args":["key_name-1",100,-1],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["ünïcödé",100,-100],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a:b:c",255,7],"error":"FET hour index 255 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["\uD83D\uDE00",100,-100],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["./x/**/*.jsonstraße",7,0],"ok":8,"post":true}
+{"fn":"LastHourOfHalfDay","args":["ab",255,0],"error":"FET hour index 255 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["{name} has {count} itemsa",-2147483648,2],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["ns:key.patha.b.c",-100,0],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["ΣΊΣΥΦΟΣ",-1,0],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["ünïcödé",1,42],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["ΣΊΣΥΦΟΣ",-2147483648,-1],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["tab\tseparated",-1,-100],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["hello world",7,100],"ok":8,"post":true}
+{"fn":"LastHourOfHalfDay","args":["hello",42,-100],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["é",255,42],"error":"FET hour index 255 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["abcHello World",7,100],"ok":8,"post":true}
+{"fn":"LastHourOfHalfDay","args":["ΣΊΣΥΦΟΣ",-1,-1],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["src/a/b.tshello",255,0],"error":"FET hour index 255 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["tab\tseparated",-1,100],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a  padded  ",-1,0],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a..b",1,-1],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["İstanbula..b",255,42],"error":"FET hour index 255 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["abc",2147483647,-100],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["abc",100,2147483647],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["hello world",255,42],"error":"FET hour index 255 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["ab",100,2],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["hello world",2147483647,255],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["straße",2,-100],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["a",100,2],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["\uD83D\uDE00",2,2],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["HELLO",42,2147483647],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":[":",-2147483648,1],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":[".leading",-2147483648,7],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["Hello World",2,42],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["hello world\uFEFFbom",42,-100],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["hello world",100,7],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a:b:c",255,2],"error":"FET hour index 255 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":[".leading",1,-2147483648],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix",255,42],"error":"FET hour index 255 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["ΣΊΣΥΦΟΣ:",7,-2147483648],"ok":8,"post":true}
+{"fn":"LastHourOfHalfDay","args":["a..b",42,-2147483648],"error":"FET hour index 42 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["hello world",0,-1],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a.b.c",2147483647,-2147483648],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["./x/**/*.json",100,255],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a",2147483647,42],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["abc",-1,-2147483648],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a.b.c",-100,42],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["hello world./x/**/*.json",-100,-100],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["straße",255,1],"error":"FET hour index 255 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["\uD83D\uDE00",1,-100],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["ns:key.path",-2147483648,2],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a:b:chello",-100,7],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a.b.c",-100,-100],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["{name} has {count} items",0,7],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["",2147483647,1],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a",-100,0],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["abc",2,-2147483648],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["hello",100,-2147483648],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":[".leading",2147483647,2],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixHello World",255,-100],"error":"FET hour index 255 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["hello world",2147483647,-100],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["src/a/b.ts",1,-2147483648],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["Hello World",2,0],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["日本語のテキスト",100,2],"error":"FET hour index 100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["héllo wörld",-100,2],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["\uD83D\uDC4D\uD83C\uDFFD thumbs",-100,2],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["日本語",-100,2],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["",-100,2],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["é",-100,2],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["İstanbul",-100,2],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["straße",-100,2],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["ılık ırmak",-100,2],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["\uD83D\uDC68‍\uD83D\uDC69‍\uD83D\uDC67 family",-100,2],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a\u00A0b",-100,2],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["ΣΊΣΥΦΟΣ",-100,2],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a\uD83D\uDE00b",-100,2],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["\uFEFFbom",-100,2],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a²b x½ y①",-100,2],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["aⅠb Ⅻ",-100,2],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["a\uD801\uDC00b \uD835\uDC00bc",-100,2],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["कि ٣٤",-100,2],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["ns:key.path",-7,2],"error":"FET hour index -7 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["ns:key.path",-1,2],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["ns:key.path",0,2],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["ns:key.path",-100,-7],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["ns:key.path",-100,-1],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["ns:key.path",-100,0],"error":"FET hour index -100 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"HasPeriodSuffix","args":["الإثنين_m"],"ok":true,"post":true}
+{"fn":"HasPeriodSuffix","args":["الإثنين_M"],"ok":true,"post":true}
+{"fn":"HasPeriodSuffix","args":["Lundi_s"],"ok":true,"post":true}
+{"fn":"HasPeriodSuffix","args":["Lundi_S"],"ok":true,"post":true}
+{"fn":"HasPeriodSuffix","args":["السبت"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["Monday"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["Monday_m"],"ok":true,"post":true}
+{"fn":"HasPeriodSuffix","args":["الاثنين_s"],"ok":true,"post":true}
+{"fn":"HasPeriodSuffix","args":["_m"],"ok":true,"post":true}
+{"fn":"HasPeriodSuffix","args":["_S"],"ok":true,"post":true}
+{"fn":"HasPeriodSuffix","args":["m"],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":["الإثنين_m "],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":[""],"ok":false,"post":true}
+{"fn":"HasPeriodSuffix","args":[null],"error":"Value cannot be null. (Parameter 'dayName')","error_type":"System.ArgumentNullException","post":true}
+{"fn":"GetSlotKey","args":["Mornings_Afternoons",1],"ok":"H1","post":true}
+{"fn":"GetSlotKey","args":["mornings_afternoons",4],"ok":"H4","post":true}
+{"fn":"GetSlotKey","args":["MORNINGS_AFTERNOONS",5],"error":"FET hour index 5 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["Mornings_Afternoons",0],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["Normal",1],"ok":"H1","post":true}
+{"fn":"GetSlotKey","args":["Normal",4],"ok":"H4","post":true}
+{"fn":"GetSlotKey","args":["Normal",5],"ok":"H5","post":true}
+{"fn":"GetSlotKey","args":["Normal",8],"ok":"H8","post":true}
+{"fn":"GetSlotKey","args":["Normal",9],"error":"FET hour index 9 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["",1],"ok":"H1","post":true}
+{"fn":"GetSlotKey","args":[null,3],"ok":"H3","post":true}
+{"fn":"GetSlotKey","args":["Mornings-Afternoons",1],"ok":"H1","post":true}
+{"fn":"GetSlotKey","args":["Normal",-1],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["Mornings_Afternoons",-1],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["Normal",2147483647],"error":"FET hour index 2147483647 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"GetSlotKey","args":["Normal",-2147483648],"error":"FET hour index -2147483648 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["Mornings_Afternoons",1,4],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["mornings_afternoons",4,4],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["Mornings_Afternoons",5,4],"error":"FET hour index 5 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["Mornings_Afternoons",1,3],"ok":3,"post":true}
+{"fn":"LastHourOfHalfDay","args":["Normal",1,8],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["Normal",4,8],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["Normal",5,8],"ok":8,"post":true}
+{"fn":"LastHourOfHalfDay","args":["Normal",8,0],"ok":8,"post":true}
+{"fn":"LastHourOfHalfDay","args":["Normal",9,8],"error":"FET hour index 9 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["Normal",0,8],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":[null,1,8],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["Mornings_Afternoons",1,0],"error":"FET hour index 1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["Mornings_Afternoons",0,4],"error":"FET hour index 0 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["",4,8],"ok":4,"post":true}
+{"fn":"LastHourOfHalfDay","args":["Normal",-1,8],"error":"FET hour index -1 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}
+{"fn":"LastHourOfHalfDay","args":["Mornings_Afternoons",2,1],"error":"FET hour index 2 is out of range.","error_type":"Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDocumentParseException","post":true}

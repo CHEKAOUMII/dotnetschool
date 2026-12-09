@@ -10,6 +10,12 @@ public partial class DailyAbsencesView : UserControl
         InitializeComponent();
     }
 
+    private void OnDateValidationError(object? sender, DatePickerDateValidationErrorEventArgs e)
+    {
+        e.ThrowException = false;
+        (DataContext as DailyAbsencesViewModel)?.RejectUnparseableDate();
+    }
+
     private void ResizeNotesColumn(object sender, SizeChangedEventArgs e)
     {
         if (!e.WidthChanged)

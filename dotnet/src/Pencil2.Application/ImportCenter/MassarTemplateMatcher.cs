@@ -84,6 +84,24 @@ public static class MassarTemplateMatcher
 
     private static readonly JsonSerializerOptions CatalogJsonOptions = new() { PropertyNameCaseInsensitive = true };
     private static readonly char[] ColonChars = new[] { ':', '：' };
+    private static readonly Regex TrailingSectionNumber = new(@"[-_\s]?\d+$", RegexOptions.Compiled);
+    private static readonly Regex CompactSeparatorRegex = new(@"[\s\-_]+", RegexOptions.Compiled);
+
+    private static readonly (string Code, string Name)[] NonQualifiantLevels =
+    {
+        ("1APIC", "الأولى إعدادي مسار دولي"),
+        ("2APIC", "الثانية إعدادي مسار دولي"),
+        ("3APIC", "الثالثة إعدادي مسار دولي"),
+        ("1AC", "الأولى ثانوي إعدادي"),
+        ("2AC", "الثانية ثانوي إعدادي"),
+        ("3AC", "الثالثة ثانوي إعدادي"),
+        ("1AP", "الأولى ابتدائي"),
+        ("2AP", "الثانية ابتدائي"),
+        ("3AP", "الثالثة ابتدائي"),
+        ("4AP", "الرابعة ابتدائي"),
+        ("5AP", "الخامسة ابتدائي"),
+        ("6AP", "السادسة ابتدائي"),
+    };
 
     private static TemplatesCatalog LoadCatalog()
     {
@@ -370,7 +388,7 @@ public static class MassarTemplateMatcher
                 for (int rowOffset = 1; rowOffset <= 2; rowOffset++)
                 {
                     int targetRow = r + rowOffset;
-                    if (targetRow < rows.Count)
+                    if (targetRow < limit)
                     {
                         var targetRowCells = rows[targetRow];
                         if (col < targetRowCells.Count)
@@ -415,35 +433,9 @@ public static class MassarTemplateMatcher
             return string.Empty;
         }
 
-        string upper = raw.ToUpperInvariant().Trim();
-        upper = Regex.Replace(upper, @"[-_\s]?\d+$", string.Empty).Trim();
+        string upper = TrailingSectionNumber.Replace(raw.Trim().ToUpperInvariant(), string.Empty).Trim();
 
-        // Standard Moroccan middle and high school levels
-        var mapping = new (string Code, string Name)[]
-        {
-            ("1APIC", "الأولى إعدادي مسار دولي"),
-            ("2APIC", "الثانية إعدادي مسار دولي"),
-            ("3APIC", "الثالثة إعدادي مسار دولي"),
-            ("1AC", "الأولى ثانوي إعدادي"),
-            ("2AC", "الثانية ثانوي إعدادي"),
-            ("3AC", "الثالثة ثانوي إعدادي"),
-            ("1BACSEG", "الأولى باكالوريا علوم الاقتصاد والتدبير"),
-            ("1BACSEF", "الأولى باكالوريا علوم تجريبية خيار فرنسية"),
-            ("1BACSMF", "الأولى باكالوريا علوم رياضية خيار فرنسية"),
-            ("1BACSM", "الأولى باكالوريا علوم رياضية"),
-            ("1BAC", "الأولى باكالوريا"),
-            ("2BACSPF", "الثانية باكالوريا علوم فيزيائية خيار فرنسية"),
-            ("2BACSE", "الثانية باكالوريا علوم تجريبية"),
-            ("2BAC", "الثانية باكالوريا"),
-            ("TCSF", "الجذع المشترك العلمي خيار فرنسية"),
-            ("TCSA", "الجذع المشترك العلمي خيار عربية"),
-            ("TCLSH", "الجذع المشترك للآداب والعلوم الإنسانية"),
-            ("TCS", "الجذع المشترك العلمي"),
-            ("TCL", "الجذع المشترك للآداب والعلوم الإنسانية"),
-            ("TC", "الجذع المشترك")
-        };
-
-        foreach (var (code, name) in mapping)
+        foreach (var (code, name) in NonQualifiantLevels)
         {
             if (upper == code || upper.StartsWith(code, StringComparison.OrdinalIgnoreCase))
             {
@@ -451,6 +443,22 @@ public static class MassarTemplateMatcher
             }
         }
 
-        return raw.Trim();
+        var qualifiant = Levels.QualifiantLevels.MatchLevelFromSection(raw);
+        if (qualifiant.Code is "tc" or "1bac" or "2bac" or "other")
+        {
+            string compact = CompactSeparatorRegex.Replace(upper, string.Empty);
+            if (!string.Equals(compact, upper, StringComparison.Ordinal))
+            {
+                var compactMatch = Levels.QualifiantLevels.MatchLevelFromSection(compact);
+                if (!string.Equals(compactMatch.Code, "other", StringComparison.Ordinal))
+                {
+                    qualifiant = compactMatch;
+                }
+            }
+        }
+
+        return string.Equals(qualifiant.Code, "other", StringComparison.Ordinal)
+            ? raw.Trim()
+            : qualifiant.Name;
     }
 }

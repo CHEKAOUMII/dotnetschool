@@ -73,7 +73,7 @@ public sealed class MassarAbsenceReader : IKindImportReader
 
             return layout switch
             {
-                MassarAbsenceLayoutKind.L1 => ReadL1(sheet, path, ct),
+                MassarAbsenceLayoutKind.L1 => ReadL1(sheet, ct),
                 MassarAbsenceLayoutKind.L2 => ReadL2(sheet, path, ct),
                 MassarAbsenceLayoutKind.L3 => ReadL3(sheet, path, ct),
                 MassarAbsenceLayoutKind.L4 => throw new ImportReadException(
@@ -100,32 +100,14 @@ public sealed class MassarAbsenceReader : IKindImportReader
         }
     }
 
-    private static ImportReadResult ReadL1(IXLWorksheet sheet, string path, CancellationToken ct)
+    private static ImportReadResult ReadL1(IXLWorksheet sheet, CancellationToken ct)
     {
-        string schoolCode = ImportNormalizer.Text(sheet.Cell("C2").GetString());
-        string classGuid = ImportNormalizer.Text(sheet.Cell("E2").GetString());
-        string month = ImportNormalizer.ToLatinDigits(sheet.Cell("F2").GetString()).Trim();
-        string nefstat = ImportNormalizer.Text(sheet.Cell("H2").GetString());
-        string session = ImportNormalizer.Text(sheet.Cell("I2").GetString());
-
-        string schoolName = ImportNormalizer.Text(sheet.Cell("D5").GetString());
-        string schoolYear = ImportNormalizer.Text(sheet.Cell("G5").GetString());
-        string level = ImportNormalizer.Text(sheet.Cell("D6").GetString());
-        string section = ImportNormalizer.Text(sheet.Cell("G6").GetString());
-
-        var metadata = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
-        {
-            [MassarAbsenceLayout.MetadataKeys.Layout] = MassarAbsenceLayout.LayoutL1,
-            [MassarAbsenceLayout.MetadataKeys.Month] = month,
-            [MassarAbsenceLayout.MetadataKeys.ClassGuid] = classGuid,
-            [MassarAbsenceLayout.MetadataKeys.Nefstat] = nefstat.Length > 0 ? nefstat : null,
-            [MassarAbsenceLayout.MetadataKeys.Session] = session.Length > 0 ? session : null,
-            [MassarAbsenceLayout.MetadataKeys.SchoolCode] = schoolCode.Length > 0 ? schoolCode : null,
-            [MassarAbsenceLayout.MetadataKeys.SchoolName] = schoolName,
-            [MassarAbsenceLayout.MetadataKeys.SchoolYear] = schoolYear,
-            [MassarAbsenceLayout.MetadataKeys.Level] = level,
-            [MassarAbsenceLayout.MetadataKeys.Section] = section,
-        };
+        // Header cells are read through the layout helper shared with the
+        // identity probe, so preview metadata and probe identity cannot drift.
+        Dictionary<string, string?> metadata = MassarAbsenceLayout.ReadL1Header(sheet);
+        string month = metadata[MassarAbsenceLayout.MetadataKeys.Month] ?? string.Empty;
+        string level = metadata[MassarAbsenceLayout.MetadataKeys.Level] ?? string.Empty;
+        string section = metadata[MassarAbsenceLayout.MetadataKeys.Section] ?? string.Empty;
 
         var rows = new List<ImportRow>();
         int lastRow = sheet.LastRowUsed()?.RowNumber() ?? 0;
@@ -179,37 +161,10 @@ public sealed class MassarAbsenceReader : IKindImportReader
 
     private static ImportReadResult ReadL2(IXLWorksheet sheet, string path, CancellationToken ct)
     {
-        string? fileMonth = MassarAbsenceLayout.ExtractMonthFromFileName(path);
-        string? cellMonth = MassarAbsenceLayout.ParseArabicMonth(sheet.Cell("C7").GetString())?.ToString(CultureInfo.InvariantCulture);
-
-        if (fileMonth != null && cellMonth != null && !string.Equals(fileMonth, cellMonth, StringComparison.Ordinal))
-        {
-            throw new ImportTemplateException(
-                $"Month in filename ({fileMonth}) does not match month in cell C7 ({cellMonth}).");
-        }
-
-        string month = fileMonth ?? cellMonth
-            ?? throw new ImportTemplateException("لا يمكن تحديد الشهر في ملف ملخص الغياب الشهري (L2).");
-
-        string? classGuid = MassarAbsenceLayout.ExtractGuidFromFileName(path);
-        string schoolName = ImportNormalizer.Text(sheet.Cell("C5").GetString());
-        string schoolYear = ImportNormalizer.Text(sheet.Cell("H5").GetString());
-        string level = ImportNormalizer.Text(sheet.Cell("C6").GetString());
-        string section = ImportNormalizer.Text(sheet.Cell("H6").GetString());
-
-        var metadata = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
-        {
-            [MassarAbsenceLayout.MetadataKeys.Layout] = MassarAbsenceLayout.LayoutL2,
-            [MassarAbsenceLayout.MetadataKeys.Month] = month,
-            [MassarAbsenceLayout.MetadataKeys.ClassGuid] = classGuid,
-            [MassarAbsenceLayout.MetadataKeys.Nefstat] = null,
-            [MassarAbsenceLayout.MetadataKeys.Session] = null,
-            [MassarAbsenceLayout.MetadataKeys.SchoolCode] = null,
-            [MassarAbsenceLayout.MetadataKeys.SchoolName] = schoolName,
-            [MassarAbsenceLayout.MetadataKeys.SchoolYear] = schoolYear,
-            [MassarAbsenceLayout.MetadataKeys.Level] = level,
-            [MassarAbsenceLayout.MetadataKeys.Section] = section,
-        };
+        Dictionary<string, string?> metadata = MassarAbsenceLayout.ReadL2Header(sheet, path);
+        string month = metadata[MassarAbsenceLayout.MetadataKeys.Month] ?? string.Empty;
+        string level = metadata[MassarAbsenceLayout.MetadataKeys.Level] ?? string.Empty;
+        string section = metadata[MassarAbsenceLayout.MetadataKeys.Section] ?? string.Empty;
 
         var (unjDaysCol, justDaysCol, unjHoursCol, justHoursCol) =
             MassarAbsenceLayout.ResolveL2TotalColumns(sheet);
@@ -265,25 +220,9 @@ public sealed class MassarAbsenceReader : IKindImportReader
 
     private static ImportReadResult ReadL3(IXLWorksheet sheet, string path, CancellationToken ct)
     {
-        string? classGuid = MassarAbsenceLayout.ExtractGuidFromFileName(path);
-        string schoolName = ImportNormalizer.Text(sheet.Cell("D6").GetString());
-        string schoolYear = ImportNormalizer.Text(sheet.Cell("G6").GetString());
-        string level = ImportNormalizer.Text(sheet.Cell("D8").GetString());
-        string section = ImportNormalizer.Text(sheet.Cell("G8").GetString());
-
-        var metadata = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
-        {
-            [MassarAbsenceLayout.MetadataKeys.Layout] = MassarAbsenceLayout.LayoutL3,
-            [MassarAbsenceLayout.MetadataKeys.Month] = null,
-            [MassarAbsenceLayout.MetadataKeys.ClassGuid] = classGuid,
-            [MassarAbsenceLayout.MetadataKeys.Nefstat] = null,
-            [MassarAbsenceLayout.MetadataKeys.Session] = null,
-            [MassarAbsenceLayout.MetadataKeys.SchoolCode] = null,
-            [MassarAbsenceLayout.MetadataKeys.SchoolName] = schoolName,
-            [MassarAbsenceLayout.MetadataKeys.SchoolYear] = schoolYear,
-            [MassarAbsenceLayout.MetadataKeys.Level] = level,
-            [MassarAbsenceLayout.MetadataKeys.Section] = section,
-        };
+        Dictionary<string, string?> metadata = MassarAbsenceLayout.ReadL3Header(sheet, path);
+        string level = metadata[MassarAbsenceLayout.MetadataKeys.Level] ?? string.Empty;
+        string section = metadata[MassarAbsenceLayout.MetadataKeys.Section] ?? string.Empty;
 
         IReadOnlyList<MassarAbsenceLayout.MonthBlock> blocks =
             MassarAbsenceLayout.FindMonthBlocks(sheet);

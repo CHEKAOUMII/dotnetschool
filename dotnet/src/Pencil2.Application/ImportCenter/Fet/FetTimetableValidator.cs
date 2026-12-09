@@ -21,6 +21,7 @@ public static class FetTimetableErrorCodes
     public const string SectionUnmatched = "FET_SECTION_UNMATCHED";
     public const string SectionAmbiguous = "FET_SECTION_AMBIGUOUS";
     public const string ClassCycleUnknown = "FET_CLASS_CYCLE_UNKNOWN";
+    public const string ClassCycleConflict = "FET_CLASS_CYCLE_CONFLICT";
     public const string OtherCycleSkipped = "FET_OTHER_CYCLE_SKIPPED";
     public const string ReplacesExisting = "FET_REPLACES_EXISTING";
     public const string TimetableTooLarge = "FET_TIMETABLE_TOO_LARGE";
@@ -71,11 +72,26 @@ public sealed class FetTimetableValidator : IKindImportValidator
             ? await _subjectAliasStore.ListByCycleAsync(context.CycleCode, ct).ConfigureAwait(false)
             : [];
         var session = new ValidationSession(context, teachers, aliases, subjectAliases);
-        ValidationState state = ValidateRows(rows, session);
+        // Classify every row up front: the mixed-cycle file verdict must not
+        // depend on the order rows happen to be visited in.
+        FetRowCycleClassification[] classifications = rows
+            .Select(FetTimetableRowRules.ClassifyRow)
+            .ToArray();
+        bool outsideCycleEvidence = FetTimetableRowRules.FileHasOutsideCycleEvidence(classifications, context.CycleCode);
+        ValidationState state = ValidateRows(rows, classifications, outsideCycleEvidence, session);
 
         AddOtherCycleWarning(state);
         await AddReplacementWarningAsync(state, context, ct).ConfigureAwait(false);
-        return CreateReview(rows, fileName, state);
+        ImportReviewReport review = CreateReview(rows, fileName, state);
+        return review.CanCommit
+            ? review with
+            {
+                ValidationPayload = new FetValidationPayload(
+                    session.TeacherDirectory,
+                    session.ResolutionsByRaw,
+                    _subjectAliasStore is null ? null : subjectAliases),
+            }
+            : review;
     }
 
     private async Task<(IReadOnlyList<Teacher>, IReadOnlyList<TeacherAlias>)> LoadTeacherDirectoryAsync(
@@ -93,12 +109,14 @@ public sealed class FetTimetableValidator : IKindImportValidator
 
     private static ValidationState ValidateRows(
         IReadOnlyList<ImportRow> rows,
+        FetRowCycleClassification[] classifications,
+        bool outsideCycleEvidence,
         ValidationSession session)
     {
         var state = new ValidationState();
-        foreach (ImportRow row in rows)
+        for (int index = 0; index < rows.Count; index++)
         {
-            ValidateRow(row, session, state);
+            ValidateRow(rows[index], classifications[index], outsideCycleEvidence, session, state);
         }
 
         return state;
@@ -106,16 +124,58 @@ public sealed class FetTimetableValidator : IKindImportValidator
 
     private static void ValidateRow(
         ImportRow row,
+        FetRowCycleClassification classification,
+        bool outsideCycleEvidence,
         ValidationSession session,
         ValidationState state)
     {
-        if (SkipOtherCycle(row, session.Context, state))
+        if (classification.HasConflict)
         {
+            state.Rejects.Add(new RowReject(
+                row.RowNumber,
+                FetTimetableErrorCodes.ClassCycleConflict,
+                ConflictDetail(row)));
+            return;
+        }
+
+        if (classification.Status == FetRowCycleStatus.Known
+            && !FetTimetableRowRules.IsInSessionCycle(classification, session.Context.CycleCode))
+        {
+            CountSkippedOtherCycle(classification.SoleKnownCycle!, session.Context, state);
+            return;
+        }
+
+        if (FetTimetableRowRules.ShouldRejectUnresolved(classification, outsideCycleEvidence))
+        {
+            state.Rejects.Add(new RowReject(
+                row.RowNumber,
+                FetTimetableErrorCodes.ClassCycleUnknown,
+                UnresolvedDetail(row, classification)));
             return;
         }
 
         RecordSummaryInputs(row, session, state);
-        ValidateSessionCycleRow(row, session, state);
+        ValidateSessionCycleRow(row, classification, session, state);
+    }
+
+    private static string ConflictDetail(ImportRow row)
+    {
+        string sets = string.Join(" + ", FetTimetableRowRules.ExtractStudentSets(row));
+        return $"تعذر تحديد سلك موحد لمجموعات التلاميذ «{sets}»؛ تتضمن إشارات متعارضة، ولن تُحفظ الحصة.";
+    }
+
+    private static string UnresolvedDetail(ImportRow row, FetRowCycleClassification classification)
+    {
+        string unknownSet = classification.FirstUnknownStudentSet
+            ?? FetTimetableRowRules.ReadText(row, "class");
+        if (unknownSet.Length == 0)
+        {
+            return "الحصة بلا مجموعة تلاميذ تحدد سلكها، ويتضمن الملف أدلة على سلك آخر؛ لن تُحفظ الحصة.";
+        }
+
+        return classification.IsPartial
+            ? $"تعذر تحديد سلك المجموعة «{unknownSet}» ضمن نشاط مشترك؛ لن تُحفظ الحصة."
+            : $"تعذر تحديد سلك القسم «{unknownSet}» بينما يحتوي الملف على أدلة على سلك آخر؛ لن تُحفظ الحصة.";
     }
 
     private static void RecordSummaryInputs(
@@ -153,10 +213,11 @@ public sealed class FetTimetableValidator : IKindImportValidator
 
     private static void ValidateSessionCycleRow(
         ImportRow row,
+        FetRowCycleClassification classification,
         ValidationSession session,
         ValidationState state)
     {
-        WarnUnknownCycle(row, state);
+        WarnUnknownCycle(row, classification, state);
         if (RejectInvalidPosition(row, state))
         {
             return;
@@ -188,17 +249,11 @@ public sealed class FetTimetableValidator : IKindImportValidator
         state.ValidRows++;
     }
 
-    private static bool SkipOtherCycle(
-        ImportRow row,
+    private static void CountSkippedOtherCycle(
+        string cycle,
         ImportContext context,
         ValidationState state)
     {
-        if (FetTimetableRowRules.IsInSessionCycle(row, context.CycleCode))
-        {
-            return false;
-        }
-
-        string cycle = FetTimetableRowRules.ReadText(row, "class_cycle");
         if (CycleCodes.IsKnown(cycle)
             && !string.Equals(cycle, context.CycleCode, StringComparison.OrdinalIgnoreCase)
             && state.SeenSkippedOtherCycles.Add(cycle))
@@ -207,17 +262,23 @@ public sealed class FetTimetableValidator : IKindImportValidator
         }
 
         state.SkippedOtherCycle++;
-        return true;
     }
 
-    private static void WarnUnknownCycle(ImportRow row, ValidationState state)
+    private static void WarnUnknownCycle(
+        ImportRow row,
+        FetRowCycleClassification classification,
+        ValidationState state)
     {
-        if (CycleCodes.IsKnown(FetTimetableRowRules.ReadText(row, "class_cycle")))
+        if (!classification.HasUnknown)
         {
             return;
         }
 
         string className = FetTimetableRowRules.ReadText(row, "class");
+        if (className.Length == 0 && classification.Sets.Count > 0)
+        {
+            className = classification.Sets[0].StudentSet;
+        }
         if (!state.WarnedUnknownCycleClasses.Add(className))
         {
             return;
@@ -226,7 +287,9 @@ public sealed class FetTimetableValidator : IKindImportValidator
         state.Warnings.Add(new RowReject(
             row.RowNumber,
             FetTimetableErrorCodes.ClassCycleUnknown,
-            $"تعذر تحديد سلك القسم «{className}»؛ ستُحفظ الحصة في السلك النشط."));
+            className.Length == 0
+                ? "لا تتضمن الحصة مجموعة تلاميذ تحدد سلكها؛ ستُحفظ في السلك النشط."
+                : $"تعذر تحديد سلك القسم «{className}»؛ ستُحفظ الحصة في السلك النشط."));
     }
 
     private static bool RejectInvalidPosition(ImportRow row, ValidationState state)
@@ -292,7 +355,7 @@ public sealed class FetTimetableValidator : IKindImportValidator
     {
         if (!session.ResolutionsByRaw.TryGetValue(teacherRaw, out FetTeacherResolution? resolution))
         {
-            resolution = FetTeacherResolver.Resolve(teacherRaw, session.Teachers, session.Aliases);
+            resolution = session.ResolveTeacher(teacherRaw);
             session.ResolutionsByRaw[teacherRaw] = resolution;
         }
 
@@ -367,13 +430,7 @@ public sealed class FetTimetableValidator : IKindImportValidator
         string activityId = FetTimetableRowRules.ReadText(row, "activity_id");
 
         // 1. Class / group overlap checks
-        string students = FetTimetableRowRules.ReadText(row, "students_all");
-        if (students.Length == 0)
-        {
-            students = FetTimetableRowRules.ReadText(row, "students");
-        }
-
-        IReadOnlyList<StudentGroupReference> groups = StudentGroupReference.ParseAll(students);
+        IReadOnlyList<StudentGroupReference> groups = FetTimetableRowRules.ExtractStudentGroups(row);
         if (!state.ClaimedGroupsByPosition.TryGetValue(positionKey, out var claimedGroups))
         {
             claimedGroups = [];
@@ -596,6 +653,15 @@ public sealed class FetTimetableValidator : IKindImportValidator
         public IReadOnlyList<SubjectAlias> SubjectAliases { get; } = subjectAliases;
         public Dictionary<string, FetTeacherResolution> ResolutionsByRaw { get; } =
             new(StringComparer.Ordinal);
+
+        private FetTeacherDirectory? _directory;
+
+        // Built lazily from this operation's freshly loaded lists and reused
+        // for every distinct source name in the operation only.
+        public FetTeacherDirectory TeacherDirectory =>
+            _directory ??= FetTeacherResolver.CreateDirectory(Teachers, Aliases);
+
+        public FetTeacherResolution ResolveTeacher(string teacherRaw) => TeacherDirectory.Resolve(teacherRaw);
         public Dictionary<string, FetSubjectResolution> SubjectResolutionsByRaw { get; } =
             new(StringComparer.Ordinal);
     }

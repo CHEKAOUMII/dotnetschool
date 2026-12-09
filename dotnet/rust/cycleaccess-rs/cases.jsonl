@@ -1,0 +1,461 @@
+{"fn":"HasFullCycleAccess","args":["İstanbul"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":[""],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":[{"$undefined":true}],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["ΣΊΣΥΦΟΣ"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["ünïcödé"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["é  padded  "],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["ab"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["line1\nline2"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["ns:key.path"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a\uD83D\uDE00b\uD83D\uDE00c"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["tab\tseparated"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["  padded  "],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["\uFEFFbomHELLO"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["HELLO"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["straße"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["{name} has {count} items"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["./x/**/*.json"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a:b:c"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":[".leading"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a.b.c"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["HELLOa.b.c"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["trailing."],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["é"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":[":"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixünïcödé"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixsrc/a/b.ts"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["日本語のテキスト"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["{name} has {count} itemsΣΊΣΥΦΟΣ"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["key_name-1"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["key_name-1ΣΊΣΥΦΟΣ"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["{name} has {count} itemstrailing."],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["Hello World"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["HELLOemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["abc"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["key_name-1emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["hello world"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["HELLOΣΊΣΥΦΟΣ"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["HELLOhello"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["hello"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["{name} has {count} items\uFEFFbom"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["src/a/b.ts"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a\uFEFFbom"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":[":a..b"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["\uD83D\uDE00"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["line1\nline2emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a..b"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a\uD83D\uDE00b\uD83D\uDE00csrc/a/b.ts"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["hello worldhello"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["\uFEFFbom"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["./x/**/*.jsonkey_name-1"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["trailing.{name} has {count} items"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["straßetab\tseparated"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["  padded  a.b.c"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a..b  padded  "],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a.b.c\uFEFFbom"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["hello worlda.b.c"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["  padded  ./x/**/*.json"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["\uD83D\uDE00HELLO"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["straße:"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["src/a/b.tsstraße"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["abckey_name-1"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["  padded  İstanbul"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["HELLOa\uD83D\uDE00b\uD83D\uDE00c"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["trailing.ünïcödé"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a:b:c日本語のテキスト"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a.b.cé"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["Hello World\uFEFFbom"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a..ba\uD83D\uDE00b\uD83D\uDE00c"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["\uD83D\uDE00key_name-1"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["ΣΊΣΥΦΟΣ日本語のテキスト"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["\uD83D\uDE00.leading"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["\uFEFFbom日本語のテキスト"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["abcns:key.path"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["Hello World日本語のテキスト"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["  padded  hello world"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["ns:key.pathemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["İstanbulünïcödé"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a:b:ctab\tseparated"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":[":HELLO"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a:b:ca.b.c"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["日本語のテキストİstanbul"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["  padded  a\uD83D\uDE00b\uD83D\uDE00c"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["abc.leading"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["key_name-1\uD83D\uDE00"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["ΣΊΣΥΦΟΣünïcödé"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":[":a:b:c"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["straßens:key.path"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["{name} has {count} itemssrc/a/b.ts"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["Hello Worldé"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["Hello Worldtab\tseparated"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["straßekey_name-1"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a:b:chello"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["\uD83D\uDE00İstanbul"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a..bkey_name-1"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a:b:ca"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":[":\uFEFFbom"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":[".leadingHello World"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["aa:b:c"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["key_name-1.leading"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["ns:key.pathhello world"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["\uD83D\uDE00ab"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["hello world{name} has {count} items"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["ns:key.path.leading"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["src/a/b.tsİstanbul"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["hello worldab"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixkey_name-1"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["straßeHELLO"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":[".leadingkey_name-1"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a..b\uFEFFbom"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a:b:cHELLO"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["{name} has {count} items.leading"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["éa..b"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["\uD83D\uDE00straße"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["aHello World"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["ünïcödéa.b.c"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["src/a/b.tsline1\nline2"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["Hello World  padded  "],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["\uFEFFboma"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["\uD83D\uDE00hello"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["line1\nline2line1\nline2"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["Hello World:"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["İstanbulhello"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["  padded  a..b"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a\uD83D\uDE00b\uD83D\uDE00c  padded  "],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["ns:key.pathHELLO"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["ünïcödéemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["hello worldsrc/a/b.ts"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["straßea..b"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["HELLOstraße"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a:b:c:"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["trailing.日本語のテキスト"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["helloab"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["src/a/b.tshello"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["İstanbulabc"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["abcsrc/a/b.ts"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a\uD83D\uDE00b\uD83D\uDE00cstraße"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["\uFEFFbomns:key.path"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["hello:"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["trailing.key_name-1"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix:"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["key_name-1é"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["trailing.a..b"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["trailing.HELLO"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["line1\nline2\uFEFFbom"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["hello worldİstanbul"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["ab./x/**/*.json"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["\uFEFFbomab"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["ns:key.pathhello"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["hello worldkey_name-1"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["  padded  tab\tseparated"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["ns:key.patha..b"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["abctrailing."],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["line1\nline2İstanbul"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a:b:ca:b:c"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a\uD83D\uDE00b\uD83D\uDE00cabc"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["{name} has {count} itemstab\tseparated"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a:b:c  padded  "],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["./x/**/*.jsontrailing."],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["abtrailing."],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["ΣΊΣΥΦΟΣHello World"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":[":ΣΊΣΥΦΟΣ"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a.b.c:"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["aba\uD83D\uDE00b\uD83D\uDE00c"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a..bemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["src/a/b.tsab"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a..bİstanbul"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["abab"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["tab\tseparated{name} has {count} items"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["hello  padded  "],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["straße日本語のテキスト"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["İstanbulemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["tab\tseparatedab"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["éa\uD83D\uDE00b\uD83D\uDE00c"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["straße\uD83D\uDE00"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["İstanbula:b:c"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["日本語のテキスト\uFEFFbom"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["hellohello"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["İstanbulHELLO"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a:b:c\uFEFFbom"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["astraße"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixHello World"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":[".leading{name} has {count} items"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["line1\nline2:"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["trailing.ab"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["ünïcödé\uFEFFbom"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a:b:cé"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["straßea.b.c"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix  padded  "],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["trailing.a\uD83D\uDE00b\uD83D\uDE00c"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["ns:key.path日本語のテキスト"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["日本語のテキストstraße"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["abc  padded  "],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["key_name-1a.b.c"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["ahello world"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["trailing.\uD83D\uDE00"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["ünïcödéΣΊΣΥΦΟΣ"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["aba:b:c"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["tab\tseparatedtab\tseparated"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["héllo wörld"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["\uD83D\uDC4D\uD83C\uDFFD thumbs"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["日本語"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["ılık ırmak"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["\uD83D\uDC68‍\uD83D\uDC69‍\uD83D\uDC67 family"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a\u00A0b"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a\uD83D\uDE00b"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a²b x½ y①"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["aⅠb Ⅻ"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["a\uD801\uDC00b \uD835\uDC00bc"],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["कि ٣٤"],"ok":false,"post":true}
+{"fn":"AssertCycleAuthorized","args":["trailing.",[],".leading"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["hello world",["hello worldab"],"tab\tseparateda\uD83D\uDE00b\uD83D\uDE00c"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["abc",{"$undefined":true},"a:b:c"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},[],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["a.b.cns:key.path",[],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["ns:key.path",[],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[".J",{"$undefined":true},"a./x/**/*.json"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["ΣΊΣΥΦΟΣ",["line1\nline2","ns:key.path"],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["ns:key.path",[],"h"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["\uFEFFbom",[],"HELLO"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[".leading",{"$undefined":true},{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix",{"$undefined":true},{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["\uFEFFbomhello world",{"$undefined":true},"hello"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["abc",["line1\nline2./x/**/*.json","  padded  "],"a:b:c"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["ahello world",["İstanbul"],"{name} has {count} items"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},["İstanbultrailing."],"a"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["line1\nline2",["./x/**/*.json"],"key_name-1"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},["ΣΊΣΥΦΟΣkey_name-1","日本語のテキスト","key_name-1  padded  "],"hello"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["étrailing.",["日本語のテキストsrc/a/b.ts","a.b.c",""],"  padded  "],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["D",[],"  padded  "],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["trailing.",{"$undefined":true},"ünïcödé"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["ünïcödé",{"$undefined":true},"a:b:c"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["HELLO",["",":","a\uD83D\uDE00b\uD83D\uDE00c"],{"$undefined":true}],"ok":"","post":true}
+{"fn":"AssertCycleAuthorized","args":[".leading",["ab","emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"key_name-1"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["./x/**/*.json{name} has {count} items",["ünïcödé","trailing."],"key_name-1"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},{"$undefined":true},"tab\tseparated"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["a\uD83D\uDE00b\uD83D\uDE00c",["trailing.","trailing.","ΣΊΣΥΦΟΣab"],"tab\tseparated"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix",["a..b"],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["key_name-1",["aé"],"é"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},["HELLO","{name} has {count} items","abtab\tseparated"],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},["a:b:c"],"İstanbul"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},[],"a:b:c"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},["HELLO  padded  ","","straße"],"hello"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["HELLO",["\uFEFFbom日本語のテキスト","src/a/b.ts","{name} has {count} items"],"ΣΊΣΥΦΟΣ"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["日本語のテキストİstanbul",["a:b:c","key_name-1"],"é"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix",{"$undefined":true},"日本語のテキスト"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["a",["./x/**/*.jsontab\tseparated","\uFEFFbomİstanbul"],"emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["bome",[],"\uFEFFbomé"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["\uD83D\uDE00a",[],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["line1\nline2",{"$undefined":true},{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["ΣΊΣΥΦΟΣabc",["hello"],"a\uD83D\uDE00b\uD83D\uDE00c"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},{"$undefined":true},"İstanbul"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["a.b.c",["Hello World"],"c"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["ns:key.path",{"$undefined":true},".leading"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["ns:key.pathé",["hello world"],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["Hello World./x/**/*.json",["a\uD83D\uDE00b\uD83D\uDE00csrc/a/b.ts","abc","emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"HELLO"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["a.b.c",{"$undefined":true},"a:b:c"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[":",{"$undefined":true},"  padded  "],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix",{"$undefined":true},"\uD83D\uDC4D\uD83C\uDFFD mix"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["日本語のテキストHELLO",["src/a/b.ts"],"emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["{name} has {count} items",["line1\nline2  padded  ","ΣΊΣΥΦΟΣ"],"日本語のテキストİstanbul"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["helloa",["src/a/b.tsa","{name} has {count} items"],"abc"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["HELLO",["a\uD83D\uDE00b\uD83D\uDE00c"],"日本語のテキスト"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},["tab\tseparated","ΣΊΣΥΦΟΣ"],"Hello World"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["RAILIN",{"$undefined":true},"trailing."],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["ΣΊΣΥΦΟΣ",["{name} has {count} items","line1\nline2a\uD83D\uDE00b\uD83D\uDE00c","{name} has {count} items"],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["a:b:c",["./x/**/*.json","日本語のテキスト"],"\uD83D\uDE00"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["  padded  ",{"$undefined":true},"tab\tseparated"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},["hello","ΣΊΣΥΦΟΣ","ab"],"  padded  straße"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["a",{"$undefined":true},"a"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["a.b.ctab\tseparated",[],"a:b:c"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},{"$undefined":true},"ns:key.path"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},[],"\uFEFFbomhello world"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["aHELLO",{"$undefined":true},"a\uD83D\uDE00b\uD83D\uDE00c"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["a:b:c",["\uFEFFbom","ns:key.path","ΣΊΣΥΦΟΣ日本語のテキスト"],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["straße",[],"./x/**/*.json.leading"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["HELLO",["İstanbul","src/a/b.ts"],"{name} has {count} items"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["ΣΊΣΥΦΟΣ日本語のテキスト",["",".leading"],"ab"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["src/a/b.ts",["ab"],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["a..b",{"$undefined":true},"B"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["日本語のテキスト",["\uFEFFbom","hello worldtrailing.","a"],"Hello World日本語のテキスト"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["ns:key.pathé",{"$undefined":true},"a:b:c"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["line1\nline2",{"$undefined":true},"line1\nline"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["line1\nline2",{"$undefined":true},"straße"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["ünïcödé",["a"],"a..b"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["",{"$undefined":true},{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["\uFEFFbom",["abc","a\uD83D\uDE00b\uD83D\uDE00c","hello world"],"straße"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["straße",["straße","ΣΊΣΥΦΟΣ",".leading"],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["",["hello","key_name-1"],"src/a/b.ts"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["\uD83D\uDE00",["éa:b:c","a.b.c","a.b.c"],"  padded  "],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["a\uD83D\uDE00b\uD83D\uDE00c",["tab\tseparated","tab\tseparated","src/a/b.ts"],"a\uD83D\uDE00b"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},["key_name-1a"],"ünïcödé"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix",["ΣΊΣΥΦΟΣ","ab日本語のテキスト","straße"],"i"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},["İstanbul","  padded  :"],"a:b:c"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[".",{"$undefined":true},"a..b"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["ns:key.path",{"$undefined":true},{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},["HELLO  padded  ","abc","İstanbul"],"./x/**/*.json"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[":",["ΣΊΣΥΦΟΣsrc/a/b.ts"],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixa..b",["key_name-1","tab\tseparated"],":"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["ms",{"$undefined":true},"{name} has {count} items"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["line1\nline2",["hello world","line1\nline2line1\nline2"],"a\uD83D\uDE00b\uD83D\uDE00c"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["ab",["./x/**/*.jsonünïcödé"],"İstanbul"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["é",["src/a/b.ts"],"line1\nline2"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},{"$undefined":true},"line1\nline2tab\tseparated"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["ello",["a..bHELLO","abc"],"hello"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["\uFEFFbom",["abc"],"hello"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[":",[],"straßetab\tseparated"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["",["trailing.","a:b:c"],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["\uD83D\uDE00",["ΣΊΣΥΦΟΣ","tab\tseparated"],"a\uD83D\uDE00b\uD83D\uDE00c"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["{name} has {count} items",["ΣΊΣΥΦΟΣ","a\uD83D\uDE00b\uD83D\uDE00c"],"hello"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["Hello World",["line1\nline2",":"],"line1\nline2"],"ok":"line1\nline2","post":true}
+{"fn":"AssertCycleAuthorized","args":["{name} has {count} items",{"$undefined":true},{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},[],"\uFEFFbom"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["hello world",["日本語のテキスト","hello world"],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["Hello World",[".leading","HELLO","\uD83D\uDE00ünïcödé"],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},{"$undefined":true},"trailing."],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["a",{"$undefined":true},{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix",["line1\nline2"],"emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["a.b.c",["a..b  padded  ","\uFEFFbom","ünïcödé"],"key_name-1"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["hello world",{"$undefined":true},"a:b:c"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["é",{"$undefined":true},{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["  padded  ",{"$undefined":true},"e"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["EL",["helloHELLO","src/a/b.tssrc/a/b.ts","{name} has {count} items"],"hello"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},["HELLO"],"a:b:c\uFEFFbom"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["hello world",[],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["a\uD83D\uDE00b\uD83D\uDE00c",["a:b:c","line1\nline2","line1\nline2"],"\uFEFFbom"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},["emoji \uD83D\uDC4D\uD83C\uDFFD mix","ΣΊΣΥΦΟΣ",""],{"$undefined":true}],"ok":"","post":true}
+{"fn":"AssertCycleAuthorized","args":["UL",["straße","Hello World","key_name-1"],"İstanbul"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[":  padded  ",[],"ünïcödé"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},[":./x/**/*.json","a",""],".leading"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},[],"ab"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["ab",["hello","aünïcödé"],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["\uD83D\uDE00",[],"a..b"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["İstanbul",["abc","tab\tseparatedtab\tseparated","İstanbul"],"./x/**/*.jsona"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[":",[],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["abc",["emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"line1\nline2"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["ünïcödé",["./x/**/*.json"],"\uD83D\uDE00"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},{"$undefined":true},{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["a\uD83D\uDE00b\uD83D\uDE00c",[],"Hello World"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["key_name-1ΣΊΣΥΦΟΣ",{"$undefined":true},"hello"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["straße",["line1\nline2"],"./x/**/*.json"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["hello",["ns:key.path",".leading"],"İstanbul"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["ΣΊΣΥΦΟΣ",["HELLO","ünïcödé"],""],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["abca:b:c",["  padded  key_name-1"],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["ünïcödé",{"$undefined":true},{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["/a/b.",["line1\nline2","ünïcödé:"],"src/a/b.ts"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["İstanbulhello",["ΣΊΣΥΦΟΣ"],"hello world"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["orld",["  padded  "],"hello world"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},["straßeline1\nline2","trailing.","\uD83D\uDE00"],"日本語のテキスト:"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["key_name-1trailing.",["İstanbulemoji \uD83D\uDC4D\uD83C\uDFFD mix","straße"],"a.b.c"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["ünïcödé  padded  ",["\uD83D\uDE00","  padded  ","emoji \uD83D\uDC4D\uD83C\uDFFD mix"]," "],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[" ",[],"hello world"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},["a:b:c","a\uD83D\uDE00b\uD83D\uDE00c","emoji \uD83D\uDC4D\uD83C\uDFFD mix"],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},["a..b"],"ab"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["\uD83D\uDE00",[],"\uD83D\uDE00"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["HELLO",["hellostraße"],""],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["a\uD83D\uDE00b\uD83D\uDE00c",["straße","abca","  padded  "],"A\uD83D\uDE00B\uD83D\uDE00C"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["ünïcödé\uD83D\uDE00",["HELLO\uFEFFbom","a\uD83D\uDE00b\uD83D\uDE00c"],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},["日本語のテキスト","  padded  "],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["\uFEFFbom",{"$undefined":true},"a.b.c"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["ns:key.pathkey_name-1",[".leading"],"a"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},{"$undefined":true},"a\uD83D\uDE00b\uD83D\uDE00cé"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["straße",[],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["é",["ΣΊΣΥΦΟΣ","","a\uD83D\uDE00b\uD83D\uDE00c"],{"$undefined":true}],"ok":"","post":true}
+{"fn":"AssertCycleAuthorized","args":["ababc",{"$undefined":true},"hello"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["é",["\uFEFFbom","src/a/b.ts","  padded  "],"ünïcödé"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["ΊΣΥΦΟΣ",{"$undefined":true},"ΣΊΣΥΦΟΣ"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},["./x/**/*.json","a\uD83D\uDE00b\uD83D\uDE00c","trailing."],""],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},["hello"],"trailing."],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["\uFEFFbom",["emoji \uD83D\uDC4D\uD83C\uDFFD mix","./x/**/*.json"],"o"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["tab\tseparated",["line1\nline2","日本語のテキスト"],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[".leading",[],"ab"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["line1\nline2",["abchello world","\uD83D\uDE00","a..bsrc/a/b.ts"],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["a:b:ctab\tseparated",["straße"],"{name} has {count} items"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},[],"  padded  "],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["ΣΊΣΥΦΟΣ",["{name} has {count} items","HELLO","HELLO"],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["hello",[".leading","line1\nline2"],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["a:b:c",{"$undefined":true},"a..b"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["absrc/a/b.ts",[],"a.b.c"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["hello world",{"$undefined":true},"emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},["a\uD83D\uDE00b\uD83D\uDE00c","tab\tseparated","a"],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["\uFEFFbom",[],"a:b:c"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["日本語のテキスト",[".leadingabc","a\uD83D\uDE00b\uD83D\uDE00cHELLO","Hello World"],"a:b:c"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},["straße"],"é"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["abc",[],"ΣΊΣΥΦΟΣ"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["src/a/b.ts",[],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},["line1\nline2","key_name-1a"],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["ünïcödé",["tab\tseparated","src/a/b.tsemoji \uD83D\uDC4D\uD83C\uDFFD mix","Hello World"],"line1\nline2hello world"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["hello",["line1\nline2",".leading"],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["hellostraße",["trailing.a..b",".leading"],"a..bkey_name-1"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[":",["key_name-1","hello"],":"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["a.b.c",[],":"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},[],"日本語のテキスト"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["a:b:c",["  padded  "],"a\uD83D\uDE00b\uD83D\uDE00c"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},["./x/**/*.json","emoji \uD83D\uDC4D\uD83C\uDFFD mix","é"],"a..btab\tseparated"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["İstanbul",{"$undefined":true},"日本語のテキストé"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["trailing.",{"$undefined":true},{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["é",["","  padded  {name} has {count} items"],"é"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["src/a/b.ts",{"$undefined":true},{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},["a","line1\nline2"],"emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["a\uD83D\uDE00b\uD83D\uDE00c",{"$undefined":true},{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},["hello world"],""],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["İstanbul",["\uD83D\uDE00ünïcödé"],":"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},["line1\nline2"],"a.b.cİstanbul"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},["emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"HELLO"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["ΣΊΣΥΦΟΣ",{"$undefined":true},{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},["a..b",":"],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["tab\tseparated",["HELLO","İstanbul"],"line1\nline2"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["ΣΊΣΥΦΟΣ",[],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["\uD83D\uDE00ns:key.path",[],""],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":[{"$undefined":true},[],".leading"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["héllo wörld",[],".leading"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["\uD83D\uDC4D\uD83C\uDFFD thumbs",[],".leading"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["日本語",[],".leading"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["",[],".leading"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["é",[],".leading"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["İstanbul",[],".leading"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["straße",[],".leading"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["ılık ırmak",[],".leading"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["\uD83D\uDC68‍\uD83D\uDC69‍\uD83D\uDC67 family",[],".leading"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["a\u00A0b",[],".leading"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["ΣΊΣΥΦΟΣ",[],".leading"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["a\uD83D\uDE00b",[],".leading"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["\uFEFFbom",[],".leading"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["a²b x½ y①",[],".leading"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["aⅠb Ⅻ",[],".leading"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["a\uD801\uDC00b \uD835\uDC00bc",[],".leading"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["कि ٣٤",[],".leading"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["trailing.",{"$undefined":true},".leading"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["trailing.",["b","a","B","é","10","9","a"],".leading"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["trailing.",[],{"$undefined":true}],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["trailing.",[],"héllo wörld"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["trailing.",[],"\uD83D\uDC4D\uD83C\uDFFD thumbs"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["trailing.",[],"日本語"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["trailing.",[],""],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["trailing.",[],"é"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["trailing.",[],"İstanbul"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["trailing.",[],"straße"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["trailing.",[],"ılık ırmak"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["trailing.",[],"\uD83D\uDC68‍\uD83D\uDC69‍\uD83D\uDC67 family"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["trailing.",[],"a\u00A0b"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["trailing.",[],"ΣΊΣΥΦΟΣ"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["trailing.",[],"a\uD83D\uDE00b"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["trailing.",[],"\uFEFFbom"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["trailing.",[],"a²b x½ y①"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["trailing.",[],"aⅠb Ⅻ"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["trailing.",[],"a\uD801\uDC00b \uD835\uDC00bc"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["trailing.",[],"कि ٣٤"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"HasFullCycleAccess","args":[null],"ok":false,"post":true}
+{"fn":"HasFullCycleAccess","args":["director"],"ok":true,"post":true}
+{"fn":"HasFullCycleAccess","args":["staff"],"ok":true,"post":true}
+{"fn":"HasFullCycleAccess","args":["developer"],"ok":true,"post":true}
+{"fn":"HasFullCycleAccess","args":["admin"],"ok":true,"post":true}
+{"fn":"HasFullCycleAccess","args":["principal"],"ok":true,"post":true}
+{"fn":"HasFullCycleAccess","args":["teacher"],"ok":false,"post":true}
+{"fn":"AssertCycleAuthorized","args":["admin",null," primary "],"ok":"primary","post":true}
+{"fn":"AssertCycleAuthorized","args":["director",null,"secondary_collegial"],"ok":"secondary_collegial","post":true}
+{"fn":"AssertCycleAuthorized","args":["teacher",null,"primary"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}
+{"fn":"AssertCycleAuthorized","args":["teacher",["primary"]," primary "],"ok":"primary","post":true}
+{"fn":"AssertCycleAuthorized","args":["teacher",["primary"],"secondary_qualifiant"],"error":"ليس لديك صلاحية للعمل داخل هذا السلك","error_type":"Pencil2.Application.Auth.CycleAccess+CycleAccessException","post":true}

@@ -24,6 +24,7 @@ public sealed record CoefficientSeed(
 
 public sealed record SubjectWeightSeed(
     string CycleCode,
+    string LevelCode,
     string SubjectCode,
     int ExamWeightBps,
     int ActivityWeightBps,
@@ -89,7 +90,7 @@ public static class ReferenceDataLoader
         ["cycle_code", "level_code", "stream_code", "subject_code", "coefficient", "provenance"];
 
     private static readonly string[] WeightHeader =
-        ["cycle_code", "subject_code", "exam_weight_bps", "activity_weight_bps", "provenance"];
+        ["cycle_code", "level_code", "subject_code", "exam_weight_bps", "activity_weight_bps", "provenance"];
 
     private static readonly string[] ExamCountHeader =
         ["cycle_code", "level_code", "subject_code", "exam_count", "provenance"];
@@ -141,7 +142,7 @@ public static class ReferenceDataLoader
             .ToHashSet();
         List<CoefficientSeed> coefficients =
             ParseCoefficients(files[CoefficientsFile], levelKeys, streamKeys);
-        List<SubjectWeightSeed> weights = ParseWeights(files[WeightsFile]);
+        List<SubjectWeightSeed> weights = ParseWeights(files[WeightsFile], levelKeys);
         List<ExamCountSeed> examCounts = ParseExamCounts(files[ExamCountsFile], levelKeys);
 
         return new ReferenceDataSnapshot(
@@ -303,17 +304,26 @@ public static class ReferenceDataLoader
         return result;
     }
 
-    private static List<SubjectWeightSeed> ParseWeights(string text)
+    private static List<SubjectWeightSeed> ParseWeights(
+        string text,
+        HashSet<(string CycleCode, string LevelCode)> levelKeys)
     {
         List<(int LineNumber, string[] Fields)> rows = ReadDataRows(WeightsFile, text, WeightHeader);
         var result = new List<SubjectWeightSeed>(rows.Count);
-        var keys = new HashSet<(string CycleCode, string SubjectCode)>();
+        var keys = new HashSet<(string CycleCode, string LevelCode, string SubjectCode)>();
         foreach ((int line, string[] fields) in rows)
         {
             string cycle = RequireKnownCycle(WeightsFile, line, fields[0]);
-            string subject = ResolveSubject(WeightsFile, line, fields[1]);
-            int examWeight = ParseInt(WeightsFile, line, fields[2], "exam_weight_bps", 0, 10000);
-            int activityWeight = ParseInt(WeightsFile, line, fields[3], "activity_weight_bps", 0, 10000);
+            string level = Require(WeightsFile, line, fields[1], "level_code");
+            if (!levelKeys.Contains((cycle, level)))
+            {
+                throw new ReferenceDataException(
+                    WeightsFile, line, $"unknown level_code '{level}' for cycle '{cycle}'");
+            }
+
+            string subject = ResolveSubject(WeightsFile, line, fields[2]);
+            int examWeight = ParseInt(WeightsFile, line, fields[3], "exam_weight_bps", 0, 10000);
+            int activityWeight = ParseInt(WeightsFile, line, fields[4], "activity_weight_bps", 0, 10000);
             if (examWeight + activityWeight != 10000)
             {
                 throw new ReferenceDataException(
@@ -323,14 +333,14 @@ public static class ReferenceDataLoader
                         + $"({examWeight}/{activityWeight})");
             }
 
-            string provenance = Require(WeightsFile, line, fields[4], "provenance");
-            if (!keys.Add((cycle, subject)))
+            string provenance = Require(WeightsFile, line, fields[5], "provenance");
+            if (!keys.Add((cycle, level, subject)))
             {
                 throw new ReferenceDataException(
-                    WeightsFile, line, $"duplicate weight key ({cycle}, {subject})");
+                    WeightsFile, line, $"duplicate weight key ({cycle}, {level}, {subject})");
             }
 
-            result.Add(new SubjectWeightSeed(cycle, subject, examWeight, activityWeight, provenance));
+            result.Add(new SubjectWeightSeed(cycle, level, subject, examWeight, activityWeight, provenance));
         }
 
         return result;

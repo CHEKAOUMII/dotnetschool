@@ -112,6 +112,16 @@ public sealed class Student : AuditableEntity, IAudited
     /// </summary>
     public string CycleCode { get; set; } = string.Empty;
 
+    /// <summary>
+    /// UTC timestamp when this annual student record was archived. Independent
+    /// of <see cref="AuditableEntity.DeletedAt"/>: archived rows stay hidden from
+    /// active rosters while remaining addressable for historical records and
+    /// preserving the annual (code, school_year) unique identity reservation.
+    /// </summary>
+    public DateTime? ArchivedAt { get; set; }
+
+    public bool IsArchived => ArchivedAt.HasValue;
+
     /// <summary>Fields a field-edit may touch. cycle_code and school_year are deliberately excluded.</summary>
     // --- STEP3-LEVEL-FREEZE (owned by Step 3; keep at merge): "level" removed —
     // students.level is derived from sections at read time; the column stays

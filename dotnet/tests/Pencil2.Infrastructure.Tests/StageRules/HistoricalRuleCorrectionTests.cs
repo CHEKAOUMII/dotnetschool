@@ -403,7 +403,7 @@ public sealed class HistoricalRuleCorrectionTests
             await using Pencil2DbContext db = Factory.CreateDbContext();
             RuleSet active = await db.RuleSets.SingleAsync(row => row.Status == RuleSetStatuses.Active);
             return new RuleCorrectionRequest(new RuleCorrectionChange(kind, reset, Year, Cycle,
-                kind == RuleCorrectionKind.ExamCount ? "*" : "TC", "TCS", "MATH",
+                "TC", "TCS", "MATH",
                 kind == RuleCorrectionKind.Weight ? 7000 : kind == RuleCorrectionKind.ExamCount ? 7 : 8,
                 kind == RuleCorrectionKind.Weight ? 3000 : 0, "Verified reason", "memo-42"), active.Id, active.Revision);
         }
@@ -448,12 +448,12 @@ public sealed class HistoricalRuleCorrectionTests
             if (kind == RuleCorrectionKind.ExamCount)
             {
                 ExamCountRule row = await db.ExamCountRules.Where(row => row.RuleSetId == id
-                    && row.CycleCode == Cycle && row.LevelCode == "*" && row.SubjectCode == "MATH")
+                    && row.CycleCode == Cycle && row.LevelCode == "TC" && row.SubjectCode == "MATH")
                     .OrderByDescending(row => row.Source == RuleSource.Custom).FirstAsync();
                 return (row.ExamCount, null);
             }
             SubjectWeightRule weight = await db.SubjectWeightRules.Where(row => row.RuleSetId == id
-                && row.CycleCode == Cycle && row.SubjectCode == "MATH")
+                && row.CycleCode == Cycle && row.LevelCode == "TC" && row.SubjectCode == "MATH")
                 .OrderByDescending(row => row.Source == RuleSource.Custom).FirstAsync();
             return (weight.ExamWeightBps, weight.ActivityWeightBps);
         }

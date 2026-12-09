@@ -1,0 +1,118 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/ImportCenter/Fet/ArabicNameSimilarity.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "arabicnamesimilarity-rs",
+  "exports": [
+    {
+      "name": "Score",
+      "file": "src/Pencil2.Application/ImportCenter/Fet/ArabicNameSimilarity.cs",
+      "line": 20,
+      "params": [
+        {
+          "name": "a",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        },
+        {
+          "name": "b",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "double",
+      "prototype": "Pencil2.Application.ImportCenter.Fet.ArabicNameSimilarity.Score(string? a, string? b)"
+    },
+    {
+      "name": "Compute",
+      "file": "src/Pencil2.Application/ImportCenter/Fet/ArabicNameSimilarity.cs",
+      "line": 26,
+      "params": [
+        {
+          "name": "a",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        },
+        {
+          "name": "b",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "double",
+      "prototype": "Pencil2.Application.ImportCenter.Fet.ArabicNameSimilarity.Compute(string? a, string? b)"
+    },
+    {
+      "name": "Normalize",
+      "file": "src/Pencil2.Application/ImportCenter/Fet/ArabicNameSimilarity.cs",
+      "line": 71,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.ImportCenter.Fet.ArabicNameSimilarity.Normalize(string? value)"
+    },
+    {
+      "name": "JaroWinkler",
+      "file": "src/Pencil2.Application/ImportCenter/Fet/ArabicNameSimilarity.cs",
+      "line": 168,
+      "params": [
+        {
+          "name": "s1",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "s2",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "double",
+      "prototype": "Pencil2.Application.ImportCenter.Fet.ArabicNameSimilarity.JaroWinkler(string s1, string s2)"
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}

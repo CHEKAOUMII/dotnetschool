@@ -1,0 +1,74 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/Students/StudentFileCorrection.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "studentfilecorrection-rs",
+  "exports": [
+    {
+      "name": "FingerprintAbsent",
+      "file": "src/Pencil2.Application/Students/StudentFileCorrection.cs",
+      "line": 102,
+      "params": [
+        {
+          "name": "studentId",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        },
+        {
+          "name": "schoolYear",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "cycleCode",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "docKey",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.Students.StudentFileCorrection.FingerprintAbsent(int studentId, string schoolYear, string cycleCode, string docKey)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "For",
+      "file": "src/Pencil2.Application/Students/StudentFileCorrection.cs",
+      "line": 51,
+      "reason": "`StudentFileCorrectionRequest.ExpectedUpdatedAt` uses the type `DateTime`"
+    },
+    {
+      "name": "Fingerprint",
+      "file": "src/Pencil2.Application/Students/StudentFileCorrection.cs",
+      "line": 84,
+      "reason": "uses the type `StudentFile`, which is not a plain record or class (generic, inherited, with constructor arguments, public fields, or declared twice)"
+    },
+    {
+      "name": "Validate",
+      "file": "src/Pencil2.Application/Students/StudentFileCorrection.cs",
+      "line": 119,
+      "reason": "`StudentFileCorrectionRequest.ExpectedUpdatedAt` uses the type `DateTime`"
+    }
+  ],
+  "end_state": "scaffold"
+}

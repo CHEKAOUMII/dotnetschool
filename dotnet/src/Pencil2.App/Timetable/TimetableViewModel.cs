@@ -12,8 +12,10 @@ using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Timetable.Output;
 using Pencil2.Application.Auth;
+using Pencil2.Application.ImportCenter;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Timetable;
+using Pencil2.Contracts;
 using Pencil2.UI.Controls;
 
 namespace Pencil2.App.Timetable;
@@ -64,10 +66,38 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
     private readonly INavigationService? _navigation;
     private readonly ISchoolIdentityStore? _identityStore;
     private readonly IMessageService? _messages;
+    private readonly ITimetableReadSliceSource? _remoteSource;
     private ITimetableWorkspace? _subscribedWorkspace;
+
+    // Opt-in read-only remote mode state (Phase 3 Pilot slice)
+    private sealed record RemoteScopeSnapshot(
+        string? ResolvedKey,
+        TimetableDocument Document,
+        IReadOnlyList<TimetableActivity> Activities)
+    {
+        public static readonly RemoteScopeSnapshot Empty = new(null, new TimetableDocument(), []);
+    }
+
+    private string _remoteSchoolYear = string.Empty;
+    private string _remoteCycleCode = string.Empty;
+    private readonly List<TimetableSectionOptionDto> _remoteSections = [];
+    private readonly List<TimetableTeacherOptionDto> _remoteTeachers = [];
+    private readonly List<TimetableRoomOptionDto> _remoteRooms = [];
+    private readonly List<string> _remoteSubjects = [];
+    private RemoteScopeSnapshot _remoteTeacherSnapshot = RemoteScopeSnapshot.Empty;
+    private RemoteScopeSnapshot _remoteSectionSnapshot = RemoteScopeSnapshot.Empty;
+    private RemoteScopeSnapshot _remoteRoomSnapshot = RemoteScopeSnapshot.Empty;
+    private bool _remoteRoomCatalogLoaded;
+    private bool _suppressRemoteReload;
+    private long _remoteContextVersion;
+    private long _remoteSelectionRequestId;
+    private CancellationTokenSource? _remoteActivationCts;
+    private CancellationTokenSource? _remoteSelectionCts;
+    private Task? _pendingRemoteLoadTask;
 
     private TimetableTab _activeTab = TimetableTab.Teachers;
     private object? _navigationParameter;
+    private sealed record TimetableSelection(TimetableTab Tab, string? TeacherKey, string ClassKey, string RoomKey);
     private TimetableTeacherTabViewModel? _teacherTab;
     private bool _isEditMode;
 
@@ -130,7 +160,8 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         INavigationService? navigation = null,
         IDocumentOutputService? documentOutput = null,
         ISchoolIdentityStore? identityStore = null,
-        IMessageService? messages = null)
+        IMessageService? messages = null,
+        ITimetableReadSliceSource? remoteSource = null)
         : base(errors)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
@@ -143,6 +174,11 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         _navigation = navigation;
         _identityStore = identityStore;
         _messages = messages;
+        _remoteSource = remoteSource;
+        if (_schoolYearProvider is not null)
+        {
+            _schoolYearProvider.ActiveYearChanged += OnRemoteSchoolYearChanged;
+        }
 
         SwitchTabCommand = GuardedSyncCommand<TimetableTab>(tab => ActiveTab = tab);
         ExecuteTeacherSearchCommand = GuardedSyncCommand(ExecuteTeacherSearch);
@@ -155,13 +191,12 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         ConfirmClearSelectedLessonsCommand = GuardedCommand(
             ConfirmAndClearSelectedLessonsAsync,
             () => !IsBusy && TeacherTab?.CanClearSelectedLessons == true);
-        PrintCommand = GuardedCommand(PrintActiveTabAsync, () => CanOutput && !string.IsNullOrWhiteSpace(ActiveResource));
-        PdfPreviewCommand = GuardedCommand(PreviewPdfAsync, () => Workspace is not null && _documents is not null
-            && !IsBusy && !string.IsNullOrWhiteSpace(ActiveResource));
+        PrintCommand = GuardedCommand(PrintActiveTabAsync, () => !IsBusy && _output is not null && CanCaptureActiveTab);
+        PdfPreviewCommand = GuardedCommand(PreviewPdfAsync, () => !IsBusy && _documents is not null && CanCaptureActiveTab);
         ExportXmlCommand = GuardedCommand(ExportXmlAsync, () => CanOutput);
         ExportCsvCommand = GuardedCommand(ct => ExportChangesAsync(TimetableChangeReportFormat.Csv, ct), () => CanOutput);
         ExportJsonCommand = GuardedCommand(ct => ExportChangesAsync(TimetableChangeReportFormat.Json, ct), () => CanOutput);
-        ImportCommand = GuardedCommand(OpenImportAsync, () => !IsBusy && _navigation is not null && _actorProvider is not null
+        ImportCommand = GuardedCommand(OpenImportAsync, () => !IsReadOnlyRemoteMode && !IsBusy && _navigation is not null && _actorProvider is not null
             && AccessPolicy.IsAllowed(_actorProvider.Current, Capability.ImportWrite));
         EscapeCommand = GuardedSyncCommand(HandleEscape);
     }
@@ -190,9 +225,12 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         EscapeCommand = GuardedSyncCommand(HandleEscape);
     }
 
-    public ITimetableWorkspace? Workspace => _session?.CurrentWorkspace;
-    public string SchoolYear => Workspace?.SchoolYear ?? string.Empty;
-    public bool CanWriteTimetable => _actorProvider is not null
+    public bool IsReadOnlyRemoteMode => _remoteSource?.IsRemote == true;
+    public bool CanViewRooms => !IsReadOnlyRemoteMode || _remoteSource?.CanReadRoomScope == true;
+    public ITimetableWorkspace? Workspace => IsReadOnlyRemoteMode ? null : _session?.CurrentWorkspace;
+    public string SchoolYear => Workspace?.SchoolYear ?? _remoteSchoolYear;
+    public bool CanWriteTimetable => !IsReadOnlyRemoteMode
+        && _actorProvider is not null
         && AccessPolicy.IsAllowed(_actorProvider.Current, Capability.TimetableWrite);
     public bool CanMutate => CanWriteTimetable && !IsBusy && Workspace?.IsSaving != true;
     public bool CanEditSchoolRules => CanMutate && _actorProvider is not null
@@ -221,9 +259,14 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         }
     }
     public IReadOnlyList<TimetableWorkspaceChangeReport> ChangeReports => Workspace?.GetChangeReport() ?? [];
-    public IReadOnlyList<string> ClassAssignments => HasSelectedClass && Workspace is { } workspace
-        ? workspace.GetClassLessons(SelectedClass).Select(a =>
-            $"{a.Subject.SubjectName} — {a.StudentsLabel} — {(a.Teacher ?? workspace.DraftDocument.ResolveTeacher(a.TeacherKey)).GetSafeDisplayName()} — {a.Room.OriginalLabel}").Distinct().ToArray()
+    public IReadOnlyList<string> ClassAssignments => HasSelectedClass
+        ? (Workspace is { } workspace
+            ? workspace.GetClassLessons(SelectedClass).Select(a =>
+                $"{a.Subject.SubjectName} — {a.StudentsLabel} — {(a.Teacher ?? workspace.DraftDocument.ResolveTeacher(a.TeacherKey)).GetSafeDisplayName()} — {a.Room.OriginalLabel}").Distinct().ToArray()
+            : IsReadOnlyRemoteMode && string.Equals(_remoteSectionSnapshot.ResolvedKey, SelectedClass.Trim(), StringComparison.OrdinalIgnoreCase)
+                ? _remoteSectionSnapshot.Activities.Select(a =>
+                    $"{a.Subject.SubjectName} — {a.StudentsLabel} — {(a.Teacher ?? _remoteSectionSnapshot.Document.ResolveTeacher(a.TeacherKey)).GetSafeDisplayName()} — {a.Room.OriginalLabel}").Distinct().ToArray()
+                : [])
         : [];
     public IReadOnlyList<string> ValidationMessages => Workspace is { } workspace
         ? workspace.ValidationResult.Violations.Select(v => v.Message)
@@ -242,7 +285,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         }
     }
 
-    public new bool IsDirty => _session?.IsDirty ?? base.IsDirty;
+    public new bool IsDirty => !IsReadOnlyRemoteMode && (_session?.IsDirty ?? base.IsDirty);
 
     public override string DirtyMessageKey => "Timetable_UnsavedChanges";
 
@@ -302,6 +345,10 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
     public IAsyncRelayCommand ImportCommand { get; }
 
     private bool CanOutput => _output is not null && Workspace is not null && !IsBusy;
+
+    private bool CanCaptureActiveTab => !string.IsNullOrWhiteSpace(ActiveResource)
+        && (Workspace is not null || TryGetActiveRemoteSelectionTarget(out _, out string key, out string? loadedKey)
+            && string.Equals(key, loadedKey, StringComparison.OrdinalIgnoreCase));
     public string ActiveResource => ActiveTab switch
     {
         TimetableTab.Teachers => SelectedTeacher?.Key ?? string.Empty,
@@ -476,19 +523,20 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
 
     private async Task PrintActiveTabAsync(CancellationToken ct)
     {
-        if (Workspace is not { } workspace || _output is null)
+        if (_output is null || !CanCaptureActiveTab)
         {
             return;
         }
 
+        TimetablePdfSnapshot snapshot = CaptureActiveTabSnapshot();
         using IDisposable busy = BeginBusy();
         await _output.PrintPreparedAsync(
-            () => CaptureActiveTabSnapshot(workspace),
+            () => snapshot,
             _identityStore,
             ct).ConfigureAwait(true);
     }
 
-    private TimetablePdfSnapshot CaptureActiveTabSnapshot(ITimetableWorkspace workspace)
+    private TimetablePdfSnapshot CaptureActiveTabSnapshot()
     {
         TimetableOutputKind kind = ActiveTab switch
         {
@@ -496,17 +544,24 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
             TimetableTab.Rooms => TimetableOutputKind.Room,
             _ => TimetableOutputKind.Teacher,
         };
+        ITimetableWorkspace? workspace = Workspace;
+        TimetableDocument document = workspace?.DraftDocument ?? (ActiveTab switch
+        {
+            TimetableTab.Students => _remoteSectionSnapshot.Document,
+            TimetableTab.Rooms => _remoteRoomSnapshot.Document,
+            _ => _remoteTeacherSnapshot.Document,
+        });
         string context = $"بحث الأساتذة: {TeacherSearchText} — المادة: {TeacherSubjectFilter} — المستوى: {StudentLevelFilter}";
         return TimetablePdfSnapshot.Capture(new TimetablePrintRequest(
-            workspace.SchoolYear,
-            workspace.CycleCode,
-            workspace.IsDirty,
+            workspace?.SchoolYear ?? _remoteSchoolYear,
+            workspace?.CycleCode ?? _remoteCycleCode,
+            workspace?.IsDirty == true,
             kind,
             ActiveResource,
-            workspace.DraftDocument,
+            document,
             [])
         {
-            Validation = workspace.ValidationResult,
+            Validation = workspace?.ValidationResult,
             ShowSeal = false,
         }, TimeProvider.System.GetLocalNow(), context);
     }
@@ -522,21 +577,22 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
 
     private async Task PreviewPdfAsync(CancellationToken ct)
     {
-        if (Workspace is not { } workspace || _documents is null)
+        if (_documents is null || !CanCaptureActiveTab)
         {
             return;
         }
 
+        TimetablePdfSnapshot snapshot = CaptureActiveTabSnapshot();
         using IDisposable busy = BeginBusy();
         using var admission = CancellationTokenSource.CreateLinkedTokenSource(ct, PageToken);
         PreviewAdmission result = _output is not null
             ? await _output.PreviewPdfAsync(
-                () => CaptureActiveTabSnapshot(workspace),
+                () => snapshot,
                 _documents,
                 _identityStore,
                 admission.Token).ConfigureAwait(true)
             : await TimetableOutputService.OpenPreparedPdfAsync(
-                () => CaptureActiveTabSnapshot(workspace),
+                () => snapshot,
                 _documents,
                 _identityStore,
                 admission.Token).ConfigureAwait(true);
@@ -556,7 +612,8 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
     {
         if (_navigation is not null)
         {
-            await _navigation.NavigateAsync("settings-imports", ct).ConfigureAwait(true);
+            _navigationParameter = new TimetableSelection(ActiveTab, SelectedTeacher?.Key, SelectedClass, SelectedRoom);
+            await _navigation.NavigateAsync("settings-imports", ImportKind.FetTimetable, ct).ConfigureAwait(true);
         }
     }
 
@@ -700,6 +757,11 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         get => _activeTab;
         set
         {
+            if (value == TimetableTab.Rooms && !CanViewRooms)
+            {
+                return;
+            }
+
             if (SetProperty(ref _activeTab, value))
             {
                 OnPropertyChanged(nameof(ActiveTabIndex));
@@ -902,7 +964,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         get => _selectedRoom;
         set
         {
-            if (SetProperty(ref _selectedRoom, value))
+            if (SetProperty(ref _selectedRoom, value ?? string.Empty))
             {
                 RefreshRoomGrid();
                 RefreshIssues();
@@ -961,13 +1023,17 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
     public void SetNavigationParameter(object? parameter)
     {
         _navigationParameter = parameter;
-        if (parameter is null)
+        if (parameter is null or TimetableSelection)
         {
             return;
         }
 
         if (parameter is TimetableTab tab)
         {
+            if (tab == TimetableTab.Rooms && !CanViewRooms)
+            {
+                return;
+            }
             if (tab == TimetableTab.Students)
             {
                 SelectedClass = string.Empty;
@@ -989,7 +1055,10 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         }
         else if (string.Equals(s, "rooms", StringComparison.OrdinalIgnoreCase))
         {
-            ActiveTab = TimetableTab.Rooms;
+            if (CanViewRooms)
+            {
+                ActiveTab = TimetableTab.Rooms;
+            }
         }
         else if (Workspace is not null && Workspace.DraftDocument.Classes.Any(c => string.Equals(c, s, StringComparison.OrdinalIgnoreCase)))
         {
@@ -1005,6 +1074,25 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
                 SelectedTeacher = match;
             }
         }
+        else if (IsReadOnlyRemoteMode && _remoteSections.Any(sec => string.Equals(sec.Code, s, StringComparison.OrdinalIgnoreCase)))
+        {
+            ActiveTab = TimetableTab.Students;
+            SelectedClass = _remoteSections.First(sec => string.Equals(sec.Code, s, StringComparison.OrdinalIgnoreCase)).Code;
+        }
+        else if (IsReadOnlyRemoteMode && _remoteTeachers.Any(t => string.Equals(t.Key, s, StringComparison.OrdinalIgnoreCase)))
+        {
+            ActiveTab = TimetableTab.Teachers;
+            var match = TeacherOptions.FirstOrDefault(t => string.Equals(t.Key, s, StringComparison.OrdinalIgnoreCase));
+            if (match is not null)
+            {
+                SelectedTeacher = match;
+            }
+        }
+        else if (IsReadOnlyRemoteMode && CanViewRooms && TryFindRemoteRoomOption(_remoteRooms, s, out TimetableRoomOptionDto? matchedRoom))
+        {
+            ActiveTab = TimetableTab.Rooms;
+            SelectedRoom = matchedRoom.Label;
+        }
     }
 
     #endregion
@@ -1014,6 +1102,12 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
     public async Task ActivateAsync(CancellationToken ct = default)
     {
         using IDisposable busy = BeginBusy();
+
+        if (IsReadOnlyRemoteMode)
+        {
+            await ActivateRemoteAsync(ct).ConfigureAwait(true);
+            return;
+        }
 
         if (_session is not null)
         {
@@ -1049,6 +1143,19 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         }
 
         PopulateAllCatalogs();
+        if (_navigationParameter is TimetableSelection selection)
+        {
+            ActiveTab = selection.Tab;
+            SelectedTeacher = TeacherOptions.FirstOrDefault(teacher => teacher.Key == selection.TeacherKey) ?? SelectedTeacher;
+            if (ClassOptions.Contains(selection.ClassKey))
+            {
+                SelectedClass = selection.ClassKey;
+            }
+            if (RoomOptions.Contains(selection.RoomKey))
+            {
+                SelectedRoom = selection.RoomKey;
+            }
+        }
         if (TeacherTab is { } teacherTab && SelectedTeacher is { } selectedTeacher && Workspace is { } currentWorkspace)
         {
             teacherTab.SelectedTeacher = currentWorkspace.DraftDocument.ResolveTeacher(selectedTeacher.Key);
@@ -1087,7 +1194,9 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
 
     private void RefreshIssues()
     {
-        IssueReport = TimetableIssueReport.Build(Workspace?.ValidationResult, Workspace?.DraftDocument, ActiveTab, ActiveResource);
+        IssueReport = IsReadOnlyRemoteMode
+            ? TimetableIssueReport.Empty
+            : TimetableIssueReport.Build(Workspace?.ValidationResult, Workspace?.DraftDocument, ActiveTab, ActiveResource);
 
         OnPropertyChanged(nameof(TotalClashCount));
         OnPropertyChanged(nameof(ConflictCount));
@@ -1177,6 +1286,12 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
 
     private void FilterTeacherOptions()
     {
+        if (IsReadOnlyRemoteMode)
+        {
+            FilterRemoteTeacherOptions();
+            return;
+        }
+
         if (Workspace is null)
         {
             TeacherOptions.Clear();
@@ -1258,6 +1373,12 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
 
     private void ExecuteTeacherSearch()
     {
+        if (IsReadOnlyRemoteMode)
+        {
+            ExecuteRemoteTeacherSearch();
+            return;
+        }
+
         if (Workspace is null || string.IsNullOrWhiteSpace(TeacherSearchText))
         {
             FilterTeacherOptions();
@@ -1284,6 +1405,12 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
 
     private void FilterClassOptions()
     {
+        if (IsReadOnlyRemoteMode)
+        {
+            FilterRemoteClassOptions();
+            return;
+        }
+
         if (Workspace is null)
         {
             ClassOptions.Clear();
@@ -1344,6 +1471,12 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
 
     private void RefreshTeacherGrid()
     {
+        if (IsReadOnlyRemoteMode)
+        {
+            RefreshRemoteTeacherGrid();
+            return;
+        }
+
         if (Workspace is null || SelectedTeacher is null)
         {
             TeacherGridModel = TimetableGridModel.Empty;
@@ -1366,6 +1499,12 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
     private void RefreshClassGrid()
     {
         OnPropertyChanged(nameof(ClassAssignments));
+        if (IsReadOnlyRemoteMode)
+        {
+            RefreshRemoteClassGrid();
+            return;
+        }
+
         if (Workspace is null || string.IsNullOrWhiteSpace(SelectedClass))
         {
             ClassGridModel = TimetableGridModel.Empty;
@@ -1391,20 +1530,29 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
 
     private void RefreshRoomGrid()
     {
+        if (IsReadOnlyRemoteMode)
+        {
+            RefreshRemoteRoomGrid();
+            return;
+        }
+
         if (Workspace is null || string.IsNullOrWhiteSpace(SelectedRoom))
         {
-            RoomGridModel = TimetableGridModel.Empty;
-            RoomBookingsSummary = [];
-            RoomOccupiedPeriods = 0;
-            RoomTotalBookings = 0;
-            RoomUtilizationPercentage = 0;
-            RoomUtilizationText = "0 / 48 (0%)";
-            RoomHasConflicts = false;
+            ClearRoomPresentation();
             return;
         }
 
         var lessons = Workspace.GetRoomLessons(SelectedRoom);
-        RoomGridModel = TimetableGridModel.FromRoom(lessons, Workspace.DraftDocument, Workspace.ValidationResult);
+        ProjectRoomPresentation(lessons, Workspace.DraftDocument, Workspace.ValidationResult, SelectedRoom);
+    }
+
+    private void ProjectRoomPresentation(
+        IReadOnlyList<TimetableActivity> lessons,
+        TimetableDocument document,
+        TimetableValidationResult? validationResult,
+        string roomLabel)
+    {
+        RoomGridModel = TimetableGridModel.FromRoom(lessons, document, validationResult);
 
         var util = TimetableGridModel.CalculateRoomUtilization(lessons);
         RoomOccupiedPeriods = util.UniqueOccupiedPeriods;
@@ -1413,14 +1561,14 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         RoomUtilizationText = $"{util.UniqueOccupiedPeriods} / 48 ({util.UtilizationPercentage:F1}%)";
 
         // Derive room overlap status from overlapping occupancy / validation, not bookings > periods!
-        RoomHasConflicts = TimetableIssueReport.HasRoomOverlapClash(Workspace.ValidationResult, SelectedRoom, lessons);
+        RoomHasConflicts = TimetableIssueReport.HasRoomOverlapClash(validationResult, roomLabel, lessons);
 
         // Build room bookings summary for below the grid
         RoomBookingsSummary = lessons
             .GroupBy(a => (Class: a.StudentsLabel, Subject: a.Subject.SubjectName, TeacherKey: a.TeacherKey))
             .Select(g =>
             {
-                var teacher = Workspace.DraftDocument.ResolveTeacher(g.Key.TeacherKey);
+                var teacher = document.ResolveTeacher(g.Key.TeacherKey);
                 return new RoomBookingSummaryItem(
                     g.Key.Class,
                     g.Key.Subject,
@@ -1429,6 +1577,17 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
             })
             .OrderBy(s => s.ClassGroup, StringComparer.OrdinalIgnoreCase)
             .ToList();
+    }
+
+    private void ClearRoomPresentation()
+    {
+        RoomGridModel = TimetableGridModel.Empty;
+        RoomBookingsSummary = [];
+        RoomOccupiedPeriods = 0;
+        RoomTotalBookings = 0;
+        RoomUtilizationPercentage = 0;
+        RoomUtilizationText = "0 / 48 (0%)";
+        RoomHasConflicts = false;
     }
 
     private static string ExtractLevel(string className)
@@ -1447,8 +1606,815 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         return className.Trim();
     }
 
+    public async Task RefreshRemoteSelectionAsync(CancellationToken ct = default)
+    {
+        if (!IsReadOnlyRemoteMode)
+        {
+            return;
+        }
+
+        ct.ThrowIfCancellationRequested();
+
+        while (_pendingRemoteLoadTask is { IsCompleted: false } pending)
+        {
+            await pending.WaitAsync(ct).ConfigureAwait(true);
+            if (ReferenceEquals(_pendingRemoteLoadTask, pending))
+            {
+                return;
+            }
+        }
+
+        if (!TryGetActiveRemoteSelectionTarget(out string viewKind, out string key, out string? loadedKey))
+        {
+            return;
+        }
+
+        if (string.Equals(loadedKey, key, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        long requestId = BeginTrackedRemoteSelectionRequest(ct, out long contextVersion, out CancellationToken linkedCt);
+        Task loadTask = LoadRemoteScopeSafeAsync(
+            requestId,
+            contextVersion,
+            _remoteSchoolYear,
+            _remoteCycleCode,
+            viewKind,
+            key,
+            rethrowOnError: true,
+            linkedCt);
+        _pendingRemoteLoadTask = loadTask;
+        await loadTask.WaitAsync(ct).ConfigureAwait(true);
+    }
+
+    private async Task ActivateRemoteAsync(CancellationToken ct)
+    {
+        CancelPendingRemoteSelection(invalidateContext: true);
+        _remoteActivationCts?.Cancel();
+        _remoteActivationCts?.Dispose();
+        _remoteActivationCts = CancellationTokenSource.CreateLinkedTokenSource(ct, PageToken);
+        CancellationToken activationCt = _remoteActivationCts.Token;
+        long activationVersion = Volatile.Read(ref _remoteContextVersion);
+
+        string? schoolYear = _schoolYearProvider is not null
+            ? await _schoolYearProvider.GetActiveAsync(activationCt).ConfigureAwait(true)
+            : null;
+        string? cycleCode = _cycleProvider is not null
+            ? await _cycleProvider.GetActiveAsync(activationCt).ConfigureAwait(true)
+            : null;
+
+        if (activationCt.IsCancellationRequested || activationVersion != Volatile.Read(ref _remoteContextVersion))
+        {
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(schoolYear) || string.IsNullOrWhiteSpace(cycleCode))
+        {
+            _remoteSchoolYear = string.Empty;
+            _remoteCycleCode = string.Empty;
+            ResetRemoteSnapshots();
+            StatusMessage = "اختر السنة الدراسية والسلك قبل فتح جدول الحصص.";
+            return;
+        }
+
+        _remoteSchoolYear = schoolYear.Trim();
+        _remoteCycleCode = cycleCode.Trim();
+        ResetRemoteSnapshots();
+        IsEditMode = false;
+
+        string? requestedKey = null;
+        _suppressRemoteReload = true;
+        try
+        {
+            if (!CanViewRooms)
+            {
+                if (ActiveTab == TimetableTab.Rooms)
+                {
+                    ActiveTab = TimetableTab.Teachers;
+                }
+
+                if (_navigationParameter is TimetableTab.Rooms or TimetableSelection { Tab: TimetableTab.Rooms }
+                    || _navigationParameter is string tabName && string.Equals(tabName.Trim(), "rooms", StringComparison.OrdinalIgnoreCase))
+                {
+                    OnPropertyChanged(nameof(CanViewRooms));
+                    StatusMessage = "عرض استعمال زمن القاعات غير متاح في هذه الجلسة.";
+                    return;
+                }
+            }
+
+            if (_navigationParameter is TimetableSelection selection)
+            {
+                ActiveTab = selection.Tab;
+                requestedKey = selection.Tab switch
+                {
+                    TimetableTab.Teachers => selection.TeacherKey,
+                    TimetableTab.Students => string.IsNullOrWhiteSpace(selection.ClassKey) ? null : selection.ClassKey,
+                    TimetableTab.Rooms => string.IsNullOrWhiteSpace(selection.RoomKey) ? null : ResolveRemoteRoomKey(selection.RoomKey),
+                    _ => null,
+                };
+            }
+            else if (_navigationParameter is string paramText)
+            {
+                string trimmed = paramText.Trim();
+                if (!string.IsNullOrWhiteSpace(trimmed)
+                    && !string.Equals(trimmed, "teachers", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(trimmed, "students", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(trimmed, "classes", StringComparison.OrdinalIgnoreCase)
+                    && !string.Equals(trimmed, "rooms", StringComparison.OrdinalIgnoreCase))
+                {
+                    requestedKey = trimmed;
+                }
+            }
+        }
+        finally
+        {
+            _suppressRemoteReload = false;
+        }
+
+        string initialViewKind = ActiveTab switch
+        {
+            TimetableTab.Students => TimetableReadScopeKinds.Section,
+            TimetableTab.Rooms when CanViewRooms => TimetableReadScopeKinds.Room,
+            _ => TimetableReadScopeKinds.Teacher,
+        };
+        bool autoSelectDefault = (string.Equals(initialViewKind, TimetableReadScopeKinds.Teacher, StringComparison.Ordinal)
+                || string.Equals(initialViewKind, TimetableReadScopeKinds.Room, StringComparison.Ordinal))
+            && string.IsNullOrWhiteSpace(requestedKey);
+
+        TimetableReadScreenResponse screen = await _remoteSource!
+            .LoadScreenAsync(_remoteSchoolYear, _remoteCycleCode, initialViewKind, requestedKey, autoSelectDefault, activationCt)
+            .ConfigureAwait(true);
+
+        if (activationCt.IsCancellationRequested
+            || activationVersion != Volatile.Read(ref _remoteContextVersion)
+            || !IsMatchingRemoteScope(screen, _remoteSchoolYear, _remoteCycleCode, initialViewKind))
+        {
+            return;
+        }
+
+        if (_navigationParameter is string rawTarget
+            && !string.IsNullOrWhiteSpace(requestedKey)
+            && ActiveTab == TimetableTab.Teachers
+            && screen.Activities.Count == 0)
+        {
+            string targetText = rawTarget.Trim();
+            if (screen.AvailableSections.Any(sec => string.Equals(sec.Code, targetText, StringComparison.OrdinalIgnoreCase)))
+            {
+                SetActiveTabSuppressed(TimetableTab.Students);
+                screen = await _remoteSource
+                    .LoadScreenAsync(_remoteSchoolYear, _remoteCycleCode, TimetableReadScopeKinds.Section, targetText, autoSelectDefault: false, activationCt)
+                    .ConfigureAwait(true);
+
+                if (activationCt.IsCancellationRequested
+                    || activationVersion != Volatile.Read(ref _remoteContextVersion)
+                    || !IsMatchingRemoteScope(screen, _remoteSchoolYear, _remoteCycleCode, TimetableReadScopeKinds.Section))
+                {
+                    return;
+                }
+            }
+        }
+
+        ApplyRemoteScreenResponse(screen, updateCatalogs: true);
+        RefreshIssues();
+        OnPropertyChanged(nameof(SchoolYear));
+        OnPropertyChanged(nameof(CanViewRooms));
+        OnPropertyChanged(nameof(CanWriteTimetable));
+        OnPropertyChanged(nameof(CanMutate));
+        OnPropertyChanged(nameof(CanEditSchoolRules));
+        OnPropertyChanged(nameof(IsDirty));
+        ToggleEditModeCommand.NotifyCanExecuteChanged();
+        SaveCommand.NotifyCanExecuteChanged();
+    }
+
+    private void ApplyRemoteScreenResponse(TimetableReadScreenResponse screen, bool updateCatalogs)
+    {
+        if (updateCatalogs)
+        {
+            _suppressRemoteReload = true;
+            try
+            {
+                _remoteSections.Clear();
+                _remoteSections.AddRange(screen.AvailableSections);
+                _remoteTeachers.Clear();
+                _remoteTeachers.AddRange(screen.AvailableTeachers);
+                _remoteSubjects.Clear();
+                _remoteSubjects.AddRange(screen.AvailableSubjects);
+
+                IsEmpty = !screen.HasTimetable;
+                TotalTeacherCount = screen.TotalTeacherCount;
+                TotalSubjectCount = screen.TotalSubjectCount;
+                TotalClassCount = screen.TotalClassCount;
+
+                string prevSubject = TeacherSubjectFilter;
+                TeacherSubjectOptions.Clear();
+                TeacherSubjectOptions.Add("جميع المواد");
+                foreach (string subject in _remoteSubjects)
+                {
+                    TeacherSubjectOptions.Add(subject);
+                }
+                TeacherSubjectFilter = TeacherSubjectOptions.Contains(prevSubject) ? prevSubject : "جميع المواد";
+
+                FilterRemoteTeacherOptions(preferredKey: screen.ViewKind == TimetableReadScopeKinds.Teacher ? screen.ResolvedKey : null);
+
+                string prevLevel = StudentLevelFilter;
+                StudentLevelOptions.Clear();
+                StudentLevelOptions.Add("جميع المستويات");
+                foreach (string lvl in _remoteSections
+                    .Select(s => s.Level)
+                    .Where(l => !string.IsNullOrWhiteSpace(l))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .Order(StringComparer.Ordinal))
+                {
+                    StudentLevelOptions.Add(lvl);
+                }
+                StudentLevelFilter = StudentLevelOptions.Contains(prevLevel) ? prevLevel : "جميع المستويات";
+
+                FilterRemoteClassOptions(preferredClass: screen.ViewKind == TimetableReadScopeKinds.Section ? screen.ResolvedKey : null);
+            }
+            finally
+            {
+                _suppressRemoteReload = false;
+            }
+        }
+
+        (TimetableDocument doc, IReadOnlyList<TimetableActivity> activities) = TimetableReadSliceMapper.ToDomainActivities(screen.Activities);
+
+        if (string.Equals(screen.ViewKind, TimetableReadScopeKinds.Teacher, StringComparison.Ordinal))
+        {
+            _remoteTeacherSnapshot = new RemoteScopeSnapshot(screen.ResolvedKey, doc, activities);
+            if (ActiveTab == TimetableTab.Teachers)
+            {
+                ProjectRemoteTeacherGrid();
+            }
+        }
+        else if (string.Equals(screen.ViewKind, TimetableReadScopeKinds.Section, StringComparison.Ordinal))
+        {
+            _remoteSectionSnapshot = new RemoteScopeSnapshot(screen.ResolvedKey, doc, activities);
+            if (ActiveTab == TimetableTab.Students)
+            {
+                ProjectRemoteClassGrid();
+            }
+        }
+        else if (string.Equals(screen.ViewKind, TimetableReadScopeKinds.Room, StringComparison.Ordinal))
+        {
+            ApplyRemoteRoomScreen(screen, doc, activities);
+        }
+    }
+
+    private void ApplyRemoteRoomScreen(
+        TimetableReadScreenResponse screen,
+        TimetableDocument document,
+        IReadOnlyList<TimetableActivity> activities)
+    {
+        if (!CanViewRooms)
+        {
+            ResetRemoteRoomCatalog();
+            return;
+        }
+
+        _remoteRoomCatalogLoaded = true;
+        _remoteRoomSnapshot = new RemoteScopeSnapshot(screen.ResolvedKey, document, activities);
+        UpdateRemoteRoomOptions(screen.AvailableRooms, screen.ResolvedKey);
+        if (ActiveTab == TimetableTab.Rooms)
+        {
+            if (string.IsNullOrEmpty(SelectedRoom))
+            {
+                ClearRoomPresentation();
+            }
+            else
+            {
+                ProjectRemoteRoomGrid();
+            }
+        }
+    }
+
+    private void FilterRemoteTeacherOptions(string? preferredKey = null)
+    {
+        string? currentSelectedKey = preferredKey ?? SelectedTeacher?.Key;
+        IEnumerable<TimetableTeacherOptionDto> candidates = _remoteTeachers;
+
+        if (!string.IsNullOrWhiteSpace(TeacherSubjectFilter) && TeacherSubjectFilter != "جميع المواد")
+        {
+            candidates = candidates.Where(t =>
+                t.SubjectNames.Any(s => string.Equals(s, TeacherSubjectFilter, StringComparison.OrdinalIgnoreCase))
+                || t.SubjectCodes.Any(s => string.Equals(s, TeacherSubjectFilter, StringComparison.OrdinalIgnoreCase)));
+        }
+
+        if (!string.IsNullOrWhiteSpace(TeacherSearchText))
+        {
+            string query = TeacherSearchText.Trim();
+            candidates = candidates.Where(t =>
+                t.SafeDisplayName.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || t.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || t.Key.Contains(query, StringComparison.OrdinalIgnoreCase));
+        }
+
+        TeacherOptions.Clear();
+        foreach (TimetableTeacherOptionDto t in candidates.OrderBy(t => t.SafeDisplayName, StringComparer.Ordinal))
+        {
+            TeacherOptions.Add(new TeacherLookupItem(t.Key, t.SafeDisplayName, t.DisplayName, t.TeacherId)
+            {
+                AssignedSections = t.AssignedSections,
+            });
+        }
+
+        if (currentSelectedKey is not null)
+        {
+            SelectedTeacher = TeacherOptions.FirstOrDefault(t => string.Equals(t.Key, currentSelectedKey, StringComparison.OrdinalIgnoreCase))
+                ?? (TeacherOptions.Count > 0 ? TeacherOptions[0] : null);
+        }
+        else
+        {
+            SelectedTeacher = TeacherOptions.Count > 0 ? TeacherOptions[0] : null;
+        }
+    }
+
+    private void ExecuteRemoteTeacherSearch()
+    {
+        if (string.IsNullOrWhiteSpace(TeacherSearchText))
+        {
+            FilterRemoteTeacherOptions();
+            return;
+        }
+
+        string query = TeacherSearchText.Trim();
+        TimetableSectionOptionDto? matchedSection = _remoteSections.FirstOrDefault(s =>
+            string.Equals(s.Code, query, StringComparison.OrdinalIgnoreCase));
+        if (matchedSection is not null)
+        {
+            ActiveTab = TimetableTab.Students;
+            SelectedClass = matchedSection.Code;
+            StatusMessage = $"تم الانتقال إلى جدول القسم: {matchedSection.Code}";
+            return;
+        }
+
+        FilterRemoteTeacherOptions();
+    }
+
+    private void FilterRemoteClassOptions(string? preferredClass = null)
+    {
+        string prevClass = preferredClass ?? SelectedClass;
+        IEnumerable<string> candidates = _remoteSections.Select(s => s.Code);
+        if (!string.IsNullOrWhiteSpace(StudentLevelFilter) && StudentLevelFilter != "جميع المستويات")
+        {
+            candidates = _remoteSections
+                .Where(s => string.Equals(s.Level, StudentLevelFilter, StringComparison.OrdinalIgnoreCase))
+                .Select(s => s.Code);
+        }
+
+        ClassOptions.Clear();
+        foreach (string c in candidates.Order(SectionCodeComparer))
+        {
+            ClassOptions.Add(c);
+        }
+
+        if (!string.IsNullOrWhiteSpace(prevClass) && ClassOptions.Contains(prevClass))
+        {
+            SelectedClass = prevClass;
+        }
+        else
+        {
+            SelectedClass = string.Empty;
+        }
+    }
+
+    private void UpdateRemoteRoomOptions(IReadOnlyList<TimetableRoomOptionDto> rooms, string? resolvedKey)
+    {
+        bool wasSuppressed = _suppressRemoteReload;
+        _suppressRemoteReload = true;
+        try
+        {
+            if (!_remoteRooms.SequenceEqual(rooms))
+            {
+                _remoteRooms.Clear();
+                _remoteRooms.AddRange(rooms);
+                RoomOptions.Clear();
+                foreach (TimetableRoomOptionDto room in rooms)
+                {
+                    RoomOptions.Add(room.Label);
+                }
+            }
+
+            SelectedRoom = rooms.FirstOrDefault(room => room.Key == resolvedKey)?.Label ?? string.Empty;
+        }
+        finally
+        {
+            _suppressRemoteReload = wasSuppressed;
+        }
+    }
+
+    private void RefreshRemoteTeacherGrid()
+    {
+        if (SelectedTeacher is null)
+        {
+            if (!_suppressRemoteReload)
+            {
+                CancelPendingRemoteSelection();
+            }
+
+            TeacherGridModel = TimetableGridModel.Empty;
+            TeacherAssignedClassesText = string.Empty;
+            TeacherWeeklyHours = 0;
+            TeacherTotalLessons = 0;
+            return;
+        }
+
+        if (string.Equals(_remoteTeacherSnapshot.ResolvedKey, SelectedTeacher.Key, StringComparison.OrdinalIgnoreCase))
+        {
+            if (!_suppressRemoteReload)
+            {
+                CancelPendingRemoteSelection();
+            }
+
+            ProjectRemoteTeacherGrid();
+            return;
+        }
+
+        if (!_suppressRemoteReload && !string.IsNullOrWhiteSpace(_remoteSchoolYear) && !string.IsNullOrWhiteSpace(_remoteCycleCode))
+        {
+            BeginRemoteSelectionLoad(TimetableReadScopeKinds.Teacher, SelectedTeacher.Key);
+        }
+    }
+
+    private void RefreshRemoteClassGrid()
+    {
+        if (string.IsNullOrWhiteSpace(SelectedClass))
+        {
+            if (!_suppressRemoteReload)
+            {
+                CancelPendingRemoteSelection();
+            }
+
+            ClassGridModel = TimetableGridModel.Empty;
+            ClassTeacherRosterRows = [];
+            ClassOccupiedPeriods = 0;
+            ClassTotalLessons = 0;
+            ClassTeacherCount = 0;
+            ClassSubjectCount = 0;
+            return;
+        }
+
+        if (string.Equals(_remoteSectionSnapshot.ResolvedKey, SelectedClass.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            if (!_suppressRemoteReload)
+            {
+                CancelPendingRemoteSelection();
+            }
+
+            ProjectRemoteClassGrid();
+            return;
+        }
+
+        if (!_suppressRemoteReload && !string.IsNullOrWhiteSpace(_remoteSchoolYear) && !string.IsNullOrWhiteSpace(_remoteCycleCode))
+        {
+            BeginRemoteSelectionLoad(TimetableReadScopeKinds.Section, SelectedClass.Trim());
+        }
+    }
+
+    private void RefreshRemoteRoomGrid()
+    {
+        if (!CanViewRooms || string.IsNullOrWhiteSpace(SelectedRoom))
+        {
+            if (!_suppressRemoteReload)
+            {
+                CancelPendingRemoteSelection();
+            }
+
+            ClearRoomPresentation();
+            if (CanViewRooms && !_remoteRoomCatalogLoaded && !_suppressRemoteReload
+                && !string.IsNullOrWhiteSpace(_remoteSchoolYear) && !string.IsNullOrWhiteSpace(_remoteCycleCode))
+            {
+                BeginRemoteSelectionLoad(TimetableReadScopeKinds.Room, string.Empty);
+            }
+            return;
+        }
+
+        string canonicalKey = ResolveRemoteRoomKey(SelectedRoom);
+        if (string.Equals(_remoteRoomSnapshot.ResolvedKey, canonicalKey, StringComparison.OrdinalIgnoreCase))
+        {
+            if (!_suppressRemoteReload)
+            {
+                CancelPendingRemoteSelection();
+            }
+
+            ProjectRemoteRoomGrid();
+            return;
+        }
+
+        if (!_suppressRemoteReload && !string.IsNullOrWhiteSpace(_remoteSchoolYear) && !string.IsNullOrWhiteSpace(_remoteCycleCode))
+        {
+            ClearRoomPresentation();
+            BeginRemoteSelectionLoad(TimetableReadScopeKinds.Room, canonicalKey);
+        }
+    }
+
+    private void ProjectRemoteTeacherGrid()
+    {
+        TeacherGridModel = TimetableGridModel.FromTeacher(_remoteTeacherSnapshot.Activities, _remoteTeacherSnapshot.Document);
+        TeacherTotalLessons = _remoteTeacherSnapshot.Activities.Count;
+        TeacherWeeklyHours = _remoteTeacherSnapshot.Activities.Sum(a => a.Span.Duration);
+        TeacherAssignedClassesText = TimetableAssignmentRoster.AssignedClasses(_remoteTeacherSnapshot.Activities);
+    }
+
+    private void ProjectRemoteClassGrid()
+    {
+        ClassGridModel = TimetableGridModel.FromClass(_remoteSectionSnapshot.Activities, _remoteSectionSnapshot.Document);
+        (int uniqueOccupiedPeriods, int totalLessons, int teacherCount, int subjectCount) =
+            TimetableGridModel.CalculateStudentStats(_remoteSectionSnapshot.Activities);
+        ClassOccupiedPeriods = uniqueOccupiedPeriods;
+        ClassTotalLessons = totalLessons;
+        ClassTeacherCount = teacherCount;
+        ClassSubjectCount = subjectCount;
+        ClassTeacherRosterRows = TimetableAssignmentRoster.ClassRows(_remoteSectionSnapshot.Activities, _remoteSectionSnapshot.Document);
+        OnPropertyChanged(nameof(ClassAssignments));
+    }
+
+    private void ProjectRemoteRoomGrid()
+    {
+        string roomLabel = !string.IsNullOrWhiteSpace(SelectedRoom)
+            ? SelectedRoom
+            : (_remoteRoomSnapshot.ResolvedKey ?? string.Empty);
+        ProjectRoomPresentation(_remoteRoomSnapshot.Activities, _remoteRoomSnapshot.Document, validationResult: null, roomLabel);
+    }
+
+    private void BeginRemoteSelectionLoad(string viewKind, string key)
+    {
+        long requestId = BeginTrackedRemoteSelectionRequest(CancellationToken.None, out long contextVersion, out CancellationToken token);
+        _pendingRemoteLoadTask = LoadRemoteScopeSafeAsync(
+            requestId,
+            contextVersion,
+            _remoteSchoolYear,
+            _remoteCycleCode,
+            viewKind,
+            key,
+            rethrowOnError: false,
+            token);
+    }
+
+    private long BeginTrackedRemoteSelectionRequest(
+        CancellationToken callerToken,
+        out long contextVersion,
+        out CancellationToken linkedToken)
+    {
+        _remoteSelectionCts?.Cancel();
+        _remoteSelectionCts?.Dispose();
+        _remoteSelectionCts = callerToken.CanBeCanceled
+            ? CancellationTokenSource.CreateLinkedTokenSource(PageToken, callerToken)
+            : CancellationTokenSource.CreateLinkedTokenSource(PageToken);
+
+        linkedToken = _remoteSelectionCts.Token;
+        contextVersion = Volatile.Read(ref _remoteContextVersion);
+        return Interlocked.Increment(ref _remoteSelectionRequestId);
+    }
+
+    private void CancelPendingRemoteSelection(bool invalidateContext = false)
+    {
+        if (invalidateContext)
+        {
+            Interlocked.Increment(ref _remoteContextVersion);
+        }
+
+        Interlocked.Increment(ref _remoteSelectionRequestId);
+        _remoteSelectionCts?.Cancel();
+        _remoteSelectionCts?.Dispose();
+        _remoteSelectionCts = null;
+    }
+
+    private async Task LoadRemoteScopeSafeAsync(
+        long requestId,
+        long contextVersion,
+        string schoolYear,
+        string cycleCode,
+        string viewKind,
+        string key,
+        bool rethrowOnError,
+        CancellationToken ct)
+    {
+        try
+        {
+            await LoadRemoteScopeCoreAsync(requestId, contextVersion, schoolYear, cycleCode, viewKind, key, ct).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested || PageToken.IsCancellationRequested)
+        {
+            // Superseded by a newer selection, context change, or page navigation.
+        }
+        catch (Exception ex) when (ExceptionTriage.IsRecoverable(ex))
+        {
+            if (ActiveTab == TimetableTab.Rooms)
+            {
+                ClearRoomPresentation();
+            }
+
+            if (rethrowOnError)
+            {
+                throw;
+            }
+
+            ErrorSink.Report(ex);
+            StatusMessage = DescribeError(ex).Message;
+        }
+    }
+
+    private async Task LoadRemoteScopeCoreAsync(
+        long requestId,
+        long contextVersion,
+        string schoolYear,
+        string cycleCode,
+        string viewKind,
+        string key,
+        CancellationToken ct)
+    {
+        if (!IsRemoteSelectionRequestCurrent(requestId, contextVersion, schoolYear, cycleCode, viewKind, key, ct))
+        {
+            return;
+        }
+
+        using IDisposable busy = BeginBusy();
+        TimetableReadScreenResponse screen = await _remoteSource!
+            .LoadScreenAsync(schoolYear, cycleCode, viewKind, key.Length == 0 ? null : key, autoSelectDefault: key.Length == 0, ct)
+            .ConfigureAwait(true);
+
+        if (!IsRemoteSelectionRequestCurrent(requestId, contextVersion, schoolYear, cycleCode, viewKind, key, ct)
+            || !IsMatchingRemoteScope(screen, schoolYear, cycleCode, viewKind))
+        {
+            return;
+        }
+
+        ApplyRemoteScreenResponse(screen, updateCatalogs: false);
+        RefreshIssues();
+    }
+
+    private bool IsRemoteSelectionRequestCurrent(
+        long requestId,
+        long contextVersion,
+        string schoolYear,
+        string cycleCode,
+        string viewKind,
+        string key,
+        CancellationToken ct)
+    {
+        if (_remoteSource is null
+            || ct.IsCancellationRequested
+            || PageToken.IsCancellationRequested
+            || requestId != Volatile.Read(ref _remoteSelectionRequestId)
+            || contextVersion != Volatile.Read(ref _remoteContextVersion)
+            || string.IsNullOrWhiteSpace(schoolYear)
+            || string.IsNullOrWhiteSpace(cycleCode)
+            || !string.Equals(schoolYear, _remoteSchoolYear, StringComparison.Ordinal)
+            || !string.Equals(cycleCode, _remoteCycleCode, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return viewKind switch
+        {
+            TimetableReadScopeKinds.Teacher => ActiveTab == TimetableTab.Teachers
+                && string.Equals(SelectedTeacher?.Key, key, StringComparison.OrdinalIgnoreCase),
+            TimetableReadScopeKinds.Section => ActiveTab == TimetableTab.Students
+                && string.Equals(SelectedClass.Trim(), key, StringComparison.OrdinalIgnoreCase),
+            TimetableReadScopeKinds.Room => ActiveTab == TimetableTab.Rooms
+                && CanViewRooms
+                && string.Equals(ResolveRemoteRoomKey(SelectedRoom), key, StringComparison.OrdinalIgnoreCase),
+            _ => false,
+        };
+    }
+
+    private bool TryGetActiveRemoteSelectionTarget(out string viewKind, out string key, out string? loadedKey)
+    {
+        switch (ActiveTab)
+        {
+            case TimetableTab.Teachers when SelectedTeacher is { } teacher && !string.IsNullOrWhiteSpace(teacher.Key):
+                viewKind = TimetableReadScopeKinds.Teacher;
+                key = teacher.Key;
+                loadedKey = _remoteTeacherSnapshot.ResolvedKey;
+                return true;
+
+            case TimetableTab.Students when !string.IsNullOrWhiteSpace(SelectedClass):
+                viewKind = TimetableReadScopeKinds.Section;
+                key = SelectedClass.Trim();
+                loadedKey = _remoteSectionSnapshot.ResolvedKey;
+                return true;
+
+            case TimetableTab.Rooms when CanViewRooms && (!_remoteRoomCatalogLoaded || !string.IsNullOrWhiteSpace(SelectedRoom)):
+                viewKind = TimetableReadScopeKinds.Room;
+                key = ResolveRemoteRoomKey(SelectedRoom);
+                loadedKey = _remoteRoomSnapshot.ResolvedKey;
+                return true;
+
+            default:
+                viewKind = string.Empty;
+                key = string.Empty;
+                loadedKey = null;
+                return false;
+        }
+    }
+
+    private static bool IsMatchingRemoteScope(
+        TimetableReadScreenResponse screen,
+        string schoolYear,
+        string cycleCode,
+        string expectedViewKind)
+    {
+        if (!string.IsNullOrWhiteSpace(screen.SchoolYear)
+            && !string.Equals(screen.SchoolYear, schoolYear, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(screen.CycleCode)
+            && !string.Equals(screen.CycleCode, cycleCode, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        if (!string.IsNullOrWhiteSpace(screen.ViewKind)
+            && !string.Equals(screen.ViewKind, expectedViewKind, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private void ResetRemoteSnapshots()
+    {
+        _remoteTeacherSnapshot = RemoteScopeSnapshot.Empty;
+        _remoteSectionSnapshot = RemoteScopeSnapshot.Empty;
+        ResetRemoteRoomCatalog();
+    }
+
+    private void ResetRemoteRoomCatalog()
+    {
+        _remoteRoomCatalogLoaded = false;
+        _remoteRoomSnapshot = RemoteScopeSnapshot.Empty;
+        UpdateRemoteRoomOptions([], null);
+        ClearRoomPresentation();
+    }
+
+    private void SetActiveTabSuppressed(TimetableTab tab)
+    {
+        _suppressRemoteReload = true;
+        try
+        {
+            ActiveTab = tab;
+        }
+        finally
+        {
+            _suppressRemoteReload = false;
+        }
+    }
+
+    private string ResolveRemoteRoomKey(string roomSelectionOrKey)
+    {
+        if (string.IsNullOrWhiteSpace(roomSelectionOrKey))
+        {
+            return string.Empty;
+        }
+
+        if (TryFindRemoteRoomOption(_remoteRooms, roomSelectionOrKey, out TimetableRoomOptionDto? matched))
+        {
+            return matched.Key;
+        }
+
+        return roomSelectionOrKey.Trim();
+    }
+
+    private static bool TryFindRemoteRoomOption(
+        IReadOnlyList<TimetableRoomOptionDto> options,
+        string? candidate,
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out TimetableRoomOptionDto? matched)
+    {
+        string key = RoomIdentity.NormalizeRoomKey(candidate);
+        matched = options.FirstOrDefault(room => room.Key == key);
+        return matched is not null;
+    }
+
+    private void OnRemoteSchoolYearChanged(string newYear)
+    {
+        if (!IsReadOnlyRemoteMode)
+        {
+            return;
+        }
+
+        string trimmed = newYear?.Trim() ?? string.Empty;
+        if (!string.Equals(trimmed, _remoteSchoolYear, StringComparison.Ordinal))
+        {
+            CancelPendingRemoteSelection(invalidateContext: true);
+        }
+    }
+
     public override void Dispose()
     {
+        if (_schoolYearProvider is not null)
+        {
+            _schoolYearProvider.ActiveYearChanged -= OnRemoteSchoolYearChanged;
+        }
+
+        CancelPendingRemoteSelection(invalidateContext: true);
+        _remoteActivationCts?.Cancel();
+        _remoteActivationCts?.Dispose();
+        _remoteActivationCts = null;
         _teacherTab?.Dispose();
         if (_subscribedWorkspace is not null)
         {

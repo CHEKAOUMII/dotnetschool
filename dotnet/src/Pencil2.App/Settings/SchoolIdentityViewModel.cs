@@ -28,25 +28,15 @@ public sealed class SchoolIdentityViewModel : PageViewModel, IPageActivation
 {
     private const string CorruptStoredImageMessage = "بيانات الصورة المحفوظة غير صالحة أو تالفة؛ يمكنك استبدالها بصورة أخرى أو إزالتها.";
 
-    private readonly ISchoolIdentityStore _store;
     private readonly ISchoolIdentityService _identityService;
     private readonly IActorProvider _actor;
     private readonly IUserPrompts _prompts;
-    private readonly ISchoolYearProvider? _schoolYears;
-    private readonly ISchoolIdentityImagePicker _imagePicker;
-    private readonly ISchoolIdentityImageNormalizer _imageNormalizer;
     private readonly TimeProvider _clock;
 
     private readonly IAsyncRelayCommand _saveCommand;
-    private readonly IRelayCommand _chooseMinistryLogoCommand;
-    private readonly IRelayCommand _removeMinistryLogoCommand;
-    private readonly IRelayCommand _resetMinistryLogoScaleCommand;
-    private readonly IRelayCommand _chooseSealCommand;
-    private readonly IRelayCommand _removeSealCommand;
-    private readonly IRelayCommand _resetSealScaleCommand;
-    private readonly IRelayCommand _chooseLogoCommand;
-    private readonly IRelayCommand _removeLogoCommand;
-    private readonly IRelayCommand _resetLogoScaleCommand;
+    private readonly IdentityImageSlotViewModel _ministryLogoSlot;
+    private readonly IdentityImageSlotViewModel _sealSlot;
+    private readonly IdentityImageSlotViewModel _institutionLogoSlot;
 
     private string _signatureBase64 = string.Empty;
     private int _signatureScale = SchoolIdentity.DefaultScale;
@@ -63,46 +53,86 @@ public sealed class SchoolIdentityViewModel : PageViewModel, IPageActivation
         TimeProvider? clock = null)
         : base(errors)
     {
-        _store = store ?? throw new ArgumentNullException(nameof(store));
+        ArgumentNullException.ThrowIfNull(store);
+        _ = schoolYears;
         _actor = actor ?? throw new ArgumentNullException(nameof(actor));
         _prompts = prompts ?? throw new ArgumentNullException(nameof(prompts));
-        _schoolYears = schoolYears;
-        _imageNormalizer = imageNormalizer ?? new WpfSchoolIdentityImageNormalizer();
-        _identityService = identityService ?? new SchoolIdentityService(_store, _actor, _imageNormalizer);
-        _imagePicker = imagePicker ?? new WpfSchoolIdentityImagePicker();
+        ISchoolIdentityImageNormalizer normalizer = imageNormalizer ?? new WpfSchoolIdentityImageNormalizer();
+        _identityService = identityService ?? new SchoolIdentityService(store, _actor, normalizer);
+        ISchoolIdentityImagePicker picker = imagePicker ?? new WpfSchoolIdentityImagePicker();
         _clock = clock ?? TimeProvider.System;
 
         CanWrite = IsWriteAllowed(_actor);
         LoadCommand = GuardedCommand(ct => LoadAsync(ct));
         _saveCommand = GuardedCommand(ct => SaveAsync(ct), () => IsLoaded && CanWrite);
 
-        _chooseMinistryLogoCommand = GuardedSyncCommand(() => ChooseAsset(SchoolIdentityImageSlot.MinistryLogo), () => IsLoaded && CanWrite);
-        _removeMinistryLogoCommand = GuardedSyncCommand(() => RemoveAsset(SchoolIdentityImageSlot.MinistryLogo), () => IsLoaded && CanWrite && HasMinistryLogo);
-        _resetMinistryLogoScaleCommand = GuardedSyncCommand(() => MinistryLogoScale = SchoolIdentity.DefaultScale, () => IsLoaded && CanWrite && MinistryLogoScale != SchoolIdentity.DefaultScale);
+        Func<bool> canEdit = () => IsLoaded && CanWrite;
+        _ministryLogoSlot = new IdentityImageSlotViewModel(
+            SchoolIdentity.ClampMinistryLogoScale,
+            DocumentBrandingSnapshot.ResolveMinistryLogoPixelSize,
+            canEdit,
+            picker,
+            normalizer,
+            GuardedSyncCommand,
+            OnPropertyChanged,
+            OnSlotAssetMutated,
+            OnSlotScaleMutated,
+            nameof(MinistryLogoBase64),
+            nameof(HasMinistryLogo),
+            nameof(MinistryLogoPreview),
+            nameof(MinistryLogoScale),
+            nameof(MinistryLogoPreviewSize),
+            nameof(MinistryLogoError));
 
-        _chooseSealCommand = GuardedSyncCommand(() => ChooseAsset(SchoolIdentityImageSlot.Seal), () => IsLoaded && CanWrite);
-        _removeSealCommand = GuardedSyncCommand(() => RemoveAsset(SchoolIdentityImageSlot.Seal), () => IsLoaded && CanWrite && HasSeal);
-        _resetSealScaleCommand = GuardedSyncCommand(() => SealScale = SchoolIdentity.DefaultScale, () => IsLoaded && CanWrite && SealScale != SchoolIdentity.DefaultScale);
+        _sealSlot = new IdentityImageSlotViewModel(
+            SchoolIdentity.ClampScale,
+            scale => DocumentBrandingSnapshot.ResolvePixelSize(DocumentBrandingSnapshot.DefaultSealBasePx, scale),
+            canEdit,
+            picker,
+            normalizer,
+            GuardedSyncCommand,
+            OnPropertyChanged,
+            OnSlotAssetMutated,
+            OnSlotScaleMutated,
+            nameof(SealBase64),
+            nameof(HasSeal),
+            nameof(SealPreview),
+            nameof(SealScale),
+            nameof(SealPreviewSize),
+            nameof(SealError));
 
-        _chooseLogoCommand = GuardedSyncCommand(() => ChooseAsset(SchoolIdentityImageSlot.InstitutionLogo), () => IsLoaded && CanWrite);
-        _removeLogoCommand = GuardedSyncCommand(() => RemoveAsset(SchoolIdentityImageSlot.InstitutionLogo), () => IsLoaded && CanWrite && HasLogo);
-        _resetLogoScaleCommand = GuardedSyncCommand(() => LogoScale = SchoolIdentity.DefaultScale, () => IsLoaded && CanWrite && LogoScale != SchoolIdentity.DefaultScale);
+        _institutionLogoSlot = new IdentityImageSlotViewModel(
+            SchoolIdentity.ClampScale,
+            scale => DocumentBrandingSnapshot.ResolvePixelSize(DocumentBrandingSnapshot.DefaultLogoBasePx, scale),
+            canEdit,
+            picker,
+            normalizer,
+            GuardedSyncCommand,
+            OnPropertyChanged,
+            OnSlotAssetMutated,
+            OnSlotScaleMutated,
+            nameof(LogoBase64),
+            nameof(HasLogo),
+            nameof(LogoPreview),
+            nameof(LogoScale),
+            nameof(LogoPreviewSize),
+            nameof(LogoError));
     }
 
     public ICommand LoadCommand { get; }
     public ICommand SaveCommand => _saveCommand;
 
-    public ICommand ChooseMinistryLogoCommand => _chooseMinistryLogoCommand;
-    public ICommand RemoveMinistryLogoCommand => _removeMinistryLogoCommand;
-    public ICommand ResetMinistryLogoScaleCommand => _resetMinistryLogoScaleCommand;
+    public ICommand ChooseMinistryLogoCommand => _ministryLogoSlot.ChooseCommand;
+    public ICommand RemoveMinistryLogoCommand => _ministryLogoSlot.RemoveCommand;
+    public ICommand ResetMinistryLogoScaleCommand => _ministryLogoSlot.ResetScaleCommand;
 
-    public ICommand ChooseSealCommand => _chooseSealCommand;
-    public ICommand RemoveSealCommand => _removeSealCommand;
-    public ICommand ResetSealScaleCommand => _resetSealScaleCommand;
+    public ICommand ChooseSealCommand => _sealSlot.ChooseCommand;
+    public ICommand RemoveSealCommand => _sealSlot.RemoveCommand;
+    public ICommand ResetSealScaleCommand => _sealSlot.ResetScaleCommand;
 
-    public ICommand ChooseLogoCommand => _chooseLogoCommand;
-    public ICommand RemoveLogoCommand => _removeLogoCommand;
-    public ICommand ResetLogoScaleCommand => _resetLogoScaleCommand;
+    public ICommand ChooseLogoCommand => _institutionLogoSlot.ChooseCommand;
+    public ICommand RemoveLogoCommand => _institutionLogoSlot.RemoveCommand;
+    public ICommand ResetLogoScaleCommand => _institutionLogoSlot.ResetScaleCommand;
 
     public bool CanWrite { get; }
     public bool IsReadOnly => !CanWrite;
@@ -154,164 +184,51 @@ public sealed class SchoolIdentityViewModel : PageViewModel, IPageActivation
     public string SchoolYear
     {
         get => _schoolYear;
-        set
+        private set
         {
             if (SetProperty(ref _schoolYear, value))
             {
-                SchoolYearError = null;
-                MarkDirty();
                 RefreshPreview();
             }
         }
-    }
-
-    private string? _schoolYearError;
-    public string? SchoolYearError
-    {
-        get => _schoolYearError;
-        private set => SetProperty(ref _schoolYearError, value);
     }
 
     private string _footerText = string.Empty;
     public string FooterText { get => _footerText; set => SetTracked(ref _footerText, value); }
 
-    private string _ministryLogoBase64 = string.Empty;
-    public string MinistryLogoBase64
-    {
-        get => _ministryLogoBase64;
-        private set
-        {
-            if (SetProperty(ref _ministryLogoBase64, value))
-            {
-                OnPropertyChanged(nameof(HasMinistryLogo));
-                NotifyAssetCommands();
-            }
-        }
-    }
-
-    public bool HasMinistryLogo => !string.IsNullOrWhiteSpace(_ministryLogoBase64);
-
-    private BitmapImage? _ministryLogoPreview;
-    public BitmapImage? MinistryLogoPreview
-    {
-        get => _ministryLogoPreview;
-        private set => SetProperty(ref _ministryLogoPreview, value);
-    }
-
-    private int _ministryLogoScale = SchoolIdentity.DefaultScale;
+    public string MinistryLogoBase64 => _ministryLogoSlot.Base64;
+    public bool HasMinistryLogo => _ministryLogoSlot.HasImage;
+    public BitmapImage? MinistryLogoPreview => _ministryLogoSlot.Preview;
     public int MinistryLogoScale
     {
-        get => _ministryLogoScale;
-        set
-        {
-            int clamped = SchoolIdentity.ClampScale(value);
-            if (SetProperty(ref _ministryLogoScale, clamped))
-            {
-                MarkDirty();
-                NotifyAssetCommands();
-                RefreshPreview();
-            }
-        }
+        get => _ministryLogoSlot.Scale;
+        set => _ministryLogoSlot.Scale = value;
     }
+    public int MinistryLogoPreviewSize => _ministryLogoSlot.PreviewSize;
+    public double MaximumMinistryLogoScale { get; } = SchoolIdentity.MaxMinistryLogoScale;
+    public string? MinistryLogoError => _ministryLogoSlot.Error;
 
-    private string? _ministryLogoError;
-    public string? MinistryLogoError
-    {
-        get => _ministryLogoError;
-        private set => SetProperty(ref _ministryLogoError, value);
-    }
-
-    private string _sealBase64 = string.Empty;
-    public string SealBase64
-    {
-        get => _sealBase64;
-        private set
-        {
-            if (SetProperty(ref _sealBase64, value))
-            {
-                OnPropertyChanged(nameof(HasSeal));
-                NotifyAssetCommands();
-            }
-        }
-    }
-
-    public bool HasSeal => !string.IsNullOrWhiteSpace(_sealBase64);
-
-    private BitmapImage? _sealPreview;
-    public BitmapImage? SealPreview
-    {
-        get => _sealPreview;
-        private set => SetProperty(ref _sealPreview, value);
-    }
-
-    private int _sealScale = SchoolIdentity.DefaultScale;
+    public string SealBase64 => _sealSlot.Base64;
+    public bool HasSeal => _sealSlot.HasImage;
+    public BitmapImage? SealPreview => _sealSlot.Preview;
     public int SealScale
     {
-        get => _sealScale;
-        set
-        {
-            int clamped = SchoolIdentity.ClampScale(value);
-            if (SetProperty(ref _sealScale, clamped))
-            {
-                MarkDirty();
-                NotifyAssetCommands();
-                RefreshPreview();
-            }
-        }
+        get => _sealSlot.Scale;
+        set => _sealSlot.Scale = value;
     }
+    public int SealPreviewSize => _sealSlot.PreviewSize;
+    public string? SealError => _sealSlot.Error;
 
-    private string? _sealError;
-    public string? SealError
-    {
-        get => _sealError;
-        private set => SetProperty(ref _sealError, value);
-    }
-
-    private string _logoBase64 = string.Empty;
-    public string LogoBase64
-    {
-        get => _logoBase64;
-        private set
-        {
-            if (SetProperty(ref _logoBase64, value))
-            {
-                OnPropertyChanged(nameof(HasLogo));
-                NotifyAssetCommands();
-            }
-        }
-    }
-
-    public bool HasLogo => !string.IsNullOrWhiteSpace(_logoBase64);
-
-    private BitmapImage? _logoPreview;
-    public BitmapImage? LogoPreview
-    {
-        get => _logoPreview;
-        private set => SetProperty(ref _logoPreview, value);
-    }
-
-    private int _logoScale = SchoolIdentity.DefaultScale;
+    public string LogoBase64 => _institutionLogoSlot.Base64;
+    public bool HasLogo => _institutionLogoSlot.HasImage;
+    public BitmapImage? LogoPreview => _institutionLogoSlot.Preview;
     public int LogoScale
     {
-        get => _logoScale;
-        set
-        {
-            int clamped = SchoolIdentity.ClampScale(value);
-            if (SetProperty(ref _logoScale, clamped))
-            {
-                MarkDirty();
-                NotifyAssetCommands();
-                RefreshPreview();
-            }
-        }
+        get => _institutionLogoSlot.Scale;
+        set => _institutionLogoSlot.Scale = value;
     }
-
-    private string? _logoError;
-    public string? LogoError
-    {
-        get => _logoError;
-        private set => SetProperty(ref _logoError, value);
-    }
+    public int LogoPreviewSize => _institutionLogoSlot.PreviewSize;
+    public string? LogoError => _institutionLogoSlot.Error;
 
     private bool _showSealInPreview;
     public bool ShowSealInPreview
@@ -364,28 +281,16 @@ public sealed class SchoolIdentityViewModel : PageViewModel, IPageActivation
             _signatureBase64 = identity.SignatureBase64;
             _signatureScale = SchoolIdentity.ClampScale(identity.SignatureScale);
 
-            _ministryLogoScale = SchoolIdentity.ClampScale(identity.MinistryLogoScale);
-            _sealScale = SchoolIdentity.ClampScale(identity.SealScale);
-            _logoScale = SchoolIdentity.ClampScale(identity.LogoScale);
-
-            LoadAssetSlot(identity.MinistryLogoBase64, ref _ministryLogoBase64, out BitmapImage? ministryBmp, out string? ministryErr);
-            MinistryLogoPreview = ministryBmp;
-            MinistryLogoError = ministryErr;
-
-            LoadAssetSlot(identity.SealBase64, ref _sealBase64, out BitmapImage? sealBmp, out string? sealErr);
-            SealPreview = sealBmp;
-            SealError = sealErr;
-
-            LoadAssetSlot(identity.LogoBase64, ref _logoBase64, out BitmapImage? logoBmp, out string? logoErr);
-            LogoPreview = logoBmp;
-            LogoError = logoErr;
+            _ministryLogoSlot.LoadFromStored(identity.MinistryLogoBase64, identity.MinistryLogoScale, CorruptStoredImageMessage);
+            _sealSlot.LoadFromStored(identity.SealBase64, identity.SealScale, CorruptStoredImageMessage);
+            _institutionLogoSlot.LoadFromStored(identity.LogoBase64, identity.LogoScale, CorruptStoredImageMessage);
 
             NotifyAllLoadedProperties();
             MarkClean();
             IsLoaded = true;
             RefreshPreview();
         }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             ReportError(ex);
         }
@@ -398,40 +303,36 @@ public sealed class SchoolIdentityViewModel : PageViewModel, IPageActivation
 
         try
         {
-            var command = new SchoolIdentitySaveCommand(
-                Country,
-                Ministry,
-                Academy,
-                Directorate,
-                SchoolName,
-                SchoolCode,
-                DirectorName,
-                DirectorTitle,
-                City,
-                Commune,
-                FooterText,
-                MinistryLogoBase64,
-                MinistryLogoScale,
-                LogoBase64,
-                LogoScale,
-                SealBase64,
-                SealScale);
+            var command = new SchoolIdentitySaveCommand
+            {
+                Country = Country,
+                Ministry = Ministry,
+                Academy = Academy,
+                Directorate = Directorate,
+                SchoolName = SchoolName,
+                SchoolCode = SchoolCode,
+                DirectorName = DirectorName,
+                DirectorTitle = DirectorTitle,
+                City = City,
+                Commune = Commune,
+                FooterText = FooterText,
+                MinistryLogoBase64 = MinistryLogoBase64,
+                MinistryLogoScale = MinistryLogoScale,
+                LogoBase64 = LogoBase64,
+                LogoScale = LogoScale,
+                SealBase64 = SealBase64,
+                SealScale = SealScale,
+            };
 
             SchoolIdentity saved = await _identityService.SaveAsync(command, ct);
-            _ministryLogoBase64 = saved.MinistryLogoBase64;
-            _sealBase64 = saved.SealBase64;
-            _logoBase64 = saved.LogoBase64;
-            _ministryLogoScale = saved.MinistryLogoScale;
-            _sealScale = saved.SealScale;
-            _logoScale = saved.LogoScale;
+            _ministryLogoSlot.ApplySaved(saved.MinistryLogoBase64, saved.MinistryLogoScale);
+            _sealSlot.ApplySaved(saved.SealBase64, saved.SealScale);
+            _institutionLogoSlot.ApplySaved(saved.LogoBase64, saved.LogoScale);
 
             NotifyAssetCommands();
-            OnPropertyChanged(nameof(MinistryLogoBase64));
-            OnPropertyChanged(nameof(HasMinistryLogo));
-            OnPropertyChanged(nameof(SealBase64));
-            OnPropertyChanged(nameof(HasSeal));
-            OnPropertyChanged(nameof(LogoBase64));
-            OnPropertyChanged(nameof(HasLogo));
+            _ministryLogoSlot.NotifySavedProperties();
+            _sealSlot.NotifySavedProperties();
+            _institutionLogoSlot.NotifySavedProperties();
 
             _prompts.Toast("تم حفظ هوية المؤسسة");
             MarkClean();
@@ -441,162 +342,34 @@ public sealed class SchoolIdentityViewModel : PageViewModel, IPageActivation
         {
             throw;
         }
-        catch (ApplicationValidationException ex)
-        {
-            ReportError(ex);
-        }
-        catch (Exception ex)
+        catch (Exception ex) when (ex is not OperationCanceledException)
         {
             ReportError(ex);
         }
     }
 
-    private void ChooseAsset(SchoolIdentityImageSlot slot)
+    internal bool ApplyPickedImageBytes(SchoolIdentityImageSlot slot, byte[] rawBytes) =>
+        ResolveSlot(slot).ApplyPickedBytes(rawBytes);
+
+    private IdentityImageSlotViewModel ResolveSlot(SchoolIdentityImageSlot slot) => slot switch
     {
-        if (!IsLoaded || !CanWrite)
-        {
-            return;
-        }
+        SchoolIdentityImageSlot.MinistryLogo => _ministryLogoSlot,
+        SchoolIdentityImageSlot.Seal => _sealSlot,
+        SchoolIdentityImageSlot.InstitutionLogo => _institutionLogoSlot,
+        _ => throw new ArgumentOutOfRangeException(nameof(slot)),
+    };
 
-        byte[]? raw = _imagePicker.PickImageBytes(out string? pickError);
-        if (raw is null)
-        {
-            if (!string.IsNullOrWhiteSpace(pickError))
-            {
-                SetSlotError(slot, pickError);
-            }
-
-            return;
-        }
-
-        ApplyPickedImageBytes(slot, raw);
-    }
-
-    internal bool ApplyPickedImageBytes(SchoolIdentityImageSlot slot, byte[] rawBytes)
+    private void OnSlotAssetMutated()
     {
-        if (!IsLoaded || !CanWrite)
-        {
-            return false;
-        }
-
-        SchoolIdentityImageResult normalized = _imageNormalizer.ValidateAndNormalizeToPng(rawBytes);
-        if (!normalized.Succeeded)
-        {
-            SetSlotError(slot, normalized.ErrorMessage ?? "تعذر قراءة الصورة المحددة.");
-            return false;
-        }
-
-        BitmapImage? preview = Thread.CurrentThread.GetApartmentState() == ApartmentState.STA
-            ? FlowDocumentBrandingBuilder.TryDecodeFrozenBitmap(normalized.PngBytes)
-            : null;
-
-        switch (slot)
-        {
-            case SchoolIdentityImageSlot.MinistryLogo:
-                MinistryLogoBase64 = normalized.NormalizedBase64;
-                MinistryLogoPreview = preview;
-                MinistryLogoError = null;
-                break;
-            case SchoolIdentityImageSlot.Seal:
-                SealBase64 = normalized.NormalizedBase64;
-                SealPreview = preview;
-                SealError = null;
-                break;
-            case SchoolIdentityImageSlot.InstitutionLogo:
-                LogoBase64 = normalized.NormalizedBase64;
-                LogoPreview = preview;
-                LogoError = null;
-                break;
-        }
-
         MarkDirty();
         RefreshPreview();
-        return true;
     }
 
-    private void RemoveAsset(SchoolIdentityImageSlot slot)
+    private void OnSlotScaleMutated()
     {
-        if (!IsLoaded || !CanWrite)
-        {
-            return;
-        }
-
-        bool changed = false;
-        switch (slot)
-        {
-            case SchoolIdentityImageSlot.MinistryLogo:
-                changed = HasMinistryLogo || MinistryLogoError is not null;
-                MinistryLogoBase64 = string.Empty;
-                MinistryLogoPreview = null;
-                MinistryLogoError = null;
-                break;
-            case SchoolIdentityImageSlot.Seal:
-                changed = HasSeal || SealError is not null;
-                SealBase64 = string.Empty;
-                SealPreview = null;
-                SealError = null;
-                break;
-            case SchoolIdentityImageSlot.InstitutionLogo:
-                changed = HasLogo || LogoError is not null;
-                LogoBase64 = string.Empty;
-                LogoPreview = null;
-                LogoError = null;
-                break;
-        }
-
-        if (changed)
-        {
-            MarkDirty();
-            RefreshPreview();
-        }
-    }
-
-    private void SetSlotError(SchoolIdentityImageSlot slot, string? error)
-    {
-        switch (slot)
-        {
-            case SchoolIdentityImageSlot.MinistryLogo:
-                MinistryLogoError = error;
-                break;
-            case SchoolIdentityImageSlot.Seal:
-                SealError = error;
-                break;
-            case SchoolIdentityImageSlot.InstitutionLogo:
-                LogoError = error;
-                break;
-        }
-    }
-
-    private static void LoadAssetSlot(
-        string? rawBase64,
-        ref string field,
-        out BitmapImage? preview,
-        out string? error)
-    {
-        preview = null;
-        error = null;
-        if (string.IsNullOrWhiteSpace(rawBase64))
-        {
-            field = string.Empty;
-            return;
-        }
-
-        if (!SchoolIdentityImageInspector.TryDecodeBase64(rawBase64, out byte[] decoded))
-        {
-            field = rawBase64;
-            error = CorruptStoredImageMessage;
-            return;
-        }
-
-        field = rawBase64;
-        if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)
-        {
-            preview = FlowDocumentBrandingBuilder.TryDecodeFrozenBitmap(decoded);
-            if (preview is null)
-            {
-                error = CorruptStoredImageMessage;
-            }
-        }
+        MarkDirty();
+        NotifyAssetCommands();
+        RefreshPreview();
     }
 
     private void RefreshPreview()
@@ -613,10 +386,9 @@ public sealed class SchoolIdentityViewModel : PageViewModel, IPageActivation
             SignatureBase64 = _signatureBase64,
         };
 
-        string yearForPreview = SchoolYear;
         DocumentBrandingSnapshot snapshot = DocumentBrandingSnapshot.FromIdentity(
             draft,
-            documentSchoolYear: yearForPreview,
+            documentSchoolYear: SchoolYear,
             showSeal: ShowSealInPreview,
             documentRef: "PREVIEW-01");
 
@@ -654,29 +426,17 @@ public sealed class SchoolIdentityViewModel : PageViewModel, IPageActivation
         OnPropertyChanged(nameof(Commune));
         OnPropertyChanged(nameof(SchoolYear));
         OnPropertyChanged(nameof(FooterText));
-        OnPropertyChanged(nameof(MinistryLogoScale));
-        OnPropertyChanged(nameof(MinistryLogoBase64));
-        OnPropertyChanged(nameof(HasMinistryLogo));
-        OnPropertyChanged(nameof(SealScale));
-        OnPropertyChanged(nameof(SealBase64));
-        OnPropertyChanged(nameof(HasSeal));
-        OnPropertyChanged(nameof(LogoScale));
-        OnPropertyChanged(nameof(LogoBase64));
-        OnPropertyChanged(nameof(HasLogo));
+        _ministryLogoSlot.NotifyLoadedProperties();
+        _sealSlot.NotifyLoadedProperties();
+        _institutionLogoSlot.NotifyLoadedProperties();
     }
 
     private void NotifyAssetCommands()
     {
         _saveCommand.NotifyCanExecuteChanged();
-        _chooseMinistryLogoCommand.NotifyCanExecuteChanged();
-        _removeMinistryLogoCommand.NotifyCanExecuteChanged();
-        _resetMinistryLogoScaleCommand.NotifyCanExecuteChanged();
-        _chooseSealCommand.NotifyCanExecuteChanged();
-        _removeSealCommand.NotifyCanExecuteChanged();
-        _resetSealScaleCommand.NotifyCanExecuteChanged();
-        _chooseLogoCommand.NotifyCanExecuteChanged();
-        _removeLogoCommand.NotifyCanExecuteChanged();
-        _resetLogoScaleCommand.NotifyCanExecuteChanged();
+        _ministryLogoSlot.NotifyCommands();
+        _sealSlot.NotifyCommands();
+        _institutionLogoSlot.NotifyCommands();
     }
 
     private static bool IsWriteAllowed(IActorProvider actor)

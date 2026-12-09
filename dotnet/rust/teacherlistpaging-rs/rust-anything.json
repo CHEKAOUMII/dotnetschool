@@ -1,0 +1,76 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/Teachers/TeacherListPaging.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "teacherlistpaging-rs",
+  "exports": [
+    {
+      "name": "TotalPages",
+      "file": "src/Pencil2.Application/Teachers/TeacherListPaging.cs",
+      "line": 6,
+      "params": [
+        {
+          "name": "count",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        },
+        {
+          "name": "pageSize",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        }
+      ],
+      "returns": "int",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "int",
+      "prototype": "Pencil2.Application.Teachers.TeacherListPaging.TotalPages(int count, int pageSize)"
+    },
+    {
+      "name": "ClampPage",
+      "file": "src/Pencil2.Application/Teachers/TeacherListPaging.cs",
+      "line": 12,
+      "params": [
+        {
+          "name": "page",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        },
+        {
+          "name": "totalPages",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        }
+      ],
+      "returns": "int",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "int",
+      "prototype": "Pencil2.Application.Teachers.TeacherListPaging.ClampPage(int page, int totalPages)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "Slice",
+      "file": "src/Pencil2.Application/Teachers/TeacherListPaging.cs",
+      "line": 15,
+      "reason": "generic"
+    }
+  ],
+  "end_state": "scaffold"
+}

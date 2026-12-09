@@ -22,7 +22,15 @@ public sealed class StudentsCommitter : IImportCommitter
         ImportContext context,
         CancellationToken ct = default)
     {
-        if (validRows.Count == 0)
+        // Fresh validation inside the commit transaction carries the typed
+        // destination-cycle scope; reuse it instead of re-analyzing. Direct
+        // calls without a payload (no fresh validator) fall back to a local
+        // analysis of the rows they were handed, so eligibility is still
+        // re-checked rather than trusted.
+        IReadOnlyList<ImportRow> eligibleRows = review.ValidationPayload is MassarStudentValidationPayload payload
+            ? validRows.Where(r => payload.InScopeRowNumbers.Contains(r.RowNumber)).ToList()
+            : MassarStudentRosterPolicy.SelectEligibleRows(validRows, context.CycleCode);
+        if (eligibleRows.Count == 0)
         {
             return new ImportCommitResult(
                 Kind: Kind,
@@ -33,13 +41,14 @@ public sealed class StudentsCommitter : IImportCommitter
                 SaveState: ImportSaveState.NoneSaved)
             {
                 StudentCoverage = review.StudentCoverage,
+                StudentRosterScope = review.StudentRosterScope,
             };
         }
 
-        var students = new List<StudentBulkUpsert>(validRows.Count);
+        var students = new List<StudentBulkUpsert>(eligibleRows.Count);
         var rejects = new List<RowReject>(review.Rejects);
 
-        foreach (var row in validRows)
+        foreach (var row in eligibleRows)
         {
             row.Values.TryGetValue("code", out string? rawCode);
             string code = ImportNormalizer.NormalizeStudentCode(rawCode);
@@ -69,9 +78,9 @@ public sealed class StudentsCommitter : IImportCommitter
 
             row.Values.TryGetValue("birth_place", out string? birthPlace);
             row.Values.TryGetValue("gender", out string? gender);
-            row.Values.TryGetValue("section", out string? section);
-            row.Values.TryGetValue("level", out string? rawLevel);
-            string level = MassarTemplateMatcher.NormalizeLevel(rawLevel);
+            string? section = MassarStudentRosterPolicy.PlacementValue(row, "section");
+            string? rawLevel = MassarStudentRosterPolicy.PlacementValue(row, "level");
+            string level = MassarTemplateMatcher.NormalizeLevel(string.IsNullOrWhiteSpace(rawLevel) ? section : rawLevel);
 
             row.Values.TryGetValue("school_name", out string? schoolName);
             if (string.IsNullOrWhiteSpace(schoolName))
@@ -105,10 +114,14 @@ public sealed class StudentsCommitter : IImportCommitter
         var allRejects = new List<RowReject>(rejects);
         foreach (var skipped in result.Skipped)
         {
+            string reason = skipped.Reason ?? ImportErrorCodes.CycleMismatch;
+            string detail = reason == RosterArchiveCodes.IdentityConflict
+                ? $"التلميذ «{skipped.Code}» له سجل مؤرشف لهذا الموسم ولم يُحدّث."
+                : $"التلميذ «{skipped.Code}» ينتمي لسلك آخر ولم يُحدّث.";
             allRejects.Add(new RowReject(
                 skipped.RowNumber ?? -1,
-                "CYCLE_MISMATCH",
-                $"التلميذ «{skipped.Code}» ينتمي لسلك آخر ولم يُحدّث."));
+                reason,
+                detail));
         }
 
         // M7: a batch that applied only part of the file is not "fully saved".
@@ -127,6 +140,7 @@ public sealed class StudentsCommitter : IImportCommitter
             SaveState: saveState)
         {
             StudentCoverage = review.StudentCoverage,
+            StudentRosterScope = review.StudentRosterScope,
         };
     }
 }

@@ -1,0 +1,530 @@
+{"fn":"StreamForSection","args":["a\uD83D\uDE00b\uD83D\uDE00c"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":[{"$undefined":true}],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["HELLO"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["a"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixsrc/a/b.ts"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["é"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["  padded  "],"ok":null,"post":true}
+{"fn":"StreamForSection","args":[":"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["日本語のテキスト"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["Hello Worldemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["ab"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["key_name-1{name} has {count} items"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["straße"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":[""],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["key_name-1a\uD83D\uDE00b\uD83D\uDE00c"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["ΣΊΣΥΦΟΣ"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["ns:key.path"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["Hello World"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":[".leading"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["line1\nline2"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["ünïcödé"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["src/a/b.ts"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["abc./x/**/*.json"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["hello world"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":[".leading:"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["\uFEFFbom"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["abc"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["Hello Worldab"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["İstanbul"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["{name} has {count} items"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["\uD83D\uDE00"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["日本語のテキスト日本語のテキスト"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["a..b"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["  padded  line1\nline2"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["a:b:c"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["trailing.Hello World"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["key_name-1"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["  padded  日本語のテキスト"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["aba\uD83D\uDE00b\uD83D\uDE00c"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["\uFEFFbomsrc/a/b.ts"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["Hello Worlda..b"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["./x/**/*.json"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["aa\uD83D\uDE00b\uD83D\uDE00c"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["hello"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["\uFEFFbomtrailing."],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["a.b.c"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["trailing."],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["ns:key.pathtab\tseparated"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["éa.b.c"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["İstanbulΣΊΣΥΦΟΣ"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["helloa:b:c"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["aa:b:c"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":[".leadinga:b:c"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["straßeHELLO"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":[":ünïcödé"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["a\uD83D\uDE00b\uD83D\uDE00ca"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["{name} has {count} itemsa..b"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["ünïcödéé"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["ab\uFEFFbom"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["  padded  é"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":[".leadingstraße"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["{name} has {count} itemsa:b:c"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["a..bstraße"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":[".leadingemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["abcé"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["\uD83D\uDE00hello world"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["İstanbul  padded  "],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["aabc"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["key_name-1ΣΊΣΥΦΟΣ"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["hellosrc/a/b.ts"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["a.b.c.leading"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["a.b.cstraße"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixa\uD83D\uDE00b\uD83D\uDE00c"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["a.b.c\uFEFFbom"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":[".leading\uD83D\uDE00"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["line1\nline2./x/**/*.json"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["straße:"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["tab\tseparated"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["a..bns:key.path"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["Hello Worldhello world"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["./x/**/*.json日本語のテキスト"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["a\uD83D\uDE00b\uD83D\uDE00c  padded  "],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["HELLOa.b.c"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixa"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["./x/**/*.jsonemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["abc日本語のテキスト"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["a.b.cHello World"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["{name} has {count} items:"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["日本語のテキストa..b"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["a..babc"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["hello  padded  "],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["trailing.a:b:c"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":[":.leading"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["straße\uFEFFbom"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["trailing../x/**/*.json"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["src/a/b.tsHELLO"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["\uFEFFboma"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["Hello Worlda.b.c"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["a\uD83D\uDE00b\uD83D\uDE00chello"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["trailing.  padded  "],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["éa"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["ns:key.path{name} has {count} items"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["key_name-1tab\tseparated"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["\uD83D\uDE00ab"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["ΣΊΣΥΦΟΣ.leading"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["\uD83D\uDE00İstanbul"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["Hello WorldHello World"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["helloünïcödé"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["./x/**/*.jsonΣΊΣΥΦΟΣ"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["key_name-1emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["straßeΣΊΣΥΦΟΣ"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["日本語のテキスト{name} has {count} items"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["hello\uD83D\uDE00"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["\uD83D\uDE00日本語のテキスト"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixkey_name-1"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["{name} has {count} itemsa"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["\uFEFFbomabc"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["hello{name} has {count} items"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["İstanbulHELLO"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["ésrc/a/b.ts"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixHELLO"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["asrc/a/b.ts"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix日本語のテキスト"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["hello worlda.b.c"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["helloHello World"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["abchello world"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["a:b:cé"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["a.b.ca.b.c"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["src/a/b.tsé"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["İstanbul.leading"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["line1\nline2ab"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["İstanbula"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["  padded  ns:key.path"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["é\uFEFFbom"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["ns:key.pathHELLO"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["./x/**/*.jsona\uD83D\uDE00b\uD83D\uDE00c"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["key_name-1line1\nline2"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":[".leadinghello"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["ünïcödéİstanbul"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["éa\uD83D\uDE00b\uD83D\uDE00c"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["ünïcödé:"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["ΣΊΣΥΦΟΣa:b:c"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["straßeemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["hello worldΣΊΣΥΦΟΣ"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["./x/**/*.jsonkey_name-1"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["trailing.ünïcödé"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["\uFEFFbomns:key.path"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["a\uFEFFbom"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["key_name-1\uD83D\uDE00"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["日本語のテキストé"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["./x/**/*.json\uFEFFbom"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["a..bHELLO"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixns:key.path"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["straßeline1\nline2"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["ns:key.path./x/**/*.json"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["a\uD83D\uDE00b\uD83D\uDE00ca..b"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["  padded  İstanbul"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["ΣΊΣΥΦΟΣns:key.path"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["tab\tseparated.leading"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["a:b:ca:b:c"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["a..bhello"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["  padded  :"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["\uFEFFbom.leading"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["tab\tseparateda..b"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["helloline1\nline2"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["日本語のテキストİstanbul"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["key_name-1a"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["tab\tseparateda:b:c"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["aİstanbul"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["ns:key.pathünïcödé"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["./x/**/*.jsona:b:c"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["{name} has {count} itemssrc/a/b.ts"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["a.b.cemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["line1\nline2abc"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["HELLOstraße"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["HELLOsrc/a/b.ts"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["./x/**/*.jsonHELLO"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["abns:key.path"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["ünïcödéstraße"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixline1\nline2"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["key_name-1\uFEFFbom"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["ab.leading"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["ünïcödéΣΊΣΥΦΟΣ"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["{name} has {count} itemsstraße"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["ns:key.pathé"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["{name} has {count} itemsab"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["HELLOtrailing."],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["Hello Worldé"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["./x/**/*.json  padded  "],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["helloHELLO"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["./x/**/*.json\uD83D\uDE00"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["{name} has {count} itemsline1\nline2"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["ΣΊΣΥΦΟΣhello world"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["a..bab"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["a:b:csrc/a/b.ts"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["ns:key.path\uFEFFbom"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["\uFEFFbomtab\tseparated"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["./x/**/*.jsonabc"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["Hello World.leading"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["héllo wörld"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["\uD83D\uDC4D\uD83C\uDFFD thumbs"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["日本語"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["ılık ırmak"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["\uD83D\uDC68‍\uD83D\uDC69‍\uD83D\uDC67 family"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["a\u00A0b"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["a\uD83D\uDE00b"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["a²b x½ y①"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["aⅠb Ⅻ"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["a\uD801\uDC00b \uD835\uDC00bc"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["कि ٣٤"],"ok":null,"post":true}
+{"fn":"MatchSubjects","args":[{"\uD83D\uDE00":1000.0,"b":{"$num":"-0"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"nav":0.5,"2":{"$num":"NaN"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"b":9007199254740992.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"ünï":{"$num":"Infinity"},"10":{"$num":"NaN"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"ünï":10.0,"\uD83D\uDE00":3.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"nav":{"$num":"-0"},"b":3.0,"home":0.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"b":3.0,"home":1000.0,"2":9007199254740992.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"\uD83D\uDE00":1.0,"home":1000.0,"ünï":{"$num":"-Infinity"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a":2.0,"home":{"$num":"NaN"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"2":0.5,"nav":2.0,"10":9007199254740992.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"10":2.0,"a":10.0,"2":1000.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"home":9007199254740992.0,"10":{"$num":"-Infinity"},"2":{"$num":"-Infinity"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"\uD83D\uDE00":2.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"2":0.5,"a":-1.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a.b":100.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"home":1.0,"2":42.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"ünï":0.0,"a.b":3.0,"home":1000.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"b":-1.0,"ünï":0.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"nav":100.0,"\uD83D\uDE00":{"$num":"NaN"},"2":{"$num":"-Infinity"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a":2147483648.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"10":{"$num":"Infinity"},"home":1.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"\uD83D\uDE00":-2.5}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"b":0.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"\uD83D\uDE00":2147483648.0,"nav":100.0,"10":2.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a":0.5}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a.b":{"$num":"NaN"},"ünï":9007199254740992.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[null],"error":"Object reference not set to an instance of an object.","error_type":"System.NullReferenceException","post":true}
+{"fn":"MatchSubjects","args":[{"b":42.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"2":{"$num":"NaN"},"a":9007199254740992.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"ünï":2.0,"b":0.5,"nav":42.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a":{"$num":"Infinity"},"nav":{"$num":"-0"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"\uD83D\uDE00":0.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"home":0.5,"10":-2.5}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"b":100.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a.b":2.0,"title":100.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"title":42.0,"b":100.0,"10":-2.5}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"2":{"$num":"-Infinity"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"10":1.0,"2":100.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"2":{"$num":"NaN"},"a.b":-2.5,"b":1000000.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a.b":2147483648.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"b":{"$num":"NaN"},"a":0.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a":1000000.0,"home":9007199254740992.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a.b":-2.5,"home":2147483648.0,"title":2147483648.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a":{"$num":"Infinity"},"home":1.0,"title":{"$num":"-Infinity"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"ünï":{"$num":"-0"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"nav":1000.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a":{"$num":"-0"},"home":0.0,"2":2.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"b":100.0,"title":-1.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"2":100.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"\uD83D\uDE00":1000.0,"home":{"$num":"Infinity"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"nav":10.0,"2":{"$num":"-0"},"b":2.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"title":{"$num":"-0"},"10":1.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"ünï":9007199254740992.0,"home":9007199254740992.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"ünï":{"$num":"-Infinity"},"nav":0.5,"a":{"$num":"NaN"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"b":-1.0,"a":9007199254740992.0,"2":1000000.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"2":{"$num":"NaN"},"title":3.0,"a.b":2.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"title":9007199254740992.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a":-1.0,"\uD83D\uDE00":{"$num":"-0"},"home":2147483648.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"ünï":1000000.0,"2":10.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"title":100.0,"10":-2.5}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"title":100.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"nav":{"$num":"Infinity"},"10":0.5}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a.b":9007199254740992.0,"10":{"$num":"-0"},"ünï":{"$num":"-Infinity"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"nav":2147483648.0,"2":{"$num":"-Infinity"},"title":-2.5}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"home":10.0,"10":10.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"nav":-2.5,"title":-2.5}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"title":2.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"b":100.0,"a.b":3.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"ünï":1.0,"a":1000.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"ünï":0.5,"a.b":{"$num":"NaN"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"\uD83D\uDE00":-2.5,"ünï":{"$num":"NaN"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"b":-1.0,"home":1.0,"nav":{"$num":"-Infinity"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"\uD83D\uDE00":1000000.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"10":0.5,"a.b":0.5}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"b":{"$num":"NaN"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a":1.0,"ünï":1000000.0,"10":{"$num":"-Infinity"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"title":{"$num":"NaN"},"\uD83D\uDE00":2.0,"b":0.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a":100.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"10":-1.0,"a.b":0.5,"\uD83D\uDE00":{"$num":"NaN"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"title":{"$num":"NaN"},"10":42.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"title":{"$num":"Infinity"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"home":{"$num":"-Infinity"},"nav":{"$num":"Infinity"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"ünï":1000000.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"\uD83D\uDE00":10.0,"a":1000.0,"2":0.5}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a":2147483648.0,"b":{"$num":"NaN"},"nav":42.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"title":0.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a":1000000.0,"ünï":{"$num":"NaN"},"title":1000000.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"nav":1000000.0,"a":{"$num":"Infinity"},"home":0.5}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"title":0.5}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a.b":0.5,"nav":1000.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"2":9007199254740992.0,"a":10.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"b":{"$num":"Infinity"},"a":1000.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"\uD83D\uDE00":2147483648.0,"ünï":0.0,"home":100.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a":-1.0,"ünï":2.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a.b":1.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"ünï":-2.5,"nav":0.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"2":9007199254740992.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"ünï":9007199254740992.0,"10":1.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"home":{"$num":"Infinity"},"a":{"$num":"-Infinity"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a.b":-1.0,"\uD83D\uDE00":9007199254740992.0,"a":0.5}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"10":0.5}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"title":1000000.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"2":3.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"title":-1.0,"b":10.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"title":3.0,"nav":1000000.0,"ünï":2147483648.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"ünï":42.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a":1000000.0,"\uD83D\uDE00":3.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"ünï":{"$num":"-Infinity"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"title":10.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"ünï":2.0,"10":9007199254740992.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"nav":{"$num":"NaN"},"home":2.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"\uD83D\uDE00":{"$num":"Infinity"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"ünï":2.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"nav":-1.0,"2":2.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a.b":1000000.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"title":2147483648.0,"ünï":{"$num":"-0"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a.b":2147483648.0,"nav":{"$num":"-Infinity"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"10":{"$num":"Infinity"},"title":-2.5}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"ünï":-1.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"title":9007199254740992.0,"b":1.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"home":{"$num":"NaN"},"10":100.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"title":1.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a":{"$num":"NaN"},"ünï":{"$num":"Infinity"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a":{"$num":"-0"},"a.b":-1.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a.b":{"$num":"Infinity"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"title":42.0,"a":2.0,"b":{"$num":"Infinity"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"2":0.5}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"home":1000000.0,"b":2147483648.0,"\uD83D\uDE00":0.5}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"10":{"$num":"NaN"},"ünï":2147483648.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"\uD83D\uDE00":100.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"title":0.0,"10":1.0,"2":{"$num":"NaN"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"nav":-1.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a":-1.0,"title":1000.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"10":100.0,"ünï":0.5,"nav":3.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"home":42.0,"title":{"$num":"-0"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"2":9007199254740992.0,"b":0.5,"10":{"$num":"-Infinity"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"nav":{"$num":"-Infinity"},"a":100.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"b":2147483648.0,"title":100.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a":{"$num":"NaN"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"nav":1.0,"ünï":1000000.0,"home":{"$num":"-Infinity"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"2":{"$num":"NaN"},"a.b":10.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"b":0.5}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"10":{"$num":"-Infinity"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"10":-2.5,"b":-2.5,"a.b":1000000.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"b":0.0,"2":3.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"title":1000.0,"b":1000000.0,"home":1000.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"title":9007199254740992.0,"2":2147483648.0,"10":{"$num":"NaN"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"10":{"$num":"Infinity"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"b":9007199254740992.0,"nav":-1.0,"title":{"$num":"-Infinity"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"title":{"$num":"-0"},"b":2147483648.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"ünï":100.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a":{"$num":"NaN"},"b":{"$num":"-0"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"2":-1.0,"10":1000000.0,"nav":3.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"title":{"$num":"NaN"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"\uD83D\uDE00":{"$num":"NaN"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a":-1.0,"ünï":9007199254740992.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"2":-2.5,"\uD83D\uDE00":9007199254740992.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"b":3.0,"nav":100.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"home":9007199254740992.0,"\uD83D\uDE00":{"$num":"-Infinity"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a.b":{"$num":"NaN"},"nav":{"$num":"Infinity"},"a":-1.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"title":{"$num":"-Infinity"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"10":2147483648.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"10":1000000.0,"a":1000000.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a":-2.5,"title":3.0,"ünï":9007199254740992.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a.b":{"$num":"NaN"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"nav":0.5,"2":3.0,"b":1000.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"home":0.5,"\uD83D\uDE00":42.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a.b":2.0,"nav":0.5}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"\uD83D\uDE00":0.5,"a":0.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"10":0.5,"a.b":42.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"nav":100.0,"10":9007199254740992.0,"b":1000.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"nav":1.0,"home":{"$num":"-Infinity"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"10":1.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"home":3.0,"10":{"$num":"NaN"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"ünï":{"$num":"Infinity"},"title":-2.5}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"\uD83D\uDE00":1000.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a":{"$num":"NaN"},"10":0.5}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"home":2147483648.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"2":1.0,"\uD83D\uDE00":1000000.0,"title":10.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"10":10.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"b":{"$num":"-0"},"10":10.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"home":0.0,"a":2147483648.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"\uD83D\uDE00":{"$num":"-0"}}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"title":-2.5,"a.b":{"$num":"-Infinity"},"home":2147483648.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"b":-2.5,"2":-2.5,"\uD83D\uDE00":9007199254740992.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"title":-2.5}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"10":-1.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"b":1000000.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"10":42.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"2":{"$num":"Infinity"},"a":3.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"a.b":{"$num":"-Infinity"},"2":2.0}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"ünï":1000.0,"a.b":1000000.0}],"ok":{},"post":true}
+{"fn":"Analyze","args":[{"$undefined":true},"line1\nline2",{"nav":3.0}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"line1\nline2","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["./x/**/*.json",{"$undefined":true},{"b":1.0}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":null,"LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["trailing.emoji \uD83D\uDC4D\uD83C\uDFFD mix","a\uD83D\uDE00b\uD83D\uDE00c",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"a\uD83D\uDE00b\uD83D\uDE00c","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":[{"$undefined":true},"src/a/b.ts",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"src/a/b.ts","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix","tab\tseparated",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"tab\tseparated","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["trailing.","trailing.a:b:c",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"trailing.a:b:c","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["src/a/b.ts","./x/**/*.json",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"./x/**/*.json","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["ΣΊΣΥΦΟΣ","ΣΊΣΥΦΟΣ",{"2":9007199254740992.0,"home":{"$num":"Infinity"},"nav":{"$num":"NaN"}}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"ΣΊΣΥΦΟΣ","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":[{"$undefined":true},"{name} has {count} items",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"{name} has {count} items","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["İstanbul","ünïcödékey_name-1",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"ünïcödékey_name-1","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["{name} has {count} items","abc",{"ünï":{"$num":"Infinity"}}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"abc","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["","日本語のテキスト:",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"日本語のテキスト:","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["ünïcödé","cöd",{"\uD83D\uDE00":{"$num":"-Infinity"}}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"cöd","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["straße","trailing.",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"trailing.","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":[{"$undefined":true},{"$undefined":true},{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":null,"LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["E1\n","line1\nline2",{"title":0.5}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"line1\nline2","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["日本語のテキスト","ス",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"ス","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["\uFEFFBOM","\uFEFFbom",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"\uFEFFbom","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["src/a/b.ts",".leadingemoji \uD83D\uDC4D\uD83C\uDFFD mix",{"a":10.0,"nav":{"$num":"-0"}}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":".leadingemoji \uD83D\uDC4D\uD83C\uDFFD mix","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["src/a/b.ts","/a",null],"error":"Value cannot be null. (Parameter 'dictionary')","error_type":"System.ArgumentNullException","post":true}
+{"fn":"Analyze","args":["hello","el",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"el","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":[{"$undefined":true},"HELLO",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"HELLO","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["a:b:cab","emoji \uD83D\uDC4D\uD83C\uDFFD mix",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"emoji \uD83D\uDC4D\uD83C\uDFFD mix","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["é","{name} has {count} itemssrc/a/b.ts",{"10":2147483648.0,"b":0.0,"ünï":{"$num":"NaN"}}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"{name} has {count} itemssrc/a/b.ts","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":[":","{name} has {count} items{name} has {count} items",{"\uD83D\uDE00":2.0,"home":42.0,"2":1.0}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"{name} has {count} items{name} has {count} items","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":[{"$undefined":true},"{name} has {count} itemsns:key.path",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"{name} has {count} itemsns:key.path","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["ount} items","{name} has {count} items",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"{name} has {count} items","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["a\uD83D\uDE00b\uD83D\uDE00c",{"$undefined":true},{"a.b":{"$num":"-Infinity"}}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":null,"LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":[{"$undefined":true},{"$undefined":true},{"\uD83D\uDE00":1000000.0,"title":1.0}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":null,"LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":[{"$undefined":true},"key_name-1Hello World",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"key_name-1Hello World","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["ab","AB",{"title":42.0}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"AB","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["  padded  ","\uD83D\uDE00",{"\uD83D\uDE00":2147483648.0}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"\uD83D\uDE00","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix","trailing.",{"ünï":{"$num":"NaN"}}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"trailing.","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":[{"$undefined":true},{"$undefined":true},{"b":{"$num":"Infinity"},"\uD83D\uDE00":1.0,"home":0.0}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":null,"LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":[":","a.b.c",{"nav":-2.5}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"a.b.c","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["  padded  ","\uFEFFbomemoji \uD83D\uDC4D\uD83C\uDFFD mix",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"\uFEFFbomemoji \uD83D\uDC4D\uD83C\uDFFD mix","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["tab\tseparated",{"$undefined":true},{"a.b":{"$num":"Infinity"}}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":null,"LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["\uFEFFbom\uFEFFbom","HELLOHello World",{"nav":-2.5,"10":0.5}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"HELLOHello World","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["HELLO",{"$undefined":true},{"ünï":10.0}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":null,"LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["\uFEFFbom","trailing.a.b.c",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"trailing.a.b.c","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":[{"$undefined":true},{"$undefined":true},null],"error":"Value cannot be null. (Parameter 'dictionary')","error_type":"System.ArgumentNullException","post":true}
+{"fn":"Analyze","args":["ΣΊΣΥΦΟΣ","\uFEFFbom",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"\uFEFFbom","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["日本語のテキストtrailing.",{"$undefined":true},{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":null,"LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":[":",{"$undefined":true},{"nav":-1.0}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":null,"LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["abc",{"$undefined":true},{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":null,"LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":[{"$undefined":true},"é",{"title":42.0}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"é","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":[{"$undefined":true},"hello world",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"hello world","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["\uFEFFbom日本語のテキスト","trailing.",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"trailing.","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["a",{"$undefined":true},{"nav":1000.0}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":null,"LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":[{"$undefined":true},"\uFEFFbom",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"\uFEFFbom","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":[{"$undefined":true},{"$undefined":true},{"\uD83D\uDE00":{"$num":"-0"}}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":null,"LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":[{"$undefined":true},"é",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"é","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["a..b","key_name-1",{"home":1000000.0}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"key_name-1","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["straße",{"$undefined":true},{"b":{"$num":"NaN"},"a.b":0.5}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":null,"LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["abcé","./x/**/*.json",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"./x/**/*.json","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["ünïcödé",{"$undefined":true},{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":null,"LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["İstanbul",{"$undefined":true},{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":null,"LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":[{"$undefined":true},"straße",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"straße","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["tab\tseparated","{name} has {count} items",{"nav":{"$num":"-0"}}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"{name} has {count} items","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["key_name-1","a",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"a","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["line1\nline2",{"$undefined":true},{"title":-2.5,"nav":2147483648.0}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":null,"LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":[{"$undefined":true},"Hello World",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"Hello World","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["trailing.a\uD83D\uDE00b\uD83D\uDE00c","a\uD83D\uDE00",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"a\uD83D\uDE00","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["tab\tseparated",":",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":":","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":[".leading",{"$undefined":true},{"home":1.0}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":null,"LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["a",".leading",{"\uD83D\uDE00":42.0,"a":{"$num":"-0"}}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":".leading","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":[{"$undefined":true},"line1\nline2",{"ünï":3.0,"10":{"$num":"-0"}}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"line1\nline2","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["ab","trailing.",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"trailing.","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["ab日本語のテキスト",{"$undefined":true},{"b":9007199254740992.0}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":null,"LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixstraße","日本語のテキストa..b",{"title":{"$num":"NaN"}}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"日本語のテキストa..b","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["ab","",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["a.b.c",{"$undefined":true},{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":null,"LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["a..b",{"$undefined":true},{"ünï":2.0,"\uD83D\uDE00":0.5}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":null,"LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["trailing.","emoji \uD83D\uDC4D\uD83C\uDFFD mix",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"emoji \uD83D\uDC4D\uD83C\uDFFD mix","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["日本語のテキスト","キスト",{"ünï":1000.0,"a.b":3.0}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"キスト","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":[":İstanbul","trailing.src/a/b.ts",null],"error":"Value cannot be null. (Parameter 'dictionary')","error_type":"System.ArgumentNullException","post":true}
+{"fn":"Analyze","args":["./x/**/*.json","abc",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"abc","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["\uD83D\uDE00",{"$undefined":true},{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":null,"LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["*/*.J","./x/**/*.json",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"./x/**/*.json","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["İstanbul","l",{"ünï":100.0}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"l","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":[":",":",{"a.b":1.0}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":":","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["hello world","key_name-1ab",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"key_name-1ab","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["./x/**/*.json",{"$undefined":true},{"home":0.5}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":null,"LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["a\uD83D\uDE00b\uD83D\uDE00c","line1\nline2",{"title":10.0}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"line1\nline2","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["s:key.pat","ns:key.path",{"a.b":2.0,"2":42.0,"ünï":2147483648.0}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"ns:key.path","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["abc","a\uD83D\uDE00b\uD83D\uDE00c",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"a\uD83D\uDE00b\uD83D\uDE00c","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":[".leading","a..b",{"10":1000.0}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"a..b","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":[{"$undefined":true},"./x/**/*.json",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"./x/**/*.json","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"StreamForSection","args":[null],"ok":null,"post":true}
+{"fn":"StreamForSection","args":[""],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["   "],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["TCS-1"],"ok":"tc_sci","post":true}
+{"fn":"StreamForSection","args":["TCLSH-2"],"ok":"tc_lit","post":true}
+{"fn":"StreamForSection","args":["1BACSM-1"],"ok":"sm_a","post":true}
+{"fn":"StreamForSection","args":["1BACSE-1"],"ok":"se","post":true}
+{"fn":"StreamForSection","args":["1BACSEG-2"],"ok":"eco","post":true}
+{"fn":"StreamForSection","args":["1BACSH-1"],"ok":"sh","post":true}
+{"fn":"StreamForSection","args":["2BACSMA-1"],"ok":"sm_a","post":true}
+{"fn":"StreamForSection","args":["2BACSMB-1"],"ok":"sm_b","post":true}
+{"fn":"StreamForSection","args":["2BACSP-1"],"ok":"sp","post":true}
+{"fn":"StreamForSection","args":["2BACSVT-2"],"ok":"svt","post":true}
+{"fn":"StreamForSection","args":["2BACSEC-1"],"ok":"eco","post":true}
+{"fn":"StreamForSection","args":["2BACSGC-1"],"ok":"gc","post":true}
+{"fn":"StreamForSection","args":["2BACLET-1"],"ok":"lettres","post":true}
+{"fn":"StreamForSection","args":["2BACSH-1"],"ok":"sh","post":true}
+{"fn":"StreamForSection","args":["2BACAO-1"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["1APIC-1"],"ok":null,"post":true}
+{"fn":"StreamForSection","args":["الأولى رياضية 1"],"ok":"sm_a","post":true}
+{"fn":"MatchSubjects","args":[{}],"ok":{},"post":true}
+{"fn":"MatchSubjects","args":[{"اللغة العربية":14.5,"التاريخ والجغرافيا":12.0,"اللغة الفرنسية":15.25,"اللغة الإنجليزية":16.0,"الفلسفة":11.5,"الرياضيات":17.0,"الفيزياء والكيمياء":16.5,"علوم الحياة والأرض":15.0}],"ok":{"lit_arabic":{"Subject":"اللغة العربية","Average":14.5},"lit_french":{"Subject":"اللغة الفرنسية","Average":15.25},"lit_english":{"Subject":"اللغة الإنجليزية","Average":16},"lit_philosophy":{"Subject":"الفلسفة","Average":11.5},"lit_history":{"Subject":"التاريخ والجغرافيا","Average":12},"sci_math":{"Subject":"الرياضيات","Average":17},"sci_physics":{"Subject":"الفيزياء والكيمياء","Average":16.5},"sci_svt":{"Subject":"علوم الحياة والأرض","Average":15}},"post":true}
+{"fn":"MatchSubjects","args":[{"عربي":10.0,"اللغة العربية":15.0,"تاريخ المغرب":18.0,"الرياضيات المالية":19.0,"التربية الإسلامية":17.0,"الفيزياء":14.0,"phys":13.0,"physique chimie":14.5,"premiere langue":13.5,"deuxieme_langue":12.5,"svt":11.0,"na":{"$num":"NaN"},"inf":{"$num":"Infinity"}}],"ok":{"lit_arabic":{"Subject":"اللغة العربية","Average":15},"lit_french":{"Subject":"premiere langue","Average":13.5},"lit_english":{"Subject":"deuxieme_langue","Average":12.5},"lit_history":{"Subject":"تاريخ المغرب","Average":18},"sci_physics":{"Subject":"physique chimie","Average":14.5},"sci_svt":{"Subject":"svt","Average":11}},"post":true}
+{"fn":"Analyze","args":["primary","tc_sci",{"lit_arabic":12.0,"sci_math":14.0}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"tc_sci","LiteraryAverage":12,"ScienceAverage":14,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":[null,"sm_a",{"lit_arabic":12.0,"sci_math":14.0}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"sm_a","LiteraryAverage":12,"ScienceAverage":14,"Tone":"neutral","Title":"التوجيه حسب الشعب خاص بالسلك التأهيلي","Body":"تحليل الانسجام مع الشعب يعتمد شعب السلك الثانوي التأهيلي، ولا ينطبق على السلك الحالي."},"post":true}
+{"fn":"Analyze","args":["secondary_qualifiant","",{}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"","LiteraryAverage":null,"ScienceAverage":null,"Tone":"neutral","Title":"بانتظار الربط مع النتائج","Body":"تُعبَّأ المعدلات والشعبة تلقائياً من النتائج الدراسية والقسم. إن لم تظهر، استخدم «تحديث من النتائج»."},"post":true}
+{"fn":"Analyze","args":["secondary_qualifiant","sm_a",{"lit_arabic":12.0}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":"sm_a","LiteraryAverage":12,"ScienceAverage":null,"Tone":"neutral","Title":"بانتظار الربط مع النتائج","Body":"يحتاج التحليل إلى الشعبة الحالية ومعدل واحد على الأقل في كل مجموعة من المواد."},"post":true}
+{"fn":"Analyze","args":["secondary_qualifiant",null,{"sci_math":14.0,"lit_arabic":12.0}],"ok":{"Applicable":false,"AlignmentScore":null,"Stream":null,"LiteraryAverage":12,"ScienceAverage":14,"Tone":"neutral","Title":"بانتظار الربط مع النتائج","Body":"يحتاج التحليل إلى الشعبة الحالية ومعدل واحد على الأقل في كل مجموعة من المواد."},"post":true}
+{"fn":"Analyze","args":["secondary_qualifiant","sm_a",{"lit_arabic":10.0,"sci_math":11.5}],"ok":{"Applicable":true,"AlignmentScore":88,"Stream":"sm_a","LiteraryAverage":10,"ScienceAverage":11.5,"Tone":"good","Title":"انسجام جيد مع الشعبة العلمية","Body":"معدل المواد العلمية (11.50) أعلى من الأدبية (10.00) — النتائج تدعم الشعبة الحالية."},"post":true}
+{"fn":"Analyze","args":["secondary_qualifiant","sp",{"lit_arabic":10.0,"lit_french":11.0,"sci_math":10.5,"sci_physics":10.5}],"ok":{"Applicable":true,"AlignmentScore":72,"Stream":"sp","LiteraryAverage":10.5,"ScienceAverage":10.5,"Tone":"good","Title":"انسجام مقبول مع الشعبة العلمية","Body":"المواد العلمية قريبة من الأدبية. يُستحسن تعزيز المواد العلمية الأساسية."},"post":true}
+{"fn":"Analyze","args":["secondary_qualifiant","svt",{"lit_arabic":12.0,"sci_math":10.0}],"ok":{"Applicable":true,"AlignmentScore":48,"Stream":"svt","LiteraryAverage":12,"ScienceAverage":10,"Tone":"warn","Title":"انسجام ضعيف نسبياً","Body":"معدل المواد الأدبية (12.00) أعلى من العلمية (10.00). راجع مدى ملاءمة الشعبة العلمية الحالية."},"post":true}
+{"fn":"Analyze","args":["secondary_qualifiant","eco",{"lit_arabic":14.5,"sci_math":11.0}],"ok":{"Applicable":true,"AlignmentScore":28,"Stream":"eco","LiteraryAverage":14.5,"ScienceAverage":11,"Tone":"danger","Title":"عدم انسجام واضح","Body":"النتائج الأدبية أعلى بكثير. يُفضّل دراسة إعادة التوجيه نحو شعبة أدبية أو علوم إنسانية."},"post":true}
+{"fn":"Analyze","args":["secondary_qualifiant","lettres",{"lit_arabic":15.0,"sci_math":13.5}],"ok":{"Applicable":true,"AlignmentScore":88,"Stream":"lettres","LiteraryAverage":15,"ScienceAverage":13.5,"Tone":"good","Title":"انسجام جيد مع الشعبة الأدبية","Body":"معدل المواد الأدبية (15.00) أعلى من العلمية (13.50) — النتائج تدعم الشعبة الحالية."},"post":true}
+{"fn":"Analyze","args":["secondary_qualifiant","tc_lit",{"lit_arabic":12.0,"sci_math":12.0}],"ok":{"Applicable":true,"AlignmentScore":72,"Stream":"tc_lit","LiteraryAverage":12,"ScienceAverage":12,"Tone":"good","Title":"انسجام مقبول مع الشعبة الأدبية","Body":"المواد الأدبية قريبة من العلمية. يُستحسن تعزيز المواد الأدبية الأساسية."},"post":true}
+{"fn":"Analyze","args":["secondary_qualifiant","sh",{"lit_arabic":10.0,"sci_math":12.0}],"ok":{"Applicable":true,"AlignmentScore":48,"Stream":"sh","LiteraryAverage":10,"ScienceAverage":12,"Tone":"warn","Title":"انسجام ضعيف نسبياً","Body":"معدل المواد العلمية (12.00) أعلى من الأدبية (10.00). راجع مدى ملاءمة الشعبة الأدبية الحالية."},"post":true}
+{"fn":"Analyze","args":["secondary_qualifiant","lettres",{"lit_arabic":10.0,"sci_math":12.5}],"ok":{"Applicable":true,"AlignmentScore":28,"Stream":"lettres","LiteraryAverage":10,"ScienceAverage":12.5,"Tone":"danger","Title":"عدم انسجام واضح","Body":"النتائج العلمية أعلى بكثير. يُفضّل دراسة إعادة التوجيه نحو شعبة علمية."},"post":true}
+{"fn":"Analyze","args":["secondary_qualifiant","other",{"lit_arabic":12.345,"sci_math":14.005}],"ok":{"Applicable":true,"AlignmentScore":60,"Stream":"other","LiteraryAverage":12.345,"ScienceAverage":14.005,"Tone":"ok","Title":"تحليل عام للنتائج","Body":"معدل الأدبية: 12.35 — معدل العلمية: 14.01. قارن النتائج مع متطلبات الشعبة المختارة."},"post":true}
+{"fn":"Analyze","args":["secondary_qualifiant","sm_a",{"lit_arabic":-1.0,"sci_math":21.0,"lit_french":10.005,"sci_physics":12.345}],"ok":{"Applicable":true,"AlignmentScore":88,"Stream":"sm_a","LiteraryAverage":10.005,"ScienceAverage":12.345,"Tone":"good","Title":"انسجام جيد مع الشعبة العلمية","Body":"معدل المواد العلمية (12.35) أعلى من الأدبية (10.01) — النتائج تدعم الشعبة الحالية."},"post":true}

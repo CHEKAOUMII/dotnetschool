@@ -11,6 +11,7 @@ using Pencil2.Application.Timetable;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Pencil2.Application.Grades;
+using Pencil2.Application.Students;
 using Pencil2.Application.Grading;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Lookups;
@@ -626,7 +627,7 @@ public sealed class EfGradeStore : IGradeStore
             .AsNoTracking()
             .Where(s => requestedYears.Contains(s.SchoolYear) && requestedCodes.Contains(s.Code))
             .OrderBy(s => s.Id)
-            .Select(s => new OwnerRow(s.Id, s.Code, s.SchoolYear, s.CycleCode))
+            .Select(s => new OwnerRow(s.Id, s.Code, s.SchoolYear, s.CycleCode, s.ArchivedAt))
             .ToListAsync(ct).ConfigureAwait(false);
         Dictionary<(string SchoolYear, string Code), OwnerRow> owners = [];
         foreach (OwnerRow student in students)
@@ -651,6 +652,11 @@ public sealed class EfGradeStore : IGradeStore
             {
                 throw new StudentValidationException(
                     $"التلميذ بالرمز {code} لا ينتمي إلى السلك التعليمي النشط");
+            }
+
+            if (owner.ArchivedAt is DateTime archivedAt)
+            {
+                throw RosterArchiveException.ForStudent(owner.Id, owner.Code, archivedAt);
             }
 
             record.StudentId = owner.Id;
@@ -806,22 +812,10 @@ public sealed class EfGradeStore : IGradeStore
         }
 
         current.StudentId = record.StudentId;
-        if (record.HasCellValue)
+        current.Grade = record.Grade;
+        if (record.HasCellValue || record.Grade.HasValue || record.Absence is not null)
         {
-            // The importer's cell pair owns both columns: a mark clears a stored
-            // absence and an absence clears a stored mark.
-            current.Grade = record.Grade;
             current.Absence = record.Absence;
-        }
-        else
-        {
-            // Manual grade entry keeps its legacy shape (a grade save) and only
-            // ever adds an absence when one was supplied.
-            current.Grade = record.Grade;
-            if (record.Absence is not null)
-            {
-                current.Absence = record.Absence;
-            }
         }
 
         // R7.6: never clear a manager-resolved teacher identity when the import
@@ -922,7 +916,7 @@ public sealed class EfGradeStore : IGradeStore
             .AsNoTracking()
             .Where(g => g.SchoolYear == schoolYear && g.CycleCode == cycleCode);
 
-    private sealed record OwnerRow(int Id, string Code, string SchoolYear, string CycleCode);
+    private sealed record OwnerRow(int Id, string Code, string SchoolYear, string CycleCode, DateTime? ArchivedAt);
 
     private sealed class ResolvedRow(GradeRecord row, string? code, string? assessment)
     {

@@ -1,0 +1,146 @@
+{"fn":"CanRead","args":["export_abs_mois_10.xlsx"]}
+{"fn":"CanRead","args":["export_abs_mois_10.XLSX"]}
+{"fn":"CanRead","args":["export_abs_mois_10.Xlsx"]}
+{"fn":"CanRead","args":["C:\\Massar\\export_abs_mois_09.xlsx"]}
+{"fn":"CanRead","args":["C:/Massar/export_abs_mois_9.xlsx"]}
+{"fn":"CanRead","args":["export_abs_classe_bc7abddf-5b85-4b5d-b848-15dfab6ef794_mois_10.xlsx"]}
+{"fn":"CanRead","args":["export_abs_classe_bc7abddf-5b85-4b5d-b848-15dfab6ef794_mois_.xlsx"]}
+{"fn":"CanRead","args":["export_abs_etab_bc7abddf-5b85-4b5d-b848-15dfab6ef794_mois_.xlsx"]}
+{"fn":"CanRead","args":["~$export_abs_mois_10.xlsx"]}
+{"fn":"CanRead","args":["C:\\Massar\\~$export_abs_mois_10.xlsx"]}
+{"fn":"CanRead","args":["C:\\Massar\\~$\\export_abs_mois_10.xlsx"]}
+{"fn":"CanRead","args":["~~$export_abs_mois_10.xlsx"]}
+{"fn":"CanRead","args":["export_abs_mois_10.xls"]}
+{"fn":"CanRead","args":["export_abs_mois_10.xlsm"]}
+{"fn":"CanRead","args":["export_abs_mois_10.xlsx "]}
+{"fn":"CanRead","args":["export_abs_mois_10.xlsx."]}
+{"fn":"CanRead","args":[".xlsx"]}
+{"fn":"CanRead","args":["xlsx"]}
+{"fn":"CanRead","args":[""]}
+{"fn":"CanRead","args":["   "]}
+{"fn":"CanRead","args":["\u00a0"]}
+{"fn":"CanRead","args":["غياب.xlsx"]}
+{"fn":"CanRead","args":["foo:export_abs_mois_10.xlsx"]}
+{"fn":"CanRead","args":["export_abs_mois_10.xlsx|zone"]}
+{"fn":"CanRead","args":["export_abs_mois_10.xlsx\n"]}
+{"fn":"CanRead","args":["dir\\file.XLSX"]}
+{"fn":"CanRead","args":["file.xlsx.xlsx"]}
+{"fn":"CanRead","args":["file.XLSX "]}
+{"fn":"IsStudentCode","args":["G123456789"]}
+{"fn":"IsStudentCode","args":["g123456789"]}
+{"fn":"IsStudentCode","args":["A000000000"]}
+{"fn":"IsStudentCode","args":["Z999999999"]}
+{"fn":"IsStudentCode","args":["G12345678"]}
+{"fn":"IsStudentCode","args":["G1234567890"]}
+{"fn":"IsStudentCode","args":[null]}
+{"fn":"IsStudentCode","args":[""]}
+{"fn":"IsStudentCode","args":[" G123456789"]}
+{"fn":"IsStudentCode","args":["G123456789 "]}
+{"fn":"IsStudentCode","args":["G123456789\n"]}
+{"fn":"IsStudentCode","args":["G123456789\r\n"]}
+{"fn":"IsStudentCode","args":["G١٢٣٤٥٦٧٨٩"]}
+{"fn":"IsStudentCode","args":["G۱۲۳۴۵۶۷۸۹"]}
+{"fn":"IsStudentCode","args":["G123456789\u200e"]}
+{"fn":"IsStudentCode","args":["BG12345678"]}
+{"fn":"IsStudentCode","args":["G12345678A"]}
+{"fn":"IsStudentCode","args":["İ123456789"]}
+{"fn":"ParseArabicMonth","args":[null]}
+{"fn":"ParseArabicMonth","args":[""]}
+{"fn":"ParseArabicMonth","args":["   "]}
+{"fn":"ParseArabicMonth","args":["\u00a0"]}
+{"fn":"ParseArabicMonth","args":["1"]}
+{"fn":"ParseArabicMonth","args":["09"]}
+{"fn":"ParseArabicMonth","args":["9"]}
+{"fn":"ParseArabicMonth","args":["10"]}
+{"fn":"ParseArabicMonth","args":["12"]}
+{"fn":"ParseArabicMonth","args":["0"]}
+{"fn":"ParseArabicMonth","args":["13"]}
+{"fn":"ParseArabicMonth","args":["+10"]}
+{"fn":"ParseArabicMonth","args":["-1"]}
+{"fn":"ParseArabicMonth","args":["  7  "]}
+{"fn":"ParseArabicMonth","args":["10.0"]}
+{"fn":"ParseArabicMonth","args":["١"]}
+{"fn":"ParseArabicMonth","args":["١٢"]}
+{"fn":"ParseArabicMonth","args":["۰۹"]}
+{"fn":"ParseArabicMonth","args":["１"]}
+{"fn":"ParseArabicMonth","args":["شتنبر"]}
+{"fn":"ParseArabicMonth","args":["سبتمبر"]}
+{"fn":"ParseArabicMonth","args":["أكتوبر"]}
+{"fn":"ParseArabicMonth","args":["اكتوبر"]}
+{"fn":"ParseArabicMonth","args":["إكتوبر"]}
+{"fn":"ParseArabicMonth","args":["آكتوبر"]}
+{"fn":"ParseArabicMonth","args":["ٱكتوبر"]}
+{"fn":"ParseArabicMonth","args":["أكـتوبر"]}
+{"fn":"ParseArabicMonth","args":["أُكْتُوبر"]}
+{"fn":"ParseArabicMonth","args":["نونبر"]}
+{"fn":"ParseArabicMonth","args":["نوفمبر"]}
+{"fn":"ParseArabicMonth","args":["دجنبر"]}
+{"fn":"ParseArabicMonth","args":["ديسمبر"]}
+{"fn":"ParseArabicMonth","args":["يناير"]}
+{"fn":"ParseArabicMonth","args":["فبراير"]}
+{"fn":"ParseArabicMonth","args":["مارس"]}
+{"fn":"ParseArabicMonth","args":["أبريل"]}
+{"fn":"ParseArabicMonth","args":["ابريل"]}
+{"fn":"ParseArabicMonth","args":["أفريل"]}
+{"fn":"ParseArabicMonth","args":["ماي"]}
+{"fn":"ParseArabicMonth","args":["مايو"]}
+{"fn":"ParseArabicMonth","args":["يونيو"]}
+{"fn":"ParseArabicMonth","args":["يوليوز"]}
+{"fn":"ParseArabicMonth","args":["يوليو"]}
+{"fn":"ParseArabicMonth","args":["غشت"]}
+{"fn":"ParseArabicMonth","args":["أغسطس"]}
+{"fn":"ParseArabicMonth","args":["اغسطس"]}
+{"fn":"ParseArabicMonth","args":["شهر شتنبر"]}
+{"fn":"ParseArabicMonth","args":["10 شتنبر"]}
+{"fn":"ParseArabicMonth","args":["شتنبر يناير"]}
+{"fn":"ParseArabicMonth","args":["  يناير  "]}
+{"fn":"ParseArabicMonth","args":["شتنبر\u00a0"]}
+{"fn":"ParseArabicMonth","args":["SEPTEMBER"]}
+{"fn":"ParseArabicMonth","args":["septembre"]}
+{"fn":"ExtractMonthFromFileName","args":[null]}
+{"fn":"ExtractMonthFromFileName","args":[""]}
+{"fn":"ExtractMonthFromFileName","args":["   "]}
+{"fn":"ExtractMonthFromFileName","args":["export_abs_mois_10.xlsx"]}
+{"fn":"ExtractMonthFromFileName","args":["export_abs_mois_09.xlsx"]}
+{"fn":"ExtractMonthFromFileName","args":["export_abs_mois_9.xlsx"]}
+{"fn":"ExtractMonthFromFileName","args":["export_abs_mois_00.xlsx"]}
+{"fn":"ExtractMonthFromFileName","args":["export_abs_mois_13.xlsx"]}
+{"fn":"ExtractMonthFromFileName","args":["export_abs_mois_1.xlsx"]}
+{"fn":"ExtractMonthFromFileName","args":["C:\\Massar\\export_abs_mois_10\\notes.xlsx"]}
+{"fn":"ExtractMonthFromFileName","args":["C:\\Massar\\export_abs_classe_bc7abddf-5b85-4b5d-b848-15dfab6ef794_mois_10.xlsx"]}
+{"fn":"ExtractMonthFromFileName","args":["export_abs_classe_bc7abddf-5b85-4b5d-b848-15dfab6ef794_mois_.xlsx"]}
+{"fn":"ExtractMonthFromFileName","args":["export_abs_etab_bc7abddf-5b85-4b5d-b848-15dfab6ef794_mois_.xlsx"]}
+{"fn":"ExtractMonthFromFileName","args":["export_abs_MOIS_7.xlsx"]}
+{"fn":"ExtractMonthFromFileName","args":["export_abs_Mois_07.xlsx"]}
+{"fn":"ExtractMonthFromFileName","args":["export_abs_mois_10_mois_11.xlsx"]}
+{"fn":"ExtractMonthFromFileName","args":["export_abs_mois_10.5.xlsx"]}
+{"fn":"ExtractMonthFromFileName","args":["export_abs_mois_0012.xlsx"]}
+{"fn":"ExtractMonthFromFileName","args":["export_abs_mois_١٠.xlsx"]}
+{"fn":"ExtractMonthFromFileName","args":["export_abs_mois_10٢.xlsx"]}
+{"fn":"ExtractMonthFromFileName","args":["file_mois_999999999999.xlsx"]}
+{"fn":"ExtractGuidFromFileName","args":[null]}
+{"fn":"ExtractGuidFromFileName","args":[""]}
+{"fn":"ExtractGuidFromFileName","args":["export_abs_mois_10.xlsx"]}
+{"fn":"ExtractGuidFromFileName","args":["export_abs_classe_bc7abddf-5b85-4b5d-b848-15dfab6ef794_mois_10.xlsx"]}
+{"fn":"ExtractGuidFromFileName","args":["export_abs_classe_BC7ABDDF-5B85-4B5D-B848-15DFAB6EF794_mois_.xlsx"]}
+{"fn":"ExtractGuidFromFileName","args":["export_abs_etab_bc7abddf-5b85-4b5d-b848-15dfab6ef794_mois_.xlsx"]}
+{"fn":"ExtractGuidFromFileName","args":["C:\\cls\\bc7abddf-5b85-4b5d-b848-15dfab6ef794\\export_abs_mois_10.xlsx"]}
+{"fn":"ExtractGuidFromFileName","args":["{bc7abddf-5b85-4b5d-b848-15dfab6ef794}.xlsx"]}
+{"fn":"ExtractGuidFromFileName","args":["export_abs_classe_bc7abddf5b854b5db84815dfab6ef794_mois_.xlsx"]}
+{"fn":"ExtractGuidFromFileName","args":["a_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee_b_11111111-2222-3333-4444-555555555555.xlsx"]}
+{"fn":"ExtractGuidFromFileName","args":["00000000-0000-0000-0000-000000000000.xlsx"]}
+{"fn":"CombineNames","args":["العلوي","محمد"]}
+{"fn":"CombineNames","args":[null,null]}
+{"fn":"CombineNames","args":["",""]}
+{"fn":"CombineNames","args":["العلوي",null]}
+{"fn":"CombineNames","args":[null,"محمد"]}
+{"fn":"CombineNames","args":["  العلوي  ","  محمد  "]}
+{"fn":"CombineNames","args":["   ",""]}
+{"fn":"CombineNames","args":["a  b","c"]}
+{"fn":"CombineNames","args":["العلوي\nمحمد",null]}
+{"fn":"CombineNames","args":["\u200eالعلوي\u200f","محمد"]}
+{"fn":"CombineNames","args":["\u202aاسم\u202c","ثاني"]}
+{"fn":"CombineNames","args":["\u00a0العلوي\u00a0","محمد"]}
+{"fn":"CombineNames","args":["0","1"]}
+{"fn":"CombineNames","args":["فقط",""]}
+{"fn":"CombineNames","args":["","فقط"]}

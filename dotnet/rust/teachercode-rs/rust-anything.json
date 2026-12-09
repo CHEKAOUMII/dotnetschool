@@ -1,0 +1,34 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/Teachers/TeacherCode.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "teachercode-rs",
+  "exports": [
+    {
+      "name": "TryNormalizeCin",
+      "file": "src/Pencil2.Application/Teachers/TeacherCode.cs",
+      "line": 18,
+      "params": [
+        {
+          "name": "rawCin",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string?",
+      "prototype": "Pencil2.Application.Teachers.TeacherCode.TryNormalizeCin(string? rawCin)"
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}

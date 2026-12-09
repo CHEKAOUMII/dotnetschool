@@ -26,6 +26,7 @@ public sealed class ExamCountEdit
 public sealed class SubjectWeightEdit
 {
     public string CycleCode { get; set; } = string.Empty;
+    public string? LevelCode { get; set; }
     public string? SubjectCode { get; set; }
     public int ExamWeightBps { get; set; }
     public int ActivityWeightBps { get; set; }

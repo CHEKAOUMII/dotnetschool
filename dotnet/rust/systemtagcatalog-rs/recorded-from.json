@@ -1,0 +1,15 @@
+{
+  "unit": "src/Pencil2.Application/Staff/SystemTagCatalog.cs",
+  "files": 1,
+  "fingerprint": "1c2f4b1e2de62594",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 1119,
+  "cases_hash": "9828e6f2515187b5",
+  "generated": 1119,
+  "dropped": 0,
+  "inapplicable": 0
+}

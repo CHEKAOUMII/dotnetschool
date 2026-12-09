@@ -1,0 +1,114 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/Students/StudentValidation.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "studentvalidation-rs",
+  "exports": [
+    {
+      "name": "RequireSchoolYear",
+      "file": "src/Pencil2.Application/Students/StudentValidation.cs",
+      "line": 48,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.Students.StudentValidation.RequireSchoolYear(string? value)"
+    },
+    {
+      "name": "NormalizeYear",
+      "file": "src/Pencil2.Application/Students/StudentValidation.cs",
+      "line": 66,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.Students.StudentValidation.NormalizeYear(string? value)"
+    },
+    {
+      "name": "NormalizePagination",
+      "file": "src/Pencil2.Application/Students/StudentValidation.cs",
+      "line": 107,
+      "params": [
+        {
+          "name": "page",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        },
+        {
+          "name": "pageSize",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(int Page, int PageSize, int Offset)",
+      "prototype": "Pencil2.Application.Students.StudentValidation.NormalizePagination(int page, int pageSize)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "RequireFields",
+      "file": "src/Pencil2.Application/Students/StudentValidation.cs",
+      "line": 34,
+      "reason": "takes or returns `object`: values of any type"
+    },
+    {
+      "name": "RequireDate",
+      "file": "src/Pencil2.Application/Students/StudentValidation.cs",
+      "line": 69,
+      "reason": "uses the type `DateOnly`"
+    },
+    {
+      "name": "OptionalDate",
+      "file": "src/Pencil2.Application/Students/StudentValidation.cs",
+      "line": 96,
+      "reason": "uses the type `DateOnly`"
+    },
+    {
+      "name": "BuildPaged",
+      "file": "src/Pencil2.Application/Students/StudentValidation.cs",
+      "line": 116,
+      "reason": "generic"
+    },
+    {
+      "name": "NormalizeAliases",
+      "file": "src/Pencil2.Application/Students/StudentValidation.cs",
+      "line": 127,
+      "reason": "takes or returns `object`: values of any type"
+    }
+  ],
+  "end_state": "scaffold"
+}

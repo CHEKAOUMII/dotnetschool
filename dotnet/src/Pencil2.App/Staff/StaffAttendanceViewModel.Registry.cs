@@ -1,7 +1,10 @@
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Services;
+using Pencil2.App.Services.Pilot;
 using Pencil2.Application.Staff;
+using Pencil2.Contracts;
 using Pencil2.Domain.Calendar;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Staff;
 using Pencil2.Domain.Teachers;
 
@@ -58,23 +61,35 @@ public sealed partial class StaffAttendanceViewModel
         }
     }
 
-    public string AbsencesStatLabel => _localizer.GetString("StaffAttendance.StatAbsencesLabel", CurrentMonthName);
+    public string AbsencesStatLabel => IsServerReadOnly
+        ? "غيابات اليوم"
+        : _localizer.GetString("StaffAttendance.StatAbsencesLabel", CurrentMonthName);
 
-    public string AbsencesStatHint => !IsCurrentYearSelected && !string.IsNullOrWhiteSpace(SchoolYear)
-        ? _localizer.GetString("StaffAttendance.HistoricalMonthNotice", CurrentMonthName, SchoolYear)
-        : _localizer.GetString("StaffAttendance.CurrentMonthRecords");
+    public string AbsencesStatHint => IsServerReadOnly
+        ? "سجلات الغياب في تاريخ الشاشة"
+        : !IsCurrentYearSelected && !string.IsNullOrWhiteSpace(SchoolYear)
+            ? _localizer.GetString("StaffAttendance.HistoricalMonthNotice", CurrentMonthName, SchoolYear)
+            : _localizer.GetString("StaffAttendance.CurrentMonthRecords");
 
-    public string LatesStatLabel => _localizer.GetString("StaffAttendance.StatLatesLabel", CurrentMonthName);
+    public string LatesStatLabel => IsServerReadOnly
+        ? "تأخرات اليوم"
+        : _localizer.GetString("StaffAttendance.StatLatesLabel", CurrentMonthName);
 
-    public string LatesStatHint => !IsCurrentYearSelected && !string.IsNullOrWhiteSpace(SchoolYear)
-        ? _localizer.GetString("StaffAttendance.HistoricalMonthNotice", CurrentMonthName, SchoolYear)
-        : _localizer.GetString("StaffAttendance.CurrentMonthRecords");
+    public string LatesStatHint => IsServerReadOnly
+        ? "سجلات التأخر في تاريخ الشاشة"
+        : !IsCurrentYearSelected && !string.IsNullOrWhiteSpace(SchoolYear)
+            ? _localizer.GetString("StaffAttendance.HistoricalMonthNotice", CurrentMonthName, SchoolYear)
+            : _localizer.GetString("StaffAttendance.CurrentMonthRecords");
 
-    public string YearTotalStatLabel => _localizer.GetString("StaffAttendance.StatYearTotalLabel");
+    public string YearTotalStatLabel => IsServerReadOnly
+        ? "أساتذة السلك"
+        : _localizer.GetString("StaffAttendance.StatYearTotalLabel");
 
-    public string YearTotalStatHint => string.IsNullOrWhiteSpace(SchoolYear)
-        ? string.Empty
-        : _localizer.GetString("StaffAttendance.StatYearHint", SchoolYear);
+    public string YearTotalStatHint => IsServerReadOnly
+        ? string.IsNullOrWhiteSpace(SchoolYear) ? string.Empty : $"الأساتذة النشطون في {SchoolYear}"
+        : string.IsNullOrWhiteSpace(SchoolYear)
+            ? string.Empty
+            : _localizer.GetString("StaffAttendance.StatYearHint", SchoolYear);
 
     private void NotifyStatLabelsChanged()
     {
@@ -289,6 +304,12 @@ public sealed partial class StaffAttendanceViewModel
 
     private async Task LoadAsync(CancellationToken ct)
     {
+        if (IsServerReadOnly)
+        {
+            await QueryPageAsync(ct).ConfigureAwait(true);
+            return;
+        }
+
         Stats = await _service.GetStatsAsync(ct).ConfigureAwait(true);
         await QueryPageAsync(ct).ConfigureAwait(true);
     }
@@ -402,7 +423,11 @@ public sealed partial class StaffAttendanceViewModel
         using IDisposable listBusy = BeginListLoading();
         try
         {
-            Stats = await _service.GetStatsAsync(ct).ConfigureAwait(true);
+            if (!IsServerReadOnly)
+            {
+                Stats = await _service.GetStatsAsync(ct).ConfigureAwait(true);
+            }
+
             await QueryPageAsync(ct).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
@@ -473,6 +498,12 @@ public sealed partial class StaffAttendanceViewModel
 
     private async Task QueryPageAsync(CancellationToken ct)
     {
+        if (IsServerReadOnly)
+        {
+            await QueryServerScreenAsync(ct).ConfigureAwait(true);
+            return;
+        }
+
         int queryRequestId = ++_queryRequestId;
         AttendanceType? typeFilter = FilterTypeCode switch
         {
@@ -612,5 +643,164 @@ public sealed partial class StaffAttendanceViewModel
     {
         OnPropertyChanged(nameof(RangeText));
         OnPropertyChanged(nameof(CounterText));
+    }
+
+    private async Task QueryServerScreenAsync(CancellationToken ct)
+    {
+        int queryRequestId = ++_queryRequestId;
+        if (!string.IsNullOrWhiteSpace(FilterDate) && !TryParseDate(FilterDate, out _))
+        {
+            FilterDateError = _localizer.GetString("StaffAttendance.InvalidFilterDate");
+            return;
+        }
+
+        DateOnly attendanceDate = ResolveServerAttendanceDate();
+        FilterDateError = null;
+        ErrorMessage = null;
+
+        if (_teachersStaffScreen is null)
+        {
+            throw new BusinessRuleException(
+                "عميل شاشة الحضور غير مسجّل في وضع الخادم.",
+                "PILOT_SCREEN_NOT_REGISTERED");
+        }
+
+        bool cacheMatches = _cachedServerAttendance is not null
+            && string.Equals(_cachedServerAttendance.SchoolYear, SchoolYear, StringComparison.Ordinal)
+            && _cachedServerAttendance.Date == attendanceDate;
+        if (!cacheMatches)
+        {
+            _pilotSession?.SyncDestination(_actor.Current.CycleCode, SchoolYear);
+            StaffAttendanceScreenResponse screen = await _teachersStaffScreen
+                .LoadStaffAttendanceAsync(SchoolYear, attendanceDate, ct)
+                .ConfigureAwait(true);
+            if (queryRequestId != _queryRequestId || ct.IsCancellationRequested)
+            {
+                return;
+            }
+
+            _cachedServerAttendance = screen;
+        }
+
+        StaffAttendanceScreenResponse loaded = _cachedServerAttendance
+            ?? throw new BusinessRuleException("تعذر تحميل شاشة الحضور من الخادم.", "PILOT_SCREEN_EMPTY");
+        if (queryRequestId != _queryRequestId || ct.IsCancellationRequested)
+        {
+            return;
+        }
+
+        List<StaffAttendanceEntryDto> matched = loaded.Entries
+            .Where(MatchesServerAttendanceFilter)
+            .ToList();
+        int newTotal = matched.Count;
+        int newTotalPages = Math.Max(1, (int)Math.Ceiling((double)newTotal / PageSize));
+        int effectivePage = Math.Clamp(Page, 1, newTotalPages);
+        if (effectivePage != _page)
+        {
+            _page = effectivePage;
+            OnPropertyChanged(nameof(Page));
+        }
+
+        int offset = (effectivePage - 1) * PageSize;
+        List<StaffAttendanceGridRow> rows = new(Math.Min(PageSize, Math.Max(0, matched.Count - offset)));
+        for (int i = offset; i < matched.Count && i < offset + PageSize; i++)
+        {
+            rows.Add(ToGridRow(i + 1, MapServerAttendanceRow(loaded, matched[i])));
+        }
+
+        Rows = rows;
+        Total = newTotal;
+        TotalPages = newTotalPages;
+        Stats = new StaffAttendanceMonthStats(
+            loaded.Entries.Count(static entry => AttendanceTypeCodes.Parse(entry.Status) == AttendanceType.Absence),
+            loaded.Entries.Count(static entry => AttendanceTypeCodes.Parse(entry.Status) == AttendanceType.Late),
+            loaded.TotalTeachers);
+        if (SelectedRow is not null && !Rows.Any(row => row.Record.Id == SelectedRow.Record.Id))
+        {
+            SelectedRow = null;
+        }
+
+        UpdateRangeAndCounter();
+        NotifyStatLabelsChanged();
+    }
+
+    private DateOnly ResolveServerAttendanceDate()
+    {
+        if (TryParseDate(FilterDate, out DateOnly parsed))
+        {
+            return parsed;
+        }
+
+        DateOnly today = DateOnly.FromDateTime(_clock.GetLocalNow().DateTime);
+        _isSyncingFilterDate = true;
+        try
+        {
+            _filterDate = today.ToString(DisplayDateFormat, Invariant);
+            _filterDateValue = today.ToDateTime(TimeOnly.MinValue);
+        }
+        finally
+        {
+            _isSyncingFilterDate = false;
+        }
+
+        OnPropertyChanged(nameof(FilterDate));
+        OnPropertyChanged(nameof(FilterDateValue));
+        NotifyFilterStateChanged();
+        return today;
+    }
+
+    private bool MatchesServerAttendanceFilter(StaffAttendanceEntryDto entry)
+    {
+        if (!string.IsNullOrWhiteSpace(FilterTypeCode))
+        {
+            string? expected = FilterTypeCode.Trim();
+            if (!string.Equals(entry.Status?.Trim(), expected, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(FilterTeacherQuery)
+            && (entry.TeacherName ?? string.Empty).Contains(FilterTeacherQuery.Trim(), StringComparison.OrdinalIgnoreCase) == false)
+        {
+            return false;
+        }
+
+        return true;
+    }
+
+    private static StaffAttendanceRow MapServerAttendanceRow(
+        StaffAttendanceScreenResponse screen,
+        StaffAttendanceEntryDto entry)
+    {
+        AttendanceType type = AttendanceTypeCodes.Parse(entry.Status) ?? AttendanceType.Absence;
+        int? lateMinutes = null;
+        if (type == AttendanceType.Late && entry.Hours is double hours && hours > 0)
+        {
+            int minutes = (int)Math.Round(hours * 60d, MidpointRounding.AwayFromZero);
+            if (minutes > 0)
+            {
+                lateMinutes = minutes;
+            }
+        }
+
+        int id = entry.Id is > 0 and <= int.MaxValue ? (int)entry.Id : 0;
+        int? teacherId = entry.TeacherId is long rawTeacherId && rawTeacherId is > 0 and <= int.MaxValue
+            ? (int)rawTeacherId
+            : null;
+        StaffAttendanceRecord record = new()
+        {
+            Id = id,
+            TeacherId = teacherId,
+            TeacherName = entry.TeacherName,
+            AttendanceDate = screen.Date,
+            Type = type,
+            AbsencePeriod = AbsencePeriod.FullDay,
+            Reason = entry.Reason,
+            Notes = entry.Notes,
+            LateDuration = lateMinutes,
+            SchoolYear = screen.SchoolYear,
+        };
+        return new StaffAttendanceRow(record, []);
     }
 }

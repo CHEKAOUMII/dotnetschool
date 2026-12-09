@@ -151,26 +151,15 @@
             <TextBlock Text="{Binding SheetSummaryText}" Style="{StaticResource Ui.Text.BodyStrong}"
                        TextWrapping="Wrap" Margin="0,0,0,8" />
             <WrapPanel>
-              <Button Style="{StaticResource Ui.Button.Toolbar}" Command="{Binding PreviewPdfCommand}"
-                      AutomationProperties.Name="معاينة وحفظ PDF" Margin="0,0,8,0">
-                <StackPanel Orientation="Horizontal">
-                  <TextBlock Text="{x:Static ui:Icons.Document}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
-                  <TextBlock Text="معاينة / حفظ PDF" VerticalAlignment="Center" />
-                </StackPanel>
-              </Button>
-              <Button Style="{StaticResource Ui.Button.Toolbar}" Command="{Binding PrintCommand}"
-                      AutomationProperties.Name="طباعة ورقة التنقيط" Margin="0,0,8,0">
-                <StackPanel Orientation="Horizontal">
-                  <TextBlock Text="{x:Static ui:Icons.Print}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
-                  <TextBlock Text="طباعة" VerticalAlignment="Center" />
-                </StackPanel>
-              </Button>
-              <Button Style="{StaticResource Ui.Button.Toolbar}" Command="{Binding ExportExcelCommand}"
-                      AutomationProperties.Name="تصدير قالب Excel">
-                <StackPanel Orientation="Horizontal">
-                  <TextBlock Text="{x:Static ui:Icons.Export}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
-                  <TextBlock Text="قالب Excel" VerticalAlignment="Center" />
-                </StackPanel>
+              <Button Style="{StaticResource Ui.Button.PreviewPdf}" Command="{Binding PreviewPdfCommand}"
+                      AutomationProperties.Name="معاينة ورقة التنقيط" Margin="0,0,8,0">
+                <Button.ContextMenu>
+                  <ContextMenu FlowDirection="RightToLeft"
+                               DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                    <MenuItem Header="طباعة ورقة التنقيط" Command="{Binding PrintCommand}" />
+                    <MenuItem Header="تصدير قالب Excel" Command="{Binding ExportExcelCommand}" />
+                  </ContextMenu>
+                </Button.ContextMenu>
               </Button>
             </WrapPanel>
             <ui:InfoBar Severity="Warning" Message="{Binding AssignmentWarningMessage}"

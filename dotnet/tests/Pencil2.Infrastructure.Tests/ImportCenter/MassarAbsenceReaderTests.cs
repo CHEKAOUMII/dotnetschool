@@ -3,8 +3,10 @@
 // L3 (multi-month, 10 month blocks, self-check), L4 (establishment summary rejection),
 // lock files, unknown templates, and hidden sheets.
 using System.Globalization;
+using System.Security.Cryptography;
 using ClosedXML.Excel;
 using Pencil2.Application.ImportCenter;
+using Pencil2.Application.ImportCenter.Absences;
 using Pencil2.Infrastructure.ImportCenter.Readers;
 using Xunit;
 
@@ -554,6 +556,141 @@ public sealed class MassarAbsenceReaderTests
 
             Assert.Equal(2, result.Rows.Count);
             Assert.DoesNotContain(result.Rows, r => r.Values[MassarAbsenceLayout.RowKeys.Code] == "G999999999");
+        }
+        finally
+        {
+            DeleteFile(path);
+        }
+    }
+
+    // --- Identity probe (F09): header-only read bound to the workbook bytes ---
+
+    [Fact]
+    public async Task ProbeL1IdentityMatchesReaderMetadataAndHashesTheSameBytes()
+    {
+        using var workbook = BuildL1Workbook(
+            [new L1Student("10000001", "G123456789", "العلوي", "محمد", "1", "2", "0", "0")]);
+
+        string path = SaveWorkbook(workbook, "export_abs_mois_10.xlsx");
+        try
+        {
+            var probe = new MassarAbsenceIdentityProbe();
+            MassarAbsenceIdentityProbeResult result = await probe.ReadIdentityAsync(path);
+
+            Assert.Equal(MassarAbsenceLayout.LayoutL1, result.Identity.Layout);
+            Assert.Equal(SampleSchoolCode, result.Identity.SchoolCode);
+            Assert.Equal(SampleSchoolName, result.Identity.SchoolName);
+            Assert.Equal(SampleSchoolYear, result.Identity.SchoolYear);
+            Assert.Equal(SampleLevel, result.Identity.Level);
+            Assert.Equal(SampleSection, result.Identity.Section);
+            Assert.Equal("10", result.Identity.Month);
+            Assert.Equal(SampleClassGuid, result.Identity.ClassGuid);
+            Assert.Equal(SampleNefstat, result.Identity.Nefstat);
+            Assert.Equal(SampleSession, result.Identity.Session);
+
+            // Fingerprint is the SHA-256 of the exact probed bytes (probe -> preview binding).
+            string expectedHash;
+            using (var stream = File.OpenRead(path))
+            {
+                expectedHash = Convert.ToHexString(SHA256.HashData(stream));
+            }
+
+            Assert.Equal(expectedHash, result.SourceSha256);
+
+            // Probe identity and full-reader metadata describe the same header.
+            ImportReadResult read = await new MassarAbsenceReader().ReadWithMetadataAsync(path);
+            Assert.Equal(
+                MassarAbsenceIdentity.FromMetadata(read.Metadata),
+                result.Identity);
+        }
+        finally
+        {
+            DeleteFile(path);
+        }
+    }
+
+    [Fact]
+    public async Task ProbeL2IdentityHasNoSchoolCodeOrNefstat()
+    {
+        using var workbook = BuildL2Workbook(
+            10, "أكتوبر", [new L2Student("G123456789", "العلوي", "محمد", 0, 0, 0, 0)]);
+
+        string path = SaveWorkbook(workbook, $"export_abs_classe_{SampleClassGuid}_mois_10.xlsx");
+        try
+        {
+            MassarAbsenceIdentityProbeResult result =
+                await new MassarAbsenceIdentityProbe().ReadIdentityAsync(path);
+
+            Assert.Equal(MassarAbsenceLayout.LayoutL2, result.Identity.Layout);
+            Assert.Equal("10", result.Identity.Month);
+            Assert.Equal(string.Empty, result.Identity.SchoolCode);
+            Assert.Equal(string.Empty, result.Identity.Nefstat);
+            Assert.Equal(SampleSchoolYear, result.Identity.SchoolYear);
+            Assert.Equal(SampleLevel, result.Identity.Level);
+            Assert.Equal(SampleSection, result.Identity.Section);
+            Assert.NotNull(result.SourceSha256);
+        }
+        finally
+        {
+            DeleteFile(path);
+        }
+    }
+
+    [Fact]
+    public async Task ProbeL3IdentityIsYearlyWithoutMonth()
+    {
+        using var workbook = BuildL3Workbook(
+            [new L3Student("G123456789", "العلوي", "محمد", [new L3MonthData(9, 1, 2, 3, 4)])]);
+
+        string path = SaveWorkbook(workbook, $"export_abs_classe_{SampleClassGuid}_mois_.xlsx");
+        try
+        {
+            MassarAbsenceIdentityProbeResult result =
+                await new MassarAbsenceIdentityProbe().ReadIdentityAsync(path);
+
+            Assert.Equal(MassarAbsenceLayout.LayoutL3, result.Identity.Layout);
+            Assert.Equal(string.Empty, result.Identity.Month);
+            Assert.Equal(SampleClassGuid, result.Identity.ClassGuid);
+            Assert.Equal(SampleSchoolYear, result.Identity.SchoolYear);
+            Assert.Equal(SampleLevel, result.Identity.Level);
+            Assert.Equal(SampleSection, result.Identity.Section);
+        }
+        finally
+        {
+            DeleteFile(path);
+        }
+    }
+
+    [Fact]
+    public async Task ProbeRefusesL4EstablishmentSummary()
+    {
+        using var workbook = BuildL4Workbook();
+
+        string path = SaveWorkbook(workbook, $"export_abs_etab_{SampleClassGuid}_mois_.xlsx");
+        try
+        {
+            ImportReadException ex = await Assert.ThrowsAsync<ImportReadException>(
+                () => new MassarAbsenceIdentityProbe().ReadIdentityAsync(path));
+
+            Assert.Equal(ImportErrorCodes.AbsenceSummaryNotImportable, ex.Code);
+        }
+        finally
+        {
+            DeleteFile(path);
+        }
+    }
+
+    [Fact]
+    public async Task ProbeUnknownTemplateThrowsImportTemplateException()
+    {
+        using var workbook = new XLWorkbook();
+        workbook.AddWorksheet("UnknownSheet");
+
+        string path = SaveWorkbook(workbook, "unknown.xlsx");
+        try
+        {
+            await Assert.ThrowsAsync<ImportTemplateException>(
+                () => new MassarAbsenceIdentityProbe().ReadIdentityAsync(path));
         }
         finally
         {

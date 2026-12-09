@@ -1,0 +1,67 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/Teachers/AffiliationCorrection.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "affiliationcorrection-rs",
+  "exports": [
+    {
+      "name": "FingerprintAbsent",
+      "file": "src/Pencil2.Application/Teachers/AffiliationCorrection.cs",
+      "line": 114,
+      "params": [
+        {
+          "name": "teacherId",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        },
+        {
+          "name": "schoolYear",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "cycleCode",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.Teachers.AffiliationCorrection.FingerprintAbsent(int teacherId, string schoolYear, string cycleCode)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "For",
+      "file": "src/Pencil2.Application/Teachers/AffiliationCorrection.cs",
+      "line": 64,
+      "reason": "`CorrectionOperation.Capability` uses the type `Capability`, which is not a plain record or class (generic, inherited, with constructor arguments, public fields, or declared twice)"
+    },
+    {
+      "name": "Fingerprint",
+      "file": "src/Pencil2.Application/Teachers/AffiliationCorrection.cs",
+      "line": 97,
+      "reason": "`TeacherCycleAffiliation.Source` uses the type `AffiliationSource`"
+    },
+    {
+      "name": "Validate",
+      "file": "src/Pencil2.Application/Teachers/AffiliationCorrection.cs",
+      "line": 126,
+      "reason": "returns nothing: the recording only compares return values, so a port that does nothing would pass"
+    }
+  ],
+  "end_state": "scaffold"
+}

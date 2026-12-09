@@ -60,6 +60,9 @@ public static class SubjectCatalog
             ["CONSTRUCTION"] = "البناء والأشغال العامة",
             ["SEWING"] = "الخياطة",
             ["HAIRDRESSING"] = "الحلاقة والتجميل",
+            ["SCIENTIFIC_ACTIVITY"] = "النشاط العلمي",
+            ["ART_EDUCATION"] = "التربية الفنية",
+            ["AMAZIGH"] = "اللغة الأمازيغية",
         };
 
     /// <summary>

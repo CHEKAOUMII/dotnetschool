@@ -1,0 +1,40 @@
+{"fn":"Classify","args":["2A31101110","2BAC-PC1"]}
+{"fn":"Classify","args":["3A31101110","1APIC-1"]}
+{"fn":"Classify","args":["٣A٣١١٠١١١٠",null]}
+{"fn":"Classify","args":["2a31101110","TC-S1"]}
+{"fn":"Classify","args":[null,"1APIC-1"]}
+{"fn":"Classify","args":[null,"2BAC-PC1"]}
+{"fn":"Classify","args":[null,"TC-S1"]}
+{"fn":"Classify","args":[null,"TCS-1"]}
+{"fn":"Classify","args":[null,"6AP-2"]}
+{"fn":"Classify","args":[null,"1AP-1"]}
+{"fn":"Classify","args":[null,"3APIC-1"]}
+{"fn":"Classify","args":["3APIC-1",null]}
+{"fn":"Classify","args":[null,"3APIC-1"]}
+{"fn":"Classify","args":[null,"1APIC:G2"]}
+{"fn":"Classify","args":[null,"1APIC-1:G2"]}
+{"fn":"Classify","args":[null,"1AC-2"]}
+{"fn":"Classify","args":[null,"2AC-1"]}
+{"fn":"Classify","args":[null,"3AC"]}
+{"fn":"Classify","args":[null,"ASCG-1"]}
+{"fn":"Classify","args":[null,"TCASCG"]}
+{"fn":"Classify","args":["الأولى إعدادي","6AP-2"]}
+{"fn":"Classify","args":["الأولى إعدادي","2BAC-PC1"]}
+{"fn":"Classify","args":["الثانوي التأهيلي",null]}
+{"fn":"Classify","args":["الجذع المشترك",null]}
+{"fn":"Classify","args":["الابتدائي","6AP-2"]}
+{"fn":"Classify","args":[null,"1APIC_1"]}
+{"fn":"Classify","args":[null,"1APIC–1"]}
+{"fn":"Classify","args":["  2A31101110  ","6AP-2"]}
+{"fn":"Classify","args":[null,null]}
+{"fn":"Classify","args":["","TC-S1"]}
+{"fn":"Classify","args":["2A3110111","1APIC-1"]}
+{"fn":"Classify","args":["2A31101110:G1","2BAC-PC1"]}
+{"fn":"Classify","args":["İstanbul",null]}
+{"fn":"Classify","args":[null,"tc-s1"]}
+{"fn":"Classify","args":[null,"1apic-1:g٢"]}
+{"fn":"Classify","args":["pratique TC",null]}
+{"fn":"Classify","args":[null,"TCL-1"]}
+{"fn":"Classify","args":[null,"1BAC-SE"]}
+{"fn":"Classify","args":["2A31101110",null]}
+{"fn":"Classify","args":["الإعدادي",null]}

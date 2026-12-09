@@ -1,3 +1,4 @@
+using System.Reflection;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Grades;
 using Pencil2.Application.ImportCenter.Fet;
@@ -531,12 +532,66 @@ public sealed class ContinuousAssessmentMarksServiceTests
 
         ContinuousAssessmentMarksCatalog catalog = await world.Service.GetCatalogAsync(world.Year, "1APIC-1");
 
-        Assert.Contains(catalog.Sections, option => option.Key == "1APIC-1");
+        Assert.Contains(catalog.Sections, option => option.Key == "1APIC-1" && option.LevelCode == "1AC");
         Assert.Contains(catalog.Sections, option => option.Key == "قسم قديم");
         Assert.DoesNotContain(catalog.Subjects, option => option.Key == "CONDUCT");
         Assert.Contains(catalog.Subjects, option => option.Label == "نشاط حر (تاريخي)");
         Assert.DoesNotContain(catalog.Subjects, option => option.Label.Contains("مادة أخرى", StringComparison.Ordinal));
         Assert.Contains(catalog.Subjects, option => option.Key == "ARABIC");
+    }
+
+    [Fact]
+    public async Task LegacyAssessmentLabelsProduceOneSubjectAndKeepTheirSeparateMarks()
+    {
+        var references = DispatchProxy.Create<IReferenceDataService, ReferenceCatalogProxy>();
+        ((ReferenceCatalogProxy)references).Subjects =
+        [
+            new("الاجتماعيات (فرض 1)", "الاجتماعيات (فرض 1)"),
+            new("الاجتماعيات (فرض 2)", "الاجتماعيات (فرض 2)"),
+            new("SOCIAL_STUDIES", "الاجتماعيات (الفرض الثالث)"),
+        ];
+        var world = new World { ReferenceData = references };
+        world.AddSection("1APIC-1");
+        world.AddStudent("M1", "سلمى", "1APIC-1");
+        world.AddGrade(Mark("M1", "EXAM_1", 10, subjectCode: "الاجتماعيات (فرض 1)", subject: "الاجتماعيات (فرض 1)"));
+        var second = Legacy("M1", "الاجتماعيات", 14);
+        second.SubjectCode = "الاجتماعيات (فرض 2)";
+        world.AddGrade(second);
+        world.AddGrade(Legacy("M1", "الاجتماعيات (الفرض الثالث)", 18));
+
+        ContinuousAssessmentMarksCatalog catalog = await world.Service.GetCatalogAsync(world.Year, "1APIC-1");
+        ContinuousAssessmentFilterOption subject = Assert.Single(catalog.Subjects);
+        Assert.Equal("الاجتماعيات", subject.Label);
+        Assert.Equal("SOCIAL_STUDIES", subject.Key);
+        ContinuousAssessmentMarksSheet sheet = await world.Sheet("1APIC-1", subject.Key);
+        ContinuousAssessmentMarksRow row = Assert.Single(sheet.Rows);
+        Assert.Equal([10d, 14d, 18d], row.Cells.Select(cell => cell.Mark!.Value));
+        Assert.Equal(14, row.Average);
+    }
+
+    [Fact]
+    public async Task SheetPopulatesMentionAndPassingStatusFromActiveCalculationPolicy()
+    {
+        var world = new World { Cycle = CycleCodes.Qualifiant };
+        world.Rules.Resolve = _ => new RuleSetPayload
+        {
+            RuleSet = new StageRuleSet { Id = 1, Status = RuleSetStatuses.Active },
+            CalculationPolicy = CalculationPolicy.Legacy(1, 1, CycleCodes.Qualifiant),
+        };
+        world.AddSection("1BAC-1", level: "1BAC");
+        world.AddStudent("M1", "سلمى", "1BAC-1", level: "1BAC");
+        world.AddStudent("M2", "آدم", "1BAC-1", level: "1BAC");
+        world.AddGrade(Mark("M1", "EXAM_1", 17, section: "1BAC-1"));
+        world.AddGrade(Mark("M2", "EXAM_1", 8, section: "1BAC-1"));
+
+        ContinuousAssessmentMarksSheet sheet = await world.Sheet("1BAC-1");
+
+        ContinuousAssessmentMarksRow top = sheet.Rows.Single(row => row.StudentCode == "M1");
+        ContinuousAssessmentMarksRow failing = sheet.Rows.Single(row => row.StudentCode == "M2");
+        Assert.Equal("ممتاز", top.Mention);
+        Assert.Equal("ناجح", top.PassingText);
+        Assert.Equal("ضعيف", failing.Mention);
+        Assert.Equal("غير ناجح", failing.PassingText);
     }
 
     [Fact]
@@ -663,6 +718,16 @@ public sealed class ContinuousAssessmentMarksServiceTests
         return payload;
     }
 
+    public class ReferenceCatalogProxy : DispatchProxy
+    {
+        public IReadOnlyList<ReferenceDataSubjectOption> Subjects { get; set; } = [];
+
+        protected override object Invoke(MethodInfo? targetMethod, object?[]? args) =>
+            targetMethod?.Name == nameof(IReferenceDataService.GetCatalogsAsync)
+                ? Task.FromResult(new ReferenceDataCatalogs([], [], [], Subjects))
+                : throw new NotSupportedException(targetMethod?.Name);
+    }
+
     private sealed class World
     {
         public string Year { get; set; } = CurrentYear;
@@ -672,6 +737,7 @@ public sealed class ContinuousAssessmentMarksServiceTests
         public List<Student> Students { get; } = [];
         public List<Section> Sections { get; } = [];
         public RuleDouble Rules { get; } = new();
+        public IReferenceDataService? ReferenceData { get; init; }
 
         public ContinuousAssessmentMarksService Service => new(
             Grades,
@@ -679,6 +745,7 @@ public sealed class ContinuousAssessmentMarksServiceTests
             new SectionDouble(Sections),
             Rules,
             new ActorDouble(Cycle, Role),
+            referenceData: ReferenceData,
             clock: new ClockDouble(Today));
 
         public Task<ContinuousAssessmentMarksSheet> Sheet(string section, string subject = "ARABIC", string? requestedCycle = null) =>

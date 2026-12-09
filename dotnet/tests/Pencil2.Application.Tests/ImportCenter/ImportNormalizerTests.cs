@@ -43,6 +43,23 @@ public sealed class ImportNormalizerTests
     }
 
     [Fact]
+    public void NormalizeKeyAndFoldArabicShareLetterFoldingButKeepTheirOwnContracts()
+    {
+        // Alef-hamza with harakat and tatweel, precomposed Latin accents, NBSP,
+        // Arabic-Indic (U+0661..) and Persian (U+06F4..) digits, and punctuation.
+        string input = "  \u0623\u064E\u062D\u0652\u0645\u064E\u062F\u0640 Caf\u00E9\u00A0\u00C9 \u0661\u0662\u0663-\u06F4\u06F5! ";
+
+        // Shared folding (Form D, combining-mark/diacritic/tatweel stripping,
+        // alef unification) applies to both; FoldArabic keeps case and
+        // punctuation, collapses whitespace, and transliterates the digits.
+        Assert.Equal("احمد Cafe E 123-45!", ImportNormalizer.FoldArabic(input));
+
+        // NormalizeKey lowercases and drops every space/punctuation run, but
+        // leaves Arabic-Indic and Persian digits untouched (no transliteration).
+        Assert.Equal("احمدcafee\u0661\u0662\u0663\u06F4\u06F5", ImportNormalizer.NormalizeKey(input));
+    }
+
+    [Fact]
     public void NormalizeStudentCodePreservesStringAndUppercases()
     {
         Assert.Equal("G140130899", ImportNormalizer.NormalizeStudentCode(" g140130899 "));

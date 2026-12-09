@@ -1,0 +1,9 @@
+[package]
+name = "pencil2-grading-catalog"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Pure Rust SubjectCatalog and shared normalization catalog for rust-anything ports"
+
+[dependencies]
+unicode-normalization = "0.1"

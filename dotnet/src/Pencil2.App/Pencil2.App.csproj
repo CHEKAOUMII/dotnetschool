@@ -18,6 +18,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Pencil2.Domain\Pencil2.Domain.csproj" />
     <ProjectReference Include="..\Pencil2.Application\Pencil2.Application.csproj" />
+    <ProjectReference Include="..\Pencil2.Contracts\Pencil2.Contracts.csproj" />
     <ProjectReference Include="..\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj" />
     <ProjectReference Include="..\Pencil2.UI\Pencil2.UI.csproj" />
   </ItemGroup>
@@ -30,6 +31,7 @@
     <Content Include="appsettings.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </Content>
+    <EmbeddedResource Include="Assets\MinistryLogoHorizontalAr.png" LogicalName="Pencil2.App.Assets.MinistryLogoHorizontalAr.png" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Pencil2.App.Tests" />

@@ -1,0 +1,15 @@
+{
+  "unit": "src/Pencil2.Application/Staff/Pagination.cs",
+  "files": 1,
+  "fingerprint": "41d4de838e362650",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 428,
+  "cases_hash": "a4cfd545424c23b9",
+  "generated": 556,
+  "dropped": 0,
+  "inapplicable": 127
+}

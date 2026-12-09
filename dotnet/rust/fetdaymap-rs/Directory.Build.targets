@@ -1,0 +1,26 @@
+<Project>
+  <!-- The generated rust-anything C# driver sets ImplicitUsings to disable and
+       compiles Application sources directly. Restore the repo compile environment
+       without editing anything under src/. -->
+  <PropertyGroup>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\..\src\Pencil2.Domain\Pencil2.Domain.csproj" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\..\src\Pencil2.Application\Pencil2.Application.csproj" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <PackageReference Include="System.Security.Cryptography.ProtectedData" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlcipher" />
+    <PackageReference Include="ClosedXML" />
+    <PackageReference Include="ExcelDataReader" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\..\src\Pencil2.Application\ImportCenter\massar-templates.json">
+      <LogicalName>Pencil2.Application.ImportCenter.massar-templates.json</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\..\src\Pencil2.Application\ImportCenter\NotesCc\massar-subject-codes.json">
+      <LogicalName>Pencil2.Application.ImportCenter.NotesCc.massar-subject-codes.json</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+</Project>

@@ -15,7 +15,7 @@ namespace Pencil2.Infrastructure.Data.Lookups;
 
 public static class LookupSeedData
 {
-    public const int SeedVersion = 2;
+    public const int SeedVersion = 3;
 
     public const string WildcardCode = "*";
 

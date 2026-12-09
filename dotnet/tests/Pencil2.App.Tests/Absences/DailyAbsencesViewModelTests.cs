@@ -14,6 +14,9 @@ using Pencil2.Application.Students;
 using Pencil2.Application.Timetable;
 using Pencil2.Domain.Absences;
 using Pencil2.Domain.Students;
+using Serilog;
+using Serilog.Core;
+using Serilog.Events;
 using Xunit;
 
 namespace Pencil2.App.Tests.Absences;
@@ -133,6 +136,7 @@ public sealed class DailyAbsencesViewModelTests
         public List<AbsenceDay> SavedDayRows { get; } = [];
         public List<string> SavedDeleteCodes { get; } = [];
         public List<ClassSessionStatus> SavedStatuses { get; } = [];
+        public Func<CancellationToken, Task>? BeforeDailySave { get; set; }
 
         public Task<IReadOnlyList<AbsenceDto>> ListByYearAsync(
             string schoolYear, string cycleCode, CancellationToken ct = default) =>
@@ -164,15 +168,20 @@ public sealed class DailyAbsencesViewModelTests
             string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<AbsenceDay>>(DayRows.Where(d => d.StudentCode == studentCode).ToList());
 
-        public Task<int> SaveDailyAbsencesAsync(
+        public async Task<int> SaveDailyAbsencesAsync(
             string schoolYear, string cycleCode, string section, DateOnly absenceDate,
             IReadOnlyList<AbsenceDay> dayRows, IReadOnlyList<string> deleteStudentCodes, CancellationToken ct = default)
         {
+            if (BeforeDailySave is not null)
+            {
+                await BeforeDailySave(ct).ConfigureAwait(false);
+            }
+
             SavedDayRows.Clear();
             SavedDayRows.AddRange(dayRows);
             SavedDeleteCodes.Clear();
             SavedDeleteCodes.AddRange(deleteStudentCodes);
-            return Task.FromResult(dayRows.Count + deleteStudentCodes.Count);
+            return dayRows.Count + deleteStudentCodes.Count;
         }
 
         public Task<IReadOnlyList<ClassSessionStatus>> GetSessionStatusesAsync(
@@ -956,6 +965,51 @@ public sealed class DailyAbsencesViewModelTests
     }
 
     [Fact]
+    public async Task FailedRosterReadCanBeRetriedAndOnlySuccessfulEmptyReadShowsEmptySection()
+    {
+        bool unavailable = true;
+        FakeStudentRepository students = new()
+        {
+            BeforeSectionRead = _ => unavailable
+                ? Task.FromException(new InvalidOperationException("Repository offline"))
+                : Task.CompletedTask,
+        };
+        FakeYearProvider years = new();
+        using DailyAbsencesViewModel vm = new(CreateService(new FakeAbsenceRepository()),
+            new RecordingErrorSink(), students, years, cycleCode: Cycle,
+            localizer: new ResxLocalizer { CurrentCulture = CultureInfo.GetCultureInfo("fr") });
+        vm.Date = new DateOnly(2025, 10, 6);
+        await vm.ActivateAsync();
+        Assert.False(vm.IsEmpty);
+
+        vm.SelectedSection = "1AC-1";
+        await vm.RefreshCommand.ExecutionTask!;
+        Assert.StartsWith("La lecture des absences", vm.ReadError);
+        Assert.False(vm.IsEmpty);
+        Assert.False(vm.CanSave);
+        Assert.True(vm.RefreshCommand.CanExecute(null));
+
+        unavailable = false;
+        await vm.RefreshCommand.ExecuteAsync(null);
+        Assert.Null(vm.ReadError);
+        Assert.True(vm.IsEmpty);
+        Assert.Equal("La section est vide", vm.EmptySectionText);
+
+        vm.SelectedDate = null;
+        Assert.StartsWith("Saisissez une date valide", vm.DateValidationError);
+        Assert.False(vm.IsEmpty);
+        Assert.False(vm.RefreshCommand.CanExecute(null));
+        vm.SelectedDate = new DateTime(2025, 10, 6);
+        await vm.RefreshCommand.ExecutionTask!;
+        Assert.True(vm.IsEmpty);
+
+        await years.SetActiveAsync("2026/2027");
+        await vm.ActivateAsync();
+        Assert.Null(vm.SelectedSection);
+        Assert.False(vm.IsEmpty);
+    }
+
+    [Fact]
     public async Task OverlappingLoadsOnlyPopulateNewestSectionData()
     {
         var firstRead = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -985,5 +1039,221 @@ public sealed class DailyAbsencesViewModelTests
         firstRead.SetResult();
         await olderLoad;
         Assert.Equal("S2", Assert.Single(vm.Students).StudentCode);
+    }
+
+    [Fact]
+    public async Task RefreshCommandPromptsWhenDirtyAndKeepsEditsWhenDeclined()
+    {
+        FakeStudentRepository students = new();
+        students.Students.Add(MakeStudent("S1", "أحمد", "1AC", "1AC-1"));
+        FakeAbsenceRepository repo = new();
+        AbsenceService service = CreateService(repo);
+        FakeMessages messages = new() { ConfirmAnswer = false };
+
+        DailyAbsencesViewModel vm = new(
+            service, new RecordingErrorSink(), students, new FakeYearProvider(),
+            messages: messages, cycleCode: Cycle);
+        vm.Date = new DateOnly(2025, 10, 6);
+        await vm.ActivateAsync();
+        vm.SelectedSection = "1AC-1";
+        await vm.RefreshCommand.ExecutionTask!;
+
+        DailyAbsenceStudentRow row = Assert.Single(vm.Students);
+        row.Slots[0].IsChecked = true;
+        Assert.True(vm.IsDirty);
+
+        await vm.RefreshCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, messages.ConfirmCalls);
+        Assert.True(vm.IsDirty);
+        Assert.True(row.Slots[0].IsChecked);
+    }
+
+    [Fact]
+    public async Task ClearLegacyHoursCommandClearsHoursAndDisablesWhenReadOnly()
+    {
+        FakeStudentRepository students = new();
+        students.Students.Add(MakeStudent("S1", "أحمد", "1AC", "1AC-1"));
+        DateOnly date = new(2025, 10, 6);
+        FakeAbsenceRepository repo = new();
+        repo.DayRows.Add(new AbsenceDay
+        {
+            StudentCode = "S1",
+            SchoolYear = Year,
+            AbsenceDate = date,
+            Hours = 3.0,
+            Slots = "",
+            IsFullDay = false,
+            AbsenceType = AbsenceType.Unjustified,
+        });
+
+        DailyAbsencesViewModel vm = new(
+            CreateService(repo), new RecordingErrorSink(), students, new FakeYearProvider(), cycleCode: Cycle);
+        vm.Date = date;
+        await vm.ActivateAsync();
+        vm.SelectedSection = "1AC-1";
+        await vm.RefreshCommand.ExecutionTask!;
+
+        DailyAbsenceStudentRow row = Assert.Single(vm.Students);
+        Assert.True(vm.ClearLegacyHoursCommand.CanExecute(row));
+
+        row.IsEditable = false;
+        Assert.False(vm.ClearLegacyHoursCommand.CanExecute(row));
+
+        row.IsEditable = true;
+        vm.ClearLegacyHoursCommand.Execute(row);
+        Assert.False(row.HasLegacyHours);
+        Assert.True(row.IsDirty);
+        Assert.False(vm.ClearLegacyHoursCommand.CanExecute(row));
+    }
+
+    [Fact]
+    public async Task StaleSaveUnexpectedFailureLogsRedactedDiagnosticsWithoutMutatingCurrentScope()
+    {
+        FakeStudentRepository students = new();
+        students.Students.Add(MakeStudent("S1", "أحمد", "1AC", "1AC-1"));
+        students.Students.Add(MakeStudent("S2", "فاطمة", "1AC", "1AC-2"));
+
+        var saveStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var saveGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        FakeAbsenceRepository repo = new()
+        {
+            BeforeDailySave = async _ =>
+            {
+                saveStarted.TrySetResult();
+                await saveGate.Task.ConfigureAwait(false);
+            },
+        };
+
+        RecordingErrorSink errorSink = new();
+        var logSink = new CollectingLogSink();
+        using var logger = new LoggerConfiguration().WriteTo.Sink(logSink).CreateLogger();
+
+        using DailyAbsencesViewModel vm = new(
+            CreateService(repo), errorSink, students, new FakeYearProvider(), cycleCode: Cycle, logger: logger)
+        {
+            Date = new DateOnly(2025, 10, 6),
+        };
+        await vm.ActivateAsync();
+        vm.SelectedSection = "1AC-1";
+        await vm.RefreshCommand.ExecutionTask!;
+
+        vm.Students[0].Slots[0].IsChecked = true;
+        vm.Students[0].Reason = "سبب طبي خاص";
+
+        Task staleSave = vm.SaveCommand.ExecuteAsync(null);
+        await saveStarted.Task;
+
+        vm.SelectedSection = "1AC-2";
+        await vm.RefreshCommand.ExecutionTask!;
+        Assert.Equal("S2", Assert.Single(vm.Students).StudentCode);
+        vm.Students[0].Slots[1].IsChecked = true;
+        Assert.True(vm.IsDirty);
+
+        const string privateError = "sqlite disk error: S1 أحمد سبب طبي خاص 1AC-1";
+        saveGate.SetException(new InvalidOperationException(privateError));
+        await staleSave;
+
+        Assert.Empty(errorSink.Reported);
+        Assert.Empty(errorSink.Described);
+        Assert.Equal("1AC-2", vm.SelectedSection);
+        Assert.Equal("S2", Assert.Single(vm.Students).StudentCode);
+        Assert.True(vm.Students[0].Slots[1].IsChecked);
+        Assert.True(vm.IsDirty);
+        Assert.Null(vm.ReadError);
+        Assert.NotEqual("تم حفظ الغياب بنجاح", vm.StatusMessage);
+
+        LogEvent logged = Assert.Single(logSink.Events);
+        Assert.Equal(LogEventLevel.Warning, logged.Level);
+        Assert.Null(logged.Exception);
+        string rendered = logged.RenderMessage(CultureInfo.InvariantCulture);
+        Assert.Contains(nameof(InvalidOperationException), rendered);
+        Assert.DoesNotContain("sqlite disk error", rendered);
+        Assert.DoesNotContain("S1", rendered);
+        Assert.DoesNotContain("أحمد", rendered);
+        Assert.DoesNotContain("سبب طبي خاص", rendered);
+        Assert.DoesNotContain("1AC-1", rendered);
+    }
+
+    [Fact]
+    public async Task StaleSaveCancelAndValidationStaySilentWhileCurrentSavePreservesNormalBehavior()
+    {
+        FakeStudentRepository students = new();
+        students.Students.Add(MakeStudent("S1", "أحمد", "1AC", "1AC-1"));
+        students.Students.Add(MakeStudent("S2", "فاطمة", "1AC", "1AC-2"));
+
+        FakeAbsenceRepository repo = new();
+        RecordingErrorSink sink = new();
+        using DailyAbsencesViewModel vm = new(
+            CreateService(repo), sink, students, new FakeYearProvider(), cycleCode: Cycle)
+        {
+            Date = new DateOnly(2025, 10, 6),
+        };
+        await vm.ActivateAsync();
+        vm.SelectedSection = "1AC-1";
+        await vm.RefreshCommand.ExecutionTask!;
+
+        // 1. Stale cancellation stays silent
+        var cancelStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        repo.BeforeDailySave = async _ =>
+        {
+            cancelStarted.TrySetResult();
+            await cancelGate.Task.ConfigureAwait(false);
+        };
+        vm.Students[0].Slots[0].IsChecked = true;
+        Task staleCancelSave = vm.SaveCommand.ExecuteAsync(null);
+        await cancelStarted.Task;
+        vm.SelectedSection = "1AC-2";
+        await vm.RefreshCommand.ExecutionTask!;
+        cancelGate.SetCanceled();
+        await staleCancelSave;
+        Assert.Empty(sink.Described);
+        Assert.Empty(sink.Reported);
+
+        // 2. Stale expected validation stays silent
+        var validationStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var validationGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        repo.BeforeDailySave = async _ =>
+        {
+            validationStarted.TrySetResult();
+            await validationGate.Task.ConfigureAwait(false);
+        };
+        vm.Students[0].Slots[0].IsChecked = true;
+        Task staleValidationSave = vm.SaveCommand.ExecuteAsync(null);
+        await validationStarted.Task;
+        vm.SelectedSection = "1AC-1";
+        await vm.RefreshCommand.ExecutionTask!;
+        validationGate.SetException(new AbsenceValidationException("تاريخ غير صالح"));
+        await staleValidationSave;
+        Assert.Empty(sink.Described);
+        Assert.Empty(sink.Reported);
+
+        // 3. Current-generation validation still reports via command error sink
+        vm.Students[0].Slots[0].IsChecked = true;
+        repo.BeforeDailySave = _ => Task.FromException(new AbsenceValidationException("بيانات غياب غير صالحة"));
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.Single(sink.Reported);
+        Assert.IsType<AbsenceValidationException>(sink.Reported[0]);
+        Assert.True(vm.IsDirty);
+
+        // 4. Current-generation cancellation is ignored
+        repo.BeforeDailySave = _ => Task.FromCanceled(new CancellationToken(canceled: true));
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.Single(sink.Reported);
+        Assert.Empty(sink.Described);
+
+        // 5. Current-generation success saves normally
+        repo.BeforeDailySave = null;
+        await vm.SaveCommand.ExecuteAsync(null);
+        Assert.False(vm.IsDirty);
+        Assert.Equal("تم حفظ الغياب بنجاح", vm.StatusMessage);
+        Assert.Single(repo.SavedDayRows);
+    }
+
+    private sealed class CollectingLogSink : ILogEventSink
+    {
+        public List<LogEvent> Events { get; } = [];
+        public void Emit(LogEvent logEvent) => Events.Add(logEvent);
     }
 }

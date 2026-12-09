@@ -90,6 +90,10 @@
     </Style.Triggers>
   </Style>
 
+  <Style x:Key="Ui.TextBox.Compact" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+    <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeightCompact}" />
+  </Style>
+
   <Style TargetType="PasswordBox">
     <Setter Property="Background" Value="{DynamicResource Pencil.Surface}" />
     <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
@@ -344,6 +348,10 @@
       </Setter.Value>
     </Setter>
   </Style>
+
+  <Style x:Key="Ui.ComboBox.Compact" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+    <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeightCompact}" />
+  </Style>
   <Style TargetType="DatePicker">
     <Setter Property="Background" Value="{DynamicResource Pencil.Surface}" />
     <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
@@ -423,5 +431,15 @@
         </ControlTemplate>
       </Setter.Value>
     </Setter>
+  </Style>
+  <Style x:Key="Ui.Results.Filter" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="Background" Value="{DynamicResource Pencil.Results.Background}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Results.Border}" />
+    <Setter Property="Foreground" Value="{DynamicResource Pencil.Results.Text}" />
+    <Setter Property="FontSize" Value="{DynamicResource Pencil.FontSize.Caption}" />
+    <Setter Property="DisplayMemberPath" Value="Label" />
+    <Setter Property="SelectedValuePath" Value="Value" />
+    <Setter Property="Margin" Value="4,0,8,0" />
   </Style>
 </ResourceDictionary>

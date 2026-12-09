@@ -60,7 +60,7 @@ public sealed partial class TeacherDetailViewModel
         get
         {
             if (_correctionDisposed || _corrections is null || _actorProvider is null || _messages is null
-                || !_affiliationService.SupportsHistoricalCorrection || !HasTeacher || string.IsNullOrWhiteSpace(SchoolYear))
+                || !_affiliationService.SupportsHistoricalCorrection || !CanMutateTeacher || string.IsNullOrWhiteSpace(SchoolYear))
             {
                 return false;
             }
@@ -85,7 +85,7 @@ public sealed partial class TeacherDetailViewModel
         {
             if (_correctionDisposed || _corrections is null || _actorProvider is null || _messages is null
                 || _assignmentReview is null || !_assignmentReview.SupportsHistoricalCorrection
-                || !HasTeacher || string.IsNullOrWhiteSpace(SchoolYear))
+                || !CanMutateTeacher || string.IsNullOrWhiteSpace(SchoolYear))
             {
                 return false;
             }

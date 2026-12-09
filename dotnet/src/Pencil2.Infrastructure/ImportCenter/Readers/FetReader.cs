@@ -394,7 +394,7 @@ public sealed class FetReader : IKindImportReader
 
     private static List<ImportRow> CreateRows(FetProject project)
     {
-        Dictionary<string, FetClassInfo> classIndex = CreateClassIndex(project);
+        Dictionary<string, List<FetClassInfo>> classIndex = CreateClassIndex(project);
         List<FetTimetableSlot> slots = project.Slots.ToList();
         slots.AddRange(CreateTeacherlessSlots(project));
 
@@ -457,60 +457,217 @@ public sealed class FetReader : IKindImportReader
     private static ImportRow CreateRow(
         int rowNumber,
         FetTimetableSlot slot,
-        IReadOnlyDictionary<string, FetClassInfo> classIndex)
+        IReadOnlyDictionary<string, List<FetClassInfo>> classIndex)
     {
-        string firstStudentSet = slot.Students.Count == 0 ? string.Empty : slot.Students[0].Trim();
+        List<string> studentSets = slot.Students
+            .Select(student => student.Trim())
+            .Where(student => student.Length > 0)
+            .ToList();
+        string firstStudentSet = studentSets.Count == 0 ? string.Empty : studentSets[0];
         string baseClass = SubgroupSuffix.Replace(firstStudentSet, string.Empty);
-        return new ImportRow(rowNumber, CreateRowValues(slot, firstStudentSet, baseClass, classIndex));
+        List<FetCycleClassification> classifications = studentSets
+            .Select(studentSet => ClassifyStudentSet(studentSet, classIndex))
+            .ToList();
+        return new ImportRow(
+            rowNumber,
+            CreateRowValues(slot, studentSets, firstStudentSet, baseClass, classifications));
     }
 
     private static Dictionary<string, string?> CreateRowValues(
         FetTimetableSlot slot,
+        IReadOnlyList<string> studentSets,
         string firstStudentSet,
         string baseClass,
-        IReadOnlyDictionary<string, FetClassInfo> classIndex) =>
-        new(StringComparer.OrdinalIgnoreCase)
+        IReadOnlyList<FetCycleClassification> classifications)
+    {
+        string[] cycleTokens = classifications.Select(ClassCycleToken).ToArray();
+        string cycleStatus = RowCycleStatus(classifications);
+        return new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
         {
             ["teacher_raw"] = slot.Teacher, ["day_ar"] = ArabicDays[slot.Day],
             ["period"] = slot.Period == FetDayPeriod.Morning ? "morning" : "afternoon",
             ["slot_key"] = slot.SlotKey, ["subject_raw"] = slot.Subject,
             ["subject"] = MinistryDisciplines.GetLabels(slot.Subject)?.Arabic ?? slot.Subject,
             ["students"] = firstStudentSet,
-            ["students_all"] = string.Join(" + ", slot.Students.Select(student => student.Trim())),
+            ["students_all"] = string.Join(" + ", studentSets),
+            ["student_sets"] = string.Join('\u001f', studentSets),
             ["class"] = baseClass,
-            ["class_cycle"] = ClassifyStudentSet(firstStudentSet, baseClass, classIndex) ?? string.Empty,
+            ["class_cycle"] = LegacyClassCycle(classifications, cycleStatus),
+            ["class_cycles"] = string.Join(" + ", cycleTokens),
+            ["class_cycle_status"] = cycleStatus,
             ["room"] = slot.Room, ["activity_id"] = slot.ActivityId, ["tag"] = slot.Tag,
         };
-
-    private static string? ClassifyStudentSet(
-        string studentSet,
-        string baseClass,
-        IReadOnlyDictionary<string, FetClassInfo> classIndex)
-    {
-        FetClassInfo? classInfo = classIndex.GetValueOrDefault(studentSet)
-            ?? classIndex.GetValueOrDefault(baseClass);
-        return FetCycleClassifier.Classify(classInfo?.YearName, classInfo?.GroupName ?? baseClass);
     }
 
-    private static Dictionary<string, FetClassInfo> CreateClassIndex(FetProject project)
+    // `class_cycles` is aligned with `students_all`, one explicit token per
+    // student set: a cycle code when known, otherwise `unknown`/`conflict`.
+    // `class_cycle` keeps the legacy single-code contract: the sole known
+    // cycle (also for a partially known slot), empty when unknown/conflicting.
+    private static string ClassCycleToken(FetCycleClassification classification) =>
+        classification.Status switch
+        {
+            FetCycleClassificationStatus.Known => classification.CycleCode!,
+            FetCycleClassificationStatus.Conflict => "conflict",
+            _ => "unknown",
+        };
+
+    private static string RowCycleStatus(IReadOnlyList<FetCycleClassification> classifications)
     {
-        var classes = new Dictionary<string, FetClassInfo>(StringComparer.OrdinalIgnoreCase);
+        List<string> knownCycles = DistinctKnownCycles(classifications);
+        if (classifications.Any(classification => classification.IsConflict) || knownCycles.Count > 1)
+        {
+            return "conflict";
+        }
+
+        if (classifications.Count == 0 || classifications.All(classification => classification.IsUnknown))
+        {
+            return "unknown";
+        }
+
+        return classifications.Any(classification => classification.IsUnknown) ? "partial" : "known";
+    }
+
+    private static string LegacyClassCycle(
+        IReadOnlyList<FetCycleClassification> classifications,
+        string cycleStatus)
+    {
+        if (string.Equals(cycleStatus, "conflict", StringComparison.Ordinal))
+        {
+            return string.Empty;
+        }
+
+        List<string> knownCycles = DistinctKnownCycles(classifications);
+        return knownCycles.Count == 1 ? knownCycles[0] : string.Empty;
+    }
+
+    private static List<string> DistinctKnownCycles(
+        IEnumerable<FetCycleClassification> classifications)
+    {
+        var cycles = new List<string>();
+        foreach (FetCycleClassification classification in classifications)
+        {
+            if (classification.IsKnown
+                && !cycles.Contains(classification.CycleCode!, StringComparer.OrdinalIgnoreCase))
+            {
+                cycles.Add(classification.CycleCode!);
+            }
+        }
+
+        return cycles;
+    }
+
+    private static FetCycleClassification ClassifyStudentSet(
+        string studentSet,
+        IReadOnlyDictionary<string, List<FetClassInfo>> classIndex)
+    {
+        // Preserve every year association of this alias/subgroup: the exact
+        // label and its `:G#`-stripped base can each belong to several years.
+        var candidates = new List<FetClassInfo>();
+        AddClassCandidates(candidates, classIndex, studentSet);
+        string baseClass = SubgroupSuffix.Replace(studentSet, string.Empty);
+        if (!string.Equals(baseClass, studentSet, StringComparison.OrdinalIgnoreCase))
+        {
+            AddClassCandidates(candidates, classIndex, baseClass);
+        }
+
+        if (candidates.Count == 0)
+        {
+            return FetCycleClassifier.ClassifyDetailed(studentSet, baseClass);
+        }
+
+        List<FetCycleClassification> results = candidates
+            .Select(candidate => FetCycleClassifier.ClassifyDetailed(candidate.YearName, candidate.GroupName))
+            .ToList();
+        List<string> knownCycles = DistinctKnownCycles(results);
+        bool hasConflict = results.Any(result => result.IsConflict);
+        if (hasConflict || knownCycles.Count > 1)
+        {
+            var signals = new List<string>();
+            foreach (FetCycleClassification result in results)
+            {
+                foreach (string signal in result.SignalCycles ?? [])
+                {
+                    if (!signals.Contains(signal, StringComparer.OrdinalIgnoreCase))
+                    {
+                        signals.Add(signal);
+                    }
+                }
+            }
+
+            return FetCycleClassification.Conflict([.. signals]);
+        }
+
+        return knownCycles.Count == 1
+            ? FetCycleClassification.Known(knownCycles[0])
+            : FetCycleClassifier.ClassifyDetailed(studentSet, baseClass);
+    }
+
+    private static void AddClassCandidates(
+        List<FetClassInfo> candidates,
+        IReadOnlyDictionary<string, List<FetClassInfo>> classIndex,
+        string label)
+    {
+        if (!classIndex.TryGetValue(label, out List<FetClassInfo>? matches))
+        {
+            return;
+        }
+
+        foreach (FetClassInfo candidate in matches)
+        {
+            bool alreadyPresent = candidates.Any(existing =>
+                string.Equals(existing.YearName, candidate.YearName, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(existing.GroupName, candidate.GroupName, StringComparison.OrdinalIgnoreCase));
+            if (!alreadyPresent)
+            {
+                candidates.Add(candidate);
+            }
+        }
+    }
+
+    private static Dictionary<string, List<FetClassInfo>> CreateClassIndex(FetProject project)
+    {
+        var classes = new Dictionary<string, List<FetClassInfo>>(StringComparer.OrdinalIgnoreCase);
         foreach (FetYear year in project.Years)
         {
             // Massar activities can target the year itself rather than a group.
-            classes.TryAdd(year.Name, new FetClassInfo(year.Name, year.Name));
+            AddClassCandidate(classes, year.Name, new FetClassInfo(year.Name, year.Name));
             foreach (FetGroup group in year.Groups)
             {
                 var classInfo = new FetClassInfo(year.Name, group.Name);
-                classes.TryAdd(group.Name, classInfo);
+                AddClassCandidate(classes, group.Name, classInfo);
                 foreach (string subgroup in group.Subgroups)
                 {
-                    classes.TryAdd(subgroup, classInfo);
+                    AddClassCandidate(classes, subgroup, classInfo);
                 }
             }
         }
 
         return classes;
+    }
+
+    private static void AddClassCandidate(
+        Dictionary<string, List<FetClassInfo>> classes,
+        string label,
+        FetClassInfo classInfo)
+    {
+        if (string.IsNullOrWhiteSpace(label))
+        {
+            return;
+        }
+
+        if (!classes.TryGetValue(label, out List<FetClassInfo>? candidates))
+        {
+            candidates = [];
+            classes[label] = candidates;
+        }
+
+        bool alreadyPresent = candidates.Any(existing =>
+            string.Equals(existing.YearName, classInfo.YearName, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(existing.GroupName, classInfo.GroupName, StringComparison.OrdinalIgnoreCase));
+        if (!alreadyPresent)
+        {
+            candidates.Add(classInfo);
+        }
     }
 
     private static Dictionary<string, string?> CreateMetadata(

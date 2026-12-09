@@ -31,7 +31,7 @@ public sealed partial class PeriodicGradeSheetsViewModel : PageViewModel, IPageA
     private static readonly StringComparer ArabicComparer =
         StringComparer.Create(CultureInfo.GetCultureInfo("ar-MA"), ignoreCase: true);
 
-    private readonly PeriodicGradeSheetService _service;
+    private readonly IPeriodicGradeSheetQuery _service;
     private readonly IDocumentOutputService? _documents;
     private readonly IPeriodicGradeSheetPrintService? _printer;
     private readonly IPeriodicGradeSheetExcelExporter? _excelExporter;
@@ -74,7 +74,7 @@ public sealed partial class PeriodicGradeSheetsViewModel : PageViewModel, IPageA
     private bool _disposed;
 
     public PeriodicGradeSheetsViewModel(
-        PeriodicGradeSheetService service,
+        IPeriodicGradeSheetQuery service,
         ICommandErrorSink errors,
         IDocumentOutputService? documents = null,
         IPeriodicGradeSheetPrintService? printer = null,

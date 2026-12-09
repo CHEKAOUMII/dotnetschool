@@ -42,18 +42,52 @@ internal static class TeacherCorrectionEffects
             return AuditSaveChangesInterceptor.IsOwnedPassTwoAudit(context, entry, correction);
         }
 
-        if (entry.Entity is not Teacher teacher || entry.State != EntityState.Modified
-            || entry.Properties.Any(property => !EditableProperties.Contains(property.Metadata.Name)
-                && !Equals(property.OriginalValue, property.CurrentValue)))
+        if (entry.Entity is not Teacher teacher || entry.State != EntityState.Modified)
         {
             return false;
+        }
+
+        string? originalCode = (string?)entry.Property(nameof(Teacher.FunctionCode)).OriginalValue;
+        bool functionChanged = TeacherFunctionCatalog.HasCodeChanged(originalCode, teacher.FunctionCode);
+        if (entry.Properties.Any(property => !AllowsProperty(context, property, functionChanged)
+            && !Equals(property.OriginalValue, property.CurrentValue)))
+        {
+            return false;
+        }
+
+        TeacherFunctionMetadata? metadata = null;
+        if (functionChanged)
+        {
+            string scope = MinistryFunctionClassifier.ToStoredScopeType(teacher.FunctionCode);
+            if (teacher.ScopeType != scope)
+            {
+                return false;
+            }
+
+            metadata = new TeacherFunctionMetadata(teacher.FunctionTitle, scope);
         }
 
         var fields = new TeacherUpsert(teacher.FullName, teacher.SchoolYear, teacher.Ppr, teacher.Subject,
             teacher.FunctionCode, teacher.Phone, teacher.Email);
         var request = new TeacherCorrectionRequest(teacher.Id, fields,
             (DateTime)entry.Property(nameof(Teacher.UpdatedAt)).OriginalValue!,
-            TeacherCorrection.CycleScope(Cycles(context, teacher.Id, teacher.SchoolYear)), correction.Reason);
+            TeacherCorrection.CycleScope(Cycles(context, teacher.Id, teacher.SchoolYear)), correction.Reason)
+        {
+            FunctionMetadata = metadata
+        };
         return correction.Matches(TeacherCorrection.For(request, correction.Operation.CycleCode));
+    }
+
+    private static bool AllowsProperty(DbContext context, PropertyEntry property, bool functionChanged)
+    {
+        string name = property.Metadata.Name;
+        if (EditableProperties.Contains(name)
+            || (functionChanged && name is nameof(Teacher.FunctionTitle) or nameof(Teacher.ScopeType)))
+        {
+            return true;
+        }
+
+        return name == nameof(Teacher.UpdatedAt)
+            && AuditSaveChangesInterceptor.IsOwnedPassOneTimestamp(context, property.CurrentValue);
     }
 }

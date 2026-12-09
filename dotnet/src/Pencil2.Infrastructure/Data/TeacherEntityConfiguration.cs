@@ -47,6 +47,7 @@ public sealed class TeacherEntityConfiguration : IEntityTypeConfiguration<Teache
         builder.Property(e => e.ScopeType).HasColumnName("scope_type");
         builder.Property(e => e.IsAssigned).HasColumnName("is_assigned").HasDefaultValue(false);
         builder.Property(e => e.Active).HasColumnName("active").HasDefaultValue(true);
+        builder.Property(e => e.ArchivedAt).HasColumnName("archived_at");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at");
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at").IsConcurrencyToken();
         builder.Property(e => e.DeletedAt).HasColumnName("deleted_at");

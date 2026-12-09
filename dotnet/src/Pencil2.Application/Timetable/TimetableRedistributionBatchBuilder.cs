@@ -74,6 +74,15 @@ public sealed record TimetableRedistributionBatchResult
             candidateDocument: document);
 }
 
+public sealed record RedistributionBatchRequest(
+    TimetableDocument DraftDocument,
+    IReadOnlyList<TimetableRedistributionRow> Rows,
+    IReadOnlyDictionary<string, RedistributionCandidateTeacher> Reassignments,
+    ITimetableValidator Validator,
+    TimetableDocument? BaselineDocument = null,
+    OtherCycleOccupancy? OtherCycles = null,
+    TimetableValidationPolicy? Policy = null);
+
 /// <summary>
 /// Whole-week subgroup-aware redistribution batch builder.
 /// 
@@ -86,43 +95,55 @@ public sealed record TimetableRedistributionBatchResult
 /// </summary>
 public static class TimetableRedistributionBatchBuilder
 {
-    public static TimetableRedistributionBatchResult BuildBatch(
-        TimetableDocument draftDocument,
-        IReadOnlyList<TimetableRedistributionRow> rows,
-        IReadOnlyDictionary<string, RedistributionCandidateTeacher> reassignments,
-        ITimetableValidator validator,
-        TimetableDocument? baselineDocument = null,
-        OtherCycleOccupancy? otherCycles = null,
-        TimetableValidationPolicy? policy = null)
+    public static TimetableRedistributionBatchResult BuildBatch(RedistributionBatchRequest request)
     {
-        ArgumentNullException.ThrowIfNull(draftDocument);
-        ArgumentNullException.ThrowIfNull(rows);
-        ArgumentNullException.ThrowIfNull(reassignments);
-        ArgumentNullException.ThrowIfNull(validator);
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(request.DraftDocument);
+        ArgumentNullException.ThrowIfNull(request.Rows);
+        ArgumentNullException.ThrowIfNull(request.Reassignments);
+        ArgumentNullException.ThrowIfNull(request.Validator);
 
-        if (reassignments.Count == 0)
+        if (request.Reassignments.Count == 0)
         {
-            var initialValidation = validator.Validate(draftDocument, baselineDocument, otherCycles, policy);
-            return TimetableRedistributionBatchResult.Empty(draftDocument, initialValidation);
+            TimetableValidationResult initialValidation = request.Validator.Validate(
+                request.DraftDocument, request.BaselineDocument, request.OtherCycles, request.Policy);
+            return TimetableRedistributionBatchResult.Empty(request.DraftDocument, initialValidation);
         }
 
+        var (beforeActivities, afterActivities, changedRowsCount) = CollectActivityUpdates(
+            request.DraftDocument, request.Rows, request.Reassignments);
+        if (afterActivities.Count == 0)
+        {
+            TimetableValidationResult initialValidation = request.Validator.Validate(
+                request.DraftDocument, request.BaselineDocument, request.OtherCycles, request.Policy);
+            return TimetableRedistributionBatchResult.Empty(request.DraftDocument, initialValidation);
+        }
+
+        TimetableDocument candidate = BuildCandidateDocument(request.DraftDocument, afterActivities);
+        TimetableValidationResult validation = request.Validator.Validate(
+            candidate,
+            request.BaselineDocument ?? request.DraftDocument,
+            request.OtherCycles,
+            request.Policy);
+
+        return CreateValidationResult(validation, beforeActivities, afterActivities, candidate, changedRowsCount);
+    }
+
+    private static (List<TimetableActivity> Before, List<TimetableActivity> After, int ChangedRowsCount) CollectActivityUpdates(
+        TimetableDocument draftDocument,
+        IReadOnlyList<TimetableRedistributionRow> rows,
+        IReadOnlyDictionary<string, RedistributionCandidateTeacher> reassignments)
+    {
         var rowByRowKey = rows.ToDictionary(r => r.RowKey, StringComparer.OrdinalIgnoreCase);
         var activityById = draftDocument.Activities.ToDictionary(a => a.Id, StringComparer.Ordinal);
-
         var beforeActivities = new List<TimetableActivity>();
         var afterActivities = new List<TimetableActivity>();
         int changedRowsCount = 0;
 
         foreach (var (rowKey, targetTeacher) in reassignments)
         {
-            if (!rowByRowKey.TryGetValue(rowKey, out var row))
-            {
-                continue;
-            }
-
-            // Check if this assignment actually changes the teacher
-            if (row.PrimaryTeacherKey is not null
-                && string.Equals(row.PrimaryTeacherKey, targetTeacher.TeacherKey, StringComparison.OrdinalIgnoreCase))
+            if (!rowByRowKey.TryGetValue(rowKey, out TimetableRedistributionRow? row)
+                || row.IsAssignedTo(targetTeacher))
             {
                 continue;
             }
@@ -137,31 +158,29 @@ public static class TimetableRedistributionBatchBuilder
 
             foreach (string activityId in row.ActivityIds)
             {
-                if (activityById.TryGetValue(activityId, out var originalActivity))
+                if (activityById.TryGetValue(activityId, out TimetableActivity? originalActivity))
                 {
                     beforeActivities.Add(originalActivity);
-                    var updated = originalActivity.WithTeacher(targetTeacher.TeacherKey, targetTeacherIdentity);
-                    afterActivities.Add(updated);
+                    afterActivities.Add(originalActivity.WithTeacher(targetTeacher.TeacherKey, targetTeacherIdentity));
                 }
             }
         }
 
-        if (afterActivities.Count == 0)
-        {
-            var initialValidation = validator.Validate(draftDocument, baselineDocument, otherCycles, policy);
-            return TimetableRedistributionBatchResult.Empty(draftDocument, initialValidation);
-        }
+        return (beforeActivities, afterActivities, changedRowsCount);
+    }
 
-        // Build candidate document by replacing all affected activities simultaneously.
-        // Conceptually, this removes old teacher assignments and applies target teacher assignments
-        // in ONE step before checking constraints, which allows valid simultaneous swaps to validate cleanly!
-        var candidate = draftDocument.Clone();
+    private static TimetableDocument BuildCandidateDocument(
+        TimetableDocument draftDocument,
+        IReadOnlyList<TimetableActivity> afterActivities)
+    {
+        // Replacing all affected activities at once allows valid simultaneous swaps to validate cleanly.
+        TimetableDocument candidate = draftDocument.Clone();
         var candidateActivities = candidate.Activities.ToList();
         var updateMap = afterActivities.ToDictionary(a => a.Id, StringComparer.Ordinal);
 
         for (int i = 0; i < candidateActivities.Count; i++)
         {
-            if (updateMap.TryGetValue(candidateActivities[i].Id, out var updated))
+            if (updateMap.TryGetValue(candidateActivities[i].Id, out TimetableActivity? updated))
             {
                 candidateActivities[i] = updated;
             }
@@ -170,13 +189,20 @@ public static class TimetableRedistributionBatchBuilder
         candidate.Activities = candidateActivities;
         candidate.TeacherMetaByKey = candidate.TeacherMetadataWithResolvedActivities();
         candidate.Timetables = TimetableDocumentCodec.BuildTimetablesProjection(candidate);
+        return candidate;
+    }
 
-        // Validate full candidate state against validator, baseline, other-cycle occupancy, and policy
-        var validation = validator.Validate(candidate, baselineDocument ?? draftDocument, otherCycles, policy);
-
+    private static TimetableRedistributionBatchResult CreateValidationResult(
+        TimetableValidationResult validation,
+        List<TimetableActivity> beforeActivities,
+        List<TimetableActivity> afterActivities,
+        TimetableDocument candidate,
+        int changedRowsCount)
+    {
         if (!validation.IsValid)
         {
             var conflicts = validation.BlockingViolations
+                .Where(v => !v.IsBaseline || v.IsWorsened)
                 .Select(v => v.Message)
                 .Distinct(StringComparer.Ordinal)
                 .ToList();

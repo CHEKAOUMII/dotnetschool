@@ -248,6 +248,7 @@ public sealed class DailyAbsenceCorrectionUiTests
     {
         using Harness harness = new();
         await harness.OpenAsync();
+        harness.Vm.CorrectionEditor!.IsFullDay = true;
         harness.Messages.DuringDialog = () =>
             harness.Session.ChangeStamp(new CorrectionSessionStamp(1, 2, Year));
 
@@ -302,6 +303,38 @@ public sealed class DailyAbsenceCorrectionUiTests
         harness.Session.ChangeStamp(new CorrectionSessionStamp(1, 2, Year));
         await harness.Vm.ConfirmAbsenceCorrectionCommand.ExecuteAsync(null);
         Assert.Equal(0, harness.Store.Writes);
+    }
+
+    [Fact]
+    public void InvalidDateIsExposedBesideTheDatePickerAsAssertiveFeedback()
+    {
+        WpfTestApp.Run(() =>
+        {
+            using Harness harness = new();
+            var view = new DailyAbsencesView { DataContext = harness.Vm };
+            var window = new Window
+            {
+                Content = view, Width = 1280, Height = 800, ShowInTaskbar = false,
+                ShowActivated = false, Left = -10000, Top = -10000,
+            };
+            try
+            {
+                window.Show();
+                harness.Vm.SelectedDate = null;
+                window.UpdateLayout();
+
+                var picker = Assert.IsType<DatePicker>(view.FindName("AbsenceDatePicker"));
+                Assert.Equal(harness.Vm.DateValidationError, AutomationProperties.GetHelpText(picker));
+                var error = Assert.Single(FindVisualChildren<Pencil2.UI.Controls.InfoBar>(view),
+                    bar => bar.IsVisible && bar.Message == harness.Vm.DateValidationError);
+                Assert.Equal(AutomationLiveSetting.Assertive, AutomationProperties.GetLiveSetting(error));
+                Assert.False(harness.Vm.SaveCommand.CanExecute(null));
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
     }
 
     [Fact]
@@ -374,7 +407,7 @@ public sealed class DailyAbsenceCorrectionUiTests
                 Assert.Equal(1, SlotRangeBehavior.GetColumnIndex(savedMark));
 
                 Button correction = Assert.Single(FindVisualChildren<Button>(view),
-                    candidate => AutomationProperties.GetName(candidate) == "تصحيح غياب طالب في يوم سابق");
+                    candidate => AutomationProperties.GetName(candidate) == "تصحيح غياب تلميذ في يوم سابق");
                 Assert.True(correction.IsEnabled);
             }
             finally
@@ -396,6 +429,32 @@ public sealed class DailyAbsenceCorrectionUiTests
         Assert.NotNull(page.BeginAbsenceCorrectionCommand);
         Assert.NotNull(page.ConfirmAbsenceCorrectionCommand);
         Assert.Null(page.CorrectionEditor);
+    }
+
+    [Fact]
+    public async Task CorrectionEditorEnforcesMutualExclusionAndRejectsEmptyProposalCleanly()
+    {
+        using Harness harness = new();
+        await harness.OpenAsync();
+        AbsenceCorrectionEditor editor = Assert.IsType<AbsenceCorrectionEditor>(harness.Vm.CorrectionEditor);
+
+        editor.Slots[0].Selected = true;
+        editor.IsFullDay = true;
+        Assert.False(editor.ClearDay);
+        Assert.False(editor.CanEditSlots);
+
+        editor.ClearDay = true;
+        Assert.False(editor.IsFullDay);
+        Assert.False(editor.Slots[0].Selected);
+        Assert.False(editor.CanEditDetails);
+
+        editor.ClearDay = false;
+        Assert.False(editor.IsProposalValid);
+
+        await harness.Vm.ConfirmAbsenceCorrectionCommand.ExecuteAsync(null);
+        Assert.Null(harness.Messages.Request);
+        Assert.Equal(0, harness.Store.Writes);
+        Assert.False(string.IsNullOrWhiteSpace(harness.Vm.StatusMessage));
     }
 
     private static IEnumerable<T> FindVisualChildren<T>(DependencyObject root) where T : DependencyObject

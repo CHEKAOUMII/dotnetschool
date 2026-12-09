@@ -9,6 +9,7 @@ using Pencil2.Application.StageRules;
 using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Lookups;
+using Pencil2.Infrastructure.Data.Lookups;
 
 namespace Pencil2.Infrastructure.Data.StageRules;
 
@@ -106,6 +107,52 @@ public sealed class EfStageRuleSetStore : IStageRuleSetStore
         return null;
     }
 
+    public async Task<RuleSetPayload?> GetForPreviewAsync(
+        string schoolYear, string cycleCode, DateOnly referenceDate, CancellationToken ct = default)
+    {
+        RuleSetPayload? rules = await GetForCalculationAsync(schoolYear, cycleCode, referenceDate, ct).ConfigureAwait(false);
+        const string referenceYear = "2025/2026";
+        if (rules is not null || schoolYear?.Trim() != referenceYear || cycleCode?.Trim() != CycleCodes.Collegial
+            || SchoolYearCalendar.FromDate(referenceDate) != referenceYear)
+        {
+            return rules;
+        }
+
+        await using DbContextLease lease = _db.Lease();
+        bool hasRecordedRules = await lease.Context.RuleSets.IgnoreQueryFilters()
+            .AnyAsync(set => set.SchoolYear == referenceYear, ct).ConfigureAwait(false);
+        return hasRecordedRules ? null : CreateCollegialReferencePreview();
+    }
+
+    private static RuleSetPayload? CreateCollegialReferencePreview()
+    {
+        // This seed version contains the 2025/2026 bulletin coefficients and
+        // legacy collegial weights. A later snapshot needs its own provenance check.
+        if (ReferenceDataLoader.SeedVersion != 3)
+        {
+            return null;
+        }
+
+        const string cycle = CycleCodes.Collegial;
+        ReferenceDataSnapshot reference = ReferenceDataLoader.Load();
+        return new RuleSetPayload
+        {
+            ReferencePreviewLabel = "معاينة بالمعاملات المرجعية والأوزان التقديرية للإعدادي 2025/2026",
+            Coefficients = reference.Coefficients.Where(row => row.CycleCode == cycle)
+                .Select(row => new CoefficientRuleRow
+                {
+                    CycleCode = cycle, LevelCode = row.LevelCode, StreamCode = row.StreamCode,
+                    SubjectCode = row.SubjectCode, Coefficient = row.Coefficient,
+                }).ToArray(),
+            Weights = reference.Weights.Where(row => row.CycleCode == cycle)
+                .Select(row => new SubjectWeightRuleRow
+                {
+                    CycleCode = cycle, LevelCode = row.LevelCode, SubjectCode = row.SubjectCode,
+                    ExamWeightBps = row.ExamWeightBps, ActivityWeightBps = row.ActivityWeightBps,
+                }).ToArray(),
+        };
+    }
+
     private static async Task<RuleSetPayload> LoadPayloadAsync(Pencil2DbContext db, RuleSet set,
         string cycle, CalculationPolicy? policy, CancellationToken ct)
     {
@@ -128,7 +175,8 @@ public sealed class EfStageRuleSetStore : IStageRuleSetStore
         List<SubjectWeightRule> weights = await db.SubjectWeightRules
             .AsNoTracking()
             .Where(row => row.RuleSetId == ruleSetId && row.CycleCode == cycle)
-            .OrderBy(row => row.SubjectCode)
+            .OrderBy(row => row.LevelCode)
+            .ThenBy(row => row.SubjectCode)
             .ToListAsync(ct)
             .ConfigureAwait(false);
 
@@ -184,6 +232,7 @@ public sealed class EfStageRuleSetStore : IStageRuleSetStore
         Id = row.Id,
         RuleSetId = row.RuleSetId,
         CycleCode = row.CycleCode,
+        LevelCode = row.LevelCode,
         SubjectCode = row.SubjectCode,
         ExamWeightBps = row.ExamWeightBps,
         ActivityWeightBps = row.ActivityWeightBps,

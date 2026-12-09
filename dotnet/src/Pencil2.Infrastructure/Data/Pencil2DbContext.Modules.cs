@@ -7,6 +7,7 @@ using Pencil2.Domain.Identity;
 using Pencil2.Domain.Importing;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Profile;
+using Pencil2.Domain.Staff;
 using Pencil2.Domain.Students;
 using Pencil2.Domain.Teachers;
 using GradeImportBatch = Pencil2.Domain.Grading.GradeImportBatch;
@@ -22,6 +23,8 @@ public sealed partial class Pencil2DbContext
     public DbSet<Student> Students => Set<Student>();
     public DbSet<StudentFile> StudentFiles => Set<StudentFile>();
     public DbSet<StudentMovement> StudentMovements => Set<StudentMovement>();
+    public DbSet<StudentTransfer> StudentTransfers => Set<StudentTransfer>();
+    public DbSet<SchoolFileLetter> SchoolFileLetters => Set<SchoolFileLetter>();
     public DbSet<Absence> Absences => Set<Absence>();
     public DbSet<AbsenceDay> AbsenceDays => Set<AbsenceDay>();
     public DbSet<ClassSessionStatus> ClassSessionStatuses => Set<ClassSessionStatus>();
@@ -73,6 +76,7 @@ public sealed partial class Pencil2DbContext
     // timetable copy, performance inputs)
     public DbSet<Inspector> Inspectors => Set<Inspector>();
     public DbSet<StaffAttendanceRecord> StaffAttendanceRecords => Set<StaffAttendanceRecord>();
+    public DbSet<WorkCertificate> WorkCertificates => Set<WorkCertificate>();
     public DbSet<CompensationSession> CompensationSessions => Set<CompensationSession>();
     public DbSet<SystemTag> SystemTags => Set<SystemTag>();
     public DbSet<TimetableDataRow> TimetableData => Set<TimetableDataRow>();
@@ -97,11 +101,14 @@ public sealed partial class Pencil2DbContext
 
     static partial void ConfigureModuleEntities(ModelBuilder modelBuilder)
     {
+        modelBuilder.ApplyConfiguration(new WorkCertificateConfiguration());
         modelBuilder.ApplyConfiguration(new StudentProfileDataConfiguration());
         modelBuilder.ApplyConfiguration(new StudentRiskSnapshotConfiguration());
         modelBuilder.ApplyConfiguration(new StudentEntityConfiguration());
         modelBuilder.ApplyConfiguration(new StudentFileEntityConfiguration());
         modelBuilder.ApplyConfiguration(new StudentMovementEntityConfiguration());
+        modelBuilder.ApplyConfiguration(new StudentTransferConfiguration());
+        modelBuilder.ApplyConfiguration(new SchoolFileLetterConfiguration());
         modelBuilder.ApplyConfiguration(new AbsenceEntityConfiguration());
         modelBuilder.ApplyConfiguration(new AbsenceDayEntityConfiguration());
         modelBuilder.ApplyConfiguration(new ClassSessionStatusEntityConfiguration());

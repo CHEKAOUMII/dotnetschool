@@ -64,18 +64,14 @@ public partial class ContinuousAssessmentMarksView : UserControl
             return;
         }
 
-        AddColumn("رمز مسار", ContinuousAssessmentMarkOrdering.StudentCodeColumnKey, nameof(ContinuousAssessmentMarksRowViewModel.StudentCode), 120);
+        AddColumn("رمز مسار", ContinuousAssessmentMarkOrdering.StudentCodeColumnKey, nameof(ContinuousAssessmentMarksRowViewModel.StudentCode), 112);
         AddColumn("الاسم", ContinuousAssessmentMarkOrdering.StudentNameColumnKey, nameof(ContinuousAssessmentMarksRowViewModel.StudentName), 180, numeric: false);
         foreach (ContinuousAssessmentColumn column in _bound.Columns)
         {
             AddColumn(column.Header, column.Key, "[" + column.Key + "]", 104);
         }
 
-        AddColumn(
-            "معدل المادة",
-            ContinuousAssessmentMarkOrdering.AverageColumnKey,
-            nameof(ContinuousAssessmentMarksRowViewModel.AverageText),
-            120);
+        AddAverageColumn();
     }
 
     private void AddColumn(string header, string sortKey, string bindingPath, double width, bool numeric = true)
@@ -85,12 +81,27 @@ public partial class ContinuousAssessmentMarksView : UserControl
         MarksGrid.Columns.Add(new DataGridTextColumn
         {
             Header = title,
-            HeaderStyle = (Style)FindResource(numeric ? "Ui.DataGrid.KeyboardCenteredHeader" : "Ui.DataGrid.KeyboardHeader"),
-            ElementStyle = (Style)FindResource(numeric ? "Ui.Cell.Number" : "Ui.Text.Body"),
+            HeaderStyle = (Style)FindResource(numeric ? "Ui.Results.KeyboardCenteredHeader" : "Ui.Results.KeyboardHeader"),
+            ElementStyle = (Style)FindResource(numeric ? "Ui.Results.Number" : "Ui.Results.Cell"),
             Binding = new Binding(bindingPath),
             SortMemberPath = sortKey,
             Width = new DataGridLength(width),
             MinWidth = width,
+        });
+    }
+
+    private void AddAverageColumn()
+    {
+        var title = new TextBlock { Text = "معدل المادة" };
+        AutomationProperties.SetName(title, "معدل المادة");
+        MarksGrid.Columns.Add(new DataGridTemplateColumn
+        {
+            Header = title,
+            HeaderStyle = (Style)FindResource("Ui.Results.KeyboardCenteredHeader"),
+            CellTemplate = (DataTemplate)FindResource("Ui.Results.SubjectAverageCell"),
+            SortMemberPath = ContinuousAssessmentMarkOrdering.AverageColumnKey,
+            Width = new DataGridLength(148),
+            MinWidth = 148,
         });
     }
 

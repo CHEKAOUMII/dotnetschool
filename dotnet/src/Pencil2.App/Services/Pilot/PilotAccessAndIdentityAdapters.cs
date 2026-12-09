@@ -1,0 +1,192 @@
+using Pencil2.App.Grades;
+using Pencil2.App.Navigation;
+using Pencil2.Application.Auth;
+using Pencil2.Application.Grades;
+using Pencil2.Application.SettingsMin;
+using Pencil2.Contracts;
+using Pencil2.Domain.Common;
+
+namespace Pencil2.App.Services.Pilot;
+
+/// <summary>
+/// Hydrates <see cref="PageRegistry"/> overrides from <c>GET /api/v1/settings/bootstrap</c>.
+/// </summary>
+public sealed class PilotPageAccessStore(PilotSessionState sessionState) : IPageAccessStore
+{
+    private readonly PilotSessionState _sessionState = sessionState ?? throw new ArgumentNullException(nameof(sessionState));
+
+    public async Task<IReadOnlyList<string>?> GetPageRolesAsync(string pageId, CancellationToken ct = default)
+    {
+        IReadOnlyDictionary<string, IReadOnlyList<string>> all = await GetAllAsync(ct).ConfigureAwait(false);
+        return all.TryGetValue(PageRegistry.NormalizePageId(pageId), out IReadOnlyList<string>? roles)
+            ? roles
+            : null;
+    }
+
+    public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> GetAllAsync(CancellationToken ct = default)
+    {
+        SettingsBootstrapResponse? bootstrap = _sessionState.Bootstrap;
+        if (bootstrap is null)
+        {
+            return Task.FromResult<IReadOnlyDictionary<string, IReadOnlyList<string>>>(
+                new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase));
+        }
+
+        string resolvedRole = Roles.ResolveRole(bootstrap.Role);
+        HashSet<string> allowedPages = new(
+            bootstrap.AllowedPages.Select(PageRegistry.NormalizePageId),
+            StringComparer.OrdinalIgnoreCase);
+        HashSet<string> allPageIds = new(RoleCapabilities.PageIds, StringComparer.OrdinalIgnoreCase);
+        foreach (string pageId in allowedPages)
+        {
+            allPageIds.Add(pageId);
+        }
+
+        Dictionary<string, IReadOnlyList<string>> overrides = new(StringComparer.OrdinalIgnoreCase);
+        IReadOnlyList<string> granted = [resolvedRole];
+        IReadOnlyList<string> denied = [];
+
+        foreach (string pageId in allPageIds)
+        {
+            string normalized = PageRegistry.NormalizePageId(pageId);
+            overrides[normalized] = allowedPages.Contains(normalized) ? granted : denied;
+        }
+
+        // Deployed servers may omit "students-roster-preview" from bootstrap.AllowedPages;
+        // derive the contextual preview route from "settings-imports" + Capability.ImportWrite
+        // while keeping "settings-imports" itself gated by bootstrap.SupportedPages.
+        overrides["students-roster-preview"] = AllowsRosterPreview(bootstrap) ? granted : denied;
+
+        return Task.FromResult<IReadOnlyDictionary<string, IReadOnlyList<string>>>(overrides);
+    }
+
+    internal static bool AllowsRosterPreview(SettingsBootstrapResponse bootstrap) =>
+        bootstrap.GrantedCapabilities.Contains(Capability.ImportWrite.Name, StringComparer.OrdinalIgnoreCase)
+        && bootstrap.AllowedPages.Select(PageRegistry.NormalizePageId)
+            .Any(page => page is "students-roster-preview" or "settings-imports");
+}
+
+/// <summary>
+/// Read-only school identity adapter backed by <c>SettingsBootstrapResponse</c>.
+/// Writes fail closed rather than touching local SQLite.
+/// </summary>
+public sealed class PilotSchoolIdentityStore(
+    PilotSessionState sessionState,
+    Func<string?> activeYearProvider) : ISchoolIdentityStore
+{
+    private readonly PilotSessionState _sessionState = sessionState ?? throw new ArgumentNullException(nameof(sessionState));
+    private readonly Func<string?> _activeYearProvider = activeYearProvider ?? throw new ArgumentNullException(nameof(activeYearProvider));
+
+    public async Task<SchoolIdentity> GetAsync(CancellationToken ct = default)
+    {
+        SettingsBootstrapResponse? bootstrap = _sessionState.Bootstrap;
+        string year = _activeYearProvider() ?? _sessionState.DefaultSchoolYear ?? string.Empty;
+        if (bootstrap is not null
+            && bootstrap.SupportedPages.Contains("settings-school", StringComparer.OrdinalIgnoreCase)
+            && bootstrap.AllowedPages.Contains("settings-school", StringComparer.OrdinalIgnoreCase))
+        {
+            SchoolIdentityResponse response = await _sessionState.ExecuteAsync(
+                static (client, token) => client.GetSchoolIdentityAsync(token), ct).ConfigureAwait(false);
+            return response.Identity with { SchoolYear = year };
+        }
+
+        return SchoolIdentity.Defaults with
+        {
+            Academy = bootstrap?.AcademyName ?? string.Empty,
+            Directorate = bootstrap?.ProvinceName ?? string.Empty,
+            SchoolName = bootstrap?.SchoolName ?? string.Empty,
+            SchoolCode = bootstrap?.SchoolCode ?? string.Empty,
+            SchoolYear = year,
+        };
+    }
+
+    public Task SaveAsync(SchoolIdentity identity, CancellationToken ct = default) =>
+        throw new BusinessRuleException(
+            "تعديل هوية المؤسسة غير متاح في الوضع التجريبي للخادم المركزي.",
+            "PILOT_WRITE_NOT_SUPPORTED");
+}
+
+/// <summary>
+/// Restricts sidebar and page navigation to explicitly server-supported pilot pages.
+/// </summary>
+public sealed class PilotModuleAvailability(
+    IModuleAvailability inner,
+    PilotSessionState? sessionState = null) : IModuleAvailability
+{
+    private static readonly HashSet<string> BaselinePages = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "index",
+        "students-list",
+        "student-profile-prototype",
+        "students-roster-preview",
+        "absence-daily",
+        "absence-analytics",
+        "timetable",
+        "timetable-teachers",
+        "timetable-students",
+        "students-orientation",
+        "teachers-list",
+        "staff-attendance",
+        "class-council",
+        "absence-correspondence",
+        PilotGradeSheetCapabilities.OverviewPageId,
+    };
+
+    private static readonly HashSet<string> AdvertisedPages = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ContinuousAssessmentMarksPage.Id,
+        PeriodicGradeSheetConstants.PageId,
+        "grades-results",
+        ExamPaperTrackingService.PageId,
+        "settings-school",
+        "settings-defaults",
+        "settings-users",
+        "absence-weekly",
+        "absence-students",
+        "students-arrivals",
+        "students-departures",
+        "students-access-codes",
+        "school-file-request",
+        "school-file-send",
+        "inspectors",
+        "settings-imports",
+        "timetable-redistribution",
+        "students-register",
+        "students-movement",
+        "students-status",
+        "students-files",
+        "compensation-tracking",
+        "staff-daily-report",
+        "staff-work-certificates",
+        "staff-minutes",
+        "tracking-teachers-performance",
+    };
+
+    private readonly IModuleAvailability _inner = inner ?? throw new ArgumentNullException(nameof(inner));
+    private readonly PilotSessionState? _sessionState = sessionState;
+
+    public static IReadOnlyCollection<string> PilotPages { get; } = [.. BaselinePages, "timetable-rooms", .. AdvertisedPages];
+
+    public bool IsAvailable(Type port) => _inner.IsAvailable(port);
+
+    public bool IsPageAvailable(string pageId)
+    {
+        if (string.IsNullOrWhiteSpace(pageId))
+        {
+            return false;
+        }
+
+        string normalized = PageRegistry.NormalizePageId(pageId);
+        if (string.Equals(normalized, "timetable-rooms", StringComparison.OrdinalIgnoreCase))
+        {
+            return _sessionState?.Bootstrap?.SupportsTimetableRoomScope == true;
+        }
+
+        if (AdvertisedPages.Contains(normalized))
+        {
+            return _sessionState?.Bootstrap?.SupportedPages.Contains(normalized, StringComparer.OrdinalIgnoreCase) == true;
+        }
+
+        return BaselinePages.Contains(normalized);
+    }
+}

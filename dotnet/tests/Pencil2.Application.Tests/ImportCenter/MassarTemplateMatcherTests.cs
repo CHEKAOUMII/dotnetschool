@@ -103,7 +103,21 @@ public sealed class MassarTemplateMatcherTests
     public void NormalizeLevelMapsStandardMoroccanLevelAliases()
     {
         Assert.Equal("الأولى إعدادي مسار دولي", MassarTemplateMatcher.NormalizeLevel("1APIC"));
+        Assert.Equal("الأولى ابتدائي", MassarTemplateMatcher.NormalizeLevel("1AP"));
         Assert.Equal("الأولى باكالوريا", MassarTemplateMatcher.NormalizeLevel("1BAC"));
+        Assert.Equal("الثانية باكالوريا", MassarTemplateMatcher.NormalizeLevel("2BAC"));
         Assert.Equal("الجذع المشترك العلمي", MassarTemplateMatcher.NormalizeLevel("TCS"));
+        Assert.Equal("الجذع المشترك العلمي خيار فرنسية", MassarTemplateMatcher.NormalizeLevel("TCSF-1"));
+        Assert.Equal("الجذع المشترك للآداب والعلوم الإنسانية", MassarTemplateMatcher.NormalizeLevel("TCLSH-1"));
+        Assert.Equal("الأولى باكالوريا علوم تجريبية خيار فرنسية", MassarTemplateMatcher.NormalizeLevel("1BACSEF-1"));
+        Assert.Equal("الثانية باكالوريا علوم فيزيائية خيار فرنسية", MassarTemplateMatcher.NormalizeLevel("2BACSPF-1"));
+        Assert.Equal("الأولى باكالوريا آداب وعلوم إنسانية", MassarTemplateMatcher.NormalizeLevel("1BACSH"));
+        Assert.Equal("الأولى باكالوريا آداب وعلوم إنسانية", MassarTemplateMatcher.NormalizeLevel("1BACSH-1"));
+        Assert.Equal("الأولى باكالوريا آداب وعلوم إنسانية", MassarTemplateMatcher.NormalizeLevel("1BAC-SH-1"));
+        Assert.Equal("الأولى باكالوريا آداب وعلوم إنسانية", MassarTemplateMatcher.NormalizeLevel("1BACL"));
+        Assert.Equal("الثانية باكالوريا آداب وعلوم إنسانية", MassarTemplateMatcher.NormalizeLevel("2BACSH"));
+        Assert.Equal("الثانية باكالوريا آداب وعلوم إنسانية", MassarTemplateMatcher.NormalizeLevel("2BACSH-2"));
+        Assert.Equal("الثانية باكالوريا آداب وعلوم إنسانية", MassarTemplateMatcher.NormalizeLevel("2BAC-SH-2"));
+        Assert.Equal("الثانية باكالوريا آداب", MassarTemplateMatcher.NormalizeLevel("2BACLET-1"));
     }
 }

@@ -4,8 +4,6 @@
   <Application.Resources>
     <ResourceDictionary>
       <ResourceDictionary.MergedDictionaries>
-        <!-- Index 0 is swapped by ThemeManager (Light/Dark). Keep it first. -->
-        <ResourceDictionary Source="pack://application:,,,/Pencil2.UI;component/Themes/Colors.Light.xaml" />
         <ResourceDictionary Source="pack://application:,,,/Pencil2.UI;component/Themes/Pencil.xaml" />
       </ResourceDictionary.MergedDictionaries>
     </ResourceDictionary>

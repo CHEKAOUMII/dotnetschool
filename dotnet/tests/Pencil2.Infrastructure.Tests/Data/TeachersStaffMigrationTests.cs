@@ -155,4 +155,53 @@ public sealed class TeachersStaffMigrationTests
 
         return keys;
     }
+
+    [Fact]
+    public async Task PprMigrationNormalizesUnambiguousIdentitiesAndPreservesConflicts()
+    {
+        string dbPath = Path.Combine(
+            Path.GetTempPath(), $"pencil2-ppr-case-migration-{Guid.NewGuid():N}.db");
+        var factory = new Pencil2DbContextFactory(
+            dbPath, static () => null, encryptionEnabled: false);
+        try
+        {
+            await using (Pencil2DbContext db = factory.CreateDbContext())
+            {
+                IMigrator migrator = db.Database.GetService<IMigrator>();
+                await migrator.MigrateAsync("20261129144529_0029_WorkCertificateGender");
+                await db.Database.ExecuteSqlRawAsync(
+                    """
+                    INSERT INTO teachers (id, school_year, full_name, ppr, is_surplus, is_assigned, active, created_at, updated_at)
+                    VALUES
+                        (1, '2026/2027', 'Mixed Case', ' ab12345 ', 0, 0, 1, '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z'),
+                        (2, '2026/2027', 'Canonical', 'CD99999', 0, 0, 1, '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z'),
+                        (3, '2026/2027', 'Colliding Mixed', 'cd99999', 0, 0, 1, '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z'),
+                        (4, '2026/2027', 'Localized', char(160) || '٠۱۲۳۴' || char(9), 0, 0, 1, '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z'),
+                        (5, '2026/2027', 'Localized Conflict', '١٢٣٤٥', 0, 0, 1, '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z'),
+                        (6, '2026/2027', 'Latin Conflict', '12345', 0, 0, 1, '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z'),
+                        (7, '2025/2026', 'Previous School Year', '١٢٣٤٥', 0, 0, 1, '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z');
+                    """);
+            }
+
+            await using (Pencil2DbContext db = factory.CreateDbContext())
+            {
+                await db.Database.MigrateAsync();
+                Assert.Contains("20261129173000_0030_NormalizeTeacherPprCase",
+                    await db.Database.GetAppliedMigrationsAsync());
+                string?[] pprs = await db.Teachers.OrderBy(teacher => teacher.Id)
+                    .Select(teacher => teacher.Ppr).ToArrayAsync();
+                string?[] expected = ["AB12345", "CD99999", "cd99999", "01234", "١٢٣٤٥", "12345", "12345"];
+                Assert.Equal(expected.AsEnumerable(), pprs);
+            }
+        }
+        finally
+        {
+            TestDb.ClearPool(dbPath);
+            foreach (string suffix in new[] { string.Empty, "-wal", "-shm", "-journal" })
+            {
+                string path = dbPath + suffix;
+                if (File.Exists(path)) { File.Delete(path); }
+            }
+        }
+    }
 }

@@ -1,0 +1,131 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/Levels/",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "levels-rs",
+  "exports": [
+    {
+      "name": "InferCycleFromSection",
+      "file": "src/Pencil2.Application/Levels/EducationCycles.cs",
+      "line": 31,
+      "params": [
+        {
+          "name": "section",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string?",
+      "prototype": "Pencil2.Application.Levels.EducationCycles.InferCycleFromSection(string? section)"
+    },
+    {
+      "name": "InferCycleFromLevel",
+      "file": "src/Pencil2.Application/Levels/EducationCycles.cs",
+      "line": 60,
+      "params": [
+        {
+          "name": "level",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string?",
+      "prototype": "Pencil2.Application.Levels.EducationCycles.InferCycleFromLevel(string? level)"
+    },
+    {
+      "name": "MatchLevelFromSection",
+      "file": "src/Pencil2.Application/Levels/QualifiantLevels.cs",
+      "line": 73,
+      "params": [
+        {
+          "name": "section",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(string Code, string Name, int Order)",
+      "prototype": "Pencil2.Application.Levels.QualifiantLevels.MatchLevelFromSection(string? section)"
+    },
+    {
+      "name": "IsCoarseLevelCode",
+      "file": "src/Pencil2.Application/Levels/QualifiantLevels.cs",
+      "line": 109,
+      "params": [
+        {
+          "name": "code",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "bool",
+      "prototype": "Pencil2.Application.Levels.QualifiantLevels.IsCoarseLevelCode(string? code)"
+    },
+    {
+      "name": "IsCoarseLevelLabel",
+      "file": "src/Pencil2.Application/Levels/QualifiantLevels.cs",
+      "line": 122,
+      "params": [
+        {
+          "name": "label",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "bool",
+      "prototype": "Pencil2.Application.Levels.QualifiantLevels.IsCoarseLevelLabel(string? label)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "InferEducationPlacement",
+      "file": "src/Pencil2.Application/Levels/EducationCycles.cs",
+      "line": 91,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "TryMatchSpecificTrack",
+      "file": "src/Pencil2.Application/Levels/QualifiantLevels.cs",
+      "line": 138,
+      "reason": "takes a parameter by reference"
+    }
+  ],
+  "end_state": "scaffold"
+}

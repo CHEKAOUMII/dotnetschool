@@ -477,6 +477,12 @@ public sealed partial class StaffAttendanceViewModel
 
     private async Task LoadOptionsAsync(CancellationToken ct)
     {
+        if (IsServerReadOnly)
+        {
+            HasTimetableData = true;
+            return;
+        }
+
         HasTimetableData = await _service.HasTimetableDataAsync(ct).ConfigureAwait(true);
         IReadOnlyList<StaffTeacherOption> allTeachers = await _service.GetTeacherOptionsAsync(null, ct).ConfigureAwait(true);
         _allTeacherOptions = allTeachers;

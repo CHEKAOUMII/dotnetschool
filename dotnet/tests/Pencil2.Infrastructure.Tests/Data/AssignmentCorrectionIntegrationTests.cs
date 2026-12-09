@@ -419,6 +419,45 @@ public sealed class AssignmentCorrectionIntegrationTests
     }
 
     [Fact]
+    public async Task AuditPayloadChangeAfterCompletionFailsFinalCommitAndRollsBack()
+    {
+        await using ImportBatchTestDatabase database = await ImportBatchTestDatabase.CreateAsync();
+        (int teacherId, int assignmentId) = await SeedAssignmentAsync(database);
+        var harness = new Harness(database, closed: true);
+
+        AssignmentCorrectionSnapshot? snapshot = await harness.Service.CaptureCorrectionAsync(assignmentId);
+        Assert.NotNull(snapshot);
+
+        var request = new AssignmentCorrectionRequest(
+            assignmentId, Year, SourceCycle, SourceCycle, snapshot.StateHash, AssignmentConfidence.Confirmed, "Review reason");
+
+        using PendingCorrection pending = harness.Execution.Prepare(AssignmentCorrection.For(request, SourceCycle));
+        using ConfirmedCorrection confirmed = pending.Confirm(request.Reason);
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        {
+            await confirmed.ExecuteAsync(async ct =>
+            {
+                await harness.Unit.ExecuteAsync(async token =>
+                {
+                    await harness.Store.CorrectAsync(request, token);
+
+                    await using DbContextLease lease = harness.Scope.Lease();
+                    int changed = await lease.Context.Database.ExecuteSqlInterpolatedAsync(
+                        $"UPDATE audit_log SET after_json = '{{}}' WHERE entity_type = 'TeacherTeachingAssignment' AND entity_id = {assignmentId}", token);
+                    Assert.Equal(1, changed);
+                }, ct);
+            });
+        });
+
+        Assert.Contains("audit", ex.Message, StringComparison.OrdinalIgnoreCase);
+
+        await using Pencil2DbContext verify = database.Open();
+        TeacherTeachingAssignment assignment = await verify.Set<TeacherTeachingAssignment>().SingleAsync(a => a.Id == assignmentId);
+        Assert.Equal(AssignmentConfidence.ReviewRequired, assignment.Confidence);
+        Assert.Empty(await verify.AuditLog.Where(a => a.EntityType == "TeacherTeachingAssignment").ToListAsync());
+    }
+
+    [Fact]
     public async Task HostileSQLGradeMarkMutatedWithSameCountFailsAndRollsBack()
     {
         await using ImportBatchTestDatabase database = await ImportBatchTestDatabase.CreateAsync();

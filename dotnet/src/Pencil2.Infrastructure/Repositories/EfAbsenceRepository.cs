@@ -1,7 +1,10 @@
-﻿using Microsoft.Data.Sqlite;
+﻿using System.Data;
+using System.Globalization;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Pencil2.Application.Absences;
+using Pencil2.Application.Students;
 using Pencil2.Domain.Absences;
 using Pencil2.Domain.Students;
 using Pencil2.Infrastructure.Data;
@@ -121,11 +124,18 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
             return 0;
         }
 
+        ThrowIfArchived(owner);
+
         row.StudentId = owner.Id;
         row.StudentCode = owner.Code;
         row.CycleCode = owner.CycleCode;
         string canonicalMonth = AbsenceMonth.Canonicalize(row.Month);
         row.Month = canonicalMonth;
+
+        await AcquireAbsenceMonthLocksAsync(
+            context,
+            [(row.StudentCode, row.SchoolYear, ResolveLockMonth(row))],
+            ct).ConfigureAwait(false);
 
         List<Absence> matches = await context.Absences.Where(a =>
             a.StudentCode == row.StudentCode &&
@@ -197,6 +207,23 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
         Dictionary<(string Code, string Year), Student> owners = students
             .GroupBy(s => (s.Code, s.SchoolYear))
             .ToDictionary(g => g.Key, g => g.First());
+        if (students.FirstOrDefault(student => student.ArchivedAt != null) is Student archivedBatch)
+        {
+            ThrowIfArchived(archivedBatch);
+        }
+
+        List<(string StudentCode, string SchoolYear, string Month)> lockKeys = [];
+        foreach (Absence row in rows)
+        {
+            string code = (row.StudentCode ?? string.Empty).Trim();
+            if (owners.TryGetValue((code, row.SchoolYear), out Student? owner)
+                && string.Equals(owner.CycleCode, row.CycleCode, StringComparison.Ordinal))
+            {
+                lockKeys.Add((owner.Code, row.SchoolYear, ResolveLockMonth(row)));
+            }
+        }
+
+        await AcquireAbsenceMonthLocksAsync(context, lockKeys, ct).ConfigureAwait(false);
 
         Dictionary<AbsenceKey, List<Absence>> existingByKey = new();
         foreach (string[] chunk in codes.Chunk(500))
@@ -328,6 +355,11 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
             return 0;
         }
 
+        await AcquireAbsenceMonthLocksAsync(
+            context,
+            [(row.StudentCode, row.SchoolYear, ResolveLockMonth(row))],
+            ct).ConfigureAwait(false);
+
         context.Absences.Remove(row);
         await context.SaveChangesAsync(ct).ConfigureAwait(false);
         return 1;
@@ -338,24 +370,48 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
     {
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
-        List<Absence> rows = await context.Absences
-            .Where(a => a.SchoolYear == schoolYear && a.CycleCode == cycleCode)
-            .OrderBy(a => a.StudentCode).ThenBy(a => a.Month)
-            .ToListAsync(ct).ConfigureAwait(false);
-        context.Absences.RemoveRange(rows);
 
-        List<AbsenceDay> days = await context.AbsenceDays
-            .Where(d => d.SchoolYear == schoolYear && d.CycleCode == cycleCode)
-            .ToListAsync(ct).ConfigureAwait(false);
-        context.AbsenceDays.RemoveRange(days);
+        async Task<int> ExecuteDeleteAsync()
+        {
+            if (context.Database.IsNpgsql())
+            {
+                // Acquire exclusive year lock BEFORE enumerating rows so concurrent daily/monthly
+                // inserts for the same school year cannot slip in between query and delete.
+                await PostgresAdvisoryLocks.AcquireExclusiveYearLockAsync(context, schoolYear, ct)
+                    .ConfigureAwait(false);
+            }
 
-        List<ClassSessionStatus> statuses = await context.ClassSessionStatuses
-            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
-            .ToListAsync(ct).ConfigureAwait(false);
-        context.ClassSessionStatuses.RemoveRange(statuses);
+            List<Absence> rows = await context.Absences
+                .Where(a => a.SchoolYear == schoolYear && a.CycleCode == cycleCode)
+                .OrderBy(a => a.StudentCode).ThenBy(a => a.Month)
+                .ToListAsync(ct).ConfigureAwait(false);
 
-        await context.SaveChangesAsync(ct).ConfigureAwait(false);
-        return rows.Count;
+            List<AbsenceDay> days = await context.AbsenceDays
+                .Where(d => d.SchoolYear == schoolYear && d.CycleCode == cycleCode)
+                .ToListAsync(ct).ConfigureAwait(false);
+
+            context.Absences.RemoveRange(rows);
+            context.AbsenceDays.RemoveRange(days);
+
+            List<ClassSessionStatus> statuses = await context.ClassSessionStatuses
+                .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode)
+                .ToListAsync(ct).ConfigureAwait(false);
+            context.ClassSessionStatuses.RemoveRange(statuses);
+
+            await context.SaveChangesAsync(ct).ConfigureAwait(false);
+            return rows.Count;
+        }
+
+        if (context.Database.IsNpgsql() && context.Database.CurrentTransaction is null)
+        {
+            await using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction tx =
+                await context.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+            int deleted = await ExecuteDeleteAsync().ConfigureAwait(false);
+            await tx.CommitAsync(ct).ConfigureAwait(false);
+            return deleted;
+        }
+
+        return await ExecuteDeleteAsync().ConfigureAwait(false);
     }
 
     public async Task<AbsenceStatsDto> GetStatsAsync(
@@ -379,7 +435,11 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
     {
         AnalyticsSnapshot snapshot =
             await LoadAnalyticsSnapshotAsync(schoolYear, cycleCode, ct).ConfigureAwait(false);
-        return new AbsenceAnalyticsDto(snapshot.Stats, snapshot.StudentAbsenceHours);
+        return new AbsenceAnalyticsDto(snapshot.Stats, snapshot.StudentAbsenceHours)
+        {
+            TotalRecords = snapshot.TotalRecords,
+            TotalDays = snapshot.TotalDays,
+        };
     }
 
     public async Task<IReadOnlyList<(string StudentCode, string Month, string AbsenceType)>>
@@ -419,6 +479,23 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
         Dictionary<string, Student> owners = students
             .GroupBy(s => s.Code, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        if (students.FirstOrDefault(student => student.ArchivedAt != null) is Student archivedMonth)
+        {
+            ThrowIfArchived(archivedMonth);
+        }
+
+        List<(string StudentCode, string SchoolYear, string Month)> lockKeys = [];
+        foreach (MonthlyAbsenceWrite write in writes)
+        {
+            string code = (write.StudentCode ?? string.Empty).Trim();
+            if (owners.TryGetValue(code, out Student? owner)
+                && string.Equals(owner.CycleCode, cycleCode, StringComparison.Ordinal))
+            {
+                lockKeys.Add((owner.Code, schoolYear, AbsenceMonth.Canonicalize(write.Month)));
+            }
+        }
+
+        await AcquireAbsenceMonthLocksAsync(context, lockKeys, ct).ConfigureAwait(false);
 
         Dictionary<AbsenceKey, List<Absence>> existingByKey = new();
         foreach (string[] chunk in codes.Chunk(500))
@@ -678,6 +755,17 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
         Dictionary<string, Student> owners = students
             .GroupBy(s => s.Code, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+        if (students.FirstOrDefault(student => student.ArchivedAt != null) is Student archivedDay)
+        {
+            ThrowIfArchived(archivedDay);
+        }
+
+        string dailyLockMonth = absenceDate.Month.ToString(CultureInfo.InvariantCulture);
+        await AcquireAbsenceMonthLocksAsync(
+            context,
+            codes.Select(code => (owners.TryGetValue(code, out Student? owner) ? owner.Code : code, schoolYear, dailyLockMonth))
+                .Concat(deleteStudentCodes.Select(code => (code, schoolYear, dailyLockMonth))),
+            ct).ConfigureAwait(false);
 
         int affectedCount = 0;
         DateTime now = context.UtcNow;
@@ -881,7 +969,8 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
                             absence.StudentCode,
                             absence.Month,
                             absence.AbsenceType,
-                            absence.Hours))
+                            absence.Hours,
+                            absence.Days))
                         .ToListAsync(ct)
                         .ConfigureAwait(false);
                 List<AnalyticsStudentRow> students =
@@ -904,12 +993,110 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
         return AggregateAnalytics(absences, roster);
     }
 
+    /// <summary>
+    /// Acquires transaction-scoped PostgreSQL advisory locks for the specified
+    /// <c>(studentCode, schoolYear, month)</c> keys in deterministic sorted order.
+    /// No-op when not running on PostgreSQL or outside an active transaction.
+    /// </summary>
+    public async Task AcquireMonthLocksAsync(
+        IEnumerable<(string StudentCode, string SchoolYear, string Month)> keys,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(keys);
+
+        await using DbContextLease lease = _db.Lease();
+        await AcquireAbsenceMonthLocksAsync(lease.Context, keys, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Acquires transaction-scoped PostgreSQL advisory locks for all
+    /// <paramref name="studentCodes"/> in the given <paramref name="schoolYear"/>
+    /// and <paramref name="month"/> in deterministic sorted order.
+    /// </summary>
+    public Task AcquireMonthLocksAsync(
+        string schoolYear,
+        string month,
+        IEnumerable<string> studentCodes,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(studentCodes);
+        return AcquireMonthLocksAsync(
+            studentCodes.Select(code => (code, schoolYear, month)),
+            ct);
+    }
+
+    private static string ResolveLockMonth(Absence row)
+    {
+        string canonicalMonth = AbsenceMonth.Canonicalize(row.Month);
+        if (canonicalMonth.Length > 0)
+        {
+            return canonicalMonth;
+        }
+
+        return row.AbsenceDate.HasValue
+            ? row.AbsenceDate.Value.Month.ToString(CultureInfo.InvariantCulture)
+            : string.Empty;
+    }
+
+    private static async Task AcquireAbsenceMonthLocksAsync(
+        Pencil2DbContext context,
+        IEnumerable<(string StudentCode, string SchoolYear, string Month)> keys,
+        CancellationToken ct)
+    {
+        if (!context.Database.IsNpgsql() || context.Database.CurrentTransaction is null)
+        {
+            return;
+        }
+
+        HashSet<(string StudentCode, string SchoolYear, string Month)> unique = new();
+        foreach ((string rawCode, string rawYear, string rawMonth) in keys)
+        {
+            string studentCode = (rawCode ?? string.Empty).Trim();
+            string schoolYear = (rawYear ?? string.Empty).Trim();
+            string month = AbsenceMonth.Canonicalize(rawMonth);
+            if (studentCode.Length == 0 || schoolYear.Length == 0 || month.Length == 0)
+            {
+                continue;
+            }
+
+            unique.Add((studentCode, schoolYear, month));
+        }
+
+        if (unique.Count == 0)
+        {
+            return;
+        }
+
+        List<(string StudentCode, string SchoolYear, string Month)> sorted = unique
+            .OrderBy(k => k.StudentCode, StringComparer.Ordinal)
+            .ThenBy(k => k.SchoolYear, StringComparer.Ordinal)
+            .ThenBy(k => k.Month, StringComparer.Ordinal)
+            .ToList();
+
+        foreach ((string studentCode, string schoolYear, string month) in sorted)
+        {
+            await PostgresAdvisoryLocks
+                .AcquireAbsenceMonthLockAsync(context, studentCode, schoolYear, month, ct)
+                .ConfigureAwait(false);
+        }
+    }
+
     private static async Task<T> InReadSnapshotAsync<T>(
         Pencil2DbContext context, Func<Task<T>> read, CancellationToken ct)
     {
         if (context.Database.CurrentTransaction is not null)
         {
             return await read().ConfigureAwait(false);
+        }
+
+        if (context.Database.IsNpgsql())
+        {
+            await using IDbContextTransaction transaction = await context.Database
+                .BeginTransactionAsync(IsolationLevel.RepeatableRead, ct)
+                .ConfigureAwait(false);
+            T result = await read().ConfigureAwait(false);
+            await transaction.CommitAsync(ct).ConfigureAwait(false);
+            return result;
         }
 
         await context.Database.OpenConnectionAsync(ct).ConfigureAwait(false);
@@ -1016,7 +1203,9 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
                 byMonth,
                 top),
             summaries,
-            studentHours);
+            studentHours,
+            rows.Count,
+            rows.Sum(row => row.Days));
     }
 
     private sealed record AnalyticsAbsenceRow(
@@ -1024,7 +1213,8 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
         string StudentCode,
         string Month,
         AbsenceType AbsenceType,
-        double Hours);
+        double Hours,
+        double Days);
 
     private sealed record AnalyticsStudentRow(
         int Id,
@@ -1053,7 +1243,9 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
     private sealed record AnalyticsSnapshot(
         AbsenceStatsDto Stats,
         IReadOnlyList<StudentAbsenceSummaryDto> Summaries,
-        IReadOnlyList<double> StudentAbsenceHours);
+        IReadOnlyList<double> StudentAbsenceHours,
+        int TotalRecords,
+        double TotalDays);
 
     private static AnalyticsStudentRow? OwnerOf(
         AnalyticsAbsenceRow row,
@@ -1101,6 +1293,14 @@ public sealed class EfAbsenceRepository : IAbsenceRepository
         }
 
         return owner;
+    }
+
+    private static void ThrowIfArchived(Student student)
+    {
+        if (student.ArchivedAt is DateTime archivedAt)
+        {
+            throw RosterArchiveException.ForStudent(student.Id, student.Code, archivedAt);
+        }
     }
 
     private static async Task<List<Student>> StudentsAsync(

@@ -60,7 +60,7 @@ public sealed class RulePackagePreviewTests
         RulePackageChange change = Assert.Single(preview.Changes);
         Assert.Equal(RulePackageChangeKind.Changed, change.Kind);
         Assert.Equal(RulePackagePreviewBuilder.SectionWeights, change.Section);
-        Assert.Equal("MATH|official", change.Key);
+        Assert.Equal("*|MATH|official", change.Key);
         Assert.Equal("10000/0", change.OldValue);
         Assert.Equal("9000/1000", change.NewValue);
     }

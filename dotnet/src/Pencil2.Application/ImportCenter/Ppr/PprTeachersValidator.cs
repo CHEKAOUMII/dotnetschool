@@ -2,7 +2,6 @@ using System.Globalization;
 using System.Text.RegularExpressions;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Application.Teachers;
-using Pencil2.Domain.Grading;
 using Pencil2.Domain.Teachers;
 
 namespace Pencil2.Application.ImportCenter.Ppr;
@@ -65,7 +64,7 @@ public sealed class PprTeachersValidator : IKindImportValidator
         ArgumentNullException.ThrowIfNull(context);
 
         IReadOnlyList<Teacher> storedTeachers = ListStoredTeachers(context.SchoolYear, ct);
-        IReadOnlyDictionary<string, Teacher> storedByPpr = IndexStoredTeachers(storedTeachers);
+        IReadOnlyDictionary<string, Teacher?> storedByPpr = PprTeacherIndex.Create(storedTeachers);
         IReadOnlyDictionary<string, bool> institutionCycles =
             await LoadInstitutionCyclesAsync(rows, ct).ConfigureAwait(false);
         var validationContext = new ValidationContext(
@@ -83,29 +82,16 @@ public sealed class PprTeachersValidator : IKindImportValidator
             .OrderBy(teacher => teacher.Id)
             .ToList();
 
-    private static Dictionary<string, Teacher> IndexStoredTeachers(
-        IReadOnlyList<Teacher> storedTeachers)
-    {
-        var storedByPpr = new Dictionary<string, Teacher>(StringComparer.Ordinal);
-        foreach (Teacher teacher in storedTeachers)
-        {
-            string ppr = NormalizePpr(teacher.Ppr);
-            if (ppr.Length > 0)
-            {
-                storedByPpr.TryAdd(ppr, teacher);
-            }
-        }
-
-        return storedByPpr;
-    }
-
     private async Task<IReadOnlyDictionary<string, bool>> LoadInstitutionCyclesAsync(
         IReadOnlyList<ImportRow> rows,
         CancellationToken ct)
     {
+        // One institution check per distinct code for the whole validation:
+        // mapped ministry codes plus unmapped tokens, which may still be
+        // configured institution codes.
         string[] cycles = rows
             .Select(ReadCycles)
-            .SelectMany(parsedCycles => parsedCycles.Mapped)
+            .SelectMany(parsedCycles => parsedCycles.Mapped.Concat(parsedCycles.Unmapped))
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(cycle => cycle, StringComparer.Ordinal)
             .ToArray();
@@ -144,14 +130,22 @@ public sealed class PprTeachersValidator : IKindImportValidator
     {
         IdentityValidation identity = ValidatePpr(row, seenPprs);
         var rejects = identity.Rejects.ToList();
-        if (ReadField(row.Values, "full_name") is null
-            && ReadField(row.Values, "full_name_fr") is null)
+        bool storedMatch = context.StoredByPpr.TryGetValue(identity.Ppr, out Teacher? stored);
+        if (rejects.Count == 0 && storedMatch && stored is null)
+        {
+            rejects.Add(new RowReject(row.RowNumber, ImportErrorCodes.PprStoredConflict,
+                PprTeacherIndex.ConflictMessage(identity.Ppr)));
+        }
+
+        if (!PprTeacherNameResolver.HasAnyName(
+                PprTeacherNameResolver.SourceFullName(row.Values),
+                PprTeacherNameResolver.FallbackFullName(row.Values)))
         {
             rejects.Add(new RowReject(row.RowNumber, ImportErrorCodes.TeacherNameMissing, "اسم الأستاذ مفقود."));
         }
 
         PprChangeKind? change = rejects.Count == 0
-            ? ClassifyChange(context.StoredByPpr, identity.Ppr, row)
+            ? ClassifyChange(stored, row)
             : null;
         return new RowOutcome(
             identity.Ppr,
@@ -186,12 +180,9 @@ public sealed class PprTeachersValidator : IKindImportValidator
         return new IdentityValidation(ppr, rejects);
     }
 
-    private static PprChangeKind ClassifyChange(
-        IReadOnlyDictionary<string, Teacher> storedByPpr,
-        string ppr,
-        ImportRow row)
+    private static PprChangeKind ClassifyChange(Teacher? storedTeacher, ImportRow row)
     {
-        if (!storedByPpr.TryGetValue(ppr, out Teacher? storedTeacher))
+        if (storedTeacher is null)
         {
             return PprChangeKind.New;
         }
@@ -214,20 +205,22 @@ public sealed class PprTeachersValidator : IKindImportValidator
         ImportRow row,
         IReadOnlyDictionary<string, bool> institutionCycles)
     {
-        ParsedCycleCodes parsedCycles = ReadCycles(row);
+        PprCycleCodes parsedCycles = ReadCycles(row);
         var warnings = new List<RowReject>();
         AddEmptyCycleWarning(row, parsedCycles, warnings);
-        AddUnknownCycleWarning(row, parsedCycles.Unknown, warnings);
+        AddUnknownCycleWarning(row, parsedCycles, institutionCycles, warnings);
         AddForeignCycleWarnings(row, parsedCycles.Mapped, institutionCycles, warnings);
         return warnings;
     }
 
     private static void AddEmptyCycleWarning(
         ImportRow row,
-        ParsedCycleCodes parsedCycles,
+        PprCycleCodes parsedCycles,
         List<RowReject> warnings)
     {
-        if (parsedCycles.Mapped.Count == 0 && parsedCycles.Unknown.Count == 0)
+        if (parsedCycles.Mapped.Count == 0
+            && parsedCycles.Unmapped.Count == 0
+            && parsedCycles.Unknown.Count == 0)
         {
             warnings.Add(new RowReject(
                 row.RowNumber,
@@ -238,9 +231,18 @@ public sealed class PprTeachersValidator : IKindImportValidator
 
     private static void AddUnknownCycleWarning(
         ImportRow row,
-        IReadOnlyList<string> unknownCycles,
+        PprCycleCodes parsedCycles,
+        IReadOnlyDictionary<string, bool> institutionCycles,
         List<RowReject> warnings)
     {
+        // Unmapped tokens that the institution has configured are usable
+        // custom codes, not unknown codes; the reader-classified unknown
+        // tokens always stay unknown.
+        var unknownCycles = parsedCycles.Unmapped
+            .Where(cycle => !institutionCycles[cycle])
+            .Concat(parsedCycles.Unknown)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
         if (unknownCycles.Count > 0)
         {
             warnings.Add(new RowReject(
@@ -265,31 +267,10 @@ public sealed class PprTeachersValidator : IKindImportValidator
         }
     }
 
-    private static ParsedCycleCodes ReadCycles(ImportRow row)
-    {
-        var mappedCycles = new List<string>();
-        var unknownCycles = new List<string>();
-        foreach (string rawCycle in SplitCodes(ReadField(row.Values, "cycle_codes")))
-        {
-            string? mappedCycle = MapCycle(rawCycle);
-            AddDistinct(mappedCycle ?? rawCycle, mappedCycle is null ? unknownCycles : mappedCycles);
-        }
-
-        foreach (string unknownCycle in SplitCodes(ReadField(row.Values, "unknown_cycle_codes")))
-        {
-            AddDistinct(unknownCycle, unknownCycles);
-        }
-
-        return new ParsedCycleCodes(mappedCycles, unknownCycles);
-    }
-
-    private static void AddDistinct(string cycle, List<string> cycles)
-    {
-        if (!cycles.Contains(cycle, StringComparer.OrdinalIgnoreCase))
-        {
-            cycles.Add(cycle);
-        }
-    }
+    private static PprCycleCodes ReadCycles(ImportRow row) =>
+        PprCycleMap.Parse(
+            ReadField(row.Values, "cycle_codes"),
+            ReadField(row.Values, "unknown_cycle_codes"));
 
     private static List<RowReject> BuildFunctionWarnings(ImportRow row)
     {
@@ -358,17 +339,11 @@ public sealed class PprTeachersValidator : IKindImportValidator
         string schoolYear,
         ValidationSummary summary)
     {
-        // The current review contract exposes the shared import-count summary through GradeDiff.
-        var diff = new GradeDiff(
+        var teacherSummary = new PprTeacherSummary(
             Destination: $"أساتذة الوزارة · {schoolYear}",
-            Assessments: Array.Empty<string>(),
             New: summary.New,
             Changed: summary.Updated,
-            Unchanged: summary.Unchanged,
-            Kept: 0,
-            RejectedCells: 0,
-            Changes: Array.Empty<GradeChange>());
-
+            Unchanged: summary.Unchanged);
         return new ImportReviewReport(
             ImportKind.PprTeachers,
             fileName,
@@ -379,7 +354,7 @@ public sealed class PprTeachersValidator : IKindImportValidator
             CanCommit: summary.ValidRows > 0)
         {
             Warnings = summary.Warnings,
-            Diff = diff,
+            PprSummary = teacherSummary,
         };
     }
 
@@ -390,11 +365,22 @@ public sealed class PprTeachersValidator : IKindImportValidator
         || HasSubjectChange(teacher, row)
         || HasMinistryOwnedStateChange(teacher, row);
 
-    private static bool HasIdentityChanges(Teacher teacher, ImportRow row) =>
-        HasStringChange(teacher.FullName, row, "full_name")
-        || HasStringChange(teacher.FullNameFr, row, "full_name_fr")
-        || HasStringChange(teacher.Ppr, row, "ppr")
-        || HasStringChange(teacher.Cin, row, "cin");
+    private static bool HasIdentityChanges(Teacher teacher, ImportRow row)
+    {
+        // Mirror the committer's effective Arabic name: an absent Arabic
+        // source name preserves the stored name, so it is not a change; the
+        // French fallback only changes a missing stored name.
+        string effectiveFullName = PprTeacherNameResolver.ResolveFullName(
+            teacher.FullName,
+            PprTeacherNameResolver.SourceFullName(row.Values),
+            PprTeacherNameResolver.FallbackFullName(row.Values));
+        bool fullNameChanged = effectiveFullName.Length > 0
+            && !string.Equals(teacher.FullName?.Trim(), effectiveFullName.Trim(), StringComparison.Ordinal);
+        return fullNameChanged
+            || HasStringChange(teacher.FullNameFr, row, "full_name_fr")
+            || HasStringChange(teacher.Ppr, row, "ppr")
+            || HasStringChange(teacher.Cin, row, "cin");
+    }
 
     private static bool HasProfileChanges(Teacher teacher, ImportRow row) =>
         HasStringChange(teacher.Gender, row, "gender")
@@ -529,24 +515,8 @@ public sealed class PprTeachersValidator : IKindImportValidator
         return false;
     }
 
-    private static string? MapCycle(string cycleCode) => cycleCode.Trim().ToLowerInvariant() switch
-    {
-        "2a" or "collegial" or "secondary_collegial" => CycleCodes.Collegial,
-        "3a" or "qualifiant" or "secondary_qualifiant" => CycleCodes.Qualifiant,
-        "00" or "10" or "primary" => CycleCodes.Primary,
-        _ => null,
-    };
-
-    private static List<string> SplitCodes(string? codes) =>
-        string.IsNullOrWhiteSpace(codes)
-            ? new List<string>()
-            : codes.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-                .Where(code => code.Length > 0)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-
     private static string NormalizePpr(string? rawPpr) =>
-        ImportNormalizer.ToLatinDigits(rawPpr).Trim();
+        PprNormalizer.Normalize(rawPpr);
 
     private static string? ReadField(
         IReadOnlyDictionary<string, string?> rowValues,
@@ -576,14 +546,10 @@ public sealed class PprTeachersValidator : IKindImportValidator
 
     private sealed record ValidationContext(
         string? SchoolCode,
-        IReadOnlyDictionary<string, Teacher> StoredByPpr,
+        IReadOnlyDictionary<string, Teacher?> StoredByPpr,
         IReadOnlyDictionary<string, bool> InstitutionCycles);
 
     private sealed record IdentityValidation(string Ppr, IReadOnlyList<RowReject> Rejects);
-
-    private sealed record ParsedCycleCodes(
-        IReadOnlyList<string> Mapped,
-        IReadOnlyList<string> Unknown);
 
     private sealed record RowOutcome(
         string Ppr,

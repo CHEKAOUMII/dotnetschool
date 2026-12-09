@@ -7,16 +7,17 @@ Manages student attendance tracking, daily roll-call recording, weekly attendanc
 ## Interface
 
 - `[AbsencesViewModel.cs:AbsencesViewModel]` — `public sealed class AbsencesViewModel : PageViewModel, IPageActivation` managing per-student absence CRUD, certificate expansion, and year replacement (`RefreshCommand`, `SaveSingleCommand`, `DeleteCommand`, `Rows`, `ActivateAsync`, `RefreshAsync`, `SaveSingleAsync`, `DeleteAsync`, `ExpandCertificate`, `ReplaceByYearAsync`).
-- `[DailyAbsencesViewModel.cs:DailyAbsencesViewModel]` — `public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivation` managing daily period slot recording across `SlotKeys` (`"8-9"`–`"18-19"`), filter switching, holiday/read-only state, and correction commands (`SaveCommand`, `RefreshCommand`, `ActivateAsync`, `LoadFiltersAsync`, `ValidateDate`, `LoadRosterAsync`, `SaveAsync`).
+- `[DailyAbsencesViewModel.cs:DailyAbsencesViewModel]` — `public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivation` managing daily period slot recording across `SlotKeys` (`"8-9"`–`"18-19"`), filter switching, holiday/read-only state, and correction commands (`SaveCommand`, `RefreshCommand`, `ClearLegacyHoursCommand`, `ActivateAsync`, `LoadFiltersAsync`, `ValidateDate`, `LoadRosterAsync`, `SaveAsync`).
 - `[DailyAbsencesViewModel.cs:ClassSessionSlotItem]` — `public sealed class ClassSessionSlotItem : ObservableObject`.
 - `[DailyAbsencesViewModel.cs:DailySlotCell]` — `public sealed class DailySlotCell : ObservableObject`.
 - `[DailyAbsencesViewModel.cs:DailyAbsenceStudentRow]` — `public sealed class DailyAbsenceStudentRow : ObservableObject`.
 - `[DailyAbsencesViewModel.Correction.cs:AbsenceCorrectionSlot]` — `public sealed class AbsenceCorrectionSlot : ObservableObject`.
-- `[DailyAbsencesViewModel.Correction.cs:AbsenceCorrectionEditor]` — `public sealed class AbsenceCorrectionEditor : ObservableObject`.
+- `[DailyAbsencesViewModel.Correction.cs:AbsenceCorrectionEditor]` — `public sealed class AbsenceCorrectionEditor : ObservableObject` exposing `IsFullDay`, `ClearDay`, `CanEditSlots`, `CanEditDetails`, `IsProposalValid`, and `Proposal`.
 - `[DailyAbsencesViewModel.Correction.cs:DailyAbsencesViewModel]` — Correction partial exposing `SelectedCorrectionStudent`, `CorrectionEditor`, `CanCorrectAbsence`, `BeginAbsenceCorrectionCommand`, `ConfirmAbsenceCorrectionCommand`, and `CancelAbsenceCorrectionCommand`.
-- `[AbsenceWeeklyViewModel.cs:WeeklySlot]` — `public sealed record WeeklySlot(string Day, string PeriodLabel, string StartTime, string Subject, string? Room)`.
-- `[AbsenceWeeklyViewModel.cs:WeeklySheetRow]` — `public sealed record WeeklySheetRow(string StudentCode, string FullName, IReadOnlyList<string> DayMarks)`.
-- `[AbsenceWeeklyViewModel.cs:AbsenceWeeklyViewModel]` — `public sealed class AbsenceWeeklyViewModel : PageViewModel, IPageActivation` exposing `WeekStart` (defaults to `NextMonday`), `Level`, `ClassName`, `Sheet`, `IsEmpty`, `Notice`, `RefreshCommand`, `ActivateAsync`, `Generate`, and `NextMonday`.
+- `[AbsenceWeeklySheetModels.cs:WeeklySlot]` — `public sealed record WeeklySlot(string Day, DateOnly Date, int DayIndex, string PeriodLabel, string StartTime, string Subject, IReadOnlyList<string> AttendanceSlots)`.
+- `[AbsenceWeeklySheetModels.cs:WeeklySheetRow]` — `public sealed record WeeklySheetRow(string StudentCode, string FullName, IReadOnlyList<string> DayMarks, int OrderNumber = 0, IReadOnlyList<WeeklySheetCell>? Cells = null)`.
+- `[AbsenceWeeklyViewModel.cs:AbsenceWeeklyViewModel]` — `public sealed class AbsenceWeeklyViewModel : PageViewModel, IPageActivation` exposing `AllSectionsToken` (`"*"`), `WeekStart` (defaults to `MondayOfWeek`), `Level`, `ClassName`, `IncludeSubjects` (defaults to `false`), `Sheet`, `Sheets`, `ScopeSummary`, `TotalStudentCount`, `IsEmpty`, `Notice`, `RefreshCommand`, `PreviewPdfCommand`, `PrintCommand`, `ActivateAsync`, `Generate`, and `MondayOfWeek`.
+- `[Documents/IAbsenceDocumentOutput.cs:IAbsenceDocumentOutput]` & `[Documents/AbsenceDocumentOutput.cs:AbsenceDocumentOutput]` — Branded PDF preview and FlowDocument print adapter for weekly sheets and correspondence batches (`WeeklyAbsenceSheetDocument.cs`).
 - `[AbsenceAnalyticsViewModel.cs:AbsenceAnalyticsViewModel]` — `public sealed class AbsenceAnalyticsViewModel : PageViewModel, IPageActivation` exposing `SchoolYear`, `Stats`, `RatioBuckets`, `IsEmpty`, `RefreshCommand`, `ActivateAsync`, `RefreshAsync`, and `AttendanceRate`.
 
 ## Invariants

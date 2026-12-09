@@ -43,21 +43,23 @@
                    Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
     <ui:PageScaffold.Actions>
       <WrapPanel>
+        <Button Style="{StaticResource Ui.Button.ImportData}" Command="{Binding OpenImportCommand}"
+                Margin="0,0,8,0" AutomationProperties.Name="استيراد سجل الغياب" />
         <Button Style="{StaticResource Ui.Button.Toolbar}"
                 Command="{Binding BeginAbsenceCorrectionCommand}"
                 IsEnabled="{Binding CanCorrectAbsence}"
                 Margin="0,0,8,0"
-                AutomationProperties.Name="تصحيح غياب طالب في يوم سابق">
+                AutomationProperties.Name="تصحيح غياب تلميذ في يوم سابق">
           <TextBlock Text="تصحيح غياب تلميذ" VerticalAlignment="Center" />
         </Button>
         <Button x:Name="RefreshAbsenceButton"
                 Style="{StaticResource Ui.Button.Toolbar}"
                 Command="{Binding RefreshCommand}"
                 Margin="0,0,8,0"
-                AutomationProperties.Name="تحديث لائحة الغياب اليومي">
+                AutomationProperties.Name="{Binding RefreshText}">
           <StackPanel Orientation="Horizontal">
             <TextBlock Text="{x:Static ui:Icons.Refresh}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
-            <TextBlock Text="تحديث" VerticalAlignment="Center" />
+            <TextBlock Text="{Binding RefreshText}" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
         <Button Style="{StaticResource Ui.Button.Primary}"
@@ -81,14 +83,15 @@
         </ui:FormField>
 
         <ui:FormField Label="القسم" Margin="0,0,8,4" Width="128">
-          <ComboBox ItemsSource="{Binding Sections}"
+          <ComboBox x:Name="AbsenceSectionPicker" ItemsSource="{Binding Sections}"
                     SelectedItem="{Binding SelectedSection}"
                     AutomationProperties.Name="القسم" />
         </ui:FormField>
 
-        <ui:FormField Label="تاريخ الغياب" Margin="0,0,8,4" Width="144">
-          <DatePicker SelectedDate="{Binding SelectedDate}"
-                      AutomationProperties.Name="تاريخ الغياب" />
+        <ui:FormField Label="{Binding DateLabel}" Margin="0,0,8,4" Width="144">
+          <DatePicker x:Name="AbsenceDatePicker" SelectedDate="{Binding SelectedDate}" DateValidationError="OnDateValidationError"
+                      AutomationProperties.Name="{Binding DateLabel}"
+                      AutomationProperties.HelpText="{Binding DateValidationError}" />
         </ui:FormField>
         <ToggleButton x:Name="SessionStatusToggle" Style="{StaticResource Ui.ExpanderHeader}"
                       IsEnabled="{Binding CanLoadRoster}"
@@ -107,13 +110,14 @@
       </Grid.RowDefinitions>
 
       <!-- Date validation error banner -->
-      <ui:InfoBar Grid.Row="0"
-                  Severity="Danger"
-                  Title="تنبيه التاريخ"
-                  Message="{Binding DateValidationError}"
-                  Margin="0,0,0,12"
-                  Visibility="{Binding DateValidationError, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
-                  AutomationProperties.LiveSetting="Polite" />
+      <StackPanel Grid.Row="0">
+        <ui:InfoBar Severity="Danger" Message="{Binding DateValidationError}" Margin="0,0,0,12"
+                    Visibility="{Binding DateValidationError, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
+        <TextBlock Text="{Binding ChooseSectionText}" Margin="0,0,0,8"
+                   Visibility="{Binding NeedsSection, Converter={StaticResource Ui.BoolToVisibility}}" />
+        <ui:InfoBar Severity="Danger" Message="{Binding ReadError}" Margin="0,0,0,8"
+                    Visibility="{Binding ReadError, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
+      </StackPanel>
 
       <Border Grid.Row="1" Margin="0,0,0,12">
         <Border.Style>
@@ -179,20 +183,25 @@
           </Style>
         </Border.Style>
         <StackPanel DataContext="{Binding CorrectionEditor}">
-          <TextBlock Text="تصحيح غياب طالب واحد" Style="{StaticResource Ui.Text.Subtitle}" />
+          <TextBlock Text="تصحيح غياب تلميذ واحد" Style="{StaticResource Ui.Text.Subtitle}" />
           <TextBlock Text="{Binding Snapshot.StudentName}" FontWeight="SemiBold" Margin="0,8,0,0" />
           <TextBlock Text="{Binding OldDayText, StringFormat=الحالة السابقة: {0}}" TextWrapping="Wrap" Margin="0,4,0,8" />
           <WrapPanel>
-            <CheckBox Content="تصحيح إلى يوم كامل" IsChecked="{Binding IsFullDay}" Margin="0,0,12,8" />
-            <CheckBox Content="مسح السجل الخاطئ" IsChecked="{Binding ClearDay}" Margin="0,0,12,8" />
-            <ComboBox SelectedValue="{Binding AbsenceType}" SelectedValuePath="Tag" Width="140" Margin="0,0,12,8"
-                      AutomationProperties.Name="مبررية الغياب للتصحيح">
-              <ComboBoxItem Content="غير مبرر" Tag="{x:Static domain:AbsenceType.Unjustified}" />
-              <ComboBoxItem Content="مبرر" Tag="{x:Static domain:AbsenceType.Justified}" />
-            </ComboBox>
+            <CheckBox Content="تصحيح إلى يوم كامل" IsChecked="{Binding IsFullDay}" Margin="0,0,12,8" VerticalAlignment="Center" />
+            <CheckBox Content="مسح السجل الخاطئ" IsChecked="{Binding ClearDay}" Margin="0,0,12,8" VerticalAlignment="Center" />
+            <ui:FormField Label="نوع الغياب" Width="160" Margin="0,0,12,8">
+              <ComboBox SelectedValue="{Binding AbsenceType}"
+                        SelectedValuePath="Tag"
+                        IsEnabled="{Binding CanEditDetails}"
+                        AutomationProperties.Name="مبررية الغياب للتصحيح">
+                <ComboBoxItem Content="غير مبرر" Tag="{x:Static domain:AbsenceType.Unjustified}" />
+                <ComboBoxItem Content="مبرر" Tag="{x:Static domain:AbsenceType.Justified}" />
+              </ComboBox>
+            </ui:FormField>
           </WrapPanel>
           <ItemsControl x:Name="CorrectionSlotGrid"
                         ItemsSource="{Binding Slots}"
+                        IsEnabled="{Binding CanEditSlots}"
                         ui:RovingGridBehavior.IsEnabled="True"
                         ui:RovingGridBehavior.RowCount="1"
                         ui:RovingGridBehavior.ColumnCount="11"
@@ -214,8 +223,13 @@
               </DataTemplate>
             </ItemsControl.ItemTemplate>
           </ItemsControl>
-          <TextBox Text="{Binding Reason, UpdateSourceTrigger=PropertyChanged}" MinWidth="260"
-                   ToolTip="التبرير المسجل للغياب" AutomationProperties.Name="التبرير المسجل للغياب" />
+          <ui:FormField Label="التبرير المسجل للغياب" Margin="0,4,0,0">
+            <TextBox Text="{Binding Reason, UpdateSourceTrigger=PropertyChanged}"
+                     IsEnabled="{Binding CanEditDetails}"
+                     MinWidth="260"
+                     ToolTip="التبرير المسجل للغياب"
+                     AutomationProperties.Name="التبرير المسجل للغياب" />
+          </ui:FormField>
           <TextBlock Text="{Binding NewDayText, StringFormat=الحالة المطلوبة: {0}}" TextWrapping="Wrap" Margin="0,8,0,4" />
           <TextBlock Text="يُعرض أثر المجموع الشهري قبل التأكيد؛ تحفظ العملية الذرية مع سبب التصحيح." TextWrapping="Wrap" />
           <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" Margin="0,8,0,0">
@@ -233,21 +247,12 @@
                     BusyText="جارٍ تحميل لائحة التلاميذ…"
                     IsEmpty="{Binding IsEmpty}"
                     EmptyIcon="{x:Static ui:Icons.Calendar}"
-                    RetryCommand="{Binding RefreshCommand}">
-        <ui:StateView.Style>
-          <Style TargetType="ui:StateView" BasedOn="{StaticResource Ui.StateView}">
-            <Setter Property="EmptyTitle" Value="اختر القسم لعرض لائحة التلاميذ" />
-            <Style.Triggers>
-              <DataTrigger Binding="{Binding HasSelectedSection}" Value="True">
-                <Setter Property="EmptyTitle" Value="لا يوجد تلاميذ في هذا القسم" />
-                <Setter Property="EmptyText" Value="اختر قسمًا آخر أو راجع لوائح التلاميذ." />
-              </DataTrigger>
-            </Style.Triggers>
-          </Style>
-        </ui:StateView.Style>
+                    EmptyTitle="{Binding EmptySectionText}">
         <DataGrid x:Name="DailyAbsenceGrid"
                   SizeChanged="ResizeNotesColumn"
                   ItemsSource="{Binding Students}"
+                  Visibility="{Binding CanShowRoster, Converter={StaticResource Ui.BoolToVisibility}}"
+                  ui:FocusRecovery.FallbackTarget="{Binding ElementName=AbsenceSectionPicker}"
                   SelectedItem="{Binding SelectedCorrectionStudent, Mode=TwoWay}"
                   IsReadOnly="{Binding IsReadOnly}"
                   AutoGenerateColumns="False"
@@ -280,6 +285,7 @@
               </DataGridTextColumn.ElementStyle>
             </DataGridTextColumn>
             <DataGridTextColumn Header="رمز مسار" Binding="{Binding StudentCode}" Width="130" IsReadOnly="True"
+                                HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
                                 ElementStyle="{StaticResource Ui.Cell.Number}" />
             <DataGridTemplateColumn Header="يوم كامل" Width="72">
               <DataGridTemplateColumn.HeaderStyle>
@@ -299,7 +305,8 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTemplateColumn Header="8-9" Width="52">
+            <DataGridTemplateColumn Header="8-9" Width="52"
+                                    HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <ContentControl Content="{Binding Slots[0]}" Tag="0"
@@ -307,7 +314,8 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTemplateColumn Header="9-10" Width="52">
+            <DataGridTemplateColumn Header="9-10" Width="52"
+                                    HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <ContentControl Content="{Binding Slots[1]}" Tag="1"
@@ -315,7 +323,8 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTemplateColumn Header="10-11" Width="52">
+            <DataGridTemplateColumn Header="10-11" Width="52"
+                                    HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <ContentControl Content="{Binding Slots[2]}" Tag="2"
@@ -323,7 +332,8 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTemplateColumn Header="11-12" Width="52">
+            <DataGridTemplateColumn Header="11-12" Width="52"
+                                    HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <ContentControl Content="{Binding Slots[3]}" Tag="3"
@@ -331,7 +341,8 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTemplateColumn Header="12-13" Width="52">
+            <DataGridTemplateColumn Header="12-13" Width="52"
+                                    HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <ContentControl Content="{Binding Slots[4]}" Tag="4"
@@ -339,7 +350,8 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTemplateColumn Header="13-14" Width="52">
+            <DataGridTemplateColumn Header="13-14" Width="52"
+                                    HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <ContentControl Content="{Binding Slots[5]}" Tag="5"
@@ -347,7 +359,8 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTemplateColumn Header="14-15" Width="52">
+            <DataGridTemplateColumn Header="14-15" Width="52"
+                                    HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <ContentControl Content="{Binding Slots[6]}" Tag="6"
@@ -355,7 +368,8 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTemplateColumn Header="15-16" Width="52">
+            <DataGridTemplateColumn Header="15-16" Width="52"
+                                    HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <ContentControl Content="{Binding Slots[7]}" Tag="7"
@@ -363,7 +377,8 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTemplateColumn Header="16-17" Width="52">
+            <DataGridTemplateColumn Header="16-17" Width="52"
+                                    HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <ContentControl Content="{Binding Slots[8]}" Tag="8"
@@ -371,7 +386,8 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTemplateColumn Header="17-18" Width="52">
+            <DataGridTemplateColumn Header="17-18" Width="52"
+                                    HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <ContentControl Content="{Binding Slots[9]}" Tag="9"
@@ -379,7 +395,8 @@
                 </DataTemplate>
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
-            <DataGridTemplateColumn Header="18-19" Width="52">
+            <DataGridTemplateColumn Header="18-19" Width="52"
+                                    HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}">
               <DataGridTemplateColumn.CellTemplate>
                 <DataTemplate>
                   <ContentControl Content="{Binding Slots[10]}" Tag="10"
@@ -403,8 +420,27 @@
             <DataGridTextColumn x:Name="NotesColumn" Header="السبب / ملاحظة"
                                 Binding="{Binding Reason, UpdateSourceTrigger=PropertyChanged}" Width="164" MinWidth="164"
                                 ElementStyle="{StaticResource Ui.Cell.Ellipsis}" />
-            <DataGridTextColumn Header="ساعات سابقة" Binding="{Binding LegacyHoursText}" Width="100" IsReadOnly="True"
-                                ElementStyle="{StaticResource Ui.Cell.Number}" />
+            <DataGridTemplateColumn Header="ساعات سابقة" Width="124"
+                                    HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}">
+              <DataGridTemplateColumn.CellTemplate>
+                <DataTemplate>
+                  <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding LegacyHoursText}"
+                               Style="{StaticResource Ui.Cell.Number}"
+                               VerticalAlignment="Center" />
+                    <Button Style="{StaticResource Ui.Button.Icon.Inline}"
+                            Command="{Binding DataContext.ClearLegacyHoursCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                            CommandParameter="{Binding}"
+                            Visibility="{Binding HasLegacyHours, Converter={StaticResource Ui.BoolToVisibility}}"
+                            ToolTip="مسح الساعات السابقة"
+                            AutomationProperties.Name="مسح الساعات السابقة"
+                            Margin="4,0,0,0">
+                      <TextBlock Text="{x:Static ui:Icons.Delete}" Style="{StaticResource Ui.Icon}" />
+                    </Button>
+                  </StackPanel>
+                </DataTemplate>
+              </DataGridTemplateColumn.CellTemplate>
+            </DataGridTemplateColumn>
           </DataGrid.Columns>
         </DataGrid>
       </ui:StateView>

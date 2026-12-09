@@ -86,6 +86,60 @@ public sealed class CorrespondenceService
         }, ct).ConfigureAwait(false);
     }
 
+    /// <summary>
+    /// Saves a selected batch of absence letters as one transaction. Re-running
+    /// the same student/type/date request reuses the existing draft instead of
+    /// creating a duplicate.
+    /// </summary>
+    public async Task<IReadOnlyList<long>> SaveBatchAsync(
+        IReadOnlyList<CorrespondenceLetter> letters,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(letters);
+        if (letters.Count == 0)
+        {
+            return [];
+        }
+        foreach (CorrespondenceLetter letter in letters)
+        {
+            ValidateBatchLetter(letter);
+        }
+
+        string year = RequireSchoolYear(letters[0].SchoolYear);
+        if (letters.Any(letter => !string.Equals(letter.SchoolYear, year, StringComparison.Ordinal)))
+        {
+            throw new AbsenceValidationException("لا يمكن توليد مراسلات لعدة سنوات دراسية في عملية واحدة.");
+        }
+
+        string cycle = _guard.Require(AcademicWriteIntent.ForYear(
+            Capability.CorrespondenceWrite, year));
+
+        return await _unit.ExecuteAsync(
+            unitCt => SaveBatchInTransactionAsync(letters, year, cycle, unitCt),
+            ct).ConfigureAwait(false);
+    }
+
+    public async Task MarkPrintedBatchAsync(
+        IReadOnlyCollection<long> ids,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        long[] validIds = ids.Where(id => id > 0).Distinct().ToArray();
+        if (validIds.Length == 0)
+        {
+            return;
+        }
+
+        string cycle = RequireWriteCycle();
+        await _unit.ExecuteAsync(async unitCt =>
+        {
+            foreach (long id in validIds)
+            {
+                await _repo.MarkPrintedAsync(id, cycle, unitCt).ConfigureAwait(false);
+            }
+        }, ct).ConfigureAwait(false);
+    }
+
     public async Task MarkPrintedAsync(long id, CancellationToken ct = default)
     {
         string cycle = RequireWriteCycle();
@@ -131,6 +185,79 @@ public sealed class CorrespondenceService
         return byId;
     }
 
+    private async Task<IReadOnlyList<long>> SaveBatchInTransactionAsync(
+        IReadOnlyList<CorrespondenceLetter> letters,
+        string year,
+        string cycle,
+        CancellationToken ct)
+    {
+        Dictionary<(string Code, string Type, DateOnly Date, double Hours), long> existingIds =
+            await LoadExistingLetterIdsAsync(year, cycle, ct).ConfigureAwait(false);
+        List<long> savedLetterIds = new(letters.Count);
+
+        foreach (CorrespondenceLetter letter in letters)
+        {
+            CorrespondenceLetter bound =
+                await BindBatchLetterAsync(letter, year, cycle, ct).ConfigureAwait(false);
+            var key = LetterKey(
+                bound.StudentCode!,
+                bound.LetterType,
+                bound.LetterDate!.Value,
+                bound.TotalHours);
+            if (existingIds.TryGetValue(key, out long existingId))
+            {
+                savedLetterIds.Add(existingId);
+                continue;
+            }
+
+            long savedId = await _repo.InsertAsync(bound, ct).ConfigureAwait(false);
+            existingIds[key] = savedId;
+            savedLetterIds.Add(savedId);
+        }
+
+        return savedLetterIds;
+    }
+
+    private async Task<Dictionary<(string Code, string Type, DateOnly Date, double Hours), long>>
+        LoadExistingLetterIdsAsync(
+            string year,
+            string cycle,
+            CancellationToken ct)
+    {
+        IReadOnlyList<CorrespondenceLetterDto> existingLetters =
+            await _repo.ListByYearAsync(year, cycle, ct).ConfigureAwait(false);
+        return existingLetters
+            .Where(letter => letter.LetterDate.HasValue
+                && !string.IsNullOrWhiteSpace(letter.StudentCode))
+            .GroupBy(letter => LetterKey(
+                letter.StudentCode!,
+                letter.LetterType,
+                letter.LetterDate!.Value,
+                letter.TotalHours))
+            .ToDictionary(group => group.Key, group => group.First().Id);
+    }
+
+    private async Task<CorrespondenceLetter> BindBatchLetterAsync(
+        CorrespondenceLetter letter,
+        string year,
+        string cycle,
+        CancellationToken ct)
+    {
+        AbsenceStudentOwner owner =
+            await ResolveOwnerAsync(letter, year, cycle, ct).ConfigureAwait(false);
+        return new CorrespondenceLetter
+        {
+            StudentId = owner.Id,
+            StudentCode = owner.Code,
+            LetterType = letter.LetterType.Trim(),
+            LetterDate = letter.LetterDate,
+            TotalHours = letter.TotalHours,
+            SchoolYear = year,
+            CycleCode = owner.CycleCode,
+            Printed = false,
+        };
+    }
+
     private ActorContext AuthorizeWrite()
     {
         ActorContext actor = _actor.Current;
@@ -148,9 +275,35 @@ public sealed class CorrespondenceService
     {
         if (string.IsNullOrWhiteSpace(value))
         {
-            throw new AbsenceValidationException("school_year: مطلوب");
+            throw new AbsenceValidationException("السنة الدراسية مطلوبة.");
         }
 
         return value;
     }
+
+    private static void ValidateBatchLetter(CorrespondenceLetter letter)
+    {
+        ArgumentNullException.ThrowIfNull(letter);
+        if (string.IsNullOrWhiteSpace(letter.LetterType))
+        {
+            throw new AbsenceValidationException("نوع المراسلة مطلوب.");
+        }
+
+        if (letter.LetterDate is null)
+        {
+            throw new AbsenceValidationException("تاريخ المراسلة مطلوب.");
+        }
+
+        if (!double.IsFinite(letter.TotalHours) || letter.TotalHours < 0)
+        {
+            throw new AbsenceValidationException("مجموع ساعات الغياب غير صالح.");
+        }
+    }
+
+    private static (string Code, string Type, DateOnly Date, double Hours) LetterKey(
+        string code,
+        string letterType,
+        DateOnly date,
+        double totalHours) =>
+        (code.Trim(), letterType.Trim().ToLowerInvariant(), date, totalHours);
 }

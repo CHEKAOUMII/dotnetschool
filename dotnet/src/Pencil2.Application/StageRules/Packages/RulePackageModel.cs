@@ -24,7 +24,22 @@ public sealed record RulePackageGrading(
     double PassMark,
     double ScaleMax,
     IReadOnlyList<RulePackageBand> MentionBands,
-    IReadOnlyList<RulePackageBand> CommentBands);
+    IReadOnlyList<RulePackageBand> CommentBands)
+{
+    public RulePackageGrading ForCycle(string? cycle)
+    {
+        double maximum = Domain.Grading.GradeValues.MaximumForCycle(cycle);
+        if (maximum == ScaleMax)
+        {
+            return this;
+        }
+
+        double factor = maximum / ScaleMax;
+        RulePackageBand ScaleBand(RulePackageBand band) => band with { Min = band.Min * factor, Max = band.Max * factor };
+        return new RulePackageGrading(PassMark * factor, maximum,
+            MentionBands.Select(ScaleBand).ToArray(), CommentBands.Select(ScaleBand).ToArray());
+    }
+}
 
 /// <summary>Coefficient rule; '*' allowed for level/stream, subject must be a catalog code.</summary>
 public sealed record RulePackageCoefficient(
@@ -33,8 +48,9 @@ public sealed record RulePackageCoefficient(
 /// <summary>Exam-count rule; '*' allowed for level, subject must be a catalog code.</summary>
 public sealed record RulePackageExamCount(string LevelCode, string SubjectCode, int ExamCount, string Source);
 
-/// <summary>Subject weight row in basis points; exam + activity = 10000.</summary>
-public sealed record RulePackageSubjectWeight(string SubjectCode, int ExamWeightBps, int ActivityWeightBps, string Source);
+/// <summary>Subject weight row in basis points; '*' allowed for level, exam + activity = 10000.</summary>
+public sealed record RulePackageSubjectWeight(
+    string LevelCode, string SubjectCode, int ExamWeightBps, int ActivityWeightBps, string Source);
 
 /// <summary>
 /// Optional LOCAL analytical absence-risk parameters (RiskConfig axis B). These are

@@ -571,10 +571,8 @@
                                 Margin="0,0,8,0"
                                 ToolTip="تعديل السجل"
                                 AutomationProperties.Name="تعديل سجل الحضور أو الغياب" />
-                        <Button Style="{StaticResource Ui.Button.DangerOutline}"
+                        <Button Style="{StaticResource Ui.Button.DangerOutline.Compact}"
                                 Content="حذف"
-                                MinHeight="{DynamicResource Pencil.ControlHeightCompact}"
-                                Padding="8,0"
                                 Command="{Binding DataContext.DeleteRowCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                 CommandParameter="{Binding}"
                                 IsEnabled="{Binding DataContext.CanWrite, RelativeSource={RelativeSource AncestorType=UserControl}}"

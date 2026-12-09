@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.Auth;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Application.Students;
+using Pencil2.Domain.Grading;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
 using Pencil2.Infrastructure.Data;
@@ -103,11 +104,14 @@ public sealed class StudentCommandAtomicityTests
     [Fact]
     public async Task ClearedYearReimportsWithoutCycleMismatchAndCreatesLiveRows()
     {
-        await using TestDatabase db = await TestDatabase.CreateAsync();
+        const string rosterCycle = CycleCodes.Collegial;
+        await using TestDatabase db = await TestDatabase.CreateAsync(rosterCycle);
         var store = new EfUnresolvedReferenceStore(db.Factory, db.Scope);
         var repo = new EfStudentRepository(db.Factory, store, db.Scope);
-        long originalId = await repo.InsertAsync(NewStudent("ST-REIMPORT"));
-        StudentCommandService service = CreateService(db, repo);
+        Student original = NewStudent("ST-REIMPORT");
+        original.CycleCode = rosterCycle;
+        long originalId = await repo.InsertAsync(original);
+        StudentCommandService service = CreateService(db, repo, rosterCycle);
         Assert.Equal(1, await service.DeleteByYearAsync(Year));
 
         var validator = new StudentsValidator(repo);
@@ -117,13 +121,13 @@ public sealed class StudentCommandAtomicityTests
             {
                 ["code"] = "ST-REIMPORT",
                 ["full_name"] = "Reimported Student",
-                ["level"] = "1",
+                ["level"] = "الأولى إعدادي",
             }),
         };
         ImportReviewReport report = await validator.ValidateAsync(
             rows,
             "roster.csv",
-            new ImportContext(SchoolYear: Year, InstitutionCode: "INST", CycleCode: CycleCode, ActorUserId: 1));
+            new ImportContext(SchoolYear: Year, InstitutionCode: "INST", CycleCode: rosterCycle, ActorUserId: 1));
         Assert.DoesNotContain(report.Rejects, reject => reject.Code == "CYCLE_MISMATCH");
         Assert.Equal(1, report.ValidRows);
 
@@ -135,7 +139,7 @@ public sealed class StudentCommandAtomicityTests
         ]);
 
         Assert.Equal(1, imported.Applied);
-        Student live = Assert.Single(await repo.ListByYearAsync(Year, CycleCode));
+        Student live = Assert.Single(await repo.ListByYearAsync(Year, rosterCycle));
         Assert.NotEqual(originalId, live.Id);
         Assert.Equal("ST-REIMPORT", live.Code);
         await using Pencil2DbContext check = db.Factory.CreateDbContext();
@@ -158,11 +162,11 @@ public sealed class StudentCommandAtomicityTests
     }
 
     private static StudentCommandService CreateService(
-        TestDatabase db, IStudentRepository repo) =>
+        TestDatabase db, IStudentRepository repo, string cycleCode = CycleCode) =>
         new(
             repo,
             new StubActorProvider(new ActorContext(
-                1, CycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin })),
+                1, cycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin })),
             db.Unit,
             clock: TestClock.Instance);
 
@@ -230,6 +234,10 @@ public sealed class StudentCommandAtomicityTests
             inner.GetByCodeAsync(code, schoolYear, cycleCode, ct);
         public Task<Student?> GetByIdAsync(long id, string cycleCode, CancellationToken ct = default) =>
             inner.GetByIdAsync(id, cycleCode, ct);
+
+        public Task<IReadOnlyList<StudentRecordYear>> ListRecordYearsByIdsAsync(
+            IReadOnlyCollection<long> studentIds, string cycleCode, CancellationToken ct = default) =>
+            inner.ListRecordYearsByIdsAsync(studentIds, cycleCode, ct);
         public Task<IReadOnlyList<Student>> SearchAsync(
             string schoolYear, string cycleCode, string name, string className, string code,
             CancellationToken ct = default) =>
@@ -337,7 +345,7 @@ public sealed class StudentCommandAtomicityTests
             }
         }
 
-        public static async Task<TestDatabase> CreateAsync()
+        public static async Task<TestDatabase> CreateAsync(string cycleCode = CycleCode)
         {
             byte[] key = RandomNumberGenerator.GetBytes(32);
             string dbPath = Path.Combine(
@@ -346,15 +354,18 @@ public sealed class StudentCommandAtomicityTests
             await using (Pencil2DbContext context = factory.CreateDbContext())
             {
                 await context.Database.MigrateAsync();
-                context.Cycles.Add(new Cycle { Code = CycleCode, LabelAr = CycleCode });
+                if (!await context.Cycles.AnyAsync(cycle => cycle.Code == cycleCode))
+                {
+                    context.Cycles.Add(new Cycle { Code = cycleCode, LabelAr = cycleCode });
+                }
                 context.EducationLevels.Add(
-                    new EducationLevel { LevelCode = "L1", CycleCode = CycleCode, LabelAr = "L1" });
+                    new EducationLevel { LevelCode = "L1", CycleCode = cycleCode, LabelAr = "L1" });
                 context.Sections.Add(new Section
                 {
                     SectionCode = "S1",
                     RawName = "S1",
                     NormalizedName = "s1",
-                    CycleCode = CycleCode,
+                    CycleCode = cycleCode,
                     LevelCode = "L1",
                     SchoolYear = Year,
                 });

@@ -1,0 +1,105 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/Timetable/TimetableMoveLogic.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "timetablemovelogic-rs",
+  "exports": [
+    {
+      "name": "BuildSlotKey",
+      "file": "src/Pencil2.Application/Timetable/TimetableMoveLogic.cs",
+      "line": 13,
+      "params": [
+        {
+          "name": "day",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "periodType",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "period",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.Timetable.TimetableMoveLogic.BuildSlotKey(string day, string periodType, string period)"
+    },
+    {
+      "name": "GetConsecutivePeriods",
+      "file": "src/Pencil2.Application/Timetable/TimetableMoveLogic.cs",
+      "line": 25,
+      "params": [
+        {
+          "name": "periodStart",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        },
+        {
+          "name": "count",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        },
+        {
+          "name": "periodType",
+          "ts_type": "string | undefined",
+          "optional": true,
+          "rest": false,
+          "default": "null",
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "IReadOnlyList<string>",
+      "prototype": "Pencil2.Application.Timetable.TimetableMoveLogic.GetConsecutivePeriods(string? periodStart, int count, string? periodType)"
+    },
+    {
+      "name": "HasInternalGap",
+      "file": "src/Pencil2.Application/Timetable/TimetableMoveLogic.cs",
+      "line": 63,
+      "params": [
+        {
+          "name": "occupancy",
+          "ts_type": "boolean[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "IReadOnlyList<bool>"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "bool",
+      "prototype": "Pencil2.Application.Timetable.TimetableMoveLogic.HasInternalGap(IReadOnlyList<bool> occupancy)"
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}

@@ -1,0 +1,125 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/Staff/SystemTagCatalog.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "systemtagcatalog-rs",
+  "exports": [
+    {
+      "name": "Find",
+      "file": "src/Pencil2.Application/Staff/SystemTagCatalog.cs",
+      "line": 65,
+      "params": [
+        {
+          "name": "key",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "{ Key: string; Label: string; Icon: string } | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "SystemTagType?",
+      "prototype": "Pencil2.Application.Staff.SystemTagTypes.Find(string? key)"
+    },
+    {
+      "name": "Label",
+      "file": "src/Pencil2.Application/Staff/SystemTagCatalog.cs",
+      "line": 69,
+      "params": [
+        {
+          "name": "key",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.Staff.SystemTagTypes.Label(string? key)"
+    },
+    {
+      "name": "Detail",
+      "file": "src/Pencil2.Application/Staff/SystemTagCatalog.cs",
+      "line": 72,
+      "params": [
+        {
+          "name": "key",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "{ Label: string; Placeholder: string }",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "TagDetailConfig",
+      "prototype": "Pencil2.Application.Staff.SystemTagTypes.Detail(string? key)"
+    },
+    {
+      "name": "Format",
+      "file": "src/Pencil2.Application/Staff/SystemTagCatalog.cs",
+      "line": 98,
+      "params": [
+        {
+          "name": "eventTime",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        },
+        {
+          "name": "title",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string?",
+      "prototype": "Pencil2.Application.Staff.TagDetails.Format(string? eventTime, string? title)"
+    },
+    {
+      "name": "Parse",
+      "file": "src/Pencil2.Application/Staff/SystemTagCatalog.cs",
+      "line": 110,
+      "params": [
+        {
+          "name": "details",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(string? EventTime, string? Title)",
+      "prototype": "Pencil2.Application.Staff.TagDetails.Parse(string? details)"
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}

@@ -28,12 +28,26 @@ public sealed class TokenParityTests
     }
 
     [Fact]
+    public void StandardInheritsLightAndOverridesExistingKeys()
+    {
+        XDocument standard = XDocument.Load(Path.Combine(SolutionPaths.UiThemes, "Colors.Standard.xaml"));
+        XElement fallback = Assert.Single(standard.Descendants(), e => e.Attribute("Source") is not null);
+        Assert.Equal("Colors.Light.xaml", (string?)fallback.Attribute("Source"));
+
+        List<string> standardKeys = Keys("Colors.Standard.xaml");
+        Assert.NotEmpty(standardKeys);
+        Assert.Empty(standardKeys.Except(Keys("Colors.Light.xaml")));
+        Assert.Equal(standardKeys.Count, standardKeys.Distinct(StringComparer.Ordinal).Count());
+    }
+
+    [Fact]
     public void EveryKeyIsDefinedInExactlyOnePlace()
     {
-        // Colors.Light/Dark are alternatives for the same keys, so count the light file only.
+        // Palettes share the same effective keys, so count the light file only.
         IEnumerable<string> files = Directory.EnumerateFiles(SolutionPaths.UiThemes, "*.xaml")
             .Select(Path.GetFileName)
-            .Where(f => f is not null && !f.Equals("Colors.Dark.xaml", StringComparison.OrdinalIgnoreCase))!;
+            .OfType<string>()
+            .Where(file => file is not ("Colors.Dark.xaml" or "Colors.Standard.xaml"));
         List<string> all = [.. files.SelectMany(Keys)];
         string[] duplicates = [.. all.GroupBy(k => k, StringComparer.Ordinal).Where(g => g.Count() > 1).Select(g => g.Key)];
 

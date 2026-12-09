@@ -18,6 +18,7 @@ public sealed class GradingPolicyAgreementTests
     private const string StudentCode = "M1";
     private const string MathSubject = "الرياضيات";
     private const string ArabicSubject = "اللغة العربية";
+    private const string SocialStudiesSubject = "الاجتماعيات";
     private const string TechSubject = "التكنولوجيا";
 
     [Fact]
@@ -220,6 +221,148 @@ public sealed class GradingPolicyAgreementTests
         Assert.Equal(10.0, profile.Averages.General);
     }
 
+    [Fact]
+    public async Task CardProfileAndClassResultsAgreeOnLevelSpecificCollegialCoefficientsWithoutWildcard()
+    {
+        // Collegial 1APIC: MATH=5, SOCIAL_STUDIES=3 -> (16*5 + 12*3) / 8 = 14.50.
+        // Collegial 3APIC: MATH=1, SOCIAL_STUDIES=1 -> (16*1 + 12*1) / 2 = 14.00.
+        // No wildcard-level override is present; omitting section/level fails closed.
+        RuleSetPayload collegialLevelRules = CollegialLevelRules(includeWildcard: false);
+        Student student = new()
+        {
+            Id = 1,
+            Code = StudentCode,
+            FullName = "أحمد",
+            Gender = "m",
+            Section = "1APIC-1",
+            Level = string.Empty,
+            SchoolYear = SchoolYear,
+            Status = StudentStatus.Active,
+            RegistrationType = "new",
+            CycleCode = CycleCodes.Collegial,
+            SchoolName = "S",
+        };
+        GradeRecord[] grades =
+        [
+            CollegialGrade(MathSubject, 16, "1", SchoolYear, "1APIC-1"),
+            CollegialGrade(SocialStudiesSubject, 12, "1", SchoolYear, "1APIC-1"),
+        ];
+
+        var actor = new StubActorProvider(
+            new ActorContext(1, CycleCodes.Collegial, new HashSet<string> { Roles.Admin }));
+        var clock = new FixedClock();
+        var gradeStore = new FakeGradeStore(grades);
+        var ruleStore = new FakeRuleSetStore(collegialLevelRules);
+        var studentRepo = CreateStudentRepository(student);
+
+        var cardQuery = new StudentCardQuery(actor, grades: gradeStore, rules: ruleStore, clock: clock);
+        var profileQuery = new StudentProfileQuery(actor, studentRepo, gradeStore, rules: ruleStore, clock: clock);
+        var resultsService = new ClassResultsCalculationService(
+            gradeStore, ruleStore, studentRepo, sectionLevels: null, clock: clock);
+
+        StudentCardDto card = await cardQuery.BuildAsync(StudentMapper.ToDto(student), SchoolYear);
+        StudentProfileDto profile = await profileQuery.BuildAsync(StudentCode, SchoolYear);
+        ClassResultsOutput results = await resultsService.ComputeGradeGroupedResultsAsync(
+            new ClassResultsQuery(SchoolYear, CycleCodes.Collegial));
+        ComputedStudentResult resultRow = Assert.Single(results.Rows);
+
+        Assert.False(card.Kpis.GeneralIncomplete);
+        Assert.False(profile.Averages!.Incomplete);
+        Assert.False(resultRow.IsIncomplete);
+        Assert.Equal("1APIC", resultRow.LevelCode);
+        Assert.Equal(14.5, card.Kpis.GeneralAverage);
+        Assert.Equal(14.5, profile.Averages.General);
+        Assert.Equal(14.5, resultRow.GeneralAverage);
+        AssertSubjectAveragesAgree(card, profile, (MathSubject, 16.0), (SocialStudiesSubject, 12.0));
+    }
+
+    [Fact]
+    public async Task CardProfileAndClassResultsDistinguish1ApicFromWildcardAndOtherLevelsUsingScopedSectionLevels()
+    {
+        // Collegial 1APIC: (16*5 + 12*3) / 8 = 14.50.
+        // Collegial 3APIC: (16*1 + 12*1) / 2 = 14.00.
+        // Wildcard '*':    (16*1 + 12*9) / 10 = 12.40.
+        RuleSetPayload collegialLevelRules = CollegialLevelRules(includeWildcard: true);
+        Student currentYearStudent = new()
+        {
+            Id = 1,
+            Code = StudentCode,
+            FullName = "أحمد",
+            Gender = "m",
+            Section = "S1",
+            Level = "3APIC", // stale stored level; year- and cycle-scoped section map wins
+            SchoolYear = SchoolYear,
+            Status = StudentStatus.Active,
+            RegistrationType = "new",
+            CycleCode = CycleCodes.Collegial,
+            SchoolName = "S",
+        };
+        Student historicalYearStudent = new()
+        {
+            Id = 2,
+            Code = StudentCode,
+            FullName = "أحمد",
+            Gender = "m",
+            Section = "S1",
+            Level = "1APIC",
+            SchoolYear = "2024/2025",
+            Status = StudentStatus.Active,
+            RegistrationType = "new",
+            CycleCode = CycleCodes.Collegial,
+            SchoolName = "S",
+        };
+        GradeRecord[] grades =
+        [
+            CollegialGrade(MathSubject, 16, "1", SchoolYear, "S1"),
+            CollegialGrade(SocialStudiesSubject, 12, "1", SchoolYear, "S1"),
+            CollegialGrade(MathSubject, 16, "1", "2024/2025", "S1"),
+            CollegialGrade(SocialStudiesSubject, 12, "1", "2024/2025", "S1"),
+        ];
+        var sectionLevels = new ScopedSectionLevelProvider(new Dictionary<(string Year, string Cycle), IReadOnlyDictionary<string, string>>
+        {
+            [(SchoolYear, CycleCodes.Collegial)] = new Dictionary<string, string>(StringComparer.Ordinal) { ["s1"] = "1APIC" },
+            [("2024/2025", CycleCodes.Collegial)] = new Dictionary<string, string>(StringComparer.Ordinal) { ["S1"] = "3APIC" },
+            [(SchoolYear, CycleCodes.Qualifiant)] = new Dictionary<string, string>(StringComparer.Ordinal) { ["S1"] = "3APIC" },
+        });
+
+        var actor = new StubActorProvider(
+            new ActorContext(1, CycleCodes.Collegial, new HashSet<string> { Roles.Admin }));
+        var clock = new FixedClock();
+        var gradeStore = new FakeGradeStore(grades);
+        var ruleStore = new FakeRuleSetStore(collegialLevelRules);
+        var studentRepo = CreateStudentRepository(currentYearStudent, historicalYearStudent);
+
+        var cardQuery = new StudentCardQuery(
+            actor, grades: gradeStore, rules: ruleStore, clock: clock, sectionLevels: sectionLevels);
+        var profileQuery = new StudentProfileQuery(
+            actor, studentRepo, gradeStore, rules: ruleStore, clock: clock, sectionLevels: sectionLevels);
+        var resultsService = new ClassResultsCalculationService(
+            gradeStore, ruleStore, studentRepo, sectionLevels: sectionLevels, clock: clock);
+
+        StudentCardDto card = await cardQuery.BuildAsync(StudentMapper.ToDto(currentYearStudent), SchoolYear);
+        int levelReadsBeforeProfile = sectionLevels.CallsFor(SchoolYear, CycleCodes.Collegial);
+        StudentProfileDto profileCurrent = await profileQuery.BuildAsync(StudentCode, SchoolYear);
+        Assert.Equal(levelReadsBeforeProfile + 1, sectionLevels.CallsFor(SchoolYear, CycleCodes.Collegial));
+        StudentProfileDto profileHistorical = await profileQuery.BuildAsync(StudentCode, "2024/2025");
+        ClassResultsOutput results = await resultsService.ComputeGradeGroupedResultsAsync(
+            new ClassResultsQuery(SchoolYear, CycleCodes.Collegial));
+        ComputedStudentResult resultRow = Assert.Single(results.Rows);
+
+        Assert.False(card.Kpis.GeneralIncomplete);
+        Assert.False(profileCurrent.Averages!.Incomplete);
+        Assert.Equal(14.5, card.Kpis.GeneralAverage);
+        Assert.Equal(14.5, profileCurrent.Averages.General);
+        Assert.Equal(14.5, resultRow.GeneralAverage);
+        Assert.Equal("1APIC", resultRow.LevelCode);
+
+        // Historical data school year uses the 2024/2025 section-level mapping (3APIC -> 14.00)
+        // and preserves the historical default reference date.
+        Assert.False(profileHistorical.Averages!.Incomplete);
+        Assert.Equal(14.0, profileHistorical.Averages.General);
+        Assert.True(profileHistorical.ReferenceDate?.IsHistoricalDefault);
+        Assert.Equal(new DateOnly(2025, 7, 31), profileHistorical.ReferenceDate?.Date);
+    }
+
     private static async Task<(StudentCardDto Card, StudentProfileDto Profile)> RunBothAsync(
         IReadOnlyList<GradeRecord> grades, RuleSetPayload? rules)
     {
@@ -304,6 +447,59 @@ public sealed class GradingPolicyAgreementTests
         Source = RuleSource.Official,
     };
 
+    private static RuleSetPayload CollegialLevelRules(bool includeWildcard)
+    {
+        List<CoefficientRuleRow> coefficients =
+        [
+            CollegialCoeff("1APIC", "MATH", 5),
+            CollegialCoeff("1APIC", "SOCIAL_STUDIES", 3),
+            CollegialCoeff("3APIC", "MATH", 1),
+            CollegialCoeff("3APIC", "SOCIAL_STUDIES", 1),
+        ];
+        if (includeWildcard)
+        {
+            coefficients.Add(CollegialCoeff("*", "MATH", 1));
+            coefficients.Add(CollegialCoeff("*", "SOCIAL_STUDIES", 9));
+        }
+
+        return new RuleSetPayload
+        {
+            RuleSet = new StageRuleSet { Id = 1, Status = RuleSetStatuses.Active },
+            CalculationPolicy = CalculationPolicy.Legacy(1, 1, CycleCodes.Collegial),
+            Coefficients = coefficients,
+        };
+    }
+
+    private static CoefficientRuleRow CollegialCoeff(string levelCode, string subjectCode, int coeff) => new()
+    {
+        RuleSetId = 1,
+        CycleCode = CycleCodes.Collegial,
+        LevelCode = levelCode,
+        StreamCode = "*",
+        SubjectCode = subjectCode,
+        Coefficient = coeff,
+        Source = RuleSource.Official,
+    };
+
+    private static GradeRecord CollegialGrade(
+        string subject, double value, string semester, string schoolYear, string section) => new()
+    {
+        StudentCode = StudentCode,
+        SchoolYear = schoolYear,
+        CycleCode = CycleCodes.Collegial,
+        Section = section,
+        Subject = subject,
+        Grade = value,
+        Semester = semester,
+    };
+
+    private static IStudentRepository CreateStudentRepository(params Student[] rows)
+    {
+        var proxy = DispatchProxy.Create<IStudentRepository, StudentRepositoryProxy>();
+        ((StudentRepositoryProxy)proxy).Rows = rows;
+        return proxy;
+    }
+
     private static GradeRecord Grade(string subject, double value, string semester) => new()
     {
         StudentCode = StudentCode,
@@ -323,25 +519,67 @@ public sealed class GradingPolicyAgreementTests
     public class StudentRepositoryProxy : DispatchProxy
     {
         public Student? Row { get; set; }
+        public IReadOnlyList<Student> Rows { get; set; } = [];
 
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => targetMethod?.Name switch
         {
-            nameof(IStudentRepository.GetByCodeAsync) => Task.FromResult(Row),
+            nameof(IStudentRepository.GetByCodeAsync) => Task.FromResult(
+                Rows.Count > 0
+                    ? Rows.SingleOrDefault(r =>
+                        r.Code == (string)args![0]!
+                        && r.SchoolYear == (string)args[1]!
+                        && r.CycleCode == (string)args[2]!)
+                    : Row),
             nameof(IStudentRepository.ListEnrollmentsByCodeAsync) =>
-                Task.FromResult<IReadOnlyList<Student>>(Row is null ? [] : [Row]),
+                Task.FromResult<IReadOnlyList<Student>>(
+                    Rows.Count > 0
+                        ? Rows.Where(r => r.Code == (string)args![0]! && r.CycleCode == (string)args[1]!).ToArray()
+                        : Row is null ? [] : [Row]),
+            nameof(IStudentRepository.ListByYearAsync) =>
+                Task.FromResult<IReadOnlyList<Student>>(
+                    Rows.Count > 0
+                        ? Rows.Where(r => r.SchoolYear == (string)args![0]! && r.CycleCode == (string)args[1]!).ToArray()
+                        : Row is null ? [] : [Row]),
             _ => throw new NotSupportedException(),
         };
+    }
+
+    private sealed class ScopedSectionLevelProvider(
+        IReadOnlyDictionary<(string Year, string Cycle), IReadOnlyDictionary<string, string>> maps)
+        : ISectionLevelProvider
+    {
+        private readonly Dictionary<(string Year, string Cycle), int> _calls = [];
+
+        public int CallsFor(string year, string cycle) =>
+            _calls.GetValueOrDefault((year, cycle));
+
+        public Task<IReadOnlyDictionary<string, string>> GetLevelsAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default)
+        {
+            (string, string) key = (schoolYear, cycleCode);
+            _calls[key] = _calls.GetValueOrDefault(key) + 1;
+            return Task.FromResult(maps.TryGetValue(key, out IReadOnlyDictionary<string, string>? map)
+                ? map
+                : new Dictionary<string, string>(StringComparer.Ordinal));
+        }
     }
 
     private sealed class FakeGradeStore(IReadOnlyList<GradeRecord> rows) : IGradeStore
     {
         public Task<IReadOnlyList<GradeRecord>> ListByStudentAsync(
             string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
-            Task.FromResult(rows);
+            Task.FromResult<IReadOnlyList<GradeRecord>>(rows
+                .Where(r => r.StudentCode == studentCode
+                    && r.SchoolYear == schoolYear
+                    && r.CycleCode == cycleCode)
+                .ToArray());
 
         public Task<IReadOnlyList<GradeRecord>> ListByYearAsync(
             string schoolYear, string cycleCode, CancellationToken ct = default) =>
-            Task.FromResult(rows);
+            Task.FromResult<IReadOnlyList<GradeRecord>>(rows
+                .Where(r => r.SchoolYear == schoolYear
+                    && r.CycleCode == cycleCode)
+                .ToArray());
 
         public Task<GradePage> ListAsync(GradeFilter filter, CancellationToken ct = default) =>
             throw new NotSupportedException();

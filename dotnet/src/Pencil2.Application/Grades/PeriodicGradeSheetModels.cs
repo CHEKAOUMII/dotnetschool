@@ -119,6 +119,17 @@ public sealed record PeriodicGradeSheetDocumentData
     public bool IsEmptyClass => Students.Count == 0;
 }
 
+public interface IPeriodicGradeSheetQuery
+{
+    Task<PeriodicGradeSheetOptions> LoadOptionsAsync(string schoolYear, CancellationToken ct = default);
+
+    Task<PeriodicExamCountSuggestion> SuggestExamCountAsync(
+        string schoolYear, string section, string? subjectCodeOrLabel, CancellationToken ct = default);
+
+    Task<PeriodicGradeSheetDocumentData> BuildSheetAsync(
+        PeriodicGradeSheetRequest request, CancellationToken ct = default);
+}
+
 /// <summary>
 /// Read-only port for active teaching assignments in a school year and cycle.
 /// </summary>

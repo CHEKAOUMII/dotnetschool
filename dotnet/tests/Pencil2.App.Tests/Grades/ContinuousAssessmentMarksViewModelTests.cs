@@ -72,6 +72,32 @@ public sealed class ContinuousAssessmentMarksViewModelTests
     }
 
     [Fact]
+    public async Task AssessmentSelectionNarrowsColumnsWithoutRecalculatingTheSubjectAverage()
+    {
+        GradeRecord second = Grade("M1", "ARABIC", 16);
+        second.Assessment = "EXAM_2";
+        var grades = new WaitingGrades { Rows = [Grade("M1", "ARABIC", 12), second] };
+        using var vm = ViewModel(grades, [Pupil("M1", "سلمى")]);
+        await vm.ActivateAsync();
+        vm.SelectedSection = "1APIC-1";
+        vm.SelectedSemester = "1";
+        vm.SelectedSubject = "ARABIC";
+        Task sheetLoad = vm.PendingLoad;
+        await sheetLoad;
+
+        vm.SelectedAssessment = "EXAM_2";
+        Assert.Equal("EXAM_2", Assert.Single(vm.Columns).Key);
+        Assert.Equal("16.00", Assert.Single(vm.VisibleRows)["EXAM_2"]);
+        Assert.Equal(14, Assert.Single(vm.VisibleRows).Average);
+        Assert.Equal("ARABIC", vm.SelectedSubject);
+        Assert.Same(sheetLoad, vm.PendingLoad);
+
+        vm.SelectedAssessment = string.Empty;
+        Assert.Equal(["EXAM_1", "EXAM_2"], vm.Columns.Select(column => column.Key));
+        Assert.Equal(14, Assert.Single(vm.VisibleRows).Average);
+    }
+
+    [Fact]
     public async Task SortPlacesTenAfterNineAndKeepsAbsenceAfterMarks()
     {
         var grades = new WaitingGrades
@@ -138,6 +164,79 @@ public sealed class ContinuousAssessmentMarksViewModelTests
         localizer.CurrentCulture = new CultureInfo("fr");
         Assert.Equal("Moyennes du contrôle continu", localizer.GetString("Nav.grades-results"));
         Assert.Equal("Notes du contrôle continu", localizer.GetString("Nav.grades-continuous-assessment-marks"));
+    }
+
+    [Fact]
+    public async Task LevelZeroMentionFiltersAndMetricsMirrorResultsPageBehavior()
+    {
+        var grades = new WaitingGrades
+        {
+            Rows =
+            [
+                Grade("A1", "ARABIC", 17),
+                Grade("A2", "ARABIC", 0),
+                Grade("A3", "ARABIC", 12),
+            ],
+        };
+        var sections = new MultiLevelSectionDouble();
+        var rules = new ActivePolicyRuleDouble();
+        using var vm = new ContinuousAssessmentMarksViewModel(
+            new ContinuousAssessmentMarksService(
+                grades,
+                new StudentDouble(
+                [
+                    Pupil("A1", "سارة"),
+                    Pupil("A2", "آدم"),
+                    Pupil("A3", "مروان"),
+                ]),
+                sections,
+                rules,
+                new ActorDouble(CycleCodes.Qualifiant),
+                clock: new ClockDouble()),
+            new YearDouble(),
+            new RecordingErrorSink());
+
+        await vm.ActivateAsync();
+        Assert.Equal([string.Empty, "1AC", "2AC"], vm.LevelOptions.Select(option => option.Key).ToArray());
+
+        vm.SelectedLevel = "1AC";
+        Assert.Equal([string.Empty, "1APIC-1"], vm.SectionOptions.Select(option => option.Key).ToArray());
+
+        vm.SelectedSection = "1APIC-1";
+        await vm.PendingLoad;
+        vm.SelectedSemester = "1";
+        vm.SelectedSubject = "ARABIC";
+        await vm.PendingLoad;
+
+        Assert.Equal(1, vm.ZeroStudentCount);
+        Assert.Equal("3 من 3", vm.VisibleCountText);
+        Assert.Equal(6, vm.Metrics.Count);
+        Assert.Equal("3", vm.Metrics[0].Value);
+        Assert.Equal("2", vm.Metrics[1].Value);
+        Assert.Equal("1", vm.Metrics[2].Value);
+        Assert.Equal("1", vm.Metrics[3].Value);
+        Assert.Equal("9.67", vm.Metrics[4].Value);
+        Assert.Equal("17.00", vm.Metrics[5].Value);
+        Assert.Equal("0.00 /", vm.Metrics[5].Detail);
+
+        vm.ZeroOnly = true;
+        Assert.Equal(["A2"], vm.VisibleRows.Select(row => row.StudentCode).ToArray());
+        Assert.Equal("1 من 3", vm.VisibleCountText);
+
+        vm.ZeroOnly = false;
+        vm.MentionFilter = "ممتاز";
+        Assert.Equal(["A1"], vm.VisibleRows.Select(row => row.StudentCode).ToArray());
+
+        vm.ClearSearchCommand.Execute(null);
+        Assert.False(vm.ZeroOnly);
+        Assert.Equal(string.Empty, vm.MentionFilter);
+        Assert.Equal(3, vm.VisibleRows.Count);
+
+        vm.SelectedLevel = "2AC";
+        await vm.PendingLoad;
+        Assert.Equal(string.Empty, vm.SelectedSection);
+        Assert.Equal([string.Empty, "2APIC-1"], vm.SectionOptions.Select(option => option.Key).ToArray());
+        Assert.Empty(vm.VisibleRows);
     }
 
     private static ContinuousAssessmentMarksViewModel ViewModel(WaitingGrades grades, IReadOnlyList<Student> students) =>
@@ -302,9 +401,51 @@ public sealed class ContinuousAssessmentMarksViewModelTests
             Task.FromResult<RuleSetPayload?>(null);
     }
 
-    private sealed class ActorDouble : IActorProvider
+    private sealed class ActorDouble(string cycle = CycleCodes.Collegial) : IActorProvider
     {
-        public ActorContext Current { get; } = new(1, CycleCodes.Collegial, new HashSet<string> { Roles.Teacher });
+        public ActorContext Current { get; } = new(1, cycle, new HashSet<string> { Roles.Teacher });
+    }
+
+    private sealed class MultiLevelSectionDouble : ISectionStore
+    {
+        public Task<IReadOnlyList<Section>> ListActiveByYearAndCycleAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<Section>>(
+            [
+                new Section
+                {
+                    SectionCode = "1APIC-1",
+                    RawName = "1APIC-1",
+                    SchoolYear = schoolYear,
+                    CycleCode = cycleCode,
+                    LevelCode = "1AC",
+                },
+                new Section
+                {
+                    SectionCode = "2APIC-1",
+                    RawName = "2APIC-1",
+                    SchoolYear = schoolYear,
+                    CycleCode = cycleCode,
+                    LevelCode = "2AC",
+                },
+            ]);
+
+        public Task<IReadOnlyList<SectionAlias>> ListAliasesByCycleAsync(string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<SectionAlias>>([]);
+    }
+
+    private sealed class ActivePolicyRuleDouble : IStageRuleSetStore
+    {
+        public Task<RuleSetPayload?> GetForCalculationAsync(
+            string schoolYear, string cycleCode, DateOnly referenceDate, CancellationToken ct = default) =>
+            Task.FromResult<RuleSetPayload?>(new RuleSetPayload
+            {
+                RuleSet = new StageRuleSet { Id = 1, Status = RuleSetStatuses.Active },
+                CalculationPolicy = CalculationPolicy.Legacy(1, 1, cycleCode),
+            });
+
+        public Task<RuleSetPayload?> GetActiveAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<RuleSetPayload?>(null);
     }
 
     private sealed class ClockDouble : TimeProvider

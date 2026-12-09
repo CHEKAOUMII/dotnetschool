@@ -1,0 +1,24 @@
+{"fn":"Resolve","args":["2A1","الأولى إعدادي"]}
+{"fn":"Resolve","args":["2APIC","الثانية إعدادي مسار دولي"]}
+{"fn":"Resolve","args":["3A2","الجذع المشترك العلمي"]}
+{"fn":"Resolve","args":["3A","الثانية باكالوريا"]}
+{"fn":"Resolve","args":["2A1","الثانوي التأهيلي"]}
+{"fn":"Resolve","args":["3A1","الأولى إعدادي"]}
+{"fn":"Resolve","args":["1AP","الأولى ابتدائي"]}
+{"fn":"Resolve","args":["1AP","الابتدائي"]}
+{"fn":"Resolve","args":["2a","أولى إعدادي"]}
+{"fn":"Resolve","args":["٢A","إعدادي"]}
+{"fn":"Resolve","args":["TC","الجذع المشترك"]}
+{"fn":"Resolve","args":["","الأولى إعدادي"]}
+{"fn":"Resolve","args":[null,null]}
+{"fn":"Resolve","args":["2A",null]}
+{"fn":"Resolve","args":["3A1",null]}
+{"fn":"Resolve","args":["4AP","primary"]}
+{"fn":"IsKnownPrefix","args":["2A1"]}
+{"fn":"IsKnownPrefix","args":["3APIC"]}
+{"fn":"IsKnownPrefix","args":["3a"]}
+{"fn":"IsKnownPrefix","args":["1AP"]}
+{"fn":"IsKnownPrefix","args":["2a"]}
+{"fn":"IsKnownPrefix","args":["A"]}
+{"fn":"IsKnownPrefix","args":[null]}
+{"fn":"IsKnownPrefix","args":["  2A  "]}

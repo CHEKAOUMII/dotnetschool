@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Pencil2.Application.Students;
 using Pencil2.Application.Teachers;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Teachers;
@@ -25,10 +26,11 @@ public sealed class EfTeacherRepository : ITeacherRepository
 
     public IReadOnlyList<Teacher> List(string schoolYear, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         using DbContextLease lease = _db.Lease();
         return lease.Context.Teachers
             .AsNoTracking()
-            .Where(t => t.SchoolYear == schoolYear)
+            .Where(t => t.SchoolYear == schoolYear && t.ArchivedAt == null)
             .OrderBy(t => t.FullName)
             .ThenBy(t => t.Id)
             .ToList();
@@ -36,6 +38,7 @@ public sealed class EfTeacherRepository : ITeacherRepository
 
     public IReadOnlyList<Teacher> ListActiveForCycle(string schoolYear, string cycleCode, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         using DbContextLease lease = _db.Lease();
         return TeacherCycleEligibilityQueries
             .QueryActiveAffiliatedTeachers(lease.Context, schoolYear, cycleCode)
@@ -44,6 +47,7 @@ public sealed class EfTeacherRepository : ITeacherRepository
 
     public Teacher? Find(int id, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         using DbContextLease lease = _db.Lease();
         return lease.Context.Teachers
             .AsNoTracking()
@@ -53,10 +57,12 @@ public sealed class EfTeacherRepository : ITeacherRepository
     public int Add(Teacher teacher, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(teacher);
+        ct.ThrowIfCancellationRequested();
         using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
+        ThrowIfArchivedPpr(context, teacher.SchoolYear, teacher.Ppr, exceptId: 0);
         context.Teachers.Add(teacher);
-        context.SaveChanges();
+        TeacherPprConstraint.SaveChanges(context);
         return teacher.Id;
     }
 
@@ -66,26 +72,28 @@ public sealed class EfTeacherRepository : ITeacherRepository
     public void Update(Teacher teacher, DateTime? expectedUpdatedAt, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(teacher);
+        ct.ThrowIfCancellationRequested();
         using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
+        Teacher? stored = context.Teachers.AsNoTracking().FirstOrDefault(row => row.Id == teacher.Id);
+        if (stored?.ArchivedAt is DateTime archivedAt)
+        {
+            throw RosterArchiveException.ForTeacher(stored.Id, stored.Ppr, archivedAt);
+        }
+
+        ThrowIfArchivedPpr(context, teacher.SchoolYear, teacher.Ppr, teacher.Id);
         context.Teachers.Update(teacher);
         if (expectedUpdatedAt.HasValue)
         {
             context.Entry(teacher).Property(t => t.UpdatedAt).OriginalValue = expectedUpdatedAt.Value;
         }
 
-        try
-        {
-            context.SaveChanges();
-        }
-        catch (DbUpdateConcurrencyException ex)
-        {
-            throw new BusinessRuleException("تم تعديل بيانات الأستاذ في جلسة أخرى", "CONCURRENT_CHANGE", ex);
-        }
+        TeacherPprConstraint.SaveChanges(context);
     }
 
     public void SoftDelete(int id, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
         Teacher? teacher = context.Teachers.FirstOrDefault(t => t.Id == id);
@@ -102,6 +110,7 @@ public sealed class EfTeacherRepository : ITeacherRepository
 
     public int SoftDeleteByYear(string schoolYear, CancellationToken ct = default)
     {
+        ct.ThrowIfCancellationRequested();
         using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
         List<Teacher> rows = context.Teachers
@@ -115,5 +124,21 @@ public sealed class EfTeacherRepository : ITeacherRepository
         context.Teachers.RemoveRange(rows);
         context.SaveChanges();
         return rows.Count;
+    }
+
+    private static void ThrowIfArchivedPpr(Pencil2DbContext context, string schoolYear, string? ppr, int exceptId)
+    {
+        if (string.IsNullOrWhiteSpace(ppr))
+        {
+            return;
+        }
+
+        string normalized = ppr.Trim();
+        Teacher? holder = context.Teachers.AsNoTracking().FirstOrDefault(row =>
+            row.SchoolYear == schoolYear && row.Ppr == normalized && row.Id != exceptId && row.ArchivedAt != null);
+        if (holder?.ArchivedAt is DateTime archivedAt)
+        {
+            throw RosterArchiveException.ForTeacher(holder.Id, holder.Ppr, archivedAt);
+        }
     }
 }

@@ -52,6 +52,57 @@ public static class Pencil2ServiceCollectionExtensions
                 sp.GetService<ICurrentUser>(),
                 snapshotAccessor: calendar is null ? null : () => calendar.Snapshot);
         });
+        RegisterSharedRepositoriesAndServices(services);
+        return services;
+    }
+
+    /// <summary>
+    /// Registers the Pencil2 data layer backed by PostgreSQL: clock, ambient per-async-flow
+    /// <see cref="ICurrentUser"/>, pooled context factory, repositories, password hashing,
+    /// and importer services.
+    /// </summary>
+    public static IServiceCollection AddPencil2PostgreSqlData(
+        this IServiceCollection services,
+        string connectionString,
+        int? maxPoolSize = null,
+        int? commandTimeoutSeconds = null)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+        ArgumentException.ThrowIfNullOrWhiteSpace(connectionString);
+        if (maxPoolSize.HasValue)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxPoolSize.Value);
+        }
+
+        if (commandTimeoutSeconds.HasValue)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(commandTimeoutSeconds.Value);
+        }
+
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<AmbientCurrentUser>();
+        services.TryAddSingleton<ICurrentUser>(sp => sp.GetRequiredService<AmbientCurrentUser>());
+        services.AddSingleton<IDbContextFactory<Pencil2DbContext>>(sp =>
+        {
+            ISchoolCalendar? calendar = sp.GetService<ISchoolCalendar>();
+            // Resolve AmbientCurrentUser explicitly rather than ICurrentUser from the root
+            // provider so a host registering a scoped ICurrentUser cannot trigger a captive
+            // dependency or scope-validation exception.
+            AmbientCurrentUser ambientUser = sp.GetRequiredService<AmbientCurrentUser>();
+            return Pencil2DbContextFactory.CreatePostgreSql(
+                connectionString,
+                sp.GetService<TimeProvider>(),
+                () => ambientUser,
+                calendar is null ? null : () => calendar.Snapshot,
+                maxPoolSize,
+                commandTimeoutSeconds);
+        });
+        RegisterSharedRepositoriesAndServices(services);
+        return services;
+    }
+
+    private static void RegisterSharedRepositoriesAndServices(IServiceCollection services)
+    {
         services.AddSingleton(sp =>
             new AmbientDbScope(sp.GetRequiredService<IDbContextFactory<Pencil2DbContext>>()));
         services.AddTransient<IUnitOfWork, EfUnitOfWork>();
@@ -61,6 +112,9 @@ public static class Pencil2ServiceCollectionExtensions
         services.AddTransient<IStudentFileCorrectionStore, EfStudentFileCorrectionStore>();
         services.AddTransient<IStudentMovementCorrectionStore, EfStudentMovementCorrectionStore>();
         services.AddTransient<IStudentRepository, EfStudentRepository>();
+        services.AddTransient<IStudentTransferStore, EfStudentTransferStore>();
+        services.AddTransient<ISchoolFileLetterStore, EfSchoolFileLetterStore>();
+        services.AddTransient<IRosterArchiveStore, EfRosterArchiveStore>();
         services.AddTransient<Pencil2.Application.Students.IAgeRiskExcelExporter,
             Pencil2.Infrastructure.Reporting.ClosedXmlAgeRiskExporter>();
         services.AddTransient<ITeacherRepository, EfTeacherRepository>();
@@ -76,6 +130,7 @@ public static class Pencil2ServiceCollectionExtensions
         services.AddTransient<IStaffTimetableReader, Pencil2.Infrastructure.Repositories.JsonStaffTimetableReader>();
         services.AddTransient<IInspectorRepository, Pencil2.Infrastructure.Repositories.EfInspectorRepository>();
         services.AddTransient<IStaffAttendanceRepository, Pencil2.Infrastructure.Repositories.EfStaffAttendanceRepository>();
+        services.AddTransient<IWorkCertificateRepository, EfWorkCertificateRepository>();
         services.AddTransient<ICompensationRepository, Pencil2.Infrastructure.Repositories.EfCompensationRepository>();
         services.AddTransient<ITagNoteRepository, Pencil2.Infrastructure.Repositories.EfTagNoteRepository>();
         services.AddTransient<ISupportSessionReader, Pencil2.Infrastructure.Repositories.EfSupportSessionReader>();
@@ -122,8 +177,11 @@ public static class Pencil2ServiceCollectionExtensions
         services.AddTransient<IAuditReader, AuditReader>();
         services.AddTransient<IImportAuditSink, EfImportAuditSink>();
         services.AddTransient<IImportLifecycleAuditSink, EfImportAuditSink>();
-        services.AddTransient<IImportBatchStore, EfImportBatchStore>();
+        services.AddTransient<EfImportBatchStore>();
+        services.AddTransient<IImportBatchStore>(sp => sp.GetRequiredService<EfImportBatchStore>());
+        services.AddTransient<IImportAttemptRecoveryStore>(sp => sp.GetRequiredService<EfImportBatchStore>());
         services.AddTransient<IImportBatchHistoryReader, EfImportBatchHistoryReader>();
+        services.AddTransient<IStudentAccessOutputAudit, EfStudentAccessOutputAudit>();
         services.AddTransient<Pencil2.Application.Timetable.ITimetableAuditSink, EfTimetableAuditSink>();
         // Task 21 / D-RF9: audit retention purge, started once from App after
         // startup under the database lifecycle gate.
@@ -142,6 +200,5 @@ public static class Pencil2ServiceCollectionExtensions
         // The importer creates and fully owns the transient target per run
         // (Task 16); the root container must not hand out a disposable writer.
         services.AddTransient<IElectronDbImporter, ElectronDbImporter>();
-        return services;
     }
 }

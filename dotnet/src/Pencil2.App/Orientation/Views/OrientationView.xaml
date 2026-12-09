@@ -4,11 +4,8 @@
              xmlns:ui="urn:pencil2-ui"
              FlowDirection="RightToLeft"
              FontFamily="{DynamicResource Pencil.FontMain}">
-  <UserControl.InputBindings>
-    <KeyBinding Key="Escape" Command="{Binding CloseEditorCommand}" />
-  </UserControl.InputBindings>
-
   <ui:DetailDrawer IsOpen="{Binding IsEditorOpen}"
+                   CloseCommand="{Binding CloseEditorCommand}"
                    Title="تفاصيل التوجيه والقرار"
                    DrawerWidth="560">
     <ui:DetailDrawer.Content>
@@ -16,58 +13,10 @@
                        Subtitle="تدبير الرغبات المرتبة واعتماد المسلك النهائي ومؤسسة الاستقبال"
                        Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
         <ui:PageScaffold.Actions>
-          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <CheckBox Content="طابع المؤسسة"
-                      IsChecked="{Binding ShowSeal, Mode=TwoWay}"
-                      VerticalAlignment="Center"
-                      Margin="0,0,8,0"
-                      AutomationProperties.Name="إظهار طابع المؤسسة عند الطباعة" />
-            <Button Style="{StaticResource Ui.Button.Toolbar}"
-                    Command="{Binding RefreshCommand}"
-                    Margin="0,0,8,0"
-                    AutomationProperties.Name="تحديث لائحة التوجيه">
-              <StackPanel Orientation="Horizontal">
-                <TextBlock Text="{x:Static ui:Icons.Refresh}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
-                <TextBlock Text="تحديث" VerticalAlignment="Center" />
-              </StackPanel>
-            </Button>
-            <Button Style="{StaticResource Ui.Button.Toolbar}"
-                    Command="{Binding PdfPreviewCommand}"
-                    Margin="0,0,8,0"
-                    AutomationProperties.Name="معاينة وحفظ PDF">
-              <StackPanel Orientation="Horizontal">
-                <TextBlock Text="{x:Static ui:Icons.Document}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
-                <TextBlock Text="معاينة PDF" VerticalAlignment="Center" />
-              </StackPanel>
-            </Button>
-            <Button Style="{StaticResource Ui.Button.Toolbar}"
-                    Command="{Binding PrintCommand}"
-                    Margin="0,0,8,0"
-                    AutomationProperties.Name="طباعة لائحة التوجيه">
-              <StackPanel Orientation="Horizontal">
-                <TextBlock Text="{x:Static ui:Icons.Print}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
-                <TextBlock Text="طباعة" VerticalAlignment="Center" />
-              </StackPanel>
-            </Button>
-            <Button Style="{StaticResource Ui.Button.Primary}"
-                    Command="{Binding ExportExcelCommand}"
-                    Margin="0,0,8,0"
-                    AutomationProperties.Name="تصدير Excel">
-              <StackPanel Orientation="Horizontal">
-                <TextBlock Text="{x:Static ui:Icons.Export}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
-                <TextBlock Text="تصدير Excel" VerticalAlignment="Center" />
-              </StackPanel>
-            </Button>
-            <Button Style="{StaticResource Ui.Button.Ghost}"
-                    Command="{Binding OpenImportCenterCommand}"
-                    AutomationProperties.Name="حالة استيراد التوجيه في مركز الاستيراد"
-                    ToolTip="استيراد طلبات التوجيه معطّل حالياً لعدم توفر عينة وصيغة مسار الموثقة">
-              <StackPanel Orientation="Horizontal">
-                <TextBlock Text="{x:Static ui:Icons.Import}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
-                <TextBlock Text="الاستيراد (غير مفعل)" VerticalAlignment="Center" />
-              </StackPanel>
-            </Button>
-          </StackPanel>
+          <WrapPanel VerticalAlignment="Center">
+            <Button Style="{StaticResource Ui.Button.PreviewPdf}" Command="{Binding PdfPreviewCommand}"
+                    Margin="0,0,8,0" AutomationProperties.Name="معاينة لائحة التوجيه بصيغة PDF" />
+          </WrapPanel>
         </ui:PageScaffold.Actions>
 
         <ui:PageScaffold.Filters>
@@ -214,7 +163,16 @@
                         IsReadOnly="True"
                         SelectionMode="Single"
                         AutomationProperties.Name="جدول قرارات التوجيه">
-                <DataGrid.Columns>
+                <DataGrid.ContextMenu>
+                <ContextMenu FlowDirection="RightToLeft"
+                             DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                  <MenuItem Header="طباعة لائحة التوجيه" Command="{Binding PrintCommand}" />
+                  <MenuItem Header="طابع المؤسسة عند الطباعة" IsCheckable="True" IsChecked="{Binding ShowSeal, Mode=TwoWay}" />
+                  <MenuItem Header="تصدير لائحة التوجيه إلى Excel" Command="{Binding ExportExcelCommand}" />
+                  <MenuItem Header="تحديث لائحة التوجيه" Command="{Binding RefreshCommand}" />
+                </ContextMenu>
+              </DataGrid.ContextMenu>
+              <DataGrid.Columns>
                   <DataGridTextColumn Header="رمز مسار" Binding="{Binding StudentCode}"
                                       ElementStyle="{StaticResource Ui.Cell.Number}" />
                   <DataGridTextColumn Header="الاسم الكامل" Binding="{Binding FullName}" Width="1.6*"

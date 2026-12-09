@@ -22,7 +22,6 @@ public sealed partial class ImportCenterViewModel
     private IAsyncRelayCommand _loadFilesCommand = null!;
     private IRelayCommand _chooseFolderCommand = null!;
     private IAsyncRelayCommand _commitAllCommand = null!;
-    private IAsyncRelayCommand<object?> _switchToGroupCommand = null!;
     private IRelayCommand _cancelBatchCommand = null!;
 
     private IReadOnlyList<string> _pendingPaths = Array.Empty<string>();
@@ -45,7 +44,6 @@ public sealed partial class ImportCenterViewModel
     public ICommand LoadFilesCommand => _loadFilesCommand;
     public ICommand ChooseFolderCommand => _chooseFolderCommand;
     public ICommand CommitAllCommand => _commitAllCommand;
-    public ICommand SwitchToGroupCommand => _switchToGroupCommand;
     public ICommand CancelBatchCommand => _cancelBatchCommand;
 
     public bool HasBatch => BatchFiles.Count > 0;
@@ -122,6 +120,7 @@ public sealed partial class ImportCenterViewModel
         {
             if (SetProperty(ref _changesConfirmed, value))
             {
+                _pendingCommitOperationId = null;
                 OnPropertyChanged(nameof(CanCommit));
                 OnPropertyChanged(nameof(CanCommitBatch));
                 _commitCommand.NotifyCanExecuteChanged();
@@ -137,7 +136,7 @@ public sealed partial class ImportCenterViewModel
     public bool IsBatchConfirmationVisible => HasBatch && RequiresChangeConfirmation;
 
     public bool RequiresChangeConfirmation =>
-        (HasBatch ? BatchChangedCount : Review?.Diff?.Changed ?? 0) > 0
+        (HasBatch ? BatchChangedCount : Review?.PprSummary?.Changed ?? Review?.Diff?.Changed ?? 0) > 0
         || (!HasBatch && Review?.Warnings.Any(IsExplicitReviewAcknowledgement) == true);
 
     public string ConfirmationText
@@ -159,6 +158,11 @@ public sealed partial class ImportCenterViewModel
                     string.Equals(warning.Code, ImportErrorCodes.InstitutionCodeMismatch, StringComparison.Ordinal)) == true)
             {
                 confirmations.Add(_localizer.GetString("Import_ConfirmInstitutionMismatch"));
+            }
+
+            if (Review?.PprSummary is { Changed: > 0 } teachers)
+            {
+                confirmations.Add(_localizer.GetString("Import_ConfirmTeacherChanges", teachers.Changed));
             }
 
             return confirmations.Count > 0
@@ -221,6 +225,19 @@ public sealed partial class ImportCenterViewModel
             return;
         }
 
+        if (IsPilotMode)
+        {
+            if (paths.Count > 1)
+            {
+                FailUnsupportedPilotOperation("استيراد الدفعات متعددة الملفات غير مدعوم في الوضع التجريبي للخادم المركزي.");
+                return;
+            }
+
+            FilePath = paths[0];
+            await PreviewAsync(ct).ConfigureAwait(true);
+            return;
+        }
+
         if (SelectedCard.Kind == ImportKind.Grades && _identityProbe is not null)
         {
             await LoadBatchAsync(paths, ct).ConfigureAwait(true);
@@ -240,7 +257,13 @@ public sealed partial class ImportCenterViewModel
 
     private void PickFolder()
     {
-        if (SelectedCard is null || SelectedCard.Kind != ImportKind.Grades)
+        if (IsPilotMode)
+        {
+            FailUnsupportedPilotOperation("استيراد المجلدات غير مدعوم في الوضع التجريبي للخادم المركزي.");
+            return;
+        }
+
+        if (!CanChooseBatchFolder)
         {
             return;
         }
@@ -264,8 +287,16 @@ public sealed partial class ImportCenterViewModel
             return;
         }
 
-        _pendingPaths = paths;
-        _loadFilesCommand.Execute(null);
+        if (IsAbsencesCard)
+        {
+            _pendingAbsenceBatchPaths = paths;
+            _loadAbsencesBatchCommand.Execute(null);
+        }
+        else
+        {
+            _pendingPaths = paths;
+            _loadFilesCommand.Execute(null);
+        }
     }
 
     private void CancelBatch() => _batchCts?.Cancel();
@@ -277,15 +308,10 @@ public sealed partial class ImportCenterViewModel
             () => !IsBusy && SelectedCard?.IsEnabled == true);
         _chooseFolderCommand = GuardedSyncCommand(
             PickFolder,
-            () => !IsBusy && SelectedCard is { IsEnabled: true, Kind: ImportKind.Grades });
+            () => !IsBusy && !IsAbsenceBatchRunning && CanChooseBatchFolder && SelectedCard?.IsEnabled == true);
         _commitAllCommand = GuardedCommand(
             ct => CommitAllAsync(ct),
             () => CanCommitBatch);
-        _switchToGroupCommand = GuardedCommand<object?>(
-            (parameter, ct) => parameter is BatchGroupItem group
-                ? SwitchToGroupAsync(group, ct)
-                : Task.CompletedTask,
-            parameter => false);
         _cancelBatchCommand = GuardedSyncCommand(CancelBatch, () => IsBatchRunning);
 
         BatchFiles.CollectionChanged += (_, _) => UpdateBatchState();
@@ -293,6 +319,12 @@ public sealed partial class ImportCenterViewModel
 
     private async Task LoadBatchAsync(IReadOnlyList<string> paths, CancellationToken ct)
     {
+        if (IsPilotMode)
+        {
+            FailUnsupportedPilotOperation("استيراد دفعة النقط غير مدعوم في الوضع التجريبي للخادم المركزي.");
+            return;
+        }
+
         if (IsBatchRunning)
         {
             return;
@@ -633,26 +665,6 @@ public sealed partial class ImportCenterViewModel
             }
         }
 
-        _switchToGroupCommand.NotifyCanExecuteChanged();
-    }
-
-    private BatchGroupItem? ChooseActiveGroup(IReadOnlyList<BatchGroupItem> groups)
-    {
-        BatchGroupItem? active = groups.FirstOrDefault(group =>
-            group.IsKnownCycle &&
-            ImportBatchPlanner.SameSchoolYear(group.SchoolYear, Context.SchoolYear) &&
-            string.Equals(group.CycleCode, Context.CycleCode, StringComparison.OrdinalIgnoreCase));
-        active ??= groups
-            .Where(group => group.IsKnownCycle && group.ImportableCount > 0)
-            .OrderByDescending(group => group.ImportableCount)
-            .ThenBy(group => group.SchoolYear, StringComparer.OrdinalIgnoreCase)
-            .ThenBy(group => group.CycleCode, StringComparer.OrdinalIgnoreCase)
-            .FirstOrDefault();
-        active ??= groups
-            .OrderByDescending(group => group.ImportableCount)
-            .ThenBy(group => group.SchoolYear, StringComparer.OrdinalIgnoreCase)
-            .FirstOrDefault();
-        return active;
     }
 
     /// <summary>
@@ -705,7 +717,13 @@ public sealed partial class ImportCenterViewModel
 
         IReadOnlyList<BatchGroupItem> groups = ImportBatchPlanner.BuildGroups(BatchFiles, _localizer);
         await PrepareBatchGroupsAsync(groups, ct).ConfigureAwait(true);
-        BatchGroupItem? active = ChooseActiveGroup(groups);
+        BatchGroupItem? active = ImportBatchCoordinator.ChooseActiveGroup(
+            groups,
+            group => group.SchoolYear,
+            group => group.CycleCode,
+            group => group.ImportableCount,
+            Context.SchoolYear,
+            Context.CycleCode);
         foreach (BatchFileItem item in BatchFiles)
         {
             if (!tokensBeforeReroute.TryGetValue(item.Path, out ImportStageToken? previousToken)
@@ -929,6 +947,7 @@ public sealed partial class ImportCenterViewModel
         {
             BatchFileStatus.Ready => "Import_ReviewReady",
             BatchFileStatus.Committed => "Import_Committed",
+            BatchFileStatus.Failed when item.CommitFailure is { OutcomeConfirmed: false } => "Import_Attempt_Started",
             BatchFileStatus.Blocked or BatchFileStatus.Failed => "Import_Failed",
             _ => "Import_Idle",
         };
@@ -940,6 +959,12 @@ public sealed partial class ImportCenterViewModel
 
     private async Task CommitAllAsync(CancellationToken ct)
     {
+        if (IsPilotMode)
+        {
+            FailUnsupportedPilotOperation("اعتماد دفعة النقط غير مدعوم في الوضع التجريبي للخادم المركزي.");
+            return;
+        }
+
         // The guarded command has already entered its busy scope; the public
         // CanCommitBatch includes !IsBusy for the button, so the method checks the
         // core rule instead.
@@ -953,9 +978,11 @@ public sealed partial class ImportCenterViewModel
         _batchCts?.Dispose();
         _batchCts = cts;
         IsBatchRunning = true;
+        ImportContext context = Context;
         List<BatchFileItem> ready = ActiveBatchGroup!.Files.Where(file => file.CanCommit).ToList();
         int committed = 0;
         bool wasCancelled = false;
+        bool isCurrentRun = true;
         try
         {
             for (int index = 0; index < ready.Count; index++)
@@ -975,14 +1002,18 @@ public sealed partial class ImportCenterViewModel
                     var (result, failure) = await _pipeline
                         .CommitAsync(token, ChangesConfirmed, cts.Token)
                         .ConfigureAwait(true);
+                    if (!ReferenceEquals(_batchCts, cts) || context != Context || !BatchFiles.Contains(item))
+                    {
+                        return;
+                    }
                     if (result is not null)
                     {
                         item.ApplyCommitResult(
                             result,
-                            _localizer.GetString(
+                            WithAttemptId(_localizer.GetString(
                                 "Import_Batch_PerFileSaved",
                                 result.CommittedRows,
-                                result.SkippedRows));
+                                result.SkippedRows), result.ImportBatchId));
                         committed++;
                     }
                     else if (failure is not null)
@@ -1004,6 +1035,10 @@ public sealed partial class ImportCenterViewModel
                 }
                 catch (Exception ex)
                 {
+                    if (context != Context || !BatchFiles.Contains(item))
+                    {
+                        return;
+                    }
                     UserError error = DescribeError(ex);
                     if (error.Kind == ErrorKind.Cancelled)
                     {
@@ -1029,22 +1064,29 @@ public sealed partial class ImportCenterViewModel
         catch (OperationCanceledException)
         {
             wasCancelled = true;
-            BatchNotice = _localizer.GetString("Import_Batch_Cancelled");
+            if (ReferenceEquals(_batchCts, cts))
+            {
+                BatchNotice = _localizer.GetString("Import_Batch_Cancelled");
+            }
         }
         finally
         {
             wasCancelled |= cts.IsCancellationRequested;
-            IsBatchRunning = false;
-            BatchProgress = 0;
-            BatchProgressText = string.Empty;
-            if (ReferenceEquals(_batchCts, cts))
+            isCurrentRun = ReferenceEquals(_batchCts, cts);
+            if (isCurrentRun)
             {
+                IsBatchRunning = false;
+                BatchProgress = 0;
+                BatchProgressText = string.Empty;
                 _batchCts = null;
             }
-
             cts.Dispose();
         }
 
+        if (!isCurrentRun || context != Context)
+        {
+            return;
+        }
         ChangesConfirmed = false;
         if (committed > 0)
         {
@@ -1064,55 +1106,23 @@ public sealed partial class ImportCenterViewModel
             StatusKey = "Import_Failed";
             FailureMessage = BatchFiles.FirstOrDefault(file => file.Status == BatchFileStatus.Failed)?.ErrorMessage;
             BatchNotice = _localizer.GetString("Import_Batch_CommitSummary", 0, ready.Count);
+            await RefreshAttemptHistoryAfterFailureAsync(Context, ct).ConfigureAwait(true);
         }
 
         UpdateBatchState();
     }
 
-    private async Task SwitchToGroupAsync(BatchGroupItem group, CancellationToken ct)
-    {
-        if (group.IsActive || !group.CanSwitch)
-        {
-            return;
-        }
-
-        IReadOnlyList<string> paths = _batchPaths.Count > 0
-            ? _batchPaths
-            : BatchFiles.Select(file => file.Path).ToList();
-        _resumeSlot?.Put(ImportKind.Grades, paths);
-        if (_destinationSwitcher is null)
-        {
-            _resumeSlot?.Clear();
-            return;
-        }
-
-        string? schoolYear = string.IsNullOrWhiteSpace(group.SchoolYear) ? null : group.SchoolYear;
-        string? cycleCode = string.IsNullOrWhiteSpace(group.CycleCode) ? null : group.CycleCode;
-        bool switched = false;
-        try
-        {
-            switched = await _destinationSwitcher
-                .SwitchAsync(schoolYear, cycleCode, ct)
-                .ConfigureAwait(true);
-        }
-        finally
-        {
-            if (!switched)
-            {
-                _resumeSlot?.Clear();
-            }
-        }
-    }
-
     private string LocalizeFailure(ImportFailure failure)
     {
-        string message = _localizer.GetString(ImportErrorCodes.MessageKey(failure.Code));
+        string message = failure.OutcomeConfirmed
+            ? LocalizeImportError(failure.Code)
+            : _localizer.GetString("Import_Attempt_Started");
         if (failure.Details.Count > 0)
         {
             message += "\n" + string.Join("\n", failure.Details);
         }
 
-        return message;
+        return WithAttemptId(message, failure.ImportBatchId);
     }
 
     private void UpdateBatchState()
@@ -1134,7 +1144,6 @@ public sealed partial class ImportCenterViewModel
         OnPropertyChanged(nameof(BatchCommitAllText));
         OnPropertyChanged(nameof(CanCommit));
         _commitAllCommand.NotifyCanExecuteChanged();
-        _switchToGroupCommand.NotifyCanExecuteChanged();
         _loadFilesCommand.NotifyCanExecuteChanged();
     }
 

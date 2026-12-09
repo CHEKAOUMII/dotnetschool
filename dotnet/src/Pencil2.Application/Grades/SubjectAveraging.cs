@@ -52,12 +52,13 @@ public static class SubjectAveraging
     /// </summary>
     public static string NormalizeSubjectName(string? subject) => BaseSubject(subject);
 
-    public static SubjectWeights GetWeights(string? baseSubjectName, GradingContextInput? context)
+    public static SubjectWeights GetWeights(string? baseSubjectName, GradingContextInput? context, string? branch = null)
     {
-        var resolution = StageRuleResolver.ResolveWeights(baseSubjectName, context);
+        var resolution = StageRuleResolver.ResolveWeights(baseSubjectName, branch, context);
         if (resolution.Ok)
         {
-            return new SubjectWeights(resolution.ExamWeight, resolution.ActivityWeight, true);
+            return new SubjectWeights(resolution.ExamWeight, resolution.ActivityWeight,
+                context?.RuleSet?.ReferencePreviewLabel is null);
         }
 
         var legacy = LegacyWeights.Lookup(baseSubjectName);
@@ -115,7 +116,8 @@ public static class SubjectAveraging
     public static SubjectAverageResult ComputeOfficialSubjectAverage(
         string? baseSubjectName,
         IEnumerable<(string? Subject, string? Assessment, object? Grade)>? grades,
-        GradingContextInput? context)
+        GradingContextInput? context,
+        string? branch = null)
     {
         var (exams, activities) = SplitEntered(grades);
         if (exams.Count == 0 && activities.Count == 0)
@@ -133,7 +135,7 @@ public static class SubjectAveraging
             return new SubjectAverageResult(true, activities.Average());
         }
 
-        var resolution = StageRuleResolver.ResolveWeights(baseSubjectName, context);
+        var resolution = StageRuleResolver.ResolveWeights(baseSubjectName, branch, context);
         if (!resolution.Ok)
         {
             return new SubjectAverageResult(false, null, resolution.Code ?? StageRuleErrorCodes.MissingRule);

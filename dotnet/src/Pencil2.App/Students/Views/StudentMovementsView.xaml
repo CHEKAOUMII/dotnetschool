@@ -5,11 +5,13 @@
              xmlns:views="clr-namespace:Pencil2.App.Students.Views"
              FlowDirection="RightToLeft"
              FontFamily="{DynamicResource Pencil.FontMain}">
-  <ui:PageScaffold Title="حركات التلاميذ"
-                   Subtitle="تسجيل حركات الوافدين والمغادرين والداخليين"
+  <ui:PageScaffold Title="حركة التلاميذ"
+                   Subtitle="تسجيل الحركات وتتبعها في سنة الجلسة."
                    Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
     <ui:PageScaffold.Actions>
-      <StackPanel Orientation="Horizontal">
+      <WrapPanel>
+      <Button Content="الوافدون" Command="{Binding OpenArrivalsCommand}" Style="{StaticResource Ui.Button.Toolbar}" Margin="0,0,8,4" />
+      <Button Content="المغادرون" Command="{Binding OpenDeparturesCommand}" Style="{StaticResource Ui.Button.Toolbar}" Margin="0,0,8,4" />
       <Button Style="{StaticResource Ui.Button.Toolbar}"
               Command="{Binding BeginHistoricalCorrectionCommand}"
               Visibility="{Binding CanCorrectHistoricalMovement, Converter={StaticResource Ui.BoolToVisibility}}"
@@ -30,16 +32,28 @@
           <TextBlock Text="تحميل" VerticalAlignment="Center" />
         </StackPanel>
       </Button>
-      </StackPanel>
+      </WrapPanel>
     </ui:PageScaffold.Actions>
 
     <ui:PageScaffold.Filters>
-      <StackPanel Orientation="Horizontal">
+      <WrapPanel>
         <ui:FormField Label="السنة الدراسية" Width="160">
           <TextBox Text="{Binding SchoolYear, UpdateSourceTrigger=PropertyChanged}"
                    FlowDirection="LeftToRight"
                    IsReadOnly="True"
                    AutomationProperties.Name="السنة الدراسية" />
+        </ui:FormField>
+        <ui:FormField Label="المستوى أو القسم" Width="220" Margin="8,0,0,8">
+          <ComboBox ItemsSource="{Binding ScopeOptions}" SelectedItem="{Binding ScopeFilter}"
+                    AutomationProperties.Name="المستوى أو القسم" />
+        </ui:FormField>
+        <ui:FormField Label="نوع الحركة" Width="152" Margin="8,0,0,8">
+          <ComboBox ItemsSource="{Binding FilterOptions}" DisplayMemberPath="Label" SelectedValuePath="Code"
+                    SelectedValue="{Binding TypeFilter}" AutomationProperties.Name="تصفية نوع الحركة" />
+        </ui:FormField>
+        <ui:FormField Label="البحث" Width="208" Margin="8,0,0,8">
+          <ui:SearchBox Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" DelayMs="150"
+                        Placeholder="الاسم أو رمز مسار" AutomationProperties.Name="البحث عن حركة تلميذ" />
         </ui:FormField>
 
         <TextBlock Text="سنة تاريخية (للقراءة فقط - إضافة الحركات معطلة)"
@@ -47,7 +61,7 @@
                    VerticalAlignment="Center"
                    Margin="12,16,0,0"
                    Visibility="{Binding IsHistoricalYear, Converter={StaticResource Ui.BoolToVisibility}}" />
-      </StackPanel>
+      </WrapPanel>
     </ui:PageScaffold.Filters>
 
     <Grid>
@@ -128,7 +142,8 @@
                          AutomationProperties.Name="رمز التلميذ" />
               </ui:FormField>
               <ui:FormField Label="نوع الحركة" Margin="0,0,12,12">
-                <TextBox Text="{Binding MovementType, UpdateSourceTrigger=PropertyChanged}"
+                <ComboBox ItemsSource="{Binding MovementOptions}" DisplayMemberPath="Label" SelectedValuePath="Code"
+                         SelectedValue="{Binding MovementType}"
                          AutomationProperties.Name="نوع الحركة" />
               </ui:FormField>
               <ui:FormField Label="من" Margin="0,0,0,12">
@@ -172,19 +187,29 @@
             <RowDefinition Height="*" />
           </Grid.RowDefinitions>
 
-          <TextBlock Grid.Row="0" Text="سجل الحركات"
-                     Style="{StaticResource Ui.Text.Subtitle}"
-                     Margin="0,0,0,12" />
+          <WrapPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock Text="سجل الحركات" Style="{StaticResource Ui.Text.Subtitle}" VerticalAlignment="Center" Margin="0,0,12,0" />
+            <Button Style="{StaticResource Ui.Button.PreviewPdf}" Command="{Binding ListReportCommand}"
+                    AutomationProperties.Name="معاينة سجل الحركات" Margin="0,0,8,0">
+              <Button.ContextMenu>
+                <ContextMenu FlowDirection="RightToLeft"
+                             DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                  <MenuItem Header="طباعة سجل الحركات" Command="{Binding PrintListCommand}" />
+                  <MenuItem Header="معاينة إحصاء الحركات" Command="{Binding StatisticsReportCommand}" />
+                </ContextMenu>
+              </Button.ContextMenu>
+            </Button>
+          </WrapPanel>
 
           <ui:StateView Grid.Row="1"
                         IsBusy="{Binding IsBusy}"
                         BusyText="جارٍ تحميل حركات التلاميذ…"
                         IsEmpty="{Binding IsEmpty}"
                         EmptyIcon="{x:Static ui:Icons.People}"
-                        EmptyTitle="لا توجد حركات مسجلة"
-                        EmptyText="لم تُسجَّل أي حركة لهذه السنة الدراسية بعد. استخدم النموذج أعلاه لتسجيل حركة جديدة."
+                        EmptyTitle="لا توجد حركات مطابقة"
+                        EmptyText="غيّر عوامل التصفية، أو سجّل حركة، أو استورد لائحة من صفحة الوافدين أو المغادرين."
                         RetryCommand="{Binding LoadCommand}">
-            <DataGrid ItemsSource="{Binding Rows}"
+            <DataGrid ItemsSource="{Binding FilteredRows}"
                       SelectedItem="{Binding SelectedRow, Mode=TwoWay}"
                       SelectionMode="Single"
                       AutoGenerateColumns="False"
@@ -196,7 +221,7 @@
                                     ElementStyle="{StaticResource Ui.Cell.Number}" />
                 <DataGridTextColumn Header="اسم التلميذ" Binding="{Binding StudentFullName}"
                                     ElementStyle="{StaticResource Ui.Text.Body}" />
-                <DataGridTextColumn Header="نوع الحركة" Binding="{Binding MovementType}"
+                <DataGridTextColumn Header="نوع الحركة" Binding="{Binding MovementLabel}"
                                     ElementStyle="{StaticResource Ui.Text.Body}" />
                 <DataGridTextColumn Header="من" Binding="{Binding FromSection}"
                                     ElementStyle="{StaticResource Ui.Text.Body}" />

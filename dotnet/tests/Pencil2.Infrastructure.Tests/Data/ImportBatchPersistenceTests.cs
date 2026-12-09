@@ -269,6 +269,35 @@ public sealed class ImportBatchPersistenceTests
     }
 
     [Fact]
+    public async Task ProvenInterruptionDoesNotOverwriteACommittedSuccess()
+    {
+        await using TestDatabase db = await TestDatabase.CreateAsync();
+        long succeeded = await db.Store.CreateStartedAsync(NewBatch());
+        ImportBatch openBatch = NewBatch();
+        openBatch.ExecutorInstanceId = "other-executor";
+        long open = await db.Store.CreateStartedAsync(openBatch);
+        Assert.True(await db.Store.CompleteAsync(succeeded, Completed()));
+
+        Assert.False(await db.Store.TryMarkInterruptedAsync(
+            succeeded, FinishedAt.AddMinutes(1), ImportErrorCodes.ExecutorInterrupted));
+        Assert.True(await db.Store.TryMarkInterruptedAsync(
+            open, FinishedAt.AddMinutes(1), ImportErrorCodes.ExecutorInterrupted));
+        Assert.False(await db.Store.TryMarkInterruptedAsync(
+            open, FinishedAt.AddMinutes(2), ImportErrorCodes.ExecutorInterrupted));
+
+        ImportBatch? saved = await db.Store.FindAsync(succeeded);
+        ImportBatch? interrupted = await db.Store.FindAsync(open);
+        Assert.NotNull(saved);
+        Assert.Equal(ImportBatchStatus.Partial, saved.Status);
+        Assert.Equal(12, saved.CommittedCount);
+        Assert.NotNull(interrupted);
+        Assert.Equal(ImportBatchStatus.Interrupted, interrupted.Status);
+        Assert.Equal(0, interrupted.CommittedCount);
+        Assert.Equal(ImportErrorCodes.ExecutorInterrupted, interrupted.ErrorCode);
+        Assert.Null(interrupted.GradeBatchId);
+    }
+
+    [Fact]
     public async Task ConcurrentStoresCanFinalizeAnAttemptOnlyOnce()
     {
         await using TestDatabase db = await TestDatabase.CreateAsync();

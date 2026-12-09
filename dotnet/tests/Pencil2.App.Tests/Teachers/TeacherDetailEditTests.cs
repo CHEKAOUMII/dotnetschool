@@ -44,6 +44,8 @@ public sealed class TeacherDetailEditTests
             Find(id, ct)!.DeletedAt = DateTime.UtcNow;
 
         public int SoftDeleteByYear(string schoolYear, CancellationToken ct = default) => 0;
+        public IReadOnlyList<Teacher> ListActiveForCycle(string schoolYear, string cycleCode, CancellationToken ct = default) => [];
+        public void Update(Teacher teacher, DateTime? expectedUpdatedAt, CancellationToken ct = default) => Update(teacher, ct);
     }
 
     private sealed class StubUnitOfWork : IUnitOfWork
@@ -170,17 +172,35 @@ public sealed class TeacherDetailEditTests
         public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
     }
 
+    private static AcademicWriteGuard PermissiveGuard(IActorProvider actor) =>
+        new(actor, PermissiveSchoolYearCalendarSnapshot.Instance, Clock);
+
     private static TeacherEditorViewModel NewEditor(
-        FakeTeacherRepository repo, IMessageService? messages = null) =>
-        new(new TeacherService(repo, TestActorProvider.Admin(), Clock), repo, new RecordingErrorSink(), messages, clock: Clock);
+        FakeTeacherRepository repo, IMessageService? messages = null)
+    {
+        var actor = TestActorProvider.Admin();
+        return new(
+            new TeacherService(repo, actor, Clock, guard: PermissiveGuard(actor)),
+            new RecordingErrorSink(),
+            messages,
+            clock: Clock);
+    }
 
     private static TeacherDetailViewModel NewDetail(
         FakeTeacherRepository teachers, FakeAffiliationRepository affiliations,
-        IMessageService? messages = null, AssignmentReviewService? assignmentReview = null) =>
-        new(new TeacherService(teachers, TestActorProvider.Admin(), Clock), teachers, affiliations,
-            new AffiliationService(affiliations, TestActorProvider.Admin(), new StubUnitOfWork(),
-                new AcademicWriteGuard(TestActorProvider.Admin(), PermissiveSchoolYearCalendarSnapshot.Instance, Clock)),
-            new RecordingErrorSink(), messages, assignmentReview);
+        IMessageService? messages = null, AssignmentReviewService? assignmentReview = null)
+    {
+        var actor = TestActorProvider.Admin();
+        var guard = PermissiveGuard(actor);
+        return new(
+            new TeacherService(teachers, actor, Clock, guard: guard),
+            teachers,
+            affiliations,
+            new AffiliationService(affiliations, actor, new StubUnitOfWork(), guard),
+            new RecordingErrorSink(),
+            messages,
+            assignmentReview);
+    }
 
     private sealed class FakeAssignmentReviewRepository : IAssignmentReviewRepository
     {
@@ -378,7 +398,7 @@ public sealed class TeacherDetailEditTests
     {
         var repo = new FakeTeacherRepository();
         var vm = NewEditor(repo, new FakeMessages());
-        vm.BeginNew(Year);
+        await vm.BeginNewAsync(Year);
         vm.FullName = "  ";
 
         bool saved = await vm.SaveAsync();
@@ -396,7 +416,7 @@ public sealed class TeacherDetailEditTests
         var vm = NewEditor(repo, new FakeMessages());
         TeacherSavedEventArgs? saved = null;
         vm.Saved += (_, e) => saved = e;
-        vm.BeginNew(Year);
+        await vm.BeginNewAsync(Year);
         vm.FullName = "أحمد العلوي";
         vm.Email = "a@example.ma";
 
@@ -408,6 +428,87 @@ public sealed class TeacherDetailEditTests
         Assert.True(saved.IsNew);
         var stored = Assert.Single(repo.List(Year));
         Assert.Equal("أحمد العلوي", stored.FullName);
+        Assert.Equal(TeacherQuery.SourceManual, stored.Source);
+    }
+
+    [Fact]
+    public async Task EditorDuplicatePprSetsInlinePprErrorAndRefusesSave()
+    {
+        var repo = new FakeTeacherRepository();
+        SeedTeacher(repo, name: "أستاذ أول");
+        var messages = new FakeMessages();
+        var vm = NewEditor(repo, messages);
+        await vm.BeginNewAsync(Year);
+        vm.FullName = "أستاذ ثان";
+        vm.Ppr = "123";
+
+        bool ok = await vm.SaveAsync();
+
+        Assert.False(ok);
+        Assert.NotNull(vm.PprError);
+        Assert.True(vm.HasErrors);
+        Assert.True(vm.StatusIsError);
+        Assert.Single(repo.List(Year));
+    }
+
+    [Fact]
+    public async Task EditorCloseCommandCancelsAndRaisesCloseRequested()
+    {
+        var repo = new FakeTeacherRepository();
+        var vm = NewEditor(repo);
+        await vm.BeginNewAsync(Year);
+        int closeCount = 0;
+        vm.CloseRequested += (_, _) => closeCount++;
+
+        Assert.True(vm.CloseCommand.CanExecute(null));
+        vm.CloseCommand.Execute(null);
+        Assert.Equal(1, closeCount);
+
+        vm.FullName = "غير محفوظ";
+        Assert.True(vm.IsDirty);
+        vm.CloseCommand.Execute(null);
+        Assert.Equal(2, closeCount);
+        Assert.False(vm.IsDirty);
+        Assert.Equal(string.Empty, vm.FullName);
+    }
+
+    [Fact]
+    public async Task EditorPopulatesSubjectAndFunctionDropdownsAndPersistsSelectedFunction()
+    {
+        var repo = new FakeTeacherRepository();
+        repo.Add(new Teacher
+        {
+            SchoolYear = Year,
+            FullName = "حارس تجريبي",
+            Subject = "مادة خاصة بالمؤسسة",
+            FunctionCode = "C010",
+            FunctionTitle = "حارس عام",
+        });
+
+        var vm = NewEditor(repo, new FakeMessages());
+        await vm.BeginNewAsync(Year);
+
+        Assert.False(vm.IsDirty);
+        Assert.Contains("الرياضيات", vm.SubjectOptions);
+        Assert.Contains("اللغة العربية", vm.SubjectOptions);
+        Assert.Contains("مادة خاصة بالمؤسسة", vm.SubjectOptions);
+        Assert.DoesNotContain("المواظبة والسلوك", vm.SubjectOptions);
+
+        Assert.Contains(vm.FunctionOptions, o => o.Code == "E001" && o.Title == "مدرس");
+        Assert.Contains(vm.FunctionOptions, o => o.Code == "E002" && o.Title == "مدرس (فائض)");
+        Assert.Contains(vm.FunctionOptions, o => o.Code == "E003" && o.Title == "إدارة");
+        Assert.Contains(vm.FunctionOptions, o => o.Code == "C010" && o.Title == "حارس عام");
+
+        vm.FullName = "أستاذ جديد";
+        vm.Subject = "الرياضيات";
+        vm.FunctionCode = "E001";
+        Assert.True(await vm.SaveAsync());
+
+        Teacher? saved = repo.List(Year).FirstOrDefault(t => t.FullName == "أستاذ جديد");
+        Assert.NotNull(saved);
+        Assert.Equal("الرياضيات", saved.Subject);
+        Assert.Equal("E001", saved.FunctionCode);
+        Assert.Equal("مدرس", saved.FunctionTitle);
     }
 
     [Fact]
@@ -659,6 +760,7 @@ public sealed class TeacherDetailEditTests
             Find(id, ct)!.DeletedAt = DateTime.UtcNow;
 
         public int SoftDeleteByYear(string schoolYear, CancellationToken ct = default) => 0;
+        public IReadOnlyList<Teacher> ListActiveForCycle(string schoolYear, string cycleCode, CancellationToken ct = default) => [];
     }
 
     [Fact]
@@ -675,9 +777,9 @@ public sealed class TeacherDetailEditTests
         });
 
         var actor = TestActorProvider.Admin();
-        var teacherService = new TeacherService(repo, actor, Clock);
+        var teacherService = new TeacherService(repo, actor, Clock, guard: PermissiveGuard(actor));
         var messages = new FakeMessages();
-        var vm = new TeacherEditorViewModel(teacherService, repo, new RecordingErrorSink(), messages, clock: Clock);
+        var vm = new TeacherEditorViewModel(teacherService, new RecordingErrorSink(), messages, clock: Clock);
 
         await vm.BeginEditAsync(teacherId);
         Assert.Equal("أستاذ تجريبي", vm.FullName);
@@ -697,5 +799,61 @@ public sealed class TeacherDetailEditTests
         await ((IAsyncRelayCommand)vm.ReloadCommand).ExecuteAsync(null);
         Assert.False(vm.HasConflict);
         Assert.Equal("أستاذ تم تعديله خارجياً", vm.FullName);
+    }
+
+    private sealed class AdvancingClock : TimeProvider
+    {
+        private DateTimeOffset _now = new(2025, 11, 4, 12, 0, 0, TimeSpan.Zero);
+
+        public void Advance(TimeSpan delta) => _now = _now.Add(delta);
+
+        public override DateTimeOffset GetUtcNow() => _now;
+
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
+
+    [Fact]
+    public async Task ConsecutiveSavesAndCreateThenEditKeepConcurrencyTokenAndNormalizedFieldsFresh()
+    {
+        var repo = new ConflictTeacherRepository();
+        var clock = new AdvancingClock();
+        var actor = TestActorProvider.Admin();
+        var guard = new AcademicWriteGuard(actor, PermissiveSchoolYearCalendarSnapshot.Instance, clock);
+        var service = new TeacherService(repo, actor, clock, guard: guard);
+        var vm = new TeacherEditorViewModel(service, new RecordingErrorSink(), new FakeMessages(), clock: clock);
+
+        int? savedId = null;
+        bool? savedIsNew = null;
+        vm.Saved += (_, e) =>
+        {
+            savedId = e.TeacherId;
+            savedIsNew = e.IsNew;
+        };
+
+        await vm.BeginNewAsync("2025/2026");
+        vm.FullName = "  أستاذ جديد  ";
+        vm.Ppr = " ab١٢٣ ";
+        Assert.True(await vm.SaveAsync());
+        Assert.True(savedIsNew);
+        Assert.NotNull(savedId);
+        Assert.False(vm.IsNew);
+        Assert.Equal("أستاذ جديد", vm.FullName);
+        Assert.Equal("AB123", vm.Ppr);
+        Assert.Single(repo.Rows);
+
+        // Advance clock and save again without BeginEditAsync: must update the created row, not insert or conflict.
+        clock.Advance(TimeSpan.FromMinutes(2));
+        vm.FullName = "تعديل أول";
+        Assert.True(await vm.SaveAsync());
+        Assert.False(savedIsNew);
+        Assert.Single(repo.Rows);
+        Assert.Equal("تعديل أول", repo.Rows[0].FullName);
+
+        // Advance clock again and save a second consecutive update without BeginEditAsync.
+        clock.Advance(TimeSpan.FromMinutes(3));
+        vm.FullName = "تعديل ثان";
+        Assert.True(await vm.SaveAsync());
+        Assert.False(vm.HasConflict);
+        Assert.Equal("تعديل ثان", repo.Rows[0].FullName);
     }
 }

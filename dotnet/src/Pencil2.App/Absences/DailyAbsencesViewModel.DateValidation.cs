@@ -13,6 +13,7 @@ public sealed partial class DailyAbsencesViewModel
     private DateValidationScope? _dateValidationScope;
     private DateValidationScope? _validatedDateScope;
     private string? _dateValidationError;
+    private bool _dateValidationFailed;
 
     public string? DateValidationError
     {
@@ -22,6 +23,10 @@ public sealed partial class DailyAbsencesViewModel
             if (SetProperty(ref _dateValidationError, value))
             {
                 OnPropertyChanged(nameof(IsDateValid));
+                OnPropertyChanged(nameof(NeedsSection));
+                OnPropertyChanged(nameof(CanShowRoster));
+                OnPropertyChanged(nameof(RefreshText));
+                RefreshCommand.NotifyCanExecuteChanged();
             }
         }
     }
@@ -32,11 +37,6 @@ public sealed partial class DailyAbsencesViewModel
         !_isDateValidationPending
         && _validatedDateScope == CurrentDateValidationScope()
         && DateValidationError == null;
-
-    public void ValidateDate()
-    {
-        _ = ValidateDateAsync();
-    }
 
     public async Task ValidateDateAsync(CancellationToken ct = default)
     {
@@ -110,7 +110,8 @@ public sealed partial class DailyAbsencesViewModel
             if (IsCurrentDateValidation(scope, generation, operation) && !_correctionDisposed)
             {
                 _validatedDateScope = scope;
-                DateValidationError = "تعذر التحقق من العطل المدرسية. أعد المحاولة.";
+                _dateValidationFailed = true;
+                DateValidationError = _localizer.GetString("Absence_Daily_DateReadFailed");
             }
 
             throw;
@@ -132,8 +133,9 @@ public sealed partial class DailyAbsencesViewModel
             {
                 _validatedDateScope = scope;
                 // Failed holiday validation must disable saving, including when the page first opens.
-                DateValidationError =
-                    "تعذر التحقق من العطل المدرسية. أعد المحاولة." + DescribeError(ex).ReferenceSuffix;
+                _dateValidationFailed = true;
+                DateValidationError = _localizer.GetString("Absence_Daily_DateReadFailed")
+                    + DescribeError(ex).ReferenceSuffix;
             }
         }
         finally
@@ -201,9 +203,23 @@ public sealed partial class DailyAbsencesViewModel
         _dateValidationCts = null;
         _dateValidationScope = null;
         _validatedDateScope = null;
+        _dateValidationFailed = false;
         DateValidationError = null;
         SetDateValidationPending(false);
         return generation;
+    }
+
+    internal void RejectUnparseableDate()
+    {
+        InvalidateDateValidation();
+        CancelRosterLoad();
+        InvalidateAbsenceCorrection();
+        if (!IsDirty)
+        {
+            ClearRoster();
+        }
+        _validatedDateScope = CurrentDateValidationScope();
+        DateValidationError = _localizer.GetString("Absence_Daily_InvalidDate");
     }
 
     private bool IsCurrentDateValidation(

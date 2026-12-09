@@ -91,10 +91,20 @@ public sealed class StudentProfileQuery(
         }
         CalculationReferenceDateSelection? selection =
             CalculationReferenceDate.Resolve(year, referenceDate, clock ?? TimeProvider.System);
-        var gradeData = await LoadGradesAsync(studentCode, year, cycle, student?.Section, selection, ct).ConfigureAwait(false);
+        ProfileEnrollment? yearEnrollment = student is null
+            ? history.FirstOrDefault(x => string.Equals(x.SchoolYear, year, StringComparison.Ordinal))
+            : null;
+        var gradeData = await LoadGradesAsync(
+            studentCode,
+            year,
+            cycle,
+            student?.Section ?? yearEnrollment?.Section,
+            student?.Level ?? yearEnrollment?.Level,
+            selection,
+            ct).ConfigureAwait(false);
         var absenceData = await LoadAbsencesAsync(studentCode, year, cycle, ct).ConfigureAwait(false);
         StudentAgeEvaluation? ageEvaluation = await BuildAgeEvaluationAsync(
-            currentRow, year, cycle, historyAvailable, history, ct).ConfigureAwait(false);
+            currentRow, year, cycle, historyAvailable, history, gradeData.CurrentLevels, ct).ConfigureAwait(false);
         return new StudentProfileDto(student, identityAvailable, gradeData.Averages, gradeData.Subjects,
             gradeData.SubjectAverages, gradeData.Available, gradeData.RulesAvailable, gradeData.Preliminary,
             absenceData.Justified, absenceData.Unjustified, absenceData.Months, absenceData.Available,
@@ -107,6 +117,7 @@ public sealed class StudentProfileQuery(
         string cycle,
         bool historyAvailable,
         IReadOnlyList<ProfileEnrollment> history,
+        IReadOnlyDictionary<string, string>? preloadedCurrentLevels,
         CancellationToken ct)
     {
         if (current is null || sectionLevels is null)
@@ -117,8 +128,8 @@ public sealed class StudentProfileQuery(
         LevelAgePolicy policy = agePolicies is null
             ? LevelAgePolicy.Default
             : await agePolicies.GetForCycleAsync(cycle, ct).ConfigureAwait(false);
-        IReadOnlyDictionary<string, string> currentLevels =
-            await sectionLevels.GetLevelsAsync(year, cycle, ct).ConfigureAwait(false);
+        IReadOnlyDictionary<string, string> currentLevels = preloadedCurrentLevels
+            ?? await sectionLevels.GetLevelsAsync(year, cycle, ct).ConfigureAwait(false);
         string? canonical = EducationLevelStageResolver.ResolveFromSections(
             cycle, currentLevels, current.Section, current.Level);
         var prior = new List<PriorEnrollmentRecord>();
@@ -166,7 +177,14 @@ public sealed class StudentProfileQuery(
             year);
     }
 
-    private async Task<GradeData> LoadGradesAsync(string code, string year, string cycle, string? section, CalculationReferenceDateSelection? selection, CancellationToken ct)
+    private async Task<GradeData> LoadGradesAsync(
+        string code,
+        string year,
+        string cycle,
+        string? studentSection,
+        string? studentLevel,
+        CalculationReferenceDateSelection? selection,
+        CancellationToken ct)
     {
         if (grades is null)
         {
@@ -175,8 +193,9 @@ public sealed class StudentProfileQuery(
         try
         {
             var rows = await grades.ListByStudentAsync(code, year, cycle, ct).ConfigureAwait(false);
-            var entered = rows.Where(x => x.Grade is { } grade && double.IsFinite(grade)).ToList();
-            var dedup = StudentGradeGrouping.Deduplicate(entered);
+            var dedup = StudentGradeGrouping.Deduplicate(rows.Where(StudentAverages.IsEnteredOrJustified))
+                .Where(grade => GradeValues.IsGradeEntered(grade.Grade))
+                .ToList();
             var groups = StudentGradeGrouping.GroupBySubject(dedup);
             RuleSetPayload? ruleSet = null;
             if (rules is not null && selection is { Date: { } date })
@@ -184,8 +203,26 @@ public sealed class StudentProfileQuery(
                 try { ruleSet = await rules.GetForCalculationAsync(year, cycle, date, ct).ConfigureAwait(false); }
                 catch (Exception ex) when (ex is not OperationCanceledException) { }
             }
+            string section = !string.IsNullOrWhiteSpace(studentSection)
+                ? studentSection.Trim()
+                : GradingContextBuilder.ResolveGradeSection(dedup);
+            IReadOnlyDictionary<string, string>? currentLevels = null;
+            if (sectionLevels is not null && dedup.Count > 0 && section.Length > 0)
+            {
+                try { currentLevels = await sectionLevels.GetLevelsAsync(year, cycle, ct).ConfigureAwait(false); }
+                catch (Exception ex) when (ex is not OperationCanceledException) { }
+            }
+            string levelCode = GradingContextBuilder.ResolveLevelCode(studentLevel, section, cycle, currentLevels);
             string? branch = BranchDetection.DetectBranch(section);
-            GradingContextInput context = new() { CycleCode = cycle, SchoolYear = year, StreamCode = branch, RuleSet = ruleSet };
+            GradingContextInput context = new()
+            {
+                CycleCode = cycle,
+                SchoolYear = year,
+                Section = section,
+                LevelCode = levelCode,
+                StreamCode = branch,
+                RuleSet = ruleSet,
+            };
             StudentAveragesResult averages = StudentAverages.ComputeStudentAverages(dedup, branch, context);
             if (ruleSet?.CalculationPolicy is null)
             {
@@ -205,7 +242,7 @@ public sealed class StudentProfileQuery(
                     StudentGradeGrouping.BuildSemesterGroups(x.Value), StudentGradeGrouping.ShowSemesterHeaders(x.Value))).ToArray();
             bool preliminary = dedup.Any(x => IsSemester(x, 1)) && !dedup.Any(x => IsSemester(x, 2));
             return new GradeData(averages, subjects, annual, true,
-                ruleSet is { HasActiveSet: true, CalculationPolicy: not null }, preliminary);
+                ruleSet is { HasActiveSet: true, CalculationPolicy: not null }, preliminary, currentLevels);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
@@ -272,7 +309,8 @@ public sealed class StudentProfileQuery(
     }
 
     private sealed record GradeData(StudentAveragesResult? Averages, IReadOnlyList<StudentCardSubject> Subjects,
-        IReadOnlyDictionary<string, double> SubjectAverages, bool Available, bool RulesAvailable, bool Preliminary)
+        IReadOnlyDictionary<string, double> SubjectAverages, bool Available, bool RulesAvailable, bool Preliminary,
+        IReadOnlyDictionary<string, string>? CurrentLevels = null)
     {
         public static GradeData Unavailable => new(null, [], new Dictionary<string, double>(), false, false, false);
     }

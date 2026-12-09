@@ -31,6 +31,9 @@ public class PageScaffold : ContentControl
     public static readonly DependencyProperty FiltersProperty = DependencyProperty.Register(
         nameof(Filters), typeof(object), typeof(PageScaffold), new PropertyMetadata(null));
 
+    public static readonly DependencyProperty InlineFiltersProperty = DependencyProperty.Register(
+        nameof(InlineFilters), typeof(object), typeof(PageScaffold), new PropertyMetadata(null));
+
     public static readonly DependencyProperty FooterProperty = DependencyProperty.Register(
         nameof(Footer), typeof(object), typeof(PageScaffold), new PropertyMetadata(null));
 
@@ -70,6 +73,13 @@ public class PageScaffold : ContentControl
         set => SetValue(FiltersProperty, value);
     }
 
+    /// <summary>Optional compact filters rendered inline in the header row alongside Title and Actions.</summary>
+    public object? InlineFilters
+    {
+        get => GetValue(InlineFiltersProperty);
+        set => SetValue(InlineFiltersProperty, value);
+    }
+
     public object? Footer
     {
         get => GetValue(FooterProperty);
@@ -78,14 +88,16 @@ public class PageScaffold : ContentControl
 
     public bool IsCompact => (bool)GetValue(IsCompactProperty);
 
-    protected override Size MeasureOverride(Size constraint)
+    protected override void OnRenderSizeChanged(SizeChangedInfo sizeInfo)
     {
-        bool isCompact = constraint.Width < CompactWidth;
-        if (IsCompact != isCompact)
+        base.OnRenderSizeChanged(sizeInfo);
+        if (ActualWidth > 0)
         {
-            SetValue(IsCompactPropertyKey, isCompact);
+            bool isCompact = ActualWidth < CompactWidth;
+            if (IsCompact != isCompact)
+            {
+                SetValue(IsCompactPropertyKey, isCompact);
+            }
         }
-
-        return base.MeasureOverride(constraint);
     }
 }

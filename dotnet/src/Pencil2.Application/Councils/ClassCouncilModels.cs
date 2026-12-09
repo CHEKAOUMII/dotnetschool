@@ -61,7 +61,8 @@ public sealed record ClassCouncilSnapshotPayload(
     string? OverrideReason,
     string? CouncilNote,
     string InputSnapshotHash,
-    IReadOnlyList<ClassCouncilHistoryEntry> History)
+    IReadOnlyList<ClassCouncilHistoryEntry> History,
+    int? GradeScaleMaximum = null)
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
     {

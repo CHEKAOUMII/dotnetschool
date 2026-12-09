@@ -1,0 +1,88 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/Auth/CycleAccess.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "cycleaccess-rs",
+  "exports": [
+    {
+      "name": "HasFullCycleAccess",
+      "file": "src/Pencil2.Application/Auth/CycleAccess.cs",
+      "line": 34,
+      "params": [
+        {
+          "name": "role",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "bool",
+      "prototype": "Pencil2.Application.Auth.CycleAccess.HasFullCycleAccess(string? role)"
+    },
+    {
+      "name": "AssertCycleAuthorized",
+      "file": "src/Pencil2.Application/Auth/CycleAccess.cs",
+      "line": 80,
+      "params": [
+        {
+          "name": "sessionRole",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        },
+        {
+          "name": "authorizedCodes",
+          "ts_type": "string[] | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "ISet<string>?"
+        },
+        {
+          "name": "cycleCode",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.Auth.CycleAccess.AssertCycleAuthorized(string? sessionRole, ISet<string>? authorizedCodes, string? cycleCode)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "RequireActorCycle",
+      "file": "src/Pencil2.Application/Auth/CycleAccess.cs",
+      "line": 37,
+      "reason": "`ActorContext.Roles` uses the type `IReadOnlySet`"
+    },
+    {
+      "name": "AssertKeepsLastUsableCycle",
+      "file": "src/Pencil2.Application/Auth/CycleAccess.cs",
+      "line": 52,
+      "reason": "returns nothing: the recording only compares return values, so a port that does nothing would pass"
+    },
+    {
+      "name": "AssertModifiableUser",
+      "file": "src/Pencil2.Application/Auth/CycleAccess.cs",
+      "line": 65,
+      "reason": "returns nothing: the recording only compares return values, so a port that does nothing would pass"
+    }
+  ],
+  "end_state": "scaffold"
+}

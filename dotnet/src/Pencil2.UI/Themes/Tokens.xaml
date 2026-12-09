@@ -43,11 +43,15 @@
 
   <!-- Control and row sizes -->
   <sys:Double x:Key="Pencil.ControlHeightInline">24</sys:Double>
-  <sys:Double x:Key="Pencil.ControlHeight">32</sys:Double>
-  <sys:Double x:Key="Pencil.ControlHeightCompact">28</sys:Double>
+  <sys:Double x:Key="Pencil.ControlHeightCompact">32</sys:Double>
+  <sys:Double x:Key="Pencil.ControlHeight">36</sys:Double>
   <sys:Double x:Key="Pencil.ControlHeightLarge">40</sys:Double>
   <sys:Double x:Key="Pencil.RowHeight">36</sys:Double>
   <sys:Double x:Key="Pencil.RowHeightComfortable">44</sys:Double>
+
+  <Thickness x:Key="Pencil.ButtonPaddingCompact">10,2</Thickness>
+  <Thickness x:Key="Pencil.ButtonPadding">16,4</Thickness>
+  <Thickness x:Key="Pencil.ButtonPaddingLarge">24,4</Thickness>
 
   <!-- Radii (RadiusPill uses 6 instead of 999 because WPF Border clamps X/Y radii independently into an ellipse) -->
   <CornerRadius x:Key="Pencil.RadiusSm">8</CornerRadius>

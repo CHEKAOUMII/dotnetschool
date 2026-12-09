@@ -1,0 +1,116 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/Timetable/TimetableDays.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "timetabledays-rs",
+  "exports": [
+    {
+      "name": "IsKnownDay",
+      "file": "src/Pencil2.Application/Timetable/TimetableDays.cs",
+      "line": 75,
+      "params": [
+        {
+          "name": "day",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "bool",
+      "prototype": "Pencil2.Application.Timetable.TimetableDays.IsKnownDay(string? day)"
+    },
+    {
+      "name": "IsStandardDay",
+      "file": "src/Pencil2.Application/Timetable/TimetableDays.cs",
+      "line": 78,
+      "params": [
+        {
+          "name": "day",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "bool",
+      "prototype": "Pencil2.Application.Timetable.TimetableDays.IsStandardDay(string? day)"
+    },
+    {
+      "name": "NormalizeDay",
+      "file": "src/Pencil2.Application/Timetable/TimetableDays.cs",
+      "line": 118,
+      "params": [
+        {
+          "name": "input",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.Timetable.TimetableDays.NormalizeDay(string? input)"
+    },
+    {
+      "name": "DayIndex",
+      "file": "src/Pencil2.Application/Timetable/TimetableDays.cs",
+      "line": 153,
+      "params": [
+        {
+          "name": "arabicDay",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "int",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "int",
+      "prototype": "Pencil2.Application.Timetable.TimetableDays.DayIndex(string arabicDay)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "TryNormalizeDay",
+      "file": "src/Pencil2.Application/Timetable/TimetableDays.cs",
+      "line": 81,
+      "reason": "takes a parameter by reference"
+    },
+    {
+      "name": "ToDayOfWeek",
+      "file": "src/Pencil2.Application/Timetable/TimetableDays.cs",
+      "line": 129,
+      "reason": "uses the type `DayOfWeek`"
+    },
+    {
+      "name": "FromDayOfWeek",
+      "file": "src/Pencil2.Application/Timetable/TimetableDays.cs",
+      "line": 140,
+      "reason": "uses the type `DayOfWeek`"
+    }
+  ],
+  "end_state": "scaffold"
+}

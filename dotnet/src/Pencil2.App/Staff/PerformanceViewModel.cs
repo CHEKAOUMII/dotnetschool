@@ -11,9 +11,11 @@ using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Common.Session;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
+using Pencil2.App.Services.Pilot;
 using Pencil2.Application.Auth;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Staff;
+using Pencil2.Contracts;
 using Pencil2.UI.Controls;
 using ISchoolYearProvider = Pencil2.App.Common.Session.ISchoolYearProvider;
 
@@ -366,6 +368,21 @@ public sealed class PerformanceViewModel : PageViewModel, IPageActivation, IDisp
                 return;
             }
 
+            if (_service is IPerformanceScreenLoader screenLoader)
+            {
+                TeacherPerformanceScreenResponse screen = await screenLoader
+                    .LoadScreenAsync(BuildInputs(year, cycle), ct).ConfigureAwait(true);
+                if (reloadOptions)
+                {
+                    ApplyScreenOptions(screen);
+                }
+
+                _loadedSchoolYear = screen.SchoolYear;
+                ApplyAnalysis(screen.Analysis, screen.EffectiveTeacherKey ?? SelectedTeacher?.Key);
+                ErrorMessage = null;
+                return;
+            }
+
             if (reloadOptions)
             {
                 await LoadOptionsAsync(year, cycle, ct).ConfigureAwait(true);
@@ -397,6 +414,38 @@ public sealed class PerformanceViewModel : PageViewModel, IPageActivation, IDisp
         if (!string.IsNullOrWhiteSpace(active))
         {
             SchoolYear = active.Trim();
+        }
+    }
+
+    private void ApplyScreenOptions(TeacherPerformanceScreenResponse screen)
+    {
+        SubjectOptions = screen.SubjectOptions;
+        if (!string.Equals(SelectedSubject, screen.EffectiveSubject ?? string.Empty, StringComparison.Ordinal))
+        {
+            _selectedSubject = screen.EffectiveSubject ?? string.Empty;
+            OnPropertyChanged(nameof(SelectedSubject));
+        }
+
+        SemesterOptions = screen.SemesterOptions;
+        if (!string.Equals(SelectedSemester, screen.EffectiveSemester ?? string.Empty, StringComparison.Ordinal))
+        {
+            _selectedSemester = screen.EffectiveSemester ?? string.Empty;
+            OnPropertyChanged(nameof(SelectedSemester));
+        }
+
+        TeacherOptions = screen.TeacherOptions;
+        PerformanceTeacherOption? current = screen.EffectiveTeacherKey is null
+            ? null
+            : screen.TeacherOptions.FirstOrDefault(option =>
+                string.Equals(option.Key, screen.EffectiveTeacherKey, StringComparison.Ordinal));
+        _reselecting = true;
+        try
+        {
+            SelectedTeacher = current;
+        }
+        finally
+        {
+            _reselecting = false;
         }
     }
 

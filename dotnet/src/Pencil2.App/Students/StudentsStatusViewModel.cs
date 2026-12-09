@@ -7,8 +7,11 @@ using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Services;
+using Pencil2.App.Services.Pilot;
 using Pencil2.App.Navigation;
+using Pencil2.Application.ImportCenter;
 using Pencil2.Application.Students;
+using Pencil2.Domain.Students;
 
 namespace Pencil2.App.Students;
 
@@ -22,13 +25,16 @@ public sealed class StudentsStatusViewModel : PageViewModel, IPageActivation
     private readonly TimeProvider _clock;
     private readonly IAsyncRelayCommand _exportCommand;
     private readonly IAsyncRelayCommand _applyStatusCommand;
+    private readonly IPilotStudentManagementGateway? _pilotGateway;
 
     public StudentsStatusViewModel(
         StudentQueryService queries, StudentCommandService commands,
         IStudentStatusExcelExporter exporter, IUserPrompts prompts,
         ICommandErrorSink errors, IModuleAvailability availability,
         ISchoolYearProvider? schoolYears = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        INavigationService? navigation = null,
+        IPilotStudentManagementGateway? pilotGateway = null)
         : base(errors)
     {
         _queries = queries;
@@ -37,8 +43,12 @@ public sealed class StudentsStatusViewModel : PageViewModel, IPageActivation
         _prompts = prompts;
         _schoolYears = schoolYears;
         _clock = clock ?? TimeProvider.System;
+        _pilotGateway = pilotGateway;
         CanExport = availability.IsAvailable(typeof(IStudentStatusExcelExporter));
         LoadCommand = GuardedCommand(ct => LoadAsync(ct));
+        OpenImportCommand = GuardedCommand(
+            ct => navigation?.NavigateAsync("settings-imports", ImportKind.StudentStatus, ct) ?? Task.CompletedTask,
+            () => navigation is not null);
         _exportCommand = GuardedCommand(ct => ExportAsync(ct), () => CanExport && Rows.Count > 0);
         ExportCommand = _exportCommand;
         _applyStatusCommand = GuardedCommand(ct => ApplyStatusAsync(ct), () => SelectedIds.Count > 0);
@@ -60,6 +70,7 @@ public sealed class StudentsStatusViewModel : PageViewModel, IPageActivation
     public bool CanExport { get; }
 
     public ICommand LoadCommand { get; }
+    public ICommand OpenImportCommand { get; }
     public ICommand ExportCommand { get; }
     public ICommand ApplyStatusCommand { get; }
     public ICommand BrowseExportPathCommand { get; }
@@ -178,8 +189,22 @@ public sealed class StudentsStatusViewModel : PageViewModel, IPageActivation
         using IDisposable busy = BeginBusy();
         try
         {
-            int count = await _commands.UpdateStatusBulkAsync(
-                SelectedIds.Select(id => (id, TargetStatus)).ToList(), ct);
+            List<(long id, string TargetStatus)> items = SelectedIds.Select(id => (id, TargetStatus)).ToList();
+            int count;
+            if (_pilotGateway is not null)
+            {
+                if (items.Count > Student.MaxStatusBulkBatch)
+                {
+                    throw new StudentValidationException("حجم الدفعة يتجاوز الحد الأقصى المسموح به (500).");
+                }
+
+                count = await _pilotGateway.BulkUpdateStatusAsync(SchoolYear, items, ct).ConfigureAwait(true);
+            }
+            else
+            {
+                count = await _commands.UpdateStatusBulkAsync(items, ct);
+            }
+
             _prompts.Toast($"تم تحديث وضعية {count} تلميذ");
             await LoadAsync(ct);
         }

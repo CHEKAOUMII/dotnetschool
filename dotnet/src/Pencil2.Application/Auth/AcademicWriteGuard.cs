@@ -1,6 +1,7 @@
 using Pencil2.Application.Calendar;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Grades;
+using Pencil2.Application.ImportCenter;
 using Pencil2.Application.ImportCenter.Fet;
 using Pencil2.Application.Profile;
 using Pencil2.Application.Students;
@@ -67,6 +68,31 @@ public sealed record AcademicWriteIntent(
     string? CycleCode = null,
     int? MovementId = null)
 {
+    private const string ReopenedRosterOperation = "student-roster-write";
+    private const string ReopenedGradeEntryOperation = "grade-entry-write";
+    private const string ReopenedImportOperation = "roster-or-grades-import";
+
+    internal bool CanWriteDuringReopen =>
+        (Capability == Capability.StudentsWrite && Operation == ReopenedRosterOperation)
+        || (Capability == Capability.GradesWrite && Operation == ReopenedGradeEntryOperation)
+        || (Capability == Capability.ImportWrite && Operation == ReopenedImportOperation);
+
+    public static AcademicWriteIntent ForStudentRoster(string schoolYear) =>
+        new(Capability.StudentsWrite, schoolYear, Operation: ReopenedRosterOperation);
+
+    public static AcademicWriteIntent ForImport(ImportKind kind, string schoolYear) =>
+        new(Capability.ImportWrite, schoolYear, Operation: kind is ImportKind.MassarStudents or ImportKind.Grades
+            ? ReopenedImportOperation
+            : null);
+
+    public static AcademicWriteIntent ForGradeEntry(
+        string schoolYear,
+        string? section = null,
+        string? subjectCode = null,
+        string? termCode = null) =>
+        new(Capability.GradesWrite, schoolYear, Section: section, SubjectCode: subjectCode,
+            TermCode: termCode, Operation: ReopenedGradeEntryOperation);
+
     public static AcademicWriteIntent ForGrade(
         string schoolYear,
         string? section = null,
@@ -274,6 +300,13 @@ public sealed class AcademicWriteGuard : IAcademicWriteGuard
         string currentYear = SchoolYearCalendar.FromTimeProvider(_clock);
         if (year != currentYear)
         {
+            if (string.CompareOrdinal(year, currentYear) < 0
+                && intent.CanWriteDuringReopen
+                && snapshot.GetState(year, _clock.GetLocalNow()) == SchoolYearState.Reopened)
+            {
+                return AcademicWriteDecision.Allowed;
+            }
+
             if (string.CompareOrdinal(year, currentYear) < 0
                 && intent.Operation == StageRules.RuleCorrection.Operation
                 && intent.Capability == Capability.RuleEdit

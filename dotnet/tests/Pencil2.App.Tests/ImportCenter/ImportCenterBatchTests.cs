@@ -63,8 +63,7 @@ public sealed class ImportCenterBatchTests : IDisposable
             yearId: path == other ? "18" : "17",
             section: path == current2 ? "1APIC-2" : "1APIC-1"));
         ImportCenterViewModel vm = CreateVm(
-            host, pipeline, probe, new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")),
-            new FakeDestinationSwitcher(result: true));
+            host, pipeline, probe, new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")));
 
         await vm.ActivateAsync();
         vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.Grades);
@@ -104,12 +103,9 @@ public sealed class ImportCenterBatchTests : IDisposable
             year: path == other ? "2027/2028" : "2026/2027",
             yearId: path == other ? "18" : "17",
             section: path == other ? "1APIC-2" : "1APIC-1"));
-        var slot = new ImportResumeSlot();
-        var switcher = new FakeDestinationSwitcher(result: true);
         ImportCenterViewModel vm = CreateVm(
             host, pipeline, probe,
-            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")),
-            switcher, slot);
+            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")));
 
         await vm.ActivateAsync();
         vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.Grades);
@@ -118,12 +114,8 @@ public sealed class ImportCenterBatchTests : IDisposable
         BatchGroupItem group = Assert.Single(vm.OtherBatchGroups);
         Assert.True(group.IsBannerVisible);
         Assert.True(group.CanSwitch);
-        Assert.False(group.IsSwitchButtonVisible);
         Assert.True(group.IsGuidanceVisible);
         Assert.Equal(localizer.GetString("Import_Switch_HeaderGuidance"), group.HeaderGuidanceText);
-        Assert.False(vm.SwitchToGroupCommand.CanExecute(group));
-        Assert.Null(slot.Take(TimeSpan.FromMinutes(5)));
-        Assert.Empty(switcher.Calls);
     }
 
     [Fact]
@@ -146,8 +138,7 @@ public sealed class ImportCenterBatchTests : IDisposable
         var pipeline = CreatePipeline(host, _ => Metadata(year: "2026/2027", yearId: "17"));
         ImportCenterViewModel vm = CreateVm(
             host, pipeline, probe,
-            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")),
-            new FakeDestinationSwitcher(result: true));
+            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")));
 
         await vm.ActivateAsync();
         vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.Grades);
@@ -190,8 +181,7 @@ public sealed class ImportCenterBatchTests : IDisposable
             committer);
         ImportCenterViewModel vm = CreateVm(
             host, pipeline, probe,
-            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")),
-            new FakeDestinationSwitcher(result: true));
+            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")));
 
         await vm.ActivateAsync();
         vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.Grades);
@@ -245,8 +235,7 @@ public sealed class ImportCenterBatchTests : IDisposable
             stages: stages);
         ImportCenterViewModel vm = CreateVm(
             host, pipeline, probe,
-            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")),
-            new FakeDestinationSwitcher(result: true));
+            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")));
 
         await vm.ActivateAsync();
         vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.Grades);
@@ -290,8 +279,7 @@ public sealed class ImportCenterBatchTests : IDisposable
             stages: stages);
         ImportCenterViewModel vm = CreateVm(
             host, pipeline, probe,
-            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")),
-            new FakeDestinationSwitcher(result: true));
+            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")));
 
         await vm.ActivateAsync();
         vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.Grades);
@@ -335,8 +323,7 @@ public sealed class ImportCenterBatchTests : IDisposable
             stages: stages);
         ImportCenterViewModel vm = CreateVm(
             host, pipeline, probe,
-            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")),
-            new FakeDestinationSwitcher(result: true));
+            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")));
 
         await vm.ActivateAsync();
         vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.Grades);
@@ -375,8 +362,7 @@ public sealed class ImportCenterBatchTests : IDisposable
             stages: stages);
         using ImportCenterViewModel vm = CreateVm(
             host, pipeline, probe,
-            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")),
-            new FakeDestinationSwitcher(result: true));
+            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")));
         committer.OnCommitting = (_, _) =>
         {
             vm.SelectedCard = null;
@@ -421,8 +407,7 @@ public sealed class ImportCenterBatchTests : IDisposable
             committer);
         ImportCenterViewModel vm = CreateVm(
             host, pipeline, probe,
-            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")),
-            new FakeDestinationSwitcher(result: true));
+            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")));
         committer.AfterCommit = _ => vm.CancelBatchCommand.Execute(null);
 
         await vm.ActivateAsync();
@@ -491,8 +476,7 @@ public sealed class ImportCenterBatchTests : IDisposable
 
         ImportCenterViewModel vm = CreateVm(
             host, pipeline, probe,
-            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")),
-            new FakeDestinationSwitcher(result: true));
+            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")));
 
         await vm.ActivateAsync();
         vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.Grades);
@@ -543,8 +527,7 @@ public sealed class ImportCenterBatchTests : IDisposable
         ImportPipeline pipeline = CreateAbsencesPipeline(host, stages: stages);
         using ImportCenterViewModel vm = CreateVm(
             host, pipeline, new FakeIdentityProbe(new Dictionary<string, NotesCcIdentity>()),
-            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")),
-            new FakeDestinationSwitcher(result: true));
+            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")));
 
         await vm.ActivateAsync();
         vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.Absences);
@@ -578,8 +561,7 @@ public sealed class ImportCenterBatchTests : IDisposable
         ImportPipeline pipeline = CreateAbsencesPipeline(host, committer, stages: stages);
         using ImportCenterViewModel vm = CreateVm(
             host, pipeline, new FakeIdentityProbe(new Dictionary<string, NotesCcIdentity>()),
-            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")),
-            new FakeDestinationSwitcher(result: true));
+            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")));
 
         await vm.ActivateAsync();
         vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.Absences);
@@ -622,8 +604,7 @@ public sealed class ImportCenterBatchTests : IDisposable
         ImportPipeline pipeline = CreateAbsencesPipeline(host, stages: stages);
         using ImportCenterViewModel vm = CreateVm(
             host, pipeline, new FakeIdentityProbe(new Dictionary<string, NotesCcIdentity>()),
-            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")),
-            new FakeDestinationSwitcher(result: true));
+            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")));
 
         await vm.ActivateAsync();
         vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.Absences);
@@ -656,8 +637,7 @@ public sealed class ImportCenterBatchTests : IDisposable
         ImportPipeline pipeline = CreateAbsencesPipeline(host, stages: stages);
         using ImportCenterViewModel vm = CreateVm(
             host, pipeline, new FakeIdentityProbe(new Dictionary<string, NotesCcIdentity>()),
-            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")),
-            new FakeDestinationSwitcher(result: true));
+            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")));
 
         await vm.ActivateAsync();
         vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.Absences);
@@ -711,8 +691,7 @@ public sealed class ImportCenterBatchTests : IDisposable
         var pipeline = CreatePipeline(host, _ => Metadata(year: "2026/2027", yearId: "17"));
         ImportCenterViewModel vm = CreateVm(
             host, pipeline, probe,
-            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")),
-            new FakeDestinationSwitcher(result: true));
+            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")));
 
         await vm.ActivateAsync();
         vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.Grades);
@@ -760,8 +739,7 @@ public sealed class ImportCenterBatchTests : IDisposable
             stages: stages);
         ImportCenterViewModel vm = CreateVm(
             host, pipeline, probe,
-            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")),
-            new FakeDestinationSwitcher(result: true));
+            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")));
 
         await vm.ActivateAsync();
         vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.Grades);
@@ -825,8 +803,7 @@ public sealed class ImportCenterBatchTests : IDisposable
         };
         ImportCenterViewModel vm = CreateVm(
             host, pipeline, probe,
-            cycleProvider,
-            new FakeDestinationSwitcher(result: true));
+            cycleProvider);
 
         await vm.ActivateAsync();
         vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.Grades);
@@ -890,8 +867,7 @@ public sealed class ImportCenterBatchTests : IDisposable
             stages: stages);
         ImportCenterViewModel vm = CreateVm(
             host, pipeline, probe,
-            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")),
-            new FakeDestinationSwitcher(result: true));
+            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")));
 
         await vm.ActivateAsync();
         vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.Grades);
@@ -939,7 +915,7 @@ public sealed class ImportCenterBatchTests : IDisposable
         };
         var stages = new ImportStageStore();
         var pipeline = CreatePipeline(host, _ => Metadata(year: "2026/2027", yearId: "17"), stages: stages);
-        ImportCenterViewModel vm = CreateVm(host, pipeline, probe, cycles, new FakeDestinationSwitcher(result: true));
+        ImportCenterViewModel vm = CreateVm(host, pipeline, probe, cycles);
 
         await vm.ActivateAsync();
         vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.Grades);
@@ -970,8 +946,7 @@ public sealed class ImportCenterBatchTests : IDisposable
             stages: stages);
         ImportCenterViewModel vm = CreateVm(
             host, pipeline, probe,
-            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")),
-            new FakeDestinationSwitcher(result: true));
+            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")));
 
         await vm.ActivateAsync();
         vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.Grades);
@@ -979,7 +954,7 @@ public sealed class ImportCenterBatchTests : IDisposable
 
         BatchFileItem item = Assert.Single(vm.BatchFiles);
         Assert.Equal(BatchFileStatus.Ready, item.Status);
-        Assert.NotNull(item.Token);
+        ImportStageToken original = Assert.IsType<ImportStageToken>(item.Token);
 
         // The workbook changes after the preview was staged.
         File.WriteAllText(only, "changed-after-preview");
@@ -991,6 +966,20 @@ public sealed class ImportCenterBatchTests : IDisposable
         Assert.Equal(ImportErrorCodes.SourceChanged, item.CommitFailure?.Code);
         Assert.Null(item.Token);
         Assert.Empty(committer.Calls);
+
+        Assert.True(vm.PreviewCommand.CanExecute(null));
+        await ((IAsyncRelayCommand)vm.PreviewCommand).ExecuteAsync(null);
+
+        BatchFileItem refreshed = Assert.Single(vm.BatchFiles);
+        Assert.Equal(BatchFileStatus.Ready, refreshed.Status);
+        Assert.NotEqual(original, Assert.IsType<ImportStageToken>(refreshed.Token));
+        Assert.False(vm.ChangesConfirmed);
+        Assert.False(vm.CommitAllCommand.CanExecute(null));
+        Assert.Empty(committer.Calls);
+
+        vm.ChangesConfirmed = true;
+        await ((IAsyncRelayCommand)vm.CommitAllCommand).ExecuteAsync(null);
+        Assert.Single(committer.Calls);
     }
 
     private string CreateFile(string fileName)
@@ -1172,9 +1161,7 @@ public sealed class ImportCenterBatchTests : IDisposable
         TestHost host,
         ImportPipeline pipeline,
         INotesCcIdentityProbe probe,
-        ICycleProvider cycleProvider,
-        IDestinationSwitcher switcher,
-        ImportResumeSlot? slot = null) =>
+        ICycleProvider cycleProvider) =>
         new(
             pipeline,
             host.Services.GetRequiredService<IStudentRepository>(),
@@ -1186,9 +1173,7 @@ public sealed class ImportCenterBatchTests : IDisposable
             host.Services.GetRequiredService<ILocalizer>(),
             host.Services.GetRequiredService<ISchoolYearProvider>(),
             new RecordingErrorSink(),
-            slot,
             cycleProvider,
-            switcher,
             probe);
 
     private static async Task<TestHost> CreateSignedInHostWithStudentAsync()
@@ -1366,15 +1351,5 @@ public sealed class ImportCenterBatchTests : IDisposable
             Task.CompletedTask;
     }
 
-    private sealed class FakeDestinationSwitcher(bool result) : IDestinationSwitcher
-    {
-        public List<(string? Year, string? Cycle)> Calls { get; } = [];
 
-        public Task<bool> SwitchAsync(
-            string? schoolYear, string? cycleCode, CancellationToken ct = default)
-        {
-            Calls.Add((schoolYear, cycleCode));
-            return Task.FromResult(result);
-        }
-    }
 }

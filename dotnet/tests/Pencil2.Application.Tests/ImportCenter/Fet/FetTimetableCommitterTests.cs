@@ -24,10 +24,14 @@ public sealed class FetTimetableCommitterTests
     {
         public IReadOnlyList<Teacher> Teachers { get; set; } = Array.Empty<Teacher>();
         public IReadOnlyList<TeacherAlias> Aliases { get; set; } = Array.Empty<TeacherAlias>();
+        public int DirectoryReads { get; private set; }
 
         public Task<IReadOnlyList<Teacher>> ListByYearAsync(
-            string schoolYear, CancellationToken ct = default) =>
-            Task.FromResult(Teachers);
+            string schoolYear, CancellationToken ct = default)
+        {
+            DirectoryReads++;
+            return Task.FromResult(Teachers);
+        }
 
         public Task<int> AddAsync(Teacher teacher, CancellationToken ct = default) =>
             throw new NotImplementedException();
@@ -332,6 +336,27 @@ public sealed class FetTimetableCommitterTests
     }
 
     [Fact]
+    public async Task CommitReusesTeacherResolutionFromFreshValidation()
+    {
+        var timetableStore = new MemoryTimetableDataStore();
+        var teachers = new MemoryTeacherImportStore
+        {
+            Teachers = [new Teacher { Id = 12, SchoolYear = Year, FullName = "Canonical Teacher", Cin = "Z12345" }]
+        };
+        ImportRow[] rows = [Row(1)];
+        var validator = new FetTimetableValidator(teachers, timetableStore);
+        ImportReviewReport review = await validator.ValidateAsync(rows, FileName, Context());
+        Assert.True(review.CanCommit);
+
+        ImportCommitResult result = await CreateCommitter(timetableStore, teachers).CommitAsync(rows, review, Context());
+
+        Assert.Equal(1, result.CommittedRows);
+        Assert.Equal(1, teachers.DirectoryReads);
+        TimetableDocument document = TimetableDocumentCodec.Decode(timetableStore.SavedJson!);
+        Assert.Equal(12, Assert.Single(document.Teachers).TeacherId);
+    }
+
+    [Fact]
     public async Task ConsecutiveRowsWithSameSourcePreserveSpanAndProvenance()
     {
         var store = new MemoryTimetableDataStore();
@@ -350,6 +375,157 @@ public sealed class FetTimetableCommitterTests
         Assert.Equal("lab", activity.SourceMetadata.SourceTag);
         Assert.Equal(2, activity.Span.Duration);
         Assert.Equal(12, activity.Teacher!.TeacherId);
+    }
+
+    [Theory]
+    [InlineData("TC1 + 1AC-1", CycleCodes.Qualifiant)]
+    [InlineData("1AC-1 + TC1", CycleCodes.Collegial)]
+    public async Task DefensiveCommitterSkipsCrossCycleConflictRowsWhateverTheSetOrder(
+        string studentsAll,
+        string firstSetCycle)
+    {
+        var timetableStore = new MemoryTimetableDataStore();
+        FetTimetableCommitter committer = CreateCommitter(
+            timetableStore,
+            new MemoryTeacherImportStore());
+        ImportRow[] rows =
+        [
+            Row(1),
+            Row(new FetRowSpec(2)
+            {
+                Teacher = "أستاذ مشترك",
+                Cycle = firstSetCycle,
+                StudentsAll = studentsAll,
+                Slot = "H2",
+            }),
+        ];
+
+        ImportCommitResult commit = await committer.CommitAsync(
+            rows, Review(rows.Length), Context(), Metadata(), "HASH");
+
+        Assert.Equal(ImportSaveState.FullySaved, commit.SaveState);
+        Assert.Equal(1, commit.CommittedRows);
+        Assert.Equal(1, commit.SkippedRows);
+        TimetableDocument document = TimetableDocumentCodec.Decode(timetableStore.SavedJson!);
+        Assert.Single(document.Activities);
+        Assert.Single(document.Teachers);
+        Assert.Equal("tafwij:Z 012345", document.Teachers[0].Key);
+    }
+
+    [Fact]
+    public async Task DefensiveCommitterSkipsPartiallyKnownJointRows()
+    {
+        var timetableStore = new MemoryTimetableDataStore();
+        FetTimetableCommitter committer = CreateCommitter(
+            timetableStore,
+            new MemoryTeacherImportStore());
+        ImportRow[] rows =
+        [
+            Row(1),
+            Row(new FetRowSpec(2)
+            {
+                Teacher = "أستاذ جزئي",
+                StudentsAll = "TC1 + XYZ-9",
+                Slot = "H2",
+            }),
+        ];
+
+        ImportCommitResult commit = await committer.CommitAsync(
+            rows, Review(rows.Length), Context(), Metadata(), "HASH");
+
+        Assert.Equal(1, commit.CommittedRows);
+        Assert.Equal(1, commit.SkippedRows);
+        TimetableDocument document = TimetableDocumentCodec.Decode(timetableStore.SavedJson!);
+        Assert.Single(document.Activities);
+        Assert.Single(document.Teachers);
+    }
+
+    [Fact]
+    public async Task DefensiveCommitterSkipsUnknownRowsWhenTheSelectionIsMixedCycle()
+    {
+        var timetableStore = new MemoryTimetableDataStore();
+        FetTimetableCommitter committer = CreateCommitter(
+            timetableStore,
+            new MemoryTeacherImportStore());
+        ImportRow[] rows =
+        [
+            Row(1),
+            Row(new FetRowSpec(2)
+            {
+                Teacher = "أستاذ إعدادي",
+                Cycle = CycleCodes.Collegial,
+                Slot = "H2",
+            }),
+            Row(new FetRowSpec(3)
+            {
+                Teacher = "أستاذ مجهول",
+                Cycle = "",
+                Students = "XYZ-9",
+                StudentsAll = "XYZ-9",
+                Slot = "H3",
+            }),
+        ];
+
+        ImportCommitResult commit = await committer.CommitAsync(
+            rows, Review(rows.Length), Context(), Metadata(), "HASH");
+
+        Assert.Equal(1, commit.CommittedRows);
+        Assert.Equal(2, commit.SkippedRows);
+        TimetableDocument document = TimetableDocumentCodec.Decode(timetableStore.SavedJson!);
+        Assert.Single(document.Activities);
+    }
+
+    [Fact]
+    public async Task DisjointIntervalsWithTheSameSourceStaySeparateActivities()
+    {
+        var store = new MemoryTimetableDataStore();
+        ImportRow[] rows =
+        [
+            Row(new FetRowSpec(42) { Slot = "H1", Tag = "lab" }),
+            Row(new FetRowSpec(42) { Slot = "H2", Tag = "lab" }),
+            Row(new FetRowSpec(42) { Period = "afternoon", Slot = "H5", Tag = "lab" }),
+            Row(new FetRowSpec(42) { Period = "afternoon", Slot = "H6", Tag = "lab" }),
+        ];
+
+        await CreateCommitter(store, new MemoryTeacherImportStore())
+            .CommitAsync(rows, Review(rows.Length), Context());
+
+        TimetableDocument document = TimetableDocumentCodec.Decode(store.SavedJson!);
+        Assert.Equal(
+            [(DayPeriod.Morning, "H1", 2), (DayPeriod.Afternoon, "H1", 2)],
+            document.Activities
+                .Select(activity => (activity.Span.Period, activity.Span.StartSlot, activity.Span.Duration))
+                .ToArray());
+        Assert.Equal(
+            2,
+            document.Activities.Select(activity => activity.Id).Distinct(StringComparer.Ordinal).Count());
+    }
+
+    [Fact]
+    public async Task InterleavedDisjointIntervalsMergeOnlyTheirOwnContiguousRows()
+    {
+        var store = new MemoryTimetableDataStore();
+        ImportRow[] rows =
+        [
+            Row(new FetRowSpec(42) { Slot = "H1" }),
+            Row(new FetRowSpec(43) { Slot = "H1" }),
+            Row(new FetRowSpec(42) { Slot = "H2" }),
+            Row(new FetRowSpec(43) { Slot = "H2" }),
+            Row(new FetRowSpec(43) { Slot = "H4" }),
+        ];
+
+        await CreateCommitter(store, new MemoryTeacherImportStore())
+            .CommitAsync(rows, Review(rows.Length), Context());
+
+        TimetableDocument document = TimetableDocumentCodec.Decode(store.SavedJson!);
+        Assert.Equal(
+            [("42", "H1", 2), ("43", "H1", 2), ("43", "H4", 1)],
+            document.Activities
+                .Select(activity => (
+                    activity.SourceMetadata.SourceActivityId!,
+                    activity.Span.StartSlot,
+                    activity.Span.Duration))
+                .ToArray());
     }
 
     [Fact]

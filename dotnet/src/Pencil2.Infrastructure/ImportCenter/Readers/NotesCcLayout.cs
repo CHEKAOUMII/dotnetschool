@@ -3,6 +3,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using ClosedXML.Excel;
+using ClosedXML.Excel.CalcEngine;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Application.ImportCenter.NotesCc;
 
@@ -276,13 +277,22 @@ public static class NotesCcLayout
     /// <summary>
     /// A mark is a number; unparseable text is preserved under <c>.raw</c> so the
     /// validator can reject only that cell. Numbers use round-trip formatting
-    /// (design §2.2, R2.4).
+    /// (design §2.2, R2.4). Formulas with no usable result follow the same
+    /// cell-scoped rejection path.
     /// </summary>
     public static NotesCcMarkValue ReadMark(IXLCell cell)
     {
         ArgumentNullException.ThrowIfNull(cell);
 
-        string text = cell.GetString();
+        string text;
+        try
+        {
+            text = cell.GetString();
+        }
+        catch (ExpressionParseException) when (cell.HasFormula)
+        {
+            return new NotesCcMarkValue(null, UnresolvedFormulaRaw(cell));
+        }
         if (cell.DataType == XLDataType.Number)
         {
             double number = cell.GetDouble();
@@ -293,7 +303,9 @@ public static class NotesCcLayout
 
         if (string.IsNullOrWhiteSpace(text))
         {
-            return new NotesCcMarkValue(null, null);
+            return cell.HasFormula
+                ? new NotesCcMarkValue(null, UnresolvedFormulaRaw(cell))
+                : new NotesCcMarkValue(null, null);
         }
 
         double? parsed = ImportNormalizer.ParseStrictNumber(text);
@@ -307,6 +319,9 @@ public static class NotesCcLayout
         string raw = ImportNormalizer.Text(text);
         return new NotesCcMarkValue(null, raw.Length == 0 ? null : raw);
     }
+
+    private static string UnresolvedFormulaRaw(IXLCell cell) =>
+        "=" + ImportNormalizer.Text(cell.FormulaA1);
 
     /// <summary>Column k+1 kept raw: empty and a single space both mean present.</summary>
     public static string? ReadAbsence(IXLCell cell)

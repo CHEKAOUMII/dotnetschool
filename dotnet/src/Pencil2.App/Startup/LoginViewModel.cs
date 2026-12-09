@@ -6,7 +6,10 @@
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Services;
+using Pencil2.App.Services.Pilot;
 using Pencil2.Application.Auth;
+using Pencil2.Contracts.Client;
 using Serilog;
 
 namespace Pencil2.App.Startup;
@@ -22,17 +25,30 @@ public sealed class LoginViewModel : PageViewModel
 {
     private readonly LoginService _login;
     private readonly RememberedLogin? _remembered;
+    private readonly PilotSessionState? _pilotSession;
+    private readonly RememberedPilotLogin? _rememberedPilot;
+    private readonly ILocalizer _localizer;
+    private string _serverUrl = string.Empty;
     private string _username = string.Empty;
     private bool _rememberMe = true;
     private string? _errorMessage;
     private long _pendingUserId;
 
-    public LoginViewModel(LoginService login, RememberedLogin? remembered, ICommandErrorSink errors)
+    public LoginViewModel(
+        LoginService login,
+        RememberedLogin? remembered,
+        ICommandErrorSink errors,
+        PilotSessionState? pilotSession = null,
+        RememberedPilotLogin? rememberedPilot = null,
+        ILocalizer? localizer = null)
         : base(errors)
     {
         ArgumentNullException.ThrowIfNull(login);
         _login = login;
         _remembered = remembered;
+        _pilotSession = pilotSession;
+        _rememberedPilot = rememberedPilot;
+        _localizer = localizer ?? new ResxLocalizer();
         LoginCommand = GuardedCommand<object?>((parameter, ct) =>
             LoginAsync(parameter as LoginRequest ?? new LoginRequest(string.Empty, false), ct));
         ChangePasswordCommand = GuardedCommand<object?>((parameter, ct) =>
@@ -40,11 +56,28 @@ public sealed class LoginViewModel : PageViewModel
                 parameter as PasswordChangeRequest
                     ?? new PasswordChangeRequest(string.Empty, string.Empty, string.Empty),
                 ct));
-        string? saved = _remembered?.Load();
-        if (saved is not null)
+
+        if (IsPilotMode)
         {
-            Username = saved;
-            RememberMe = true;
+            RememberedPilotCredentials savedPilot = _rememberedPilot?.Load() ?? new RememberedPilotCredentials(null, null);
+            string? configuredUrl = _pilotSession?.Options.BaseUrl;
+            ServerUrl = !string.IsNullOrWhiteSpace(configuredUrl)
+                ? configuredUrl
+                : savedPilot.ServerUrl ?? string.Empty;
+            if (!string.IsNullOrWhiteSpace(savedPilot.UserName))
+            {
+                Username = savedPilot.UserName;
+                RememberMe = true;
+            }
+        }
+        else
+        {
+            string? saved = _remembered?.Load();
+            if (saved is not null)
+            {
+                Username = saved;
+                RememberMe = true;
+            }
         }
     }
 
@@ -63,6 +96,20 @@ public sealed class LoginViewModel : PageViewModel
 
     /// <summary>Raised when the change step fails so the window can show ErrorMessage.</summary>
     public event Action? PasswordChangeFailed;
+
+    public bool IsPilotMode => _pilotSession is { IsPilotMode: true };
+
+    public string HeadingLabel => IsPilotMode ? _localizer.GetString("Pilot.LoginHeading") : "تسجيل الدخول";
+
+    public string? SubtitleLabel => IsPilotMode ? _localizer.GetString("Pilot.LoginSubtitle") : null;
+
+    public string ServerUrlLabel => _localizer.GetString("Pilot.ServerUrlLabel");
+
+    public string ServerUrl
+    {
+        get => _serverUrl;
+        set => SetProperty(ref _serverUrl, value);
+    }
 
     public string Username
     {
@@ -88,6 +135,11 @@ public sealed class LoginViewModel : PageViewModel
         using IDisposable busy = BeginBusy();
         try
         {
+            if (IsPilotMode)
+            {
+                return await LoginPilotAsync(request, ct).ConfigureAwait(true);
+            }
+
             var result = await _login.LoginAsync(Username.Trim(), request.Password, ct).ConfigureAwait(true);
             if (result.PasswordChangeRequired)
             {
@@ -118,6 +170,48 @@ public sealed class LoginViewModel : PageViewModel
             }
 
             ErrorMessage = error.Message;
+            LoginFailed?.Invoke();
+            return false;
+        }
+    }
+
+    private async Task<bool> LoginPilotAsync(LoginRequest request, CancellationToken ct)
+    {
+        if (!ServerPilotOptions.TryValidateBaseUrl(
+                ServerUrl,
+                _pilotSession!.Options.AllowInsecureLoopbackHttp,
+                out Uri? serverUri,
+                out string urlErrorKey))
+        {
+            ErrorMessage = _localizer.GetString(urlErrorKey);
+            LoginFailed?.Invoke();
+            return false;
+        }
+
+        string trimmedUser = Username.Trim();
+        if (string.IsNullOrWhiteSpace(trimmedUser) || string.IsNullOrWhiteSpace(request.Password))
+        {
+            ErrorMessage = _localizer.GetString("Pilot.UsernameAndPasswordRequired");
+            LoginFailed?.Invoke();
+            return false;
+        }
+
+        try
+        {
+            await _pilotSession.LoginAsync(serverUri!, trimmedUser, request.Password, ct).ConfigureAwait(true);
+            _rememberedPilot?.Save(
+                request.RememberMe ? serverUri!.AbsoluteUri : null,
+                request.RememberMe ? trimmedUser : null);
+            ErrorMessage = null;
+            LoginSucceeded?.Invoke();
+            return true;
+        }
+        catch (Pencil2ApiException apiEx) when (string.Equals(
+            apiEx.ErrorCode,
+            LoginService.PasswordChangeRequiredCode,
+            StringComparison.OrdinalIgnoreCase))
+        {
+            ErrorMessage = _localizer.GetString("Pilot.PasswordChangeUnsupported");
             LoginFailed?.Invoke();
             return false;
         }

@@ -80,14 +80,35 @@ public sealed class GradesSheetsViewModelTests
     private sealed class FakeStudentRepo : IStudentRepository
     {
         public List<Student> Students { get; } = [];
+        public int ListByYearCalls { get; private set; }
+        public List<string[]> DisplayNameRequests { get; } = [];
+        public int ListSectionLevelsCalls { get; private set; }
 
         public Task<IReadOnlyList<Student>> ListByYearAsync(
-            string schoolYear, string cycleCode, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyList<Student>>(Students);
+            string schoolYear, string cycleCode, CancellationToken ct = default)
+        {
+            ListByYearCalls++;
+            return Task.FromResult<IReadOnlyList<Student>>(Students);
+        }
 
         public Task<(IReadOnlyList<Student> Rows, int Total)> ListPagedAsync(string schoolYear, string cycleCode, int pageSize, int offset, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<Student>> GetActiveCodesAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Student>>(Students);
-        public Task<Student?> GetByCodeAsync(string code, string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+
+        public Task<Student?> GetByCodeAsync(string code, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+
+        public Task<IReadOnlyList<(string Code, string Name)>> ListDisplayNamesAsync(
+            IReadOnlyCollection<string> codes, string schoolYear, string cycleCode, CancellationToken ct = default)
+        {
+            DisplayNameRequests.Add(codes.ToArray());
+            var requested = new HashSet<string>(codes, StringComparer.OrdinalIgnoreCase);
+            return Task.FromResult<IReadOnlyList<(string Code, string Name)>>(Students
+                .Where(student => student.SchoolYear == schoolYear && student.CycleCode == cycleCode
+                    && student.ArchivedAt is null && requested.Contains(student.Code))
+                .Select(student => (student.Code, student.FullName))
+                .ToArray());
+        }
+
         public Task<Student?> GetByIdAsync(long id, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<Student>> SearchAsync(string schoolYear, string cycleCode, string name, string className, string code, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<long> InsertAsync(Student student, CancellationToken ct = default) => throw new NotImplementedException();
@@ -111,7 +132,25 @@ public sealed class GradesSheetsViewModelTests
         public Task<int> CountTotalAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<(string? Gender, int Count)>> CountByGenderAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<(string? Section, int Count)>> CountBySectionAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
-        public Task<IReadOnlyList<(string Section, string? Level)>> ListSectionLevelsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<(string Section, string? Level)>> ListSectionLevelsAsync(string schoolYear, string cycleCode, CancellationToken ct = default)
+        {
+            ListSectionLevelsCalls++;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var rows = new List<(string Section, string? Level)>();
+            foreach (Student student in Students)
+            {
+                string section = student.Section?.Trim() ?? string.Empty;
+                if (student.ArchivedAt is null && section.Length > 0
+                    && string.Equals(student.SchoolYear, schoolYear, StringComparison.Ordinal)
+                    && string.Equals(student.CycleCode, cycleCode, StringComparison.Ordinal)
+                    && seen.Add(section))
+                {
+                    rows.Add((section, student.Level));
+                }
+            }
+
+            return Task.FromResult<IReadOnlyList<(string Section, string? Level)>>(rows);
+        }
         public Task<IReadOnlyList<string>> ListSchoolYearsAsync(CancellationToken ct = default) => throw new NotImplementedException();
     }
 
@@ -385,6 +424,93 @@ public sealed class GradesSheetsViewModelTests
         Assert.Equal("أحمد المنصوري", row.StudentName);
         Assert.False(row.IsDirty);
         Assert.False(viewModel.IsDirty);
+    }
+
+    [Fact]
+    public async Task LoadResolvesPageNamesByCodeWithoutLoadingWholeRoster()
+    {
+        static GradeRecord GradeRow(int id, string code) => new()
+        {
+            Id = id,
+            SchoolYear = "2025/2026",
+            CycleCode = CycleCodes.Collegial,
+            StudentCode = code,
+            Subject = "Math",
+            Grade = 15,
+        };
+        var store = new RecordingGradeStore
+        {
+            Page = new GradePage
+            {
+                Total = 4,
+                Rows = [GradeRow(1, "S0001"), GradeRow(2, "S0002"), GradeRow(3, "s0001"), GradeRow(4, "S9999")],
+            },
+        };
+        var students = new FakeStudentRepo();
+        students.Students.Add(new Student
+        {
+            Code = "S0001",
+            FullName = "أحمد المنصوري",
+            SchoolYear = "2025/2026",
+            CycleCode = CycleCodes.Collegial,
+        });
+        students.Students.Add(new Student
+        {
+            Code = "S0002",
+            FullName = "اسم مؤرشف لا يظهر",
+            SchoolYear = "2025/2026",
+            CycleCode = CycleCodes.Collegial,
+            ArchivedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+        });
+        students.Students.Add(new Student
+        {
+            Code = "S7777",
+            FullName = "تلميذ خارج الصفحة",
+            SchoolYear = "2025/2026",
+            CycleCode = CycleCodes.Collegial,
+        });
+
+        GradesSheetsViewModel viewModel = ViewModel(store, students: students);
+        await viewModel.LoadAsync();
+
+        Assert.Equal(
+            ["أحمد المنصوري", string.Empty, "أحمد المنصوري", string.Empty],
+            viewModel.Rows.Select(row => row.StudentName).ToArray());
+        Assert.All(viewModel.Rows, row => Assert.False(row.IsDirty));
+        Assert.Equal(0, students.ListByYearCalls);
+        Assert.Equal(["S0001", "S0002", "S9999"], Assert.Single(students.DisplayNameRequests));
+    }
+
+    [Fact]
+    public async Task RefreshFilterOptionsUsesDistinctSectionLevelsWithoutRoster()
+    {
+        // Phase 3 (page-data-loading-plan): section options come from the
+        // distinct section/level projection, not a full-roster read. Archived
+        // students contribute no section, matching the previous roster read.
+        var students = new FakeStudentRepo();
+        students.Students.Add(new Student
+        {
+            Code = "S1", FullName = "أ", Section = "1A",
+            SchoolYear = "2025/2026", CycleCode = CycleCodes.Collegial,
+        });
+        students.Students.Add(new Student
+        {
+            Code = "S2", FullName = "ب", Section = "2A",
+            SchoolYear = "2025/2026", CycleCode = CycleCodes.Collegial,
+        });
+        students.Students.Add(new Student
+        {
+            Code = "S3", FullName = "ج", Section = "3A",
+            SchoolYear = "2025/2026", CycleCode = CycleCodes.Collegial,
+            ArchivedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+        });
+
+        GradesSheetsViewModel viewModel = ViewModel(new RecordingGradeStore(), students: students);
+        await viewModel.RefreshFilterOptionsAsync();
+
+        Assert.Equal(["1A", "2A"], viewModel.SectionOptions.Select(option => option.Code).ToArray());
+        Assert.Equal(0, students.ListByYearCalls);
+        Assert.Equal(1, students.ListSectionLevelsCalls);
     }
 
     [Fact]

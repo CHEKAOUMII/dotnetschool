@@ -2,9 +2,11 @@ using System.Security.Cryptography;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.ImportCenter;
+using Pencil2.Domain.Grading;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
 using Pencil2.Infrastructure.Data;
+using Pencil2.Infrastructure.Data.Lookups;
 using Pencil2.Infrastructure.Repositories;
 using Xunit;
 
@@ -351,6 +353,154 @@ public sealed class StudentsCommitterTests
             Assert.Equal(1, result.SkippedRows);
             RowReject mismatch = Assert.Single(result.Rejects, r => r.Code == "CYCLE_MISMATCH");
             Assert.Equal(1, mismatch.RowNumber);
+        }
+        finally
+        {
+            SafeDeleteDb(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task StudentsCommitterResolvesArtsAndHumanitiesAndUpgradesCoarseSections()
+    {
+        byte[] key = RandomNumberGenerator.GetBytes(32);
+        string dbPath = Path.Combine(Path.GetTempPath(), $"pencil2-bacsh-{Guid.NewGuid():N}.db");
+        Pencil2DbContextFactory factory = new(dbPath, () => (byte[])key.Clone(), true);
+
+        try
+        {
+            using (Pencil2DbContext context = factory.CreateDbContext())
+            {
+                await context.Database.MigrateAsync();
+                context.Cycles.Add(new Cycle { Code = CycleCodes.Qualifiant, LabelAr = "الثانوي التأهيلي" });
+                context.EducationLevels.AddRange(
+                    new EducationLevel { LevelCode = "1BAC", CycleCode = CycleCodes.Qualifiant, LabelAr = "الأولى باكالوريا", Source = RuleSource.Official },
+                    new EducationLevel { LevelCode = "2BAC", CycleCode = CycleCodes.Qualifiant, LabelAr = "الثانية باكالوريا", Source = RuleSource.Official });
+                // Simulate a section imported before the fix with coarse 1BAC level_code.
+                context.Sections.Add(new Section
+                {
+                    SectionCode = "1BACSH-1",
+                    RawName = "1BACSH-1",
+                    NormalizedName = "1bacsh-1",
+                    CycleCode = CycleCodes.Qualifiant,
+                    LevelCode = "1BAC",
+                    SchoolYear = "2026/2027",
+                });
+                await context.SaveChangesAsync();
+            }
+
+            EfStudentRepository repo = new(factory);
+            StudentsCommitter committer = new(repo);
+            var importContext = new ImportContext("2026/2027", "LYCEE", CycleCodes.Qualifiant, 1);
+
+            var rows = new List<ImportRow>
+            {
+                new(1, new Dictionary<string, string?>
+                {
+                    ["code"] = "G139518292", ["first_name"] = "اسماعيل", ["family_name"] = "بوحجرى",
+                    ["section"] = "1BACSH-1", ["level"] = "1BACSH-1",
+                }),
+                new(2, new Dictionary<string, string?>
+                {
+                    ["code"] = "G139518293", ["first_name"] = "سلمى", ["family_name"] = "المريني",
+                    ["section"] = "2BACSH-2", ["level"] = "2BACSH-2",
+                }),
+            };
+            var review = new ImportReviewReport(
+                ImportKind.MassarStudents, "students.xlsx", 2, 2,
+                Array.Empty<RowReject>(), Array.Empty<string>(), true);
+
+            ImportCommitResult result = await committer.CommitAsync(rows, review, importContext);
+
+            Assert.Equal(2, result.CommittedRows);
+            using Pencil2DbContext verify = factory.CreateDbContext();
+            Section sec1 = await verify.Sections.SingleAsync(s => s.SectionCode == "1BACSH-1");
+            Section sec2 = await verify.Sections.SingleAsync(s => s.SectionCode == "2BACSH-2");
+            Assert.Equal("1BACSH", sec1.LevelCode);
+            Assert.Equal("2BACSH", sec2.LevelCode);
+
+            Student? s1 = await repo.GetByCodeAsync("G139518292", "2026/2027", CycleCodes.Qualifiant);
+            Student? s2 = await repo.GetByCodeAsync("G139518293", "2026/2027", CycleCodes.Qualifiant);
+            Assert.Equal("الأولى باكالوريا آداب وعلوم إنسانية", s1?.Level);
+            Assert.Equal("الثانية باكالوريا آداب وعلوم إنسانية", s2?.Level);
+        }
+        finally
+        {
+            SafeDeleteDb(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task QualifiantSectionLevelBackfillUpgradesCurrentYearCoarseSectionsOnly()
+    {
+        byte[] key = RandomNumberGenerator.GetBytes(32);
+        string dbPath = Path.Combine(Path.GetTempPath(), $"pencil2-backfill-{Guid.NewGuid():N}.db");
+        Pencil2DbContextFactory factory = new(dbPath, () => (byte[])key.Clone(), true);
+
+        try
+        {
+            using (Pencil2DbContext context = factory.CreateDbContext())
+            {
+                await context.Database.MigrateAsync();
+                context.Cycles.Add(new Cycle { Code = CycleCodes.Qualifiant, LabelAr = "الثانوي التأهيلي" });
+                context.EducationLevels.AddRange(
+                    new EducationLevel { LevelCode = "1BAC", CycleCode = CycleCodes.Qualifiant, LabelAr = "الأولى باكالوريا", Source = RuleSource.Official },
+                    new EducationLevel { LevelCode = "2BAC", CycleCode = CycleCodes.Qualifiant, LabelAr = "الثانية باكالوريا", Source = RuleSource.Official });
+                context.Sections.AddRange(
+                    new Section
+                    {
+                        SectionCode = "1BACSH-1", RawName = "1BACSH-1", NormalizedName = "1bacsh-1",
+                        CycleCode = CycleCodes.Qualifiant, LevelCode = "1BAC", SchoolYear = "2026/2027",
+                    },
+                    new Section
+                    {
+                        SectionCode = "2BACSH-1", RawName = "2BACSH-1", NormalizedName = "2bacsh-1",
+                        CycleCode = CycleCodes.Qualifiant, LevelCode = "2BAC", SchoolYear = "2026/2027",
+                    },
+                    new Section
+                    {
+                        SectionCode = "1BACSH-1", RawName = "1BACSH-1", NormalizedName = "1bacsh-1",
+                        CycleCode = CycleCodes.Qualifiant, LevelCode = "1BAC", SchoolYear = "2024/2025",
+                    });
+                context.Students.AddRange(
+                    new Student
+                    {
+                        Code = "S1", FullName = "تلميذ 1", SchoolYear = "2026/2027",
+                        CycleCode = CycleCodes.Qualifiant, Section = "1BACSH-1", Level = "الأولى باكالوريا",
+                    },
+                    new Student
+                    {
+                        Code = "S2", FullName = "تلميذ 2", SchoolYear = "2026/2027",
+                        CycleCode = CycleCodes.Qualifiant, Section = "2BACSH-1", Level = "الثانية باكالوريا",
+                    },
+                    new Student
+                    {
+                        Code = "S3", FullName = "تلميذ 3", SchoolYear = "2024/2025",
+                        CycleCode = CycleCodes.Qualifiant, Section = "1BACSH-1", Level = "الأولى باكالوريا",
+                    });
+                await context.SaveChangesAsync();
+            }
+
+            using (Pencil2DbContext db = factory.CreateDbContext())
+            {
+                int updated = await QualifiantSectionLevelBackfill.RunAsync(db, "2026/2027");
+                Assert.Equal(2, updated);
+            }
+
+            using Pencil2DbContext verify = factory.CreateDbContext();
+            Section current1 = await verify.Sections.SingleAsync(s => s.SectionCode == "1BACSH-1" && s.SchoolYear == "2026/2027");
+            Section current2 = await verify.Sections.SingleAsync(s => s.SectionCode == "2BACSH-1" && s.SchoolYear == "2026/2027");
+            Section historical = await verify.Sections.SingleAsync(s => s.SectionCode == "1BACSH-1" && s.SchoolYear == "2024/2025");
+            Assert.Equal("1BACSH", current1.LevelCode);
+            Assert.Equal("2BACSH", current2.LevelCode);
+            Assert.Equal("1BAC", historical.LevelCode);
+
+            Student st1 = await verify.Students.SingleAsync(s => s.Code == "S1");
+            Student st2 = await verify.Students.SingleAsync(s => s.Code == "S2");
+            Student st3 = await verify.Students.SingleAsync(s => s.Code == "S3");
+            Assert.Equal("الأولى باكالوريا آداب وعلوم إنسانية", st1.Level);
+            Assert.Equal("الثانية باكالوريا آداب وعلوم إنسانية", st2.Level);
+            Assert.Equal("الأولى باكالوريا", st3.Level);
         }
         finally
         {

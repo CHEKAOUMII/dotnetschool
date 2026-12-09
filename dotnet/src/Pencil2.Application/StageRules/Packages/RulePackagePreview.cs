@@ -100,7 +100,7 @@ public static class RulePackagePreviewBuilder
             SectionWeights,
             oldPackage?.Weights,
             newPackage.Weights,
-            row => RowKey(row.SubjectCode, row.Source),
+            row => RowKey(row.LevelCode, row.SubjectCode, row.Source),
             row => $"{row.ExamWeightBps.ToString(CultureInfo.InvariantCulture)}/{row.ActivityWeightBps.ToString(CultureInfo.InvariantCulture)}",
             changes);
         DiffAbsenceRisk(oldPackage?.AbsenceRisk, newPackage.AbsenceRisk, changes);

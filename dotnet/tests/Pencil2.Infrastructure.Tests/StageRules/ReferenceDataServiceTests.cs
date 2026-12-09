@@ -222,7 +222,7 @@ public sealed class ReferenceDataServiceTests
         };
         SubjectWeightEdit weight = new()
         {
-            CycleCode = Collegial, SubjectCode = "TECHNOLOGY", ExamWeightBps = 7500, ActivityWeightBps = 2500,
+            CycleCode = Collegial, LevelCode = "3APIC", SubjectCode = "TECHNOLOGY", ExamWeightBps = 6000, ActivityWeightBps = 4000,
         };
         Assert.True((await service.UpsertCustomExamCountAsync(Year, examCount, "عدد", null)).Ok);
         fixture.UseCycle(Collegial);
@@ -233,7 +233,7 @@ public sealed class ReferenceDataServiceTests
             Year, Qualifiant, "TC", "MATH", "إرجاع", null)).Ok);
         fixture.UseCycle(Collegial);
         Assert.True((await service.ResetWeightToOfficialAsync(
-            Year, Collegial, "TECHNOLOGY", "إرجاع", null)).Ok);
+            Year, Collegial, "3APIC", "TECHNOLOGY", "إرجاع", null)).Ok);
 
         await using (Pencil2DbContext db = fixture.Factory.CreateDbContext())
         {
@@ -274,8 +274,8 @@ public sealed class ReferenceDataServiceTests
                 .Where(row => row.Source == RuleSource.Custom)
                 .ToListAsync();
             Assert.Single(weightRows, row => row.RuleSetId == active.Id && row.DeletedAt == null && row.ExamWeightBps == 8000);
-            Assert.Contains(weightRows, row => row.DeletedAt != null && row.ExamWeightBps == 7500);
-            Assert.Contains(weightRows, row => row.DeletedAt == null && row.ExamWeightBps == 7500);
+            Assert.Contains(weightRows, row => row.DeletedAt != null && row.ExamWeightBps == 6000);
+            Assert.Contains(weightRows, row => row.DeletedAt == null && row.ExamWeightBps == 6000);
         }
     }
 
@@ -286,10 +286,11 @@ public sealed class ReferenceDataServiceTests
         EfReferenceDataService service = fixture.CreateService();
 
         RuleSetPayload before = await LoadPayloadAsync(fixture);
-        CoefficientResolution unresolved = StageRuleResolver.ResolveCoefficient(
+        CoefficientResolution official = StageRuleResolver.ResolveCoefficient(
             "MATH", null, GradingInput(before));
-        Assert.False(unresolved.Ok);
-        Assert.Equal(StageRuleErrorCodes.MissingRule, unresolved.Code);
+        Assert.True(official.Ok, official.Code);
+        Assert.Equal(7, official.Coefficient);
+        Assert.Equal("rule", official.Source);
 
         RuleEditResult added = await service.UpsertCustomCoefficientAsync(
             Year,
@@ -405,61 +406,57 @@ public sealed class ReferenceDataServiceTests
     }
 
     [Fact]
-    public async Task MissingRulesExpose2BacsVtAndTheTechnologyWeightGap()
+    public async Task SeededV3DefaultsHaveZeroMissingRulesAcrossAllCycles()
     {
         await using ReferenceDataFixture fixture = await ReferenceDataFixture.CreateAsync();
         EfReferenceDataService service = fixture.CreateService();
 
-        IReadOnlyList<MissingRuleView> qualifiant = await service.GetMissingRulesAsync(Year, Qualifiant);
-        Assert.Contains(
-            qualifiant,
-            view => view.LevelCode == "2BAC" && view.StreamCode == "2BACSVT" && view.Kind == "coefficient");
-        Assert.Contains(
-            qualifiant,
-            view => view.LevelCode == "1BAC" && view.StreamCode == "1BACSEG" && view.Kind == "coefficient");
-
-        IReadOnlyList<MissingRuleView> collegial = await service.GetMissingRulesAsync(Year, Collegial);
-        Assert.Contains(
-            collegial,
-            view => view.LevelCode == "3APIC" && view.StreamCode == LookupSeedData.WildcardCode && view.Kind == "weight");
-        Assert.DoesNotContain(collegial, view => view.Kind == "coefficient");
+        Assert.Empty(await service.GetMissingRulesAsync(Year, Qualifiant));
+        fixture.UseCycle(Collegial);
+        Assert.Empty(await service.GetMissingRulesAsync(Year, Collegial));
+        fixture.UseCycle(CycleCodes.Primary);
+        Assert.Empty(await service.GetMissingRulesAsync(Year, CycleCodes.Primary));
     }
 
     [Fact]
-    public async Task MissingRulesNameTheSubjectsAndIncludeExamCountGaps()
+    public async Task MissingRulesExposeRemovedCoverageAndLocalCorrectionsCloseTheGaps()
     {
         await using ReferenceDataFixture fixture = await ReferenceDataFixture.CreateAsync();
         EfReferenceDataService service = fixture.CreateService();
 
-        IReadOnlyList<MissingRuleView> collegial = await service.GetMissingRulesAsync(Year, Collegial);
-        MissingRuleView technology = Assert.Single(
-            collegial, view => view.LevelCode == "3APIC" && view.Kind == MissingRuleKinds.Weight);
-        Assert.Equal(["TECHNOLOGY"], technology.Subjects!.Select(subject => subject.Code));
-        Assert.Equal("التكنولوجيا", technology.Subjects![0].Label);
-        // The collegial cycle has no exam-count rows at all: every level reports them.
-        foreach (string level in new[] { "1APIC", "2APIC", "3APIC" })
+        await using (Pencil2DbContext db = fixture.Factory.CreateDbContext())
         {
-            MissingRuleView counts = Assert.Single(
-                collegial, view => view.LevelCode == level && view.Kind == MissingRuleKinds.ExamCount);
-            Assert.Contains(counts.Subjects!, subject => subject.Code == "MATH");
+            await db.CoefficientRules
+                .Where(row => row.RuleSetId == fixture.RuleSetId && row.StreamCode == "2BACSVT")
+                .ExecuteDeleteAsync();
+            await db.SubjectWeightRules
+                .Where(row => row.RuleSetId == fixture.RuleSetId
+                    && row.CycleCode == Collegial
+                    && row.LevelCode == "3APIC"
+                    && row.SubjectCode == "TECHNOLOGY")
+                .ExecuteDeleteAsync();
+            await db.ExamCountRules
+                .Where(row => row.RuleSetId == fixture.RuleSetId
+                    && row.CycleCode == Collegial
+                    && row.LevelCode == "1APIC"
+                    && row.SubjectCode == "MATH")
+                .ExecuteDeleteAsync();
         }
 
-        IReadOnlyList<MissingRuleView> qualifiant = await service.GetMissingRulesAsync(Year, Qualifiant);
-        // CONDUCT has a coefficient but no exam count by nature: never an exam-count gap,
-        // and every other bulletin subject has a '*' exam count.
-        Assert.DoesNotContain(qualifiant, view => view.Kind == MissingRuleKinds.ExamCount);
-        Assert.DoesNotContain(
-            qualifiant, view => view.StreamCode == "TCS" && view.Kind == MissingRuleKinds.Weight);
+        IReadOnlyList<MissingRuleView> qualifiantBefore = await service.GetMissingRulesAsync(Year, Qualifiant);
         Assert.Null(Assert.Single(
-            qualifiant,
-            view => view.StreamCode == "2BACSVT" && view.Kind == MissingRuleKinds.Coefficient).Subjects);
-    }
+            qualifiantBefore,
+            view => view.LevelCode == "2BAC" && view.StreamCode == "2BACSVT" && view.Kind == MissingRuleKinds.Coefficient).Subjects);
 
-    [Fact]
-    public async Task LocalCorrectionsCloseTheGapsTheyFill()
-    {
-        await using ReferenceDataFixture fixture = await ReferenceDataFixture.CreateAsync();
-        EfReferenceDataService service = fixture.CreateService();
+        IReadOnlyList<MissingRuleView> collegialBefore = await service.GetMissingRulesAsync(Year, Collegial);
+        MissingRuleView technology = Assert.Single(
+            collegialBefore, view => view.LevelCode == "3APIC" && view.Kind == MissingRuleKinds.Weight);
+        Assert.Equal(["TECHNOLOGY"], technology.Subjects!.Select(subject => subject.Code));
+        Assert.Equal("التكنولوجيا", technology.Subjects![0].Label);
+        MissingRuleView counts = Assert.Single(
+            collegialBefore, view => view.LevelCode == "1APIC" && view.Kind == MissingRuleKinds.ExamCount);
+        Assert.Equal(["MATH"], counts.Subjects!.Select(subject => subject.Code));
+        Assert.DoesNotContain(collegialBefore, view => view.Kind == MissingRuleKinds.Coefficient);
 
         RuleEditResult coefficient = await service.UpsertCustomCoefficientAsync(
             Year,
@@ -472,29 +469,56 @@ public sealed class ReferenceDataServiceTests
         fixture.UseCycle(Collegial);
         RuleEditResult examCount = await service.UpsertCustomExamCountAsync(
             Year,
-            new ExamCountEdit { CycleCode = Collegial, LevelCode = "*", SubjectCode = "MATH", ExamCount = 3 },
+            new ExamCountEdit { CycleCode = Collegial, LevelCode = "1APIC", SubjectCode = "MATH", ExamCount = 3 },
             "عدد فروض المؤسسة", null);
         Assert.True(examCount.Ok, examCount.ErrorCode);
         RuleEditResult weight = await service.UpsertCustomWeightAsync(
             Year,
             new SubjectWeightEdit
             {
-                CycleCode = Collegial, SubjectCode = "TECHNOLOGY", ExamWeightBps = 7500, ActivityWeightBps = 2500,
+                CycleCode = Collegial, LevelCode = "3APIC", SubjectCode = "TECHNOLOGY", ExamWeightBps = 7500, ActivityWeightBps = 2500,
             },
             "نسبة المؤسسة", null);
         Assert.True(weight.Ok, weight.ErrorCode);
 
-        IReadOnlyList<MissingRuleView> qualifiant = await service.GetMissingRulesAsync(Year, Qualifiant);
-        Assert.DoesNotContain(qualifiant, view => view.StreamCode == "2BACSVT");
-        Assert.DoesNotContain(qualifiant, view => view.Kind == MissingRuleKinds.ExamCount);
-        Assert.Contains(
-            qualifiant, view => view.StreamCode == "2BACSMA" && view.Kind == MissingRuleKinds.Coefficient);
+        IReadOnlyList<MissingRuleView> qualifiantAfter = await service.GetMissingRulesAsync(Year, Qualifiant);
+        Assert.DoesNotContain(qualifiantAfter, view => view.StreamCode == "2BACSVT");
+        IReadOnlyList<MissingRuleView> collegialAfter = await service.GetMissingRulesAsync(Year, Collegial);
+        Assert.DoesNotContain(collegialAfter, view => view.Kind == MissingRuleKinds.Weight);
+        Assert.DoesNotContain(collegialAfter, view => view.Kind == MissingRuleKinds.ExamCount);
+    }
 
-        IReadOnlyList<MissingRuleView> collegial = await service.GetMissingRulesAsync(Year, Collegial);
-        Assert.DoesNotContain(collegial, view => view.Kind == MissingRuleKinds.Weight);
-        Assert.All(
-            collegial.Where(view => view.Kind == MissingRuleKinds.ExamCount),
-            view => Assert.DoesNotContain(view.Subjects!, subject => subject.Code == "MATH"));
+    [Fact]
+    public async Task PerLevelWeightUpsertDriftsAndResetsIndependently()
+    {
+        await using ReferenceDataFixture fixture = await ReferenceDataFixture.CreateAsync();
+        EfReferenceDataService service = fixture.CreateService();
+
+        IReadOnlyList<SubjectWeightRuleView> before = await service.GetWeightsAsync(Year, Qualifiant);
+        Assert.Contains(before, row => row.LevelCode == "TC" && row.SubjectCode == "MATH" && row.EffectiveExamWeightBps == 10000);
+        Assert.Contains(before, row => row.LevelCode == "2BAC" && row.SubjectCode == "MATH" && row.EffectiveExamWeightBps == 10000);
+
+        RuleEditResult edit = await service.UpsertCustomWeightAsync(
+            Year,
+            new SubjectWeightEdit { CycleCode = Qualifiant, LevelCode = "TC", SubjectCode = "MATH", ExamWeightBps = 6000, ActivityWeightBps = 4000 },
+            "تعديل الجذع", null);
+        Assert.True(edit.Ok, edit.ErrorCode);
+
+        IReadOnlyList<SubjectWeightRuleView> afterEdit = await service.GetWeightsAsync(Year, Qualifiant);
+        SubjectWeightRuleView tc = Assert.Single(afterEdit, row => row.LevelCode == "TC" && row.SubjectCode == "MATH");
+        SubjectWeightRuleView twoBac = Assert.Single(afterEdit, row => row.LevelCode == "2BAC" && row.SubjectCode == "MATH");
+        Assert.Equal(6000, tc.EffectiveExamWeightBps);
+        Assert.Equal("custom", tc.Source);
+        Assert.Equal(10000, twoBac.EffectiveExamWeightBps);
+        Assert.Equal("official", twoBac.Source);
+
+        RuleEditResult reset = await service.ResetWeightToOfficialAsync(Year, Qualifiant, "TC", "MATH", "إرجاع", null);
+        Assert.True(reset.Ok, reset.ErrorCode);
+        SubjectWeightRuleView afterReset = Assert.Single(
+            await service.GetWeightsAsync(Year, Qualifiant),
+            row => row.LevelCode == "TC" && row.SubjectCode == "MATH");
+        Assert.Equal(10000, afterReset.EffectiveExamWeightBps);
+        Assert.Equal("official", afterReset.Source);
     }
 
     [Fact]
@@ -580,7 +604,7 @@ public sealed class ReferenceDataServiceTests
         int countRevision = await ActiveIdAsync(fixture);
         string afterCount = await SnapshotRowsAsync(fixture, countRevision);
         Assert.True((await service.UpsertCustomWeightAsync(Year,
-            new SubjectWeightEdit { CycleCode = Qualifiant, SubjectCode = "MATH", ExamWeightBps = 6000, ActivityWeightBps = 4000 },
+            new SubjectWeightEdit { CycleCode = Qualifiant, LevelCode = "TC", SubjectCode = "MATH", ExamWeightBps = 6000, ActivityWeightBps = 4000 },
             "weight", "W")).Ok);
         int weightRevision = await ActiveIdAsync(fixture);
 
@@ -603,7 +627,7 @@ public sealed class ReferenceDataServiceTests
         Assert.True((await service.UpsertCustomCoefficientAsync(Year, Coefficient("MATH", 4), "same", null)).Ok);
         Assert.True((await service.ResetCoefficientToOfficialAsync(Year, Qualifiant, "TC", "TCS", "MATH", "same", null)).Ok);
         Assert.True((await service.ResetExamCountToOfficialAsync(Year, Qualifiant, "TC", "MATH", "same", null)).Ok);
-        Assert.True((await service.ResetWeightToOfficialAsync(Year, Qualifiant, "MATH", "same", null)).Ok);
+        Assert.True((await service.ResetWeightToOfficialAsync(Year, Qualifiant, "TC", "MATH", "same", null)).Ok);
         Assert.True((await service.UpsertCustomCoefficientAsync(Year, Coefficient("MATH", 6), "change", null)).Ok);
         Assert.True((await service.UpsertCustomCoefficientAsync(Year, Coefficient("MATH", 6), "same", null)).Ok);
         await using Pencil2DbContext db = fixture.Factory.CreateDbContext();
@@ -667,7 +691,7 @@ public sealed class ReferenceDataServiceTests
         var count = new ExamCountEdit { CycleCode = Qualifiant, LevelCode = "*", SubjectCode = "MATH", ExamCount = 5 };
         var weight = new SubjectWeightEdit
         {
-            CycleCode = Qualifiant, SubjectCode = "MATH", ExamWeightBps = 6000, ActivityWeightBps = 4000,
+            CycleCode = Qualifiant, LevelCode = "TC", SubjectCode = "MATH", ExamWeightBps = 6000, ActivityWeightBps = 4000,
         };
         Task<RuleEditResult> pending = kind switch
         {
@@ -706,10 +730,10 @@ public sealed class ReferenceDataServiceTests
             ("count", false) => service.UpsertCustomExamCountAsync(Year,
                 new ExamCountEdit { CycleCode = Qualifiant, LevelCode = "*", SubjectCode = "MATH", ExamCount = 5 }, "change", null),
             ("weight", false) => service.UpsertCustomWeightAsync(Year,
-                new SubjectWeightEdit { CycleCode = Qualifiant, SubjectCode = "MATH", ExamWeightBps = 6000, ActivityWeightBps = 4000 }, "change", null),
+                new SubjectWeightEdit { CycleCode = Qualifiant, LevelCode = "TC", SubjectCode = "MATH", ExamWeightBps = 6000, ActivityWeightBps = 4000 }, "change", null),
             ("coefficient", true) => service.ResetCoefficientToOfficialAsync(Year, Qualifiant, "TC", "TCS", "MATH", "reset", null),
-            ("count", true) => service.ResetExamCountToOfficialAsync(Year, Qualifiant, "*", "MATH", "reset", null),
-            _ => service.ResetWeightToOfficialAsync(Year, Qualifiant, "MATH", "reset", null),
+            ("count", true) => service.ResetExamCountToOfficialAsync(Year, Qualifiant, "TC", "MATH", "reset", null),
+            _ => service.ResetWeightToOfficialAsync(Year, Qualifiant, "TC", "MATH", "reset", null),
         };
 
     [Fact]
@@ -719,10 +743,10 @@ public sealed class ReferenceDataServiceTests
         EfReferenceDataService service = fixture.CreateService();
         Assert.True((await service.UpsertCustomCoefficientAsync(Year, Coefficient("MATH", 6), "coefficient", null)).Ok);
         Assert.True((await service.UpsertCustomExamCountAsync(Year,
-            new ExamCountEdit { CycleCode = Qualifiant, LevelCode = "*", SubjectCode = "MATH", ExamCount = 5 },
+            new ExamCountEdit { CycleCode = Qualifiant, LevelCode = "TC", SubjectCode = "MATH", ExamCount = 5 },
             "count", null)).Ok);
         Assert.True((await service.UpsertCustomWeightAsync(Year,
-            new SubjectWeightEdit { CycleCode = Qualifiant, SubjectCode = "MATH", ExamWeightBps = 6000, ActivityWeightBps = 4000 },
+            new SubjectWeightEdit { CycleCode = Qualifiant, LevelCode = "TC", SubjectCode = "MATH", ExamWeightBps = 6000, ActivityWeightBps = 4000 },
             "weight", null)).Ok);
         int previousId = await ActiveIdAsync(fixture);
         string previousRows = await SnapshotRowsAsync(fixture, previousId);
@@ -829,17 +853,17 @@ public sealed class ReferenceDataServiceTests
         await using (Pencil2DbContext db = fixture.Factory.CreateDbContext())
         {
             officialCount = (await db.ExamCountRules.SingleAsync(row => row.RuleSetId == fixture.RuleSetId
-                && row.CycleCode == Qualifiant && row.LevelCode == "*" && row.SubjectCode == "MATH")).ExamCount;
+                && row.CycleCode == Qualifiant && row.LevelCode == "TC" && row.SubjectCode == "MATH")).ExamCount;
             SubjectWeightRule official = await db.SubjectWeightRules.SingleAsync(row => row.RuleSetId == fixture.RuleSetId
-                && row.CycleCode == Qualifiant && row.SubjectCode == "MATH");
+                && row.CycleCode == Qualifiant && row.LevelCode == "TC" && row.SubjectCode == "MATH");
             officialExamWeight = official.ExamWeightBps;
             officialActivityWeight = official.ActivityWeightBps;
         }
 
-        var count = new ExamCountEdit { CycleCode = Qualifiant, LevelCode = "*", SubjectCode = "MATH", ExamCount = officialCount == 5 ? 4 : 5 };
+        var count = new ExamCountEdit { CycleCode = Qualifiant, LevelCode = "TC", SubjectCode = "MATH", ExamCount = officialCount == 5 ? 4 : 5 };
         var weight = new SubjectWeightEdit
         {
-            CycleCode = Qualifiant, SubjectCode = "MATH",
+            CycleCode = Qualifiant, LevelCode = "TC", SubjectCode = "MATH",
             ExamWeightBps = officialExamWeight == 6000 ? 7000 : 6000,
             ActivityWeightBps = officialExamWeight == 6000 ? 3000 : 4000,
         };
@@ -847,10 +871,10 @@ public sealed class ReferenceDataServiceTests
         Assert.True((await service.UpsertCustomExamCountAsync(Year, count, "same", null)).Ok);
         Assert.True((await service.UpsertCustomWeightAsync(Year, weight, "weight", "W")).Ok);
         Assert.True((await service.UpsertCustomWeightAsync(Year, weight, "same", null)).Ok);
-        Assert.True((await service.ResetExamCountToOfficialAsync(Year, Qualifiant, "*", "MATH", "reset count", "RC")).Ok);
-        Assert.True((await service.ResetWeightToOfficialAsync(Year, Qualifiant, "MATH", "reset weight", "RW")).Ok);
-        Assert.True((await service.ResetExamCountToOfficialAsync(Year, Qualifiant, "*", "MATH", "same", null)).Ok);
-        Assert.True((await service.ResetWeightToOfficialAsync(Year, Qualifiant, "MATH", "same", null)).Ok);
+        Assert.True((await service.ResetExamCountToOfficialAsync(Year, Qualifiant, "TC", "MATH", "reset count", "RC")).Ok);
+        Assert.True((await service.ResetWeightToOfficialAsync(Year, Qualifiant, "TC", "MATH", "reset weight", "RW")).Ok);
+        Assert.True((await service.ResetExamCountToOfficialAsync(Year, Qualifiant, "TC", "MATH", "same", null)).Ok);
+        Assert.True((await service.ResetWeightToOfficialAsync(Year, Qualifiant, "TC", "MATH", "same", null)).Ok);
 
         await using Pencil2DbContext check = fixture.Factory.CreateDbContext();
         Assert.Equal(5, await check.RuleSets.CountAsync());
@@ -871,6 +895,73 @@ public sealed class ReferenceDataServiceTests
         Assert.Equal(officialExamWeight, resetWeight.RootElement.GetProperty("exam_weight_bps").GetInt32());
         Assert.All(new[] { oldCount, oldWeight, resetCount, resetWeight },
             value => Assert.Equal("official", value.RootElement.GetProperty("source").GetString()));
+    }
+
+    [Fact]
+    public async Task SectionTrackAndCrossCycleEducationLevelsAreExcludedFromReferenceDataAndWrites()
+    {
+        await using ReferenceDataFixture fixture = await ReferenceDataFixture.CreateAsync();
+        await using (Pencil2DbContext db = fixture.Factory.CreateDbContext())
+        {
+            // Mirrors rows inserted by EfStudentRepository.ResolveLevel / QualifiantSectionLevelBackfill
+            // plus stray cross-cycle rows in education_levels.
+            db.EducationLevels.AddRange(
+                new EducationLevel { LevelCode = "TCSF", CycleCode = Qualifiant, LabelAr = "جذع مشترك علمي فرنسية", SortOrder = 99, IsActive = true, Source = RuleSource.Custom },
+                new EducationLevel { LevelCode = "1BACSH", CycleCode = Qualifiant, LabelAr = "الأولى باك آداب وعلوم إنسانية", SortOrder = 99, IsActive = true, Source = RuleSource.Custom },
+                new EducationLevel { LevelCode = "2BACSH", CycleCode = Qualifiant, LabelAr = "الثانية باك علوم إنسانية", SortOrder = 99, IsActive = true, Source = RuleSource.Custom },
+                new EducationLevel { LevelCode = "2BACSPF", CycleCode = Qualifiant, LabelAr = "الثانية باك فيزياء فرنسية", SortOrder = 99, IsActive = true, Source = RuleSource.Custom },
+                new EducationLevel { LevelCode = "1APIC", CycleCode = Qualifiant, LabelAr = "الأولى إعدادي", SortOrder = 99, IsActive = true, Source = RuleSource.Custom },
+                new EducationLevel { LevelCode = "TC", CycleCode = Collegial, LabelAr = "الجذع المشترك", SortOrder = 99, IsActive = true, Source = RuleSource.Custom });
+            await db.SaveChangesAsync();
+        }
+
+        EfReferenceDataService service = fixture.CreateService();
+
+        ReferenceDataCatalogs qualifiantCatalogs = await service.GetCatalogsAsync(Qualifiant);
+        Assert.Equal(["TC", "1BAC", "2BAC"], qualifiantCatalogs.Levels.Select(option => option.Code).ToArray());
+
+        ReferenceDataCatalogs collegialCatalogs = await service.GetCatalogsAsync(Collegial);
+        Assert.Equal(["1APIC", "2APIC", "3APIC"], collegialCatalogs.Levels.Select(option => option.Code).ToArray());
+
+        IReadOnlyList<LookupLabelView> qualifiantLabels = await service.GetLabelsAsync(Qualifiant);
+        Assert.Equal(["TC", "1BAC", "2BAC"],
+            qualifiantLabels.Where(row => row.TableName == ReferenceDataTables.Levels).Select(row => row.Code).ToArray());
+
+        IReadOnlyList<LookupLabelView> collegialLabels = await service.GetLabelsAsync(Collegial);
+        Assert.Equal(["1APIC", "2APIC", "3APIC"],
+            collegialLabels.Where(row => row.TableName == ReferenceDataTables.Levels).Select(row => row.Code).ToArray());
+
+        // Official bulletins cover 1BACSH and 2BACSH under 1BAC/2BAC; track rows in education_levels
+        // must neither hijack prefix resolution nor create bogus missing-coefficient gaps.
+        string[] qualifiantLevels = ["TC", "1BAC", "2BAC"];
+        string[] collegialLevels = ["1APIC", "2APIC", "3APIC"];
+
+        IReadOnlyList<MissingRuleView> qualifiantMissing = await service.GetMissingRulesAsync(Year, Qualifiant);
+        Assert.All(qualifiantMissing, gap => Assert.Contains(gap.LevelCode, qualifiantLevels));
+        Assert.DoesNotContain(qualifiantMissing, gap => gap.StreamCode is "1BACSH" or "2BACSH");
+
+        IReadOnlyList<MissingRuleView> collegialMissing = await service.GetMissingRulesAsync(Year, Collegial);
+        Assert.All(collegialMissing, gap => Assert.Contains(gap.LevelCode, collegialLevels));
+
+        RuleEditResult trackCoeff = await service.UpsertCustomCoefficientAsync(
+            Year,
+            new CoefficientEdit { CycleCode = Qualifiant, LevelCode = "TCSF", StreamCode = "*", SubjectCode = "MATH", Coefficient = 4 },
+            "سبب", null);
+        Assert.False(trackCoeff.Ok);
+        Assert.Equal(StageRuleErrorCodes.RulesInputInvalid, trackCoeff.ErrorCode);
+
+        RuleEditResult trackLabel = await service.UpdateLabelAsync(
+            Year, ReferenceDataTables.Levels, "TCSF", Qualifiant, "تسمية", "سبب", null);
+        Assert.False(trackLabel.Ok);
+        Assert.Equal(StageRuleErrorCodes.RulesInputInvalid, trackLabel.ErrorCode);
+
+        fixture.UseCycle(Collegial);
+        RuleEditResult crossCycleExamCount = await service.UpsertCustomExamCountAsync(
+            Year,
+            new ExamCountEdit { CycleCode = Collegial, LevelCode = "TC", SubjectCode = "MATH", ExamCount = 2 },
+            "سبب", null);
+        Assert.False(crossCycleExamCount.Ok);
+        Assert.Equal(StageRuleErrorCodes.RulesInputInvalid, crossCycleExamCount.ErrorCode);
     }
 
     private static async Task<int> ActiveIdAsync(ReferenceDataFixture fixture)
@@ -940,6 +1031,7 @@ public sealed class ReferenceDataServiceTests
             {
                 RuleSetId = ruleSetId,
                 CycleCode = seed.CycleCode,
+                LevelCode = seed.LevelCode,
                 SubjectCode = seed.SubjectCode,
                 ExamWeightBps = seed.ExamWeightBps,
                 ActivityWeightBps = seed.ActivityWeightBps,

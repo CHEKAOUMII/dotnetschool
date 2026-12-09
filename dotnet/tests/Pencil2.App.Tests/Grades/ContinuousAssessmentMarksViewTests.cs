@@ -28,7 +28,8 @@ public sealed class ContinuousAssessmentMarksViewTests
                 try
                 {
                     themes.SetTheme(AppTheme.Light);
-                    var view = new ContinuousAssessmentMarksView { DataContext = LoadedViewModel() };
+                    using ContinuousAssessmentMarksViewModel model = LoadedViewModel();
+                    var view = new ContinuousAssessmentMarksView { DataContext = model };
                     view.Measure(new Size(1280, 800));
                     view.Arrange(new Rect(0, 0, 1280, 800));
                     view.UpdateLayout();
@@ -39,15 +40,35 @@ public sealed class ContinuousAssessmentMarksViewTests
                     Assert.True(grid.EnableRowVirtualization);
                     Assert.True(grid.EnableColumnVirtualization);
                     Assert.Equal(ScrollBarVisibility.Auto, ScrollViewer.GetHorizontalScrollBarVisibility(grid));
-                    Assert.Equal(15, grid.Columns.Count);
+                    Assert.Equal(16, grid.Columns.Count);
                     Assert.True(grid.Columns.Sum(column => column.MinWidth) > 1280);
                     Assert.Contains(grid.Columns, column => HeaderText(column) == "الفرض الأول");
                     Assert.Contains(grid.Columns, column => HeaderText(column) == "الفرض 12");
                     Assert.True(Index(grid, "الفرض 9") < Index(grid, "الفرض 10"));
+                    Assert.Contains(Names(view), name => name == "تصفية حسب المستوى");
                     Assert.Contains(Names(view), name => name == "اختيار القسم");
                     Assert.Contains(Names(view), name => name == "اختيار الدورة");
                     Assert.Contains(Names(view), name => name == "اختيار المادة");
+                    Assert.Contains(Names(view), name => name == "اختيار الفرض أو النشاط");
+                    Assert.Contains(Names(view), name => name == "عرض التلاميذ الذين لديهم صفر في فرض");
+                    Assert.Contains(Names(view), name => name == "تصفية حسب التقدير");
                     Assert.Contains(Names(view), name => name == "البحث بالاسم أو رمز مسار");
+                    Assert.Contains(Names(view), name => name == "تحديث نقاط المراقبة المستمرة");
+                    Assert.Contains(Names(view), name => name == "سنة البيانات وتاريخ الحساب المرجعي");
+
+                    var picker = Assert.IsType<ComboBox>(FindNamed(view, "AssessmentPicker"));
+                    picker.SelectedValue = "ACTIVITIES";
+                    Assert.Equal("ACTIVITIES", model.SelectedAssessment);
+                    Assert.Equal(4, grid.Columns.Count);
+                    Assert.Contains(grid.Columns, column => HeaderText(column) == "الأنشطة المندمجة");
+                    Assert.Contains(grid.Columns, column => HeaderText(column) == "معدل المادة");
+                    picker.SelectedValue = string.Empty;
+
+                    themes.SetTheme(AppTheme.Dark);
+                    view.Measure(new Size(1280, 800));
+                    view.Arrange(new Rect(0, 0, 1280, 800));
+                    view.UpdateLayout();
+                    Assert.Equal(16, grid.Columns.Count);
                 }
                 finally
                 {
@@ -79,6 +100,7 @@ public sealed class ContinuousAssessmentMarksViewTests
             };
             columns.Add(new ContinuousAssessmentColumn("EXAM_" + number, header));
         }
+        columns.Add(new ContinuousAssessmentColumn("ACTIVITIES", "الأنشطة المندمجة"));
 
         var row = new ContinuousAssessmentMarksRow(
             "M1",

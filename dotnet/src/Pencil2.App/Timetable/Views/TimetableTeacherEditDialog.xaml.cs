@@ -10,20 +10,29 @@ public partial class TimetableTeacherEditDialog : Window
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
+        Closed += OnClosed;
     }
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (_viewModel is not null)
-        {
-            _viewModel.RequestClose -= OnRequestClose;
-            _viewModel = null;
-        }
+        DetachViewModel();
 
         if (e.NewValue is TimetableTeacherEditViewModel vm)
         {
             _viewModel = vm;
             _viewModel.RequestClose += OnRequestClose;
+        }
+    }
+
+    private void OnClosed(object? sender, EventArgs e) => DetachViewModel();
+
+    private void DetachViewModel()
+    {
+        if (_viewModel is { } viewModel)
+        {
+            viewModel.RequestClose -= OnRequestClose;
+            _viewModel = null;
+            viewModel.OnDialogClosed();
         }
     }
 

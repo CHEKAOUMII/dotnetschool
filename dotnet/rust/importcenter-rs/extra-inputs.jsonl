@@ -1,0 +1,160 @@
+{"fn":"ToLatinDigits","args":[null]}
+{"fn":"ToLatinDigits","args":[""]}
+{"fn":"ToLatinDigits","args":["  ١٢٣  "]}
+{"fn":"ToLatinDigits","args":["٠١٢٣٤٥٦٧٨٩"]}
+{"fn":"ToLatinDigits","args":["۰۱۲۳۴۵۶۷۸۹"]}
+{"fn":"ToLatinDigits","args":["رمز \u200E١٢٣\u200F مسار"]}
+{"fn":"ToLatinDigits","args":["a\u00A0b\u202Fc"]}
+{"fn":"ToLatinDigits","args":["١٢3۴"]}
+{"fn":"NormalizeKey","args":[null]}
+{"fn":"NormalizeKey","args":["   "]}
+{"fn":"NormalizeKey","args":["الأولى إعدادي"]}
+{"fn":"NormalizeKey","args":["الإسم"]}
+{"fn":"NormalizeKey","args":["مؤسسة"]}
+{"fn":"NormalizeKey","args":["مدرسة"]}
+{"fn":"NormalizeKey","args":["مـدرسة"]}
+{"fn":"NormalizeKey","args":["مَدْرَسَة"]}
+{"fn":"NormalizeKey","args":["École Française"]}
+{"fn":"NormalizeKey","args":["İstanbul"]}
+{"fn":"NormalizeKey","args":["\u212Aelvin"]}
+{"fn":"NormalizeKey","args":["١٢٣"]}
+{"fn":"NormalizeKey","args":["1 APIC"]}
+{"fn":"NormalizeKey","args":["ΣΑΣ"]}
+{"fn":"FoldArabic","args":[null]}
+{"fn":"FoldArabic","args":["أَوْلَى إعدادي"]}
+{"fn":"FoldArabic","args":["ÉCOLE"]}
+{"fn":"FoldArabic","args":["٢٠٢٤/٢٠٢٥"]}
+{"fn":"FoldArabic","args":["مدرسة\u00A0الأمل"]}
+{"fn":"FoldArabic","args":["الإسم الشخصي"]}
+{"fn":"NormalizeSchoolName","args":["«مجموعة مدارس الأمل»"]}
+{"fn":"NormalizeSchoolName","args":["مدرسة (الإعدادي)، فاس"]}
+{"fn":"NormalizeSchoolName","args":["Ecole-Primaire"]}
+{"fn":"NormalizeSchoolName","args":["  “ثانوية ابن سينا”  "]}
+{"fn":"NormalizeSchoolName","args":[null]}
+{"fn":"NormalizeSchoolYear","args":[null]}
+{"fn":"NormalizeSchoolYear","args":["   "]}
+{"fn":"NormalizeSchoolYear","args":["2024/2025"]}
+{"fn":"NormalizeSchoolYear","args":["٢٠٢٤/٢٠٢٥"]}
+{"fn":"NormalizeSchoolYear","args":["الموسم الدراسي 2024 / 2025"]}
+{"fn":"NormalizeSchoolYear","args":["2024-2025"]}
+{"fn":"NormalizeSchoolYear","args":["2024_2025"]}
+{"fn":"NormalizeSchoolYear","args":["2023-2024"]}
+{"fn":"NormalizeSchoolYear","args":["2024/2026"]}
+{"fn":"NormalizeSchoolYear","args":["2024/2026/2027"]}
+{"fn":"NormalizeSchoolYear","args":["x2024/2025"]}
+{"fn":"NormalizeSchoolYear","args":["(2024/2025)"]}
+{"fn":"NormalizeSchoolYear","args":["سنة 2019_2020 م"]}
+{"fn":"CycleLabelAr","args":[null]}
+{"fn":"CycleLabelAr","args":[""]}
+{"fn":"CycleLabelAr","args":["secondary_collegial"]}
+{"fn":"CycleLabelAr","args":["collegial"]}
+{"fn":"CycleLabelAr","args":["  Collegial  "]}
+{"fn":"CycleLabelAr","args":["QUALIFIANT"]}
+{"fn":"CycleLabelAr","args":["secondary_qualifiant"]}
+{"fn":"CycleLabelAr","args":["PRIMARY"]}
+{"fn":"CycleLabelAr","args":["  primary  "]}
+{"fn":"CycleLabelAr","args":["FOO"]}
+{"fn":"CycleLabelAr","args":["  Foo  "]}
+{"fn":"DetectCycleFromLevelLabel","args":[null]}
+{"fn":"DetectCycleFromLevelLabel","args":["   "]}
+{"fn":"DetectCycleFromLevelLabel","args":["الأولى إعدادي"]}
+{"fn":"DetectCycleFromLevelLabel","args":["الأولى ثانوي إعدادي"]}
+{"fn":"DetectCycleFromLevelLabel","args":["1APIC"]}
+{"fn":"DetectCycleFromLevelLabel","args":["١APIC"]}
+{"fn":"DetectCycleFromLevelLabel","args":["1AC"]}
+{"fn":"DetectCycleFromLevelLabel","args":["١AC"]}
+{"fn":"DetectCycleFromLevelLabel","args":["2AC-1"]}
+{"fn":"DetectCycleFromLevelLabel","args":["٢AC"]}
+{"fn":"DetectCycleFromLevelLabel","args":["21AC"]}
+{"fn":"DetectCycleFromLevelLabel","args":["الجذع المشترك العلمي"]}
+{"fn":"DetectCycleFromLevelLabel","args":["الأولى باكالوريا علوم تجريبية"]}
+{"fn":"DetectCycleFromLevelLabel","args":["1BACSE"]}
+{"fn":"DetectCycleFromLevelLabel","args":["TC"]}
+{"fn":"DetectCycleFromLevelLabel","args":["stc"]}
+{"fn":"DetectCycleFromLevelLabel","args":["السادسة ابتدائي"]}
+{"fn":"DetectCycleFromLevelLabel","args":["ابتدايي"]}
+{"fn":"DetectCycleFromLevelLabel","args":["primary"]}
+{"fn":"DetectCycleFromLevelLabel","args":["رياض الأطفال"]}
+{"fn":"DetectCycleFromLevelLabel","args":["تأهيلي"]}
+{"fn":"GetStudentTemplate","args":[]}
+{"fn":"AliasScore","args":["الرمز",["code","الرمز","رمز"]]}
+{"fn":"AliasScore","args":["Massar Code",["code","massar"]]}
+{"fn":"AliasScore","args":["code",["code"]]}
+{"fn":"AliasScore","args":["",["code"]]}
+{"fn":"AliasScore","args":[null,["الرمز"]]}
+{"fn":"AliasScore","args":["رقم التلميذ",["رمز","رقم التلميذ"]]}
+{"fn":"AliasScore","args":["code extra",["code"]]}
+{"fn":"MatchesAlias","args":["رمز مسار G123",["رمز","code"]]}
+{"fn":"MatchesAlias","args":["الجنس",["النوع","الجنس"]]}
+{"fn":"MatchesAlias","args":["لا شيء",["الرمز"]]}
+{"fn":"IsOnlyAlias","args":["الرمز:",["الرمز","code"]]}
+{"fn":"IsOnlyAlias","args":["الرمز：",["الرمز"]]}
+{"fn":"IsOnlyAlias","args":["الإسم",["الاسم"]]}
+{"fn":"IsOnlyAlias","args":["الرمز التلميذ",["الرمز"]]}
+{"fn":"IsOnlyAlias","args":["",[""]]}
+{"fn":"FindHeaderIndex","args":[["ملاحظات","الرمز","الاسم الشخصي"],["code","الرمز","رمز","cne"]]}
+{"fn":"FindHeaderIndex","args":[["code extra","code"],["code"]]}
+{"fn":"FindHeaderRow","args":[[["المملكة المغربية"],["المؤسسة: ثانوية ابن سينا"],["المستوى: الأولى باكالوريا"],["القسم: 1BACSE-2"],["الموسم الدراسي: 2024/2025"],[null,"الرمز","النسب","الاسم الشخصي","تاريخ الازدياد"],["1","G123456789","العلوي","يوسف","2008-03-12"]],60]}
+{"fn":"FindHeaderRow","args":[[["لا رأس"],["ما زال"]],10]}
+{"fn":"MapHeaderPositions","args":[["الرمز","الاسم الشخصي","الجنس"],{"Kind":"MassarStudents","Columns":{},"RequiredColumns":["code"],"MaxHeaderScanRows":60}]}
+{"fn":"MapHeaderPositions","args":[["الاسم العائلي","الجنس"],{"Kind":"MassarStudents","Columns":{},"RequiredColumns":["code","status"]}]}
+{"fn":"MapHeaderPositions","args":[["الرمز","النسب","الاسم"],{"Id":"t","Kind":"MassarStudents","Columns":{"code":["الرمز"],"familyName":["النسب","الاسم العائلي"],"firstName":["الاسم","الاسم الشخصي"]},"RequiredColumns":["code"],"Metadata":{},"MaxHeaderScanRows":60}]}
+{"fn":"ReadInlineValue","args":["الموسم الدراسي: 2024/2025",["الموسم الدراسي","السنة الدراسية","school year"]]}
+{"fn":"ReadInlineValue","args":["المؤسسة： مجموعة مدارس الأمل ",["المؤسسة","اسم المؤسسة"]]}
+{"fn":"ReadInlineValue","args":["بدون نقطتين",["المؤسسة"]]}
+{"fn":"ReadInlineValue","args":[": قيمة",["المؤسسة"]]}
+{"fn":"ReadLabeledValue","args":[[["المؤسسة","مجموعة مدارس الأمل"],["المستوى: الأولى إعدادي",""],["القسم",":","1APIC-1"]],["المؤسسة","اسم المؤسسة"],10]}
+{"fn":"ReadLabeledValue","args":[[["المستوى"],["الأولى باكالوريا"]],["المستوى","level"],1]}
+{"fn":"ReadLabeledValue","args":[[["الوضعية","—","منقطع"]],["الوضعية","status"],5]}
+{"fn":"ExtractMetadata","args":[[["المؤسسة","ثانوية ابن سينا"],["المستوى: الجذع المشترك",""],["القسم","1BACSE-2"],["الموسم الدراسي： 2024/2025"],["الرمز","النسب","الاسم"]],4,{"Kind":"MassarStudents","MaxHeaderScanRows":60,"Metadata":{},"Columns":{}}]}
+{"fn":"ExtractMetadata","args":[[["المؤسسة","بعد الرأس"]],0,{"MaxHeaderScanRows":60,"Metadata":{}}]}
+{"fn":"NormalizeLevel","args":[null]}
+{"fn":"NormalizeLevel","args":["   "]}
+{"fn":"NormalizeLevel","args":["1APIC"]}
+{"fn":"NormalizeLevel","args":["1APIC-2"]}
+{"fn":"NormalizeLevel","args":["١AP"]}
+{"fn":"NormalizeLevel","args":["6AP 1"]}
+{"fn":"NormalizeLevel","args":["2AC"]}
+{"fn":"NormalizeLevel","args":["2BACPC"]}
+{"fn":"NormalizeLevel","args":["2BAC PC"]}
+{"fn":"NormalizeLevel","args":["2BAC-PC-1"]}
+{"fn":"NormalizeLevel","args":["TCSF-1"]}
+{"fn":"NormalizeLevel","args":["1BACSEF"]}
+{"fn":"NormalizeLevel","args":["TCX"]}
+{"fn":"NormalizeLevel","args":["مستوى غير معروف"]}
+{"fn":"NormalizeLevel","args":["1BACX"]}
+{"fn":"NormalizeStatus","args":[null]}
+{"fn":"NormalizeStatus","args":[""]}
+{"fn":"NormalizeStatus","args":["active"]}
+{"fn":"NormalizeStatus","args":["ACTIVE"]}
+{"fn":"NormalizeStatus","args":["متمدرس"]}
+{"fn":"NormalizeStatus","args":["مُتَمَدْرِس"]}
+{"fn":"NormalizeStatus","args":["نشيط"]}
+{"fn":"NormalizeStatus","args":["مستمر"]}
+{"fn":"NormalizeStatus","args":["مسجل"]}
+{"fn":"NormalizeStatus","args":["dropout"]}
+{"fn":"NormalizeStatus","args":["منقطع"]}
+{"fn":"NormalizeStatus","args":["انقطاع"]}
+{"fn":"NormalizeStatus","args":["expelled"]}
+{"fn":"NormalizeStatus","args":["مفصول"]}
+{"fn":"NormalizeStatus","args":["فصل"]}
+{"fn":"NormalizeStatus","args":["مطرود"]}
+{"fn":"NormalizeStatus","args":["طرد"]}
+{"fn":"NormalizeStatus","args":["not enrolled"]}
+{"fn":"NormalizeStatus","args":["notenrolled"]}
+{"fn":"NormalizeStatus","args":["not_enrolled"]}
+{"fn":"NormalizeStatus","args":["NOT_ENROLLED"]}
+{"fn":"NormalizeStatus","args":["غير ملتحق"]}
+{"fn":"NormalizeStatus","args":["عدم الالتحاق"]}
+{"fn":"NormalizeStatus","args":["لم يلتحق"]}
+{"fn":"NormalizeStatus","args":["transferred in"]}
+{"fn":"NormalizeStatus","args":["transferred_in"]}
+{"fn":"NormalizeStatus","args":["وافد"]}
+{"fn":"NormalizeStatus","args":["تحويل"]}
+{"fn":"NormalizeStatus","args":["انتقال"]}
+{"fn":"NormalizeStatus","args":["inactive"]}
+{"fn":"NormalizeStatus","args":["وضعية مجهولة"]}
+{"fn":"MessageKey","args":["UNKNOWN_STUDENT"]}
+{"fn":"MessageKey","args":["FILE_READ_ERROR"]}
+{"fn":"MessageKey","args":[""]}
+{"fn":"ExtractCoverage","args":[[{"RowNumber":2,"Values":{"code":"'g12345","section":"1APIC-1"}},{"RowNumber":3,"Values":{"code":"G12345","section":"١APIC-1"}},{"RowNumber":4,"Values":{"code":"١٢٣٤٥.٠","section":""}},{"RowNumber":5,"Values":{"code":"67890.00","section":"القسم 1"}},{"RowNumber":6,"Values":{"code":"12345.50","section":"القسم 1"}},{"RowNumber":7,"Values":{"code":"12345٫00","section":"أ - 1"}}]]}

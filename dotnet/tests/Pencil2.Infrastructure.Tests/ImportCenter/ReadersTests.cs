@@ -1,4 +1,5 @@
 using ClosedXML.Excel;
+using Pencil2.Application.ImportCenter;
 using Pencil2.Infrastructure.ImportCenter.Readers;
 using Xunit;
 
@@ -22,6 +23,11 @@ public sealed class ReadersTests
             Assert.Equal(2, rows.Count);
             Assert.Equal("منقطع", rows[0].Values["status"]);
             Assert.Equal("غير ملتحق", rows[1].Values["status"]);
+            Assert.DoesNotContain("__source_row", rows[0].Values);
+            Assert.DoesNotContain("__sheet_year", rows[0].Values);
+            Assert.DoesNotContain("__sheet_school", rows[0].Values);
+            Assert.DoesNotContain("__section_from_sheet_name", rows[0].Values);
+            Assert.DoesNotContain("__level_from_sheet_name", rows[0].Values);
         }
         finally
         {
@@ -169,6 +175,212 @@ public sealed class ReadersTests
             {
                 File.Delete(tempFile);
             }
+        }
+    }
+
+    [Fact]
+    public async Task CsvReaderAddsMassarProvenanceUsingLogicalRecordNumbers()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), $"test-csv-provenance-{Guid.NewGuid():N}");
+        string fileName = "2099-2100 Filename School.csv";
+        string tempFile = Path.Combine(directory, fileName);
+        Directory.CreateDirectory(directory);
+        try
+        {
+            string csvContent = "المؤسسة: Explicit School\r\n" +
+                                "السنة الدراسية: 2025/2026\r\n" +
+                                "رمز مسار,الاسم الكامل\r\n" +
+                                "\r\n" +
+                                "S0001001,\"يوسف\r\nبنعلي\"\r\n";
+            await File.WriteAllTextAsync(tempFile, csvContent, System.Text.Encoding.UTF8);
+
+            ImportRow row = Assert.Single(
+                await new CsvReader().ReadAsync(tempFile, ImportKind.MassarStudents));
+
+            Assert.Equal(1, row.RowNumber);
+            Assert.Equal("2099-2100 Filename School", row.Values["__sheet"]);
+            Assert.Equal("5", row.Values["__source_row"]);
+            Assert.Equal("2025/2026", row.Values["__sheet_year"]);
+            Assert.Equal("Explicit School", row.Values["__sheet_school"]);
+            Assert.Equal("2025/2026", row.Values["schoolYear"]);
+            Assert.Equal("Explicit School", row.Values["school_name"]);
+            Assert.Equal("2099-2100 Filename School", row.Values["section"]);
+            Assert.Equal("2099-2100 Filename School", row.Values["level"]);
+            Assert.Equal("true", row.Values["__section_from_sheet_name"]);
+            Assert.Equal("true", row.Values["__level_from_sheet_name"]);
+        }
+        finally
+        {
+            if (File.Exists(tempFile))
+            {
+                File.Delete(tempFile);
+            }
+
+            Directory.Delete(directory);
+        }
+    }
+
+    [Fact]
+    public async Task CsvReaderDoesNotInferMassarMetadataFromItsFileName()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), $"test-csv-filename-{Guid.NewGuid():N}");
+        string fileName = "2099-2100 Filename School.csv";
+        string tempFile = Path.Combine(directory, fileName);
+        Directory.CreateDirectory(directory);
+        try
+        {
+            await File.WriteAllTextAsync(
+                tempFile,
+                "code,fullName\r\nS0001001,يوسف بنعلي\r\n",
+                System.Text.Encoding.UTF8);
+
+            ImportRow row = Assert.Single(
+                await new CsvReader().ReadAsync(tempFile, ImportKind.MassarStudents));
+
+            Assert.Equal("2", row.Values["__source_row"]);
+            Assert.DoesNotContain("__sheet_year", row.Values);
+            Assert.DoesNotContain("__sheet_school", row.Values);
+            Assert.DoesNotContain("schoolYear", row.Values);
+            Assert.True(string.IsNullOrWhiteSpace(row.Values["school_name"]));
+        }
+        finally
+        {
+            if (File.Exists(tempFile))
+            {
+                File.Delete(tempFile);
+            }
+
+            Directory.Delete(directory);
+        }
+    }
+
+    [Fact]
+    public async Task XlsxReaderAddsMassarProvenanceAndKeepsGlobalRowNumbers()
+    {
+        string tempFile = Path.Combine(Path.GetTempPath(), $"test-xlsx-provenance-{Guid.NewGuid():N}.xlsx");
+        try
+        {
+            using (var workbook = new XLWorkbook())
+            {
+                var hidden = workbook.Worksheets.Add("Hidden");
+                hidden.Cell(1, 1).Value = "code";
+                hidden.Cell(1, 2).Value = "fullName";
+                hidden.Cell(2, 1).Value = "HIDDEN";
+                hidden.Cell(2, 2).Value = "مخفي";
+                hidden.Visibility = XLWorksheetVisibility.Hidden;
+
+                var first = workbook.Worksheets.Add("First");
+                first.Cell(1, 1).Value = "المؤسسة: Explicit School";
+                first.Cell(2, 1).Value = "السنة الدراسية: 2025/2026";
+                first.Cell(3, 1).Value = "code";
+                first.Cell(3, 2).Value = "fullName";
+                first.Cell(5, 1).Value = "FIRST";
+                first.Cell(5, 2).Value = "الأول";
+
+                var second = workbook.Worksheets.Add("Second");
+                second.Cell(1, 1).Value = "code";
+                second.Cell(1, 2).Value = "fullName";
+                second.Cell(1, 3).Value = "section";
+                second.Cell(2, 1).Value = "SECOND";
+                second.Cell(2, 2).Value = "الثاني";
+                second.Cell(2, 3).Value = "Explicit Section";
+
+                workbook.SaveAs(tempFile);
+            }
+
+            var rows = await new XlsxReader().ReadAsync(tempFile, ImportKind.MassarStudents);
+
+            Assert.Collection(
+                rows,
+                first =>
+                {
+                    Assert.Equal(1, first.RowNumber);
+                    Assert.Equal("FIRST", first.Values["code"]);
+                    Assert.Equal("First", first.Values["__sheet"]);
+                    Assert.Equal("5", first.Values["__source_row"]);
+                    Assert.Equal("2025/2026", first.Values["__sheet_year"]);
+                    Assert.Equal("Explicit School", first.Values["__sheet_school"]);
+                    Assert.Equal("true", first.Values["__section_from_sheet_name"]);
+                    Assert.Equal("true", first.Values["__level_from_sheet_name"]);
+                },
+                second =>
+                {
+                    Assert.Equal(2, second.RowNumber);
+                    Assert.Equal("SECOND", second.Values["code"]);
+                    Assert.Equal("Second", second.Values["__sheet"]);
+                    Assert.Equal("2", second.Values["__source_row"]);
+                    Assert.DoesNotContain("__sheet_year", second.Values);
+                    Assert.DoesNotContain("__sheet_school", second.Values);
+                    Assert.Equal("Explicit Section", second.Values["section"]);
+                    Assert.Equal("Explicit Section", second.Values["level"]);
+                    Assert.DoesNotContain("__section_from_sheet_name", second.Values);
+                    Assert.DoesNotContain("__level_from_sheet_name", second.Values);
+                });
+        }
+        finally
+        {
+            if (File.Exists(tempFile))
+            {
+                File.Delete(tempFile);
+            }
+        }
+    }
+
+    [Fact]
+    public async Task XlsReaderSkipsHiddenSheetsOnlyForMassarStudents()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), $"test-xls-provenance-{Guid.NewGuid():N}");
+        string openXmlPath = Path.Combine(directory, "workbook.xlsx");
+        string xlsPath = Path.Combine(directory, "workbook.xls");
+        Directory.CreateDirectory(directory);
+        try
+        {
+            using (var workbook = new XLWorkbook())
+            {
+                var visible = workbook.Worksheets.Add("Visible");
+                visible.Cell(1, 1).Value = "code";
+                visible.Cell(1, 2).Value = "status";
+                visible.Cell(3, 1).Value = "VISIBLE";
+                visible.Cell(3, 2).Value = "active";
+
+                var hidden = workbook.Worksheets.Add("Hidden");
+                hidden.Cell(1, 1).Value = "code";
+                hidden.Cell(1, 2).Value = "status";
+                hidden.Cell(2, 1).Value = "HIDDEN";
+                hidden.Cell(2, 2).Value = "inactive";
+                hidden.Visibility = XLWorksheetVisibility.Hidden;
+
+                workbook.SaveAs(openXmlPath);
+            }
+
+            File.Copy(openXmlPath, xlsPath);
+
+            var massarRows = await new XlsReader().ReadAsync(xlsPath, ImportKind.MassarStudents);
+            ImportRow massarRow = Assert.Single(massarRows);
+            Assert.Equal("VISIBLE", massarRow.Values["code"]);
+            Assert.Equal("3", massarRow.Values["__source_row"]);
+            Assert.Equal("Visible", massarRow.Values["__sheet"]);
+
+            var statusRows = await new XlsReader().ReadAsync(xlsPath, ImportKind.StudentStatus);
+            Assert.Collection(
+                statusRows,
+                row => Assert.Equal("VISIBLE", row.Values["code"]),
+                row => Assert.Equal("HIDDEN", row.Values["code"]));
+            Assert.All(statusRows, row => Assert.DoesNotContain("__source_row", row.Values));
+        }
+        finally
+        {
+            if (File.Exists(openXmlPath))
+            {
+                File.Delete(openXmlPath);
+            }
+
+            if (File.Exists(xlsPath))
+            {
+                File.Delete(xlsPath);
+            }
+
+            Directory.Delete(directory);
         }
     }
 }

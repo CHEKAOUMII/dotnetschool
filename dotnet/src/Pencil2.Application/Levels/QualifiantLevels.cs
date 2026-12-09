@@ -105,4 +105,49 @@ public static class QualifiantLevels
         // Preserved quirk: the `other` fallback echoes the ORIGINAL section text.
         return ("other", section, 99);
     }
+
+    public static bool IsCoarseLevelCode(string? code)
+    {
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            return false;
+        }
+
+        string trimmed = code.Trim();
+        return string.Equals(trimmed, "TC", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "1BAC", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "2BAC", StringComparison.OrdinalIgnoreCase);
+    }
+
+    public static bool IsCoarseLevelLabel(string? label)
+    {
+        if (string.IsNullOrWhiteSpace(label))
+        {
+            return false;
+        }
+
+        string trimmed = label.Trim();
+        return IsCoarseLevelCode(trimmed)
+            || string.Equals(trimmed, "الجذع المشترك", StringComparison.Ordinal)
+            || string.Equals(trimmed, "الأولى باكالوريا", StringComparison.Ordinal)
+            || string.Equals(trimmed, "الأولى بكالوريا", StringComparison.Ordinal)
+            || string.Equals(trimmed, "الثانية باكالوريا", StringComparison.Ordinal)
+            || string.Equals(trimmed, "الثانية بكالوريا", StringComparison.Ordinal);
+    }
+
+    public static bool TryMatchSpecificTrack(string? section, out string levelCode, out string labelAr)
+    {
+        var matched = MatchLevelFromSection(section);
+        if (string.Equals(matched.Code, "other", StringComparison.Ordinal)
+            || IsCoarseLevelCode(matched.Code))
+        {
+            levelCode = string.Empty;
+            labelAr = string.Empty;
+            return false;
+        }
+
+        levelCode = matched.Code.ToUpperInvariant();
+        labelAr = matched.Name;
+        return true;
+    }
 }

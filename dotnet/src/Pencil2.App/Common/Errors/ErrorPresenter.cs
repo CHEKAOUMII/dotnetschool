@@ -1,5 +1,6 @@
 using System.Linq;
 using Pencil2.App.Services;
+using Pencil2.Contracts.Client;
 using Pencil2.Domain.Common;
 
 namespace Pencil2.App.Common.Errors;
@@ -26,9 +27,10 @@ internal static class ErrorPresenter
 
             case ErrorKind.Expected:
             {
-                string userMessage = ResolveExpectedMessage(classification.Root, localizer);
+                string userMessage = ResolveExpectedMessage(classification.Root, classification.MessageKey, localizer);
 
-                string? code = (classification.Root as UserFacingException)?.Code;
+                string? code = (classification.Root as UserFacingException)?.Code
+                    ?? (classification.Root as Pencil2ApiException)?.ErrorCode;
                 logger.Information(
                     "User-facing failure {ExceptionType} {ErrorCode}: {UserMessage}",
                     classification.Root.GetType().Name,
@@ -65,8 +67,28 @@ internal static class ErrorPresenter
     /// carries a specific contextual Arabic message (with no format arguments), preserve
     /// that specific message instead of clobbering it with a generic code bucket.
     /// </summary>
-    private static string ResolveExpectedMessage(Exception root, ILocalizer localizer)
+    private static string ResolveExpectedMessage(
+        Exception root,
+        string? messageKey,
+        ILocalizer localizer)
     {
+        if (root is Pencil2ApiException apiEx)
+        {
+            if (!string.IsNullOrWhiteSpace(messageKey)
+                && localizer.TryGetString(messageKey, out string apiLocalized))
+            {
+                return apiLocalized;
+            }
+
+            if (!string.IsNullOrWhiteSpace(apiEx.ErrorCode)
+                && localizer.TryGetString($"Errors.{apiEx.ErrorCode}", out string codeLocalized))
+            {
+                return codeLocalized;
+            }
+
+            return localizer.GetString(KnownFailureKeys.ServerUnavailable);
+        }
+
         if (root is UserFacingException userFacing
             && !string.IsNullOrWhiteSpace(userFacing.Code))
         {

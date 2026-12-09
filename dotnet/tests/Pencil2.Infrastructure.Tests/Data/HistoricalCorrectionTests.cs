@@ -53,8 +53,10 @@ public sealed class HistoricalCorrectionTests
         Assert.Equal(Cycle, audit.CycleCode);
         Assert.Equal(db.HistoricalId.ToString(CultureInfo.InvariantCulture), audit.EntityId);
         Assert.Equal(HistoricalStudentReason(VerifiedReason), audit.Reason);
-        Assert.Contains("Historical", audit.BeforeJson);
-        Assert.Contains("Corrected", audit.AfterJson);
+        Assert.DoesNotContain("Historical", audit.BeforeJson, StringComparison.Ordinal);
+        Assert.DoesNotContain("Corrected", audit.AfterJson, StringComparison.Ordinal);
+        Assert.Contains("\"FullName\":\"***\"", audit.BeforeJson, StringComparison.Ordinal);
+        Assert.Contains("\"FullName\":\"***\"", audit.AfterJson, StringComparison.Ordinal);
 
         BusinessRuleException refused = await Assert.ThrowsAsync<BusinessRuleException>(() =>
             db.Service.UpdateAsync(db.HistoricalId, fields));

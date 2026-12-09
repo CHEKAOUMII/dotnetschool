@@ -1,9 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" />
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlcipher" />
@@ -19,5 +20,9 @@
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Pencil2.Infrastructure.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Migrations/AcademicIntegrity.*.sql" LogicalName="Pencil2.Migrations.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Migrations/ArchivingCorrespondenceAndImportIntegrity.*.sql" LogicalName="Pencil2.Migrations.%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

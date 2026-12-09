@@ -14,7 +14,10 @@ public sealed class EfTeacherCorrectionStore(AmbientDbScope scope) : ITeacherCor
         Teacher? teacher = await lease.Context.Teachers.AsNoTracking()
             .SingleOrDefaultAsync(row => row.Id == teacherId, ct).ConfigureAwait(false);
         return teacher is null ? null : new TeacherCorrectionSnapshot(teacher.Id, teacher.SchoolYear,
-            teacher.UpdatedAt, TeacherCorrectionEffects.Cycles(lease.Context, teacher.Id, teacher.SchoolYear));
+            teacher.UpdatedAt, TeacherCorrectionEffects.Cycles(lease.Context, teacher.Id, teacher.SchoolYear))
+        {
+            FunctionCode = teacher.FunctionCode
+        };
     }
 
     public async Task UpdateAsync(TeacherCorrectionRequest request, CancellationToken ct = default)
@@ -24,13 +27,18 @@ public sealed class EfTeacherCorrectionStore(AmbientDbScope scope) : ITeacherCor
             row => row.Id == request.TeacherId && row.SchoolYear == request.Fields.SchoolYear, ct).ConfigureAwait(false);
         if (teacher is null || teacher.UpdatedAt != request.ExpectedUpdatedAt)
         {
-            throw new BusinessRuleException("تم تعديل بيانات الأستاذ في جلسة أخرى", "CONCURRENT_CHANGE");
+            throw TeacherPprConstraint.CreateConcurrentChange();
         }
 
         teacher.FullName = request.Fields.FullName;
         teacher.Ppr = request.Fields.Ppr;
         teacher.Subject = request.Fields.Subject;
         teacher.FunctionCode = request.Fields.FunctionCode;
+        if (request.FunctionMetadata is { } function)
+        {
+            teacher.FunctionTitle = function.FunctionTitle;
+            teacher.ScopeType = function.ScopeType;
+        }
         teacher.Phone = request.Fields.Phone;
         teacher.Email = request.Fields.Email;
         if (!lease.Context.ChangeTracker.HasChanges())
@@ -38,13 +46,6 @@ public sealed class EfTeacherCorrectionStore(AmbientDbScope scope) : ITeacherCor
             throw new BusinessRuleException("لا توجد تغييرات لتصحيحها.", "NO_CHANGES");
         }
 
-        try
-        {
-            await lease.Context.SaveChangesAsync(ct).ConfigureAwait(false);
-        }
-        catch (DbUpdateConcurrencyException ex)
-        {
-            throw new BusinessRuleException("تم تعديل بيانات الأستاذ في جلسة أخرى", "CONCURRENT_CHANGE", ex);
-        }
+        await TeacherPprConstraint.SaveChangesAsync(lease.Context, ct).ConfigureAwait(false);
     }
 }

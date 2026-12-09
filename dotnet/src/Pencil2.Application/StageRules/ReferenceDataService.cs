@@ -2,6 +2,7 @@
 // reference-data page and implemented by Infrastructure (EfReferenceDataService).
 // Every write is role-gated (IRuleEditAuthorizer) and reason-gated; the service
 // owns the custom-vs-official merge and the rule_change_log audit trail.
+using Pencil2.Domain.Grading;
 
 namespace Pencil2.Application.StageRules;
 
@@ -36,6 +37,7 @@ public sealed record ExamCountRuleView(
 /// <summary>Subject-weight rule row for display (basis points), official + custom + effective.</summary>
 public sealed record SubjectWeightRuleView(
     string CycleCode,
+    string LevelCode,
     string SubjectCode,
     string SubjectLabel,
     int? OfficialExamWeightBps,
@@ -65,7 +67,7 @@ public static class MissingRuleKinds
     /// <summary>No coefficient row resolves for the (level, stream) context.</summary>
     public const string Coefficient = "coefficient";
 
-    /// <summary>A subject with a coefficient has no (cycle, subject) weight row.</summary>
+    /// <summary>A subject with a coefficient has no weight row for the level or '*'.</summary>
     public const string Weight = "weight";
 
     /// <summary>A subject with a coefficient has no exam count for the level or '*'.</summary>
@@ -115,8 +117,7 @@ public interface IRuleEditAuthorizer
     bool CanEditRules { get; }
 }
 
-/// <summary>Reference-data read/write port (custom overrides, resets, labels, change log).</summary>
-public interface IReferenceDataService
+public interface IReferenceDataReader
 {
     Task<ReferenceDataCatalogs> GetCatalogsAsync(string cycleCode, CancellationToken ct = default);
 
@@ -135,7 +136,11 @@ public interface IReferenceDataService
     Task<IReadOnlyList<LookupLabelView>> GetLabelsAsync(string cycleCode, CancellationToken ct = default);
 
     Task<IReadOnlyList<RuleChangeLogView>> GetChangeLogAsync(int limit = 200, CancellationToken ct = default);
+}
 
+/// <summary>Reference-data read/write port (custom overrides and resets).</summary>
+public interface IReferenceDataService : IReferenceDataReader
+{
     Task<RuleEditResult> UpsertCustomCoefficientAsync(
         string schoolYear, CoefficientEdit edit, string? reason, string? memoRef, CancellationToken ct = default);
 
@@ -154,7 +159,7 @@ public interface IReferenceDataService
         string? reason, string? memoRef, CancellationToken ct = default);
 
     Task<RuleEditResult> ResetWeightToOfficialAsync(
-        string schoolYear, string cycleCode, string subjectCode,
+        string schoolYear, string cycleCode, string levelCode, string subjectCode,
         string? reason, string? memoRef, CancellationToken ct = default);
 
     Task<RuleEditResult> UpdateLabelAsync(
@@ -180,4 +185,69 @@ public static class ReferenceDataTables
 
     public static bool IsCatalogTable(string? tableName) =>
         tableName is not null && CatalogTables.Contains(tableName, StringComparer.Ordinal);
+}
+
+/// <summary>
+/// Canonical reference-data education levels belonging to each education cycle.
+/// Keeps section-derived track rows (e.g. TCSF, 1BACSH, 2BACSPF created for the
+/// sections.level_code FK) and cross-cycle level codes out of reference-data
+/// catalogs, grids, missing-rule contexts, and rule-package validation.
+/// </summary>
+public static class ReferenceDataCycleLevels
+{
+    private static readonly Dictionary<string, HashSet<string>> LevelsByCycle =
+        new(StringComparer.Ordinal)
+        {
+            [CycleCodes.Primary] = new(["1AP", "2AP", "3AP", "4AP", "5AP", "6AP"], StringComparer.OrdinalIgnoreCase),
+            [CycleCodes.Collegial] = new(["1APIC", "2APIC", "3APIC"], StringComparer.OrdinalIgnoreCase),
+            [CycleCodes.Qualifiant] = new(["TC", "1BAC", "2BAC"], StringComparer.OrdinalIgnoreCase),
+        };
+
+    public static bool BelongsToCycle(string? cycleCode, string? levelCode, bool allowWildcard = false)
+    {
+        if (string.IsNullOrWhiteSpace(cycleCode) || string.IsNullOrWhiteSpace(levelCode))
+        {
+            return false;
+        }
+
+        string cycle = cycleCode.Trim();
+        string level = levelCode.Trim();
+        if (allowWildcard && string.Equals(level, "*", StringComparison.Ordinal))
+        {
+            return CycleCodes.IsKnown(cycle);
+        }
+
+        return LevelsByCycle.TryGetValue(cycle, out HashSet<string>? allowed)
+            && allowed.Contains(level);
+    }
+
+    public static bool StreamBelongsToLevel(string? cycleCode, string? levelCode, string? streamCode)
+    {
+        if (string.IsNullOrWhiteSpace(cycleCode) || string.IsNullOrWhiteSpace(streamCode))
+        {
+            return false;
+        }
+
+        string cycle = cycleCode.Trim();
+        string stream = streamCode.Trim();
+        if (string.Equals(stream, "*", StringComparison.Ordinal))
+        {
+            return CycleCodes.IsKnown(cycle);
+        }
+
+        if (!string.Equals(cycle, CycleCodes.Qualifiant, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        string level = (levelCode ?? string.Empty).Trim();
+        if (level.Length == 0 || string.Equals(level, "*", StringComparison.Ordinal))
+        {
+            return LevelsByCycle[CycleCodes.Qualifiant]
+                .Any(prefix => stream.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+        }
+
+        return BelongsToCycle(cycle, level)
+            && stream.StartsWith(level, StringComparison.OrdinalIgnoreCase);
+    }
 }

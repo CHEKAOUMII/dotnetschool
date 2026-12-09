@@ -223,15 +223,27 @@ public sealed class AbsenceService
         ActorContext actor = _actor.Current;
         AccessPolicy.Require(actor, Capability.AbsencesWrite);
         string cycle = AccessPolicy.RequireCycle(actor);
-
-        AbsenceDto? row = await _repo.FindByIdAsync(id, ct).ConfigureAwait(false);
-        if (row is not null)
+        if (id <= 0)
         {
-            _guard.Require(AcademicWriteIntent.ForYear(Capability.AbsencesWrite, row.SchoolYear));
+            return 0;
         }
 
-        return await _unit.ExecuteAsync(
-            unitCt => _repo.DeleteByIdAsync(id, cycle, unitCt), ct).ConfigureAwait(false);
+        return await _unit.ExecuteAsync(async unitCt =>
+        {
+            AbsenceDto? row = await _repo.FindByIdAsync(id, unitCt).ConfigureAwait(false);
+            if (row is null || !string.Equals(row.CycleCode, cycle, StringComparison.Ordinal))
+            {
+                return 0;
+            }
+
+            if (string.IsNullOrWhiteSpace(row.SchoolYear))
+            {
+                throw new BusinessRuleException("السنة الدراسية غير صالحة.", AcademicWriteGuardErrorCodes.InvalidSchoolYear);
+            }
+
+            _guard.Require(AcademicWriteIntent.ForYear(Capability.AbsencesWrite, row.SchoolYear));
+            return await _repo.DeleteByIdAsync(id, cycle, unitCt).ConfigureAwait(false);
+        }, ct).ConfigureAwait(false);
     }
 
     public async Task<int> DeleteByYearAsync(string schoolYear, CancellationToken ct = default)
@@ -360,6 +372,11 @@ public sealed class AbsenceService
 
             List<string> affectedList = affectedCodes.ToList();
             string canonicalMonth = absenceDate.Month.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+            // Acquire deterministic per-(student, year, month) transaction locks BEFORE reading
+            // baseline oldDays so concurrent daily saves or monthly imports on PostgreSQL cannot
+            // compute stale deltas and double-count hours/days.
+            await _repo.AcquireMonthLocksAsync(year, canonicalMonth, affectedList, unitCt).ConfigureAwait(false);
 
             IReadOnlyList<AbsenceDay> oldDays = await _repo.GetDaysByStudentCodesAsync(
                 affectedList, year, cycle, unitCt).ConfigureAwait(false);

@@ -17,21 +17,14 @@ public sealed class EfInspectorRepository : IInspectorRepository
         _db = ambient ?? new AmbientDbScope(factory);
     }
 
-    public Task<IReadOnlyList<Inspector>> ListAsync(string schoolYear, CancellationToken ct = default)
+    public async Task<IReadOnlyList<Inspector>> ListAsync(string schoolYear, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(schoolYear);
-        using DbContextLease lease = _db.Lease();
-        return ListCoreAsync(lease.Context, schoolYear, ct);
-    }
-
-    private static async Task<IReadOnlyList<Inspector>> ListCoreAsync(
-        Pencil2DbContext context, string schoolYear, CancellationToken ct)
-    {
-        List<Inspector> rows = await context.Inspectors.AsNoTracking()
+        await using DbContextLease lease = _db.Lease();
+        return await lease.Context.Inspectors.AsNoTracking()
             .Where(i => i.SchoolYear == schoolYear)
             .OrderBy(i => i.LastName).ThenBy(i => i.FirstName).ThenBy(i => i.Id)
             .ToListAsync(ct).ConfigureAwait(false);
-        return rows;
     }
 
     public async Task<InspectorStats> GetStatsAsync(string schoolYear, DateOnly today, CancellationToken ct = default)
@@ -53,11 +46,11 @@ public sealed class EfInspectorRepository : IInspectorRepository
         return new InspectorStats(total, active, specialties, visits);
     }
 
-    public Task<Inspector?> GetAsync(int id, CancellationToken ct = default)
+    public async Task<Inspector?> GetAsync(int id, CancellationToken ct = default)
     {
-        using DbContextLease lease = _db.Lease();
-        return lease.Context.Inspectors.AsNoTracking()
-            .FirstOrDefaultAsync(i => i.Id == id, ct);
+        await using DbContextLease lease = _db.Lease();
+        return await lease.Context.Inspectors.AsNoTracking()
+            .FirstOrDefaultAsync(i => i.Id == id, ct).ConfigureAwait(false);
     }
 
     public async Task<IReadOnlyList<string>> GetSpecialtiesAsync(string schoolYear, CancellationToken ct = default)

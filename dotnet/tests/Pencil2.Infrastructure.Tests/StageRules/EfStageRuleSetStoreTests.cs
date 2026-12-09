@@ -76,7 +76,7 @@ public sealed class EfStageRuleSetStoreTests
     }
 
     [Fact]
-    public async Task StreamWithoutABulletinReportsMissingRule()
+    public async Task Seeded2BacsVtAndUnseededStreamFollowReferenceRules()
     {
         (Pencil2DbContextFactory factory, string dbPath) = await ProvisionAsync();
         try
@@ -89,11 +89,15 @@ public sealed class EfStageRuleSetStoreTests
                 RuleSet = payload,
             };
 
-            CoefficientResolution result =
+            CoefficientResolution svt =
                 StageRuleResolver.ResolveCoefficient("الرياضيات", "2BACSVT", input);
+            Assert.True(svt.Ok);
+            Assert.Equal(7, svt.Coefficient);
 
-            Assert.False(result.Ok);
-            Assert.Equal(StageRuleErrorCodes.MissingRule, result.Code);
+            CoefficientResolution unseeded =
+                StageRuleResolver.ResolveCoefficient("الرياضيات", "TCT", input);
+            Assert.False(unseeded.Ok);
+            Assert.Equal(StageRuleErrorCodes.MissingRule, unseeded.Code);
         }
         finally
         {
@@ -136,14 +140,25 @@ public sealed class EfStageRuleSetStoreTests
             RuleSetPayload collegial = await LoadPayloadAsync(factory, CycleCodes.Collegial);
             WeightsResolution technology = StageRuleResolver.ResolveWeights(
                 "التكنولوجيا",
-                new GradingContextInput { CycleCode = CycleCodes.Collegial, RuleSet = collegial });
-            Assert.False(technology.Ok);
-            Assert.Equal(StageRuleErrorCodes.MissingRule, technology.Code);
+                new GradingContextInput
+                {
+                    CycleCode = CycleCodes.Collegial,
+                    Section = "3APIC-1",
+                    RuleSet = collegial,
+                });
+            Assert.True(technology.Ok);
+            Assert.Equal(0.75, technology.ExamWeight);
+            Assert.Equal(0.25, technology.ActivityWeight);
 
             RuleSetPayload qualifiant = await LoadPayloadAsync(factory, CycleCodes.Qualifiant);
             WeightsResolution conduct = StageRuleResolver.ResolveWeights(
                 "المواظبة والسلوك",
-                new GradingContextInput { CycleCode = CycleCodes.Qualifiant, RuleSet = qualifiant });
+                new GradingContextInput
+                {
+                    CycleCode = CycleCodes.Qualifiant,
+                    LevelCode = "2BAC",
+                    RuleSet = qualifiant,
+                });
             Assert.True(conduct.Ok);
             Assert.Equal(1.0, conduct.ExamWeight);
             Assert.Equal(0.0, conduct.ActivityWeight);

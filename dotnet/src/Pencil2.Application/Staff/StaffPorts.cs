@@ -170,6 +170,22 @@ public interface ICompensationRepository
     Task<IReadOnlyList<CompensationSession>> ListByYearAsync(
         string schoolYear, CancellationToken ct = default);
 
+    /// <summary>
+    /// Completed sessions in one data school year whose completion date is
+    /// <paramref name="day"/>, or whose completion date is absent and whose
+    /// absence date is <paramref name="day"/>. No 60-day retention cap, so a
+    /// completion of an earlier absence and a historical null completion date
+    /// stay visible. The default filters <see cref="ListByYearAsync"/>; stores
+    /// replace it with a targeted query.
+    /// </summary>
+    async Task<IReadOnlyList<CompensationSession>> ListCompletedOnDateAsync(
+        string schoolYear, DateOnly day, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(schoolYear);
+        IReadOnlyList<CompensationSession> yearRows = await ListByYearAsync(schoolYear, ct).ConfigureAwait(false);
+        return yearRows.Where(row => row.Compensated && (row.CompensatedDate ?? row.AbsenceDate) == day).ToList();
+    }
+
     Task<int> CountFilteredAsync(CompensationFilter filter, CancellationToken ct = default);
 
     /// <summary>toggleCompensated: sets compensated + compensated_date = today / NULL.</summary>

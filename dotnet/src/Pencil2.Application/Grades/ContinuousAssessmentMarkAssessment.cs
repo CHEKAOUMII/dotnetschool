@@ -20,7 +20,7 @@ internal static class ContinuousAssessmentMarkAssessment
     public const string UnspecifiedTitle = "تقييم غير محدد";
 
     private static readonly Regex ParentheticalExam = new(
-        @"\(\s*فرض\s*([0-9٠-٩]+)\s*\)\s*$",
+        @"\(\s*(?:ال)?فرض\s*([0-9٠-٩]+|الأول|الاول|الثاني|الثالث|الرابع)\s*\)\s*$",
         RegexOptions.CultureInvariant | RegexOptions.Compiled);
 
     private static readonly Regex DashOral = new(
@@ -40,13 +40,7 @@ internal static class ContinuousAssessmentMarkAssessment
         string rawSubject = (grade.Subject ?? string.Empty).Trim();
         (string? extendedCode, string? extendedBase) = ParseExtended(rawSubject);
         string legacySubject = extendedBase ?? SubjectAveraging.NormalizeSubjectName(rawSubject);
-        string? explicitSubject = NormalizeCode(grade.SubjectCode);
-        string? subjectCode = explicitSubject ?? MassarSubjectAliases.ResolveCode(legacySubject);
-        string display = SubjectCatalog.GetLabel(subjectCode) ?? legacySubject;
-        if (display.Length == 0)
-        {
-            display = UnspecifiedTitle;
-        }
+        SubjectIdentity subject = ResolveSubject(grade.SubjectCode, legacySubject);
 
         string? explicitAssessment = NormalizeCode(grade.Assessment);
         string? code = null;
@@ -58,7 +52,9 @@ internal static class ContinuousAssessmentMarkAssessment
         }
         else
         {
-            code = LegacyAssessmentSuffix.Parse(rawSubject) ?? extendedCode;
+            string storedSubjectCode = grade.SubjectCode ?? string.Empty;
+            code = LegacyAssessmentSuffix.Parse(rawSubject) ?? extendedCode
+                ?? LegacyAssessmentSuffix.Parse(storedSubjectCode) ?? ParseExtended(storedSubjectCode).Code;
         }
 
         bool unrecognizedSuffix = code is null
@@ -71,9 +67,9 @@ internal static class ContinuousAssessmentMarkAssessment
         return new ResolvedMark
         {
             Grade = grade,
-            SubjectKey = subjectCode is not null ? "CODE:" + subjectCode : "LEGACY:" + display,
-            SubjectCode = subjectCode,
-            DisplaySubject = display,
+            SubjectKey = subject.Key,
+            SubjectCode = subject.Code,
+            DisplaySubject = subject.Label.Length == 0 ? UnspecifiedTitle : subject.Label,
             Semester = StudentGradeIdentity.NormalizeSemester(grade.Semester),
             Position = position,
             Code = code,
@@ -81,6 +77,36 @@ internal static class ContinuousAssessmentMarkAssessment
             UnrecognizedSuffix = unrecognizedSuffix,
             UnspecifiedLabel = unspecifiedLabel,
         };
+    }
+
+    public static SubjectIdentity ResolveReferenceSubject(string? code, string? label) =>
+        ResolveSubject(code, BaseSubjectLabel(label));
+
+    private static SubjectIdentity ResolveSubject(string? rawCode, string baseLabel)
+    {
+        string codeLabel = (rawCode ?? string.Empty).Trim();
+        string baseCodeLabel = BaseSubjectLabel(codeLabel);
+        string? canonical = MassarSubjectAliases.ResolveCode(codeLabel)
+            ?? MassarSubjectAliases.ResolveCode(baseLabel)
+            ?? MassarSubjectAliases.ResolveCode(baseCodeLabel);
+        if (canonical is not null)
+        {
+            return new SubjectIdentity(canonical, SubjectCatalog.GetLabel(canonical) ?? baseLabel);
+        }
+
+        string display = baseLabel.Length > 0 ? baseLabel : baseCodeLabel;
+        // Older imports used an assessment-suffixed label as the subject code.
+        string? code = codeLabel == baseCodeLabel
+            && (baseLabel.Length == 0 || !string.Equals(codeLabel, display, StringComparison.OrdinalIgnoreCase))
+            ? NormalizeCode(codeLabel)
+            : null;
+        return new SubjectIdentity(code, display);
+    }
+
+    private static string BaseSubjectLabel(string? label)
+    {
+        string value = (label ?? string.Empty).Trim();
+        return ParseExtended(value).BaseSubject ?? SubjectAveraging.NormalizeSubjectName(value);
     }
 
     public static string HeaderFor(string? code)
@@ -203,6 +229,11 @@ internal static class ContinuousAssessmentMarkAssessment
 
     private static string? NormalizeCode(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim().ToUpperInvariant();
+
+    internal readonly record struct SubjectIdentity(string? Code, string Label)
+    {
+        public string Key => Code is not null ? "CODE:" + Code : "LEGACY:" + Label;
+    }
 
     internal sealed class ResolvedMark
     {

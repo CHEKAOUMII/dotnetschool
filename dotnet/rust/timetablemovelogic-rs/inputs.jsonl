@@ -1,0 +1,27 @@
+{"fn":"BuildSlotKey","args":["الاثنين","Morning","H1"]}
+{"fn":"BuildSlotKey","args":["الأحد","Afternoon","H4"]}
+{"fn":"BuildSlotKey","args":["","", ""]}
+{"fn":"BuildSlotKey","args":["day|with","period|type","h2"]}
+{"fn":"GetConsecutivePeriods","args":["H1",1,null]}
+{"fn":"GetConsecutivePeriods","args":["H1",4,"Morning"]}
+{"fn":"GetConsecutivePeriods","args":["H2",8,"Morning"]}
+{"fn":"GetConsecutivePeriods","args":["H3",2,"Afternoon"]}
+{"fn":"GetConsecutivePeriods","args":["H4",3,null]}
+{"fn":"GetConsecutivePeriods","args":["h1",4,"Morning"]}
+{"fn":"GetConsecutivePeriods","args":[" H1 ",4,"Morning"]}
+{"fn":"GetConsecutivePeriods","args":["H5",4,"Morning"]}
+{"fn":"GetConsecutivePeriods","args":[null,4,"Morning"]}
+{"fn":"GetConsecutivePeriods","args":["H1",0,null]}
+{"fn":"GetConsecutivePeriods","args":["H1",-2,null]}
+{"fn":"GetConsecutivePeriods","args":["H1",2147483647,null]}
+{"fn":"HasInternalGap","args":[[]]}
+{"fn":"HasInternalGap","args":[[false]]}
+{"fn":"HasInternalGap","args":[[true]]}
+{"fn":"HasInternalGap","args":[[true,true]]}
+{"fn":"HasInternalGap","args":[[true,false,true]]}
+{"fn":"HasInternalGap","args":[[true,false,false,true]]}
+{"fn":"HasInternalGap","args":[[false,true,false,true,false]]}
+{"fn":"HasInternalGap","args":[[false,true,true,false]]}
+{"fn":"HasInternalGap","args":[[false,true,false,false]]}
+{"fn":"HasInternalGap","args":[[true,false,false,false,true,true]]}
+{"fn":"HasInternalGap","args":[[false,false,false,false]]}

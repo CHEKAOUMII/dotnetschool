@@ -1,0 +1,105 @@
+<UserControl x:Class="Pencil2.App.Grades.Views.GradeSheetOverviewView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="urn:pencil2-ui"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}">
+  <ui:PageScaffold Title="كشف النقط"
+                   Subtitle="عرض نقط القسم حسب الدورة من الخادم المركزي، دون حفظ أو إصدار"
+                   Badge="{Binding SchoolYearLabel}">
+    <ui:PageScaffold.Filters>
+      <StackPanel>
+        <WrapPanel Margin="0,0,0,8">
+          <TextBlock Text="القراءة فقط. حفظ النقط والنتائج وإصدارها غير متاح في الوضع التجريبي للخادم."
+                     Style="{StaticResource Ui.Text.BodyStrong}" Margin="0,0,12,0" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding ScopeSummary}" Style="{StaticResource Ui.Text.Muted}" />
+        </WrapPanel>
+        <WrapPanel>
+          <ui:FormField Label="القسم" Width="160" Margin="0,0,12,12">
+            <ui:LookupPicker ItemsSource="{Binding SectionOptions}"
+                             DisplayMemberPath="LabelAr"
+                             SecondaryMemberPath="LabelFr"
+                             IdentifierMemberPath="Code"
+                             SelectedValuePath="Value"
+                             SelectedValue="{Binding SelectedSection, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             Placeholder="اختر القسم"
+                             AutomationProperties.Name="القسم لكشف النقط" />
+          </ui:FormField>
+          <ui:FormField Label="المادة" Width="180" Margin="0,0,12,12">
+            <ui:LookupPicker ItemsSource="{Binding SubjectOptions}"
+                             DisplayMemberPath="LabelAr"
+                             SecondaryMemberPath="LabelFr"
+                             IdentifierMemberPath="Code"
+                             SelectedValuePath="Value"
+                             SelectedValue="{Binding SelectedSubject, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             Placeholder="كل المواد"
+                             AutomationProperties.Name="المادة لكشف النقط" />
+          </ui:FormField>
+          <ui:FormField Label="الدورة" Width="160" Margin="0,0,12,12">
+            <ui:LookupPicker ItemsSource="{Binding SemesterOptions}"
+                             DisplayMemberPath="LabelAr"
+                             SecondaryMemberPath="LabelFr"
+                             IdentifierMemberPath="Code"
+                             SelectedValuePath="Value"
+                             SelectedValue="{Binding SelectedSemester, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                             Placeholder="اختر الدورة"
+                             AutomationProperties.Name="الدورة لكشف النقط" />
+          </ui:FormField>
+          <Button Content="تحميل كشف النقط" Command="{Binding LoadCommand}"
+                  Style="{StaticResource Ui.Button.Toolbar}" VerticalAlignment="Bottom" Margin="0,0,0,12"
+                  AutomationProperties.Name="تحميل كشف النقط للقراءة فقط" />
+        </WrapPanel>
+      </StackPanel>
+    </ui:PageScaffold.Filters>
+
+    <ui:StateView IsBusy="{Binding IsBusy}"
+                  BusyText="جارٍ تحميل كشف النقط…"
+                  IsEmpty="{Binding IsEmpty}"
+                  EmptyIcon="{x:Static ui:Icons.Document}">
+      <ui:StateView.Style>
+        <Style TargetType="ui:StateView" BasedOn="{StaticResource Ui.StateView}">
+          <Setter Property="EmptyTitle" Value="لم يُحمّل كشف النقط بعد" />
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding HasLoadedCurrentScope}" Value="True">
+              <Setter Property="EmptyTitle" Value="لا توجد نقط للنطاق المحدد" />
+              <Setter Property="EmptyText" Value="اختر قسمًا أو دورة أخرى من القوائم المسجلة، ثم حمّل الكشف." />
+            </DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </ui:StateView.Style>
+
+      <DataGrid ItemsSource="{Binding OverviewRows}"
+                AutoGenerateColumns="False"
+                CanUserAddRows="False"
+                CanUserDeleteRows="False"
+                IsReadOnly="True"
+                SelectionMode="Single"
+                AutomationProperties.Name="جدول كشف النقط للقراءة فقط">
+        <DataGrid.Columns>
+          <DataGridTextColumn Header="رمز التلميذ" Binding="{Binding StudentCode}"
+                              IsReadOnly="True" Width="Auto"
+                              ElementStyle="{StaticResource Ui.Cell.Number}" />
+          <DataGridTextColumn Header="الاسم" Binding="{Binding StudentName}"
+                              IsReadOnly="True" Width="2*"
+                              ElementStyle="{StaticResource Ui.Text.Body}" />
+          <DataGridTextColumn Header="المادة" Binding="{Binding SubjectName}"
+                              IsReadOnly="True"
+                              ElementStyle="{StaticResource Ui.Text.Body}" />
+          <DataGridTextColumn Header="التقييم" Binding="{Binding AssessmentKey}"
+                              IsReadOnly="True"
+                              ElementStyle="{StaticResource Ui.Text.Body}" />
+          <DataGridTextColumn Header="النقطة" Binding="{Binding ScoreText}"
+                              IsReadOnly="True" Width="120"
+                              ElementStyle="{StaticResource Ui.Cell.Number}" />
+        </DataGrid.Columns>
+      </DataGrid>
+    </ui:StateView>
+
+    <ui:PageScaffold.Footer>
+      <ui:InfoBar Message="{Binding StatusMessage}"
+                  Visibility="{Binding StatusMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
+                  AutomationProperties.LiveSetting="Polite"
+                  Margin="0" />
+    </ui:PageScaffold.Footer>
+  </ui:PageScaffold>
+</UserControl>

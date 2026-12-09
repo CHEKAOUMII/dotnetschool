@@ -273,7 +273,13 @@ public sealed class NotesCcWorkbookBuilder
 
     private static void WriteMark(IXLCell cell, NotesCcFixtureMark mark)
     {
-        if (mark.RawText is not null)
+        if (mark.FormulaA1 is not null)
+        {
+            // ClosedXML saves formula cells without a cached value, matching
+            // the uncached-formula workbook shape under test.
+            cell.FormulaA1 = mark.FormulaA1;
+        }
+        else if (mark.RawText is not null)
         {
             cell.Value = mark.RawText;
         }
@@ -408,6 +414,12 @@ public sealed class NotesCcFixtureStudent
         return this;
     }
 
+    public NotesCcFixtureStudent WithFormulaMark(string marker, string formulaA1, string? absence = " ")
+    {
+        Marks[marker] = new NotesCcFixtureMark { FormulaA1 = formulaA1, Absence = absence };
+        return this;
+    }
+
     public NotesCcFixtureStudent WithAbsence(string marker, string absence = "مبرر")
     {
         Marks[marker] = new NotesCcFixtureMark { Absence = absence };
@@ -425,6 +437,8 @@ public sealed class NotesCcFixtureStudent
 public sealed class NotesCcFixtureMark
 {
     public double? Value { get; init; }
+
+    public string? FormulaA1 { get; init; }
 
     public string? RawText { get; init; }
 

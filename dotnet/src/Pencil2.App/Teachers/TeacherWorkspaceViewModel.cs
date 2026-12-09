@@ -5,6 +5,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
+using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Documents;
 using Pencil2.App.Common.Errors;
@@ -29,6 +30,7 @@ public sealed partial class TeacherWorkspaceViewModel : PageViewModel
     private readonly IDocumentOutputService? _documents;
     private readonly ITeacherDocumentPrintService? _printer;
     private readonly TimeProvider _clock;
+    private readonly ILocalizer _localizer;
     private TeacherTeachingData? _data;
     private TeacherProfileDetailsSnapshot? _profile;
     private int _teacherId;
@@ -40,6 +42,9 @@ public sealed partial class TeacherWorkspaceViewModel : PageViewModel
     private bool _hasTeacher;
     private bool _isEditable;
     private bool _isEditorOpen;
+    private bool _isEditorHostActive;
+    private int _editorOpenGeneration;
+    private CancellationTokenSource? _editorOpenCancellation;
     private bool _showSeal;
     private readonly IAsyncRelayCommand _reloadAfterEditorCommand;
     public TeacherWorkspaceViewModel(
@@ -52,7 +57,8 @@ public sealed partial class TeacherWorkspaceViewModel : PageViewModel
         ISchoolIdentityStore? identity = null,
         IDocumentOutputService? documents = null,
         ITeacherDocumentPrintService? printer = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        ILocalizer? localizer = null)
         : base(errors)
     {
         ArgumentNullException.ThrowIfNull(profiles);
@@ -66,11 +72,13 @@ public sealed partial class TeacherWorkspaceViewModel : PageViewModel
         _documents = documents;
         _printer = printer;
         _clock = clock ?? TimeProvider.System;
+        _localizer = localizer ?? new ResxLocalizer();
         Qualifications = [];
         ServiceHistory = [];
         WorkloadOptions = [.. TeacherWorkloadReference.Options.Select(h =>
             new TeacherWorkloadReferenceOption(h,
-                h == TeacherWorkloadReference.PreparatoryWeeklyHours ? "الإعدادي — 24 ساعة" : "التأهيلي — 21 ساعة"))];        SaveProfileCommand = GuardedCommand(ct => SaveProfileAsync(ct), () => CanSaveProfile);
+                h == TeacherWorkloadReference.PreparatoryWeeklyHours ? "الإعدادي — 24 ساعة" : "التأهيلي — 21 ساعة"))];
+        SaveProfileCommand = GuardedCommand(ct => SaveProfileAsync(ct), () => CanSaveProfile);
         ReloadCommand = GuardedCommand(ct => ReloadAsync(ct), () => TeacherId > 0 && !IsBusy);
         OpenEditorCommand = GuardedCommand(ct => OpenEditorAsync(ct), () => CanEditCore);
         CloseEditorCommand = GuardedSyncCommand(CloseEditor);
@@ -84,7 +92,7 @@ public sealed partial class TeacherWorkspaceViewModel : PageViewModel
             ct => PreviewPersonalFormAsync(ct), () => CanPreviewPersonalForm && !IsBusy);
         PrintPersonalFormCommand = GuardedCommand(
             ct => PrintPersonalFormAsync(ct), () => CanPrintPersonalForm && !IsBusy);
-        CloseCommand = GuardedSyncCommand(RequestReturnToList, () => !IsBusy);
+        CloseCommand = GuardedSyncCommand(RequestReturnToList, CanCloseWorkspace);
         _reloadAfterEditorCommand = GuardedCommand(ct => ReloadAfterEditorAsync(ct), () => HasTeacher);
         if (_detail is not null)
         {
@@ -95,12 +103,16 @@ public sealed partial class TeacherWorkspaceViewModel : PageViewModel
         if (_editor is not null)
         {
             _editor.Saved += OnEditorSaved;
+            _editor.CloseRequested += OnEditorCloseRequested;
+            _editor.PropertyChanged += OnEditorPropertyChanged;
         }
     }
 
-    public event EventHandler? CloseRequested;    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string? _nationality;
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string? _salaryScale;
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string? _institutionAppointmentDate;
+    public event EventHandler? CloseRequested;
+
+    [ObservableProperty] private string? _nationality;
+    [ObservableProperty] private string? _salaryScale;
+    [ObservableProperty] private string? _institutionAppointmentDate;
 
     public DateTime? InstitutionAppointmentDateSelectedDate
     {
@@ -116,33 +128,34 @@ public sealed partial class TeacherWorkspaceViewModel : PageViewModel
     partial void OnInstitutionAppointmentDateChanged(string? value) =>
         OnPropertyChanged(nameof(InstitutionAppointmentDateSelectedDate));
 
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string? _lastAcademicQualificationType;
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string? _lastAcademicQualificationTitle;
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string? _lastAcademicQualificationSpecialty;
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string? _lastAcademicQualificationInstitution;
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string? _lastAcademicQualificationYear;
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string? _lastProfessionalQualificationTitle;
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string? _lastProfessionalQualificationSpecialty;
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string? _lastProfessionalQualificationInstitution;
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string? _lastProfessionalQualificationYear;    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string? _inspectionScoreText;
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string? _inspectionYear;
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string? _administrativeScoreText;
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string? _childrenCountText;
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string _spouseEmploymentOption = string.Empty;
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string? _spousePpr;
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string? _weeklySupportHoursText;
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string? _weeklyActivityHoursText;
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string? _supportNote;
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string? _activityNote;
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private string? _notes;
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private TeacherWorkloadReferenceOption? _selectedReferenceOption;
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private TeacherCardScopeOption _selectedCardScopeOption =
+    [ObservableProperty] private string? _lastAcademicQualificationType;
+    [ObservableProperty] private string? _lastAcademicQualificationTitle;
+    [ObservableProperty] private string? _lastAcademicQualificationSpecialty;
+    [ObservableProperty] private string? _lastAcademicQualificationInstitution;
+    [ObservableProperty] private string? _lastAcademicQualificationYear;
+    [ObservableProperty] private string? _lastProfessionalQualificationTitle;
+    [ObservableProperty] private string? _lastProfessionalQualificationSpecialty;
+    [ObservableProperty] private string? _lastProfessionalQualificationInstitution;
+    [ObservableProperty] private string? _lastProfessionalQualificationYear;
+    [ObservableProperty] private string? _inspectionScoreText;
+    [ObservableProperty] private string? _inspectionYear;
+    [ObservableProperty] private string? _administrativeScoreText;
+    [ObservableProperty] private string? _childrenCountText;
+    [ObservableProperty] private string _spouseEmploymentOption = string.Empty;
+    [ObservableProperty] private string? _spousePpr;
+    [ObservableProperty] private string? _weeklySupportHoursText;
+    [ObservableProperty] private string? _weeklyActivityHoursText;
+    [ObservableProperty] private string? _supportNote;
+    [ObservableProperty] private string? _activityNote;
+    [ObservableProperty] private string? _notes;
+    [ObservableProperty] private TeacherWorkloadReferenceOption? _selectedReferenceOption;
+    [ObservableProperty] private TeacherCardScopeOption _selectedCardScopeOption =
         new(TeacherCardScope.Comprehensive, "جامعة — كل الأقسام المختارة");
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private bool _cardIncludeContact = true;
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private bool _cardIncludeQualifications = true;
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private bool _cardIncludeFamily = true;
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private bool _cardIncludeService = true;
-    [CommunityToolkit.Mvvm.ComponentModel.ObservableProperty] private bool _cardIncludeTeaching = true;
+    [ObservableProperty] private bool _cardIncludeContact = true;
+    [ObservableProperty] private bool _cardIncludeQualifications = true;
+    [ObservableProperty] private bool _cardIncludeFamily = true;
+    [ObservableProperty] private bool _cardIncludeService = true;
+    [ObservableProperty] private bool _cardIncludeTeaching = true;
     public TeacherDetailViewModel? Detail => _detail;
     public TeacherEditorViewModel? Editor => _editor;
     public ObservableCollection<TeacherQualificationRow> Qualifications { get; }
@@ -169,26 +182,24 @@ public sealed partial class TeacherWorkspaceViewModel : PageViewModel
                 return "—";
             }
             MinistryFunctionClassification scope = MinistryFunctionClassifier.Classify(teacher.FunctionCode);
-            bool institutionWide = string.Equals(teacher.ScopeType, "institution_wide", StringComparison.Ordinal)
+            bool institutionWide = string.Equals(teacher.ScopeType, MinistryFunctionClassifier.ScopeTypes.InstitutionWide, StringComparison.Ordinal)
                 || scope.ScopeType == TeacherScopeType.InstitutionWide;
             return institutionWide ? "مشترك على مستوى المؤسسة" : "مكلّف";
         }
     }
     public string Initials => BuildInitials(FullName);
-    public bool ShowReadOnlyNotice => HasTeacher && !IsEditable;
+    public bool IsArchived => _data?.Teacher.IsArchived == true;
+    public string ArchiveDateLabel => _data?.Teacher.ArchivedAt is DateTime archivedAt
+        ? _localizer.GetString("RosterArchive_Date", archivedAt.ToLocalTime().ToString("dd/MM/yyyy", CultureInfo.InvariantCulture))
+        : string.Empty;
+    public bool ShowReadOnlyNotice => HasTeacher && !IsEditable && !IsArchived;
     public bool IsEditorOpen
     {
         get => _isEditorOpen;
-        set
-        {
-            if (SetProperty(ref _isEditorOpen, value) && !value)
-            {
-                _editor?.Cancel();
-                OnPropertyChanged(nameof(CanEditCore));
-            }
-        }
+        private set => SetProperty(ref _isEditorOpen, value);
     }
-    public bool CanEditCore => HasTeacher && _editor is not null && !IsBusy;
+    public bool CanEditCore =>
+        _isEditorHostActive && HasTeacher && !IsArchived && _editor is not null && !IsBusy && !IsEditorOpen;
     public bool CanSaveProfile => HasTeacher && IsEditable && !IsBusy;
     public string? StatusMessage
     {
@@ -270,10 +281,23 @@ public sealed partial class TeacherWorkspaceViewModel : PageViewModel
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        if (e.PropertyName is null or nameof(IsBusy) or nameof(HasTeacher)
+        if (e.PropertyName is null or nameof(IsBusy) or nameof(HasTeacher) or nameof(IsEditorOpen)
             or nameof(IsEditable) or nameof(HasLessons))
         {
             NotifyOutputState();
+        }
+
+        if (e.PropertyName != nameof(IsDirty))
+        {
+            NotifyDirtyChanged();
+        }
+    }
+
+    private void OnEditorPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is null or nameof(TeacherEditorViewModel.IsDirty))
+        {
+            NotifyDirtyChanged();
         }
     }
 
@@ -301,6 +325,13 @@ public sealed partial class TeacherWorkspaceViewModel : PageViewModel
     public async Task<bool> LoadAsync(
         int teacherId, string schoolYear, string cycleCode, CancellationToken ct = default)
     {
+        CancelPendingEditorOpen();
+        _isEditorHostActive = false;
+        if (IsEditorOpen || _editor?.IsDirty == true)
+        {
+            _editor?.Cancel();
+        }
+        IsEditorOpen = false;
         using IDisposable busy = BeginBusy();
         StatusMessage = null;
         StatusIsError = false;
@@ -343,7 +374,7 @@ public sealed partial class TeacherWorkspaceViewModel : PageViewModel
         TeacherId = teacherId;
         SchoolYear = result.Data.Teacher.SchoolYear;
         CycleCode = cycleCode.Trim();
-        IsEditable = _profiles.IsWritable(SchoolYear);
+        IsEditable = !IsArchived && _profiles.IsWritable(SchoolYear);
         PopulateProfileFields(_profile);
         BuildDisplayRows();
         BuildTeachingRows();
@@ -351,6 +382,7 @@ public sealed partial class TeacherWorkspaceViewModel : PageViewModel
         {
             await _detail.LoadAsync(teacherId, ct).ConfigureAwait(true);
         }
+        _isEditorHostActive = true;
         HasTeacher = true;
         MarkClean();
         NotifyLoadedState();
@@ -515,6 +547,8 @@ public sealed partial class TeacherWorkspaceViewModel : PageViewModel
         OnPropertyChanged(nameof(SchoolYear));
         OnPropertyChanged(nameof(CycleCode));
         OnPropertyChanged(nameof(IsEditable));
+        OnPropertyChanged(nameof(IsArchived));
+        OnPropertyChanged(nameof(ArchiveDateLabel));
         OnPropertyChanged(nameof(ShowReadOnlyNotice));
         OnPropertyChanged(nameof(ReferenceHoursText));
         OnPropertyChanged(nameof(TeachingHoursText));

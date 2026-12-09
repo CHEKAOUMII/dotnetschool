@@ -1445,6 +1445,62 @@ public sealed class ShellViewModelTests
         Assert.Equal(2, preview.BeginCloseCalls);
     }
 
+    [Fact]
+    public async Task ShellWindowTopBarComboBoxesStaySynchronizedAcrossSwitchesAndCancellation()
+    {
+        await WpfTestApp.Run(async () =>
+        {
+            ResxLocalizer localizer = new();
+            WpfMessageService messages = new(localizer);
+            PageRegistry registry = new();
+            TrackingNavigationService navigation = new();
+            TrackingCycleProvider cycleProvider = new();
+            TrackingSchoolYearProvider yearProvider = new();
+
+            using ShellViewModel vm = NewShell(
+                registry, navigation, messages, localizer, cycleProvider, yearProvider);
+            await vm.LoadCyclesAsync();
+            await vm.LoadSchoolYearsAsync();
+            await vm.NavigateCommand.ExecuteAsync("students-list");
+
+            var window = new ShellWindow { DataContext = vm, ShowInTaskbar = false };
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+
+                var yearSwitch = Assert.IsType<System.Windows.Controls.ComboBox>(window.FindName("SchoolYearSwitch"));
+                var cycleSwitch = Assert.IsType<System.Windows.Controls.ComboBox>(window.FindName("CycleSwitch"));
+
+                Assert.Equal("2025/2026", yearSwitch.SelectedItem);
+                Assert.Equal("secondary_collegial", Assert.IsType<CycleOption>(cycleSwitch.SelectedItem).CycleCode);
+
+                // Switching cycle must keep the school-year ComboBox populated and selected.
+                await vm.SwitchCycleAsync("secondary_qualifiant");
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+                Assert.Equal("2025/2026", yearSwitch.SelectedItem);
+                Assert.Equal("secondary_qualifiant", Assert.IsType<CycleOption>(cycleSwitch.SelectedItem).CycleCode);
+
+                // Switching year must keep the cycle ComboBox populated and selected.
+                await vm.SwitchSchoolYearAsync("2026/2027");
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+                Assert.Equal("2026/2027", yearSwitch.SelectedItem);
+                Assert.Equal("secondary_qualifiant", Assert.IsType<CycleOption>(cycleSwitch.SelectedItem).CycleCode);
+
+                // Declining a leave prompt after UI selection must snap the ComboBox back.
+                navigation.CanLeaveResult = false;
+                yearSwitch.SetCurrentValue(System.Windows.Controls.ComboBox.SelectedItemProperty, "2024/2025");
+                await vm.SwitchSchoolYearAsync("2024/2025");
+                await window.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+                Assert.Equal("2026/2027", yearSwitch.SelectedItem);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
     private sealed class RecordingBackupService(
         Func<string, Task<Pencil2.Infrastructure.Backup.BackupManifest>>? export = null)
         : Pencil2.Infrastructure.Backup.IBackupService

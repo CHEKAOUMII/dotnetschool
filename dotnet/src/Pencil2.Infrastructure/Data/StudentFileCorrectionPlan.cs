@@ -26,7 +26,7 @@ internal sealed class StudentFileCorrectionPlan : IDisposable, ICorrectionPlan
     private readonly DateTime operationStartedAt;
     private readonly int initialAllFilesCount;
     private readonly IReadOnlyList<FileRowBaseline> otherFilesBaseline;
-    private readonly IReadOnlyList<PriorAuditBaseline> priorAudits;
+    private readonly IReadOnlyList<SavedAuditSnapshot> priorAudits;
     private readonly StudentBaseline studentBaseline;
 
     private DateTime? _auditStamp;
@@ -37,7 +37,7 @@ internal sealed class StudentFileCorrectionPlan : IDisposable, ICorrectionPlan
     private bool auditValidated;
     private bool completed;
     private SavedFileState? savedRow;
-    private SavedAuditState? savedAudit;
+    private SavedAuditSnapshot? savedAudit;
 
     private sealed record FileRowBaseline(
         int Id,
@@ -71,18 +71,6 @@ internal sealed class StudentFileCorrectionPlan : IDisposable, ICorrectionPlan
         DateTime UpdatedAt,
         DateTime? DeletedAt);
 
-    private sealed record PriorAuditBaseline(
-        int Id,
-        DateTime UtcAt,
-        long? ActorUserId,
-        AuditAction Action,
-        string EntityType,
-        string EntityId,
-        string? CycleCode,
-        string? Reason,
-        string? BeforeJson,
-        string? AfterJson);
-
     private sealed record SavedFileState(
         int Id,
         int StudentId,
@@ -92,18 +80,6 @@ internal sealed class StudentFileCorrectionPlan : IDisposable, ICorrectionPlan
         string CycleCode,
         DateTime CreatedAt,
         DateTime UpdatedAt);
-
-    private sealed record SavedAuditState(
-        int Id,
-        DateTime UtcAt,
-        long? ActorUserId,
-        AuditAction Action,
-        string EntityType,
-        string EntityId,
-        string? CycleCode,
-        string? Reason,
-        string? BeforeJson,
-        string? AfterJson);
 
     private StudentFileCorrectionPlan(
         Pencil2DbContext context,
@@ -115,7 +91,7 @@ internal sealed class StudentFileCorrectionPlan : IDisposable, ICorrectionPlan
         bool isNew,
         int initialAllFilesCount,
         IReadOnlyList<FileRowBaseline> otherFilesBaseline,
-        IReadOnlyList<PriorAuditBaseline> priorAudits,
+        IReadOnlyList<SavedAuditSnapshot> priorAudits,
         StudentBaseline studentBaseline)
     {
         this.context = context;
@@ -218,7 +194,7 @@ internal sealed class StudentFileCorrectionPlan : IDisposable, ICorrectionPlan
                 f.DeletedAt))
             .ToList();
 
-        var priorAuditList = new List<PriorAuditBaseline>();
+        var priorAuditList = new List<SavedAuditSnapshot>();
         if (!isNew && persisted is not null)
         {
             int existingId = (int)persisted[nameof(StudentFile.Id)]!;
@@ -229,17 +205,7 @@ internal sealed class StudentFileCorrectionPlan : IDisposable, ICorrectionPlan
                 .ToListAsync(ct)
                 .ConfigureAwait(false);
 
-            priorAuditList.AddRange(loadedAudits.Select(a => new PriorAuditBaseline(
-                a.Id,
-                a.UtcAt,
-                a.ActorUserId,
-                a.Action,
-                a.EntityType,
-                a.EntityId,
-                a.CycleCode,
-                a.Reason,
-                a.BeforeJson,
-                a.AfterJson)));
+            priorAuditList.AddRange(loadedAudits.Select(SavedAuditSnapshot.From));
         }
 
         var plan = new StudentFileCorrectionPlan(
@@ -618,7 +584,7 @@ internal sealed class StudentFileCorrectionPlan : IDisposable, ICorrectionPlan
             expectedCreatedAt,
             expectedAuditStamp);
 
-        savedAudit = new SavedAuditState(
+        savedAudit = new SavedAuditSnapshot(
             storedAuditRow.Id,
             expectedAuditStamp,
             confirmation.ActorId,
@@ -723,19 +689,10 @@ internal sealed class StudentFileCorrectionPlan : IDisposable, ICorrectionPlan
             throw new InvalidOperationException("Unpermitted extra or missing audit log entries detected.");
         }
 
-        foreach (PriorAuditBaseline prior in priorAudits)
+        foreach (SavedAuditSnapshot prior in priorAudits)
         {
             AuditLogEntry? existingAudit = currentAudits.SingleOrDefault(a => a.Id == prior.Id);
-            if (existingAudit is null
-                || existingAudit.UtcAt != prior.UtcAt
-                || existingAudit.ActorUserId != prior.ActorUserId
-                || existingAudit.Action != prior.Action
-                || existingAudit.EntityType != prior.EntityType
-                || existingAudit.EntityId != prior.EntityId
-                || existingAudit.CycleCode != prior.CycleCode
-                || existingAudit.Reason != prior.Reason
-                || existingAudit.BeforeJson != prior.BeforeJson
-                || existingAudit.AfterJson != prior.AfterJson)
+            if (existingAudit is null || !prior.Matches(existingAudit))
             {
                 throw new InvalidOperationException("A prior audit log entry was tampered with or replaced.");
             }
@@ -793,17 +750,7 @@ internal sealed class StudentFileCorrectionPlan : IDisposable, ICorrectionPlan
         AuditLogEntry? actualAudit = context.AuditLog.AsNoTracking()
             .SingleOrDefault(a => a.Id == savedAudit.Id);
 
-        if (actualAudit is null
-            || actualAudit.Id != savedAudit.Id
-            || actualAudit.EntityType != savedAudit.EntityType
-            || actualAudit.EntityId != savedAudit.EntityId
-            || actualAudit.Action != savedAudit.Action
-            || actualAudit.ActorUserId != savedAudit.ActorUserId
-            || actualAudit.CycleCode != savedAudit.CycleCode
-            || actualAudit.UtcAt != savedAudit.UtcAt
-            || actualAudit.Reason != savedAudit.Reason
-            || actualAudit.BeforeJson != savedAudit.BeforeJson
-            || actualAudit.AfterJson != savedAudit.AfterJson)
+        if (actualAudit is null || !savedAudit.Matches(actualAudit))
         {
             throw new InvalidOperationException("The persisted audit entry changed before final commit.");
         }

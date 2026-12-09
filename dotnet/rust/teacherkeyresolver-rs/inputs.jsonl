@@ -1,0 +1,27 @@
+{"fn":"NormalizeName","args":[null]}
+{"fn":"NormalizeName","args":[""]}
+{"fn":"NormalizeName","args":["   "]}
+{"fn":"NormalizeName","args":["محمد"]}
+{"fn":"NormalizeName","args":["محمدّ الطَّالبي"]}
+{"fn":"NormalizeName","args":["ال محمد بن علي"]}
+{"fn":"NormalizeName","args":["عائشة"]}
+{"fn":"NormalizeName","args":["آمنة"]}
+{"fn":"NormalizeName","args":["إبراهيم"]}
+{"fn":"NormalizeName","args":["ٱلَحَسَن"]}
+{"fn":"NormalizeName","args":["فاطمة الزهراء"]}
+{"fn":"NormalizeName","args":["tafwij:محمد_بن_علي"]}
+{"fn":"NormalizeName","args":["  أحمد\tالمنصوري\u00a0 "]}
+{"fn":"NormalizeName","args":["MOHAMED-ALAMI"]}
+{"fn":"NormalizeName","args":["İPEK"]}
+{"fn":"NormalizeName","args":["straße"]}
+{"fn":"ResolveKeys","args":[[],null,"محمد"]}
+{"fn":"ResolveKeys","args":[[{"Key":"dbteacher:17","TeacherId":17,"TeacherName":"محمد الطالبي","DisplayName":"الأستاذ محمد الطالبي","SourceName":"محمد الطالبي","SourceDisplayName":"محمد الطالبي"}],17,null]}
+{"fn":"ResolveKeys","args":[[{"Key":"dbteacher:17","TeacherId":17,"TeacherName":"محمد الطالبي","DisplayName":"الأستاذ محمد الطالبي","SourceName":"محمد الطالبي","SourceDisplayName":"محمد الطالبي"}],0,"محمد الطالبي"]}
+{"fn":"ResolveKeys","args":[[{"Key":"tafwij:محمد_بن_علي","TeacherId":null,"TeacherName":"","DisplayName":"محمد بن علي","SourceName":"ال محمد بن علي","SourceDisplayName":""}],null,"محمد بن علي"]}
+{"fn":"ResolveKeys","args":[[{"Key":"tafwij:فاطمة_الزهراوية","TeacherId":null,"TeacherName":"فاطمة الزهراوية","DisplayName":"فاطمة الزهراوية","SourceName":"فاطمة الزهراوية","SourceDisplayName":"فاطمة الزهراوية"}],null,"فاطمة"]}
+{"fn":"ResolveKeys","args":[[{"Key":"dbteacher:1","TeacherId":1,"TeacherName":"علي المنصور","DisplayName":"علي المنصور","SourceName":"العلي","SourceDisplayName":""},{"Key":"dbteacher:1","TeacherId":1,"TeacherName":"علي بن منصور","DisplayName":"","SourceName":"","SourceDisplayName":""}],1,"لا يهم"]}
+{"fn":"ResolveKeys","args":[[{"Key":"k1","TeacherId":null,"TeacherName":"محمد العلوي","DisplayName":"","SourceName":"","SourceDisplayName":""},{"Key":"k2","TeacherId":null,"TeacherName":"المحمد العلوي","DisplayName":"","SourceName":"","SourceDisplayName":""}],null,"ال محمد العلوي"]}
+{"fn":"ResolveKeys","args":[[{"Key":"tafwij:ahmed_alami","TeacherId":null,"TeacherName":"","DisplayName":"","SourceName":"أحمد العلمي","SourceDisplayName":"Ahmed Alami"}],null,"ahmed"]}
+{"fn":"ResolveKeys","args":[[{"Key":"   ","TeacherId":null,"TeacherName":"محمد","DisplayName":"","SourceName":"","SourceDisplayName":""},{"Key":"","TeacherId":null,"TeacherName":"محمد","DisplayName":"","SourceName":"","SourceDisplayName":""}],null,"محمد"]}
+{"fn":"ResolveKeys","args":[[{"Key":"dbteacher:9","TeacherId":9,"TeacherName":"!!!","DisplayName":"---","SourceName":"","SourceDisplayName":""}],null,"???"]}
+{"fn":"ResolveKeys","args":[[{"Key":"dbteacher:9","TeacherId":9,"TeacherName":"Mohamed Alami","DisplayName":"","SourceName":"","SourceDisplayName":""}],null,"MOHAMED"]}

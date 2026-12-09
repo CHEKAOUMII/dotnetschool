@@ -341,7 +341,7 @@ internal sealed class RuleCorrectionPlan
 
         return Equals(row["CycleCode"], change.CycleCode.Trim())
             && Equals(row["SubjectCode"], change.SubjectCode.Trim().ToUpperInvariant())
-            && (change.Kind == RuleCorrectionKind.Weight || Equals(row["LevelCode"], Normalize(change.LevelCode)))
+            && Equals(row["LevelCode"], Normalize(change.LevelCode))
             && (change.Kind != RuleCorrectionKind.Coefficient || Equals(row["StreamCode"], Normalize(change.StreamCode)));
     }
 
@@ -409,7 +409,7 @@ internal sealed class RuleCorrectionPlan
         {
             RuleCorrectionKind.Coefficient => (ReferenceDataTables.Coefficients, EfReferenceDataService.CoefficientKey(cycle, level, stream, subject)),
             RuleCorrectionKind.ExamCount => (ReferenceDataTables.ExamCounts, EfReferenceDataService.ExamCountKey(cycle, level, subject)),
-            RuleCorrectionKind.Weight => (ReferenceDataTables.Weights, EfReferenceDataService.WeightKey(cycle, subject)),
+            RuleCorrectionKind.Weight => (ReferenceDataTables.Weights, EfReferenceDataService.WeightKey(cycle, level, subject)),
             _ => throw new InvalidOperationException("Unknown rule correction kind."),
         };
         return log.TableName == table && log.EntityKey == key
@@ -428,8 +428,8 @@ internal sealed class RuleCorrectionPlan
                 StreamCode = Normalize(change.StreamCode), SubjectCode = subject, Coefficient = change.Value, Source = RuleSource.Custom },
             RuleCorrectionKind.ExamCount => new ExamCountRule { CycleCode = cycle, LevelCode = Normalize(change.LevelCode),
                 SubjectCode = subject, ExamCount = change.Value, Source = RuleSource.Custom },
-            RuleCorrectionKind.Weight => new SubjectWeightRule { CycleCode = cycle, SubjectCode = subject,
-                ExamWeightBps = change.Value, ActivityWeightBps = change.ActivityValue, Source = RuleSource.Custom },
+            RuleCorrectionKind.Weight => new SubjectWeightRule { CycleCode = cycle, LevelCode = Normalize(change.LevelCode),
+                SubjectCode = subject, ExamWeightBps = change.Value, ActivityWeightBps = change.ActivityValue, Source = RuleSource.Custom },
             _ => throw new InvalidOperationException("Unknown rule correction kind."),
         };
     }

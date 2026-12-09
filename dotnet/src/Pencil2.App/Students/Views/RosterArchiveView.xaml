@@ -1,0 +1,32 @@
+<UserControl x:Class="Pencil2.App.Students.Views.RosterArchiveView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="urn:pencil2-ui"
+             FlowDirection="RightToLeft">
+  <DockPanel>
+    <TextBlock DockPanel.Dock="Top" Text="{Binding Notice}" AutomationProperties.LiveSetting="Polite"
+               Visibility="{Binding Notice, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
+    <Button DockPanel.Dock="Bottom" HorizontalAlignment="Right" Margin="0,8,0,0"
+            Content="{Binding OpenLabel}" AutomationProperties.Name="{Binding OpenLabel}"
+            Style="{StaticResource Ui.Button.Toolbar}"
+            Command="{Binding OpenCommand}" CommandParameter="{Binding Selected}" />
+    <DataGrid x:Name="ArchiveGrid" ItemsSource="{Binding Rows}" SelectedItem="{Binding Selected}" IsReadOnly="True"
+              AutomationProperties.Name="{Binding FilterLabel}" SelectionMode="Single" AutoGenerateColumns="False" CanUserAddRows="False"
+              Style="{StaticResource Ui.DataGrid.Comfortable}">
+      <DataGrid.InputBindings>
+        <KeyBinding Key="Enter" Command="{Binding OpenCommand}" CommandParameter="{Binding Selected}" />
+      </DataGrid.InputBindings>
+      <DataGrid.Columns>
+        <DataGridTextColumn Width="*" Binding="{Binding DisplayName}">
+          <DataGridTextColumn.Header><TextBlock Text="{Binding DataContext.NameHeader, RelativeSource={RelativeSource AncestorType=DataGrid}}" /></DataGridTextColumn.Header>
+        </DataGridTextColumn>
+        <DataGridTextColumn Width="*" Binding="{Binding Identifier}">
+          <DataGridTextColumn.Header><TextBlock Text="{Binding DataContext.IdentifierHeader, RelativeSource={RelativeSource AncestorType=DataGrid}}" /></DataGridTextColumn.Header>
+        </DataGridTextColumn>
+        <DataGridTextColumn Width="*" Binding="{Binding ArchivedAt, StringFormat=dd/MM/yyyy}">
+          <DataGridTextColumn.Header><TextBlock Text="{Binding DataContext.DateHeader, RelativeSource={RelativeSource AncestorType=DataGrid}}" /></DataGridTextColumn.Header>
+        </DataGridTextColumn>
+      </DataGrid.Columns>
+    </DataGrid>
+  </DockPanel>
+</UserControl>

@@ -57,7 +57,8 @@ Window default: `FontFamily=Pencil.FontMain`, `FontSize=14`. No implicit `TextBl
 
 - Spacing: `Pencil.Space.1..6` = 4, 8, 12, 16, 24, 32. Allowed literal Margin/Padding numbers in views: 0, 4, 8, 12, 16, 24, 32.
 - Presets: `PagePadding` `24,20,24,16`; `CardPadding` `16`; `StackGap` `0,0,0,12`; `InlineGap` `0,0,8,0`.
-- Control heights: `ControlHeight` 32; `ControlHeightCompact` 28; `ControlHeightLarge` 40 (login/setup only).
+- Control minimum heights in DIPs: `ControlHeightInline` 24, `ControlHeightCompact` 32, `ControlHeight` 36, and `ControlHeightLarge` 40 for startup actions.
+- Button padding is defined in `Tokens.xaml`: compact `10,2`, standard `16,4`, and large `24,4`. Text buttons can expand when their content needs more room.
 - Rows: `RowHeight` 36; `RowHeightComfortable` 44 (avatars).
 - Radii: `RadiusSm` 6 (was 8); `RadiusMd` 10 (was 16); `RadiusPill` 999.
 - Icons: 16 default; 14 in buttons; 20 empty states/banners; 32 large empty states.
@@ -75,15 +76,16 @@ Every interactive style: `FocusVisualStyle=Ui.FocusVisual` (2px Primary rounded 
 
 | Control | Spec |
 |---|---|
-| Button (implicit = secondary) | H32, padding 16,0, radius Sm, Surface, 1px BorderStrong, hover SurfaceAlt, pressed Border |
+| Button (implicit = secondary) | Minimum height 36, padding 16,4, radius Sm, Surface, 1px BorderStrong, hover SurfaceAlt, pressed Border |
 | `Ui.Button.Primary` | Primary fill, OnPrimary, SemiBold; hover/pressed PrimaryDark |
 | `Ui.Button.Danger` | Danger fill, OnPrimary; only for confirm of destructive dialogs |
 | `Ui.Button.DangerOutline` | Surface, Danger text+border; destructive page actions |
 | `Ui.Button.Ghost` | Transparent, Primary text; hover PrimaryMist |
-| `Ui.Button.Icon` | 32×32, icon only; needs ToolTip + AutomationProperties.Name |
-| `Ui.Button.Toolbar` | H28, padding 10,0 |
-| TextBox/PasswordBox | H32, padding 8,0, radius Sm, 1px BorderStrong; focus border Primary + FocusRing halo; error border Danger; placeholder via `ui:Placeholder.Text` |
-| ComboBox/Item | Full template; chevron icon; popup Surface/Border/radius Sm; items H32 |
+| `Ui.Button.Icon` / `Ui.Button.Icon.Inline` | Square 36 or 24 DIP actions with ToolTip and AutomationProperties.Name |
+| `Ui.Button.Toolbar` | Minimum height 32, padding 10,2. Compact primary, ghost and danger outline variants share these measurements. |
+| `Ui.Button.Primary.Large` / `Ui.Button.Secondary.Large` | Minimum height 40, padding 24,4 |
+| TextBox/PasswordBox | Minimum height 36, padding 8,0, radius Sm, 1px BorderStrong; focus border Primary + FocusRing halo; error border Danger; placeholder via `ui:Placeholder.Text` |
+| ComboBox/Item | Full template, chevron icon, popup Surface/Border/radius Sm, item minimum height 36 |
 | CheckBox | 18px box, radius 4; checked Primary + CheckMark in OnPrimary |
 | DataGrid (+Header/Row/Cell) | Surface, 1px Border, radius Md, column headers only, horizontal lines Border, row 36, header 36 SurfaceAlt, hover SurfaceAlt, selected PrimaryMist; custom cell template (padding 12,0); `Ui.DataGrid.Comfortable` row 44; `Ui.Cell.Number/Center` LTR centered |
 | ScrollBar | 8px thin, no arrows |

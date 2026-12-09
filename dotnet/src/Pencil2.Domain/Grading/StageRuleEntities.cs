@@ -54,12 +54,13 @@ public sealed class ExamCountRuleRow
     public string? Reason { get; set; }
 }
 
-/// <summary>Subject weights in basis points, exam + activity = 10000 (subject_weight_rules).</summary>
+/// <summary>Subject weights in basis points, exam + activity = 10000 (subject_weight_rules). Wildcard '*' allowed for level.</summary>
 public sealed class SubjectWeightRuleRow
 {
     public int Id { get; set; }
     public int RuleSetId { get; set; }
     public string CycleCode { get; set; } = string.Empty;
+    public string? LevelCode { get; set; } = "*";
     public string? SubjectCode { get; set; }
     public int ExamWeightBps { get; set; }
     public int ActivityWeightBps { get; set; }
@@ -85,7 +86,7 @@ public sealed class CycleProfileAssignment
     public int? RuleSetId { get; set; }
 }
 
-/// <summary>Grade record (grades). 0–20 scale; soft-delete + audit per P0.18 policy.
+/// <summary>Grade record (grades). Native cycle scale (0–10 primary, 0–20 secondary); soft-delete + audit per P0.18 policy.
 /// Teacher identity (Q6 decision, plan §5.7 step 0): teacher_id/teacher_name columns on
 /// `grades`, populated from the Electron import; NULL for rows whose source DB predates
 /// the columns. The performance page reads the teacher from grade rows, legacy-faithful.</summary>

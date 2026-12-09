@@ -1,0 +1,50 @@
+# Pencil2 Reverse Proxy Configuration (Caddy 2)
+# Proxies HTTPS traffic to `pencil2-server:8080` over the `pencil2_edge` network.
+#
+# For on-premises school LAN hosts without public DNS / ACME reachability,
+# add `tls internal` inside the site block below.
+{
+	# IP clients can omit SNI, including when the public IP is NATed into Docker.
+	default_sni {$PENCIL2_DOMAIN}
+}
+
+(pencil2_tls_default) {
+}
+
+(pencil2_tls_public_ip) {
+	tls {
+		issuer acme {
+			profile shortlived
+		}
+	}
+}
+
+(pencil2_tls_private_ip) {
+	tls {
+		issuer internal
+	}
+}
+
+{$PENCIL2_DOMAIN} {
+	import pencil2_tls_{$PENCIL2_CADDY_TLS_MODE:default}
+
+	# Allow Massar / FET Excel & XML imports up to 50 MB
+	request_body {
+		max_size 50MB
+	}
+
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
+	reverse_proxy pencil2-server:8080 {
+		header_up X-Real-IP {remote_host}
+	}
+}

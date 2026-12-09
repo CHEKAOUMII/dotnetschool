@@ -1,5 +1,7 @@
 using System.Windows;
 using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Services;
+using Pencil2.App.Services.Pilot;
 using Pencil2.Application.Auth;
 
 namespace Pencil2.App.Startup;
@@ -11,18 +13,32 @@ public partial class LoginWindow : Window, IDisposable
     private readonly LoginViewModel _viewModel;
     private bool _disposed;
 
-    public LoginWindow(LoginService login, ICommandErrorSink errors, RememberedLogin? remembered = null)
+    public LoginWindow(
+        LoginService login,
+        ICommandErrorSink errors,
+        RememberedLogin? remembered = null,
+        PilotSessionState? pilotSession = null,
+        RememberedPilotLogin? rememberedPilot = null,
+        ILocalizer? localizer = null)
     {
         InitializeComponent();
-        _viewModel = new LoginViewModel(login, remembered, errors);
+        _viewModel = new LoginViewModel(login, remembered, errors, pilotSession, rememberedPilot, localizer);
+        DataContext = _viewModel;
         _viewModel.LoginSucceeded += () => DialogResult = true;
         _viewModel.LoginFailed += OnLoginFailed;
         _viewModel.PasswordChangeRequired += OnPasswordChangeRequired;
         _viewModel.PasswordChangeFailed += OnPasswordChangeFailed;
+        ServerUrlBox.Text = _viewModel.ServerUrl;
         UserBox.Text = _viewModel.Username;
         RememberCheck.IsChecked = _viewModel.RememberMe;
         Loaded += (_, _) =>
         {
+            if (_viewModel.IsPilotMode && string.IsNullOrWhiteSpace(ServerUrlBox.Text))
+            {
+                ServerUrlBox.Focus();
+                return;
+            }
+
             UserBox.Focus();
             if (UserBox.Text.Length > 0)
             {
@@ -47,6 +63,7 @@ public partial class LoginWindow : Window, IDisposable
 
     private async void Login_Click(object sender, RoutedEventArgs e)
     {
+        _viewModel.ServerUrl = ServerUrlBox.Text;
         _viewModel.Username = UserBox.Text;
         LoginButton.IsEnabled = false;
         try

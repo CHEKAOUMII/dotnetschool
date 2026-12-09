@@ -53,7 +53,7 @@ public sealed class ContinuousAssessmentMarksService : IContinuousAssessmentMark
         (string year, string cycle) = Authorize(schoolYear, requestedCycle: null);
         IReadOnlyList<Section> sections = await _sections.ListActiveByYearAndCycleAsync(year, cycle, ct).ConfigureAwait(false);
         IReadOnlyList<Student> students = await _students.ListByYearAsync(year, cycle, ct).ConfigureAwait(false);
-        List<ContinuousAssessmentFilterOption> sectionOptions = BuildSections(sections, students);
+        List<ContinuousAssessmentFilterOption> sectionOptions = BuildSections(cycle, sections, students);
         Dictionary<string, ContinuousAssessmentFilterOption> subjects = await ReferenceSubjectsAsync(year, cycle, ct).ConfigureAwait(false);
 
         bool gradeReadFailed = false;
@@ -117,17 +117,17 @@ public sealed class ContinuousAssessmentMarksService : IContinuousAssessmentMark
         string? branch = streamCode ?? BranchDetection.DetectBranch(canonicalSection);
         CalculationReferenceDateSelection? selection = CalculationReferenceDate.Resolve(year, explicitDate: null, _clock);
         RuleSetPayload? rules = selection is { } selected
-            ? await _rules.GetForCalculationAsync(year, cycle, selected.Date, ct).ConfigureAwait(false)
+            ? await _rules.GetForPreviewAsync(year, cycle, selected.Date, ct).ConfigureAwait(false)
             : null;
-        bool rulesAvailable = rules is { HasActiveSet: true };
+        bool rulesAvailable = rules is { HasGradingRules: true };
         string? subjectCode = SubjectCodeFromKey(subjectKey);
         string displaySubject = SubjectCatalog.GetLabel(subjectCode) ?? DisplayFromKey(subjectKey);
         var context = new GradingContextInput
         {
             SchoolYear = year,
             CycleCode = cycle,
-            Section = canonicalSection,
-            ClassName = canonicalSection,
+            Section = levelUnspecified ? null : canonicalSection,
+            ClassName = levelUnspecified ? null : canonicalSection,
             LevelCode = levelCode,
             StreamCode = streamCode,
             SubjectCode = subjectCode,
@@ -135,7 +135,7 @@ public sealed class ContinuousAssessmentMarksService : IContinuousAssessmentMark
             RuleSet = rules,
         };
         ExamCountResolution examCount = StageRuleResolver.ResolveExamCount(displaySubject, branch, context);
-        bool expectedCountAvailable = rulesAvailable && examCount.Ok
+        bool expectedCountAvailable = !levelUnspecified && rulesAvailable && examCount.Ok
             && examCount.ExamCount is >= StageRuleEditing.MinExamCount and <= StageRuleEditing.MaxExamCount;
 
         HashSet<string> rosterCodes = new(roster.Select(student => student.Code), StringComparer.OrdinalIgnoreCase);
@@ -186,6 +186,7 @@ public sealed class ContinuousAssessmentMarksService : IContinuousAssessmentMark
         List<ContinuousAssessmentColumn> columns = BuildColumns(
             winnersByStudent.Values.SelectMany(row => row.Values),
             expectedCountAvailable ? examCount.ExamCount : 0);
+        CalculationPolicy? policy = rules?.CalculationPolicy;
         bool weightsMissing = false;
         int semesterNumber = int.Parse(semester, CultureInfo.InvariantCulture);
         var rows = new List<ContinuousAssessmentMarksRow>(roster.Count);
@@ -201,16 +202,24 @@ public sealed class ContinuousAssessmentMarksService : IContinuousAssessmentMark
             (string averageText, double? average, ContinuousAssessmentCellKind averageKind, bool gap) =
                 SubjectAverage(winners is null ? [] : winners.Values, semesterNumber, branch, context, cycle);
             weightsMissing |= gap;
+            ThresholdBandResult? mentionBand = average is { } avgForMention ? policy?.Mention(avgForMention) : null;
+            string? mention = mentionBand?.Ok == true ? mentionBand.Label : null;
+            string? passingText = average is { } avgForPass && policy is not null
+                ? (policy.IsPassing(avgForPass) ? "ناجح" : "غير ناجح")
+                : null;
             rows.Add(new ContinuousAssessmentMarksRow(
                 student.Code,
                 student.FullName,
                 cells,
                 averageText,
                 average,
-                averageKind));
+                averageKind,
+                mention,
+                passingText));
         }
 
-        string status = BuildStatus(selection, rulesAvailable, expectedCountAvailable, weightsMissing, levelUnspecified);
+        string status = BuildStatus(selection, rulesAvailable, expectedCountAvailable, weightsMissing, levelUnspecified,
+            rules?.ReferencePreviewLabel);
         return new ContinuousAssessmentMarksSheet(
             ReadFailed: false,
             StatusText: status,
@@ -220,7 +229,10 @@ public sealed class ContinuousAssessmentMarksService : IContinuousAssessmentMark
             ReferenceDateText: selection?.DisplayText,
             LevelNotice: levelUnspecified ? LevelUnspecifiedText : null,
             Columns: columns,
-            Rows: rows);
+            Rows: rows)
+        {
+            ReferencePreviewLabel = rules?.ReferencePreviewLabel,
+        };
     }
 
     private (string Year, string Cycle) Authorize(string? schoolYear, string? requestedCycle)
@@ -251,10 +263,10 @@ public sealed class ContinuousAssessmentMarksService : IContinuousAssessmentMark
         var subjects = new Dictionary<string, ContinuousAssessmentFilterOption>(StringComparer.OrdinalIgnoreCase);
         DateOnly? reference = CalculationReferenceDate.ResolveDate(year, clock: _clock);
         RuleSetPayload? rules = reference is { } date
-            ? await _rules.GetForCalculationAsync(year, cycle, date, ct).ConfigureAwait(false)
+            ? await _rules.GetForPreviewAsync(year, cycle, date, ct).ConfigureAwait(false)
             : null;
         var cycleSubjects = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        if (rules is { HasActiveSet: true })
+        if (rules is { HasGradingRules: true })
         {
             IEnumerable<string?> codes = rules.Coefficients.Where(row => row.CycleCode == cycle).Select(row => row.SubjectCode)
                 .Concat(rules.ExamCounts.Where(row => row.CycleCode == cycle).Select(row => row.SubjectCode))
@@ -328,7 +340,7 @@ public sealed class ContinuousAssessmentMarksService : IContinuousAssessmentMark
             {
                 if (!subjects.ContainsKey(code))
                 {
-                    subjects[code] = new ContinuousAssessmentFilterOption(code, (SubjectCatalog.GetLabel(code) ?? code) + HistoricalSuffix);
+                    subjects[code] = new ContinuousAssessmentFilterOption(code, mark.DisplaySubject + HistoricalSuffix);
                 }
 
                 continue;
@@ -346,36 +358,27 @@ public sealed class ContinuousAssessmentMarksService : IContinuousAssessmentMark
     private static void AddReferenceSubject(
         Dictionary<string, ContinuousAssessmentFilterOption> subjects, string? code, string? label)
     {
-        string cleanCode = (code ?? string.Empty).Trim();
-        string cleanLabel = (label ?? string.Empty).Trim();
-        string? resolved = cleanCode.Length > 0
-            ? cleanCode.ToUpperInvariant()
-            : SubjectCatalog.ResolveCode(cleanLabel);
-        if (SubjectCatalog.IsNonExamSubject(resolved ?? cleanLabel))
+        ContinuousAssessmentMarkAssessment.SubjectIdentity subject =
+            ContinuousAssessmentMarkAssessment.ResolveReferenceSubject(code, label);
+        if (subject.Label.Length == 0 || SubjectCatalog.IsNonExamSubject(subject.Code ?? subject.Label))
         {
             return;
         }
 
-        if (resolved is null)
-        {
-            if (cleanLabel.Length == 0)
-            {
-                return;
-            }
-
-            string key = "LEGACY:" + cleanLabel;
-            subjects.TryAdd(key, new ContinuousAssessmentFilterOption(key, cleanLabel + HistoricalSuffix));
-            return;
-        }
-
-        subjects[resolved] = new ContinuousAssessmentFilterOption(
-            resolved,
-            cleanLabel.Length > 0 ? cleanLabel : SubjectCatalog.GetLabel(resolved) ?? resolved);
+        string key = subject.Code ?? subject.Key;
+        string display = subject.Code is null ? subject.Label + HistoricalSuffix : subject.Label;
+        subjects.TryAdd(key, new ContinuousAssessmentFilterOption(key, display));
     }
 
     private static List<ContinuousAssessmentFilterOption> BuildSections(
-        IReadOnlyList<Section> sections, IReadOnlyList<Student> students)
+        string cycle, IReadOnlyList<Section> sections, IReadOnlyList<Student> students)
     {
+        var lookup = new SectionLookup(sections);
+        ILookup<string, Student> studentsBySection = students
+            .Select(student => (Section: lookup.Resolve(student.Section), Student: student))
+            .Where(entry => entry.Section is not null)
+            .ToLookup(entry => entry.Section!, entry => entry.Student, StringComparer.OrdinalIgnoreCase);
+
         var options = new Dictionary<string, ContinuousAssessmentFilterOption>(StringComparer.OrdinalIgnoreCase);
         foreach (Section section in sections)
         {
@@ -386,7 +389,8 @@ public sealed class ContinuousAssessmentMarksService : IContinuousAssessmentMark
             }
 
             string label = string.IsNullOrWhiteSpace(section.RawName) ? code : section.RawName.Trim();
-            options[code] = new ContinuousAssessmentFilterOption(code, label);
+            (string? level, _, _) = ResolveLevel(cycle, code, lookup.Registered(code), studentsBySection[code].ToList());
+            options[code] = new ContinuousAssessmentFilterOption(code, label, level);
         }
 
         foreach (Student student in students)
@@ -398,7 +402,8 @@ public sealed class ContinuousAssessmentMarksService : IContinuousAssessmentMark
                 continue;
             }
 
-            options[section] = new ContinuousAssessmentFilterOption(section, section);
+            (string? level, _, _) = ResolveLevel(cycle, section, [], studentsBySection[section].ToList());
+            options[section] = new ContinuousAssessmentFilterOption(section, section, level);
         }
 
         return options.Values.OrderBy(option => option.Label, Arabic).ToList();
@@ -516,12 +521,18 @@ public sealed class ContinuousAssessmentMarksService : IContinuousAssessmentMark
         bool rulesAvailable,
         bool expectedCountAvailable,
         bool weightsMissing,
-        bool levelUnspecified)
+        bool levelUnspecified,
+        string? referencePreviewLabel)
     {
         var parts = new List<string>();
         if (selection is not null)
         {
             parts.Add(selection.DisplayText);
+        }
+
+        if (referencePreviewLabel is not null)
+        {
+            parts.Add(referencePreviewLabel);
         }
 
         if (!rulesAvailable)

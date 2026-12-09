@@ -75,6 +75,7 @@ public sealed class HistoricalRuleEditor(
         }
 
         SubjectWeightRuleRow? weight = payload.Weights.Where(row => row.CycleCode == change.CycleCode
+            && (string.IsNullOrWhiteSpace(row.LevelCode) ? "*" : row.LevelCode) == (string.IsNullOrWhiteSpace(change.LevelCode) ? "*" : change.LevelCode)
             && row.SubjectCode == change.SubjectCode).OrderByDescending(row => row.Source == RuleSource.Custom)
             .FirstOrDefault();
         return weight is null ? "لا توجد قاعدة لهذا المفتاح"

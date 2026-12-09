@@ -37,7 +37,7 @@ internal sealed class ProfileCorrectionPlan : IDisposable, ICorrectionPlan
     private readonly DateTime? beforeUpdatedAt;
     private readonly int initialTabsCount;
     private readonly IReadOnlyList<OtherTabState> otherTabsBaseline;
-    private readonly IReadOnlyList<AuditBaselineEntry> initialAuditsBaseline;
+    private readonly IReadOnlyList<SavedAuditSnapshot> initialAuditsBaseline;
     private readonly IReadOnlyList<RiskState> initialRisksBaseline;
     private readonly AnnualStudentState annualStudentBaseline;
 
@@ -53,7 +53,7 @@ internal sealed class ProfileCorrectionPlan : IDisposable, ICorrectionPlan
     private bool auditValidated;
     private bool completed;
     private SavedRowState? savedRow;
-    private SavedAuditState? savedAudit;
+    private SavedAuditSnapshot? savedAudit;
 
     private ProfileCorrectionPlan(
         Pencil2DbContext context,
@@ -64,7 +64,7 @@ internal sealed class ProfileCorrectionPlan : IDisposable, ICorrectionPlan
         bool isNew,
         int initialTabsCount,
         IReadOnlyList<OtherTabState> otherTabsBaseline,
-        IReadOnlyList<AuditBaselineEntry> initialAuditsBaseline,
+        IReadOnlyList<SavedAuditSnapshot> initialAuditsBaseline,
         IReadOnlyList<RiskState> initialRisksBaseline,
         AnnualStudentState annualStudentBaseline)
     {
@@ -158,10 +158,10 @@ internal sealed class ProfileCorrectionPlan : IDisposable, ICorrectionPlan
                 t.DeletedAt))
             .ToList();
 
-        List<AuditBaselineEntry> initialAudits = await context.AuditLog.AsNoTracking()
+        List<SavedAuditSnapshot> initialAudits = await context.AuditLog.AsNoTracking()
             .Where(a => a.EntityType == "StudentProfileData" && a.EntityId == targetEntityId)
             .OrderBy(a => a.Id)
-            .Select(a => new AuditBaselineEntry(
+            .Select(a => new SavedAuditSnapshot(
                 a.Id,
                 a.UtcAt,
                 a.ActorUserId,
@@ -569,17 +569,7 @@ internal sealed class ProfileCorrectionPlan : IDisposable, ICorrectionPlan
             permittedGeneratedUpdatedAt,
             null);
 
-        savedAudit = new SavedAuditState(
-            audit.Id,
-            audit.UtcAt,
-            audit.ActorUserId,
-            audit.Action,
-            audit.EntityType,
-            audit.EntityId,
-            audit.CycleCode,
-            audit.Reason,
-            audit.BeforeJson,
-            audit.AfterJson);
+        savedAudit = SavedAuditSnapshot.From(audit);
 
         completed = true;
         confirmation.RequireValid();
@@ -637,19 +627,10 @@ internal sealed class ProfileCorrectionPlan : IDisposable, ICorrectionPlan
             throw new InvalidOperationException("Unpermitted extra audit log entries detected.");
         }
 
-        foreach (AuditBaselineEntry baseline in initialAuditsBaseline)
+        foreach (SavedAuditSnapshot baseline in initialAuditsBaseline)
         {
             AuditLogEntry? existing = currentAudits.SingleOrDefault(a => a.Id == baseline.Id);
-            if (existing is null
-                || existing.UtcAt != baseline.UtcAt
-                || existing.ActorUserId != baseline.ActorUserId
-                || existing.Action != baseline.Action
-                || existing.EntityType != baseline.EntityType
-                || existing.EntityId != baseline.EntityId
-                || existing.CycleCode != baseline.CycleCode
-                || existing.Reason != baseline.Reason
-                || existing.BeforeJson != baseline.BeforeJson
-                || existing.AfterJson != baseline.AfterJson)
+            if (existing is null || !baseline.Matches(existing))
             {
                 throw new InvalidOperationException("A prior audit log entry was modified or replaced.");
             }
@@ -732,7 +713,7 @@ internal sealed class ProfileCorrectionPlan : IDisposable, ICorrectionPlan
 
         AuditLogEntry? actualAudit = context.AuditLog.AsNoTracking()
             .SingleOrDefault(a => a.Id == savedAudit.Id);
-        if (actualAudit is null || !MatchesSavedAudit(actualAudit, savedAudit))
+        if (actualAudit is null || !savedAudit.Matches(actualAudit))
         {
             throw new InvalidOperationException("The persisted profile audit changed before final commit.");
         }
@@ -789,26 +770,17 @@ internal sealed class ProfileCorrectionPlan : IDisposable, ICorrectionPlan
             throw new InvalidOperationException("Unpermitted extra audit log entries detected before final commit.");
         }
 
-        foreach (AuditBaselineEntry baseline in initialAuditsBaseline)
+        foreach (SavedAuditSnapshot baseline in initialAuditsBaseline)
         {
             AuditLogEntry? existing = finalAudits.SingleOrDefault(a => a.Id == baseline.Id);
-            if (existing is null
-                || existing.UtcAt != baseline.UtcAt
-                || existing.ActorUserId != baseline.ActorUserId
-                || existing.Action != baseline.Action
-                || existing.EntityType != baseline.EntityType
-                || existing.EntityId != baseline.EntityId
-                || existing.CycleCode != baseline.CycleCode
-                || existing.Reason != baseline.Reason
-                || existing.BeforeJson != baseline.BeforeJson
-                || existing.AfterJson != baseline.AfterJson)
+            if (existing is null || !baseline.Matches(existing))
             {
                 throw new InvalidOperationException("A prior audit log entry changed before final commit.");
             }
         }
 
         AuditLogEntry? finalNewAudit = finalAudits.SingleOrDefault(a => a.Id == savedAudit.Id);
-        if (finalNewAudit is null || !MatchesSavedAudit(finalNewAudit, savedAudit))
+        if (finalNewAudit is null || !savedAudit.Matches(finalNewAudit))
         {
             throw new InvalidOperationException("The profile correction audit changed before final commit.");
         }
@@ -891,18 +863,6 @@ internal sealed class ProfileCorrectionPlan : IDisposable, ICorrectionPlan
         && actual.UpdatedAt == baseline.UpdatedAt
         && actual.DeletedAt == baseline.DeletedAt;
 
-    private static bool MatchesSavedAudit(AuditLogEntry actual, SavedAuditState saved) =>
-        actual.Id == saved.Id
-        && actual.UtcAt == saved.UtcAt
-        && actual.ActorUserId == saved.ActorUserId
-        && actual.Action == saved.Action
-        && actual.EntityType == saved.EntityType
-        && actual.EntityId == saved.EntityId
-        && actual.CycleCode == saved.CycleCode
-        && actual.Reason == saved.Reason
-        && actual.BeforeJson == saved.BeforeJson
-        && actual.AfterJson == saved.AfterJson;
-
     private bool MatchesAudit(AuditLogEntry audit) =>
         audit.UtcAt == permittedGeneratedUpdatedAt
         && audit.ActorUserId == confirmation.ActorId
@@ -953,18 +913,6 @@ internal sealed class ProfileCorrectionPlan : IDisposable, ICorrectionPlan
         DateTime UpdatedAt,
         DateTime? DeletedAt);
 
-    private sealed record AuditBaselineEntry(
-        int Id,
-        DateTime UtcAt,
-        long? ActorUserId,
-        AuditAction Action,
-        string EntityType,
-        string EntityId,
-        string? CycleCode,
-        string? Reason,
-        string? BeforeJson,
-        string? AfterJson);
-
     private sealed record RiskState(
         int Id,
         int StudentId,
@@ -989,18 +937,6 @@ internal sealed class ProfileCorrectionPlan : IDisposable, ICorrectionPlan
         DateTime CreatedAt,
         DateTime UpdatedAt,
         DateTime? DeletedAt);
-
-    private sealed record SavedAuditState(
-        int Id,
-        DateTime UtcAt,
-        long? ActorUserId,
-        AuditAction Action,
-        string EntityType,
-        string EntityId,
-        string? CycleCode,
-        string? Reason,
-        string? BeforeJson,
-        string? AfterJson);
 
     private sealed record AnnualStudentState(
         int Id,

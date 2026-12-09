@@ -1,0 +1,34 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/ImportCenter/Fet/FetSectionNames.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "fetsectionnames-rs",
+  "exports": [
+    {
+      "name": "ExtractBaseClassName",
+      "file": "src/Pencil2.Application/ImportCenter/Fet/FetSectionNames.cs",
+      "line": 15,
+      "params": [
+        {
+          "name": "label",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.ImportCenter.Fet.FetSectionNames.ExtractBaseClassName(string? label)"
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}

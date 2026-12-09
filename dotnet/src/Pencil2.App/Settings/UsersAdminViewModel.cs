@@ -4,16 +4,18 @@
 
 using System.Windows.Input;
 using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
 
 namespace Pencil2.App.Settings;
 
-public sealed class UsersAdminViewModel : PageViewModel
+public sealed class UsersAdminViewModel : PageViewModel, IPageActivation
 {
-    private readonly UserAdminService _service;
-    private readonly IUserPrompts _prompts;
+    private readonly UserAdminService? _service;
+    private readonly IUserAdminDirectory _directory;
+    private readonly IUserPrompts? _prompts;
     private readonly IMessageService? _messages;
 
     public UsersAdminViewModel(
@@ -21,16 +23,29 @@ public sealed class UsersAdminViewModel : PageViewModel
         IUserPrompts prompts,
         ICommandErrorSink errors,
         IMessageService? messages = null)
+        : this(service, service, prompts, errors, messages)
+    {
+    }
+
+    internal UsersAdminViewModel(IUserAdminDirectory directory, ICommandErrorSink errors)
+        : this(directory, null, null, errors, null)
+    {
+    }
+
+    private UsersAdminViewModel(IUserAdminDirectory directory, UserAdminService? service, IUserPrompts? prompts,
+        ICommandErrorSink errors, IMessageService? messages)
         : base(errors)
     {
         _service = service;
+        _directory = directory;
         _prompts = prompts;
         _messages = messages;
         LoadCommand = GuardedCommand(ct => LoadAsync(ct));
-        CreateCommand = GuardedCommand(ct => CreateAsync(ct));
+        CreateCommand = GuardedCommand(ct => CreateAsync(ct), () => CanEdit);
     }
 
     public ICommand LoadCommand { get; }
+    public bool CanEdit => _service is not null;
     public ICommand CreateCommand { get; }
 
     public static IReadOnlyList<string> AvailableRoles => WellKnownRoles.Allowed;
@@ -64,15 +79,23 @@ public sealed class UsersAdminViewModel : PageViewModel
         set => SetProperty(ref _newCycleAccess, value);
     }
 
+    public Task ActivateAsync(CancellationToken ct = default) => LoadAsync(ct);
+
     public async Task LoadAsync(CancellationToken ct = default)
     {
         using IDisposable busy = BeginBusy();
-        try { Users = await _service.ListAsync(ct); }
+        try { Users = await _directory.ListAsync(ct); }
         catch (Exception ex) { ReportError(ex); }
     }
 
     public async Task CreateAsync(CancellationToken ct = default)
     {
+        if (_service is null || _prompts is null)
+        {
+            NewPassword = string.Empty;
+            return;
+        }
+
         using IDisposable busy = BeginBusy();
         try
         {
@@ -94,6 +117,11 @@ public sealed class UsersAdminViewModel : PageViewModel
 
     public async Task SetRoleAsync(long id, string role, CancellationToken ct = default)
     {
+        if (_service is null || _prompts is null)
+        {
+            return;
+        }
+
         using IDisposable busy = BeginBusy();
         try
         {
@@ -106,6 +134,11 @@ public sealed class UsersAdminViewModel : PageViewModel
 
     public async Task SetDisabledAsync(long id, bool disabled, CancellationToken ct = default)
     {
+        if (_service is null || _prompts is null)
+        {
+            return;
+        }
+
         if (disabled)
         {
             bool ok = _messages is not null
@@ -134,6 +167,11 @@ public sealed class UsersAdminViewModel : PageViewModel
     public async Task SetCycleAccessAsync(long id, IReadOnlyList<string> cycles,
         CancellationToken ct = default)
     {
+        if (_service is null || _prompts is null)
+        {
+            return;
+        }
+
         using IDisposable busy = BeginBusy();
         try
         {
@@ -146,6 +184,11 @@ public sealed class UsersAdminViewModel : PageViewModel
 
     public async Task ResetPasswordAsync(long id, string newPassword, CancellationToken ct = default)
     {
+        if (_service is null || _prompts is null)
+        {
+            return;
+        }
+
         bool ok = _messages is not null
             ? (await _messages.ConfirmAsync(new ConfirmRequest(
                 "تأكيد إعادة تعيين كلمة المرور",

@@ -1,0 +1,41 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/ImportCenter/Fet/FetCycleClassifier.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "fetcycleclassifier-rs",
+  "exports": [
+    {
+      "name": "Classify",
+      "file": "src/Pencil2.Application/ImportCenter/Fet/FetCycleClassifier.cs",
+      "line": 27,
+      "params": [
+        {
+          "name": "yearName",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        },
+        {
+          "name": "groupName",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string?",
+      "prototype": "Pencil2.Application.ImportCenter.Fet.FetCycleClassifier.Classify(string? yearName, string? groupName)"
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}

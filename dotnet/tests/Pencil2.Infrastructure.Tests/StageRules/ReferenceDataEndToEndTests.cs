@@ -45,7 +45,10 @@ public sealed class ReferenceDataEndToEndTests
 
             Assert.True(provisioned.CreatedSet);
             Assert.Equal(ReferenceDataLoader.SeedVersion, provisioned.SeedVersion);
-            Assert.Equal(112, provisioned.Inserted - 15 - 29);
+            ReferenceDataSnapshot expectedSeed = ReferenceDataLoader.Load();
+            Assert.Equal(
+                expectedSeed.Coefficients.Count,
+                provisioned.Inserted - expectedSeed.ExamCounts.Count - expectedSeed.Weights.Count);
 
             // 2) The store resolves the official coefficient through the pure resolver.
             var store = new EfStageRuleSetStore(factory);

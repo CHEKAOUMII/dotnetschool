@@ -296,10 +296,11 @@ public sealed class FkMatrixTests
     {
         IModel model = ScratchModel();
         List<IForeignKey> keys = model.GetEntityTypes().SelectMany(e => e.GetForeignKeys()).ToList();
-        // 35 after 0010, plus 2 in 0026: grades.subject_code and
-        // teacher_teaching_assignments.subject_code → education_subjects (the batch
-        // and change tables themselves are not part of this scratch model).
-        Assert.Equal(37, keys.Count);
+        // 35 after 0010, plus 2 in 0026 (grades.subject_code and
+        // teacher_teaching_assignments.subject_code → education_subjects), plus 1 in
+        // 0035 (subject_weight_rules.{level_code, cycle_code} → education_levels);
+        // the batch and change tables themselves are not part of this scratch model.
+        Assert.Equal(38, keys.Count);
         Assert.All(keys, key => Assert.Equal(DeleteBehavior.Restrict, key.DeleteBehavior));
     }
 

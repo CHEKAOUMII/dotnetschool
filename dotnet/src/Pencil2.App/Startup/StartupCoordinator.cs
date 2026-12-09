@@ -71,7 +71,7 @@ public sealed class StartupCoordinator
         _clock = clock ?? TimeProvider.System;
         _localizer = localizer;
 
-        // Awaited before the shell reopens the page; only the current year is provisioned.
+        // Awaited before the shell reopens the page; current year syncs, non-current years use CreateOnly.
         activationHooks.AddActivationHandler(EnsureYearRulesAsync);
     }
 
@@ -268,6 +268,7 @@ public sealed class StartupCoordinator
         await LookupSeeder.SeedAsync(db).ConfigureAwait(false);
         await BackfillGradeAssessmentsAsync(db).ConfigureAwait(false);
         await BackfillAbsenceDaysAsync(db).ConfigureAwait(false);
+        await BackfillQualifiantSectionLevelsAsync(db).ConfigureAwait(false);
 
         string? year;
         try
@@ -329,6 +330,33 @@ public sealed class StartupCoordinator
     }
 
     /// <summary>
+    /// Upgrades current-year qualifiant sections whose level_code collapsed to a
+    /// coarse fallback (TC / 1BAC / 2BAC) when the section code identifies a track.
+    /// Idempotent and best-effort.
+    /// </summary>
+    private async Task BackfillQualifiantSectionLevelsAsync(Pencil2DbContext db)
+    {
+        try
+        {
+            string currentYear = SchoolYearCalendar.FromTimeProvider(_clock);
+            int updated = await QualifiantSectionLevelBackfill
+                .RunAsync(db, currentYear, CancellationToken.None)
+                .ConfigureAwait(false);
+            if (updated > 0)
+            {
+                Log.Information(
+                    "Qualifiant section level backfill: updated {Updated} sections for {SchoolYear}",
+                    updated,
+                    currentYear);
+            }
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.Warning(ex, "Qualifiant section level backfill failed");
+        }
+    }
+
+    /// <summary>
     /// Provisions the official stage-rule rows for the currently active school
     /// year (no lookup re-seed). A blank/missing year is a silent no-op, and a
     /// failure is logged, never thrown: rules are best-effort at startup.
@@ -350,24 +378,27 @@ public sealed class StartupCoordinator
     }
 
     /// <summary>
-    /// Only the date-derived current school year is provisioned. Historical and
-    /// future year selection must not manufacture rules from the embedded seed.
+    /// The date-derived current school year creates or syncs official seed rules;
+    /// historical and future years create official seed rules only when the year has
+    /// no active (or closed) rule set yet (CreateOnly), leaving any existing rules untouched.
     /// Never throws: a failed provisioning is logged and the caller carries on
     /// (missing rules then surface as MISSING_RULE).
     /// </summary>
     private async Task EnsureYearRulesAsync(string? schoolYear, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(schoolYear)
-            || !string.Equals(schoolYear.Trim(), SchoolYearCalendar.FromTimeProvider(_clock), StringComparison.Ordinal))
+        if (string.IsNullOrWhiteSpace(schoolYear))
         {
             return;
         }
 
         string year = schoolYear.Trim();
+        RuleProvisionMode mode = string.Equals(year, SchoolYearCalendar.FromTimeProvider(_clock), StringComparison.Ordinal)
+            ? RuleProvisionMode.CreateOrSync
+            : RuleProvisionMode.CreateOnly;
         try
         {
             await using Pencil2DbContext db = await _factory.CreateDbContextAsync(ct).ConfigureAwait(false);
-            RuleProvisionResult result = await RuleProvisioner.EnsureYearAsync(db, year, ct).ConfigureAwait(false);
+            RuleProvisionResult result = await RuleProvisioner.EnsureYearAsync(db, year, mode, ct).ConfigureAwait(false);
             if (result.SkipReason == RuleProvisionSkips.Unmanaged)
             {
                 Log.Information(

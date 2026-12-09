@@ -1,0 +1,28 @@
+# Synthetic staging reverse proxy. Mounted only by docker-compose.staging.yml.
+# `tls internal` uses Caddy's local CA. scripts/verify-https.sh checks that
+# certificate from 127.0.0.1 and does not request a public certificate.
+# The production Caddyfile stays unchanged for ADR-0003 hosting.
+
+{$PENCIL2_DOMAIN} {
+	tls internal
+
+	# Allow Massar / FET Excel & XML imports up to 50 MB
+	request_body {
+		max_size 50MB
+	}
+
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
+	reverse_proxy pencil2-server:8080 {
+		header_up X-Real-IP {remote_host}
+	}
+}

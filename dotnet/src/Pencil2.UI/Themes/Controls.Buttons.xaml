@@ -1,6 +1,7 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-                    xmlns:ctl="clr-namespace:Pencil2.UI.Controls">
+                    xmlns:ctl="clr-namespace:Pencil2.UI.Controls"
+                    xmlns:ui="clr-namespace:Pencil2.UI">
   <!-- Buttons, ToggleButton, CheckBox, ToolTip. Tokens are always DynamicResource.
        Variants inherit the implicit Button style and define their own hover/pressed triggers
        (derived style triggers win over the base ones). Heights use MinHeight so dense content never clips. -->
@@ -29,9 +30,9 @@
   <Style TargetType="Button">
     <Setter Property="Background" Value="{DynamicResource Pencil.Surface}" />
     <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
-    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Border}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.BorderStrong}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="Padding" Value="16,0" />
+    <Setter Property="Padding" Value="{DynamicResource Pencil.ButtonPadding}" />
     <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeight}" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -45,7 +46,6 @@
           <Condition Property="IsEnabled" Value="True" />
         </MultiTrigger.Conditions>
         <Setter Property="Background" Value="{DynamicResource Pencil.SurfaceAlt}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource Pencil.BorderStrong}" />
       </MultiTrigger>
       <MultiTrigger>
         <MultiTrigger.Conditions>
@@ -63,6 +63,10 @@
 
   <Style x:Key="Ui.Button" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}" />
   <Style x:Key="Ui.Button.Secondary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}" />
+  <Style x:Key="Ui.Button.Secondary.Large" TargetType="Button" BasedOn="{StaticResource Ui.Button.Secondary}">
+    <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeightLarge}" />
+    <Setter Property="Padding" Value="{DynamicResource Pencil.ButtonPaddingLarge}" />
+  </Style>
 
   <Style x:Key="Ui.Button.Primary" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
     <Setter Property="Background" Value="{DynamicResource Pencil.Primary}" />
@@ -85,6 +89,70 @@
         <Setter Property="Background" Value="{DynamicResource Pencil.PrimaryDark}" />
       </MultiTrigger>
     </Style.Triggers>
+  </Style>
+
+  <Style x:Key="Ui.Button.Primary.Compact" TargetType="Button" BasedOn="{StaticResource Ui.Button.Primary}">
+    <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeightCompact}" />
+    <Setter Property="Padding" Value="{DynamicResource Pencil.ButtonPaddingCompact}" />
+  </Style>
+
+  <!-- Joined primary split button: main action + dropdown trigger share one rounded pill silhouette. -->
+  <Style x:Key="Ui.Button.Primary.SplitMain" TargetType="Button" BasedOn="{StaticResource Ui.Button.Primary.Compact}">
+    <Setter Property="Padding" Value="12,2" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ButtonBase">
+          <Border x:Name="Root"
+                  Background="{TemplateBinding Background}"
+                  BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="{TemplateBinding BorderThickness}"
+                  CornerRadius="8,0,0,8"
+                  Padding="{TemplateBinding Padding}"
+                  SnapsToDevicePixels="True">
+            <ContentPresenter Content="{TemplateBinding Content}"
+                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                              ContentStringFormat="{TemplateBinding ContentStringFormat}"
+                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                              RecognizesAccessKey="True" />
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="Ui.Button.Primary.SplitDrop" TargetType="Button" BasedOn="{StaticResource Ui.Button.Primary.Compact}">
+    <Setter Property="Padding" Value="8,2" />
+    <Setter Property="MinWidth" Value="28" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.OnPrimary}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="ButtonBase">
+          <Border x:Name="Root"
+                  Background="{TemplateBinding Background}"
+                  CornerRadius="0,8,8,0"
+                  Padding="{TemplateBinding Padding}"
+                  SnapsToDevicePixels="True">
+            <Grid>
+              <Border Width="1" Margin="-8,4,0,4" HorizontalAlignment="Left"
+                      Background="{DynamicResource Pencil.OnPrimary}" Opacity="0.22"
+                      IsHitTestVisible="False" />
+              <ContentPresenter Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}"
+                                ContentStringFormat="{TemplateBinding ContentStringFormat}"
+                                HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                RecognizesAccessKey="True" />
+            </Grid>
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="Ui.Button.Primary.Large" TargetType="Button" BasedOn="{StaticResource Ui.Button.Primary}">
+    <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeightLarge}" />
+    <Setter Property="Padding" Value="{DynamicResource Pencil.ButtonPaddingLarge}" />
   </Style>
 
   <!-- Confirm button of destructive dialogs only -->
@@ -135,6 +203,11 @@
     </Style.Triggers>
   </Style>
 
+  <Style x:Key="Ui.Button.DangerOutline.Compact" TargetType="Button" BasedOn="{StaticResource Ui.Button.DangerOutline}">
+    <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeightCompact}" />
+    <Setter Property="Padding" Value="{DynamicResource Pencil.ButtonPaddingCompact}" />
+  </Style>
+
   <!-- Tertiary and link-like actions -->
   <Style x:Key="Ui.Button.Ghost" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
     <Setter Property="Background" Value="Transparent" />
@@ -156,6 +229,16 @@
         <Setter Property="Background" Value="{DynamicResource Pencil.PrimaryMist}" />
       </MultiTrigger>
     </Style.Triggers>
+  </Style>
+
+  <Style x:Key="Ui.Button.Ghost.Compact" TargetType="Button" BasedOn="{StaticResource Ui.Button.Ghost}">
+    <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeightCompact}" />
+    <Setter Property="Padding" Value="{DynamicResource Pencil.ButtonPaddingCompact}" />
+  </Style>
+
+  <Style x:Key="Ui.Button.Ghost.Inline" TargetType="Button" BasedOn="{StaticResource Ui.Button.Ghost}">
+    <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeightInline}" />
+    <Setter Property="Padding" Value="8,0" />
   </Style>
 
   <!-- Icon-only: requires ToolTip and AutomationProperties.Name at the call site -->
@@ -190,16 +273,42 @@
 
   <Style x:Key="Ui.Button.Toolbar" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
     <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeightCompact}" />
-    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="Padding" Value="{DynamicResource Pencil.ButtonPaddingCompact}" />
     <Setter Property="FontWeight" Value="SemiBold" />
   </Style>
 
+  <Style x:Key="Ui.Button.ImportData" TargetType="Button" BasedOn="{StaticResource Ui.Button.Primary}">
+    <Setter Property="Content" Value="استيراد" />
+    <Setter Property="ContentTemplate">
+      <Setter.Value>
+        <DataTemplate>
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static ui:Icons.Import}" Style="{DynamicResource Ui.Icon}" Margin="0,0,8,0" />
+            <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+          </StackPanel>
+        </DataTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <Style x:Key="Ui.Button.PreviewPdf" TargetType="Button" BasedOn="{StaticResource Ui.Button.Toolbar}">
+    <Setter Property="Content" Value="معاينة PDF" />
+    <Setter Property="ContextMenuService.ShowOnDisabled" Value="True" />
+    <Setter Property="ContentTemplate">
+      <Setter.Value>
+        <DataTemplate>
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static ui:Icons.Document}" Style="{DynamicResource Ui.Icon}" Margin="0,0,8,0" />
+            <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+          </StackPanel>
+        </DataTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <Style x:Key="Ui.Button.FilterPill" TargetType="Button" BasedOn="{StaticResource Ui.Button.Toolbar}">
-    <Setter Property="Padding" Value="12,0" />
-    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Border}" />
-    <Setter Property="Background" Value="{DynamicResource Pencil.Surface}" />
+    <Setter Property="Padding" Value="12,2" />
     <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMuted}" />
-    <Setter Property="FontWeight" Value="SemiBold" />
     <Style.Triggers>
       <Trigger Property="ctl:Selection.IsSelected" Value="True">
         <Setter Property="Background" Value="{DynamicResource Pencil.Primary}" />
@@ -293,7 +402,7 @@
     <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
     <Setter Property="BorderBrush" Value="{DynamicResource Pencil.BorderStrong}" />
     <Setter Property="BorderThickness" Value="1" />
-    <Setter Property="Padding" Value="16,0" />
+    <Setter Property="Padding" Value="{DynamicResource Pencil.ButtonPadding}" />
     <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeight}" />
     <Setter Property="HorizontalContentAlignment" Value="Center" />
     <Setter Property="VerticalContentAlignment" Value="Center" />
@@ -384,6 +493,80 @@
             </MultiTrigger>
             <Trigger Property="IsEnabled" Value="False">
               <Setter Property="Opacity" Value="0.45" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
+  <!-- Compact pill-shaped CheckBox used in dense toolbars and option strips. -->
+  <Style x:Key="Ui.CheckBox.Chip" TargetType="CheckBox">
+    <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMuted}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Border}" />
+    <Setter Property="FontSize" Value="{DynamicResource Pencil.FontSize.Caption}" />
+    <Setter Property="MinHeight" Value="28" />
+    <Setter Property="Padding" Value="10,0" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="FocusVisualStyle" Value="{StaticResource Ui.FocusVisual}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="CheckBox">
+          <Border x:Name="Pill"
+                  Background="{TemplateBinding Background}"
+                  BorderBrush="{TemplateBinding BorderBrush}"
+                  BorderThickness="1"
+                  CornerRadius="14"
+                  Padding="{TemplateBinding Padding}"
+                  SnapsToDevicePixels="True">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <Border x:Name="Box" Width="15" Height="15" CornerRadius="4" BorderThickness="1"
+                      Background="{DynamicResource Pencil.Surface}"
+                      BorderBrush="{DynamicResource Pencil.BorderStrong}"
+                      VerticalAlignment="Center">
+                <TextBlock x:Name="Mark" Text="&#xE73E;" Style="{x:Null}"
+                           FontFamily="{DynamicResource Pencil.FontIcons}" FontSize="{DynamicResource Pencil.IconSize.Sort}"
+                           Foreground="{DynamicResource Pencil.OnPrimary}"
+                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Visibility="Collapsed" />
+              </Border>
+              <ContentPresenter Grid.Column="1" Margin="6,0,0,0"
+                                Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}"
+                                ContentStringFormat="{TemplateBinding ContentStringFormat}"
+                                VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                                RecognizesAccessKey="True" />
+            </Grid>
+          </Border>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="Pill" Property="Background" Value="{DynamicResource Pencil.PrimaryMist}" />
+              <Setter TargetName="Pill" Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+              <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
+              <Setter TargetName="Box" Property="Background" Value="{DynamicResource Pencil.Primary}" />
+              <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource Pencil.Primary}" />
+              <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
+            </Trigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property="IsMouseOver" Value="True" />
+                <Condition Property="IsChecked" Value="False" />
+                <Condition Property="IsEnabled" Value="True" />
+              </MultiTrigger.Conditions>
+              <Setter TargetName="Pill" Property="Background" Value="{DynamicResource Pencil.SurfaceAlt}" />
+              <Setter TargetName="Pill" Property="BorderBrush" Value="{DynamicResource Pencil.BorderStrong}" />
+              <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
+            </MultiTrigger>
+            <Trigger Property="IsEnabled" Value="False">
+              <Setter Property="Opacity" Value="0.45" />
+              <Setter Property="Cursor" Value="Arrow" />
             </Trigger>
           </ControlTemplate.Triggers>
         </ControlTemplate>

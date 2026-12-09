@@ -267,6 +267,70 @@ public sealed class NotesCcReaderTests
     }
 
     [Fact]
+    public async Task UnresolvedFormulaMarkIsRawWhileUsableFormulasBlanksAndZeroKeepTheirValues()
+    {
+        var builder = new NotesCcWorkbookBuilder { Markers = ["#1#"] };
+        // Formula cells saved by ClosedXML carry no cached value. This one
+        // evaluates to an empty string, so it has no usable mark value.
+        builder.AddStudent("Z000000001").WithFormulaMark("#1#", "\"\"");
+        builder.AddStudent("Z000000002").WithFormulaMark("#1#", "1+1");
+        builder.AddStudent("Z000000003").WithFormulaMark("#1#", "\"12.5\"");
+        builder.AddStudent("Z000000004").WithEmptyCells("#1#");
+        builder.AddStudent("Z000000005").WithMark("#1#", 0);
+
+        string path = builder.SaveToTemp("notescc-formula");
+        try
+        {
+            IReadOnlyList<ImportRow> rows = await new NotesCcReader().ReadAsync(path);
+
+            Assert.Equal(5, rows.Count);
+
+            // Unresolved formula: preserved under .raw so only this cell is
+            // rejected by the validator, instead of looking like a blank mark.
+            Assert.Null(rows[0].Values["mark.EXAM_1"]);
+            Assert.Equal("=\"\"", rows[0].Values["mark.EXAM_1.raw"]);
+
+            // Supported formulas with a usable value keep that value.
+            Assert.Equal("2", rows[1].Values["mark.EXAM_1"]);
+            Assert.False(rows[1].Values.ContainsKey("mark.EXAM_1.raw"));
+            Assert.Equal("12.5", rows[2].Values["mark.EXAM_1"]);
+            Assert.False(rows[2].Values.ContainsKey("mark.EXAM_1.raw"));
+
+            // A genuinely blank cell stays blank, and literal zero stays zero.
+            Assert.Null(rows[3].Values["mark.EXAM_1"]);
+            Assert.False(rows[3].Values.ContainsKey("mark.EXAM_1.raw"));
+            Assert.Equal("0", rows[4].Values["mark.EXAM_1"]);
+            Assert.False(rows[4].Values.ContainsKey("mark.EXAM_1.raw"));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task UnreadableFormulaDoesNotDiscardAnotherMarkInTheSameRow()
+    {
+        var builder = new NotesCcWorkbookBuilder { Markers = ["#1#", "#2#"] };
+        builder.AddStudent("Z000000001").WithFormulaMark("#1#", "1+1").WithMark("#2#", 14);
+        string path = builder.SaveToTemp("notescc-unreadable-formula");
+        try
+        {
+            WorkbookFormulaFixture.ReplaceUncachedFormula(
+                path, NotesCcLayout.SheetName, "G18", WorkbookFormulaFixture.ExternalReference);
+            ImportRow row = Assert.Single(await new NotesCcReader().ReadAsync(path));
+
+            Assert.Null(row.Values["mark.EXAM_1"]);
+            Assert.NotEmpty(row.Values["mark.EXAM_1.raw"]!);
+            Assert.Equal("14", row.Values["mark.EXAM_2"]);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
     public async Task NonNotesCcWorkbooksFailWithTemplateUnknown()
     {
         var builder = new NotesCcWorkbookBuilder { Markers = [] };

@@ -1,5 +1,9 @@
+using System.Windows;
+using System.Windows.Controls;
 using Pencil2.App.Councils;
+using Pencil2.App.Councils.Views;
 using Pencil2.App.Tests.TestDoubles;
+using Pencil2.App.Tests.TestSupport;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Councils;
 using Pencil2.Application.Grades;
@@ -8,6 +12,7 @@ using Pencil2.Application.Students;
 using Pencil2.Domain.Councils;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Students;
+using Pencil2.UI.Controls;
 using Xunit;
 
 namespace Pencil2.App.Tests.Councils;
@@ -73,6 +78,41 @@ public sealed class ClassCouncilViewModelTests
         Assert.NotNull(vm.SelectedRow);
         Assert.True(vm.SelectedRow.IsApproved);
         Assert.Single(repo.Decisions);
+    }
+
+    [Fact]
+    public async Task ClosingNarrowReviewDrawerLeavesRevisionMode()
+    {
+        using ClassCouncilViewModel vm = CreateViewModel(out _);
+        vm.SchoolYear = SchoolYear;
+        vm.CycleCode = Cycle;
+        vm.SelectedTermCode = "1";
+        vm.SelectedSectionCode = "2BACSPF-1";
+        await vm.LoadPreviewAsync();
+        vm.SelectedRow = vm.FilteredRows.Single(row => row.StudentCode == "S1");
+        vm.EditorDecisionLabel = "تشجيع";
+        await vm.ApproveSelectedCommand.ExecuteAsync(null);
+        vm.OpenReviewCommand.Execute(vm.SelectedRow);
+        vm.BeginRevisionCommand.Execute(null);
+        Assert.True(vm.IsRevisionMode);
+
+        WpfTestApp.Run(() =>
+        {
+            var view = new ClassCouncilView { DataContext = vm };
+            var drawer = Assert.IsType<DetailDrawer>(view.Content);
+            view.Measure(new Size(350, 700));
+            view.Arrange(new Rect(0, 0, 350, 700));
+            view.UpdateLayout();
+
+            Assert.True(drawer.IsOpen);
+            var panel = Assert.IsType<Border>(drawer.Template.FindName("Drawer", drawer));
+            Assert.InRange(panel.ActualWidth, 1, drawer.ActualWidth);
+            var close = Assert.IsType<Button>(drawer.Template.FindName("PART_Close", drawer));
+            close.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+            Assert.False(vm.IsReviewDrawerOpen);
+            Assert.False(vm.IsRevisionMode);
+        });
     }
 
     [Fact]

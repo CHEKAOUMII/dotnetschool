@@ -615,7 +615,7 @@ public sealed class GradeTeacherCorrectionIntegrationTests
 
     [Theory]
     [InlineData("UPDATE grades SET grade = 19.5 WHERE id = {GRADE_ID}")]
-    [InlineData("UPDATE grades SET absence = 'justified' WHERE id = {GRADE_ID}")]
+    [InlineData("UPDATE grades SET grade = NULL, absence = 'justified' WHERE id = {GRADE_ID}")]
     [InlineData("UPDATE grades SET student_code = 'EVIL' WHERE id = {GRADE_ID}")]
     [InlineData("UPDATE grades SET section = 'B' WHERE id = {GRADE_ID}")]
     [InlineData("UPDATE grades SET subject = 'Other' WHERE id = {GRADE_ID}")]

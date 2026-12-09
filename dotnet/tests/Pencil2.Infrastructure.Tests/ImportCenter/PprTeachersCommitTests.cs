@@ -243,6 +243,69 @@ public sealed class PprTeachersCommitTests
     }
 
     [Fact]
+    public async Task CommitNormalizesMixedCasePprToMatchExistingStoredTeacher()
+    {
+        await using TestDatabase db = await TestDatabase.CreateAsync();
+        var actor = ImportActor();
+        var store = new EfTeacherImportStore(db.Factory, db.Scope);
+        var affiliationRepository = new EfAffiliationRepository(db.Factory, db.Scope);
+        var committer = new PprTeachersCommitter(
+            store,
+            CreateAffiliations(actor, db),
+            affiliationRepository,
+            db.Unit,
+            actor);
+
+        int existingId = await store.AddAsync(new Teacher
+        {
+            SchoolYear = SchoolYear,
+            FullName = "Old Name",
+            Ppr = "AB12345",
+            Source = "manual",
+        });
+
+        ImportRow updateRow = Row(1, ("ppr", "ab12345"), ("full_name", "New Name"));
+        ImportRow insertRow = Row(2, ("ppr", "cd67890"), ("full_name", "Inserted Name"));
+        ImportRow[] rows = [updateRow, insertRow];
+
+        ImportCommitResult result = await committer.CommitAsync(rows, Review(rows), Context());
+
+        Assert.Equal(2, result.CommittedRows);
+        IReadOnlyList<Teacher> stored = await store.ListByYearAsync(SchoolYear);
+        Assert.Equal(2, stored.Count);
+        Teacher updated = Assert.Single(stored, teacher => teacher.Id == existingId);
+        Assert.Equal("New Name", updated.FullName);
+        Assert.Equal("AB12345", updated.Ppr);
+        Teacher inserted = Assert.Single(stored, teacher => teacher.Id != existingId);
+        Assert.Equal("CD67890", inserted.Ppr);
+    }
+
+    [Fact]
+    public async Task CommitRejectsStoredPprConflictAndRollsBackEarlierRows()
+    {
+        await using TestDatabase db = await TestDatabase.CreateAsync();
+        var actor = ImportActor();
+        var store = new EfTeacherImportStore(db.Factory, db.Scope);
+        var repository = new EfAffiliationRepository(db.Factory, db.Scope);
+        var committer = new PprTeachersCommitter(store, CreateAffiliations(actor, db), repository, db.Unit, actor);
+        await store.AddAsync(new Teacher { SchoolYear = SchoolYear, FullName = "Latin PPR", Ppr = "12345" });
+        await store.AddAsync(new Teacher { SchoolYear = SchoolYear, FullName = "Localized PPR", Ppr = "١٢٣٤٥" });
+        ImportRow[] rows =
+        [
+            Row(1, ("ppr", "54321"), ("full_name", "New Teacher")),
+            Row(2, ("ppr", "12345"), ("full_name", "Ambiguous Update")),
+        ];
+
+        ImportCommitException error = await Assert.ThrowsAsync<ImportCommitException>(
+            () => committer.CommitAsync(rows, Review(rows), Context()));
+
+        Assert.Equal("PPR_STORED_CONFLICT", error.Code);
+        IReadOnlyList<Teacher> teachers = await store.ListByYearAsync(SchoolYear);
+        Assert.Equal([("12345", "Latin PPR"), ("١٢٣٤٥", "Localized PPR")],
+            teachers.Select(teacher => (teacher.Ppr, teacher.FullName)));
+    }
+
+    [Fact]
     public async Task EmptyCycleListDoesNotDeactivateMinistryAffiliations()
     {
         await using TestDatabase db = await TestDatabase.CreateAsync();
@@ -375,7 +438,255 @@ public sealed class PprTeachersCommitTests
         Assert.Empty(await affiliationRepository.ListForTeacherAsync(1, SchoolYear));
     }
 
-    private static StubActorProvider ImportActor(string role = Roles.Supervisor) =>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FrenchOnlyRowDoesNotOverwriteExistingArabicFullName(bool readerSuppliesFallback)
+    {
+        await using TestDatabase db = await TestDatabase.CreateAsync();
+        var actor = ImportActor();
+        var store = new EfTeacherImportStore(db.Factory, db.Scope);
+        var affiliationRepository = new EfAffiliationRepository(db.Factory, db.Scope);
+        var committer = new PprTeachersCommitter(
+            store, CreateAffiliations(actor, db), affiliationRepository, db.Unit, actor);
+
+        int teacherId = await store.AddAsync(new Teacher
+        {
+            SchoolYear = SchoolYear,
+            FullName = "الاسم العربي الموثوق",
+            FullNameFr = "Old French",
+            Ppr = "00000131",
+            Source = "manual",
+        });
+        ImportRow row = readerSuppliesFallback
+            ? Row(1,
+                ("ppr", "00000131"),
+                ("full_name", "French Name New"),
+                ("full_name_ar", null),
+                ("full_name_fr", "New French Name"))
+            : Row(1, ("ppr", "00000131"), ("full_name_fr", "New French Name"));
+
+        ImportCommitResult result = await committer.CommitAsync([row], Review([row]), Context());
+
+        Assert.Equal(1, result.CommittedRows);
+        Teacher stored = Assert.Single(
+            await store.ListByYearAsync(SchoolYear), teacher => teacher.Id == teacherId);
+        Assert.Equal("الاسم العربي الموثوق", stored.FullName);
+        Assert.Equal("New French Name", stored.FullNameFr);
+    }
+
+    [Fact]
+    public async Task FrenchOnlyRowCreatesTeacherWithFrenchName()
+    {
+        await using TestDatabase db = await TestDatabase.CreateAsync();
+        var actor = ImportActor();
+        var store = new EfTeacherImportStore(db.Factory, db.Scope);
+        var affiliationRepository = new EfAffiliationRepository(db.Factory, db.Scope);
+        var committer = new PprTeachersCommitter(
+            store, CreateAffiliations(actor, db), affiliationRepository, db.Unit, actor);
+
+        ImportRow row = Row(1,
+            ("ppr", "00000132"),
+            ("full_name_fr", "Nouveau Professeur"));
+
+        ImportCommitResult result = await committer.CommitAsync([row], Review([row]), Context());
+
+        Assert.Equal(1, result.CommittedRows);
+        Assert.Equal(ImportSaveState.FullySaved, result.SaveState);
+        Assert.False(result.IsNoOp);
+        Teacher inserted = Assert.Single(await store.ListByYearAsync(SchoolYear));
+        Assert.Equal("Nouveau Professeur", inserted.FullName);
+        Assert.Equal("Nouveau Professeur", inserted.FullNameFr);
+    }
+
+    [Fact]
+    public async Task AffiliationOnlyChangeIsCommittedAndRepeatedImportIsNoOp()
+    {
+        await using TestDatabase db = await TestDatabase.CreateAsync();
+        var actor = ImportActor(Roles.Admin);
+        var store = new EfTeacherImportStore(db.Factory, db.Scope);
+        var affiliationRepository = new EfAffiliationRepository(db.Factory, db.Scope);
+        var affiliations = CreateAffiliations(actor, db);
+        var committer = new PprTeachersCommitter(
+            store, affiliations, affiliationRepository, db.Unit, actor);
+
+        int teacherId = await store.AddAsync(new Teacher
+        {
+            SchoolYear = SchoolYear,
+            FullName = "TeacherOne",
+            Ppr = "00000130",
+            Source = "agent_xml",
+            Active = true,
+            ScopeType = "teaching_assignment",
+        });
+        await store.UpsertAliasAsync(teacherId, SchoolYear, "TeacherOne", "agent_xml");
+        Assert.Null(await affiliations.ApplyMinistryImportAsync(
+            new MinistryAffiliationImport(teacherId, SchoolYear, ["D"], "ministry_primary")));
+
+        ImportRow row = Row(1,
+            ("ppr", "00000130"),
+            ("full_name", "TeacherOne"),
+            ("cycle_codes", "C"),
+            ("affiliation_reason", "ministry_primary"));
+
+        ImportCommitResult first = await committer.CommitAsync([row], Review([row]), Context());
+
+        // Teacher fields and aliases are already identical; only the ministry
+        // affiliation set changes (D deactivated, C activated).
+        Assert.Equal(1, first.CommittedRows);
+        Assert.Equal(ImportSaveState.FullySaved, first.SaveState);
+        Assert.False(first.IsNoOp);
+        IReadOnlyList<TeacherCycleAffiliation> storedAffiliations =
+            await affiliationRepository.ListForTeacherAsync(teacherId, SchoolYear);
+        Assert.True(Assert.Single(storedAffiliations, affiliation => affiliation.CycleCode == "C").IsActive);
+        Assert.False(Assert.Single(storedAffiliations, affiliation => affiliation.CycleCode == "D").IsActive);
+
+        int affiliationAuditCountBefore = await CountAffiliationAuditsAsync(db);
+        ImportCommitResult repeated = await committer.CommitAsync([row], Review([row]), Context());
+
+        Assert.Equal(0, repeated.CommittedRows);
+        Assert.Equal(ImportSaveState.NoneSaved, repeated.SaveState);
+        Assert.True(repeated.IsNoOp);
+        Assert.Equal(affiliationAuditCountBefore, await CountAffiliationAuditsAsync(db));
+    }
+
+    [Fact]
+    public async Task CommitWithRejectsIsNeverReportedAsNoOp()
+    {
+        await using TestDatabase db = await TestDatabase.CreateAsync();
+        var actor = ImportActor();
+        var store = new EfTeacherImportStore(db.Factory, db.Scope);
+        var affiliationRepository = new EfAffiliationRepository(db.Factory, db.Scope);
+        var committer = new PprTeachersCommitter(
+            store, CreateAffiliations(actor, db), affiliationRepository, db.Unit, actor);
+
+        int teacherId = await store.AddAsync(new Teacher
+        {
+            SchoolYear = SchoolYear,
+            FullName = "TeacherOne",
+            Ppr = "00000133",
+            Source = "agent_xml",
+            Active = true,
+            ScopeType = "teaching_assignment",
+        });
+        await store.UpsertAliasAsync(teacherId, SchoolYear, "TeacherOne", "agent_xml");
+        ImportRow row = Row(1, ("ppr", "00000133"), ("full_name", "TeacherOne"));
+        var review = new ImportReviewReport(
+            ImportKind.PprTeachers,
+            "teachers.xml",
+            TotalRows: 1,
+            ValidRows: 1,
+            Rejects: [new RowReject(9, ImportErrorCodes.PprDuplicate, "duplicate")],
+            UnmappableCodes: [],
+            CanCommit: true);
+
+        ImportCommitResult result = await committer.CommitAsync([row], review, Context());
+
+        Assert.Equal(0, result.CommittedRows);
+        Assert.Equal(1, result.SkippedRows);
+        Assert.Equal(ImportSaveState.NoneSaved, result.SaveState);
+        Assert.False(result.IsNoOp);
+    }
+
+    [Fact]
+    public async Task CommitNormalizesMinistryCycleAliasesButRetainsConfiguredCustomCodes()
+    {
+        await using TestDatabase db = await TestDatabase.CreateAsync();
+        var actor = ImportActor(Roles.Admin);
+        var store = new EfTeacherImportStore(db.Factory, db.Scope);
+        var affiliationRepository = new EfAffiliationRepository(db.Factory, db.Scope);
+        var committer = new PprTeachersCommitter(
+            store, CreateAffiliations(actor, db), affiliationRepository, db.Unit, actor);
+
+        await using (Pencil2DbContext context = db.Factory.CreateDbContext())
+        {
+            if (!await context.Cycles.AnyAsync(cycle => cycle.Code == "secondary_collegial"))
+            {
+                context.Cycles.Add(new Cycle
+                {
+                    Code = "secondary_collegial",
+                    LabelAr = "secondary_collegial",
+                    IsActive = true,
+                });
+                await context.SaveChangesAsync();
+            }
+        }
+
+        ImportRow row = Row(1,
+            ("ppr", "00000134"),
+            ("full_name", "Alias Teacher"),
+            ("cycle_codes", "2A,D"),
+            ("affiliation_reason", "ministry_primary"));
+
+        await committer.CommitAsync([row], Review([row]), Context());
+
+        Teacher inserted = Assert.Single(await store.ListByYearAsync(SchoolYear));
+        IReadOnlyList<TeacherCycleAffiliation> affiliations =
+            await affiliationRepository.ListForTeacherAsync(inserted.Id, SchoolYear);
+        Assert.Contains(affiliations, affiliation =>
+            affiliation.CycleCode == "secondary_collegial"
+            && affiliation.Source == AffiliationSource.Ministry
+            && affiliation.IsActive);
+        Assert.Contains(affiliations, affiliation =>
+            affiliation.CycleCode == "D"
+            && affiliation.Source == AffiliationSource.Ministry
+            && affiliation.IsActive);
+        Assert.DoesNotContain(affiliations, affiliation => affiliation.CycleCode == "2A");
+    }
+
+    [Fact]
+    public async Task InstitutionCycleChecksAreCachedWithinOneCommit()
+    {
+        await using TestDatabase db = await TestDatabase.CreateAsync();
+        var actor = ImportActor(Roles.Admin);
+        var store = new EfTeacherImportStore(db.Factory, db.Scope);
+        var countingRepository = new CountingAffiliationRepository(
+            new EfAffiliationRepository(db.Factory, db.Scope));
+        var committer = new PprTeachersCommitter(
+            store, CreateAffiliations(actor, db), countingRepository, db.Unit, actor);
+
+        ImportRow[] rows =
+        [
+            Row(1, ("ppr", "00000135"), ("full_name", "Teacher One"), ("cycle_codes", "C,D")),
+            Row(2, ("ppr", "00000136"), ("full_name", "Teacher Two"), ("cycle_codes", "D,C")),
+            Row(3, ("ppr", "00000137"), ("full_name", "Teacher Three"), ("cycle_codes", "C,D,NOT_CONFIGURED")),
+        ];
+
+        ImportCommitResult result = await committer.CommitAsync(rows, Review(rows), Context());
+
+        Assert.Equal(3, result.CommittedRows);
+        // Distinct committer-side checks only: C, D, and the unconfigured code.
+        Assert.Equal(3, countingRepository.InstitutionCycleChecks);
+    }
+
+    private static async Task<int> CountAffiliationAuditsAsync(TestDatabase db)
+    {
+        await using Pencil2DbContext context = db.Factory.CreateDbContext();
+        return await context.AuditLog.CountAsync(
+            entry => entry.EntityType == "TeacherCycleAffiliation");
+    }
+
+    [Fact]
+    public async Task CommitChecksTheYearEvenWhenTheRowHasNoAffiliation()
+    {
+        await using TestDatabase database = await TestDatabase.CreateAsync();
+        var store = new EfTeacherImportStore(database.Factory, database.Scope);
+        var repository = new EfAffiliationRepository(database.Factory, database.Scope);
+        var actor = ImportActor();
+        var guard = new AcademicWriteGuard(actor, () => null, TestClock.Instance);
+        var affiliations = new AffiliationService(repository, actor, database.Unit, guard);
+        var committer = new PprTeachersCommitter(store, affiliations, repository, database.Unit, actor);
+        ImportRow[] rows = [Row(1, ("ppr", "00000132"), ("full_name", "Teacher"))];
+
+        BusinessRuleException error = await Assert.ThrowsAsync<BusinessRuleException>(
+            () => committer.CommitAsync(rows, Review(rows), Context()));
+
+        Assert.Equal(AcademicWriteGuardErrorCodes.YearClosed, error.Code);
+        Assert.Empty(await store.ListByYearAsync(SchoolYear));
+    }
+
+    private static StubActorProvider ImportActor(string role = Roles.Supervisor) =>
+
         new(new ActorContext(
             ActorId,
             "C",
@@ -424,9 +735,46 @@ public sealed class PprTeachersCommitTests
             rowNumber,
             values.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal));
 
-    private sealed class StubActorProvider(ActorContext actor) : IActorProvider
-    {
-        public ActorContext Current { get; } = actor;
+    private sealed class StubActorProvider(ActorContext actor) : IActorProvider
+    {
+        public ActorContext Current { get; } = actor;
+    }
+
+    private sealed class CountingAffiliationRepository(IAffiliationRepository inner) : IAffiliationRepository
+    {
+        public int InstitutionCycleChecks { get; private set; }
+
+        public Task<TeacherCycleAffiliation?> FindAsync(
+            int teacherId, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            inner.FindAsync(teacherId, schoolYear, cycleCode, ct);
+
+        public Task<IReadOnlyList<TeacherCycleAffiliation>> ListForTeacherAsync(
+            int teacherId, string schoolYear, CancellationToken ct = default) =>
+            inner.ListForTeacherAsync(teacherId, schoolYear, ct);
+
+        public Task<Teacher?> FindTeacherAsync(int teacherId, CancellationToken ct = default) =>
+            inner.FindTeacherAsync(teacherId, ct);
+
+        public Task<bool> IsKnownCycleAsync(string cycleCode, CancellationToken ct = default) =>
+            inner.IsKnownCycleAsync(cycleCode, ct);
+
+        public Task<bool> IsInstitutionCycleAsync(string cycleCode, CancellationToken ct = default)
+        {
+            InstitutionCycleChecks++;
+            return inner.IsInstitutionCycleAsync(cycleCode, ct);
+        }
+
+        public Task UpsertAsync(TeacherCycleAffiliation affiliation, CancellationToken ct = default) =>
+            inner.UpsertAsync(affiliation, ct);
+
+        public Task DeleteManualAsync(
+            int teacherId, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            inner.DeleteManualAsync(teacherId, schoolYear, cycleCode, ct);
+
+        public Task AuditAsync(
+            string kind, int teacherId, string schoolYear, string source,
+            IReadOnlyList<string> cycles, CancellationToken ct = default) =>
+            inner.AuditAsync(kind, teacherId, schoolYear, source, cycles, ct);
     }
 
     private sealed class PassingPprValidator : IImportValidator

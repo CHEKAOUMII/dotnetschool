@@ -1,0 +1,15 @@
+{
+  "unit": "src/Pencil2.Infrastructure/ImportCenter/Readers/Fet/FetDayMap.cs",
+  "files": 1,
+  "fingerprint": "8854876b74beef8c",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 647,
+  "cases_hash": "4a3d436fdaeace88",
+  "generated": 711,
+  "dropped": 0,
+  "inapplicable": 64
+}

@@ -42,6 +42,11 @@ public static class Icons
     public const string Book = "\uE82D";
     public const string Sliders = "\uE9E9";
     public const string Clock = "\uE823";
+    public const string Switch = "\uE8AB";
+    public const string Preview = "\uE890";
+    public const string Hide = "\uED1A";
+    public const string BarChart = "\uE9D2";
+    public const string Mail = "\uE715";
 
     /// <summary>Points to the reading end in RTL (ChevronLeft).</summary>
     public const string Next = "\uE76B";

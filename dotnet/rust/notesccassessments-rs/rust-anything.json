@@ -1,0 +1,83 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/ImportCenter/NotesCc/NotesCcAssessments.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "notesccassessments-rs",
+  "exports": [
+    {
+      "name": "ResolveMarker",
+      "file": "src/Pencil2.Application/ImportCenter/NotesCc/NotesCcAssessments.cs",
+      "line": 55,
+      "params": [
+        {
+          "name": "marker",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "{ Marker: string; Code: string; HeaderAr: string; Kind: string; LegacySuffix: string | undefined } | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "NotesCcAssessment?",
+      "prototype": "Pencil2.Application.ImportCenter.NotesCc.NotesCcAssessments.ResolveMarker(string? marker)"
+    },
+    {
+      "name": "ResolveCode",
+      "file": "src/Pencil2.Application/ImportCenter/NotesCc/NotesCcAssessments.cs",
+      "line": 64,
+      "params": [
+        {
+          "name": "code",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "{ Marker: string; Code: string; HeaderAr: string; Kind: string; LegacySuffix: string | undefined } | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "NotesCcAssessment?",
+      "prototype": "Pencil2.Application.ImportCenter.NotesCc.NotesCcAssessments.ResolveCode(string? code)"
+    },
+    {
+      "name": "HeaderMatches",
+      "file": "src/Pencil2.Application/ImportCenter/NotesCc/NotesCcAssessments.cs",
+      "line": 77,
+      "params": [
+        {
+          "name": "marker",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        },
+        {
+          "name": "header",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "bool",
+      "prototype": "Pencil2.Application.ImportCenter.NotesCc.NotesCcAssessments.HeaderMatches(string? marker, string? header)"
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}

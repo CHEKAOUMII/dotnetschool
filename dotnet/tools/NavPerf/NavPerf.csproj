@@ -18,6 +18,13 @@
     <Using Include="System.IO" />
   </ItemGroup>
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WindowsForms" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\..\src\Pencil2.App\Pencil2.App.csproj" />
+    <ProjectReference Include="..\NavPerf.TraceHook\NavPerf.TraceHook.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="NavPerf.Tests" />
   </ItemGroup>
 </Project>

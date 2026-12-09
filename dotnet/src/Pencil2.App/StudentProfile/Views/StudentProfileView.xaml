@@ -1105,9 +1105,7 @@
                                       Margin="8,0,0,0"
                                       Command="{Binding Economic.ClearRadioGroupCommand}"
                                       CommandParameter="eco_status"
-                                      Style="{StaticResource Ui.Button.Ghost}"
-                                      MinHeight="{DynamicResource Pencil.ControlHeightInline}"
-                                      Padding="8,0"
+                                      Style="{StaticResource Ui.Button.Ghost.Inline}"
                                       AutomationProperties.Name="مسح إجابة الوضع الاقتصادي العام"/>
                             </Grid>
                             <ItemsControl ItemsSource="{Binding Economic.RadioGroups[eco_status]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Economic_eco_status">
@@ -1134,9 +1132,7 @@
                                       Margin="8,0,0,0"
                                       Command="{Binding Economic.ClearRadioGroupCommand}"
                                       CommandParameter="income_source"
-                                      Style="{StaticResource Ui.Button.Ghost}"
-                                      MinHeight="{DynamicResource Pencil.ControlHeightInline}"
-                                      Padding="8,0"
+                                      Style="{StaticResource Ui.Button.Ghost.Inline}"
                                       AutomationProperties.Name="مسح إجابة مصدر الدخل الأساسي"/>
                             </Grid>
                             <ItemsControl ItemsSource="{Binding Economic.RadioGroups[income_source]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Economic_income_source">
@@ -1181,9 +1177,7 @@
                                       Margin="8,0,0,0"
                                       Command="{Binding Economic.ClearRadioGroupCommand}"
                                       CommandParameter="transport"
-                                      Style="{StaticResource Ui.Button.Ghost}"
-                                      MinHeight="{DynamicResource Pencil.ControlHeightInline}"
-                                      Padding="8,0"
+                                      Style="{StaticResource Ui.Button.Ghost.Inline}"
                                       AutomationProperties.Name="مسح إجابة وسيلة التنقل"/>
                             </Grid>
                             <ItemsControl ItemsSource="{Binding Economic.RadioGroups[transport]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Economic_transport">
@@ -1267,9 +1261,7 @@
                                       Margin="8,0,0,0"
                                       Command="{Binding Social.ClearRadioGroupCommand}"
                                       CommandParameter="family_status"
-                                      Style="{StaticResource Ui.Button.Ghost}"
-                                      MinHeight="{DynamicResource Pencil.ControlHeightInline}"
-                                      Padding="8,0"
+                                      Style="{StaticResource Ui.Button.Ghost.Inline}"
                                       AutomationProperties.Name="مسح إجابة الوضع الأسري"/>
                             </Grid>
                             <ItemsControl ItemsSource="{Binding Social.RadioGroups[family_status]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Social_family_status">
@@ -1296,9 +1288,7 @@
                                       Margin="8,0,0,0"
                                       Command="{Binding Social.ClearRadioGroupCommand}"
                                       CommandParameter="parents_edu"
-                                      Style="{StaticResource Ui.Button.Ghost}"
-                                      MinHeight="{DynamicResource Pencil.ControlHeightInline}"
-                                      Padding="8,0"
+                                      Style="{StaticResource Ui.Button.Ghost.Inline}"
                                       AutomationProperties.Name="مسح إجابة المستوى التعليمي للوالدين"/>
                             </Grid>
                             <ItemsControl ItemsSource="{Binding Social.RadioGroups[parents_edu]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Social_parents_edu">
@@ -1325,9 +1315,7 @@
                                       Margin="8,0,0,0"
                                       Command="{Binding Social.ClearRadioGroupCommand}"
                                       CommandParameter="housing"
-                                      Style="{StaticResource Ui.Button.Ghost}"
-                                      MinHeight="{DynamicResource Pencil.ControlHeightInline}"
-                                      Padding="8,0"
+                                      Style="{StaticResource Ui.Button.Ghost.Inline}"
                                       AutomationProperties.Name="مسح إجابة مساحة السكن"/>
                             </Grid>
                             <ItemsControl ItemsSource="{Binding Social.RadioGroups[housing]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Social_housing">
@@ -1354,9 +1342,7 @@
                                       Margin="8,0,0,0"
                                       Command="{Binding Social.ClearRadioGroupCommand}"
                                       CommandParameter="study_place"
-                                      Style="{StaticResource Ui.Button.Ghost}"
-                                      MinHeight="{DynamicResource Pencil.ControlHeightInline}"
-                                      Padding="8,0"
+                                      Style="{StaticResource Ui.Button.Ghost.Inline}"
                                       AutomationProperties.Name="مسح إجابة مكان للمراجعة بالمنزل"/>
                             </Grid>
                             <ItemsControl ItemsSource="{Binding Social.RadioGroups[study_place]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Social_study_place">
@@ -1387,9 +1373,7 @@
                                       Margin="8,0,0,0"
                                       Command="{Binding Social.ClearRadioGroupCommand}"
                                       CommandParameter="teachers_rel"
-                                      Style="{StaticResource Ui.Button.Ghost}"
-                                      MinHeight="{DynamicResource Pencil.ControlHeightInline}"
-                                      Padding="8,0"
+                                      Style="{StaticResource Ui.Button.Ghost.Inline}"
                                       AutomationProperties.Name="مسح إجابة العلاقة مع الأساتذة"/>
                             </Grid>
                             <ItemsControl ItemsSource="{Binding Social.RadioGroups[teachers_rel]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Social_teachers_rel">
@@ -1416,9 +1400,7 @@
                                       Margin="8,0,0,0"
                                       Command="{Binding Social.ClearRadioGroupCommand}"
                                       CommandParameter="peers_rel"
-                                      Style="{StaticResource Ui.Button.Ghost}"
-                                      MinHeight="{DynamicResource Pencil.ControlHeightInline}"
-                                      Padding="8,0"
+                                      Style="{StaticResource Ui.Button.Ghost.Inline}"
                                       AutomationProperties.Name="مسح إجابة العلاقة مع الزملاء"/>
                             </Grid>
                             <ItemsControl ItemsSource="{Binding Social.RadioGroups[peers_rel]}" ItemTemplate="{StaticResource ProfileRadioOption}" Tag="Social_peers_rel">

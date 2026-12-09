@@ -23,12 +23,12 @@ public static class GradeValues
         raw switch
         {
             null => false,
-            double d => !double.IsNaN(d) && !double.IsInfinity(d),
-            float f => !float.IsNaN(f) && !float.IsInfinity(f),
+            double d => double.IsFinite(d),
+            float f => float.IsFinite(f),
             sbyte or byte or short or ushort or int or uint or long or ulong or decimal => true,
             string s => !string.IsNullOrWhiteSpace(s)
                 && double.TryParse(s.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed)
-                && !double.IsNaN(parsed) && !double.IsInfinity(parsed),
+                && double.IsFinite(parsed),
             _ => false,
         };
 
@@ -49,6 +49,10 @@ public static class GradeValues
     public static double MaximumForCycle(string? cycle) => cycle == CycleCodes.Primary ? 10 : MaxGrade;
 
     public static bool IsInRange(double value, string? cycle) => value >= MinGrade && value <= MaximumForCycle(cycle);
+
+    public static bool IsValidEntry(double? mark, string? absence, string? cycle) =>
+        (mark is null || IsInRange(mark.Value, cycle)) &&
+        (absence is null || (absence == JustifiedAbsence && mark is null));
 
     public static bool IsInRange(double value) => value is >= MinGrade and <= MaxGrade;
 

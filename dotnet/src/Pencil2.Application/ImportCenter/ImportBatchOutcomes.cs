@@ -134,7 +134,8 @@ public static class ImportBatchOutcomes
 
     private static string CountedUnitFor(ImportCommitResult result) => result.Kind switch
     {
-        ImportKind.MassarStudents or ImportKind.StudentStatus => StudentUnit,
+        ImportKind.MassarStudents or ImportKind.StudentStatus
+            or ImportKind.StudentArrivals or ImportKind.StudentDepartures => StudentUnit,
         ImportKind.Grades => GradeCellUnit,
         ImportKind.Absences => AbsenceRecordUnit,
         ImportKind.PprTeachers => TeacherUnit,

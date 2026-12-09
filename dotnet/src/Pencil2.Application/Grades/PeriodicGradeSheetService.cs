@@ -18,7 +18,7 @@ namespace Pencil2.Application.Grades;
 /// roster and active stage rules, without requiring existing grades.
 /// Read-only operation: historical and closed data years remain readable/printable.
 /// </summary>
-public sealed class PeriodicGradeSheetService
+public sealed class PeriodicGradeSheetService : IPeriodicGradeSheetQuery
 {
     private static readonly StringComparer ArabicComparer =
         StringComparer.Create(CultureInfo.GetCultureInfo("ar-MA"), ignoreCase: true);

@@ -1,0 +1,62 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/ImportCenter/NotesCc/NotesCcCycleExports.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "notescccycle-rs",
+  "exports": [
+    {
+      "name": "Resolve",
+      "file": "src/Pencil2.Application/ImportCenter/NotesCc/NotesCcCycleExports.cs",
+      "line": 8,
+      "params": [
+        {
+          "name": "levelCode",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        },
+        {
+          "name": "levelLabel",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "{ CycleCode: string | undefined; Prefix: string; LabelCycleCode: string | undefined; LabelMismatch: boolean }",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "NotesCcCycleResolution",
+      "prototype": "Pencil2.Application.ImportCenter.NotesCc.NotesCcCycleExports.Resolve(string? levelCode, string? levelLabel)"
+    },
+    {
+      "name": "IsKnownPrefix",
+      "file": "src/Pencil2.Application/ImportCenter/NotesCc/NotesCcCycleExports.cs",
+      "line": 11,
+      "params": [
+        {
+          "name": "levelCode",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "bool",
+      "prototype": "Pencil2.Application.ImportCenter.NotesCc.NotesCcCycleExports.IsKnownPrefix(string? levelCode)"
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}

@@ -6,82 +6,106 @@
              xmlns:local="clr-namespace:Pencil2.App.ImportCenter"
              FlowDirection="RightToLeft">
   <ui:StateView Mode="Overlay" IsBusy="{Binding IsBusy}" BusyText="جاري معالجة وتدقيق البيانات…">
-    <ui:PageScaffold Title="مركز الاستيراد"
+    <ui:PageScaffold Title="{Binding PageTitle}"
                      Subtitle="استيراد وتدقيق لوائح المعطيات من منظومة مسار وبرامج الجدولة المعتمدة">
+      <ui:PageScaffold.Actions>
+        <Button Style="{StaticResource Ui.Button.Toolbar}"
+                Content="العودة إلى الصفحة السابقة"
+                Command="{Binding ReturnToSourceCommand}"
+                Visibility="{Binding IsContextualImport, Converter={StaticResource Ui.BoolToVisibility}}" />
+      </ui:PageScaffold.Actions>
       <ScrollViewer VerticalScrollBarVisibility="Auto">
         <StackPanel>
           <ui:InfoBar Severity="Info"
-                      Title="الاستيراد المقترح الآن"
-                      Message="{Binding RecommendedCard.Title}"
-                      ToolTip="{Binding RecommendedOrderText}"
-                      Visibility="{Binding RecommendedCard, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
+                      Title="{Binding HistoricalYearStatusTitle}"
+                      Message="{Binding HistoricalYearMessage}"
+                      Visibility="{Binding ShowHistoricalYearState, Converter={StaticResource Ui.BoolToVisibility}}"
                       Margin="0,0,0,16">
-            <Button Content="اختيار النوع المقترح"
-                    Style="{StaticResource Ui.Button.Toolbar}"
-                    Command="{Binding SelectCardCommand}"
-                    CommandParameter="{Binding RecommendedCard}"
-                    Click="RevealFileChooser" />
+            <StackPanel Orientation="Horizontal">
+              <Button Content="{Binding ReopenSchoolYearLabel}"
+                      Style="{StaticResource Ui.Button.Toolbar}"
+                      Command="{Binding ReopenSchoolYearCommand}"
+                      Visibility="{Binding CanReopenSchoolYear, Converter={StaticResource Ui.BoolToVisibility}}" />
+              <Button Content="{Binding CloseSchoolYearLabel}"
+                      Style="{StaticResource Ui.Button.Toolbar}"
+                      Command="{Binding CloseSchoolYearCommand}"
+                      Visibility="{Binding CanCloseSchoolYear, Converter={StaticResource Ui.BoolToVisibility}}" />
+            </StackPanel>
           </ui:InfoBar>
+          <StackPanel Visibility="{Binding IsContextualImport, Converter={StaticResource Ui.InverseBoolToVisibility}}">
+            <ui:InfoBar Severity="Info"
+                        Title="الاستيراد المقترح الآن"
+                        Message="{Binding RecommendedCard.Title}"
+                        ToolTip="{Binding RecommendedOrderText}"
+                        Visibility="{Binding RecommendedCard, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
+                        Margin="0,0,0,16">
+              <Button Content="اختيار النوع المقترح"
+                      Style="{StaticResource Ui.Button.Toolbar}"
+                      Command="{Binding SelectCardCommand}"
+                      CommandParameter="{Binding RecommendedCard}"
+                      Click="RevealFileChooser" />
+            </ui:InfoBar>
 
-          <TextBlock Text="اختر نوع البيانات للاستيراد:"
-                     Style="{StaticResource Ui.Text.BodyStrong}"
-                     Margin="0,0,0,8" />
+            <TextBlock Text="اختر نوع البيانات للاستيراد:"
+                       Style="{StaticResource Ui.Text.BodyStrong}"
+                       Margin="0,0,0,8" />
 
-          <ItemsControl ItemsSource="{Binding Cards}">
-            <ItemsControl.ItemsPanel>
-              <ItemsPanelTemplate>
-                <WrapPanel Orientation="Horizontal" />
-              </ItemsPanelTemplate>
-            </ItemsControl.ItemsPanel>
-            <ItemsControl.ItemTemplate>
-              <DataTemplate DataType="{x:Type local:ImportTypeCardViewModel}">
-                <Button Style="{StaticResource Ui.Button.Card}"
-                        Width="220" MinHeight="110" Margin="0,0,12,12"
-                        IsEnabled="{Binding IsEnabled}"
-                        AutomationProperties.Name="{Binding Title}"
-                        ui:Selection.IsSelected="{Binding IsSelected}"
-                        Command="{Binding DataContext.SelectCardCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
-                        CommandParameter="{Binding}">
-                  <StackPanel>
-                    <TextBlock Text="{Binding Title}"
-                               Style="{StaticResource Ui.Text.BodyStrong}"
-                               TextTrimming="CharacterEllipsis" />
-                    <TextBlock Text="{Binding Description}"
-                               Style="{StaticResource Ui.Text.Caption}"
-                               TextWrapping="Wrap"
-                               Margin="0,4,0,8" />
-                    <DockPanel LastChildFill="False" Margin="0,4,0,0">
-                      <Border Style="{StaticResource Ui.Chip.Neutral}" DockPanel.Dock="Left" Margin="0,0,4,0">
-                        <Grid>
-                          <TextBlock Style="{StaticResource Ui.Chip.Text}"
-                                     Text="{Binding DisplayText, Mode=OneWay}"
-                                     Visibility="{Binding HasDisplayText, Converter={StaticResource Ui.BoolToVisibility}}" />
-                          <TextBlock Style="{StaticResource Ui.Chip.Text}"
-                                     Visibility="{Binding HasDisplayText, Converter={StaticResource Ui.InverseBoolToVisibility}}">
-                            <Run Text="{Binding RecordCount, Mode=OneWay}" FontWeight="Bold" />
-                            <Run Text="{Binding RecordCountLabel, Mode=OneWay}" />
-                          </TextBlock>
-                        </Grid>
-                      </Border>
-                      <Border Style="{StaticResource Ui.Chip.Neutral}"
-                              DockPanel.Dock="Left"
-                              Visibility="{Binding ShowStatus, Converter={StaticResource Ui.BoolToVisibility}}">
-                        <TextBlock Text="{Binding StatusText}" Style="{StaticResource Ui.Chip.Text}" />
-                      </Border>
-                      <TextBlock Text="{Binding DisabledReason}"
+            <ItemsControl ItemsSource="{Binding Cards}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate DataType="{x:Type local:ImportTypeCardViewModel}">
+                  <Button Style="{StaticResource Ui.Button.Card}"
+                          Width="220" MinHeight="110" Margin="0,0,12,12"
+                          IsEnabled="{Binding IsEnabled}"
+                          AutomationProperties.Name="{Binding Title}"
+                          ui:Selection.IsSelected="{Binding IsSelected}"
+                          Command="{Binding DataContext.SelectCardCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                          CommandParameter="{Binding}">
+                    <StackPanel>
+                      <TextBlock Text="{Binding Title}"
+                                 Style="{StaticResource Ui.Text.BodyStrong}"
+                                 TextTrimming="CharacterEllipsis" />
+                      <TextBlock Text="{Binding Description}"
                                  Style="{StaticResource Ui.Text.Caption}"
-                                 Foreground="{DynamicResource Pencil.Danger}"
-                                 DockPanel.Dock="Right"
-                                 TextTrimming="CharacterEllipsis"
-                                 MaxWidth="110"
-                                 VerticalAlignment="Center"
-                                 Visibility="{Binding DisabledReason, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
-                    </DockPanel>
-                  </StackPanel>
-                </Button>
-              </DataTemplate>
-            </ItemsControl.ItemTemplate>
-          </ItemsControl>
+                                 TextWrapping="Wrap"
+                                 Margin="0,4,0,8" />
+                      <DockPanel LastChildFill="False" Margin="0,4,0,0">
+                        <Border Style="{StaticResource Ui.Chip.Neutral}" DockPanel.Dock="Left" Margin="0,0,4,0">
+                          <Grid>
+                            <TextBlock Style="{StaticResource Ui.Chip.Text}"
+                                       Text="{Binding DisplayText, Mode=OneWay}"
+                                       Visibility="{Binding HasDisplayText, Converter={StaticResource Ui.BoolToVisibility}}" />
+                            <TextBlock Style="{StaticResource Ui.Chip.Text}"
+                                       Visibility="{Binding HasDisplayText, Converter={StaticResource Ui.InverseBoolToVisibility}}">
+                              <Run Text="{Binding RecordCount, Mode=OneWay}" FontWeight="Bold" />
+                              <Run Text="{Binding RecordCountLabel, Mode=OneWay}" />
+                            </TextBlock>
+                          </Grid>
+                        </Border>
+                        <Border Style="{StaticResource Ui.Chip.Neutral}"
+                                DockPanel.Dock="Left"
+                                Visibility="{Binding ShowStatus, Converter={StaticResource Ui.BoolToVisibility}}">
+                          <TextBlock Text="{Binding StatusText}" Style="{StaticResource Ui.Chip.Text}" />
+                        </Border>
+                        <TextBlock Text="{Binding DisabledReason}"
+                                   Style="{StaticResource Ui.Text.Caption}"
+                                   Foreground="{DynamicResource Pencil.Danger}"
+                                   DockPanel.Dock="Right"
+                                   TextTrimming="CharacterEllipsis"
+                                   MaxWidth="110"
+                                   VerticalAlignment="Center"
+                                   Visibility="{Binding DisabledReason, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
+                      </DockPanel>
+                    </StackPanel>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
 
           <ContentControl x:Name="FileDropZone" Style="{StaticResource Ui.DropZone}"
                           Margin="0,8,0,16"
@@ -104,7 +128,12 @@
               </WrapPanel>
               <TextBlock Text="اسحب الملف إلى هنا أو اختره من الجهاز."
                          Style="{StaticResource Ui.Text.Caption}" HorizontalAlignment="Center"
-                         TextWrapping="Wrap" Margin="0,0,0,8" />
+                         TextWrapping="Wrap" Margin="0,0,0,8"
+                         Visibility="{Binding SelectedCard.IsEnabled, Converter={StaticResource Ui.BoolToVisibility}}" />
+              <TextBlock Text="{Binding SelectedCard.DisabledReason}"
+                         Style="{StaticResource Ui.Text.Caption}" HorizontalAlignment="Center"
+                         TextWrapping="Wrap" Margin="0,0,0,8"
+                         Visibility="{Binding SelectedCard.IsEnabled, Converter={StaticResource Ui.InverseBoolToVisibility}}" />
               <WrapPanel HorizontalAlignment="Center" Margin="0,0,0,8">
                 <Button x:Name="PickImportFileButton" Style="{StaticResource Ui.Button.Primary}"
                         Command="{Binding PickFileCommand}"
@@ -121,14 +150,14 @@
                         Command="{Binding ChooseFolderCommand}"
                         AutomationProperties.Name="{Binding BatchChooseFolderText}"
                         Margin="0,0,8,0"
-                        Visibility="{Binding CanBatchGrades, Converter={StaticResource Ui.BoolToVisibility}}" />
+                        Visibility="{Binding CanChooseBatchFolder, Converter={StaticResource Ui.BoolToVisibility}}" />
                 <CheckBox Content="{Binding BatchIncludeSubfoldersText}"
                           IsChecked="{Binding IncludeSubfolders, UpdateSourceTrigger=PropertyChanged}"
                           AutomationProperties.Name="{Binding BatchIncludeSubfoldersText}"
                           VerticalAlignment="Center"
                           Margin="0,0,12,0"
-                          Visibility="{Binding CanBatchGrades, Converter={StaticResource Ui.BoolToVisibility}}" />
-                <Button Content="معاينة وتدقيق" Command="{Binding PreviewCommand}" Margin="0,0,8,0" />
+                          Visibility="{Binding CanChooseBatchFolder, Converter={StaticResource Ui.BoolToVisibility}}" />
+                <Button Content="{Binding PreviewButtonText}" Command="{Binding PreviewCommand}" Margin="0,0,8,0" />
                 <Button Content="{Binding ClearButtonText}"
                         Style="{StaticResource Ui.Button.DangerOutline}"
                         Command="{Binding ClearCommand}"
@@ -141,6 +170,8 @@
                          TextTrimming="CharacterEllipsis"
                          MaxWidth="600"
                          Visibility="{Binding FilePath, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
+              <ui:InfoBar Severity="Danger" Message="{Binding FailureMessage}"
+                          Visibility="{Binding FailureMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
             </StackPanel>
           </ContentControl>
 
@@ -393,6 +424,17 @@
                                           Margin="0,0,0,12"
                                           Visibility="{Binding HasAbsenceBatchToast, Converter={StaticResource Ui.BoolToVisibility}}" />
 
+                              <ItemsControl ItemsSource="{Binding OtherAbsenceBatchGroups}">
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate DataType="{x:Type local:AbsenceBatchGroupSummary}">
+                                    <ui:InfoBar Severity="Warning"
+                                                Title="{Binding TargetText}"
+                                                Message="{Binding FilesText}"
+                                                Margin="0,0,0,8" />
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+
                               <TextBlock Text="ملفات الدفعة:"
                                          Style="{StaticResource Ui.Text.BodyStrong}"
                                          Margin="0,0,0,8" />
@@ -499,6 +541,19 @@
                                 </StackPanel>
                               </Grid>
 
+                              <ItemsControl ItemsSource="{Binding StudentRosterExclusionMessages}"
+                                            Margin="0,0,0,12"
+                                            Visibility="{Binding HasStudentRosterExclusions, Converter={StaticResource Ui.BoolToVisibility}}">
+                                <ItemsControl.ItemTemplate>
+                                  <DataTemplate>
+                                    <ui:InfoBar Severity="Info"
+                                                Message="{Binding}"
+                                                AutomationProperties.Name="{Binding}"
+                                                Margin="0,0,0,4" />
+                                  </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                              </ItemsControl>
+
                               <StackPanel Margin="0,0,0,12"
                                           Visibility="{Binding HasFetSummary, Converter={StaticResource Ui.BoolToVisibility}}">
                                 <TextBlock Text="{Binding FetSummaryTeachersText}"
@@ -519,7 +574,13 @@
                                            TextWrapping="Wrap" />
                               </StackPanel>
 
-                              <StackPanel Orientation="Horizontal"
+                               <TextBlock Text="{Binding PprSummaryText}"
+                                          Style="{StaticResource Ui.Text.Body}"
+                                          TextWrapping="Wrap"
+                                          Margin="0,0,0,12"
+                                          Visibility="{Binding HasPprSummary, Converter={StaticResource Ui.BoolToVisibility}}" />
+
+                               <StackPanel Orientation="Horizontal"
                                           Margin="0,0,0,12"
                                           Visibility="{Binding HasDiff, Converter={StaticResource Ui.BoolToVisibility}}">
                                 <Border Style="{StaticResource Ui.Chip.Neutral}" Margin="0,0,8,0">
@@ -1062,12 +1123,9 @@
                      Style="{StaticResource Ui.Text.BodyStrong}"
                      Foreground="{DynamicResource Pencil.Primary}"
                      Margin="0,0,0,4" />
-          <ui:InfoBar Severity="Danger"
-                      Message="{Binding FailureMessage}"
-                      Visibility="{Binding FailureMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
 
           <Expander x:Name="RecentImportsExpander"
-                    Header="سجل عمليات الاستيراد والتحيين السابقة"
+                    Header="{Binding ImportHistoryTitle}"
                     IsExpanded="{Binding IsRecentImportsExpanded, Mode=TwoWay}"
                     Margin="0,8,0,0">
             <ContentControl x:Name="RecentImportsSection">
@@ -1079,6 +1137,63 @@
                       <Setter Property="ContentTemplate">
                         <Setter.Value>
                           <DataTemplate>
+                            <StackPanel>
+                            <TextBlock Text="{Binding AttemptHistoryTitle}" Style="{StaticResource Ui.Text.BodyStrong}"
+                                       Margin="0,8,0,0" />
+                            <TextBlock Text="{Binding AttemptHistoryMessage}" TextWrapping="Wrap" />
+                            <DataGrid ItemsSource="{Binding ImportAttempts}" AutoGenerateColumns="False"
+                                      IsReadOnly="True" MaxHeight="200" Margin="0,4,0,8"
+                                      AutomationProperties.Name="{Binding AttemptHistoryTitle}">
+                              <DataGrid.Columns>
+                                <DataGridTextColumn Binding="{Binding Attempt.Id}" Width="110" Header=" ">
+                                  <DataGridTextColumn.HeaderTemplate>
+                                    <DataTemplate>
+                                      <TextBlock Text="{Binding DataContext.AttemptIdHeader, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                    </DataTemplate>
+                                  </DataGridTextColumn.HeaderTemplate>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Binding="{Binding Attempt.StartedAtUtc, StringFormat=yyyy-MM-dd HH:mm}" Width="135" Header=" ">
+                                  <DataGridTextColumn.HeaderTemplate>
+                                    <DataTemplate>
+                                      <TextBlock Text="{Binding DataContext.AttemptDateHeader, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                    </DataTemplate>
+                                  </DataGridTextColumn.HeaderTemplate>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Binding="{Binding StatusText}" Width="*" Header=" ">
+                                  <DataGridTextColumn.HeaderTemplate>
+                                    <DataTemplate>
+                                      <TextBlock Text="{Binding DataContext.AttemptStatusHeader, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                    </DataTemplate>
+                                  </DataGridTextColumn.HeaderTemplate>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Binding="{Binding Attempt.SourceFileName}" Width="*" Header=" ">
+                                  <DataGridTextColumn.HeaderTemplate>
+                                    <DataTemplate>
+                                      <TextBlock Text="{Binding DataContext.AttemptSourceHeader, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                    </DataTemplate>
+                                  </DataGridTextColumn.HeaderTemplate>
+                                </DataGridTextColumn>
+                                <DataGridTextColumn Binding="{Binding Reason}" Width="2*" Header=" ">
+                                  <DataGridTextColumn.HeaderTemplate>
+                                    <DataTemplate>
+                                      <TextBlock Text="{Binding DataContext.AttemptReasonHeader, RelativeSource={RelativeSource AncestorType=UserControl}}" />
+                                    </DataTemplate>
+                                  </DataGridTextColumn.HeaderTemplate>
+                                </DataGridTextColumn>
+                                <DataGridTemplateColumn Width="180">
+                                  <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                      <Button Content="{Binding DataContext.UndoButtonText, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                              Command="{Binding DataContext.UndoGradeImportCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                              CommandParameter="{Binding}"
+                                              Style="{StaticResource Ui.Button.DangerOutline}"
+                                              Padding="8,0"
+                                              Visibility="{Binding CanUndo, Converter={StaticResource Ui.BoolToVisibility}}" />
+                                    </DataTemplate>
+                                  </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                              </DataGrid.Columns>
+                            </DataGrid>
                             <DataGrid x:Name="RecentImportsGrid"
                                       ItemsSource="{Binding RecentImports}"
                                       AutoGenerateColumns="False"
@@ -1119,6 +1234,7 @@
                                 </DataGridTemplateColumn>
                               </DataGrid.Columns>
                             </DataGrid>
+                            </StackPanel>
                           </DataTemplate>
                         </Setter.Value>
                       </Setter>

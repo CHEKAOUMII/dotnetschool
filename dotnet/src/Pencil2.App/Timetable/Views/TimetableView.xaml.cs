@@ -63,16 +63,6 @@ public partial class TimetableView : UserControl
         }
     }
 
-    private void OnOutputMenuClick(object sender, RoutedEventArgs e)
-    {
-        if (sender is Button btn && btn.ContextMenu is not null)
-        {
-            btn.ContextMenu.PlacementTarget = btn;
-            btn.ContextMenu.Placement = PlacementMode.Bottom;
-            btn.ContextMenu.IsOpen = true;
-        }
-    }
-
     private void OnShowIssues(object sender, RoutedEventArgs e)
     {
         if (!Scaffold.IsCompact)
@@ -122,6 +112,38 @@ public partial class TimetableView : UserControl
     private void OnSelectStudentsTabClick(object sender, RoutedEventArgs e) =>
         ScheduleTabs.SelectedIndex = (int)TimetableTab.Students;
 
-    private void OnSelectRoomsTabClick(object sender, RoutedEventArgs e) =>
+    private void OnSelectRoomsTabClick(object sender, RoutedEventArgs e)
+    {
+        if (!CanSelectRoomsTab())
+        {
+            return;
+        }
+
         ScheduleTabs.SelectedIndex = (int)TimetableTab.Rooms;
+    }
+
+    private void OnScheduleTabsSelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (!ReferenceEquals(e.OriginalSource, ScheduleTabs))
+        {
+            return;
+        }
+
+        if (ScheduleTabs.SelectedIndex == (int)TimetableTab.Rooms
+            && DataContext is TimetableViewModel vm
+            && !vm.CanViewRooms)
+        {
+            ScheduleTabs.SelectedIndex = (int)TimetableTab.Teachers;
+        }
+    }
+
+    private bool CanSelectRoomsTab()
+    {
+        if (RoomsTabButton.Visibility != Visibility.Visible || !RoomsTabButton.IsEnabled)
+        {
+            return false;
+        }
+
+        return DataContext is not TimetableViewModel vm || vm.CanViewRooms;
+    }
 }

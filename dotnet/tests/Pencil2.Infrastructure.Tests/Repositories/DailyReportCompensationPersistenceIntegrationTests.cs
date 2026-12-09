@@ -448,6 +448,10 @@ public sealed class DailyReportCompensationPersistenceIntegrationTests
         public Task<IReadOnlyList<CompensationSession>> ListByYearAsync(
             string schoolYear, CancellationToken ct = default) => inner.ListByYearAsync(schoolYear, ct);
 
+        public Task<IReadOnlyList<CompensationSession>> ListCompletedOnDateAsync(
+            string schoolYear, DateOnly day, CancellationToken ct = default) =>
+            inner.ListCompletedOnDateAsync(schoolYear, day, ct);
+
         public Task<int> CountFilteredAsync(
             CompensationFilter filter, CancellationToken ct = default) => inner.CountFilteredAsync(filter, ct);
 

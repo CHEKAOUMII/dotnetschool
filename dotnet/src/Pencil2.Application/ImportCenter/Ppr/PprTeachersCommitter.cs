@@ -66,7 +66,9 @@ public sealed class PprTeachersCommitter : IImportCommitter
         ImportContext context,
         CancellationToken ct)
     {
-        PprCommitState state = await LoadCommitStateAsync(context.SchoolYear, ct).ConfigureAwait(false);
+        string year = ImportNormalizer.Text(context.SchoolYear);
+        _affiliations.RequireMinistryWriteYear(year);
+        PprCommitState state = await LoadCommitStateAsync(year, ct).ConfigureAwait(false);
         foreach (ImportRow row in validRows)
         {
             await CommitRowAsync(row, state, ct).ConfigureAwait(false);
@@ -75,16 +77,16 @@ public sealed class PprTeachersCommitter : IImportCommitter
         return CreateCommitResult(review, validRows.Count, state);
     }
 
-    private async Task<PprCommitState> LoadCommitStateAsync(string schoolYear, CancellationToken ct)
+    private async Task<PprCommitState> LoadCommitStateAsync(string year, CancellationToken ct)
     {
-        string year = ImportNormalizer.Text(schoolYear);
         List<Teacher> teachers = (await _store.ListByYearAsync(year, ct).ConfigureAwait(false)).ToList();
         IReadOnlyList<TeacherAlias> aliases =
             await _store.ListAliasesAsync(year, ct).ConfigureAwait(false);
         return new PprCommitState(
             year,
-            BuildTeacherIndex(teachers),
-            BuildAliasOwners(teachers, aliases));
+            PprTeacherIndex.Create(teachers),
+            BuildAliasOwners(teachers, aliases),
+            BuildExistingAliases(teachers, aliases));
     }
 
     private async Task CommitRowAsync(ImportRow row, PprCommitState state, CancellationToken ct)
@@ -92,28 +94,46 @@ public sealed class PprTeachersCommitter : IImportCommitter
         PprTeacherInput input = ParseTeacherInput(row);
         TeacherChange change = PrepareTeacherChange(input, state);
         ApplyRow(change.Teacher, input);
-        await PersistTeacherAsync(change, state, ct).ConfigureAwait(false);
-        await SeedTeacherAliasesAsync(change, state, ct).ConfigureAwait(false);
-        await ApplyMinistryAffiliationsAsync(change, state, ct).ConfigureAwait(false);
+        bool teacherChanged = await PersistTeacherAsync(change, state, ct).ConfigureAwait(false);
+        bool aliasChanged = await SeedTeacherAliasesAsync(change, state, ct).ConfigureAwait(false);
+        bool affiliationChanged = await ApplyMinistryAffiliationsAsync(change, state, ct)
+            .ConfigureAwait(false);
+        if (teacherChanged || aliasChanged || affiliationChanged)
+        {
+            state.RecordChangedTeacher(change.Teacher.Id);
+        }
     }
 
     private static PprTeacherInput ParseTeacherInput(ImportRow row)
     {
-        string ppr = ImportNormalizer.ToLatinDigits(ReadField(row, "ppr"));
-        string? fullName = NonEmpty(ReadField(row, "full_name"));
-        if (ppr.Length == 0 || fullName is null)
+        string ppr = PprNormalizer.Normalize(ReadField(row, "ppr"));
+        // French-only rows are valid (the validator and reader accept either
+        // name). Keep the two source names separate here: the French fallback
+        // fills a new teacher's display name in ApplyNamesAndIdentity, but it
+        // must never overwrite an existing teacher's authoritative Arabic name
+        // merely because the Arabic source name is absent.
+        string? arabicFullName = NonEmpty(PprTeacherNameResolver.SourceFullName(row.Values));
+        string? frenchFullName = NonEmpty(ReadField(row, "full_name_fr"));
+        if (ppr.Length == 0 || !PprTeacherNameResolver.HasAnyName(
+                arabicFullName, PprTeacherNameResolver.FallbackFullName(row.Values)))
         {
             throw new InvalidOperationException(
                 "The PPR validator must exclude rows without a PPR and teacher name.");
         }
 
-        return new PprTeacherInput(ppr, fullName, row.Values);
+        return new PprTeacherInput(ppr, arabicFullName, frenchFullName, row.Values);
     }
 
     private static TeacherChange PrepareTeacherChange(PprTeacherInput input, PprCommitState state)
     {
         if (state.TeachersByPpr.TryGetValue(input.Ppr, out Teacher? existing))
         {
+            if (existing is null)
+            {
+                throw new ImportCommitException(ImportErrorCodes.PprStoredConflict,
+                    PprTeacherIndex.ConflictMessage(input.Ppr));
+            }
+
             return new TeacherChange(input, existing, TeacherSnapshot.From(existing));
         }
 
@@ -133,8 +153,9 @@ public sealed class PprTeachersCommitter : IImportCommitter
     private static void ApplyNamesAndIdentity(Teacher teacher, PprTeacherInput row)
     {
         teacher.Ppr = row.Ppr;
-        teacher.FullName = Merge(teacher.FullName, row.FullName)!;
-        teacher.FullNameFr = Merge(teacher.FullNameFr, row.Get("full_name_fr"));
+        teacher.FullName = PprTeacherNameResolver.ResolveFullName(
+            teacher.FullName, row.ArabicFullName, PprTeacherNameResolver.FallbackFullName(row.Values));
+        teacher.FullNameFr = Merge(teacher.FullNameFr, row.FrenchFullName);
         teacher.Cin = Merge(teacher.Cin, row.Get("cin"));
     }
 
@@ -190,103 +211,135 @@ public sealed class PprTeachersCommitter : IImportCommitter
         teacher.Source = ImportSource;
     }
 
-    private async Task PersistTeacherAsync(
+    private async Task<bool> PersistTeacherAsync(
         TeacherChange change, PprCommitState state, CancellationToken ct)
     {
         if (change.Before is null)
         {
             change.Teacher.Id = await _store.AddAsync(change.Teacher, ct).ConfigureAwait(false);
-            state.RecordInsert(change.Teacher);
-            return;
+            state.TrackTeacher(change.Teacher);
+            return true;
         }
 
         if (change.Before.Equals(TeacherSnapshot.From(change.Teacher)))
         {
-            return;
+            return false;
         }
 
         await _store.UpdateAsync(change.Teacher, ct).ConfigureAwait(false);
-        state.RecordUpdate(change.Teacher);
+        state.TrackTeacher(change.Teacher);
+        return true;
     }
 
-    private async Task SeedTeacherAliasesAsync(
+    private async Task<bool> SeedTeacherAliasesAsync(
         TeacherChange change, PprCommitState state, CancellationToken ct)
     {
+        bool changed = false;
         string? previousName = change.Before?.Identity.FullName;
+        string sourceKey = TeacherNameKey.NormalizeIdentityKey(change.Teacher.FullName);
         if (!string.IsNullOrWhiteSpace(previousName)
-            && !string.Equals(previousName, change.Teacher.FullName, StringComparison.Ordinal))
+            && !string.Equals(TeacherNameKey.NormalizeIdentityKey(previousName), sourceKey, StringComparison.Ordinal))
         {
-            await SeedAliasAsync(
+            changed |= await SeedAliasAsync(
                 state,
                 new AliasSeed(change.Teacher.Id, previousName, RenameAliasSource),
                 ct).ConfigureAwait(false);
         }
 
-        await SeedAliasAsync(
+        changed |= await SeedAliasAsync(
             state, new AliasSeed(change.Teacher.Id, change.Teacher.FullName, ImportSource), ct)
             .ConfigureAwait(false);
-        if (!string.IsNullOrWhiteSpace(change.Teacher.FullNameFr))
+        if (!string.IsNullOrWhiteSpace(change.Teacher.FullNameFr)
+            && !string.Equals(TeacherNameKey.NormalizeIdentityKey(change.Teacher.FullNameFr), sourceKey, StringComparison.Ordinal))
         {
-            await SeedAliasAsync(
+            changed |= await SeedAliasAsync(
                 state, new AliasSeed(change.Teacher.Id, change.Teacher.FullNameFr, ImportSource), ct)
                 .ConfigureAwait(false);
         }
 
-        string? reversedName = LastTokenFirst(change.Teacher.FullName);
-        if (reversedName is not null)
-        {
-            await SeedAliasAsync(
-                state, new AliasSeed(change.Teacher.Id, reversedName, ImportSource), ct)
-                .ConfigureAwait(false);
-        }
+        return changed;
     }
 
-    private async Task SeedAliasAsync(PprCommitState state, AliasSeed seed, CancellationToken ct)
+    private async Task<bool> SeedAliasAsync(PprCommitState state, AliasSeed seed, CancellationToken ct)
     {
         string alias = ImportNormalizer.Text(seed.AliasName);
         string key = TeacherNameKey.NormalizeIdentityKey(alias);
         if (alias.Length == 0 || key.Length == 0 || state.IsAliasOwnedByAnother(key, seed.TeacherId))
         {
-            return;
+            return false;
+        }
+
+        TeacherAlias? existing = state.FindExistingAlias(seed.TeacherId, key);
+        if (existing is not null
+            && (IsManualAliasSource(existing.Source)
+                || (string.Equals(existing.AliasName, alias, StringComparison.Ordinal)
+                    && string.Equals(existing.Source, seed.Source, StringComparison.Ordinal))))
+        {
+            // Already stored exactly as seeded (or a manual alias the store
+            // would leave untouched): no write, so this cannot turn an
+            // otherwise unchanged import into a committed change.
+            return false;
         }
 
         await _store.UpsertAliasAsync(
             seed.TeacherId, state.SchoolYear, alias, seed.Source, ct).ConfigureAwait(false);
         state.RecordAlias(key, seed.TeacherId);
+        state.RecordExistingAlias(seed.TeacherId, key, alias, seed.Source);
+        return true;
     }
 
-    private async Task ApplyMinistryAffiliationsAsync(
+    private static bool IsManualAliasSource(string? source) =>
+        source?.StartsWith("manual:", StringComparison.OrdinalIgnoreCase) == true;
+
+    private async Task<bool> ApplyMinistryAffiliationsAsync(
         TeacherChange change, PprCommitState state, CancellationToken ct)
     {
-        string[] cycles = ParseCycles(change.Input.Get("cycle_codes"));
-        List<string> institutionCycles = await GetInstitutionCyclesAsync(cycles, ct).ConfigureAwait(false);
+        // Central map: ministry aliases normalize to canonical codes while
+        // configured institution codes pass through for the check below.
+        IReadOnlyList<string> candidates = PprCycleMap.ParseCandidates(change.Input.Get("cycle_codes"));
+        List<string> institutionCycles = await GetInstitutionCyclesAsync(candidates, state, ct)
+            .ConfigureAwait(false);
         if (institutionCycles.Count == 0)
         {
             // No usable cycle means "nothing to import", not "the teacher lost every
             // cycle": passing an empty set would deactivate all ministry rows.
-            return;
+            return false;
         }
 
+        string reason = NonEmpty(change.Input.Get("affiliation_reason")) ?? "ministry_primary";
         var import = new MinistryAffiliationImport(
             change.Teacher.Id,
             state.SchoolYear,
             institutionCycles,
-            NonEmpty(change.Input.Get("affiliation_reason")) ?? "ministry_primary");
-        AffiliationFailure? failure = await _affiliations.ApplyMinistryImportAsync(import, ct)
+            reason);
+        (AffiliationFailure? failure, bool changed) = await _affiliations
+            .ApplyMinistryImportAsync(import, auditUnchanged: false, ct)
             .ConfigureAwait(false);
         if (failure is not null)
         {
             throw new BusinessRuleException(failure.Message, failure.Code);
         }
+
+        return changed;
     }
 
     private async Task<List<string>> GetInstitutionCyclesAsync(
-        string[] requestedCycles, CancellationToken ct)
+        IReadOnlyList<string> requestedCycles, PprCommitState state, CancellationToken ct)
     {
-        var institutionCycles = new List<string>(requestedCycles.Length);
+        // Cached per commit operation in state: repeat rows reuse the first
+        // institution answer instead of re-querying per teacher and cycle.
+        var institutionCycles = new List<string>(requestedCycles.Count);
         foreach (string cycle in requestedCycles)
         {
-            if (await _affiliationRepository.IsInstitutionCycleAsync(cycle, ct).ConfigureAwait(false))
+            if (!state.TryGetInstitutionCycle(cycle, out bool isInstitution))
+            {
+                isInstitution = await _affiliationRepository
+                    .IsInstitutionCycleAsync(cycle, ct)
+                    .ConfigureAwait(false);
+                state.RecordInstitutionCycle(cycle, isInstitution);
+            }
+
+            if (isInstitution)
             {
                 institutionCycles.Add(cycle);
             }
@@ -296,30 +349,52 @@ public sealed class PprTeachersCommitter : IImportCommitter
     }
 
     private static ImportCommitResult CreateCommitResult(
-        ImportReviewReport review, int totalRows, PprCommitState state) =>
-        new(
+        ImportReviewReport review, int validRowCount, PprCommitState state)
+    {
+        // A teacher counts once when any of its writes persisted (teacher row,
+        // alias, or ministry affiliation), even if the teacher fields alone
+        // were unchanged. Rejected rows keep the outcome from being a no-op
+        // and downgrade a partial save, matching the pipeline's IsNoOp guard.
+        int committedRows = state.ChangedTeacherCount;
+        bool hasRejects = review.Rejects.Count > 0;
+        ImportSaveState saveState = committedRows > 0
+            ? hasRejects ? ImportSaveState.PartiallySaved : ImportSaveState.FullySaved
+            : ImportSaveState.NoneSaved;
+        return new ImportCommitResult(
             ImportKind.PprTeachers,
             review.FileName,
-            CommittedRows: state.Inserted + state.Updated,
+            CommittedRows: committedRows,
             SkippedRows: review.Rejects.Count,
             Rejects: review.Rejects,
-            SaveState: totalRows == 0 ? ImportSaveState.NoneSaved : ImportSaveState.FullySaved);
-
-    private static Dictionary<string, Teacher> BuildTeacherIndex(IEnumerable<Teacher> teachers)
-    {
-        var indexed = new Dictionary<string, Teacher>(StringComparer.Ordinal);
-        foreach (Teacher teacher in teachers)
+            SaveState: saveState)
         {
-            // Stored rows may predate the importer and carry Arabic-Indic digits;
-            // index them with the same normalization the reader applies.
-            string ppr = ImportNormalizer.ToLatinDigits(teacher.Ppr);
-            if (ppr.Length > 0)
+            IsNoOp = committedRows == 0 && !hasRejects && validRowCount > 0,
+        };
+    }
+
+    private static Dictionary<int, Dictionary<string, TeacherAlias>> BuildExistingAliases(
+        IReadOnlyCollection<Teacher> teachers, IReadOnlyList<TeacherAlias> aliases)
+    {
+        var liveTeacherIds = teachers.Select(teacher => teacher.Id).ToHashSet();
+        var existing = new Dictionary<int, Dictionary<string, TeacherAlias>>();
+        foreach (TeacherAlias alias in aliases.Where(alias => liveTeacherIds.Contains(alias.TeacherId)))
+        {
+            string key = TeacherNameKey.NormalizeIdentityKey(alias.AliasName);
+            if (key.Length == 0)
             {
-                indexed.TryAdd(ppr, teacher);
+                continue;
             }
+
+            if (!existing.TryGetValue(alias.TeacherId, out Dictionary<string, TeacherAlias>? byKey))
+            {
+                byKey = new Dictionary<string, TeacherAlias>(StringComparer.Ordinal);
+                existing.Add(alias.TeacherId, byKey);
+            }
+
+            byKey[key] = alias;
         }
 
-        return indexed;
+        return existing;
     }
 
     private static Dictionary<string, HashSet<int>> BuildAliasOwners(
@@ -359,20 +434,6 @@ public sealed class PprTeachersCommitter : IImportCommitter
         ownerIds.Add(teacherId);
     }
 
-    private static string? LastTokenFirst(string? name)
-    {
-        string[] tokens = TeacherNameKey.TokenizeName(TeacherNameKey.StripTitlePrefix(name)).ToArray();
-        return tokens.Length < 2
-            ? null
-            : $"{tokens[^1]} {string.Join(' ', tokens, 0, tokens.Length - 1)}";
-    }
-
-    private static string[] ParseCycles(string? value) =>
-        (value ?? string.Empty)
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
-
     private static string? ReadField(ImportRow row, string key) =>
         row.Values.TryGetValue(key, out string? value) ? value : null;
 
@@ -403,7 +464,10 @@ public sealed class PprTeachersCommitter : IImportCommitter
     }
 
     private sealed record PprTeacherInput(
-        string Ppr, string FullName, IReadOnlyDictionary<string, string?> Values)
+        string Ppr,
+        string? ArabicFullName,
+        string? FrenchFullName,
+        IReadOnlyDictionary<string, string?> Values)
     {
         public string? Get(string key) =>
             Values.TryGetValue(key, out string? value) ? value : null;
@@ -436,25 +500,52 @@ public sealed class PprTeachersCommitter : IImportCommitter
 
     private sealed class PprCommitState(
         string schoolYear,
-        Dictionary<string, Teacher> teachersByPpr,
-        Dictionary<string, HashSet<int>> aliasOwners)
+        Dictionary<string, Teacher?> teachersByPpr,
+        Dictionary<string, HashSet<int>> aliasOwners,
+        Dictionary<int, Dictionary<string, TeacherAlias>> existingAliases)
     {
         public string SchoolYear { get; } = schoolYear;
-        public Dictionary<string, Teacher> TeachersByPpr { get; } = teachersByPpr;
+        public Dictionary<string, Teacher?> TeachersByPpr { get; } = teachersByPpr;
         private Dictionary<string, HashSet<int>> AliasOwners { get; } = aliasOwners;
-        public int Inserted { get; private set; }
-        public int Updated { get; private set; }
+        private Dictionary<int, Dictionary<string, TeacherAlias>> ExistingAliases { get; } =
+            existingAliases;
+        private Dictionary<string, bool> InstitutionCycles { get; } =
+            new(StringComparer.OrdinalIgnoreCase);
+        private HashSet<int> ChangedTeacherIds { get; } = new();
 
-        public void RecordInsert(Teacher teacher)
-        {
-            Inserted++;
-            TrackTeacher(teacher);
-        }
+        public int ChangedTeacherCount => ChangedTeacherIds.Count;
 
-        public void RecordUpdate(Teacher teacher)
+        public void RecordChangedTeacher(int teacherId) => ChangedTeacherIds.Add(teacherId);
+
+        public bool TryGetInstitutionCycle(string cycle, out bool isInstitution) =>
+            InstitutionCycles.TryGetValue(cycle, out isInstitution);
+
+        public void RecordInstitutionCycle(string cycle, bool isInstitution) =>
+            InstitutionCycles[cycle] = isInstitution;
+
+        public TeacherAlias? FindExistingAlias(int teacherId, string key) =>
+            ExistingAliases.TryGetValue(teacherId, out Dictionary<string, TeacherAlias>? byKey)
+            && byKey.TryGetValue(key, out TeacherAlias? alias)
+                ? alias
+                : null;
+
+        public void RecordExistingAlias(int teacherId, string key, string aliasName, string source)
         {
-            Updated++;
-            TrackTeacher(teacher);
+            if (!ExistingAliases.TryGetValue(teacherId, out Dictionary<string, TeacherAlias>? byKey))
+            {
+                byKey = new Dictionary<string, TeacherAlias>(StringComparer.Ordinal);
+                ExistingAliases.Add(teacherId, byKey);
+            }
+
+            byKey[key] = new TeacherAlias
+            {
+                TeacherId = teacherId,
+                SchoolYear = SchoolYear,
+                AliasName = aliasName,
+                AliasNormalized = key,
+                Source = source,
+                NormalizerVersion = 1,
+            };
         }
 
         public bool IsAliasOwnedByAnother(string key, int teacherId) =>
@@ -464,9 +555,9 @@ public sealed class PprTeachersCommitter : IImportCommitter
         public void RecordAlias(string key, int teacherId) =>
             AddOwner(AliasOwners, key, teacherId);
 
-        private void TrackTeacher(Teacher teacher)
+        public void TrackTeacher(Teacher teacher)
         {
-            string ppr = ImportNormalizer.ToLatinDigits(teacher.Ppr);
+            string ppr = PprNormalizer.Normalize(teacher.Ppr);
             if (ppr.Length > 0)
             {
                 TeachersByPpr[ppr] = teacher;

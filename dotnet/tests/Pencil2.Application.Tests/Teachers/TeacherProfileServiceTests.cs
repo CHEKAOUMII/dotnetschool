@@ -157,6 +157,7 @@ public sealed class TeacherProfileServiceTests
         public void Update(Teacher teacher, DateTime? expectedUpdatedAt, CancellationToken ct = default) => Teacher = teacher;
         public void SoftDelete(int id, CancellationToken ct = default) { }
         public int SoftDeleteByYear(string schoolYear, CancellationToken ct = default) => 0;
+        public IReadOnlyList<Teacher> ListActiveForCycle(string schoolYear, string cycleCode, CancellationToken ct = default) => [];
     }
     private sealed class FakeProfileRepository : ITeacherProfileDetailsRepository
     {

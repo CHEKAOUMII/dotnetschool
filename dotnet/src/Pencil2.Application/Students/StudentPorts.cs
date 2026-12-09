@@ -30,6 +30,17 @@ public interface IStudentRepository
     Task<IReadOnlyList<Student>> ListByYearAsync(
         string schoolYear, string cycleCode, CancellationToken ct = default);
 
+    /// <summary>Display names for requested codes in the live, unarchived roster.</summary>
+    async Task<IReadOnlyList<(string Code, string Name)>> ListDisplayNamesAsync(
+        IReadOnlyCollection<string> codes, string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        var requested = new HashSet<string>(codes, StringComparer.OrdinalIgnoreCase);
+        IReadOnlyList<Student> roster = await ListByYearAsync(schoolYear, cycleCode, ct).ConfigureAwait(false);
+        return roster.Where(student => student.ArchivedAt is null && requested.Contains(student.Code))
+            .Select(student => (student.Code, student.FullName))
+            .ToArray();
+    }
+
     Task<IReadOnlyList<Student>> GetActiveCodesAsync(
         string schoolYear, string cycleCode, CancellationToken ct = default);
 
@@ -40,6 +51,30 @@ public interface IStudentRepository
         string code, string cycleCode, CancellationToken ct = default) => throw new NotSupportedException();
 
     Task<Student?> GetByIdAsync(long id, string cycleCode, CancellationToken ct = default);
+
+    /// <summary>
+    /// Data school years for student record ids in one education cycle.
+    /// Ids outside 1..int.MaxValue are ignored. Missing ids are omitted.
+    /// Archived records are included so the year guard still sees them;
+    /// soft-deleted records stay excluded by the store's live filter.
+    /// </summary>
+    async Task<IReadOnlyList<StudentRecordYear>> ListRecordYearsByIdsAsync(
+        IReadOnlyCollection<long> studentIds, string cycleCode, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(studentIds);
+        ArgumentException.ThrowIfNullOrWhiteSpace(cycleCode);
+        List<StudentRecordYear> years = [];
+        foreach (long id in studentIds.Where(id => id > 0 && id <= int.MaxValue).Distinct())
+        {
+            Student? student = await GetByIdAsync(id, cycleCode, ct).ConfigureAwait(false);
+            if (student is not null)
+            {
+                years.Add(new StudentRecordYear(id, student.SchoolYear));
+            }
+        }
+
+        return years;
+    }
 
     Task<IReadOnlyList<Student>> SearchAsync(
         string schoolYear, string cycleCode, string name, string className, string code,
@@ -170,6 +205,9 @@ public interface IStudentRepository
     /// </summary>
     Task<IReadOnlyList<string>> ListSchoolYearsAsync(CancellationToken ct = default);
 }
+
+/// <summary>Data school year of one student record in the queried education cycle.</summary>
+public sealed record StudentRecordYear(long StudentId, string SchoolYear);
 
 public sealed record StudentHistoricalEnrollment(
     string Code,

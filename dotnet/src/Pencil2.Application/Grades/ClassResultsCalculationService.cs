@@ -82,8 +82,13 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
 
         DateOnly? date = selection?.Date;
         RuleSetPayload? rules = date is { } d
-            ? await _ruleStore.GetForCalculationAsync(query.SchoolYear, query.CycleCode, d, ct).ConfigureAwait(false)
+            ? await _ruleStore.GetForPreviewAsync(query.SchoolYear, query.CycleCode, d, ct).ConfigureAwait(false)
             : null;
+
+        if (rules?.ReferencePreviewLabel is { } previewLabel)
+        {
+            referenceDateLabel += " · " + previewLabel;
+        }
 
         // Complete scoped read (data school year + education cycle + optional section),
         // replacing the old page-one request whose page size the store clamps to 500 and
@@ -117,6 +122,7 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
             : query.ClassName.Trim();
         Exception? lookupException = null;
         bool hasUnmatchedRosterStudents = false;
+        bool rosterReadSucceeded = false;
         if (_students is not null
             && !string.IsNullOrWhiteSpace(query.SchoolYear)
             && !string.IsNullOrWhiteSpace(query.CycleCode))
@@ -134,6 +140,8 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
                 {
                     studentMap[s.Code] = s;
                 }
+
+                rosterReadSucceeded = true;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
@@ -141,6 +149,7 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
             }
         }
 
+        Exception? sectionLevelReadException = null;
         IReadOnlyDictionary<string, string> sectionLevelMap =
             new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         if (_sectionLevels is not null
@@ -155,15 +164,46 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
+                sectionLevelReadException = ex;
                 lookupException ??= ex;
             }
         }
 
+        var sectionLevels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach ((string section, string level) in sectionLevelMap)
+        {
+            sectionLevels.TryAdd(section, level);
+        }
+
+        foreach (Student student in studentMap.Values)
+        {
+            if (student.Section?.Trim() is { Length: > 0 } section
+                && (!sectionLevels.TryGetValue(section, out string? level) || level.Length == 0))
+            {
+                sectionLevels[section] = ResolveLevelCode(student, section, query.CycleCode, sectionLevelMap);
+            }
+        }
+
+        // Opt-in diagnostic roster (Massar comparison): every student from a
+        // successful roster read, including students without any grades.
+        // Ordinary queries keep the empty default and pay nothing for this.
+        IReadOnlyList<MassarComparisonRosterStudent> comparisonRoster =
+            query.IncludeAssessmentDetails && rosterReadSucceeded
+                ? studentMap.Values
+                    .Select(s => new MassarComparisonRosterStudent(
+                        s.Code,
+                        s.FullName,
+                        string.IsNullOrWhiteSpace(s.Section) ? null : s.Section.Trim(),
+                        NullIfWhiteSpace(ResolveLevelCode(
+                            s, s.Section?.Trim() ?? string.Empty, query.CycleCode, sectionLevelMap))))
+                    .ToList()
+                : [];
+
         CalculationPolicy? policy = rules?.CalculationPolicy;
-        bool rulesAvailable = rules is { HasActiveSet: true };
+        bool rulesAvailable = rules is { HasGradingRules: true };
         bool policyAvailable = policy is not null;
         bool blocked = !rulesAvailable || !policyAvailable || selection?.IsHistoricalDefault == true
-            || gradeReadIncomplete;
+            || gradeReadIncomplete || rules?.ReferencePreviewLabel is not null;
 
         var rows = new List<ComputedStudentResult>();
         IReadOnlyList<GradeRecord> completeGrades = gradeReadIncomplete ? [] : page.Rows;
@@ -191,7 +231,8 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
                 RuleSet = rules,
             };
 
-            StudentAveragesResult averages = StudentAverages.ComputeStudentAverages(group, branch, context);
+            var (averages, annualSubjectAverages, assessmentDetails) =
+                StudentAverages.ComputeStudentAveragesForResults(group, branch, context, query.IncludeAssessmentDetails);
             if (policy is null)
             {
                 averages = averages with
@@ -234,9 +275,9 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
                 Term1Average: averages.Term1,
                 Term2Average: averages.Term2,
                 GeneralAverage: averages.General,
-                Term1Text: GradeValues.FormatAverage(averages.Term1).Text,
-                Term2Text: GradeValues.FormatAverage(averages.Term2).Text,
-                GeneralText: GradeValues.FormatAverage(averages.General).Text,
+                Term1Text: GradeValues.FormatResultAverage(averages.Term1, query.CycleCode),
+                Term2Text: GradeValues.FormatResultAverage(averages.Term2, query.CycleCode),
+                GeneralText: GradeValues.FormatResultAverage(averages.General, query.CycleCode),
                 Mention: mention?.Ok == true ? mention.Label : null,
                 Comment: comment?.Ok == true ? comment.Label : null,
                 PassingText: averages.General is { } average && policy is not null
@@ -244,9 +285,14 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
                     : null,
                 Metadata: averages.Metadata,
                 IsIncomplete: averages.Incomplete,
-                HasGrades: group.Any(r => GradeValues.IsGradeEntered(r.Grade)),
+                HasGrades: HasEnteredMarks(group),
                 MissingReasons: [],
-                InputSnapshotHash: digest));
+                InputSnapshotHash: digest)
+            {
+                ZeroAssessments = FindZeroAssessments(group),
+                AssessmentDetails = assessmentDetails,
+                AnnualSubjectAverages = annualSubjectAverages,
+            });
         }
 
         if (hasUnmatchedRosterStudents && lookupException is null)
@@ -270,7 +316,12 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
             OfficialExportBlocked: officialExportBlocked,
             RuleSet: rules,
             StudentLookupException: lookupException,
-            GradeReadException: gradeReadException);
+            GradeReadException: gradeReadException)
+        {
+            SectionLevels = sectionLevels,
+            ComparisonRoster = comparisonRoster,
+            SectionLevelReadException = sectionLevelReadException,
+        };
     }
 
     [ReadOnlyOperation("Pure cohort results and ranking calculation; performs no persistence writes.")]
@@ -360,12 +411,17 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
                 ? list
                 : Array.Empty<GradeRecord>();
 
+            // Calculation input includes justified absences so a winning
+            // absence masks a stale legacy mark for the same assessment;
+            // entered-only counts below keep has-term/count semantics.
             List<GradeRecord> term1Grades = studentGrades
-                .Where(g => TrySemester(g.Semester) == 1 && GradeValues.IsGradeEntered(g.Grade))
+                .Where(g => StudentGradeIdentity.TrySemester(g.Semester) == 1 && StudentAverages.IsEnteredOrJustified(g))
                 .ToList();
             List<GradeRecord> term2Grades = studentGrades
-                .Where(g => TrySemester(g.Semester) == 2 && GradeValues.IsGradeEntered(g.Grade))
+                .Where(g => StudentGradeIdentity.TrySemester(g.Semester) == 2 && StudentAverages.IsEnteredOrJustified(g))
                 .ToList();
+            int term1EnteredCount = term1Grades.Count(g => GradeValues.IsGradeEntered(g.Grade));
+            int term2EnteredCount = term2Grades.Count(g => GradeValues.IsGradeEntered(g.Grade));
 
             TermAverageResult term1Result = StudentAverages.ComputeTermAverage(term1Grades, branch, context);
             TermAverageResult term2Result = StudentAverages.ComputeTermAverage(term2Grades, branch, context);
@@ -385,8 +441,8 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
                 };
             }
 
-            bool hasTerm1 = term1Grades.Count > 0;
-            bool hasTerm2 = term2Grades.Count > 0;
+            bool hasTerm1 = term1EnteredCount > 0 && HasEnteredMarks(term1Grades);
+            bool hasTerm2 = term2EnteredCount > 0 && HasEnteredMarks(term2Grades);
             bool term1Incomplete = !hasTerm1 || term1Result.Incomplete || term1Result.Value is null || policy is null;
             bool term2Incomplete = !hasTerm2 || term2Result.Incomplete || term2Result.Value is null || policy is null;
 
@@ -432,9 +488,9 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
                 Term1Average: averages.Term1,
                 Term2Average: averages.Term2,
                 GeneralAverage: averages.General,
-                Term1Text: GradeValues.FormatAverage(averages.Term1).Text,
-                Term2Text: GradeValues.FormatAverage(averages.Term2).Text,
-                GeneralText: GradeValues.FormatAverage(averages.General).Text,
+                Term1Text: GradeValues.FormatResultAverage(averages.Term1, query.CycleCode),
+                Term2Text: GradeValues.FormatResultAverage(averages.Term2, query.CycleCode),
+                GeneralText: GradeValues.FormatResultAverage(averages.General, query.CycleCode),
                 Mention: mention?.Ok == true ? mention.Label : null,
                 Comment: comment?.Ok == true ? comment.Label : null,
                 PassingText: targetAverage is { } avgForPass && policy is not null
@@ -453,7 +509,7 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
                 Term2Incomplete: term2Incomplete,
                 HasTerm1Grades: hasTerm1,
                 HasTerm2Grades: hasTerm2,
-                GradeCount: term1Grades.Count + term2Grades.Count,
+                GradeCount: term1EnteredCount + term2EnteredCount,
                 EligibleForRanking: eligibleForRanking,
                 EligibleForApproval: eligibleForApproval,
                 IneligibilityReason: ineligibilityReason,
@@ -484,7 +540,7 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
                 levelRanks.TryGetValue(r.Base.StudentCode, out RankInfo levelRank);
 
                 IEnumerable<GradeRecord> hashGrades = query.TermCode == "1"
-                    ? r.StudentGrades.Where(g => TrySemester(g.Semester) == 1)
+                    ? r.StudentGrades.Where(g => StudentGradeIdentity.TrySemester(g.Semester) == 1)
                     : r.StudentGrades;
                 string inputHash = ComputeInputSnapshotHash(
                     query.SchoolYear,
@@ -534,6 +590,29 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
             PolicyAvailable: policyAvailable,
             OfficialExportBlocked: officialExportBlocked,
             RuleSet: rules);
+    }
+
+    private static bool HasEnteredMarks(IEnumerable<GradeRecord> grades) =>
+        (grades.Any(StudentAverages.IsJustifiedAbsence)
+            ? StudentGradeIdentity.Deduplicate(grades.Where(StudentAverages.IsEnteredOrJustified))
+            : grades).Any(grade => GradeValues.IsGradeEntered(grade.Grade));
+
+    private static ZeroAssessment[] FindZeroAssessments(IEnumerable<GradeRecord> grades)
+    {
+        if (!grades.Any(grade => grade.Grade == 0))
+        {
+            return [];
+        }
+
+        var zeroExams = StudentGradeIdentity.Deduplicate(grades.Where(StudentAverages.IsEnteredOrJustified))
+            .Where(grade => grade.Grade == 0
+                && StudentGradeIdentity.NormalizeSemester(grade.Semester) is "1" or "2"
+                && StudentGradeIdentity.ResolveAssessment(grade) is null or "EXAM_1" or "EXAM_2" or "EXAM_3" or "EXAM_4");
+
+        return StudentGradeIdentity.GroupBySubject(zeroExams)
+            .SelectMany(group => group.Grades.Select(grade =>
+                new ZeroAssessment(group.Subject, StudentGradeIdentity.NormalizeSemester(grade.Semester))))
+            .ToArray();
     }
 
     internal static bool IsExcludedUnifiedExamGrade(GradeRecord record)
@@ -683,60 +762,20 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
         return ranks;
     }
 
+    private static string? NullIfWhiteSpace(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
     private static string ResolveLevelCode(
         Student? student,
         string section,
         string cycleCode,
-        IReadOnlyDictionary<string, string> sectionLevelMap)
-    {
-        if (!string.IsNullOrWhiteSpace(section)
-            && sectionLevelMap.TryGetValue(section, out string? mapped)
-            && !string.IsNullOrWhiteSpace(mapped))
-        {
-            return mapped.Trim();
-        }
-
-        if (string.Equals(cycleCode, CycleCodes.Collegial, StringComparison.Ordinal))
-        {
-            (string? code, _) = CollegialLevels.MatchFromSection(section);
-            if (!string.IsNullOrWhiteSpace(code))
-            {
-                return code;
-            }
-        }
-        else if (string.Equals(cycleCode, CycleCodes.Qualifiant, StringComparison.Ordinal))
-        {
-            string? branch = BranchDetection.DetectBranch(section);
-            (string? code, _) = BranchDetection.InferQualifiantLevel(branch);
-            if (!string.IsNullOrWhiteSpace(code))
-            {
-                return code;
-            }
-        }
-
-        return student?.Level?.Trim() ?? string.Empty;
-    }
+        IReadOnlyDictionary<string, string> sectionLevelMap) =>
+        GradingContextBuilder.ResolveLevelCode(student?.Level, section, cycleCode, sectionLevelMap);
 
     private static string ResolveGradeSection(
         IEnumerable<GradeRecord> grades,
-        string? requestedSection)
-    {
-        string[] sections = grades
-            .Select(g => g.Section?.Trim())
-            .Where(s => !string.IsNullOrWhiteSpace(s))
-            .Select(s => s!)
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToArray();
-
-        if (sections.Length == 1)
-        {
-            return sections[0];
-        }
-
-        return sections.Length == 0
-            ? requestedSection?.Trim() ?? string.Empty
-            : string.Empty;
-    }
+        string? requestedSection) =>
+        GradingContextBuilder.ResolveGradeSection(grades, requestedSection);
 
     private static string ComputeInputSnapshotHash(
         string schoolYear,
@@ -809,19 +848,6 @@ public sealed class ClassResultsCalculationService : IClassResultsCalculationSer
         string json = JsonSerializer.Serialize(payload, DigestJsonOptions);
         byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes(json));
         return CohortFingerprintVersionPrefix + Convert.ToHexStringLower(hash);
-    }
-
-    private static int? TrySemester(string? semester)
-    {
-        if (double.TryParse((semester ?? string.Empty).Trim(),
-                NumberStyles.Float,
-                CultureInfo.InvariantCulture, out double value)
-            && value is 1 or 2)
-        {
-            return (int)value;
-        }
-
-        return null;
     }
 
     private sealed record CohortDraftRow(

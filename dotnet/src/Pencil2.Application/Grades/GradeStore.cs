@@ -323,7 +323,7 @@ public sealed class GradeService
     public Task SaveAsync(GradeRecord record, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(record);
-        string cycle = _guard.Require(AcademicWriteIntent.ForGrade(
+        string cycle = _guard.Require(AcademicWriteIntent.ForGradeEntry(
             record.SchoolYear,
             section: record.Section,
             subjectCode: record.Subject,
@@ -602,7 +602,7 @@ public sealed class GradeService
         ArgumentNullException.ThrowIfNull(records);
         foreach (GradeRecord record in records)
         {
-            string cycle = _guard.Require(AcademicWriteIntent.ForGrade(
+            string cycle = _guard.Require(AcademicWriteIntent.ForGradeEntry(
                 record.SchoolYear,
                 section: record.Section,
                 subjectCode: record.Subject,
@@ -621,6 +621,10 @@ public sealed class GradeService
         }
 
         record.CycleCode = cycle;
+        if (!GradeValues.IsValidEntry(record.Grade, record.Absence, cycle))
+        {
+            throw new BusinessRuleException($"أدخل نقطة بين 0 و{GradeValues.MaximumForCycle(cycle)} أو غياباً مبرراً.", StageRuleErrorCodes.InvalidAverage);
+        }
     }
 
     private static string ActorId(ActorContext actor) =>
@@ -634,7 +638,7 @@ file sealed class PermissiveCalendarSnapshot : Pencil2.Application.Calendar.ISch
 
 public static class GradeEntryValidation
 {
-    /// <summary>Grade entry must be entered and within 0–20; null when valid.</summary>
+    /// <summary>Validates a mark or justified absence against the selected cycle.</summary>
     public static string? Validate(GradeRecord record)
     {
         if (record is null
@@ -651,13 +655,12 @@ public static class GradeEntryValidation
             return StageRuleErrorCodes.RulesInputInvalid;
         }
 
-        if (!GradeValues.IsGradeEntered(record.Grade))
+        if (record.Grade is null && record.Absence is null)
         {
             return StageRuleErrorCodes.RulesInputInvalid;
         }
 
-        double? value = GradeValues.CoerceEntered(record.Grade);
-        return value is { } v && GradeValues.IsInRange(v)
+        return GradeValues.IsValidEntry(record.Grade, record.Absence, record.CycleCode.Trim())
             ? null
             : StageRuleErrorCodes.InvalidAverage;
     }

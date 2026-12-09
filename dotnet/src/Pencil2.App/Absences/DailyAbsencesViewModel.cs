@@ -4,16 +4,20 @@ using System.Globalization;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
+using Pencil2.App.Services.Pilot;
 using Pencil2.App.Timetable;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
 using Pencil2.Application.Timetable;
+using Pencil2.Contracts;
 using Pencil2.Domain.Absences;
 using Pencil2.Domain.Students;
+using Serilog;
 
 namespace Pencil2.App.Absences;
 
@@ -311,6 +315,7 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
     private readonly ITimetableQuery? _timetableQuery;
     private readonly string _cycleCode;
     private readonly TimeProvider _timeProvider;
+    private readonly ILocalizer _localizer;
     private readonly Pencil2.Application.Auth.IAcademicWriteGuard? _guard;
 
     private string _schoolYear = string.Empty;
@@ -324,8 +329,12 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
     private readonly IAsyncRelayCommand _saveCommand;
 
     private readonly IMessageService? _messages;
+    private readonly ILogger? _logger;
+    private readonly IPilotDailyAbsencesGateway? _pilotGateway;
+    private readonly PilotSessionState? _pilotSession;
     private bool _suppressDirty;
     private int _loadGeneration;
+    private int _filterGeneration;
     private CancellationTokenSource? _loadCts;
 
     public DailyAbsencesViewModel(
@@ -339,7 +348,12 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
         Pencil2.Application.Auth.IAcademicWriteGuard? guard = null,
         IMessageService? messages = null,
         Pencil2.Application.Auth.ICorrectionSession? correctionSession = null,
-        Pencil2.Application.Auth.CorrectionExecution? corrections = null)
+        Pencil2.Application.Auth.CorrectionExecution? corrections = null,
+        ILocalizer? localizer = null,
+        INavigationService? navigation = null,
+        ILogger? logger = null,
+        IPilotDailyAbsencesGateway? pilotGateway = null,
+        PilotSessionState? pilotSession = null)
         : base(errors)
     {
         ArgumentNullException.ThrowIfNull(service);
@@ -349,8 +363,12 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
         _timetableQuery = timetableQuery;
         _cycleCode = cycleCode;
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _localizer = localizer ?? new ResxLocalizer();
         _guard = guard;
         _messages = messages;
+        _logger = logger;
+        _pilotGateway = pilotGateway;
+        _pilotSession = pilotSession;
         _correctionSession = correctionSession;
         _correctionSessionEvents = correctionSession as ICorrectionSessionEvents;
         if (_correctionSessionEvents is not null)
@@ -362,10 +380,16 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
 
         _saveCommand = GuardedCommand(SaveAsync, () => !IsBusy && CanSave);
         SaveCommand = _saveCommand;
+        OpenImportCommand = GuardedCommand(
+            ct => navigation?.NavigateAsync("settings-imports", Pencil2.Application.ImportCenter.ImportKind.Absences, ct) ?? Task.CompletedTask,
+            () => !IsPilotMode && navigation is not null);
         RefreshCommand = GuardedCommand(
-            ct => LoadRosterAsync(ct),
-            () => CanLoadRoster,
+            RefreshWithDirtyGuardAsync,
+            () => CanLoadRoster || _dateValidationFailed || _filterLoadFailed,
             options: AsyncRelayCommandOptions.AllowConcurrentExecutions);
+        ClearLegacyHoursCommand = GuardedSyncCommand<DailyAbsenceStudentRow>(
+            row => row?.ClearLegacyHours(),
+            row => row is { IsEditable: true, HasLegacyHours: true });
         BeginAbsenceCorrectionCommand = GuardedCommand(BeginAbsenceCorrectionAsync, () => CanCorrectAbsence);
         ConfirmAbsenceCorrectionCommand = GuardedCommand(ConfirmAbsenceCorrectionAsync,
             () => CorrectionEditor is not null && CanCorrectAbsence);
@@ -380,14 +404,27 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
             foreach (DailyAbsenceStudentRow row in args.NewItems)
             {
                 row.IsEditable = !IsReadOnly;
+                row.PropertyChanged += OnStudentRowPropertyChanged;
             }
         };
         InitializeSessionSlots();
         UpdateReadOnlyState();
     }
 
+    public bool IsPilotMode => _pilotGateway is not null || _pilotSession is { IsPilotMode: true };
+
     public IAsyncRelayCommand SaveCommand { get; }
+    public ICommand OpenImportCommand { get; }
     public IAsyncRelayCommand RefreshCommand { get; }
+    public IRelayCommand<DailyAbsenceStudentRow> ClearLegacyHoursCommand { get; }
+
+    private void OnStudentRowPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(DailyAbsenceStudentRow.LegacyHours) or nameof(DailyAbsenceStudentRow.IsEditable))
+        {
+            ClearLegacyHoursCommand.NotifyCanExecuteChanged();
+        }
+    }
 
     public ObservableCollection<string> Levels { get; } = [];
     public ObservableCollection<string> Sections { get; } = [];
@@ -401,8 +438,13 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
         {
             if (SetProperty(ref _schoolYear, value))
             {
+                _filterGeneration++;
                 RestartDateValidation();
                 SetSelectedSectionCore(null);
+                _sectionCatalog = [];
+                Levels.Clear();
+                Sections.Clear();
+                ClearRoster();
                 UpdateReadOnlyState();
             }
         }
@@ -418,40 +460,9 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
                 return;
             }
 
-            if (IsDirty && _messages is not null)
-            {
-                Task<ConfirmResult> confirmTask = _messages.ConfirmAsync(new ConfirmRequest(
-                    "تأكيد",
-                    "هناك تعديلات غير محفوظة. هل تريد المتابعة وتجاهل التغييرات؟",
-                    ConfirmType.Warning));
-                if (confirmTask.IsCompleted)
-                {
-                    if (!confirmTask.GetAwaiter().GetResult().Confirmed)
-                    {
-                        OnPropertyChanged(nameof(SelectedLevel));
-                        return;
-                    }
-
-                    ClearDirty();
-                }
-                else
-                {
-                    AttachConfirmation(confirmTask, confirmed =>
-                    {
-                        if (!confirmed)
-                        {
-                            OnPropertyChanged(nameof(SelectedLevel));
-                            return;
-                        }
-
-                        ClearDirty();
-                        SetSelectedLevelCore(value);
-                    });
-                    return;
-                }
-            }
-
-            SetSelectedLevelCore(value);
+            GuardDirtyChange(
+                () => SetSelectedLevelCore(value),
+                () => OnPropertyChanged(nameof(SelectedLevel)));
         }
     }
 
@@ -474,40 +485,9 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
                 return;
             }
 
-            if (IsDirty && _messages is not null)
-            {
-                Task<ConfirmResult> confirmTask = _messages.ConfirmAsync(new ConfirmRequest(
-                    "تأكيد",
-                    "هناك تعديلات غير محفوظة. هل تريد المتابعة وتجاهل التغييرات؟",
-                    ConfirmType.Warning));
-                if (confirmTask.IsCompleted)
-                {
-                    if (!confirmTask.GetAwaiter().GetResult().Confirmed)
-                    {
-                        OnPropertyChanged(nameof(SelectedSection));
-                        return;
-                    }
-
-                    ClearDirty();
-                }
-                else
-                {
-                    AttachConfirmation(confirmTask, confirmed =>
-                    {
-                        if (!confirmed)
-                        {
-                            OnPropertyChanged(nameof(SelectedSection));
-                            return;
-                        }
-
-                        ClearDirty();
-                        SetSelectedSectionCore(value);
-                    });
-                    return;
-                }
-            }
-
-            SetSelectedSectionCore(value);
+            GuardDirtyChange(
+                () => SetSelectedSectionCore(value),
+                () => OnPropertyChanged(nameof(SelectedSection)));
         }
     }
 
@@ -531,43 +511,57 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
                 return;
             }
 
-            if (IsDirty && _messages is not null)
-            {
-                Task<ConfirmResult> confirmTask = _messages.ConfirmAsync(new ConfirmRequest(
-                    "تأكيد",
-                    "هناك تعديلات غير محفوظة. هل تريد المتابعة وتجاهل التغييرات؟",
-                    ConfirmType.Warning));
-                if (confirmTask.IsCompleted)
+            GuardDirtyChange(
+                () => SetDateCore(value),
+                () =>
                 {
-                    if (!confirmTask.GetAwaiter().GetResult().Confirmed)
+                    OnPropertyChanged(nameof(Date));
+                    OnPropertyChanged(nameof(SelectedDate));
+                });
+        }
+    }
+
+    private void GuardDirtyChange(Action apply, Action revert)
+    {
+        if (IsDirty && _messages is not null)
+        {
+            int generation = _loadGeneration;
+            Task<ConfirmResult> confirmTask = _messages.ConfirmAsync(new ConfirmRequest(
+                "تأكيد",
+                "هناك تعديلات غير محفوظة. هل تريد المتابعة وتجاهل التغييرات؟",
+                ConfirmType.Warning));
+            if (confirmTask.IsCompleted)
+            {
+                if (!confirmTask.GetAwaiter().GetResult().Confirmed)
+                {
+                    revert();
+                    return;
+                }
+
+                ClearDirty();
+            }
+            else
+            {
+                AttachConfirmation(confirmTask, confirmed =>
+                {
+                    if (generation != _loadGeneration)
                     {
-                        OnPropertyChanged(nameof(Date));
-                        OnPropertyChanged(nameof(SelectedDate));
+                        return;
+                    }
+                    if (!confirmed)
+                    {
+                        revert();
                         return;
                     }
 
                     ClearDirty();
-                }
-                else
-                {
-                    AttachConfirmation(confirmTask, confirmed =>
-                    {
-                        if (!confirmed)
-                        {
-                            OnPropertyChanged(nameof(Date));
-                            OnPropertyChanged(nameof(SelectedDate));
-                            return;
-                        }
-
-                        ClearDirty();
-                        SetDateCore(value);
-                    });
-                    return;
-                }
+                    apply();
+                });
+                return;
             }
-
-            SetDateCore(value);
         }
+
+        apply();
     }
 
     private void SetDateCore(DateOnly value)
@@ -605,9 +599,24 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
         get => Date.ToDateTime(TimeOnly.MinValue);
         set
         {
-            if (value.HasValue)
+            if (!value.HasValue)
             {
-                Date = DateOnly.FromDateTime(value.Value);
+                RejectUnparseableDate();
+                return;
+            }
+
+            DateOnly date = DateOnly.FromDateTime(value.Value);
+            if (Date == date && DateValidationError is not null)
+            {
+                RestartDateValidation();
+                if (!IsDirty)
+                {
+                    ReloadForScope();
+                }
+            }
+            else
+            {
+                Date = date;
             }
         }
     }
@@ -644,6 +653,12 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
     }
 
     public bool CanSave => !IsReadOnly && CanLoadRoster && _hasLoadedRoster;
+
+    internal void RefreshWriteAccess()
+    {
+        InvalidateAbsenceCorrection();
+        UpdateReadOnlyState();
+    }
 
     private void UpdateReadOnlyState()
     {
@@ -728,11 +743,35 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
         set => SetProperty(ref _statusMessage, value);
     }
 
-    public bool IsEmpty =>
-        Students.Count == 0 && !IsDateValidationPending && string.IsNullOrEmpty(DateValidationError);
+    public bool IsEmpty => _hasLoadedRoster && Students.Count == 0;
+    public bool CanShowRoster => HasSelectedSection && ReadError is null && DateValidationError is null;
+    public bool NeedsSection => !HasSelectedSection && ReadError is null && DateValidationError is null;
+    public string EmptySectionText => _localizer.GetString("Absence_Daily_EmptySection");
+    public string ChooseSectionText => _localizer.GetString("Absence_Daily_ChooseSection");
+    public string RefreshText => _localizer.GetString(
+        ReadError is not null || _dateValidationFailed ? "Absence_Daily_Retry" : "Absence_Daily_Refresh");
+    public string DateLabel => _localizer.GetString("Absence_Daily_Date");
+
+    private bool _filterLoadFailed;
+    private string? _readError;
+    public string? ReadError
+    {
+        get => _readError;
+        private set
+        {
+            if (SetProperty(ref _readError, value))
+            {
+                OnPropertyChanged(nameof(NeedsSection));
+                OnPropertyChanged(nameof(CanShowRoster));
+                OnPropertyChanged(nameof(RefreshText));
+                RefreshCommand.NotifyCanExecuteChanged();
+            }
+        }
+    }
 
     public async Task ActivateAsync(CancellationToken ct = default)
     {
+        int generation = ++_filterGeneration;
         SetSelectedSectionCore(null);
         _sectionCatalog = [];
         Levels.Clear();
@@ -741,6 +780,10 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
         {
             string? year = await _schoolYears.GetActiveAsync(ct).ConfigureAwait(true);
             ct.ThrowIfCancellationRequested();
+            if (_correctionDisposed || generation != _filterGeneration)
+            {
+                return;
+            }
             SchoolYear = year ?? string.Empty;
         }
 
@@ -750,8 +793,15 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
             return;
         }
 
-        await LoadFiltersAsync(ct).ConfigureAwait(true);
+        generation = _filterGeneration;
         await AwaitCurrentDateValidationAsync(ct).ConfigureAwait(true);
+        ct.ThrowIfCancellationRequested();
+        if (_correctionDisposed || generation != _filterGeneration)
+        {
+            return;
+        }
+
+        await LoadFiltersAsync(ct).ConfigureAwait(true);
     }
 
     public async Task LoadFiltersAsync(CancellationToken ct = default)
@@ -762,10 +812,35 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
         }
 
         using IDisposable busy = BeginBusy();
-        IReadOnlyList<(string Section, string? Level)> catalog =
-            await _students.ListSectionLevelsAsync(SchoolYear, _cycleCode, ct).ConfigureAwait(true);
+        int generation = ++_filterGeneration;
+        string year = SchoolYear;
+        _filterLoadFailed = false;
+        ReadError = null;
+        IReadOnlyList<(string Section, string? Level)> catalog;
+        try
+        {
+            // Microsoft.Data.Sqlite "async" calls run synchronously, so offload
+            // the section lookup to the thread pool and publish on the caller context.
+            catalog = await Task.Run(
+                () => _students.ListSectionLevelsAsync(year, _cycleCode, ct), ct)
+                .ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (!_correctionDisposed && !ct.IsCancellationRequested && generation == _filterGeneration)
+            {
+                _filterLoadFailed = true;
+                ShowReadFailure(ex);
+            }
+            return;
+        }
         ct.ThrowIfCancellationRequested();
+        if (_correctionDisposed || generation != _filterGeneration)
+        {
+            return;
+        }
         _sectionCatalog = catalog;
+        Levels.Clear();
         foreach (string level in AbsenceSectionOptions.Levels(catalog))
         {
             Levels.Add(level);
@@ -797,6 +872,8 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
     private void ClearRoster()
     {
         _hasLoadedRoster = false;
+        _filterLoadFailed = false;
+        ReadError = null;
         OnPropertyChanged(nameof(CanSave));
         SelectedCorrectionStudent = null;
         Students.Clear();
@@ -805,6 +882,8 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
         ClearDirty();
         StatusMessage = ReadOnlyReason;
         OnPropertyChanged(nameof(IsEmpty));
+        OnPropertyChanged(nameof(NeedsSection));
+        OnPropertyChanged(nameof(CanShowRoster));
     }
 
     private void CancelRosterLoad()
@@ -815,17 +894,50 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
         _loadCts = null;
     }
 
+    private async Task RefreshWithDirtyGuardAsync(CancellationToken ct)
+    {
+        if (_filterLoadFailed)
+        {
+            await LoadFiltersAsync(ct).ConfigureAwait(true);
+            return;
+        }
+
+        int generation = _loadGeneration;
+        if (IsDirty && _messages is not null)
+        {
+            ConfirmResult answer = await _messages.ConfirmAsync(new ConfirmRequest(
+                "تأكيد",
+                "هناك تعديلات غير محفوظة. هل تريد المتابعة وتجاهل التغييرات؟",
+                ConfirmType.Warning), ct).ConfigureAwait(true);
+            if (!answer.Confirmed || generation != _loadGeneration)
+            {
+                return;
+            }
+
+            ClearDirty();
+        }
+
+        if (_dateValidationFailed)
+        {
+            await ValidateDateAsync(ct).ConfigureAwait(true);
+        }
+        if (HasSelectedSection)
+        {
+            await LoadRosterAsync(ct).ConfigureAwait(true);
+        }
+    }
+
     public async Task LoadRosterAsync(CancellationToken ct = default)
     {
         InvalidateAbsenceCorrection();
         CancelRosterLoad();
+        ClearRoster();
         string year = SchoolYear;
         string? section = SelectedSection;
         DateOnly date = Date;
 
         if (string.IsNullOrWhiteSpace(year) || string.IsNullOrWhiteSpace(section))
         {
-            ClearRoster();
             return;
         }
 
@@ -840,36 +952,87 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
             if (loadToken.IsCancellationRequested || myGen != _loadGeneration
                 || year != SchoolYear || section != SelectedSection || date != Date || !IsDateValid)
             {
-                ClearRoster();
                 return;
             }
 
-            IReadOnlyList<Student> sectionStudents = _students is null
-                ? []
-                : await _students.SearchAsync(year, _cycleCode, string.Empty, section, string.Empty, loadToken)
+            IReadOnlyList<Student> sectionStudents;
+            HashSet<string> scheduledSlots;
+            IReadOnlyList<ClassSessionStatus> statuses;
+            IReadOnlyList<AbsenceDay> dayRows;
+
+            if (_pilotGateway is not null)
+            {
+                DailyAbsencesScreenResponse screen = await _pilotGateway
+                    .LoadDailyScreenAsync(year, section, date, loadToken)
                     .ConfigureAwait(true);
-            if (loadToken.IsCancellationRequested || myGen != _loadGeneration)
-            {
-                return;
-            }
+                if (loadToken.IsCancellationRequested || myGen != _loadGeneration)
+                {
+                    return;
+                }
 
-            HashSet<string> scheduledSlots = await GetScheduledSlotsAsync(section, date, loadToken).ConfigureAwait(true);
-            if (loadToken.IsCancellationRequested || myGen != _loadGeneration)
-            {
-                return;
-            }
+                if (screen.IsHoliday)
+                {
+                    ClearRoster();
+                    DateValidationError = _localizer.GetString("Errors.HOLIDAY");
+                    return;
+                }
 
-            IReadOnlyList<ClassSessionStatus> statuses = await _service
-                .GetSessionStatusesAsync(year, section, date, loadToken)
-                .ConfigureAwait(true);
-            if (loadToken.IsCancellationRequested || myGen != _loadGeneration)
-            {
-                return;
+                sectionStudents = screen.Students
+                    .Select(s => new Student
+                    {
+                        Id = checked((int)s.StudentId),
+                        Code = s.Code,
+                        FullName = s.FullName,
+                        Section = s.Section,
+                        SchoolYear = screen.SchoolYear,
+                        CycleCode = screen.CycleCode,
+                    })
+                    .ToList();
+                scheduledSlots = new HashSet<string>(SlotKeys, StringComparer.OrdinalIgnoreCase);
+                statuses = screen.SessionStatuses
+                    .Select(s => new ClassSessionStatus
+                    {
+                        Section = screen.Section,
+                        SessionDate = screen.AbsenceDate,
+                        Slot = s.SlotKey,
+                        Status = s.Status,
+                        SchoolYear = screen.SchoolYear,
+                        CycleCode = screen.CycleCode,
+                    })
+                    .ToList();
+                dayRows = screen.AbsenceDays
+                    .Select(row => PilotAbsenceRepository.MapAbsenceDay(
+                        row, screen.SchoolYear, screen.CycleCode, screen.AbsenceDate))
+                    .ToList();
             }
+            else
+            {
+                // Microsoft.Data.Sqlite "async" calls run synchronously; keep the
+                // roster reads sequential on the thread pool and publish on the caller context.
+                (sectionStudents, scheduledSlots, statuses, dayRows) = await Task.Run(async () =>
+                {
+                    IReadOnlyList<Student> loadedStudents = _students is null
+                        ? []
+                        : await _students.SearchAsync(year, _cycleCode, string.Empty, section, string.Empty, loadToken)
+                            .ConfigureAwait(false);
+                    loadToken.ThrowIfCancellationRequested();
 
-            IReadOnlyList<AbsenceDay> dayRows = await _service
-                .ListDaysAsync(year, section, date, loadToken)
-                .ConfigureAwait(true);
+                    HashSet<string> loadedScheduledSlots = await GetScheduledSlotsAsync(section, date, loadToken)
+                        .ConfigureAwait(false);
+                    loadToken.ThrowIfCancellationRequested();
+
+                    IReadOnlyList<ClassSessionStatus> loadedStatuses = await _service
+                        .GetSessionStatusesAsync(year, section, date, loadToken)
+                        .ConfigureAwait(false);
+                    loadToken.ThrowIfCancellationRequested();
+
+                    IReadOnlyList<AbsenceDay> loadedDayRows = await _service
+                        .ListDaysAsync(year, section, date, loadToken)
+                        .ConfigureAwait(false);
+
+                    return (loadedStudents, loadedScheduledSlots, loadedStatuses, loadedDayRows);
+                }, loadToken).ConfigureAwait(true);
+            }
             if (loadToken.IsCancellationRequested || myGen != _loadGeneration)
             {
                 return;
@@ -939,15 +1102,9 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
                     IsEditable = !IsReadOnly,
                 };
 
-                HashSet<string> checkedSlots = [];
-                if (existingDay != null && !string.IsNullOrWhiteSpace(existingDay.Slots))
-                {
-                    string[] parts = existingDay.Slots.Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries);
-                    foreach (string part in parts)
-                    {
-                        checkedSlots.Add(part.Trim());
-                    }
-                }
+                HashSet<string> checkedSlots = existingDay is not null
+                    ? AbsenceSlotMapping.ParseRecordedSlots(existingDay.Slots)
+                    : [];
 
                 foreach (string slotKey in SlotKeys)
                 {
@@ -982,7 +1139,18 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
         {
             // Superseded load was canceled.
         }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (!loadToken.IsCancellationRequested && myGen == _loadGeneration)
+            {
+                ClearRoster();
+                ShowReadFailure(ex);
+            }
+        }
     }
+
+    private void ShowReadFailure(Exception exception) =>
+        ReadError = _localizer.GetString("Absence_Daily_ReadFailed") + DescribeError(exception).ReferenceSuffix;
 
     public async Task SaveAsync(CancellationToken ct = default)
     {
@@ -1079,8 +1247,31 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
             }
         }
 
-        await Task.Run(() => _service.RecordDailySaveAsync(
-            year, section, date, dayRows, deleteCodes, sessionStatuses, ct), ct).ConfigureAwait(true);
+        try
+        {
+            if (_pilotGateway is not null)
+            {
+                SaveDailyAbsencesRequest pilotRequest = new(
+                    year,
+                    section,
+                    date,
+                    dayRows.Select(PilotAbsenceRepository.MapRowDto).ToList(),
+                    deleteCodes,
+                    sessionStatuses.Select(s => new DailySessionStatusDto(s.Slot, s.Status)).ToList(),
+                    CycleCode: _cycleCode);
+                await _pilotGateway.SaveDailyAbsencesAsync(pilotRequest, ct).ConfigureAwait(true);
+            }
+            else
+            {
+                await Task.Run(() => _service.RecordDailySaveAsync(
+                    year, section, date, dayRows, deleteCodes, sessionStatuses, ct), ct).ConfigureAwait(true);
+            }
+        }
+        catch (Exception ex) when (scopeGeneration != _loadGeneration)
+        {
+            LogStaleSaveFailure(ex, scopeGeneration);
+            return;
+        }
 
         if (scopeGeneration != _loadGeneration)
         {
@@ -1104,6 +1295,22 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
 
         ClearDirty();
         StatusMessage = "تم حفظ الغياب بنجاح";
+    }
+
+    private void LogStaleSaveFailure(Exception exception, int scopeGeneration)
+    {
+        ErrorClassification classification = ErrorClassifier.Classify(exception);
+        if (classification.Kind is ErrorKind.Cancelled or ErrorKind.Expected)
+        {
+            return;
+        }
+
+        (_logger ?? Log.Logger).Warning(
+            "Superseded daily absence save failed ({ErrorKind}, {ExceptionType}) for generation {ScopeGeneration} (current {CurrentGeneration})",
+            classification.Kind,
+            classification.Root.GetType().Name,
+            scopeGeneration,
+            _loadGeneration);
     }
 
     private void InitializeSessionSlots()
@@ -1152,7 +1359,7 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
         {
             IReadOnlyList<LessonCell> lessons = await _timetableQuery
                 .GetLessonsAsync(TimetableViewKind.Class, section, ct)
-                .ConfigureAwait(true);
+                .ConfigureAwait(false);
 
             if (lessons is null || lessons.Count == 0)
             {
@@ -1174,21 +1381,8 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
             HashSet<string> scheduled = new(StringComparer.OrdinalIgnoreCase);
             foreach (LessonCell lesson in dayLessons)
             {
-                string key = (lesson.SlotKey ?? string.Empty).ToUpperInvariant();
-                if (lesson.Period == DayPeriod.Morning)
-                {
-                    if (key.Contains('1')) { scheduled.Add("8-9"); scheduled.Add("9-10"); }
-                    if (key.Contains('2')) { scheduled.Add("9-10"); scheduled.Add("10-11"); }
-                    if (key.Contains('3')) { scheduled.Add("10-11"); scheduled.Add("11-12"); }
-                    if (key.Contains('4')) { scheduled.Add("11-12"); scheduled.Add("12-13"); }
-                }
-                else
-                {
-                    if (key.Contains('1') || key.Contains('5')) { scheduled.Add("14-15"); scheduled.Add("15-16"); }
-                    if (key.Contains('2') || key.Contains('6')) { scheduled.Add("15-16"); scheduled.Add("16-17"); }
-                    if (key.Contains('3') || key.Contains('7')) { scheduled.Add("16-17"); scheduled.Add("17-18"); }
-                    if (key.Contains('4') || key.Contains('8')) { scheduled.Add("17-18"); scheduled.Add("18-19"); }
-                }
+                scheduled.UnionWith(
+                    AbsenceSlotMapping.AttendanceSlotsFor(lesson.Period, lesson.SlotKey));
             }
 
             return scheduled;

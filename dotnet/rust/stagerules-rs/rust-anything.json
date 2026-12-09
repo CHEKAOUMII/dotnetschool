@@ -1,0 +1,192 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/StageRules/",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "stagerules-rs",
+  "exports": [
+    {
+      "name": "DetectBranch",
+      "file": "src/Pencil2.Application/StageRules/BranchDetection.cs",
+      "line": 11,
+      "params": [
+        {
+          "name": "className",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string?",
+      "prototype": "Pencil2.Application.StageRules.BranchDetection.DetectBranch(string? className)"
+    },
+    {
+      "name": "InferQualifiantLevel",
+      "file": "src/Pencil2.Application/StageRules/BranchDetection.cs",
+      "line": 180,
+      "params": [
+        {
+          "name": "branch",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(string? Code, string? Label)",
+      "prototype": "Pencil2.Application.StageRules.BranchDetection.InferQualifiantLevel(string? branch)"
+    },
+    {
+      "name": "MatchFromSection",
+      "file": "src/Pencil2.Application/StageRules/BranchDetection.cs",
+      "line": 224,
+      "params": [
+        {
+          "name": "section",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(string? Code, string? Label)",
+      "prototype": "Pencil2.Application.StageRules.CollegialLevels.MatchFromSection(string? section)"
+    },
+    {
+      "name": "IsCatalogTable",
+      "file": "src/Pencil2.Application/StageRules/ReferenceDataService.cs",
+      "line": 181,
+      "params": [
+        {
+          "name": "tableName",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "bool",
+      "prototype": "Pencil2.Application.StageRules.ReferenceDataTables.IsCatalogTable(string? tableName)"
+    },
+    {
+      "name": "Validate",
+      "file": "src/Pencil2.Application/StageRules/StageRuleEditing.cs",
+      "line": 75,
+      "params": [
+        {
+          "name": "request",
+          "ts_type": "{ SchoolYear: string; Reason: string | undefined; Actor: string | undefined }",
+          "optional": false,
+          "rest": false,
+          "native_type": "RuleSaveRequest"
+        },
+        {
+          "name": "target",
+          "ts_type": "{ Id: int; SchoolYear: string; Revision: int; Status: string; CreatedBy: string | undefined; Reason: string | undefined } | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "StageRuleSet?"
+        }
+      ],
+      "returns": "string | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string?",
+      "prototype": "Pencil2.Application.StageRules.StageRuleEditing.Validate(RuleSaveRequest request, StageRuleSet? target)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "CurrentYear",
+      "file": "src/Pencil2.Application/StageRules/CalculationPolicy.cs",
+      "line": 66,
+      "reason": "uses the type `TimeProvider`"
+    },
+    {
+      "name": "HistoricalYearEnd",
+      "file": "src/Pencil2.Application/StageRules/CalculationPolicy.cs",
+      "line": 72,
+      "reason": "uses the type `DateOnly`"
+    },
+    {
+      "name": "ResolveDate",
+      "file": "src/Pencil2.Application/StageRules/CalculationPolicy.cs",
+      "line": 90,
+      "reason": "uses the type `DateOnly`"
+    },
+    {
+      "name": "Resolve",
+      "file": "src/Pencil2.Application/StageRules/CalculationPolicy.cs",
+      "line": 93,
+      "reason": "uses the type `DateOnly`"
+    },
+    {
+      "name": "TryParseDate",
+      "file": "src/Pencil2.Application/StageRules/CalculationPolicy.cs",
+      "line": 176,
+      "reason": "uses the type `DateOnly`"
+    },
+    {
+      "name": "Parse",
+      "file": "src/Pencil2.Application/StageRules/CalculationPolicy.cs",
+      "line": 201,
+      "reason": "`CalculationPolicy.EffectiveFrom` uses the type `DateOnly`"
+    },
+    {
+      "name": "Build",
+      "file": "src/Pencil2.Application/StageRules/GradingContext.cs",
+      "line": 54,
+      "reason": "`GradingContextInput.RuleSet` `RuleSetPayload.Coefficients` `CoefficientRuleRow.Source` uses the type `RuleSource`"
+    },
+    {
+      "name": "For",
+      "file": "src/Pencil2.Application/StageRules/RuleCorrection.cs",
+      "line": 38,
+      "reason": "`RuleCorrectionRequest.Change` `RuleCorrectionChange.Kind` uses the type `RuleCorrectionKind`"
+    },
+    {
+      "name": "ResolveCoefficient",
+      "file": "src/Pencil2.Application/StageRules/StageRuleResolver.cs",
+      "line": 25,
+      "reason": "`GradingContextInput.RuleSet` `RuleSetPayload.Coefficients` `CoefficientRuleRow.Source` uses the type `RuleSource`"
+    },
+    {
+      "name": "ResolveExamCount",
+      "file": "src/Pencil2.Application/StageRules/StageRuleResolver.cs",
+      "line": 68,
+      "reason": "`GradingContextInput.RuleSet` `RuleSetPayload.Coefficients` `CoefficientRuleRow.Source` uses the type `RuleSource`"
+    },
+    {
+      "name": "ResolveWeights",
+      "file": "src/Pencil2.Application/StageRules/StageRuleResolver.cs",
+      "line": 104,
+      "reason": "`GradingContextInput.RuleSet` `RuleSetPayload.Coefficients` `CoefficientRuleRow.Source` uses the type `RuleSource`"
+    }
+  ],
+  "end_state": "scaffold"
+}

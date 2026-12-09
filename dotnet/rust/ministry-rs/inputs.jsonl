@@ -1,0 +1,62 @@
+{"fn":"TranslateGrade","args":["PROF. DE L ENS. SECOND. QUALIFIE 1ER GR."]}
+{"fn":"TranslateGrade","args":["prof. de l ens. second. qualifié 2eme gr."]}
+{"fn":"TranslateGrade","args":["PROF. DE L'ENS. SECOND. QUALIFIE 1ER GR."]}
+{"fn":"TranslateGrade","args":["PROF. DE L’ENS. SECOND. QUALIFIE 3EME GRADE"]}
+{"fn":"TranslateGrade","args":["SPECIALISTE PEDAGOGIQUE DE 1EME GR"]}
+{"fn":"TranslateGrade","args":["ADMINISTRATEUR PEDAGOGIQUE - GRADE PRINCIPAL"]}
+{"fn":"TranslateGrade","args":["ADMINISTRATEUR PEDAGOGIQUE ECHELLE 11"]}
+{"fn":"TranslateGrade","args":["CADRE ADJOINT PEDAGOGIQUE"]}
+{"fn":"TranslateGrade","args":["PROF. DE L ENS. PRIMAIRE 1ER GR."]}
+{"fn":"TranslateGrade","args":["PROF. DE L ENS. COL. QUALIFIE 2EME GR."]}
+{"fn":"TranslateGrade","args":["INSPECTEUR DE L ENSEIGNEMENT SECONDAIRE"]}
+{"fn":"TranslateGrade","args":["DIRECTEUR D ETABLISSEMENT"]}
+{"fn":"TranslateGrade","args":["CONSEILLER PEDAGOGIQUE"]}
+{"fn":"TranslateGrade","args":["  "]}
+{"fn":"TranslateGrade","args":[null]}
+{"fn":"TranslateGrade","args":["inconnu"]}
+{"fn":"TranslateCadre","args":["PROFESSEUR DE L ENSEIGNEMENT SECONDAIRE QUALIFIE"]}
+{"fn":"TranslateCadre","args":["prof. de l'ens. secondaire qualifié"]}
+{"fn":"TranslateCadre","args":["CADRE SPECIALISTE PEDAGOGIQUE"]}
+{"fn":"TranslateCadre","args":["INSPECTEUR DE L ENS. SECONDAIRE"]}
+{"fn":"TranslateCadre","args":["PROF ENS SEC QUAL"]}
+{"fn":"TranslateCadre","args":["PROF ENS PRIM"]}
+{"fn":"TranslateCadre","args":["ADM PED"]}
+{"fn":"TranslateCadre","args":["CONS ORI"]}
+{"fn":"TranslateCadre","args":["DIR ETB"]}
+{"fn":"TranslateCadre","args":["INS ENS"]}
+{"fn":"TranslateCadre","args":["CONSEILLER D ORIENTATION"]}
+{"fn":"TranslateCadre","args":[null]}
+{"fn":"TranslateMaritalStatus","args":["CELIBATAIRE"]}
+{"fn":"TranslateMaritalStatus","args":["célibataire"]}
+{"fn":"TranslateMaritalStatus","args":["MARIE(E)"]}
+{"fn":"TranslateMaritalStatus","args":["marié(e)"]}
+{"fn":"TranslateMaritalStatus","args":["DIVORCE"]}
+{"fn":"TranslateMaritalStatus","args":["VEUF(VE)"]}
+{"fn":"TranslateMaritalStatus","args":["1"]}
+{"fn":"TranslateMaritalStatus","args":["2"]}
+{"fn":"TranslateMaritalStatus","args":["3"]}
+{"fn":"TranslateMaritalStatus","args":["4"]}
+{"fn":"TranslateMaritalStatus","args":["  2  "]}
+{"fn":"TranslateMaritalStatus","args":[null]}
+{"fn":"GetLabels","args":["0019"]}
+{"fn":"GetLabels","args":["19"]}
+{"fn":"GetLabels","args":["019"]}
+{"fn":"GetLabels","args":["9"]}
+{"fn":"GetLabels","args":["٠٠١٩"]}
+{"fn":"GetLabels","args":[" 11 "]}
+{"fn":"GetLabels","args":["0011"]}
+{"fn":"GetLabels","args":["0018"]}
+{"fn":"GetLabels","args":["0022"]}
+{"fn":"GetLabels","args":["0033"]}
+{"fn":"GetLabels","args":["0034"]}
+{"fn":"GetLabels","args":["0000"]}
+{"fn":"GetLabels","args":["0111"]}
+{"fn":"GetLabels","args":["0119"]}
+{"fn":"GetLabels","args":["0324"]}
+{"fn":"GetLabels","args":["9999"]}
+{"fn":"GetLabels","args":["0017"]}
+{"fn":"GetLabels","args":["#0019#"]}
+{"fn":"GetLabels","args":["00190"]}
+{"fn":"GetLabels","args":[null]}
+{"fn":"GetLabels","args":[""]}
+{"fn":"GetLabels","args":["abcd"]}

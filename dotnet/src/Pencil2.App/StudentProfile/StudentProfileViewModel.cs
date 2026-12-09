@@ -19,6 +19,8 @@ using Pencil2.Application.Issuance;
 using Pencil2.Application.Profile;
 using Pencil2.Application.StageRules;
 using Pencil2.Application.Students;
+using Pencil2.Contracts;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Profile;
 using Pencil2.Domain.Grading;
 using Pencil2.Infrastructure.Data;
@@ -38,6 +40,7 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
     private readonly IAcademicWriteGuard? _writeGuard;
     private readonly DispatcherTimer _riskTimer;
     private readonly IStudentProfileQuery? _profileQuery;
+    private readonly IStudentProfileRemoteSource? _remoteProfile;
     private readonly ISchoolYearProvider? _schoolYears;
     private readonly StudentQueryService? _students;
     private readonly INavigationService? _navigation;
@@ -47,6 +50,7 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
     private readonly DatabaseLifecycle? _databaseLifecycle;
     private Func<CancellationToken, Task>? _returnToRoster;
     private IReadOnlyList<StudentDto> _pickerStudents = [];
+    private (string Year, string Cycle)? _pickerScope;
     private string _searchTerm = string.Empty;
     private StudentDto? _selectedStudent;
     private string? _pickerMessage;
@@ -93,13 +97,15 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
         CorrectionExecution? corrections = null,
         TimeProvider? clock = null,
         AmbientDbScope? readScope = null,
-        DatabaseLifecycle? databaseLifecycle = null)
+        DatabaseLifecycle? databaseLifecycle = null,
+        IStudentProfileRemoteSource? remoteProfile = null)
         : base(errors)
     {
         ArgumentNullException.ThrowIfNull(actor);
         _actor = actor;
         _tabs = tabs;
         _profileQuery = profileQuery;
+        _remoteProfile = remoteProfile;
         _writeGuard = writeGuard;
         _schoolYears = schoolYears;
         _students = students;
@@ -193,7 +199,8 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
             (parameter, ct) => OverwriteTabAsync(parameter as string ?? ConflictedTabKey ?? string.Empty, ct),
             _ => !IsBusy && HasConflict && CanWriteProfile);
         OverwriteTabCommand = _overwriteTabCommand;
-        _printPreviewCommand = GuardedCommand(ct => PrintAsync(false, ct), () => _printer is not null && HasProfile && !IsBusy);
+        _printPreviewCommand = GuardedCommand(ct => PrintAsync(false, ct),
+            () => !IsServerProfile && _printer is not null && HasProfile && !IsBusy);
         _blankTrackingCommand = GuardedCommand(ct => PrintAsync(true, ct), () => _printer is not null && !IsBusy);
         PrintPreviewCommand = _printPreviewCommand;
         BlankTrackingCommand = _blankTrackingCommand;
@@ -201,7 +208,7 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
         _issuanceStore = issuanceStore;
         _issuanceHistoryCommand = GuardedCommand(_ =>
         {
-            if (_issuanceStore is not null && HasProfile && Profile?.Student is { } student)
+            if (!IsServerProfile && _issuanceStore is not null && HasProfile && Profile?.Student is { } student)
             {
                 var vm = new StudentProfileIssuanceHistoryViewModel(
                     _issuanceStore,
@@ -219,7 +226,7 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
                 dlg.ShowDialog();
             }
             return Task.CompletedTask;
-        }, () => _issuanceStore is not null && HasProfile && !IsBusy);
+        }, () => !IsServerProfile && _issuanceStore is not null && HasProfile && !IsBusy);
         IssuanceHistoryCommand = _issuanceHistoryCommand;
 
         InitializeCorrection(messages, correctionSession, corrections, clock);
@@ -305,10 +312,9 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
                 return;
             }
         }
-        if (_students is not null && _pickerStudents.Count == 0 && !string.IsNullOrWhiteSpace(SchoolYear))
+        if (!string.IsNullOrWhiteSpace(SchoolYear))
         {
-            _pickerStudents = await _students.ListByYearAsync(SchoolYear, ct).ConfigureAwait(true);
-            OnPropertyChanged(nameof(FilteredStudents));
+            await LoadPickerStudentsAsync(ct).ConfigureAwait(true);
         }
         CancelCorrection();
         _riskTimer.Stop();
@@ -332,9 +338,11 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
         OnPropertyChanged(nameof(ProfileError));
     }
 
+    private bool IsServerProfile => _remoteProfile?.IsRemote == true;
+
     private async Task PrintAsync(bool blank, CancellationToken ct)
     {
-        if (_printer is null || (!blank && !HasProfile))
+        if (_printer is null || (!blank && (IsServerProfile || !HasProfile)))
         {
             return;
         }
@@ -354,7 +362,8 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
             }
         }
     }
-    public IReadOnlyList<StudentDto> FilteredStudents => _pickerStudents.Where(s =>
+    public IReadOnlyList<StudentDto> FilteredStudents =>
+        _pickerScope != (SchoolYear, _actor.Current.CycleCode) ? [] : _pickerStudents.Where(s =>
         string.IsNullOrWhiteSpace(SearchTerm) || s.FullName.Contains(SearchTerm, StringComparison.CurrentCultureIgnoreCase)
         || s.Code.Contains(SearchTerm, StringComparison.OrdinalIgnoreCase)).ToList();
 
@@ -369,29 +378,59 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
             PickerMessage = "السنة الدراسية غير محددة";
             return;
         }
-        if (_students is not null)
+        if (_request is null)
         {
-            _pickerStudents = await _students.ListByYearAsync(SchoolYear, ct).ConfigureAwait(true);
-            OnPropertyChanged(nameof(FilteredStudents));
+            // No direct student: the picker is the first useful action, so the
+            // roster is loaded now.
+            await LoadPickerStudentsAsync(ct).ConfigureAwait(true);
+            return;
         }
-        if (_request is not null)
+
+        // Phase 3 (page-data-loading): a direct profile request's first useful
+        // action is the student's own file. The full year roster was previously
+        // read before that load even though the picker stays hidden while a
+        // profile is shown; load it only if the picker fallback is reached.
+        StudentCode = _request.StudentCode;
+        await LoadAsync(ct).ConfigureAwait(true);
+        if (!HasProfile && ProfileError is null)
         {
-            StudentCode = _request.StudentCode;
-            await LoadAsync(ct).ConfigureAwait(true);
-            if (!HasProfile && ProfileError is null)
-            {
-                PickerMessage = "التلميذ غير مسجل في السلك أو السنة المحددين";
-            }
+            PickerMessage = "التلميذ غير مسجل في السلك أو السنة المحددين";
+            await LoadPickerStudentsAsync(ct).ConfigureAwait(true);
         }
     }
 
+    private async Task LoadPickerStudentsAsync(CancellationToken ct)
+    {
+        var scope = (Year: SchoolYear, Cycle: _actor.Current.CycleCode);
+        if (_students is null || _pickerScope == scope)
+        {
+            return;
+        }
+
+        IReadOnlyList<StudentDto> students = await _students.ListByYearAsync(scope.Year, ct).ConfigureAwait(true);
+        ct.ThrowIfCancellationRequested();
+        if (scope != (SchoolYear, _actor.Current.CycleCode))
+        {
+            return;
+        }
+
+        _pickerStudents = students;
+        _pickerScope = scope;
+        OnPropertyChanged(nameof(FilteredStudents));
+    }
+
+    private bool _archivedRosterRecord;
+
     internal Task LoadFromRosterAsync(
-        StudentDto student, string schoolYear, Func<CancellationToken, Task> returnToRoster, CancellationToken ct)
+        string code, string name, string schoolYear, bool archived,
+        Func<CancellationToken, Task> returnToRoster, CancellationToken ct)
     {
         _returnToRoster = returnToRoster;
-        StudentCode = student.Code;
+        _archivedRosterRecord = archived;
+        StudentCode = code;
         SchoolYear = schoolYear;
-        LoadingMessage = $"جارٍ تحميل ملف {student.FullName}…";
+        LoadingMessage = $"جارٍ تحميل ملف {name}…";
+        OnPropertyChanged(nameof(CanWriteProfile));
         return LoadAsync(ct);
     }
 
@@ -439,7 +478,11 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
 
     private AcademicWriteDecision? WriteDecision => _writeGuard is null || string.IsNullOrWhiteSpace(SchoolYear)
         ? null : _writeGuard.Evaluate(AcademicWriteIntent.ForYear(Capability.ProfileWrite, SchoolYear));
-    public bool CanWriteProfile => !string.IsNullOrWhiteSpace(SchoolYear) && (WriteDecision?.IsAllowed ?? true);
+    public bool CanWriteProfile =>
+        !IsServerProfile
+        && !_archivedRosterRecord
+        && !string.IsNullOrWhiteSpace(SchoolYear)
+        && (WriteDecision?.IsAllowed ?? true);
     public string? ReadOnlyReason => WriteDecision?.Reason;
 
     public GuidanceResult? GuidanceResult
@@ -566,8 +609,9 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
         OnPropertyChanged(nameof(ProfileError));
         OnPropertyChanged(nameof(CycleLabel));
         OnPropertyChanged(nameof(IsQualifiant));
+        bool remoteOverview = IsServerProfile;
         ProfileLoadContext context = new(StudentCode, SchoolYear, _actor.Current.CycleCode, ReferenceDate);
-        var (profile, rows) = await ReadDetailsAsync(context, loading.Token).ConfigureAwait(true);
+        var (profile, rows) = await ReadDetailsAsync(context, remoteOverview, loading.Token).ConfigureAwait(true);
         loading.Token.ThrowIfCancellationRequested();
         if (loadGeneration != _profileLoadGeneration)
         {
@@ -613,13 +657,22 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
         OnPropertyChanged(nameof(Profile));
         OnPropertyChanged(nameof(HasProfile));
         OnPropertyChanged(nameof(ProfileError));
-        if (_guidanceProfile is { GradesAvailable: true })
+        if (!remoteOverview && _guidanceProfile is { GradesAvailable: true })
         {
             Guidance.FillFromGrades(_guidanceProfile.SubjectAverages, _guidanceProfile.Student?.Section, overwrite: false);
         }
-        RecomputeGuidance();
-        _riskTimer.Stop();
-        RecomputeRisk();
+        if (remoteOverview)
+        {
+            _riskTimer.Stop();
+            Risk = null;
+            OnPropertyChanged(nameof(Risk));
+        }
+        else
+        {
+            RecomputeGuidance();
+            _riskTimer.Stop();
+            RecomputeRisk();
+        }
         _loadedStudentCode = context.StudentCode;
         _loadedSchoolYear = context.SchoolYear;
         _loadedCycle = context.CycleCode;
@@ -633,8 +686,13 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
     }
 
     private Task<(StudentProfileDto? Profile, IReadOnlyList<ProfileTabRow> Tabs)> ReadDetailsAsync(
-        ProfileLoadContext context, CancellationToken ct)
+        ProfileLoadContext context, bool remoteOverview, CancellationToken ct)
     {
+        if (remoteOverview)
+        {
+            return ReadRemoteOverviewAsync(context, ct);
+        }
+
         // SQLite's async provider can run queries synchronously on the calling thread.
         return Task.Run(() => _databaseLifecycle?.RunSharedAsync(ReadWithConnectionAsync, ct)
             ?? ReadWithConnectionAsync(ct), ct);
@@ -657,6 +715,23 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
                 context.StudentCode, context.SchoolYear, context.CycleCode ?? string.Empty, token).ConfigureAwait(false);
             return (profile, tabs);
         }
+    }
+
+    private async Task<(StudentProfileDto? Profile, IReadOnlyList<ProfileTabRow> Tabs)> ReadRemoteOverviewAsync(
+        ProfileLoadContext context, CancellationToken ct)
+    {
+        StudentProfileOverviewResponse overview = await _remoteProfile!
+            .GetOverviewAsync(context.StudentCode, context.SchoolYear, context.CycleCode ?? string.Empty, ct)
+            .ConfigureAwait(false);
+        ct.ThrowIfCancellationRequested();
+        if (context.CycleCode != _actor.Current.CycleCode
+            || !string.Equals(overview.CycleCode, context.CycleCode, StringComparison.Ordinal)
+            || !string.Equals(overview.SchoolYear, context.SchoolYear, StringComparison.Ordinal))
+        {
+            throw new BusinessRuleException("نطاق سنة الجلسة أو السلك التعليمي لا يطابق الطلب.");
+        }
+
+        return (StudentProfileOverviewMapper.ToDto(overview), []);
     }
 
     private readonly record struct ProfileLoadContext(

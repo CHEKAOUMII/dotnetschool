@@ -1,0 +1,132 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/Aliases/",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "aliases-rs",
+  "exports": [
+    {
+      "name": "NormalizeName",
+      "file": "src/Pencil2.Application/Aliases/NameResolver.cs",
+      "line": 102,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.Aliases.NameResolver.NormalizeName(string? value)"
+    },
+    {
+      "name": "StripTitles",
+      "file": "src/Pencil2.Application/Aliases/NameResolver.cs",
+      "line": 109,
+      "params": [
+        {
+          "name": "normalized",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.Aliases.NameResolver.StripTitles(string normalized)"
+    },
+    {
+      "name": "LevenshteinDistance",
+      "file": "src/Pencil2.Application/Aliases/NameResolver.cs",
+      "line": 127,
+      "params": [
+        {
+          "name": "a",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "b",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "int",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "int",
+      "prototype": "Pencil2.Application.Aliases.NameResolver.LevenshteinDistance(string a, string b)"
+    },
+    {
+      "name": "Similarity",
+      "file": "src/Pencil2.Application/Aliases/NameResolver.cs",
+      "line": 156,
+      "params": [
+        {
+          "name": "a",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "b",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "number",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "double",
+      "prototype": "Pencil2.Application.Aliases.NameResolver.Similarity(string a, string b)"
+    },
+    {
+      "name": "LatinSkeleton",
+      "file": "src/Pencil2.Application/Aliases/NameResolver.cs",
+      "line": 173,
+      "params": [
+        {
+          "name": "normalized",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.Aliases.NameResolver.LatinSkeleton(string normalized)"
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}

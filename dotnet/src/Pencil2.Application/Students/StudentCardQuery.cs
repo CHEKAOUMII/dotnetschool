@@ -59,13 +59,15 @@ public sealed class StudentCardQuery : IStudentCardQuery
     private readonly IGradeStore? _grades;
     private readonly IStageRuleSetStore? _rules;
     private readonly TimeProvider _clock;
+    private readonly ISectionLevelProvider? _sectionLevels;
 
     public StudentCardQuery(
         IActorProvider actor,
         IAbsenceRepository? absences = null,
         IGradeStore? grades = null,
         IStageRuleSetStore? rules = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        ISectionLevelProvider? sectionLevels = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         _actor = actor;
@@ -73,6 +75,7 @@ public sealed class StudentCardQuery : IStudentCardQuery
         _grades = grades;
         _rules = rules;
         _clock = clock ?? TimeProvider.System;
+        _sectionLevels = sectionLevels;
     }
 
     [ReadOnlyOperation]
@@ -96,19 +99,26 @@ public sealed class StudentCardQuery : IStudentCardQuery
         {
             IReadOnlyList<GradeRecord> raw =
                 await _grades.ListByStudentAsync(student.Code, year, cycle, ct).ConfigureAwait(false);
-            List<GradeRecord> entered = raw
-                .Where(g => g.Grade is { } value && !double.IsNaN(value) && !double.IsInfinity(value))
+            List<GradeRecord> grades = StudentGradeGrouping.Deduplicate(raw.Where(StudentAverages.IsEnteredOrJustified))
+                .Where(grade => GradeValues.IsGradeEntered(grade.Grade))
                 .ToList();
-            if (entered.Count == 0)
+            if (grades.Count == 0)
             {
                 return new StudentCardDto(student, justified, unjustified, absencesAvailable,
                     EmptyKpis(), [], true, "لا توجد نقط مسجلة لهذا التلميذ");
             }
 
-            List<GradeRecord> grades = StudentGradeGrouping.Deduplicate(entered);
             Dictionary<string, List<GradeRecord>> groups = StudentGradeGrouping.GroupBySubject(grades);
 
-            string? branch = BranchDetection.DetectBranch(student.Section);
+            string section = !string.IsNullOrWhiteSpace(student.Section)
+                ? student.Section.Trim()
+                : GradingContextBuilder.ResolveGradeSection(grades);
+            IReadOnlyDictionary<string, string>? sectionLevelMap = section.Length > 0
+                ? await LoadSectionLevelsAsync(year, cycle, ct).ConfigureAwait(false)
+                : null;
+            string levelCode = GradingContextBuilder.ResolveLevelCode(
+                student.Level, section, cycle, sectionLevelMap);
+            string? branch = BranchDetection.DetectBranch(section);
             // H3: without the active rule set every average fails closed, so the
             // card always reported "incomplete" and never a general average.
             RuleSetPayload? ruleSet = await LoadRuleSetAsync(year, cycle, ct).ConfigureAwait(false);
@@ -116,6 +126,8 @@ public sealed class StudentCardQuery : IStudentCardQuery
             {
                 CycleCode = cycle,
                 SchoolYear = year,
+                Section = section,
+                LevelCode = levelCode,
                 StreamCode = branch,
                 RuleSet = ruleSet,
             };
@@ -153,6 +165,24 @@ public sealed class StudentCardQuery : IStudentCardQuery
         {
             return new StudentCardDto(student, justified, unjustified, absencesAvailable,
                 EmptyKpis(), [], false, "تعذر تحميل النقط");
+        }
+    }
+
+    private async Task<IReadOnlyDictionary<string, string>?> LoadSectionLevelsAsync(
+        string year, string cycle, CancellationToken ct)
+    {
+        if (_sectionLevels is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await _sectionLevels.GetLevelsAsync(year, cycle, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            return null;
         }
     }
 

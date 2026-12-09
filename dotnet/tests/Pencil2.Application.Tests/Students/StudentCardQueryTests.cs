@@ -105,6 +105,23 @@ public sealed class StudentCardQueryTests
     }
 
     [Fact]
+    public async Task StudentCardExcludesLegacyMarkSupersededByJustifiedAbsence()
+    {
+        var absence = new GradeRecord
+        {
+            StudentCode = "M1", Semester = "1", Subject = "الرياضيات",
+            Assessment = "EXAM_1", Absence = GradeValues.JustifiedAbsence,
+        };
+        var query = Query(grades: new FakeGradeStore([Grade("M1", "الرياضيات (فرض 1)", 12, "1"), absence]));
+
+        StudentCardDto card = await query.BuildAsync(Dto(), "2025/2026");
+
+        Assert.True(card.GradesAvailable);
+        Assert.Empty(card.Subjects);
+        Assert.Equal(0, card.Kpis.GradeCount);
+    }
+
+    [Fact]
     public async Task BuildAsyncGradeStoreFailureDegradesGracefully()
     {
         StudentCardQuery query = Query(grades: new ThrowingGradeStore());

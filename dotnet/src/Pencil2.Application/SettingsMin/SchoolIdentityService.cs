@@ -16,24 +16,26 @@ public interface ISchoolIdentityImageNormalizer
     SchoolIdentityImageResult ValidateAndNormalizeToPng(ReadOnlySpan<byte> rawBytes);
 }
 
-public sealed record SchoolIdentitySaveCommand(
-    string Country,
-    string Ministry,
-    string Academy,
-    string Directorate,
-    string SchoolName,
-    string SchoolCode,
-    string DirectorName,
-    string DirectorTitle,
-    string City,
-    string Commune,
-    string FooterText,
-    string MinistryLogoBase64,
-    int MinistryLogoScale,
-    string LogoBase64,
-    int LogoScale,
-    string SealBase64,
-    int SealScale);
+public sealed record SchoolIdentitySaveCommand
+{
+    public required string Country { get; init; }
+    public required string Ministry { get; init; }
+    public required string Academy { get; init; }
+    public required string Directorate { get; init; }
+    public required string SchoolName { get; init; }
+    public required string SchoolCode { get; init; }
+    public required string DirectorName { get; init; }
+    public required string DirectorTitle { get; init; }
+    public required string City { get; init; }
+    public required string Commune { get; init; }
+    public required string FooterText { get; init; }
+    public required string MinistryLogoBase64 { get; init; }
+    public required int MinistryLogoScale { get; init; }
+    public required string LogoBase64 { get; init; }
+    public required int LogoScale { get; init; }
+    public required string SealBase64 { get; init; }
+    public required int SealScale { get; init; }
+}
 
 public interface ISchoolIdentityService
 {
@@ -102,7 +104,7 @@ public sealed class SchoolIdentityService : ISchoolIdentityService
             Commune = command.Commune ?? string.Empty,
             FooterText = command.FooterText ?? string.Empty,
             MinistryLogoBase64 = ministryLogo,
-            MinistryLogoScale = SchoolIdentity.ClampScale(command.MinistryLogoScale),
+            MinistryLogoScale = SchoolIdentity.ClampMinistryLogoScale(command.MinistryLogoScale),
             LogoBase64 = institutionLogo,
             LogoScale = SchoolIdentity.ClampScale(command.LogoScale),
             SealBase64 = seal,

@@ -1,0 +1,231 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Infrastructure/ImportCenter/Readers/MassarAbsenceLayout.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "massarabsencelayout-rs",
+  "exports": [
+    {
+      "name": "CanRead",
+      "file": "src/Pencil2.Infrastructure/ImportCenter/Readers/MassarAbsenceLayout.cs",
+      "line": 72,
+      "params": [
+        {
+          "name": "fileName",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "bool",
+      "prototype": "Pencil2.Infrastructure.ImportCenter.Readers.MassarAbsenceLayout.CanRead(string fileName)"
+    },
+    {
+      "name": "IsStudentCode",
+      "file": "src/Pencil2.Infrastructure/ImportCenter/Readers/MassarAbsenceLayout.cs",
+      "line": 229,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "bool",
+      "prototype": "Pencil2.Infrastructure.ImportCenter.Readers.MassarAbsenceLayout.IsStudentCode(string? value)"
+    },
+    {
+      "name": "ParseArabicMonth",
+      "file": "src/Pencil2.Infrastructure/ImportCenter/Readers/MassarAbsenceLayout.cs",
+      "line": 248,
+      "params": [
+        {
+          "name": "text",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "int | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "int?",
+      "prototype": "Pencil2.Infrastructure.ImportCenter.Readers.MassarAbsenceLayout.ParseArabicMonth(string? text)"
+    },
+    {
+      "name": "ExtractMonthFromFileName",
+      "file": "src/Pencil2.Infrastructure/ImportCenter/Readers/MassarAbsenceLayout.cs",
+      "line": 326,
+      "params": [
+        {
+          "name": "path",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string?",
+      "prototype": "Pencil2.Infrastructure.ImportCenter.Readers.MassarAbsenceLayout.ExtractMonthFromFileName(string? path)"
+    },
+    {
+      "name": "ExtractGuidFromFileName",
+      "file": "src/Pencil2.Infrastructure/ImportCenter/Readers/MassarAbsenceLayout.cs",
+      "line": 344,
+      "params": [
+        {
+          "name": "path",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string?",
+      "prototype": "Pencil2.Infrastructure.ImportCenter.Readers.MassarAbsenceLayout.ExtractGuidFromFileName(string? path)"
+    },
+    {
+      "name": "CombineNames",
+      "file": "src/Pencil2.Infrastructure/ImportCenter/Readers/MassarAbsenceLayout.cs",
+      "line": 615,
+      "params": [
+        {
+          "name": "part1",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        },
+        {
+          "name": "part2",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string?",
+      "prototype": "Pencil2.Infrastructure.ImportCenter.Readers.MassarAbsenceLayout.CombineNames(string? part1, string? part2)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "FindDataSheet",
+      "file": "src/Pencil2.Infrastructure/ImportCenter/Readers/MassarAbsenceLayout.cs",
+      "line": 87,
+      "reason": "uses the type `XLWorkbook`"
+    },
+    {
+      "name": "DetectLayout",
+      "file": "src/Pencil2.Infrastructure/ImportCenter/Readers/MassarAbsenceLayout.cs",
+      "line": 94,
+      "reason": "uses the type `IXLWorksheet`"
+    },
+    {
+      "name": "IsL1Layout",
+      "file": "src/Pencil2.Infrastructure/ImportCenter/Readers/MassarAbsenceLayout.cs",
+      "line": 135,
+      "reason": "uses the type `IXLWorksheet`"
+    },
+    {
+      "name": "IsL2Layout",
+      "file": "src/Pencil2.Infrastructure/ImportCenter/Readers/MassarAbsenceLayout.cs",
+      "line": 161,
+      "reason": "uses the type `IXLWorksheet`"
+    },
+    {
+      "name": "IsL3OrL4Header",
+      "file": "src/Pencil2.Infrastructure/ImportCenter/Readers/MassarAbsenceLayout.cs",
+      "line": 185,
+      "reason": "uses the type `IXLWorksheet`"
+    },
+    {
+      "name": "HasStudentCodesInColumnD",
+      "file": "src/Pencil2.Infrastructure/ImportCenter/Readers/MassarAbsenceLayout.cs",
+      "line": 210,
+      "reason": "uses the type `IXLWorksheet`"
+    },
+    {
+      "name": "GetCellInt",
+      "file": "src/Pencil2.Infrastructure/ImportCenter/Readers/MassarAbsenceLayout.cs",
+      "line": 232,
+      "reason": "uses the type `IXLCell`"
+    },
+    {
+      "name": "FindMonthBlocks",
+      "file": "src/Pencil2.Infrastructure/ImportCenter/Readers/MassarAbsenceLayout.cs",
+      "line": 364,
+      "reason": "uses the type `IXLWorksheet`"
+    },
+    {
+      "name": "FindL3TotalsColumn",
+      "file": "src/Pencil2.Infrastructure/ImportCenter/Readers/MassarAbsenceLayout.cs",
+      "line": 395,
+      "reason": "uses the type `IXLWorksheet`"
+    },
+    {
+      "name": "ResolveL2TotalColumns",
+      "file": "src/Pencil2.Infrastructure/ImportCenter/Readers/MassarAbsenceLayout.cs",
+      "line": 417,
+      "reason": "uses the type `IXLWorksheet`"
+    },
+    {
+      "name": "ReadRawValue",
+      "file": "src/Pencil2.Infrastructure/ImportCenter/Readers/MassarAbsenceLayout.cs",
+      "line": 561,
+      "reason": "uses the type `IXLCell`"
+    },
+    {
+      "name": "ReadMassarId",
+      "file": "src/Pencil2.Infrastructure/ImportCenter/Readers/MassarAbsenceLayout.cs",
+      "line": 587,
+      "reason": "uses the type `IXLCell`"
+    },
+    {
+      "name": "AreCodesEmpty",
+      "file": "src/Pencil2.Infrastructure/ImportCenter/Readers/MassarAbsenceLayout.cs",
+      "line": 638,
+      "reason": "uses the type `IXLWorksheet`"
+    },
+    {
+      "name": "IsWorkbookFormatException",
+      "file": "src/Pencil2.Infrastructure/ImportCenter/Readers/MassarAbsenceLayout.cs",
+      "line": 653,
+      "reason": "uses the type `Exception`"
+    }
+  ],
+  "end_state": "scaffold"
+}

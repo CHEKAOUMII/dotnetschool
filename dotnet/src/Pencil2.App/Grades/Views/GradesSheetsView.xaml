@@ -10,6 +10,8 @@
                    Badge="{Binding SchoolYearLabel}">
     <ui:PageScaffold.Actions>
       <WrapPanel>
+        <Button Style="{StaticResource Ui.Button.ImportData}" Command="{Binding OpenImportCommand}"
+                Margin="0,0,8,0" AutomationProperties.Name="استيراد نقط المراقبة المستمرة" />
         <Button Content="تصحيح النقطة المحددة" Command="{Binding BeginCorrectionCommand}"
                 IsEnabled="{Binding CanCorrect}" Margin="0,0,8,0"
                 AutomationProperties.Name="تصحيح نقطة تاريخية بعد التأكيد">

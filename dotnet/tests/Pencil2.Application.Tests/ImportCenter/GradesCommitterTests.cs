@@ -216,6 +216,47 @@ public sealed class GradesCommitterTests
     }
 
     [Fact]
+    public async Task AConfirmedChangeFromTwelveToFifteenIsWrittenOnceAndSkipsTheEmptyCell()
+    {
+        (GradesCommitter committer, RecordingGradeStore grades, _) = Create();
+        GradeChange[] changes =
+        [
+            Change(Code1, "الفرض الأول", newGrade: 15, newAbsence: null, oldGrade: 12, assessmentCode: "EXAM_1"),
+        ];
+        ImportReviewReport review = new(
+            ImportKind.Grades,
+            FileName,
+            TotalRows: 1,
+            ValidRows: 1,
+            Rejects: [],
+            UnmappableCodes: [],
+            CanCommit: true)
+        {
+            Diff = new GradeDiff(
+                "1/1 · الرياضيات · الدورة الأولى · 2025/2026 · الثانوي الإعدادي",
+                ["الفرض الأول", "الفرض الثاني"],
+                New: 0,
+                Changed: 1,
+                Unchanged: 0,
+                Kept: 1,
+                RejectedCells: 0,
+                changes),
+        };
+
+        ImportCommitResult result = await committer.CommitAsync(
+            [Row(18, Code1, "123456789")],
+            review,
+            Context(),
+            NotesCcPreflightFixtures.Extra(),
+            Hash);
+
+        Assert.Equal(1, result.CommittedRows);
+        GradeRecord saved = Assert.Single(grades.Saved);
+        Assert.Equal(15, saved.Grade);
+        Assert.Equal("EXAM_1", saved.Assessment);
+    }
+
+    [Fact]
     public async Task MapsEveryAcceptedCellWithTheDualWrittenSubject()
     {
         (GradesCommitter committer, RecordingGradeStore grades, RecordingImportStore import) = Create();
@@ -344,6 +385,31 @@ public sealed class GradesCommitterTests
         Assert.Equal(12, row.OldGrade);
         Assert.Equal(GradeValues.JustifiedAbsence, row.OldAbsence);
         Assert.Equal(1001, row.GradeId);
+    }
+
+    [Fact]
+    public async Task FreshValidationPayloadSuppliesSubjectAndSemesterWithoutMetadata()
+    {
+        (GradesCommitter committer, RecordingGradeStore grades, RecordingImportStore import) = Create();
+        GradeChange change = Change(Code1, "الفرض الأول", newGrade: 13, newAbsence: null, assessmentCode: "EXAM_1");
+        ImportReviewReport review = Review([change], newCount: 1) with
+        {
+            ValidationPayload = new GradesValidationPayload("MATH", "الرياضيات", "1"),
+        };
+
+        ImportCommitResult result = await committer.CommitAsync(
+            [Row(18, Code1, "1")],
+            review,
+            Context(),
+            new Dictionary<string, string?>(),
+            Hash);
+
+        Assert.Equal(1, result.CommittedRows);
+        GradeRecord saved = Assert.Single(grades.Saved);
+        Assert.Equal("MATH", saved.SubjectCode);
+        Assert.Equal("الرياضيات (فرض 1)", saved.Subject);
+        Assert.Equal("1", saved.Semester);
+        Assert.Equal("MATH", Assert.Single(import.Batches).SubjectCode);
     }
 
     [Fact]

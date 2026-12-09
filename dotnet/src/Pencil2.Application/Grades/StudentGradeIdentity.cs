@@ -75,7 +75,7 @@ internal static class StudentGradeIdentity
             return "0";
         }
 
-        if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed)
+        if (ParseSemesterNumber(value) is { } parsed
             && double.IsFinite(parsed)
             && parsed >= int.MinValue
             && parsed <= int.MaxValue
@@ -86,6 +86,19 @@ internal static class StudentGradeIdentity
 
         return value;
     }
+
+    internal static int? TrySemester(string? semester) =>
+        ParseSemesterNumber(semester?.Trim()) switch
+        {
+            1 => 1,
+            2 => 2,
+            _ => null,
+        };
+
+    private static double? ParseSemesterNumber(string? text) =>
+        double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed)
+            ? parsed
+            : null;
 
     private static ResolvedGrade Resolve(GradeRecord grade, int position)
     {

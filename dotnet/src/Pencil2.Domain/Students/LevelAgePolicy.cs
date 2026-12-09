@@ -1,3 +1,5 @@
+using Pencil2.Domain.Grading;
+
 namespace Pencil2.Domain.Students;
 
 public enum CompulsorySchoolingStatus
@@ -34,6 +36,31 @@ public sealed record LevelAgePolicy
         };
 
     public static LevelAgePolicy Default { get; } = new();
+
+    public static IReadOnlyList<string> LevelKeysForCycle(string? cycleCode) => (cycleCode ?? string.Empty).Trim() switch
+    {
+        CycleCodes.Primary => ["1AP", "2AP", "3AP", "4AP", "5AP", "6AP"],
+        CycleCodes.Collegial => ["1AC", "2AC", "3AC"],
+        CycleCodes.Qualifiant => ["TC", "1BAC", "2BAC"],
+        _ => [],
+    };
+
+    public static LevelAgePolicy DefaultForCycle(string? cycleCode)
+    {
+        IReadOnlyList<string> keys = LevelKeysForCycle(cycleCode);
+        if (keys.Count == 0)
+        {
+            return Default;
+        }
+
+        var expected = new Dictionary<string, int>(keys.Count, StringComparer.OrdinalIgnoreCase);
+        foreach (string key in keys)
+        {
+            expected[key] = DefaultExpectedAges[key];
+        }
+
+        return Default with { ExpectedAgesByLevel = expected };
+    }
 
     public bool TryGetExpectedAge(string? canonicalLevelKey, out int expectedAge)
     {

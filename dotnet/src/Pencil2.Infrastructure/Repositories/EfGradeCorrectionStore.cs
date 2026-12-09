@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
 using Pencil2.Application.Grades;
+using Pencil2.Application.Students;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
 using Pencil2.Infrastructure.Data;
@@ -101,6 +102,16 @@ public sealed class EfGradeCorrectionStore : IGradeCorrectionStore
         if (original.Grade == request.ProposedGrade && original.Absence == request.ProposedAbsence)
         {
             throw new BusinessRuleException("لا توجد تغييرات لتصحيحها.", "NO_CHANGES");
+        }
+
+        var archivedStudent = await context.Students.AsNoTracking()
+            .Where(student => student.Code == request.StudentCode && student.SchoolYear == request.SchoolYear
+                && student.CycleCode == request.CycleCode && student.ArchivedAt != null)
+            .Select(student => new { student.Id, student.ArchivedAt })
+            .FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        if (archivedStudent?.ArchivedAt is DateTime archived)
+        {
+            throw RosterArchiveException.ForStudent(archivedStudent.Id, request.StudentCode, archived);
         }
 
         using GradeCorrectionPlan plan = GradeCorrectionPlan.Enter(context, grade, persisted, request, confirmation);

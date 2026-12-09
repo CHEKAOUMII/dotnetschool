@@ -1,0 +1,23 @@
+<Project>
+  <!-- The generated rust-anything C# driver sets ImplicitUsings to disable and
+       compiles Infrastructure/Application sources directly. Restore the repo
+       compile environment without editing anything under src/. MassarAbsenceLayout
+       references ClosedXML types even for the string helpers' source file. -->
+  <PropertyGroup>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>false</TreatWarningsAsErrors>
+    <WarningLevel>0</WarningLevel>
+    <Nullable>disable</Nullable>
+    <AnalysisMode>None</AnalysisMode>
+    <EnforceCodeStyleInBuild>false</EnforceCodeStyleInBuild>
+    <EnableNETAnalyzers>false</EnableNETAnalyzers>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="ClosedXML" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\..\src\Pencil2.Domain\Pencil2.Domain.csproj" />
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\..\src\Pencil2.Application\Pencil2.Application.csproj" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\..\src\Pencil2.Application\ImportCenter\massar-templates.json">
+      <LogicalName>Pencil2.Application.ImportCenter.massar-templates.json</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+</Project>

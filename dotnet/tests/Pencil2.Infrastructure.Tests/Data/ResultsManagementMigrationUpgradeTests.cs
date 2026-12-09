@@ -35,8 +35,8 @@ public sealed class ResultsManagementMigrationUpgradeTests
         {
             DbContextOptions<Pencil2DbContext> options = CreateSqliteOptions(path);
 
-            int studentId;
-            int teacherId;
+            const int studentId = 20;
+            const int teacherId = 10;
             int assignmentId;
 
             await using (var db0026 = new Pencil2DbContext(options))
@@ -82,29 +82,15 @@ public sealed class ResultsManagementMigrationUpgradeTests
                     IsActive = true,
                 });
 
-                var student = new Student
-                {
-                    Code = "M2026001",
-                    FullName = "أمين العلمي",
-                    Section = "2BACSPF-1",
-                    Level = "2BAC",
-                    SchoolYear = SchoolYear,
-                    CycleCode = Cycle,
-                    Status = StudentStatus.Active,
-                };
-                db0026.Students.Add(student);
-
-                var teacher = new Teacher
-                {
-                    SchoolYear = SchoolYear,
-                    FullName = "الأستاذة مريم",
-                    Ppr = "PPR-901",
-                };
-                db0026.Teachers.Add(teacher);
                 await db0026.SaveChangesAsync();
-
-                studentId = student.Id;
-                teacherId = teacher.Id;
+                // Seed these rows using the columns present before archiving was introduced.
+                const string createdAt = "2026-11-01T00:00:00.000Z";
+                await db0026.Database.ExecuteSqlInterpolatedAsync($"""
+                    INSERT INTO students (id, code, full_name, section, level, school_year, cycle_code, status, birth_place, registration_type, school_name, created_at, updated_at)
+                    VALUES ({studentId}, 'M2026001', 'أمين العلمي', '2BACSPF-1', '2BAC', {SchoolYear}, {Cycle}, 'active', 'الرباط', 'new', 'المؤسسة', {createdAt}, {createdAt});
+                    INSERT INTO teachers (id, full_name, ppr, school_year, is_surplus, is_assigned, active, created_at, updated_at)
+                    VALUES ({teacherId}, 'الأستاذة مريم', 'PPR-901', {SchoolYear}, 0, 1, 1, {createdAt}, {createdAt});
+                    """);
 
                 var assignment = new TeacherTeachingAssignment
                 {
@@ -126,7 +112,7 @@ public sealed class ResultsManagementMigrationUpgradeTests
                     SchoolYear = SchoolYear,
                     CycleCode = Cycle,
                     StudentId = studentId,
-                    StudentCode = student.Code,
+                    StudentCode = "M2026001",
                     Section = "2BACSPF-1",
                     Subject = "MATH",
                     SubjectCode = "MATH",

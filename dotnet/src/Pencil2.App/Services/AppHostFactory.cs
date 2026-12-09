@@ -7,6 +7,7 @@ using Microsoft.Extensions.Hosting;
 using Pencil2.App.Common;
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Services.Pilot;
 using Pencil2.App.Startup;
 using Pencil2.Application.Data;
 using Pencil2.Infrastructure.Backup;
@@ -28,12 +29,22 @@ public sealed record Pencil2Options(
     int BackupKeepDays = 14,
     int BackupKeepPreMigration = 3)
 {
-    public static Pencil2Options FromConfiguration(IConfiguration config) => new(
-        config["DbPath"] ?? DefaultDbPath(),
-        config.GetValue("Encryption:Enabled", true),
-        config.GetValue("Backup:Keep", 10),
-        config.GetValue("Backup:KeepDays", 14),
-        config.GetValue("Backup:KeepPreMigration", 3));
+    public static Pencil2Options FromConfiguration(IConfiguration config)
+    {
+        // A restart from the former practice instance must never open the school database.
+        if (config["PracticeSchoolYear"] is not null)
+        {
+            throw new Pencil2.Domain.Common.BusinessRuleException(
+                "افتح التطبيق من اختصاره المعتاد، ثم أعد فتح السنة المطلوبة من مركز الاستيراد.");
+        }
+
+        return new(
+            config["DbPath"] ?? DefaultDbPath(),
+            config.GetValue("Encryption:Enabled", true),
+            config.GetValue("Backup:Keep", 10),
+            config.GetValue("Backup:KeepDays", 14),
+            config.GetValue("Backup:KeepPreMigration", 3));
+    }
 
     /// <summary>Folder holding the DB, key file and backups (derived from <see cref="DbPath"/>).</summary>
     public string DataDir => Path.GetDirectoryName(Path.GetFullPath(DbPath)) ?? DataDirectory();
@@ -115,9 +126,16 @@ public static class AppHostFactory
     public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
     {
         var options = Pencil2Options.FromConfiguration(configuration);
+        ServerPilotOptions pilotOptions = ServerPilotOptions.FromConfiguration(configuration);
         Directory.CreateDirectory(options.DataDir);
 
         services.AddSingleton(options);
+        services.AddSingleton(pilotOptions);
+        services.AddSingleton<PilotIdempotentOperationRunner>();
+        services.AddSingleton(sp => new PilotSessionState(
+            sp.GetRequiredService<ServerPilotOptions>(),
+            sp.GetRequiredService<Pencil2.Application.Auth.SessionContext>(),
+            sp.GetService<Func<Uri, Pencil2.Contracts.Client.IPencil2PilotClient>>()));
         services.AddSingleton<ILocalizer, ResxLocalizer>();
         services.AddSingleton<IMessageService, WpfMessageService>();
         services.AddSingleton<IShortcutService, ShortcutService>();
@@ -127,7 +145,9 @@ public static class AppHostFactory
         services.AddSingleton<IAppRestart, ProcessAppRestart>();
         services.AddSingleton<Navigation.PageRegistry>();
         services.AddSingleton<Navigation.INavigationService, Navigation.NavigationService>();
-        services.AddSingleton(_ => new Pencil2.UI.Theming.ThemeManager(Path.Combine(options.DataDir, "settings.json")));
+        services.AddSingleton(_ => new Pencil2.UI.Theming.ThemeManager(
+            Path.Combine(options.DataDir, "settings.json"),
+            static (message, error) => Log.Warning(error, "{ThemeSettingsFailure}", message)));
         services.AddSingleton<Students.IStudentListFilterStore>(
             _ => new Students.JsonStudentListFilterStore(Path.Combine(options.DataDir, "students-list-filters.json")));
         // Key provisioning: login/first-run unlocks via DatabaseKeyManager
@@ -177,6 +197,10 @@ public static class AppHostFactory
         services.AddSingleton<AgentUiBridge>();
 #endif
         services.AddCorrectionStores();
+        if (pilotOptions.Enabled)
+        {
+            services.AddPencil2PilotOverrides();
+        }
     }
 
     /// <summary>

@@ -18,7 +18,8 @@ namespace Pencil2.Infrastructure.Tests.Lookups;
 
 public sealed class NationalStructureSeedTests
 {
-    private static readonly string[] ExpectedLevelCodes = ["1APIC", "1BAC", "2APIC", "2BAC", "3APIC", "TC"];
+    private static readonly string[] ExpectedLevelCodes =
+        ["1AP", "1APIC", "1BAC", "2AP", "2APIC", "2BAC", "3AP", "3APIC", "4AP", "5AP", "6AP", "TC"];
 
     private static readonly string[] ExpectedQualifiantLevelCodes = ["1BAC", "2BAC", "TC"];
 
@@ -36,7 +37,7 @@ public sealed class NationalStructureSeedTests
     [Fact]
     public void SeedVersionIsBumpedForTheNationalStructure()
     {
-        Assert.Equal(2, LookupSeedData.SeedVersion);
+        Assert.Equal(3, LookupSeedData.SeedVersion);
     }
 
     [Fact]
@@ -98,8 +99,8 @@ public sealed class NationalStructureSeedTests
             await SeedAsync(factory);
             await using Pencil2DbContext db = factory.CreateDbContext();
 
-            Assert.Equal(9, await db.EducationLevels.CountAsync());
-            Assert.Equal(6, await db.EducationLevels.CountAsync(level => !level.IsWildcard));
+            Assert.Equal(15, await db.EducationLevels.CountAsync());
+            Assert.Equal(12, await db.EducationLevels.CountAsync(level => !level.IsWildcard));
             Assert.Equal(3, await db.EducationLevels.CountAsync(level => level.IsWildcard));
 
             string[] levelCodes = (await db.EducationLevels
@@ -286,7 +287,7 @@ public sealed class NationalStructureSeedTests
             string[] levelCodes = await db.EducationLevels
                 .Select(row => row.LevelCode)
                 .ToArrayAsync();
-            Assert.Equal(9, levelCodes.Length);
+            Assert.Equal(15, levelCodes.Length);
             Assert.DoesNotContain(levelCodes, code => retired.Contains(code));
         }
         finally

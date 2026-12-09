@@ -32,10 +32,12 @@
                   <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
                   </Grid.RowDefinitions>
                   <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition x:Name="HeaderTextColumn" Width="2*" />
+                    <ColumnDefinition x:Name="InlineFiltersColumn" Width="3*" />
+                    <ColumnDefinition x:Name="HeaderActionsColumn" Width="Auto" />
                   </Grid.ColumnDefinitions>
                   <StackPanel x:Name="HeaderText" VerticalAlignment="Center">
                     <WrapPanel>
@@ -50,8 +52,12 @@
                     <TextBlock x:Name="SubtitleText" Text="{TemplateBinding Subtitle}"
                                Style="{DynamicResource Ui.Text.Muted}" TextWrapping="Wrap" Margin="0,4,0,0" />
                   </StackPanel>
-                  <ContentPresenter x:Name="HeaderActions" Grid.Column="1" Content="{TemplateBinding Actions}"
-                                    VerticalAlignment="Center" Margin="16,0,0,0" />
+                  <ContentPresenter x:Name="HeaderInlineFilters" Grid.Column="1"
+                                    Content="{TemplateBinding InlineFilters}"
+                                    HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    Margin="16,0,0,0" />
+                  <ContentPresenter x:Name="HeaderActions" Grid.Column="2" Content="{TemplateBinding Actions}"
+                                    VerticalAlignment="Center" Margin="12,0,0,0" />
                 </Grid>
               </Border>
 
@@ -66,11 +72,22 @@
             </Grid>
           </Border>
           <ControlTemplate.Triggers>
+            <Trigger Property="InlineFilters" Value="{x:Null}">
+              <Setter TargetName="HeaderInlineFilters" Property="Visibility" Value="Collapsed" />
+              <Setter TargetName="HeaderTextColumn" Property="Width" Value="*" />
+              <Setter TargetName="InlineFiltersColumn" Property="Width" Value="Auto" />
+              <Setter TargetName="HeaderActions" Property="Margin" Value="16,0,0,0" />
+            </Trigger>
             <Trigger Property="IsCompact" Value="True">
-              <Setter TargetName="HeaderText" Property="Grid.ColumnSpan" Value="2" />
-              <Setter TargetName="HeaderActions" Property="Grid.Row" Value="1" />
+              <Setter TargetName="HeaderText" Property="Grid.ColumnSpan" Value="3" />
+              <Setter TargetName="HeaderInlineFilters" Property="Grid.Row" Value="1" />
+              <Setter TargetName="HeaderInlineFilters" Property="Grid.Column" Value="0" />
+              <Setter TargetName="HeaderInlineFilters" Property="Grid.ColumnSpan" Value="3" />
+              <Setter TargetName="HeaderInlineFilters" Property="HorizontalAlignment" Value="Left" />
+              <Setter TargetName="HeaderInlineFilters" Property="Margin" Value="0,8,0,0" />
+              <Setter TargetName="HeaderActions" Property="Grid.Row" Value="2" />
               <Setter TargetName="HeaderActions" Property="Grid.Column" Value="0" />
-              <Setter TargetName="HeaderActions" Property="Grid.ColumnSpan" Value="2" />
+              <Setter TargetName="HeaderActions" Property="Grid.ColumnSpan" Value="3" />
               <Setter TargetName="HeaderActions" Property="HorizontalAlignment" Value="Right" />
               <Setter TargetName="HeaderActions" Property="Margin" Value="0,8,0,0" />
             </Trigger>
@@ -419,6 +436,10 @@
     </Setter>
   </Style>
 
+  <Style x:Key="Ui.SearchBox.Compact" TargetType="{x:Type ctl:SearchBox}" BasedOn="{StaticResource {x:Type ctl:SearchBox}}">
+    <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeightCompact}" />
+  </Style>
+
   <!-- ===== LookupPicker ===== -->
   <Style TargetType="{x:Type ctl:LookupPicker}">
     <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
@@ -678,12 +699,14 @@
     <Setter Property="Template">
       <Setter.Value>
         <ControlTemplate TargetType="{x:Type ctl:DetailDrawer}">
-          <Grid x:Name="Root">
-            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+          <Grid x:Name="Root" ClipToBounds="True">
+            <ContentPresenter x:Name="PART_PageBody" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                               VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
             <Border x:Name="PART_Scrim" Background="{DynamicResource Pencil.Overlay}"
                     Visibility="Collapsed" Opacity="0" />
             <Border x:Name="Drawer" Width="{TemplateBinding DrawerWidth}" HorizontalAlignment="Left"
+                    MaxWidth="{Binding ActualWidth, ElementName=Root}"
+                    KeyboardNavigation.TabNavigation="Cycle" KeyboardNavigation.ControlTabNavigation="Cycle"
                     Background="{DynamicResource Pencil.Surface}"
                     BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="1"
                     CornerRadius="{DynamicResource Pencil.RadiusMd}"
@@ -712,6 +735,7 @@
           </Grid>
           <ControlTemplate.Triggers>
             <Trigger Property="IsOpen" Value="True">
+              <Setter TargetName="PART_PageBody" Property="IsEnabled" Value="False" />
               <Setter TargetName="PART_Scrim" Property="Visibility" Value="Visible" />
               <Setter TargetName="PART_Scrim" Property="Opacity" Value="1" />
               <Setter TargetName="Drawer" Property="Visibility" Value="Visible" />

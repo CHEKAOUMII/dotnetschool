@@ -63,7 +63,7 @@ public interface IAbsenceRepository
     }
 
     Task<AbsenceDto?> FindByIdAsync(long id, CancellationToken ct = default) =>
-        Task.FromResult<AbsenceDto?>(null);
+        throw new NotSupportedException();
 
     Task<int> DeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default);
     Task<int> DeleteByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default);
@@ -91,6 +91,15 @@ public interface IAbsenceRepository
     Task<MonthlyAbsenceImportResult> ApplyMonthlyBatchAsync(
         string schoolYear, string cycleCode, IReadOnlyList<MonthlyAbsenceWrite> writes, CancellationToken ct = default) =>
         throw new NotSupportedException();
+
+    /// <summary>
+    /// Acquires transaction-scoped month locks on PostgreSQL for the specified students before
+    /// reading baseline daily/monthly absence rows (prevents lost updates under READ COMMITTED).
+    /// No-op on SQLite and test doubles.
+    /// </summary>
+    Task AcquireMonthLocksAsync(
+        string schoolYear, string month, IEnumerable<string> studentCodes, CancellationToken ct = default) =>
+        Task.CompletedTask;
 
     Task<int> CountAsync(
         string schoolYear, string cycleCode, CancellationToken ct = default) =>

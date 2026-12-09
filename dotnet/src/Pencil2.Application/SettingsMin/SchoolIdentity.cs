@@ -60,6 +60,7 @@ public sealed record SchoolIdentity(
     public const int DefaultScale = 100;
     public const int MinScale = 30;
     public const int MaxScale = 250;
+    public const int MaxMinistryLogoScale = 400;
 
     public int MinistryLogoScale { get; init; } = DefaultScale;
     public string MinistryLogoBase64 { get; init; } = string.Empty;
@@ -69,6 +70,9 @@ public sealed record SchoolIdentity(
 
     public static int ClampScale(int scale) =>
         scale <= 0 ? DefaultScale : Math.Clamp(scale, MinScale, MaxScale);
+
+    public static int ClampMinistryLogoScale(int scale) =>
+        scale <= 0 ? DefaultScale : Math.Clamp(scale, MinScale, MaxMinistryLogoScale);
 
     public static SchoolIdentity Defaults { get; } = new(
         Country: "المملكة المغربية",
@@ -103,7 +107,7 @@ public sealed record SchoolIdentity(
         [SchoolIdentityKeys.LogoScale] = ClampScale(LogoScale).ToString(CultureInfo.InvariantCulture),
         [SchoolIdentityKeys.SealScale] = ClampScale(SealScale).ToString(CultureInfo.InvariantCulture),
         [SchoolIdentityKeys.SignatureScale] = ClampScale(SignatureScale).ToString(CultureInfo.InvariantCulture),
-        [SchoolIdentityKeys.MinistryLogoScale] = ClampScale(MinistryLogoScale).ToString(CultureInfo.InvariantCulture),
+        [SchoolIdentityKeys.MinistryLogoScale] = ClampMinistryLogoScale(MinistryLogoScale).ToString(CultureInfo.InvariantCulture),
         [SchoolIdentityKeys.MinistryLogoBase64] = MinistryLogoBase64 ?? string.Empty,
         [SchoolIdentityKeys.LogoBase64] = LogoBase64 ?? string.Empty,
         [SchoolIdentityKeys.SealBase64] = SealBase64 ?? string.Empty,
@@ -116,13 +120,13 @@ public sealed record SchoolIdentity(
         var d = Defaults;
         string Get(string key, string fallback) =>
             map.TryGetValue(key, out string? v) && v is not null ? v : fallback;
-        int GetScale(string key)
+        int GetScale(string key, int maximum = MaxScale)
         {
             if (map.TryGetValue(key, out string? v)
                 && int.TryParse(v, NumberStyles.Integer, CultureInfo.InvariantCulture, out int n)
                 && n > 0)
             {
-                return Math.Clamp(n, MinScale, MaxScale);
+                return Math.Clamp(n, MinScale, maximum);
             }
 
             return DefaultScale;
@@ -145,7 +149,7 @@ public sealed record SchoolIdentity(
             GetScale(SchoolIdentityKeys.SignatureScale),
             Get(SchoolIdentityKeys.FooterText, d.FooterText))
         {
-            MinistryLogoScale = GetScale(SchoolIdentityKeys.MinistryLogoScale),
+            MinistryLogoScale = GetScale(SchoolIdentityKeys.MinistryLogoScale, MaxMinistryLogoScale),
             MinistryLogoBase64 = Get(SchoolIdentityKeys.MinistryLogoBase64, string.Empty),
             LogoBase64 = Get(SchoolIdentityKeys.LogoBase64, string.Empty),
             SealBase64 = Get(SchoolIdentityKeys.SealBase64, string.Empty),

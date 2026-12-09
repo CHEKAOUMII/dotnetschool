@@ -1,6 +1,6 @@
 // Sidebar structure: the 13-section accordion of the legacy app (SIDEBAR_MENUS.md)
 // mapped onto the pages that exist in PageRegistry. Sections whose pages are not
-// built yet (councils, mail, canteen, boarding, finance, Riyada, support) are not
+// built yet (councils, canteen, boarding, finance, Riyada, support) are not
 // listed; they appear automatically once their page ids are added below.
 // Staff-section rebuild (staff-section-rebuild-plan.md §2): the staff section lists
 // the six legacy pages in legacy order (js\sidebar.js L37-46); "teachers-absence"
@@ -22,7 +22,10 @@ public static class SidebarMenu
     [
         new("students", "\uE77B",
             ["students-list", "students-files", "students-register", "students-movement",
-             "students-status", "student-profile-prototype", "student-support"]),
+             "students-arrivals", "students-departures",
+             "students-status", "students-access-codes", "student-profile-prototype", "student-support"]),
+        new("correspondence", "\uE715",
+            ["school-file-request", "school-file-send"]),
         new("sessions", "\uE121",
             ["timetable", "timetable-redistribution"]),
 
@@ -31,11 +34,11 @@ public static class SidebarMenu
         new("exams", "\uE70F",
             ["exams-schedule", "exams-rooms", "exams-proctors", "exams-tests", "exam-papers"]),
         new("results", "\uE8A5",
-            ["grades-sheets", "periodic-grade-sheets", "exam-paper-tracking", "grades-results", "grades-continuous-assessment-marks",
-             "class-council", "students-orientation", "results-hub"]),
+            ["grades-sheets", "periodic-grade-sheets", "exam-paper-tracking", "grades-results",
+             "grades-continuous-assessment-marks", "class-council", "students-orientation", "results-hub"]),
         new("staff", "\uE716",
             ["teachers-list", "inspectors", "tracking-teachers-performance", "staff-attendance",
-             "staff-daily-report", "compensation-tracking"]),
+             "staff-daily-report", "compensation-tracking", "staff-work-certificates", "staff-minutes"]),
         new("reports", "\uE8F1",
             ["analytics", "reports-forms", "reports-certificates", "teachers-performance", "reports-semester"]),
         new("settings", "\uE713",

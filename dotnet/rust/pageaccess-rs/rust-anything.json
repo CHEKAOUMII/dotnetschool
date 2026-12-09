@@ -1,0 +1,128 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/Auth/PageAccess.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "pageaccess-rs",
+  "exports": [
+    {
+      "name": "NormalizePageKey",
+      "file": "src/Pencil2.Application/Auth/PageAccess.cs",
+      "line": 72,
+      "params": [
+        {
+          "name": "pageKey",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.Auth.PageAccess.NormalizePageKey(string? pageKey)"
+    },
+    {
+      "name": "GetEffectivePageRoles",
+      "file": "src/Pencil2.Application/Auth/PageAccess.cs",
+      "line": 87,
+      "params": [
+        {
+          "name": "pageKey",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        },
+        {
+          "name": "dbOverrides",
+          "ts_type": "Record<string, string[]> | undefined",
+          "optional": true,
+          "rest": false,
+          "default": "null",
+          "native_type": "IReadOnlyDictionary<string, string[]>?"
+        }
+      ],
+      "returns": "string[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "IReadOnlyList<string>",
+      "prototype": "Pencil2.Application.Auth.PageAccess.GetEffectivePageRoles(string? pageKey, IReadOnlyDictionary<string, string[]>? dbOverrides)"
+    },
+    {
+      "name": "CanAccessPage",
+      "file": "src/Pencil2.Application/Auth/PageAccess.cs",
+      "line": 99,
+      "params": [
+        {
+          "name": "role",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        },
+        {
+          "name": "pageKey",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        },
+        {
+          "name": "dbOverrides",
+          "ts_type": "Record<string, string[]> | undefined",
+          "optional": true,
+          "rest": false,
+          "default": "null",
+          "native_type": "IReadOnlyDictionary<string, string[]>?"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "bool",
+      "prototype": "Pencil2.Application.Auth.PageAccess.CanAccessPage(string? role, string? pageKey, IReadOnlyDictionary<string, string[]>? dbOverrides)"
+    },
+    {
+      "name": "GetAllowedPages",
+      "file": "src/Pencil2.Application/Auth/PageAccess.cs",
+      "line": 112,
+      "params": [
+        {
+          "name": "role",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        },
+        {
+          "name": "dbOverrides",
+          "ts_type": "Record<string, string[]> | undefined",
+          "optional": true,
+          "rest": false,
+          "default": "null",
+          "native_type": "IReadOnlyDictionary<string, string[]>?"
+        }
+      ],
+      "returns": "string[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "IReadOnlyList<string>",
+      "prototype": "Pencil2.Application.Auth.PageAccess.GetAllowedPages(string? role, IReadOnlyDictionary<string, string[]>? dbOverrides)"
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}

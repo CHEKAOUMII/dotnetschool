@@ -20,12 +20,150 @@ public sealed class TeacherCorrectionTests
     private const string Cycle = "C";
 
     [Fact]
+    public async Task ChangingTeacherFunctionUpdatesItsTitleAndScope()
+    {
+        await using Database db = await Database.CreateAsync();
+        Teacher teacher = db.Repository.Find(db.CurrentId)!;
+        teacher.FunctionCode = "E003";
+        teacher.FunctionTitle = "إدارة";
+        teacher.ScopeType = "institution_wide";
+        db.Repository.Update(teacher);
+
+        Assert.Null(await db.Service.UpdateAsync(db.CurrentId, Fields(CurrentYear)));
+
+        Teacher saved = db.Repository.Find(db.CurrentId)!;
+        Assert.Equal("E001", saved.FunctionCode);
+        Assert.Equal("مدرس", saved.FunctionTitle);
+        Assert.Equal("teaching_assignment", saved.ScopeType);
+    }
+
+    [Fact]
+    public async Task NewSurplusTeacherUsesTheCatalogTitle()
+    {
+        await using Database db = await Database.CreateAsync();
+        Teacher existing = db.Repository.Find(db.CurrentId)!;
+        existing.FunctionCode = "E002";
+        existing.FunctionTitle = "مدرس";
+        db.Repository.Update(existing);
+
+        Assert.Null(await db.Service.AddAsync(Fields(CurrentYear) with
+        {
+            FullName = "Surplus teacher",
+            Ppr = "٢٣٤",
+            FunctionCode = "E002"
+        }));
+
+        TeacherListItem saved = Assert.Single(db.Service.List(CurrentYear, new TeacherQuery(SurplusOnly: true)));
+        Assert.Equal("مدرس (فائض)", saved.FunctionTitle);
+        Assert.Equal("234", saved.Ppr);
+    }
+
+    [Fact]
+    public async Task CustomFunctionUsesOldestTitledRosterEntryAndKeepsMetadataOnUnrelatedEdit()
+    {
+        await using Database db = await Database.CreateAsync();
+        Teacher existing = db.Repository.Find(db.CurrentId)!;
+        existing.FunctionCode = "C010";
+        existing.FunctionTitle = "Retained title";
+        existing.ScopeType = "institution_wide";
+        db.Repository.Update(existing);
+        db.Repository.Add(new Teacher
+        {
+            FullName = "Alphabetically first",
+            SchoolYear = CurrentYear,
+            FunctionCode = "c010",
+            FunctionTitle = "Other title"
+        });
+        TeacherUpsert customFunction = Fields(CurrentYear) with { FunctionCode = " c010 " };
+
+        Assert.Null(await db.Service.AddAsync(customFunction with { FullName = "New custom teacher", Ppr = null }));
+        Teacher added = Assert.Single(db.Repository.List(CurrentYear), row => row.FullName == "New custom teacher");
+        Assert.Equal("Retained title", added.FunctionTitle);
+
+        Assert.Null(await db.Service.UpdateAsync(db.CurrentId, customFunction));
+        Teacher updated = db.Repository.Find(db.CurrentId)!;
+        Assert.Equal("Retained title", updated.FunctionTitle);
+        Assert.Equal("institution_wide", updated.ScopeType);
+
+        Assert.Null(await db.Service.UpdateAsync(db.CurrentId, customFunction with { FunctionCode = null }));
+        Teacher cleared = db.Repository.Find(db.CurrentId)!;
+        Assert.Null(cleared.FunctionTitle);
+        Assert.Equal("teaching_assignment", cleared.ScopeType);
+    }
+
+    [Theory]
+    [InlineData("PPR-1")]
+    [InlineData(" ppr-١ ")]
+    public async Task OrdinaryTeacherWritesRejectEquivalentPprInSameSchoolYear(string duplicatePpr)
+    {
+        await using Database db = await Database.CreateAsync();
+        TeacherUpsert fields = Fields(CurrentYear) with { FullName = "Additional teacher", Ppr = duplicatePpr };
+
+        TeacherFailure? addFailure = await db.Service.AddAsync(fields);
+        Assert.Equal("DUPLICATE_PPR", addFailure?.Code);
+
+        int secondTeacherId = db.Repository.Add(new Teacher { SchoolYear = CurrentYear, FullName = "Second teacher" });
+        TeacherFailure? updateFailure = await db.Service.UpdateAsync(secondTeacherId, fields);
+        Assert.Equal("DUPLICATE_PPR", updateFailure?.Code);
+        Assert.Equal("Second teacher", db.Repository.Find(secondTeacherId)!.FullName);
+    }
+
+    [Fact]
+    public async Task RepositoryTranslatesTeacherPprUniqueIndexViolation()
+    {
+        await using Database db = await Database.CreateAsync();
+        var duplicate = new Teacher { SchoolYear = CurrentYear, FullName = "Duplicate teacher", Ppr = "PPR-1" };
+
+        BusinessRuleException addError = Assert.Throws<BusinessRuleException>(() => db.Repository.Add(duplicate));
+        Assert.Equal("DUPLICATE_PPR", addError.Code);
+
+        int otherTeacherId = db.Repository.Add(new Teacher { SchoolYear = CurrentYear, FullName = "Second teacher" });
+        Teacher otherTeacher = db.Repository.Find(otherTeacherId)!;
+        otherTeacher.Ppr = duplicate.Ppr;
+        BusinessRuleException updateError = Assert.Throws<BusinessRuleException>(() => db.Repository.Update(otherTeacher));
+        Assert.Equal("DUPLICATE_PPR", updateError.Code);
+        Assert.Null(db.Repository.Find(otherTeacherId)!.Ppr);
+    }
+
+    [Theory]
+    [InlineData("PPR-2")]
+    [InlineData("ppr-٢")]
+    public async Task HistoricalCorrectionRejectsDuplicatePprBeforeConfirmation(string duplicatePpr)
+    {
+        await using Database db = await Database.CreateAsync();
+        TeacherUpsert fields = Fields(HistoricalYear) with { Ppr = duplicatePpr };
+
+        BusinessRuleException error = await Assert.ThrowsAsync<BusinessRuleException>(() => db.CaptureAsync(fields));
+        Assert.Equal("DUPLICATE_PPR", error.Code);
+        await db.AssertHistoricalUnchangedAsync();
+    }
+
+    [Fact]
+    public async Task HistoricalCorrectionRechecksPprAfterConfirmationIsPrepared()
+    {
+        await using Database db = await Database.CreateAsync();
+        TeacherCorrectionRequest request = await db.CaptureAsync(Fields(HistoricalYear) with { Ppr = "PPR-3" });
+        await using (Pencil2DbContext seed = db.SeedFactory.CreateDbContext())
+        {
+            Teacher rosterTeacher = (await seed.Teachers.FindAsync(db.ForeignId))!;
+            rosterTeacher.Ppr = "ppr-٣";
+            await seed.SaveChangesAsync();
+        }
+
+        List<AuditState> auditStateBefore = await db.ReadAuditStateAsync();
+        BusinessRuleException error = await Assert.ThrowsAsync<BusinessRuleException>(() => db.CorrectAsync(request));
+        Assert.Equal("DUPLICATE_PPR", error.Code);
+        await db.AssertHistoricalUnchangedAsync();
+        Assert.Equal(auditStateBefore, await db.ReadAuditStateAsync());
+    }
+
+    [Fact]
     public async Task ConfirmedTeacherEditChangesOnlyAnnualRowAndAuditsOldNewAndScope()
     {
         await using Database db = await Database.CreateAsync();
         TeacherCorrectionRequest request = await db.CaptureAsync();
         int auditCountBefore = (await db.ReadAuditStateAsync()).Count;
-        Assert.Null(await db.CorrectAsync(request));
+        await db.CorrectAsync(request);
 
         await using Pencil2DbContext check = db.Factory.CreateDbContext();
         Teacher historical = await check.Teachers.SingleAsync(row => row.Id == db.TeacherId);
@@ -34,6 +172,8 @@ public sealed class TeacherCorrectionTests
         Assert.Equal("PPR-1", historical.Ppr);
         Assert.Equal("Retained", historical.FullNameFr);
         Assert.Equal(HistoricalYear, historical.SchoolYear);
+        Assert.Equal("مدرس", historical.FunctionTitle);
+        Assert.Equal("teaching_assignment", historical.ScopeType);
         Assert.Equal("Current", current.FullName);
         TeacherAlias alias = await check.TeacherAliases.SingleAsync();
         Assert.Equal(db.TeacherId, alias.TeacherId);
@@ -49,6 +189,8 @@ public sealed class TeacherCorrectionTests
             audit.Reason);
         Assert.Contains("Historical", audit.BeforeJson);
         Assert.Contains("Corrected", audit.AfterJson);
+        Assert.Contains("\"FunctionTitle\":", audit.AfterJson);
+        Assert.Contains("\"ScopeType\":\"teaching_assignment\"", audit.AfterJson);
     }
 
     [Theory]
@@ -70,7 +212,7 @@ public sealed class TeacherCorrectionTests
                 Teacher teacher = await lease.Context.Teachers.SingleAsync(
                     row => row.Id == db.TeacherId, inner);
                 Assert.Equal(request.ExpectedUpdatedAt, teacher.UpdatedAt);
-                ApplyAuthorizedCorrection(teacher, request.Fields);
+                ApplyAuthorizedCorrection(teacher, request);
                 await StageRogueAuditWriteAsync(
                     lease.Context, db.TeacherId, auditWrite, AuditAction.Created, inner);
                 await lease.Context.SaveChangesAsync(inner);
@@ -102,7 +244,7 @@ public sealed class TeacherCorrectionTests
                 await using DbContextLease lease = db.Scope.Lease();
                 Teacher teacher = await lease.Context.Teachers.SingleAsync(
                     row => row.Id == db.TeacherId, inner);
-                ApplyAuthorizedCorrection(teacher, request.Fields);
+                ApplyAuthorizedCorrection(teacher, request);
                 if (saveSynchronously)
                 {
                     lease.Context.SaveChanges();
@@ -151,8 +293,7 @@ public sealed class TeacherCorrectionTests
         BusinessRuleException error = await Assert.ThrowsAsync<BusinessRuleException>(() =>
             confirmed.ExecuteAsync(token => db.Unit.ExecuteAsync(async inner =>
             {
-                TeacherFailure? failure = await db.Service.CorrectHistoricalTeacherAsync(request, inner);
-                Assert.Null(failure);
+                await db.Service.CorrectHistoricalTeacherAsync(request, inner);
 
                 await using DbContextLease lease = db.Scope.Lease();
                 await StageRogueAuditWriteAsync(
@@ -171,6 +312,48 @@ public sealed class TeacherCorrectionTests
         Assert.Equal(AcademicWriteGuardErrorCodes.NonCurrentYear, error.Code);
         await db.AssertHistoricalUnchangedAsync();
         Assert.Equal(auditStateBefore, await db.ReadAuditStateAsync());
+    }
+
+    [Fact]
+    public async Task ConfirmedHistoricalTeacherEditSucceedsWhenClockAdvancesWithinSameSave()
+    {
+        var clock = new SteppingClock(new DateTimeOffset(2026, 11, 4, 12, 0, 0, TimeSpan.Zero));
+        await using Database db = await Database.CreateAsync(clock);
+        TeacherCorrectionRequest request = await db.CaptureAsync();
+        DateTime seededUpdatedAt = request.ExpectedUpdatedAt;
+
+        await db.CorrectAsync(request);
+
+        await using Pencil2DbContext check = db.Factory.CreateDbContext();
+        Teacher saved = await check.Teachers.SingleAsync(row => row.Id == db.TeacherId);
+        Assert.Equal("Corrected", saved.FullName);
+        Assert.True(saved.UpdatedAt > seededUpdatedAt);
+        string entityId = db.TeacherId.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Single(await check.AuditLog.Where(row =>
+            row.EntityType == nameof(Teacher) && row.EntityId == entityId && row.Action == AuditAction.Updated).ToListAsync());
+    }
+
+    [Fact]
+    public async Task CallerMutatedUpdatedAtOnOuterSaveIsRejected()
+    {
+        await using Database db = await Database.CreateAsync();
+        TeacherCorrectionRequest request = await db.CaptureAsync();
+        using PendingCorrection pending = db.Execution.Prepare(TeacherCorrection.For(request, Cycle));
+        using ConfirmedCorrection confirmed = pending.Confirm("Verified reason");
+
+        BusinessRuleException error = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            confirmed.ExecuteAsync(token => db.Unit.ExecuteAsync(async inner =>
+            {
+                await using DbContextLease lease = db.Scope.Lease();
+                Teacher teacher = await lease.Context.Teachers.SingleAsync(row => row.Id == db.TeacherId, inner);
+                ApplyAuthorizedCorrection(teacher, request);
+                teacher.UpdatedAt = teacher.UpdatedAt.AddMinutes(5);
+                await lease.Context.SaveChangesAsync(inner);
+                return true;
+            }, token)));
+
+        Assert.Equal(AcademicWriteGuardErrorCodes.NonCurrentYear, error.Code);
+        await db.AssertHistoricalUnchangedAsync();
     }
 
     [Fact]
@@ -382,6 +565,34 @@ public sealed class TeacherCorrectionTests
         Assert.Equal(request.ExpectedUpdatedAt, historical.UpdatedAt);
     }
 
+    [Theory]
+    [InlineData("Different title", "teaching_assignment")]
+    [InlineData("مدرس", "institution_wide")]
+    public async Task DifferentFunctionMetadataThanConfirmedRollsBackTeacherAndAudit(string title, string scope)
+    {
+        await using Database db = await Database.CreateAsync();
+        TeacherCorrectionRequest request = await db.CaptureAsync();
+        List<AuditState> auditStateBefore = await db.ReadAuditStateAsync();
+        using PendingCorrection pending = db.Execution.Prepare(TeacherCorrection.For(request, Cycle));
+        using ConfirmedCorrection confirmed = pending.Confirm("Verified reason");
+
+        BusinessRuleException error = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            confirmed.ExecuteAsync(token => db.Unit.ExecuteAsync(async inner =>
+            {
+                await using DbContextLease lease = db.Scope.Lease();
+                Teacher teacher = await lease.Context.Teachers.SingleAsync(row => row.Id == db.TeacherId, inner);
+                ApplyAuthorizedCorrection(teacher, request);
+                teacher.FunctionTitle = title;
+                teacher.ScopeType = scope;
+                await lease.Context.SaveChangesAsync(inner);
+                return true;
+            }, token)));
+
+        Assert.Equal(AcademicWriteGuardErrorCodes.NonCurrentYear, error.Code);
+        await db.AssertHistoricalUnchangedAsync();
+        Assert.Equal(auditStateBefore, await db.ReadAuditStateAsync());
+    }
+
     [Fact]
     public async Task SessionChangeAfterSaveRollsBackTeacherAndAudit()
     {
@@ -399,12 +610,18 @@ public sealed class TeacherCorrectionTests
         await db.AssertHistoricalUnchangedAsync();
     }
 
-    private static void ApplyAuthorizedCorrection(Teacher teacher, TeacherUpsert fields)
+    private static void ApplyAuthorizedCorrection(Teacher teacher, TeacherCorrectionRequest request)
     {
+        TeacherUpsert fields = request.Fields;
         teacher.FullName = fields.FullName;
         teacher.Ppr = fields.Ppr;
         teacher.Subject = fields.Subject;
         teacher.FunctionCode = fields.FunctionCode;
+        if (request.FunctionMetadata is { } function)
+        {
+            teacher.FunctionTitle = function.FunctionTitle;
+            teacher.ScopeType = function.ScopeType;
+        }
         teacher.Phone = fields.Phone;
         teacher.Email = fields.Email;
     }
@@ -473,6 +690,19 @@ public sealed class TeacherCorrectionTests
         public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
     }
 
+    private sealed class SteppingClock(DateTimeOffset start) : TimeProvider
+    {
+        private long _ticks = start.UtcTicks;
+
+        public override DateTimeOffset GetUtcNow()
+        {
+            long next = Interlocked.Add(ref _ticks, TimeSpan.FromMilliseconds(5).Ticks);
+            return new DateTimeOffset(next, TimeSpan.Zero);
+        }
+
+        public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
+    }
+
     private sealed class Actor : ICorrectionSession, ICurrentUser
     {
         public ActorContext Current { get; set; } = new(7, Cycle, new HashSet<string> { Roles.Principal });
@@ -496,10 +726,10 @@ public sealed class TeacherCorrectionTests
         public int CurrentId { get; private set; }
         public int ForeignId { get; private set; }
 
-        private Database(string path)
+        private Database(string path, TimeProvider? clock = null)
         {
             _path = path;
-            var clock = new FixedClock();
+            clock ??= new FixedClock();
             Actor = new Actor();
             SeedFactory = new Pencil2DbContextFactory(path, () => null, false, clock, Actor);
             Factory = new Pencil2DbContextFactory(path, () => null, false, clock, Actor,
@@ -513,14 +743,14 @@ public sealed class TeacherCorrectionTests
             Execution = new CorrectionExecution(Actor, clock);
         }
 
-        public Task<TeacherCorrectionRequest> CaptureAsync() => Service.CaptureCorrectionAsync(
-            TeacherId, Fields(HistoricalYear), Repository.Find(TeacherId)!.UpdatedAt);
+        public Task<TeacherCorrectionRequest> CaptureAsync(TeacherUpsert? fields = null) => Service.CaptureCorrectionAsync(
+            TeacherId, fields ?? Fields(HistoricalYear), Repository.Find(TeacherId)!.UpdatedAt);
 
-        public async Task<TeacherFailure?> CorrectAsync(TeacherCorrectionRequest request)
+        public async Task CorrectAsync(TeacherCorrectionRequest request)
         {
             using PendingCorrection pending = Execution.Prepare(TeacherCorrection.For(request, Cycle));
             using ConfirmedCorrection confirmed = pending.Confirm("Verified reason");
-            return await confirmed.ExecuteAsync(token =>
+            await confirmed.ExecuteAsync(token =>
                 Service.CorrectHistoricalTeacherAsync(request with { Reason = "Verified reason" }, token));
         }
 
@@ -535,8 +765,10 @@ public sealed class TeacherCorrectionTests
             Assert.Null(historical.Phone);
             Assert.Null(historical.Email);
             Assert.Equal("Source spelling", (await check.TeacherAliases.SingleAsync()).AliasName);
+            string teacherEntityId = TeacherId.ToString(System.Globalization.CultureInfo.InvariantCulture);
             Assert.Empty(await check.AuditLog.Where(row =>
-                row.EntityType == nameof(Teacher) && row.Action == AuditAction.Updated).ToListAsync());
+                row.EntityType == nameof(Teacher) && row.EntityId == teacherEntityId
+                && row.Action == AuditAction.Updated).ToListAsync());
         }
 
         public async Task<List<AuditState>> ReadAuditStateAsync()
@@ -558,9 +790,11 @@ public sealed class TeacherCorrectionTests
                 row.Reason)).ToList();
         }
 
-        public static async Task<Database> CreateAsync()
+        public static Task<Database> CreateAsync() => CreateAsync(clock: null);
+
+        public static async Task<Database> CreateAsync(TimeProvider? clock)
         {
-            var db = new Database(Path.Combine(Path.GetTempPath(), $"pencil2-teacher-correction-{Guid.NewGuid():N}.db"));
+            var db = new Database(Path.Combine(Path.GetTempPath(), $"pencil2-teacher-correction-{Guid.NewGuid():N}.db"), clock);
             await using Pencil2DbContext seed = db.SeedFactory.CreateDbContext();
             await seed.Database.MigrateAsync();
             seed.Cycles.AddRange(new Cycle { Code = Cycle, LabelAr = "C" }, new Cycle { Code = "OTHER", LabelAr = "Other" });

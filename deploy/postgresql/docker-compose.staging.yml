@@ -1,0 +1,53 @@
+# Synthetic staging overlay for deploy/postgresql/docker-compose.yml.
+# Phase 2 staging uses synthetic data only (ADR-0003). This file does not publish
+# PostgreSQL. Operators reach the database by joining pencil2_staging_internal
+# (or the postgres container network namespace), never by opening 5432 on the host.
+#
+#   docker compose -p pencil2staging -f docker-compose.yml -f docker-compose.staging.yml --env-file .env.staging up -d postgres
+#   bash scripts/verify-staging.sh
+
+services:
+  postgres:
+    container_name: pencil2-staging-postgres
+    image: postgres:19.0-alpine
+    volumes: !override
+      - pgdata:/var/lib/postgresql
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+
+  caddy:
+    container_name: pencil2-staging-proxy
+    # Loopback HTTPS only. scripts/verify-https.sh starts this profile.
+    # The production Caddyfile is not mounted. tls internal lives in
+    # Caddyfile.staging, and curl --resolve supplies the hostname.
+    profiles: ["edge"]
+    ports: !override
+      - "127.0.0.1:${PENCIL2_HTTPS_PORT:-18443}:443"
+    volumes: !override
+      - ./Caddyfile.staging:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+  pencil2-server:
+    container_name: pencil2-staging-server
+    environment:
+      ASPNETCORE_ENVIRONMENT: Staging
+    ports:
+      # Loopback only. PostgreSQL stays unpublished; this is the app HTTP probe.
+      - "127.0.0.1:18080:8080"
+
+networks:
+  pencil2_internal:
+    name: pencil2_staging_internal
+    internal: true
+  pencil2_edge:
+    name: pencil2_staging_edge
+
+volumes:
+  pgdata:
+    name: pencil2_staging_pg19_data
+  caddy_data:
+    name: pencil2_staging_caddy_data
+  caddy_config:
+    name: pencil2_staging_caddy_config

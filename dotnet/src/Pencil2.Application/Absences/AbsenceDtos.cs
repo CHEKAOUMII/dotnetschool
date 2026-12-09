@@ -31,7 +31,11 @@ public sealed record AbsenceStatsDto(
 /// </summary>
 public sealed record AbsenceAnalyticsDto(
     AbsenceStatsDto Stats,
-    IReadOnlyList<double> StudentAbsenceHours);
+    IReadOnlyList<double> StudentAbsenceHours)
+{
+    public int TotalRecords { get; init; }
+    public double TotalDays { get; init; }
+}
 
 public sealed record SectionAbsenceDto(string? Section, double TotalHours, int StudentsCount);
 public sealed record MonthAbsenceDto(string? Month, double TotalHours);

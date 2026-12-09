@@ -53,6 +53,7 @@ public sealed class TeacherCorrectionUiTests
         editor.BeginCorrectionCommand.Execute(null);
         Assert.True(editor.CanEditFields);
         editor.FullName = "Confirmed";
+        editor.FunctionCode = "E003";
         messages.DuringConfirmation = async () =>
         {
             editor.FullName = "Later edit";
@@ -78,6 +79,8 @@ public sealed class TeacherCorrectionUiTests
         Assert.Contains(cycle, messages.Request.Message);
         Assert.Contains("Confirmed", messages.Request.Detail);
         Assert.Contains("سنوية", messages.Request.Detail);
+        Assert.Contains("عنوان المهمة: إدارة", messages.Request.Detail);
+        Assert.Contains("النطاق: مشترك على مستوى المؤسسة", messages.Request.Detail);
         Assert.False(editor.IsCorrectionMode);
         if (scenario == "relogin")
         {
@@ -91,6 +94,7 @@ public sealed class TeacherCorrectionUiTests
             .GetRequiredService<IDbContextFactory<Pencil2DbContext>>().CreateDbContextAsync();
         Teacher saved = (await check.Teachers.FindAsync(id))!;
         Assert.Equal(scenario == "confirm" ? "Confirmed" : "Original", saved.FullName);
+        Assert.Equal(scenario == "confirm" ? "إدارة" : null, saved.FunctionTitle);
         List<AuditLogEntry> audits = await check.AuditLog.Where(row =>
             row.EntityType == nameof(Teacher) && row.Action == AuditAction.Updated).ToListAsync();
         if (scenario == "confirm")
@@ -104,6 +108,41 @@ public sealed class TeacherCorrectionUiTests
         {
             Assert.Empty(audits);
         }
+    }
+
+    [Fact]
+    public async Task HistoricalDuplicatePprIsShownOnTheFieldBeforeConfirmation()
+    {
+        var clock = new FixedClock();
+        using TestHost host = new(encrypted: false, clock: clock);
+        var messages = new StubMessages { Confirmed = true, Reason = "Reason" };
+        var errors = new RecordingErrorSink();
+        host.Registrations.AddTeacherCorrections();
+        host.Registrations.AddSingleton<IMessageService>(messages);
+        host.Registrations.AddSingleton<ICommandErrorSink>(errors);
+        using ServiceProvider services = host.Registrations.BuildServiceProvider();
+        await services.GetRequiredService<Pencil2.App.Settings.IFirstRunSetup>()
+            .CreateInitialAdminAsync("admin", string.Empty, Password);
+        Assert.True((await services.GetRequiredService<LoginService>().LoginAsync("admin", Password)).Succeeded);
+        AppSession session = services.GetRequiredService<AppSession>();
+        await session.InitializeAfterLoginAsync();
+        int id = await SeedHistoricalTeacherAsync(host.DbPath, clock, session.ActiveCycle!);
+        await SeedHistoricalTeacherAsync(host.DbPath, clock, session.ActiveCycle!, ppr: "UI-2");
+        await session.SetActiveSchoolYearAsync(HistoricalYear);
+        TeacherEditorViewModel editor = services.GetRequiredService<TeacherEditorViewModel>();
+        Assert.True(await editor.BeginEditAsync(id));
+        editor.BeginCorrectionCommand.Execute(null);
+        editor.Ppr = "ui-٢";
+
+        await ((IAsyncRelayCommand)editor.CorrectCommand).ExecuteAsync(null);
+
+        Assert.NotNull(editor.PprError);
+        Assert.True(editor.CanEditFields);
+        Assert.Null(messages.Request);
+        Assert.Empty(errors.Reported);
+        await using Pencil2DbContext check = await services
+            .GetRequiredService<IDbContextFactory<Pencil2DbContext>>().CreateDbContextAsync();
+        Assert.Equal("UI-1", (await check.Teachers.FindAsync(id))!.Ppr);
     }
 
     [Fact]
@@ -165,11 +204,41 @@ public sealed class TeacherCorrectionUiTests
         Assert.Equal("Original", (await check.Teachers.FindAsync(id))!.FullName);
     }
 
-    private static async Task<int> SeedHistoricalTeacherAsync(string path, TimeProvider clock, string cycle)
+    [Fact]
+    public async Task SessionContextChangeExitsCorrectionModeAndRefreshesCanCorrect()
+    {
+        var clock = new FixedClock();
+        using TestHost host = new(encrypted: false, clock: clock);
+        host.Registrations.AddTeacherCorrections();
+        host.Registrations.AddSingleton<IMessageService>(new StubMessages());
+        using ServiceProvider services = host.Registrations.BuildServiceProvider();
+        await services.GetRequiredService<Pencil2.App.Settings.IFirstRunSetup>()
+            .CreateInitialAdminAsync("admin", string.Empty, Password);
+        Assert.True((await services.GetRequiredService<LoginService>().LoginAsync("admin", Password)).Succeeded);
+        AppSession session = services.GetRequiredService<AppSession>();
+        await session.InitializeAfterLoginAsync();
+        int id = await SeedHistoricalTeacherAsync(host.DbPath, clock, session.ActiveCycle!);
+        await session.SetActiveSchoolYearAsync(HistoricalYear);
+
+        TeacherEditorViewModel editor = services.GetRequiredService<TeacherEditorViewModel>();
+        Assert.True(await editor.BeginEditAsync(id));
+        editor.BeginCorrectionCommand.Execute(null);
+        Assert.True(editor.IsCorrectionMode);
+
+        // Role switch triggers ICorrectionSessionEvents.ContextChanged while editor is open.
+        SessionContext login = services.GetRequiredService<SessionContext>();
+        login.SignIn(login.Current! with { Role = Roles.Viewer });
+
+        Assert.False(editor.IsCorrectionMode);
+        Assert.False(editor.CanCorrect);
+        Assert.False(editor.CanEditFields);
+    }
+
+    private static async Task<int> SeedHistoricalTeacherAsync(string path, TimeProvider clock, string cycle, string ppr = "UI-1")
     {
         var factory = new Pencil2DbContextFactory(path, () => null, false, clock);
         await using Pencil2DbContext seed = factory.CreateDbContext();
-        var teacher = new Teacher { SchoolYear = HistoricalYear, FullName = "Original", Ppr = "UI-1" };
+        var teacher = new Teacher { SchoolYear = HistoricalYear, FullName = "Original", Ppr = ppr };
         seed.Teachers.Add(teacher);
         await seed.SaveChangesAsync();
         seed.TeacherCycleAffiliations.Add(new TeacherCycleAffiliation

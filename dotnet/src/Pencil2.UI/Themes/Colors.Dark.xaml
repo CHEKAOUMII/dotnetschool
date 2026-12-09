@@ -6,6 +6,14 @@
 
   <!-- Surfaces (warm espresso-charcoal & dark umber-slate to reduce blue-light glare at night) -->
   <SolidColorBrush x:Key="Pencil.Background" Color="#171614" />
+  <SolidColorBrush x:Key="Pencil.Results.Background" Color="#101319" />
+  <SolidColorBrush x:Key="Pencil.Results.Surface" Color="#161B23" />
+  <SolidColorBrush x:Key="Pencil.Results.Header" Color="#141820" />
+  <SolidColorBrush x:Key="Pencil.Results.Border" Color="#29313D" />
+  <SolidColorBrush x:Key="Pencil.Results.Text" Color="#E8ECF2" />
+  <SolidColorBrush x:Key="Pencil.Results.Muted" Color="#A9B5C6" />
+  <SolidColorBrush x:Key="Pencil.Results.ZeroRow" Color="#201A11" />
+  <SolidColorBrush x:Key="Pencil.Results.ZeroBorder" Color="#634915" />
   <SolidColorBrush x:Key="Pencil.Surface" Color="#22201D" />
   <SolidColorBrush x:Key="Pencil.SurfaceAlt" Color="#1B1917" />
   <SolidColorBrush x:Key="Pencil.Sidebar" Color="#191816" />
@@ -19,6 +27,7 @@
   <SolidColorBrush x:Key="Pencil.TextMain" Color="#EAE5DC" />
   <SolidColorBrush x:Key="Pencil.Print.Text" Color="#0F172A" />
   <SolidColorBrush x:Key="Pencil.Print.Heading" Color="#F1F5F9" />
+  <SolidColorBrush x:Key="Pencil.Print.Shade" Color="#E2E8F0" />
   <SolidColorBrush x:Key="Pencil.TextMuted" Color="#C4BEB4" />
   <SolidColorBrush x:Key="Pencil.TextLight" Color="#A8A298" />
 
@@ -92,7 +101,7 @@
   <SolidColorBrush x:Key="Pencil.GradeExcellent" Color="#4ADE80" />
   <SolidColorBrush x:Key="Pencil.GradeGood" Color="#A3E635" />
   <SolidColorBrush x:Key="Pencil.GradeAverage" Color="#FBBF24" />
-  <SolidColorBrush x:Key="Pencil.GradePoor" Color="#F87171" />
+  <SolidColorBrush x:Key="Pencil.GradePoor" Color="#F59AA8" />
 
   <!-- Utility -->
   <SolidColorBrush x:Key="Pencil.Export" Color="#34D399" />

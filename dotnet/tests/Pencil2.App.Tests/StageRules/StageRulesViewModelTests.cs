@@ -1,16 +1,23 @@
-// Task 8: StageRulesViewModel tests over hand-written fakes (no database, no WPF).
+// StageRules tests over hand-written fakes with no database.
 // The fakes record every read/write call and mutate their own rows, so the
 // reload-after-write behaviour is observable exactly as it is in production.
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.StageRules;
+using Pencil2.App.StageRules.Views;
 using Pencil2.App.Tests.TestDoubles;
+using Pencil2.App.Tests.TestSupport;
 using Pencil2.Application.StageRules;
 using Pencil2.Domain.Grading;
 using Xunit;
 
 namespace Pencil2.App.Tests.StageRules;
 
+[Collection(WpfUiCollectionDefinition.Name)]
 public sealed class StageRulesViewModelTests
 {
     // ------------------------------------------------------------------ fakes
@@ -45,7 +52,21 @@ public sealed class StageRulesViewModelTests
 
         public int CatalogCalls { get; private set; }
 
-        public int CoefficientCalls { get; private set; }
+        private int coefficientCalls;
+
+        public int CoefficientCalls => coefficientCalls;
+
+        public int CoefficientEntries { get; private set; }
+
+        public TaskCompletionSource<bool>? CoefficientGate { get; set; }
+
+        public TaskCompletionSource<bool>? ExamCountGate { get; set; }
+
+        public Action? OnCoefficients { get; set; }
+
+        public bool FailCoefficients { get; set; }
+
+        public bool AppendLogOnWrite { get; set; }
 
         public int ExamCountCalls { get; private set; }
 
@@ -56,10 +77,6 @@ public sealed class StageRulesViewModelTests
         public int LabelCalls { get; private set; }
 
         public int ChangeLogCalls { get; private set; }
-
-        public string? LastCoefficientLevel { get; private set; }
-
-        public string? LastCoefficientStream { get; private set; }
 
         public int TotalCalls =>
             CatalogCalls + CoefficientCalls + ExamCountCalls + WeightCalls + MissingCalls +
@@ -72,12 +89,22 @@ public sealed class StageRulesViewModelTests
             return Task.FromResult(Catalogs);
         }
 
-        public Task<IReadOnlyList<CoefficientRuleView>> GetCoefficientsAsync(
+        public async Task<IReadOnlyList<CoefficientRuleView>> GetCoefficientsAsync(
             string schoolYear, string cycleCode, string? levelCode, string? streamCode, CancellationToken ct = default)
         {
-            CoefficientCalls++;
-            LastCoefficientLevel = levelCode;
-            LastCoefficientStream = streamCode;
+            Interlocked.Increment(ref coefficientCalls);
+            OnCoefficients?.Invoke();
+            if (FailCoefficients)
+            {
+                throw new InvalidOperationException("coefficient read failed");
+            }
+
+            if (CoefficientGate is not null)
+            {
+                await CoefficientGate.Task.WaitAsync(ct).ConfigureAwait(false);
+            }
+
+            CoefficientEntries++;
             IEnumerable<CoefficientRuleView> rows = CoefficientRows
                 .Where(row => string.Equals(row.CycleCode, cycleCode, StringComparison.Ordinal));
             if (!string.IsNullOrEmpty(levelCode))
@@ -90,15 +117,19 @@ public sealed class StageRulesViewModelTests
                 rows = rows.Where(row => string.Equals(row.StreamCode, streamCode, StringComparison.Ordinal));
             }
 
-            return Task.FromResult<IReadOnlyList<CoefficientRuleView>>(rows.ToList());
+            return rows.ToList();
         }
 
-        public Task<IReadOnlyList<ExamCountRuleView>> GetExamCountsAsync(
+        public async Task<IReadOnlyList<ExamCountRuleView>> GetExamCountsAsync(
             string schoolYear, string cycleCode, CancellationToken ct = default)
         {
             ExamCountCalls++;
-            return Task.FromResult<IReadOnlyList<ExamCountRuleView>>(
-                ExamCountRows.Where(row => string.Equals(row.CycleCode, cycleCode, StringComparison.Ordinal)).ToList());
+            if (ExamCountGate is not null)
+            {
+                await ExamCountGate.Task.WaitAsync(ct).ConfigureAwait(false);
+            }
+
+            return ExamCountRows.Where(row => string.Equals(row.CycleCode, cycleCode, StringComparison.Ordinal)).ToList();
         }
 
         public Task<IReadOnlyList<SubjectWeightRuleView>> GetWeightsAsync(
@@ -133,6 +164,12 @@ public sealed class StageRulesViewModelTests
             string schoolYear, CoefficientEdit edit, string? reason, string? memoRef, CancellationToken ct = default)
         {
             CoefficientWrites.Add(new CoefficientWrite(edit, reason, memoRef));
+            if (AppendLogOnWrite)
+            {
+                LogRows.Add(new RuleChangeLogView(
+                    99, DateTime.UtcNow, "principal", ReferenceDataTables.Coefficients, 1,
+                    "{\"subject_code\":\"MATH\"}", "upsert_custom", null, "{\"coefficient\":6}", reason, memoRef));
+            }
             int index = CoefficientRows.FindIndex(row =>
                 string.Equals(row.LevelCode, edit.LevelCode, StringComparison.Ordinal) &&
                 string.Equals(row.StreamCode, edit.StreamCode, StringComparison.Ordinal) &&
@@ -178,8 +215,10 @@ public sealed class StageRulesViewModelTests
             string schoolYear, SubjectWeightEdit edit, string? reason, string? memoRef, CancellationToken ct = default)
         {
             WeightWrites.Add(new WeightWrite(edit, reason, memoRef));
+            string targetLevel = string.IsNullOrWhiteSpace(edit.LevelCode) ? "*" : edit.LevelCode;
             int index = WeightRows.FindIndex(
-                row => string.Equals(row.SubjectCode, edit.SubjectCode, StringComparison.Ordinal));
+                row => string.Equals(row.LevelCode, targetLevel, StringComparison.Ordinal) &&
+                       string.Equals(row.SubjectCode, edit.SubjectCode, StringComparison.Ordinal));
             if (index >= 0)
             {
                 SubjectWeightRuleView current = WeightRows[index];
@@ -244,11 +283,12 @@ public sealed class StageRulesViewModelTests
         }
 
         public Task<RuleEditResult> ResetWeightToOfficialAsync(
-            string schoolYear, string cycleCode, string subjectCode,
+            string schoolYear, string cycleCode, string levelCode, string subjectCode,
             string? reason, string? memoRef, CancellationToken ct = default)
         {
             int index = WeightRows.FindIndex(
-                row => string.Equals(row.SubjectCode, subjectCode, StringComparison.Ordinal));
+                row => string.Equals(row.LevelCode, levelCode, StringComparison.Ordinal) &&
+                       string.Equals(row.SubjectCode, subjectCode, StringComparison.Ordinal));
             if (index >= 0)
             {
                 SubjectWeightRuleView current = WeightRows[index];
@@ -477,12 +517,12 @@ public sealed class StageRulesViewModelTests
         StageRulesViewModel viewModel = CreateViewModel(service);
         await viewModel.LoadAsync();
 
-        viewModel.BeginAddWeight("MATH");
+        viewModel.BeginAddWeight(subjectCode: "MATH");
 
         RuleEditViewModel edit = viewModel.ActiveEdit!;
         Assert.Equal(0m, edit.ExamWeightPercent);
         Assert.Equal(0m, edit.ActivityWeightPercent);
-        Assert.False(viewModel.ShowRuleLevelPicker);
+        Assert.True(viewModel.ShowRuleLevelPicker);
         Assert.False(viewModel.ShowRuleStreamPicker);
     }
 
@@ -496,6 +536,7 @@ public sealed class StageRulesViewModelTests
             [new ReferenceDataSubjectOption("TRANSLATION", "الترجمة")]));
         StageRulesViewModel viewModel = CreateViewModel(service);
         await viewModel.LoadAsync();
+        await viewModel.SelectSectionAsync(StageRulesSection.MissingRules);
 
         Assert.False(viewModel.ResolveMissingCommand.CanExecute(null));
         viewModel.SelectedMissingRule = viewModel.MissingRules.Single(row => row.StreamCode == "2BACSVT");
@@ -540,7 +581,7 @@ public sealed class StageRulesViewModelTests
         service.ExamCountRows.Add(new ExamCountRuleView(
             CycleCodes.Qualifiant, "TC", "MATH", "الرياضيات", 3, null, 3, "official", false));
         service.WeightRows.Add(new SubjectWeightRuleView(
-            CycleCodes.Qualifiant, "MATH", "الرياضيات", 7500, 2500, null, null, 7500, 2500, "official", false));
+            CycleCodes.Qualifiant, "*", "MATH", "الرياضيات", 7500, 2500, null, null, 7500, 2500, "official", false));
         service.MissingRows.Add(new MissingRuleView(CycleCodes.Qualifiant, "2BAC", "2BACSVT", "coefficient"));
         service.LabelRows.Add(new LookupLabelView(
             ReferenceDataTables.Levels, "TC", CycleCodes.Qualifiant, "الجذع المشترك", null, "الجذع المشترك", false));
@@ -558,13 +599,11 @@ public sealed class StageRulesViewModelTests
         Assert.False(viewModel.IsBusy);
         Assert.Null(viewModel.ErrorCode);
         Assert.Single(viewModel.Coefficients);
-        Assert.Single(viewModel.ExamCounts);
-        Assert.Single(viewModel.Weights);
-        Assert.Single(viewModel.MissingRules);
-        Assert.Single(viewModel.Labels);
-        Assert.Equal(2, viewModel.ChangeLog.Count);
-        Assert.Equal(2, viewModel.ChangeLog[0].Id);
-        Assert.Equal(1, viewModel.ChangeLog[1].Id);
+        Assert.Empty(viewModel.ExamCounts);
+        Assert.Empty(viewModel.Weights);
+        Assert.Empty(viewModel.MissingRules);
+        Assert.Empty(viewModel.Labels);
+        Assert.Empty(viewModel.ChangeLog);
         Assert.Single(viewModel.Cycles);
         Assert.Single(viewModel.Levels);
         Assert.Single(viewModel.Streams);
@@ -573,8 +612,29 @@ public sealed class StageRulesViewModelTests
         Assert.Equal("الرياضيات", viewModel.Coefficients[0].SubjectLabel);
         Assert.Equal(1, service.CatalogCalls);
         Assert.Equal(1, service.CoefficientCalls);
-        Assert.Equal(1, service.ChangeLogCalls);
+        Assert.Equal(0, service.ExamCountCalls);
+        Assert.Equal(0, service.WeightCalls);
+        Assert.Equal(0, service.MissingCalls);
+        Assert.Equal(0, service.LabelCalls);
+        Assert.Equal(0, service.ChangeLogCalls);
+        Assert.Contains("1 معاملًا", viewModel.StatusMessage, StringComparison.Ordinal);
+        Assert.DoesNotContain("قاعدة ناقصة", viewModel.StatusMessage, StringComparison.Ordinal);
         Assert.True(viewModel.RefreshCommand.CanExecute(null));
+
+        await viewModel.SelectSectionAsync(StageRulesSection.ExamCounts);
+        await viewModel.SelectSectionAsync(StageRulesSection.Weights);
+        await viewModel.SelectSectionAsync(StageRulesSection.MissingRules);
+        await viewModel.SelectSectionAsync(StageRulesSection.Labels);
+        await viewModel.SelectSectionAsync(StageRulesSection.ChangeLog);
+
+        Assert.Single(viewModel.ExamCounts);
+        Assert.Single(viewModel.Weights);
+        Assert.Single(viewModel.MissingRules);
+        Assert.Single(viewModel.Labels);
+        Assert.Equal(2, viewModel.ChangeLog.Count);
+        Assert.Equal(2, viewModel.ChangeLog[0].Id);
+        Assert.Equal(1, viewModel.ChangeLog[1].Id);
+        Assert.Contains("1 قاعدة ناقصة", viewModel.StatusMessage, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -594,9 +654,15 @@ public sealed class StageRulesViewModelTests
     }
 
     [Fact]
-    public async Task LevelAndStreamFiltersNarrowTheCoefficientRowsAndReachTheService()
+    public async Task SelectingLevelAndStreamFiltersCoefficientsImmediately()
     {
         FakeReferenceDataService service = ServiceWithCatalogs();
+        service.Catalogs = service.Catalogs with
+        {
+            Levels = [.. service.Catalogs.Levels, new ReferenceDataOption("1BAC", "الأولى بكالوريا")],
+            Streams = [.. service.Catalogs.Streams, new ReferenceDataOption("TCLSH", "الآداب والعلوم الإنسانية"),
+                new ReferenceDataOption("1BACSM", "العلوم الرياضية")],
+        };
         service.CoefficientRows.Add(Coefficient("TC", "TCS", "MATH", 4));
         service.CoefficientRows.Add(Coefficient("TC", "TCLSH", "PHYSICS", 2));
         service.CoefficientRows.Add(Coefficient("1BAC", "1BACSM", "MATH", 5));
@@ -605,25 +671,116 @@ public sealed class StageRulesViewModelTests
         Assert.Equal(3, viewModel.Coefficients.Count);
 
         viewModel.SelectedLevelCode = "TC";
-        await viewModel.ApplyFiltersAsync();
 
-        Assert.Equal("TC", service.LastCoefficientLevel);
         Assert.Equal(2, viewModel.Coefficients.Count);
         Assert.All(viewModel.Coefficients, row => Assert.Equal("TC", row.LevelCode));
 
         viewModel.SelectedStreamCode = "TCLSH";
-        await viewModel.ApplyFiltersAsync();
 
-        Assert.Equal("TCLSH", service.LastCoefficientStream);
         CoefficientRowViewModel only = Assert.Single(viewModel.Coefficients);
         Assert.Equal("TCLSH", only.StreamCode);
+        viewModel.SelectedCoefficient = only;
+
+        viewModel.SelectedLevelCode = "1BAC";
+        Assert.Equal(string.Empty, viewModel.SelectedStreamCode);
+        Assert.Equal("1BAC", Assert.Single(viewModel.Coefficients).LevelCode);
+        Assert.Null(viewModel.SelectedCoefficient);
 
         viewModel.SelectedLevelCode = string.Empty;
-        viewModel.SelectedStreamCode = string.Empty;
-        await viewModel.ApplyFiltersAsync();
-        Assert.Null(service.LastCoefficientLevel);
-        Assert.Null(service.LastCoefficientStream);
         Assert.Equal(3, viewModel.Coefficients.Count);
+        Assert.Equal(1, service.CoefficientCalls);
+    }
+
+    [Theory]
+    [InlineData(StageRulesSection.Coefficients)]
+    [InlineData(StageRulesSection.ExamCounts)]
+    [InlineData(StageRulesSection.Weights)]
+    public Task LevelPickerFiltersTheRenderedTableWithActionsAboveIt(StageRulesSection section) =>
+        WpfTestApp.Run(async () =>
+        {
+            FakeReferenceDataService service = ServiceWithCatalogs();
+            service.Catalogs = service.Catalogs with
+            {
+                Levels = [.. service.Catalogs.Levels, new ReferenceDataOption("1BAC", "الأولى بكالوريا")],
+            };
+            foreach ((string level, string stream) in new[] { ("TC", "TCS"), ("1BAC", "1BACSE") })
+            {
+                service.CoefficientRows.Add(Coefficient(level, stream, "MATH", 4));
+                service.ExamCountRows.Add(new ExamCountRuleView(CycleCodes.Qualifiant, level,
+                    "MATH", "الرياضيات", 3, null, 3, "official", false));
+                service.WeightRows.Add(new SubjectWeightRuleView(CycleCodes.Qualifiant, level,
+                    "MATH", "الرياضيات", 10000, 0, null, null, 10000, 0, "official", false));
+            }
+
+            using StageRulesViewModel model = CreateViewModel(service);
+            var view = new StageRulesView { DataContext = model };
+            await model.LoadAsync();
+            view.Measure(new Size(800, 700));
+            view.Arrange(new Rect(0, 0, 800, 700));
+            TabControl tabs = Assert.Single(VisualChildren<TabControl>(view));
+            tabs.SelectedIndex = (int)section;
+            await model.SelectSectionAsync(section);
+            view.UpdateLayout();
+
+            var (editCommand, addCommand) = section switch
+            {
+                StageRulesSection.Coefficients => (model.EditCoefficientCommand, model.AddCoefficientCommand),
+                StageRulesSection.ExamCounts => (model.EditExamCountCommand, model.AddExamCountCommand),
+                _ => (model.EditWeightCommand, model.AddWeightCommand),
+            };
+            ComboBox levelPicker = Assert.Single(VisualChildren<ComboBox>(tabs),
+                picker => ReferenceEquals(picker.ItemsSource, model.LevelFilterOptions));
+            DataGrid table = Assert.Single(VisualChildren<DataGrid>(tabs));
+            Button edit = Assert.Single(VisualChildren<Button>(tabs), button => button.Command == editCommand);
+            Button add = Assert.Single(VisualChildren<Button>(tabs), button => button.Command == addCommand);
+
+            double tableTop = table.TranslatePoint(new Point(0, 0), view).Y;
+            Assert.True(edit.TranslatePoint(new Point(0, edit.ActualHeight), view).Y < tableTop);
+            Assert.True(add.TranslatePoint(new Point(0, add.ActualHeight), view).Y < tableTop);
+            Assert.Equal(2, table.Items.Count);
+
+            const string updatedLevelLabel = "السنة الأولى بكالوريا";
+            service.Catalogs = service.Catalogs with
+            {
+                Levels = service.Catalogs.Levels.Select(option =>
+                    option.Code == "1BAC" ? option with { Label = updatedLevelLabel } : option).ToArray(),
+            };
+
+            levelPicker.SelectedValue = "1BAC";
+            Assert.Single(table.Items);
+            table.SelectedIndex = 0;
+            Assert.True(edit.IsEnabled);
+            await ((IAsyncRelayCommand)edit.Command).ExecuteAsync(null);
+            Assert.Equal("1BAC", model.ActiveEdit?.LevelCode);
+            model.CancelEdit();
+
+            await ((IAsyncRelayCommand)add.Command).ExecuteAsync(null);
+            Assert.Equal("1BAC", model.ActiveEdit?.LevelCode);
+            model.CancelEdit();
+
+            await model.RefreshAsync();
+            Assert.Equal("1BAC", levelPicker.SelectedValue);
+            Assert.Equal(updatedLevelLabel, Assert.IsType<ReferenceDataOption>(levelPicker.SelectedItem).Label);
+            Assert.Single(table.Items);
+            levelPicker.SelectedValue = string.Empty;
+            Assert.Equal(2, table.Items.Count);
+        });
+
+    private static IEnumerable<T> VisualChildren<T>(DependencyObject parent) where T : DependencyObject
+    {
+        for (int index = 0; index < VisualTreeHelper.GetChildrenCount(parent); index++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(parent, index);
+            if (child is T match)
+            {
+                yield return match;
+            }
+
+            foreach (T descendant in VisualChildren<T>(child))
+            {
+                yield return descendant;
+            }
+        }
     }
 
     [Fact]
@@ -670,9 +827,10 @@ public sealed class StageRulesViewModelTests
         service.ExamCountRows.Add(new ExamCountRuleView(
             CycleCodes.Qualifiant, "*", "MATH", "الرياضيات", 3, null, 3, "official", false));
         service.WeightRows.Add(new SubjectWeightRuleView(
-            CycleCodes.Qualifiant, "MATH", "الرياضيات", 7500, 2500, null, null, 7500, 2500, "official", false));
+            CycleCodes.Qualifiant, "*", "MATH", "الرياضيات", 7500, 2500, null, null, 7500, 2500, "official", false));
         StageRulesViewModel viewModel = CreateViewModel(service);
         await viewModel.LoadAsync();
+        await viewModel.SelectSectionAsync(StageRulesSection.ExamCounts);
 
         viewModel.BeginEditExamCount(Assert.Single(viewModel.ExamCounts));
         RuleEditViewModel edit = viewModel.ActiveEdit
@@ -688,6 +846,7 @@ public sealed class StageRulesViewModelTests
         Assert.Equal("تعديل عدد الفروض", examWrite.Reason);
         Assert.Equal(4, Assert.Single(viewModel.ExamCounts).EffectiveExamCount);
 
+        await viewModel.SelectSectionAsync(StageRulesSection.Weights);
         viewModel.BeginEditWeight(Assert.Single(viewModel.Weights));
         edit = viewModel.ActiveEdit ?? throw new InvalidOperationException("The weight panel did not open.");
         edit.ExamWeightPercent = 60m;
@@ -804,6 +963,7 @@ public sealed class StageRulesViewModelTests
 
         cycles.ActiveCycle = CycleCodes.Qualifiant;
         await viewModel.LoadAsync();
+        await viewModel.SelectSectionAsync(StageRulesSection.MissingRules);
         Assert.Contains(
             viewModel.MissingRules,
             row => row.LevelCode == "2BAC" && row.StreamCode == "2BACSVT" && row.Kind == "coefficient");
@@ -811,6 +971,7 @@ public sealed class StageRulesViewModelTests
         // The collegial weight gap is the seeded TECHNOLOGY subject without a weight row.
         cycles.ActiveCycle = CycleCodes.Collegial;
         await viewModel.LoadAsync();
+        await viewModel.SelectSectionAsync(StageRulesSection.MissingRules);
         Assert.Contains(
             viewModel.MissingRules,
             row => row.LevelCode == "3APIC" && row.Kind == "weight" && row.StreamDisplay == "كل المسالك");
@@ -828,6 +989,7 @@ public sealed class StageRulesViewModelTests
         StageRulesViewModel viewModel = CreateViewModel(service, authorizer: authorizer);
 
         await viewModel.LoadAsync();
+        await viewModel.SelectSectionAsync(StageRulesSection.Labels);
 
         Assert.False(viewModel.CanEdit);
         Assert.True(viewModel.IsReadOnly);
@@ -852,6 +1014,7 @@ public sealed class StageRulesViewModelTests
         service.CoefficientRows.Add(Coefficient("TC", "TCS", "MATH", 4, source: "custom", custom: 5));
         StageRulesViewModel viewModel = CreateViewModel(service);
         await viewModel.LoadAsync();
+        await viewModel.SelectSectionAsync(StageRulesSection.ChangeLog);
         int logReadsBeforeReset = service.ChangeLogCalls;
         CoefficientRowViewModel row = Assert.Single(viewModel.Coefficients);
         Assert.True(row.HasCustom);
@@ -886,6 +1049,7 @@ public sealed class StageRulesViewModelTests
             ReferenceDataTables.Levels, "TC", CycleCodes.Qualifiant, "الجذع المشترك", null, "الجذع المشترك", false));
         StageRulesViewModel viewModel = CreateViewModel(service);
         await viewModel.LoadAsync();
+        await viewModel.SelectSectionAsync(StageRulesSection.Labels);
         LabelRowViewModel row = Assert.Single(viewModel.Labels);
 
         viewModel.BeginEditLabel(row);
@@ -939,6 +1103,376 @@ public sealed class StageRulesViewModelTests
         Assert.Empty(viewModel.ChangeLog);
         Assert.False(viewModel.IsBusy);
         Assert.True(viewModel.IsInitialized);
+    }
+
+    [Fact]
+    public async Task ActiveCycleFiltersLevelsStreamsRulesAndChangeLogAcrossTabs()
+    {
+        FakeReferenceDataService service = new()
+        {
+            Catalogs = new ReferenceDataCatalogs(
+                [
+                    new ReferenceDataOption(CycleCodes.Collegial, "الثانوي الإعدادي"),
+                    new ReferenceDataOption(CycleCodes.Qualifiant, "الثانوي التأهيلي"),
+                ],
+                [
+                    new ReferenceDataOption("*", "*"),
+                    new ReferenceDataOption("1APIC", "الأولى إعدادي"),
+                    new ReferenceDataOption("TC", "الجذع المشترك"),
+                    new ReferenceDataOption("2BAC", "الثانية باكالوريا"),
+                    new ReferenceDataOption("TCSF", "مسلك مشتق"),
+                ],
+                [
+                    new ReferenceDataOption("*", "*"),
+                    new ReferenceDataOption("TCS", "الجذع المشترك العلمي"),
+                    new ReferenceDataOption("2BACSP", "الثانية باك فيزيائية"),
+                ],
+                [new ReferenceDataSubjectOption("MATH", "الرياضيات")]),
+        };
+        service.CoefficientRows.Add(Coefficient("TC", "TCS", "MATH", 4));
+        service.CoefficientRows.Add(Coefficient("1APIC", "*", "MATH", 5));
+        service.CoefficientRows.Add(Coefficient("TCSF", "*", "MATH", 4));
+        service.ExamCountRows.Add(new ExamCountRuleView(CycleCodes.Qualifiant, "TC", "MATH", "الرياضيات", 3, null, 3, "official", false));
+        service.ExamCountRows.Add(new ExamCountRuleView(CycleCodes.Qualifiant, "1APIC", "MATH", "الرياضيات", 3, null, 3, "official", false));
+        service.LabelRows.Add(new LookupLabelView(ReferenceDataTables.Levels, "TC", CycleCodes.Qualifiant, "الجذع المشترك", null, "الجذع المشترك", false));
+        service.LabelRows.Add(new LookupLabelView(ReferenceDataTables.Levels, "TCSF", CycleCodes.Qualifiant, "مسلك مشتق", null, "مسلك مشتق", true));
+        service.LabelRows.Add(new LookupLabelView(ReferenceDataTables.Levels, "1APIC", CycleCodes.Collegial, "الأولى إعدادي", null, "الأولى إعدادي", false));
+        service.LabelRows.Add(new LookupLabelView(ReferenceDataTables.Subjects, "MATH", null, "الرياضيات", null, "الرياضيات", false));
+        service.MissingRows.Add(new MissingRuleView(CycleCodes.Qualifiant, "2BAC", "2BACSVT", MissingRuleKinds.Coefficient));
+        service.MissingRows.Add(new MissingRuleView(CycleCodes.Qualifiant, "TCSF", "*", MissingRuleKinds.Coefficient));
+        service.LogRows.Add(new RuleChangeLogView(1, new DateTime(2026, 1, 1, 8, 0, 0, DateTimeKind.Utc), "admin",
+            ReferenceDataTables.Coefficients, 1, "{\"cycle_code\":\"secondary_qualifiant\",\"level_code\":\"TC\"}", "upsert_custom", null, null, "تأهيلي", null));
+        service.LogRows.Add(new RuleChangeLogView(2, new DateTime(2026, 1, 2, 8, 0, 0, DateTimeKind.Utc), "admin",
+            ReferenceDataTables.Coefficients, 1, "{\"cycle_code\":\"secondary_collegial\",\"level_code\":\"1APIC\"}", "upsert_custom", null, null, "إعدادي", null));
+        service.LogRows.Add(Log(id: 3, changedAt: new DateTime(2026, 1, 3, 8, 0, 0, DateTimeKind.Utc)));
+
+        FakeCycleProvider cycles = new() { ActiveCycle = CycleCodes.Qualifiant };
+        StageRulesViewModel viewModel = CreateViewModel(service, cycles: cycles);
+
+        await viewModel.LoadAsync();
+        await viewModel.SelectSectionAsync(StageRulesSection.ExamCounts);
+        await viewModel.SelectSectionAsync(StageRulesSection.Labels);
+        await viewModel.SelectSectionAsync(StageRulesSection.MissingRules);
+        await viewModel.SelectSectionAsync(StageRulesSection.ChangeLog);
+
+        Assert.Equal(["TC", "2BAC"], viewModel.Levels.Select(option => option.Code).ToArray());
+        Assert.Equal(["", "TC", "2BAC"], viewModel.LevelFilterOptions.Select(option => option.Code).ToArray());
+        Assert.Equal(["*", "TC", "2BAC"], viewModel.RuleLevelOptions.Select(option => option.Code).ToArray());
+        Assert.True(viewModel.HasStreams);
+        Assert.Single(viewModel.Coefficients);
+        Assert.Equal("TC", viewModel.Coefficients[0].LevelCode);
+        Assert.Single(viewModel.ExamCounts);
+        Assert.Equal("TC", viewModel.ExamCounts[0].LevelCode);
+        Assert.Equal(["TC"], viewModel.Labels.Where(row => row.TableName == ReferenceDataTables.Levels).Select(row => row.Code).ToArray());
+        Assert.Single(viewModel.MissingRules);
+        Assert.Equal("2BAC", viewModel.MissingRules[0].LevelCode);
+        Assert.Equal([3, 1], viewModel.ChangeLog.Select(row => row.Id).ToArray());
+        Assert.Contains("الثانوي التأهيلي", viewModel.ContextBadge, StringComparison.Ordinal);
+
+        // Selecting a qualifiant level narrows stream filter options to streams of that level.
+        viewModel.SelectedLevelCode = "TC";
+        Assert.Equal(["", "TCS"], viewModel.StreamFilterOptions.Select(option => option.Code).ToArray());
+
+        // Switching to collegial shows only collegial levels, hides streams, and keeps only collegial/global logs.
+        cycles.ActiveCycle = CycleCodes.Collegial;
+        await viewModel.LoadAsync();
+        await viewModel.SelectSectionAsync(StageRulesSection.Labels);
+        await viewModel.SelectSectionAsync(StageRulesSection.ChangeLog);
+
+        Assert.Equal(["1APIC"], viewModel.Levels.Select(option => option.Code).ToArray());
+        Assert.False(viewModel.HasStreams);
+        Assert.Equal(["1APIC"], viewModel.Labels.Where(row => row.TableName == ReferenceDataTables.Levels).Select(row => row.Code).ToArray());
+        Assert.Equal([3, 2], viewModel.ChangeLog.Select(row => row.Id).ToArray());
+    }
+
+    [Fact]
+    public async Task SelectedExamCountAndWeightLevelCodesFilterReactively()
+    {
+        FakeReferenceDataService service = new()
+        {
+            Catalogs = new ReferenceDataCatalogs(
+                [new ReferenceDataOption(CycleCodes.Qualifiant, "الثانوي التأهيلي")],
+                [
+                    new ReferenceDataOption("*", "*"),
+                    new ReferenceDataOption("TC", "الجذع المشترك"),
+                    new ReferenceDataOption("1BAC", "الأولى باكالوريا"),
+                ],
+                [new ReferenceDataOption("TCS", "الجذع المشترك العلمي")],
+                [new ReferenceDataSubjectOption("MATH", "الرياضيات"), new ReferenceDataSubjectOption("ARABIC", "اللغة العربية")]),
+        };
+        service.ExamCountRows.Add(new ExamCountRuleView(CycleCodes.Qualifiant, "TC", "MATH", "الرياضيات", 3, null, 3, "official", false));
+        service.ExamCountRows.Add(new ExamCountRuleView(CycleCodes.Qualifiant, "1BAC", "ARABIC", "اللغة العربية", 2, null, 2, "official", false));
+        service.WeightRows.Add(new SubjectWeightRuleView(CycleCodes.Qualifiant, "TC", "MATH", "الرياضيات", 10000, 0, null, null, 10000, 0, "official", false));
+        service.WeightRows.Add(new SubjectWeightRuleView(CycleCodes.Qualifiant, "1BAC", "ARABIC", "اللغة العربية", 7500, 2500, null, null, 7500, 2500, "official", false));
+
+        StageRulesViewModel viewModel = CreateViewModel(service);
+        await viewModel.LoadAsync();
+        await viewModel.SelectSectionAsync(StageRulesSection.ExamCounts);
+        await viewModel.SelectSectionAsync(StageRulesSection.Weights);
+
+        Assert.Equal(2, viewModel.ExamCounts.Count);
+        Assert.Equal(2, viewModel.Weights.Count);
+
+        viewModel.SelectedExamCountLevelCode = "TC";
+        Assert.Equal(["TC"], viewModel.ExamCounts.Select(row => row.LevelCode).ToArray());
+        viewModel.SelectedExamCountLevelCode = string.Empty;
+        Assert.Equal(2, viewModel.ExamCounts.Count);
+
+        viewModel.SelectedWeightLevelCode = "1BAC";
+        Assert.Equal(["1BAC"], viewModel.Weights.Select(row => row.LevelCode).ToArray());
+        viewModel.SelectedWeightLevelCode = string.Empty;
+        Assert.Equal(2, viewModel.Weights.Count);
+    }
+
+    [Fact]
+    public async Task CoefficientSumDisplayShowsSumOnlyForSingleLevelStreamContext()
+    {
+        FakeReferenceDataService service = new()
+        {
+            Catalogs = new ReferenceDataCatalogs(
+                [new ReferenceDataOption(CycleCodes.Qualifiant, "الثانوي التأهيلي")],
+                [
+                    new ReferenceDataOption("TC", "الجذع المشترك"),
+                    new ReferenceDataOption("1BAC", "الأولى باكالوريا"),
+                ],
+                [
+                    new ReferenceDataOption("TCS", "الجذع المشترك العلمي"),
+                    new ReferenceDataOption("1BACSE", "العلوم التجريبية"),
+                ],
+                [new ReferenceDataSubjectOption("MATH", "الرياضيات"), new ReferenceDataSubjectOption("ARABIC", "اللغة العربية")]),
+        };
+        service.CoefficientRows.Add(Coefficient("TC", "TCS", "MATH", 4));
+        service.CoefficientRows.Add(Coefficient("TC", "TCS", "ARABIC", 2));
+        service.CoefficientRows.Add(Coefficient("1BAC", "1BACSE", "MATH", 7));
+
+        StageRulesViewModel viewModel = CreateViewModel(service);
+        await viewModel.LoadAsync();
+
+        // Mixed levels/streams -> empty summary.
+        Assert.Equal(string.Empty, viewModel.CoefficientSumDisplay);
+
+        viewModel.SelectedLevelCode = "TC";
+        viewModel.SelectedStreamCode = "TCS";
+
+        Assert.Equal("مجموع المعاملات: 6", viewModel.CoefficientSumDisplay);
+    }
+
+    [Fact]
+    public async Task BeginAddWeightShowsLevelPickerAndSavesSelectedLevelCode()
+    {
+        FakeReferenceDataService service = new()
+        {
+            Catalogs = new ReferenceDataCatalogs(
+                [new ReferenceDataOption(CycleCodes.Qualifiant, "الثانوي التأهيلي")],
+                [new ReferenceDataOption("*", "*"), new ReferenceDataOption("TC", "الجذع المشترك")],
+                [],
+                [new ReferenceDataSubjectOption("MATH", "الرياضيات")]),
+        };
+
+        StageRulesViewModel viewModel = CreateViewModel(service);
+        await viewModel.LoadAsync();
+
+        viewModel.BeginAddWeight("TC");
+
+        Assert.True(viewModel.IsEditing);
+        Assert.True(viewModel.ShowRuleLevelPicker);
+        Assert.False(viewModel.ShowRuleStreamPicker);
+        Assert.Equal("TC", viewModel.ActiveEdit!.LevelCode);
+
+        viewModel.ActiveEdit.SubjectCode = "MATH";
+        viewModel.ActiveEdit.ExamWeightPercent = 80m;
+        viewModel.ActiveEdit.ActivityWeightPercent = 20m;
+        viewModel.ActiveEdit.Reason = "نسبة خاصة بالجذع";
+        await viewModel.SaveEditAsync();
+
+        FakeReferenceDataService.WeightWrite write = Assert.Single(service.WeightWrites);
+        Assert.Equal("TC", write.Edit.LevelCode);
+        Assert.Equal("MATH", write.Edit.SubjectCode);
+        Assert.Equal(8000, write.Edit.ExamWeightBps);
+        Assert.Equal(2000, write.Edit.ActivityWeightBps);
+    }
+
+    [Fact]
+    public async Task FailedCoefficientLoadStaysRetryableAndDoesNotReadTheChangeLog()
+    {
+        FakeReferenceDataService service = ServiceWithCatalogs();
+        service.CoefficientRows.Add(Coefficient("TC", "TCS", "MATH", 4));
+        service.FailCoefficients = true;
+        StageRulesViewModel viewModel = CreateViewModel(service);
+
+        await viewModel.LoadAsync();
+
+        Assert.False(viewModel.IsInitialized);
+        Assert.False(viewModel.IsBusy);
+        Assert.True(viewModel.HasSectionError);
+        Assert.True(viewModel.RetrySectionCommand.CanExecute(null));
+        Assert.Equal(0, service.ChangeLogCalls);
+        Assert.Empty(viewModel.Coefficients);
+
+        service.FailCoefficients = false;
+        await ((IAsyncRelayCommand)viewModel.RetrySectionCommand).ExecuteAsync(null);
+
+        Assert.True(viewModel.IsInitialized);
+        Assert.False(viewModel.HasSectionError);
+        Assert.Single(viewModel.Coefficients);
+        Assert.Equal(0, service.ChangeLogCalls);
+        Assert.Equal(0, service.ExamCountCalls);
+    }
+
+    [Fact]
+    public async Task CoefficientReadDoesNotCaptureTheCallerSynchronizationContext()
+    {
+        FakeReferenceDataService service = ServiceWithCatalogs();
+        bool readWithoutContext = false;
+        service.OnCoefficients = () => readWithoutContext = SynchronizationContext.Current is null;
+        StageRulesViewModel viewModel = CreateViewModel(service);
+        SynchronizationContext? previous = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(new SynchronizationContext());
+        try
+        {
+            await viewModel.LoadAsync();
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+
+        Assert.True(readWithoutContext);
+        Assert.True(viewModel.IsInitialized);
+    }
+
+    [Fact]
+    public async Task SupersededCoefficientLoadDoesNotPublish()
+    {
+        FakeReferenceDataService service = ServiceWithCatalogs();
+        service.CoefficientRows.Add(Coefficient("TC", "TCS", "MATH", 4));
+        service.CoefficientGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        StageRulesViewModel viewModel = CreateViewModel(service);
+
+        Task first = viewModel.LoadAsync();
+        await WaitUntil(() => service.CoefficientCalls >= 1);
+        Task second = viewModel.LoadAsync();
+        await WaitUntil(() => service.CoefficientCalls >= 2);
+        service.CoefficientGate.TrySetResult(true);
+        await Task.WhenAll(first, second);
+
+        Assert.Equal(1, service.CoefficientEntries);
+        Assert.True(viewModel.IsInitialized);
+        Assert.Single(viewModel.Coefficients);
+        Assert.Equal(0, service.ChangeLogCalls);
+    }
+
+    [Fact]
+    public async Task DisposingThePageDropsAnInFlightCoefficientRead()
+    {
+        FakeReferenceDataService service = ServiceWithCatalogs();
+        service.CoefficientRows.Add(Coefficient("TC", "TCS", "MATH", 4));
+        service.CoefficientGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        StageRulesViewModel viewModel = CreateViewModel(service);
+
+        Task load = viewModel.LoadAsync();
+        await WaitUntil(() => service.CoefficientCalls >= 1);
+        viewModel.Dispose();
+        service.CoefficientGate.TrySetResult(true);
+        await load;
+
+        Assert.Equal(0, service.CoefficientEntries);
+        Assert.Empty(viewModel.Coefficients);
+    }
+
+    [Fact]
+    public async Task OpeningAnotherSectionDoesNotCancelThePreviousRead()
+    {
+        FakeReferenceDataService service = ServiceWithCatalogs();
+        service.CoefficientRows.Add(Coefficient("TC", "TCS", "MATH", 4));
+        service.ExamCountRows.Add(new ExamCountRuleView(
+            CycleCodes.Qualifiant, "TC", "MATH", "الرياضيات", 3, null, 3, "official", false));
+        service.WeightRows.Add(new SubjectWeightRuleView(
+            CycleCodes.Qualifiant, "*", "MATH", "الرياضيات", 7500, 2500, null, null, 7500, 2500, "official", false));
+        service.ExamCountGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        StageRulesViewModel viewModel = CreateViewModel(service);
+        await viewModel.LoadAsync();
+
+        Task examCounts = viewModel.SelectSectionAsync(StageRulesSection.ExamCounts);
+        await WaitUntil(() => service.ExamCountCalls >= 1);
+        await viewModel.SelectSectionAsync(StageRulesSection.Weights);
+        service.ExamCountGate.TrySetResult(true);
+        await examCounts;
+
+        Assert.Single(viewModel.ExamCounts);
+        Assert.Single(viewModel.Weights);
+        Assert.Equal(0, service.ChangeLogCalls);
+    }
+
+    [Fact]
+    public async Task SavingACoefficientRefreshesAVisitedChangeLogAndNotAnUnopenedOne()
+    {
+        FakeReferenceDataService service = ServiceWithCatalogs();
+        service.AppendLogOnWrite = true;
+        service.CoefficientRows.Add(Coefficient("TC", "TCS", "MATH", 4, source: "official"));
+        StageRulesViewModel unopened = CreateViewModel(service);
+        await unopened.LoadAsync();
+        unopened.BeginEditCoefficient(Assert.Single(unopened.Coefficients));
+        unopened.ActiveEdit!.Value = 6;
+        unopened.ActiveEdit.Reason = "تصحيح المعامل";
+        await unopened.SaveEditAsync();
+
+        Assert.Equal(0, service.ChangeLogCalls);
+        Assert.Empty(unopened.ChangeLog);
+        await unopened.SelectSectionAsync(StageRulesSection.ChangeLog);
+        Assert.Equal(99, Assert.Single(unopened.ChangeLog).Id);
+
+        service.LogRows.Clear();
+        service.AppendLogOnWrite = true;
+        StageRulesViewModel visited = CreateViewModel(service);
+        await visited.LoadAsync();
+        await visited.SelectSectionAsync(StageRulesSection.ChangeLog);
+        int readsBeforeSave = service.ChangeLogCalls;
+        visited.BeginEditCoefficient(Assert.Single(visited.Coefficients));
+        visited.ActiveEdit!.Value = 6;
+        visited.ActiveEdit.Reason = "تصحيح بعد فتح السجل";
+        await visited.SaveEditAsync();
+
+        Assert.True(service.ChangeLogCalls > readsBeforeSave);
+        Assert.Equal(99, Assert.Single(visited.ChangeLog).Id);
+    }
+
+    [Fact]
+    public async Task UnrelatedPropertyChangesDoNotInvalidateEveryCommand()
+    {
+        FakeReferenceDataService service = ServiceWithCatalogs();
+        service.CoefficientRows.Add(Coefficient("TC", "TCS", "MATH", 4, source: "official"));
+        StageRulesViewModel viewModel = CreateViewModel(service);
+        await viewModel.LoadAsync();
+
+        int before = viewModel.CommandInvalidationCount;
+        viewModel.SelectedStreamCode = "TCS";
+        Assert.Equal(before, viewModel.CommandInvalidationCount);
+
+        viewModel.SelectedCoefficient = Assert.Single(viewModel.Coefficients);
+        Assert.Equal(before + 1, viewModel.CommandInvalidationCount);
+        Assert.True(viewModel.EditCoefficientCommand.CanExecute(null));
+        Assert.False(viewModel.SaveCommand.CanExecute(null));
+        Assert.False(viewModel.CancelCommand.CanExecute(null));
+
+        viewModel.BeginEditCoefficient(viewModel.SelectedCoefficient);
+        Assert.True(viewModel.SaveCommand.CanExecute(null));
+        Assert.True(viewModel.CancelCommand.CanExecute(null));
+        Assert.True(viewModel.EditCoefficientCommand.CanExecute(null));
+    }
+
+    private static async Task WaitUntil(Func<bool> condition)
+    {
+        DateTime deadline = DateTime.UtcNow.AddSeconds(5);
+        while (!condition())
+        {
+            if (DateTime.UtcNow > deadline)
+            {
+                throw new TimeoutException("The stage-rules load did not reach the expected state.");
+            }
+
+            await Task.Delay(10);
+        }
     }
 
     private static RuleChangeLogView Log(int id, DateTime changedAt) => new(

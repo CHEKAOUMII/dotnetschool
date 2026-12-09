@@ -1,45 +1,189 @@
 <UserControl x:Class="Pencil2.App.Grades.Views.ContinuousAssessmentMarksView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:grades="clr-namespace:Pencil2.App.Grades"
              xmlns:ui="urn:pencil2-ui"
              FlowDirection="RightToLeft"
              FontFamily="{DynamicResource Pencil.FontMain}"
-             Background="{DynamicResource Pencil.Background}"
              PreviewKeyDown="OnPageKeyDown">
   <UserControl.InputBindings>
     <KeyBinding Key="F5" Command="{Binding RefreshCommand}" />
   </UserControl.InputBindings>
   <ui:PageScaffold Title="نقاط المراقبة المستمرة"
-                   Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
+                   Subtitle="عرض نقط الفروض والأنشطة ومعدل المادة وكشف الأصفار"
+                   Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}"
+                   Background="{DynamicResource Pencil.Results.Background}"
+                   Padding="24,16">
+    <ui:PageScaffold.Template>
+      <ControlTemplate TargetType="{x:Type ui:PageScaffold}">
+        <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="*" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid Margin="0,0,0,12">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+              <WrapPanel x:Name="Heading" VerticalAlignment="Center">
+                <TextBlock Text="{TemplateBinding Title}" Style="{DynamicResource Ui.Text.Title}"
+                           Foreground="{DynamicResource Pencil.Results.Text}" Margin="0,0,8,0"
+                           VerticalAlignment="Center" AutomationProperties.HeadingLevel="Level1" />
+                <ToggleButton x:Name="ReferenceDateToggle" Content="{TemplateBinding Badge}"
+                              Style="{DynamicResource Ui.Toggle.FilterChip}"
+                              Foreground="{DynamicResource Pencil.Results.Text}"
+                              Background="{DynamicResource Pencil.Results.Background}"
+                              BorderBrush="{DynamicResource Pencil.Primary}" BorderThickness="1"
+                              Padding="8,0" MinHeight="22" Margin="0,0,8,0" VerticalAlignment="Center"
+                              FontSize="{DynamicResource Pencil.FontSize.Caption}"
+                              ToolTip="سنة البيانات وتاريخ الحساب المرجعي"
+                              AutomationProperties.Name="سنة البيانات وتاريخ الحساب المرجعي" />
+                <Popup PlacementTarget="{Binding ElementName=ReferenceDateToggle}" Placement="Bottom"
+                       IsOpen="{Binding IsChecked, ElementName=ReferenceDateToggle, Mode=TwoWay}"
+                       StaysOpen="False" AllowsTransparency="True">
+                  <Border Background="{DynamicResource Pencil.Results.Surface}"
+                          BorderBrush="{DynamicResource Pencil.Results.Border}" BorderThickness="1"
+                          CornerRadius="{DynamicResource Pencil.RadiusSm}" Padding="12" MinWidth="230">
+                    <StackPanel>
+                      <TextBlock Text="تاريخ الحساب المرجعي" Style="{StaticResource Ui.Results.Caption}" />
+                      <TextBlock Text="{Binding ReferenceDateLabel}" Style="{StaticResource Ui.Results.Cell}"
+                                 TextWrapping="Wrap" MaxWidth="265" Margin="0,4,0,0" />
+                      <TextBlock Text="{Binding StatusText}" Style="{StaticResource Ui.Results.Caption}"
+                                 TextWrapping="Wrap" MaxWidth="265" Margin="0,8,0,0"
+                                 Visibility="{Binding StatusText, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
+                    </StackPanel>
+                  </Border>
+                </Popup>
+                <TextBlock Text="{TemplateBinding Subtitle}" Style="{StaticResource Ui.Results.Caption}" />
+              </WrapPanel>
+              <ContentPresenter x:Name="Actions" Grid.Column="1" ContentSource="Actions"
+                                VerticalAlignment="Center" HorizontalAlignment="Right" Margin="8,0,0,0" />
+            </Grid>
+            <ContentPresenter Grid.Row="1" ContentSource="Filters" />
+            <ContentPresenter Grid.Row="2" />
+            <ContentPresenter Grid.Row="3" ContentSource="Footer" Margin="0,8,0,0" />
+          </Grid>
+        </Border>
+        <ControlTemplate.Triggers>
+          <Trigger Property="IsCompact" Value="True">
+            <Setter TargetName="Heading" Property="Grid.ColumnSpan" Value="2" />
+            <Setter TargetName="Actions" Property="Grid.Column" Value="0" />
+            <Setter TargetName="Actions" Property="Grid.ColumnSpan" Value="2" />
+            <Setter TargetName="Actions" Property="Grid.Row" Value="1" />
+            <Setter TargetName="Actions" Property="Margin" Value="0,8,0,0" />
+          </Trigger>
+        </ControlTemplate.Triggers>
+      </ControlTemplate>
+    </ui:PageScaffold.Template>
+
+    <ui:PageScaffold.Actions>
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <TextBlock Text="{Binding StatusText}" ToolTip="{Binding StatusText}" Margin="0,0,8,0"
+                   MaxWidth="360" TextTrimming="CharacterEllipsis"
+                   Visibility="{Binding StatusText, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
+                   AutomationProperties.LiveSetting="Polite">
+          <TextBlock.Style>
+            <Style TargetType="TextBlock" BasedOn="{StaticResource Ui.Results.Caption}">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding HasStatusWarning}" Value="True">
+                  <Setter Property="Foreground" Value="{DynamicResource Pencil.Warning}" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </TextBlock.Style>
+        </TextBlock>
+        <Button Style="{StaticResource Ui.Button.Primary.Compact}" Command="{Binding RefreshCommand}"
+                MinWidth="108" AutomationProperties.Name="تحديث نقاط المراقبة المستمرة">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static ui:Icons.Refresh}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+            <TextBlock Text="تحديث" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+      </StackPanel>
+    </ui:PageScaffold.Actions>
+
     <ui:PageScaffold.Filters>
-      <WrapPanel KeyboardNavigation.TabNavigation="Continue">
-        <ui:FormField Label="القسم" Width="180" Margin="0,0,8,8">
-          <ComboBox ItemsSource="{Binding SectionOptions}"
-                    DisplayMemberPath="Label"
-                    SelectedValuePath="Key"
-                    SelectedValue="{Binding SelectedSection, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                    AutomationProperties.Name="اختيار القسم" />
-        </ui:FormField>
-        <ui:FormField Label="الدورة" Width="150" Margin="0,0,8,8">
-          <ComboBox ItemsSource="{Binding SemesterOptions}"
-                    DisplayMemberPath="Label"
-                    SelectedValuePath="Key"
-                    SelectedValue="{Binding SelectedSemester, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                    AutomationProperties.Name="اختيار الدورة" />
-        </ui:FormField>
-        <ui:FormField Label="المادة" Width="200" Margin="0,0,8,8">
-          <ComboBox ItemsSource="{Binding SubjectOptions}"
-                    DisplayMemberPath="Label"
-                    SelectedValuePath="Key"
-                    SelectedValue="{Binding SelectedSubject, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
-                    AutomationProperties.Name="اختيار المادة" />
-        </ui:FormField>
-        <ui:FormField Label="بحث" Width="220" Margin="0,0,8,8">
-          <TextBox x:Name="SearchBox" Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=120}"
-                   AutomationProperties.Name="البحث بالاسم أو رمز مسار" />
-        </ui:FormField>
-      </WrapPanel>
+      <Border Background="{DynamicResource Pencil.Results.Surface}"
+              BorderBrush="{DynamicResource Pencil.Results.Border}" BorderThickness="1"
+              CornerRadius="{DynamicResource Pencil.RadiusSm}" Padding="12,4" Margin="0,0,0,12">
+        <DockPanel LastChildFill="True">
+          <StackPanel DockPanel.Dock="Right" Orientation="Horizontal"
+                      VerticalAlignment="Center" Margin="8,0,0,0">
+            <TextBlock Text="بحث" Style="{StaticResource Ui.Results.Caption}" Margin="0,0,4,0" />
+            <TextBox x:Name="SearchBox" Width="152" MinHeight="28" FontSize="{DynamicResource Pencil.FontSize.Caption}"
+                     Background="{DynamicResource Pencil.Results.Background}"
+                     BorderBrush="{DynamicResource Pencil.Results.Border}"
+                     Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged, Delay=120}"
+                     ui:Placeholder.Text="الاسم أو الرمز" AutomationProperties.Name="البحث بالاسم أو رمز مسار" />
+          </StackPanel>
+          <WrapPanel VerticalAlignment="Center" KeyboardNavigation.TabNavigation="Continue">
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+              <TextBlock Text="المستوى" Style="{StaticResource Ui.Results.Caption}" />
+              <ComboBox Style="{StaticResource Ui.Results.Filter}" Width="128"
+                        ItemsSource="{Binding LevelOptions}"
+                        SelectedValue="{Binding SelectedLevel, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                        AutomationProperties.Name="تصفية حسب المستوى" />
+              <TextBlock Text="القسم" Style="{StaticResource Ui.Results.Caption}" />
+              <ComboBox Style="{StaticResource Ui.Results.Filter}" Width="108"
+                        ItemsSource="{Binding SectionOptions}"
+                        SelectedValue="{Binding SelectedSection, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                        AutomationProperties.Name="اختيار القسم" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+              <TextBlock Text="الدورة" Style="{StaticResource Ui.Results.Caption}" />
+              <ComboBox Style="{StaticResource Ui.Results.Filter}" Width="108"
+                        ItemsSource="{Binding SemesterOptions}"
+                        SelectedValue="{Binding SelectedSemester, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                        AutomationProperties.Name="اختيار الدورة" />
+              <TextBlock Text="المادة" Style="{StaticResource Ui.Results.Caption}" />
+              <ComboBox Style="{StaticResource Ui.Results.Filter}" Width="138"
+                        ItemsSource="{Binding SubjectOptions}"
+                        SelectedValue="{Binding SelectedSubject, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                        AutomationProperties.Name="اختيار المادة" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+              <TextBlock Text="التقييم" Style="{StaticResource Ui.Results.Caption}" />
+              <ComboBox x:Name="AssessmentPicker" Style="{StaticResource Ui.Results.Filter}" Width="156"
+                        ItemsSource="{Binding AssessmentOptions}"
+                        SelectedValue="{Binding SelectedAssessment, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                        IsEnabled="{Binding CanChooseAssessment}"
+                        AutomationProperties.Name="اختيار الفرض أو النشاط" />
+            </StackPanel>
+            <Border Background="{DynamicResource Pencil.Results.ZeroRow}"
+                    BorderBrush="{DynamicResource Pencil.Results.ZeroBorder}" BorderThickness="1"
+                    CornerRadius="{DynamicResource Pencil.RadiusSm}" Padding="8,0"
+                    Margin="0,0,8,4" MinHeight="28">
+              <CheckBox IsChecked="{Binding ZeroOnly}" VerticalAlignment="Center"
+                        Foreground="{DynamicResource Pencil.Warning}"
+                        AutomationProperties.Name="عرض التلاميذ الذين لديهم صفر في فرض">
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="صفر في فرض" VerticalAlignment="Center" />
+                  <TextBlock Text="{Binding ZeroStudentCount}" Margin="4,0,0,0" FontWeight="Bold" />
+                </StackPanel>
+              </CheckBox>
+            </Border>
+            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
+              <TextBlock Text="التقدير" Style="{StaticResource Ui.Results.Caption}" />
+              <ComboBox Style="{StaticResource Ui.Results.Filter}" Width="124"
+                        ItemsSource="{Binding MentionOptions}"
+                        SelectedValue="{Binding MentionFilter, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                        AutomationProperties.Name="تصفية حسب التقدير" />
+              <TextBlock Text="{Binding VisibleCountText}" Style="{StaticResource Ui.Results.Caption}"
+                         AutomationProperties.LiveSetting="Polite" />
+            </StackPanel>
+          </WrapPanel>
+        </DockPanel>
+      </Border>
     </ui:PageScaffold.Filters>
+
     <ui:PageScaffold.Footer>
       <ui:PagerControl Page="{Binding Page}" Total="{Binding Total}" TotalPages="{Binding TotalPages}"
                        PrevCommand="{Binding PreviousPageCommand}" NextCommand="{Binding NextPageCommand}"
@@ -47,26 +191,59 @@
                        Visibility="{Binding IsEmpty, Converter={StaticResource Ui.InverseBoolToVisibility}}" />
     </ui:PageScaffold.Footer>
 
-    <ui:StateView IsBusy="{Binding IsLoading}" IsEmpty="{Binding IsEmpty}" EmptyTitle="{Binding EmptyTitle}"
-                  ErrorText="{Binding ErrorText}" RetryCommand="{Binding RefreshCommand}">
-      <ui:StateView.EmptyAction>
-        <Button Content="مسح التصفية" Command="{Binding ClearSearchCommand}"
-                Visibility="{Binding HasSearch, Converter={StaticResource Ui.BoolToVisibility}}" />
-      </ui:StateView.EmptyAction>
-      <Grid>
-        <Grid.RowDefinitions>
-          <RowDefinition Height="Auto" />
-          <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
-        <TextBlock Grid.Row="0"
-                   Text="{Binding StatusText}"
-                   Style="{StaticResource Ui.Text.Muted}"
-                   TextWrapping="Wrap"
-                   AutomationProperties.LiveSetting="Polite"
-                   Margin="0,0,0,8" />
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+      </Grid.RowDefinitions>
+      <ItemsControl ItemsSource="{Binding Metrics}" Style="{StaticResource Ui.Results.Metrics}">
+        <ItemsControl.ItemsPanel>
+          <ItemsPanelTemplate>
+            <UniformGrid>
+              <UniformGrid.Style>
+                <Style TargetType="UniformGrid">
+                  <Setter Property="Columns" Value="6" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=ui:PageScaffold}}" Value="True">
+                      <Setter Property="Columns" Value="3" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </UniformGrid.Style>
+            </UniformGrid>
+          </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+          <DataTemplate DataType="{x:Type grades:ResultsMetric}">
+            <Border Style="{StaticResource Ui.Results.MetricCard}">
+              <StackPanel>
+                <TextBlock Text="{Binding Label}" Style="{StaticResource Ui.Results.MetricDetail}" TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Text="{Binding Value}" Style="{StaticResource Ui.Results.MetricValue}" />
+                  <TextBlock Text="{Binding Detail}" Style="{StaticResource Ui.Results.MetricDetail}" Margin="4,0,0,0"
+                             FlowDirection="LeftToRight" />
+                </StackPanel>
+              </StackPanel>
+            </Border>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+
+      <ui:StateView Grid.Row="1" IsBusy="{Binding IsLoading}" BusyText="جارٍ تحميل نقط المراقبة المستمرة…"
+                    IsEmpty="{Binding IsEmpty}" EmptyIcon="{x:Static ui:Icons.Document}"
+                    EmptyTitle="{Binding EmptyTitle}" EmptyText="{Binding EmptyText}"
+                    ErrorText="{Binding ErrorText}" RetryCommand="{Binding RefreshCommand}">
+        <ui:StateView.EmptyAction>
+          <Button Content="مسح التصفية" Command="{Binding ClearSearchCommand}"
+                  Visibility="{Binding HasSearch, Converter={StaticResource Ui.BoolToVisibility}}" />
+        </ui:StateView.EmptyAction>
         <DataGrid x:Name="MarksGrid"
-                  Grid.Row="1"
                   ItemsSource="{Binding VisibleRows}"
+                  VerticalAlignment="Top"
+                  Background="{DynamicResource Pencil.Results.Surface}"
+                  BorderBrush="{DynamicResource Pencil.Results.Border}"
+                  HorizontalGridLinesBrush="{DynamicResource Pencil.Results.Border}"
+                  ColumnHeaderHeight="31" RowHeight="34" MinRowHeight="34" RowHeaderWidth="0"
                   AutoGenerateColumns="False"
                   CanUserAddRows="False"
                   CanUserDeleteRows="False"
@@ -80,9 +257,31 @@
                   ScrollViewer.HorizontalScrollBarVisibility="Auto"
                   ScrollViewer.VerticalScrollBarVisibility="Auto"
                   Sorting="OnMarksSorting"
-                  RowHeaderWidth="0"
-                  AutomationProperties.Name="جدول نقاط المراقبة المستمرة" />
-      </Grid>
-    </ui:StateView>
+                  AutomationProperties.Name="جدول نقاط المراقبة المستمرة">
+          <DataGrid.ColumnHeaderStyle>
+            <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+              <Setter Property="Background" Value="{DynamicResource Pencil.Results.Header}" />
+              <Setter Property="Foreground" Value="{DynamicResource Pencil.Results.Muted}" />
+              <Setter Property="FontSize" Value="{DynamicResource Pencil.FontSize.Caption}" />
+            </Style>
+          </DataGrid.ColumnHeaderStyle>
+          <DataGrid.RowStyle>
+            <Style TargetType="DataGridRow" BasedOn="{StaticResource {x:Type DataGridRow}}">
+              <Setter Property="BorderThickness" Value="3,0,0,0" />
+              <Setter Property="BorderBrush" Value="Transparent" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding HasZeroAssessments}" Value="True">
+                  <Setter Property="Background" Value="{DynamicResource Pencil.Results.ZeroRow}" />
+                  <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Warning}" />
+                </DataTrigger>
+                <Trigger Property="IsSelected" Value="True">
+                  <Setter Property="Background" Value="{DynamicResource Pencil.PrimaryMist}" />
+                </Trigger>
+              </Style.Triggers>
+            </Style>
+          </DataGrid.RowStyle>
+        </DataGrid>
+      </ui:StateView>
+    </Grid>
   </ui:PageScaffold>
 </UserControl>

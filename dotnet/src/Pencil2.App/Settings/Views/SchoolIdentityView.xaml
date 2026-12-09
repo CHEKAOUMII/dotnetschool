@@ -186,9 +186,11 @@
                     <TextBlock Text="شعار الوزارة" Style="{StaticResource Ui.Text.BodyStrong}" Margin="0,0,0,4" />
                     <TextBlock Text="يظهر في وسط ترويسة الوثائق الرسمية" Style="{StaticResource Ui.Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,8" />
 
-                    <Border Height="110" Background="{DynamicResource Pencil.Surface}" BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="1" CornerRadius="{DynamicResource Pencil.RadiusPill}" Padding="8" Margin="0,0,0,8">
+                    <Border MinHeight="110" Background="{DynamicResource Pencil.Surface}" BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="1" CornerRadius="{DynamicResource Pencil.RadiusPill}" Padding="8" Margin="0,0,0,8">
                       <Grid>
                         <Image Source="{Binding MinistryLogoPreview}" Stretch="Uniform"
+                               MaxWidth="{Binding MinistryLogoPreviewSize}" MaxHeight="{Binding MinistryLogoPreviewSize}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"
                                Visibility="{Binding HasMinistryLogo, Converter={StaticResource Ui.BoolToVisibility}}"
                                AutomationProperties.Name="معاينة شعار الوزارة" />
                         <TextBlock Text="لا توجد صورة" Style="{StaticResource Ui.Text.Caption}" Foreground="{DynamicResource Pencil.TextMuted}" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -197,7 +199,7 @@
                     </Border>
 
                     <Border Background="{DynamicResource Pencil.DangerSoft}" BorderBrush="{DynamicResource Pencil.Danger}" BorderThickness="1" CornerRadius="{DynamicResource Pencil.RadiusPill}" Padding="8" Margin="0,0,0,8"
-                            Visibility="{Binding MinistryLogoError, Converter={StaticResource Ui.NullOrEmptyToCollapsed}}">
+                            Visibility="{Binding MinistryLogoError, Converter={StaticResource Ui.NullOrEmptyToVisibility}}">
                       <TextBlock Text="{Binding MinistryLogoError}" Style="{StaticResource Ui.Text.Caption}" Foreground="{DynamicResource Pencil.Danger}" TextWrapping="Wrap" />
                     </Border>
 
@@ -233,8 +235,9 @@
                       <TextBlock DockPanel.Dock="Left" Text="{Binding MinistryLogoScale, StringFormat={}{0}%}" Style="{StaticResource Ui.Text.BodyStrong}" FlowDirection="LeftToRight" />
                       <TextBlock Text="الحجم النسبي" Style="{StaticResource Ui.Text.Caption}" />
                     </DockPanel>
-                    <Slider Minimum="30" Maximum="250" TickFrequency="5" IsSnapToTickEnabled="False"
-                            Value="{Binding MinistryLogoScale, Mode=TwoWay}"
+                    <Slider Minimum="30" Maximum="{Binding MaximumMinistryLogoScale}"
+                            TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="10"
+                            Value="{Binding MinistryLogoScale, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             IsEnabled="{Binding CanWrite}"
                             AutomationProperties.Name="حجم شعار الوزارة"
                             Margin="0,0,0,8" />
@@ -258,9 +261,11 @@
                     <TextBlock Text="طابع المؤسسة" Style="{StaticResource Ui.Text.BodyStrong}" Margin="0,0,0,4" />
                     <TextBlock Text="طابع اختياري يُفعَّل يدوياً عند معاينة الوثائق" Style="{StaticResource Ui.Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,8" />
 
-                    <Border Height="110" Background="{DynamicResource Pencil.Surface}" BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="1" CornerRadius="{DynamicResource Pencil.RadiusPill}" Padding="8" Margin="0,0,0,8">
+                    <Border MinHeight="110" Background="{DynamicResource Pencil.Surface}" BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="1" CornerRadius="{DynamicResource Pencil.RadiusPill}" Padding="8" Margin="0,0,0,8">
                       <Grid>
                         <Image Source="{Binding SealPreview}" Stretch="Uniform"
+                               MaxWidth="{Binding SealPreviewSize}" MaxHeight="{Binding SealPreviewSize}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"
                                Visibility="{Binding HasSeal, Converter={StaticResource Ui.BoolToVisibility}}"
                                AutomationProperties.Name="معاينة طابع المؤسسة" />
                         <TextBlock Text="لا توجد صورة" Style="{StaticResource Ui.Text.Caption}" Foreground="{DynamicResource Pencil.TextMuted}" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -269,7 +274,7 @@
                     </Border>
 
                     <Border Background="{DynamicResource Pencil.DangerSoft}" BorderBrush="{DynamicResource Pencil.Danger}" BorderThickness="1" CornerRadius="{DynamicResource Pencil.RadiusPill}" Padding="8" Margin="0,0,0,8"
-                            Visibility="{Binding SealError, Converter={StaticResource Ui.NullOrEmptyToCollapsed}}">
+                            Visibility="{Binding SealError, Converter={StaticResource Ui.NullOrEmptyToVisibility}}">
                       <TextBlock Text="{Binding SealError}" Style="{StaticResource Ui.Text.Caption}" Foreground="{DynamicResource Pencil.Danger}" TextWrapping="Wrap" />
                     </Border>
 
@@ -305,8 +310,9 @@
                       <TextBlock DockPanel.Dock="Left" Text="{Binding SealScale, StringFormat={}{0}%}" Style="{StaticResource Ui.Text.BodyStrong}" FlowDirection="LeftToRight" />
                       <TextBlock Text="الحجم النسبي" Style="{StaticResource Ui.Text.Caption}" />
                     </DockPanel>
-                    <Slider Minimum="30" Maximum="250" TickFrequency="5" IsSnapToTickEnabled="False"
-                            Value="{Binding SealScale, Mode=TwoWay}"
+                    <Slider Minimum="30" Maximum="250"
+                            TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="10"
+                            Value="{Binding SealScale, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             IsEnabled="{Binding CanWrite}"
                             AutomationProperties.Name="حجم طابع المؤسسة"
                             Margin="0,0,0,8" />
@@ -330,9 +336,11 @@
                     <TextBlock Text="شعار المؤسسة (اختياري)" Style="{StaticResource Ui.Text.BodyStrong}" Margin="0,0,0,4" />
                     <TextBlock Text="شعار خاص بالمؤسسة ومستقل عن شعار الوزارة" Style="{StaticResource Ui.Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,8" />
 
-                    <Border Height="110" Background="{DynamicResource Pencil.Surface}" BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="1" CornerRadius="{DynamicResource Pencil.RadiusPill}" Padding="8" Margin="0,0,0,8">
+                    <Border MinHeight="110" Background="{DynamicResource Pencil.Surface}" BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="1" CornerRadius="{DynamicResource Pencil.RadiusPill}" Padding="8" Margin="0,0,0,8">
                       <Grid>
                         <Image Source="{Binding LogoPreview}" Stretch="Uniform"
+                               MaxWidth="{Binding LogoPreviewSize}" MaxHeight="{Binding LogoPreviewSize}"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"
                                Visibility="{Binding HasLogo, Converter={StaticResource Ui.BoolToVisibility}}"
                                AutomationProperties.Name="معاينة شعار المؤسسة" />
                         <TextBlock Text="لا توجد صورة" Style="{StaticResource Ui.Text.Caption}" Foreground="{DynamicResource Pencil.TextMuted}" HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -341,7 +349,7 @@
                     </Border>
 
                     <Border Background="{DynamicResource Pencil.DangerSoft}" BorderBrush="{DynamicResource Pencil.Danger}" BorderThickness="1" CornerRadius="{DynamicResource Pencil.RadiusPill}" Padding="8" Margin="0,0,0,8"
-                            Visibility="{Binding LogoError, Converter={StaticResource Ui.NullOrEmptyToCollapsed}}">
+                            Visibility="{Binding LogoError, Converter={StaticResource Ui.NullOrEmptyToVisibility}}">
                       <TextBlock Text="{Binding LogoError}" Style="{StaticResource Ui.Text.Caption}" Foreground="{DynamicResource Pencil.Danger}" TextWrapping="Wrap" />
                     </Border>
 
@@ -377,8 +385,9 @@
                       <TextBlock DockPanel.Dock="Left" Text="{Binding LogoScale, StringFormat={}{0}%}" Style="{StaticResource Ui.Text.BodyStrong}" FlowDirection="LeftToRight" />
                       <TextBlock Text="الحجم النسبي" Style="{StaticResource Ui.Text.Caption}" />
                     </DockPanel>
-                    <Slider Minimum="30" Maximum="250" TickFrequency="5" IsSnapToTickEnabled="False"
-                            Value="{Binding LogoScale, Mode=TwoWay}"
+                    <Slider Minimum="30" Maximum="250"
+                            TickFrequency="1" IsSnapToTickEnabled="True" SmallChange="1" LargeChange="10"
+                            Value="{Binding LogoScale, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                             IsEnabled="{Binding CanWrite}"
                             AutomationProperties.Name="حجم شعار المؤسسة"
                             Margin="0,0,0,8" />

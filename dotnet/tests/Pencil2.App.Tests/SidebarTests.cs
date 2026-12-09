@@ -51,6 +51,23 @@ public sealed class SidebarTests
     }
 
     [Fact]
+    public void AbsenceSidebarNamesTheRebuiltPagesByTheirExactService()
+    {
+        ShellViewModel shell = NewShell("admin", out _);
+        SidebarGroup absences = Assert.Single(shell.Groups, group => group.Id == "absences");
+
+        SidebarItem weekly = Assert.Single(
+            absences.Items,
+            item => item.PageId == "absence-weekly");
+        SidebarItem correspondence = Assert.Single(
+            absences.Items,
+            item => item.PageId == "absence-correspondence");
+
+        Assert.Equal("ورقة الغياب الأسبوعية", weekly.Title);
+        Assert.Equal("مراسلة المتغيبين", correspondence.Title);
+    }
+
+    [Fact]
     public void SidebarListsOnlyRegisteredPagesForEveryRole()
     {
         string[] registered = [.. PageRegistrations.All.Select(e => e.PageId)];

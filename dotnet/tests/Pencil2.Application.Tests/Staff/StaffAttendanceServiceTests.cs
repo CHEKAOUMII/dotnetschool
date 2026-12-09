@@ -346,6 +346,8 @@ public sealed class StaffAttendanceServiceTests
         public void Update(Teacher teacher, CancellationToken ct = default) { }
         public void SoftDelete(int id, CancellationToken ct = default) { }
         public int SoftDeleteByYear(string schoolYear, CancellationToken ct = default) => 0;
+        public IReadOnlyList<Teacher> ListActiveForCycle(string schoolYear, string cycleCode, CancellationToken ct = default) => [];
+        public void Update(Teacher teacher, DateTime? expectedUpdatedAt, CancellationToken ct = default) => Update(teacher, ct);
     }
 
     private static StaffAttendanceService Service(

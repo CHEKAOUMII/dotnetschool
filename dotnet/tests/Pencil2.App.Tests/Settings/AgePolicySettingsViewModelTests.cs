@@ -53,6 +53,29 @@ public sealed class AgePolicySettingsViewModelTests
         Assert.False(vm.SaveCommand.CanExecute(null));
     }
 
+    [Fact]
+    public async Task CycleSwitchesAndClearExposeOnlyActiveCycleLevels()
+    {
+        InMemoryStore store = new();
+        var actor = new Actor(new ActorContext(
+            1, CycleCodes.Collegial, new HashSet<string> { Roles.Admin }));
+        LevelAgePolicyService policies = new(new SettingsMinService(store, actor), actor);
+        AgePolicySettingsViewModel vm = new(policies, actor, new RecordingErrorSink());
+
+        await vm.LoadAsync(CycleCodes.Collegial);
+        Assert.Equal(["1AC", "2AC", "3AC"], vm.ExpectedAges.Select(row => row.Level).ToArray());
+
+        await vm.LoadAsync(CycleCodes.Qualifiant);
+        Assert.Equal(["TC", "1BAC", "2BAC"], vm.ExpectedAges.Select(row => row.Level).ToArray());
+
+        await vm.LoadAsync(CycleCodes.Primary);
+        Assert.Equal(["1AP", "2AP", "3AP", "4AP", "5AP", "6AP"], vm.ExpectedAges.Select(row => row.Level).ToArray());
+
+        vm.Clear();
+        Assert.Empty(vm.ExpectedAges);
+        Assert.False(vm.CanWrite);
+    }
+
     private sealed class Actor(ActorContext current) : IActorProvider
     {
         public ActorContext Current { get; } = current;

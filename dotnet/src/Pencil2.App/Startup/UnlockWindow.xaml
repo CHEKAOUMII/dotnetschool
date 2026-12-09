@@ -23,12 +23,10 @@
              Margin="0,0,0,16" Visibility="Collapsed"
              AutomationProperties.Name="مفتاح الاسترداد" />
     <StackPanel Orientation="Horizontal">
-      <Button Content="فتح" IsDefault="True" Style="{StaticResource Ui.Button.Primary}"
-              Height="{DynamicResource Pencil.ControlHeightLarge}"
-              Padding="24,0" Margin="0,0,8,0" Click="Ok_Click" />
+      <Button Content="فتح" IsDefault="True" Style="{StaticResource Ui.Button.Primary.Large}"
+              Margin="0,0,8,0" Click="Ok_Click" />
       <Button Content="إلغاء" IsCancel="True"
-              Height="{DynamicResource Pencil.ControlHeightLarge}"
-              Padding="24,0" />
+              Style="{StaticResource Ui.Button.Secondary.Large}" />
     </StackPanel>
   </StackPanel>
 </Window>

@@ -3,9 +3,11 @@
 // navigation guard; every async result ends in a toast.
 
 using System.Windows.Input;
+using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
+using Pencil2.App.Services.Pilot;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Calendar;
@@ -27,15 +29,19 @@ public sealed class StudentEditorViewModel : PageViewModel, IPageActivation
     private readonly IMessageService? _messages;
     private readonly TimeProvider _clock;
     private readonly CorrectionExecution? _corrections;
+    private readonly IPilotStudentManagementGateway? _pilotGateway;
     private long? _editingId;
     private DateTime? _loadedUpdatedAt;
     private string? _conflictMessage;
+    private readonly ILocalizer _localizer;
+    private StudentArchiveReviewRequest? _archiveReview;
 
     public StudentEditorViewModel(
         StudentQueryService queries, StudentCommandService commands, IUserPrompts prompts,
         ICommandErrorSink errors, ISchoolYearProvider? schoolYears = null,
         IActorProvider? actors = null, IMessageService? messages = null, TimeProvider? clock = null,
-        CorrectionExecution? corrections = null)
+        CorrectionExecution? corrections = null, INavigationService? navigation = null, ILocalizer? localizer = null,
+        IPilotStudentManagementGateway? pilotGateway = null)
         : base(errors)
     {
         _queries = queries;
@@ -46,6 +52,15 @@ public sealed class StudentEditorViewModel : PageViewModel, IPageActivation
         _messages = messages;
         _clock = clock ?? TimeProvider.System;
         _corrections = corrections;
+        _pilotGateway = pilotGateway;
+        _localizer = localizer ?? new ResxLocalizer();
+        ReviewArchiveIdentityCommand = GuardedCommand(async ct =>
+        {
+            if (_archiveReview is { } review && navigation is not null)
+            {
+                await navigation.NavigateAsync("students-list", review, ct);
+            }
+        }, () => _archiveReview is not null && navigation is not null);
         SaveCommand = GuardedCommand(ct => SaveAsync(ct));
         CorrectCommand = GuardedCommand(ct => CorrectAsync(ct));
         NewCommand = GuardedCommand(async ct =>
@@ -72,6 +87,9 @@ public sealed class StudentEditorViewModel : PageViewModel, IPageActivation
     public ICommand CorrectCommand { get; }
     public ICommand NewCommand { get; }
     public ICommand ReloadCommand { get; }
+    public IAsyncRelayCommand ReviewArchiveIdentityCommand { get; }
+    public string ReviewArchiveIdentityLabel => _localizer.GetString("RosterArchive_ReviewIdentity");
+    public bool HasArchiveIdentityConflict => _archiveReview is not null;
 
     public string? ConflictMessage
     {
@@ -80,6 +98,10 @@ public sealed class StudentEditorViewModel : PageViewModel, IPageActivation
         {
             if (SetProperty(ref _conflictMessage, value))
             {
+                if (value is null)
+                {
+                    SetArchiveReview(null);
+                }
                 OnPropertyChanged(nameof(HasConflict));
             }
         }
@@ -241,15 +263,27 @@ public sealed class StudentEditorViewModel : PageViewModel, IPageActivation
         using IDisposable busy = BeginBusy();
         try
         {
-            var rows = await _queries.ListCodeIndexAsync(SchoolYear, ct);
-            var entry = rows.FirstOrDefault(r => r.Id == id);
-            if (entry is null)
+            StudentDto? student;
+            if (_pilotGateway is not null)
             {
-                _prompts.Toast("التلميذ غير موجود", isError: true);
-                return;
+                Pencil2.Contracts.StudentRegisterDetailResponse detail = await _pilotGateway
+                    .GetRegisterDetailAsync(SchoolYear, studentId: id, code: null, ct)
+                    .ConfigureAwait(true);
+                student = detail.Found ? detail.Student : null;
+            }
+            else
+            {
+                var rows = await _queries.ListCodeIndexAsync(SchoolYear, ct);
+                var entry = rows.FirstOrDefault(r => r.Id == id);
+                if (entry is null)
+                {
+                    _prompts.Toast("التلميذ غير موجود", isError: true);
+                    return;
+                }
+
+                student = await _queries.GetByCodeAsync(entry.Code, SchoolYear, ct);
             }
 
-            var student = await _queries.GetByCodeAsync(entry.Code, SchoolYear, ct);
             if (student is null)
             {
                 _prompts.Toast("التلميذ غير موجود", isError: true);
@@ -288,6 +322,7 @@ public sealed class StudentEditorViewModel : PageViewModel, IPageActivation
         }
 
         using IDisposable busy = BeginBusy();
+        SetArchiveReview(null);
         try
         {
             if (_editingId is null)
@@ -316,7 +351,20 @@ public sealed class StudentEditorViewModel : PageViewModel, IPageActivation
             ConflictMessage = "تم تعديل بيانات التلميذ في جلسة أخرى؛ يرجى إعادة التحميل.";
             _prompts.Toast("تعذر الحفظ لوجود تعارض في البيانات", isError: true);
         }
+        catch (RosterArchiveException conflict)
+        {
+            SetArchiveReview(new StudentArchiveReviewRequest(conflict.MatchId, SchoolYear.Trim()));
+            ConflictMessage = conflict.Message;
+            _prompts.Toast(conflict.Message, isError: true);
+        }
         catch (Exception ex) { ReportError(ex); }
+    }
+
+    private void SetArchiveReview(StudentArchiveReviewRequest? review)
+    {
+        _archiveReview = review;
+        OnPropertyChanged(nameof(HasArchiveIdentityConflict));
+        ReviewArchiveIdentityCommand.NotifyCanExecuteChanged();
     }
 
     private async Task CorrectAsync(CancellationToken ct)

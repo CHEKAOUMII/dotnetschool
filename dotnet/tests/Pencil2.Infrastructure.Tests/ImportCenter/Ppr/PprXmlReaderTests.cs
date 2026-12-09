@@ -230,7 +230,69 @@ public sealed class PprXmlReaderTests
             () => reader.ReadWithMetadataAsync(FixturePath("ppr-mini.xml"), cancellation.Token));
     }
 
-    private static string FixturePath(string fileName)
+    [Fact]
+    public async Task FrenchOnlyPersonYieldsArabicFallbackAndFrenchNames()
+    {
+        string xml = """
+            <DsAgentExport xmlns="http://tempuri.org/DsAgentExport.xsd">
+              <NewDataSet>
+                <DATAIDENTIFPERSONNEL>
+                  <PPR>111111</PPR>
+                  <NOML>Dupont</NOML><PRENOML>Jean</PRENOML>
+                </DATAIDENTIFPERSONNEL>
+              </NewDataSet>
+            </DsAgentExport>
+            """;
+        IReadOnlyList<ImportRow> rows = await ReadTempXmlAsync(xml);
+
+        ImportRow row = Assert.Single(rows);
+        Assert.Equal("Dupont Jean", row.Values["full_name"]);
+        Assert.Null(row.Values["full_name_ar"]);        Assert.Equal("Jean Dupont", row.Values["full_name_fr"]);
+    }
+
+    [Fact]
+    public async Task CycleAliasesMapThroughTheSharedPprCycleMap()
+    {
+        string xml = """
+            <DsAgentExport xmlns="http://tempuri.org/DsAgentExport.xsd">
+              <NewDataSet>
+                <DATAIDENTIFPERSONNEL>
+                  <PPR>222222</PPR><NOMA>أستاذ</NOMA><PRENOMA>اختبار</PRENOMA>
+                </DATAIDENTIFPERSONNEL>
+                <ACTIVITE><CD_ACTIVITES>A1</CD_ACTIVITES><PPR>222222</PPR><CD_CYCLE>2a</CD_CYCLE></ACTIVITE>
+                <ACTIVITE><CD_ACTIVITES>A2</CD_ACTIVITES><PPR>222222</PPR><CD_CYCLE>secondary_qualifiant</CD_CYCLE></ACTIVITE>
+                <ACTIVITE><CD_ACTIVITES>A3</CD_ACTIVITES><PPR>222222</PPR><CD_CYCLE>Primary</CD_CYCLE></ACTIVITE>
+                <ACTIVITE><CD_ACTIVITES>A4</CD_ACTIVITES><PPR>222222</PPR><CD_CYCLE>99</CD_CYCLE></ACTIVITE>
+              </NewDataSet>
+            </DsAgentExport>
+            """;
+        IReadOnlyList<ImportRow> rows = await ReadTempXmlAsync(xml);
+
+        ImportRow row = Assert.Single(rows);
+        Assert.Equal(
+            "secondary_collegial,secondary_qualifiant,primary",
+            row.Values["cycle_codes"]);
+        Assert.Equal("99", row.Values["unknown_cycle_codes"]);
+    }
+
+    private static async Task<IReadOnlyList<ImportRow>> ReadTempXmlAsync(string xml)
+    {
+        string tempFile = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.xml");
+        try
+        {
+            await File.WriteAllTextAsync(tempFile, xml);
+            return await new PprXmlReader().ReadAsync(tempFile);
+        }
+        finally
+        {
+            if (File.Exists(tempFile))
+            {
+                File.Delete(tempFile);
+            }
+        }
+    }
+
+    private static string FixturePath(string fileName)
     {
         string copiedPath = Path.Combine(
             AppContext.BaseDirectory,

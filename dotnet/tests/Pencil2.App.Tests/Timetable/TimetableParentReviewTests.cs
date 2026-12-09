@@ -172,38 +172,32 @@ public sealed class TimetableParentReviewTests
             window.Show();
             window.UpdateLayout();
 
-            ResourceDictionary original = System.Windows.Application.Current.Resources.MergedDictionaries[0];
             try
             {
-                System.Windows.Application.Current.Resources.MergedDictionaries[0] = new ResourceDictionary
+                Color light = default;
+                WithPalette("Light", () => light = CardBackground());
+                WithPalette("Dark", () =>
                 {
-                    Source = new Uri("pack://application:,,,/Pencil2.UI;component/Themes/Colors.Light.xaml"),
-                };
-                grid.UpdateLayout();
-                Border lightCard = Assert.Single(
-                    Descendants(grid).OfType<Border>(),
-                    border => border.Name == "CellCard");
-                var lightBackground = Assert.IsType<SolidColorBrush>(lightCard.Background);
+                    Color dark = CardBackground();
+                    var expectedDark = Assert.IsType<SolidColorBrush>(
+                        System.Windows.Application.Current.FindResource(model.Cells[0].BackgroundResourceKey));
 
-                System.Windows.Application.Current.Resources.MergedDictionaries[0] = new ResourceDictionary
-                {
-                    Source = new Uri("pack://application:,,,/Pencil2.UI;component/Themes/Colors.Dark.xaml"),
-                };
-                grid.UpdateLayout();
-                Border darkCard = Assert.Single(
-                    Descendants(grid).OfType<Border>(),
-                    border => border.Name == "CellCard");
-                var darkBackground = Assert.IsType<SolidColorBrush>(darkCard.Background);
-                var expectedDark = Assert.IsType<SolidColorBrush>(
-                    System.Windows.Application.Current.FindResource(model.Cells[0].BackgroundResourceKey));
-
-                Assert.NotEqual(lightBackground.Color, darkBackground.Color);
-                Assert.Equal(expectedDark.Color, darkBackground.Color);
+                    Assert.NotEqual(light, dark);
+                    Assert.Equal(expectedDark.Color, dark);
+                });
             }
             finally
             {
-                System.Windows.Application.Current.Resources.MergedDictionaries[0] = original;
                 window.Close();
+            }
+
+            Color CardBackground()
+            {
+                grid.UpdateLayout();
+                Border card = Assert.Single(
+                    Descendants(grid).OfType<Border>(),
+                    border => border.Name == "CellCard");
+                return Assert.IsType<SolidColorBrush>(card.Background).Color;
             }
         });
     }
@@ -220,18 +214,11 @@ public sealed class TimetableParentReviewTests
                     Lesson("source", "T1", "Math", "H1", 1),
                 ],
             };
-            ResourceDictionary original = System.Windows.Application.Current.Resources.MergedDictionaries[0];
             int[] pageCounts = new int[2];
-            try
+            for (int index = 0; index < 2; index++)
             {
-                for (int index = 0; index < 2; index++)
+                WithPalette(index == 0 ? "Light" : "Dark", () =>
                 {
-                    string themeFile = index == 0 ? "Colors.Light.xaml" : "Colors.Dark.xaml";
-                    System.Windows.Application.Current.Resources.MergedDictionaries[0] = new ResourceDictionary
-                    {
-                        Source = new Uri($"pack://application:,,,/Pencil2.UI;component/Themes/{themeFile}", UriKind.Absolute),
-                    };
-
                     var request = new TimetablePrintRequest(
                         "2026/2027", "COL", false, TimetableOutputKind.Teacher, "T1", document, []);
                     FlowDocument printed = TimetablePrintDocumentBuilder.BuildDocument(request);
@@ -249,14 +236,10 @@ public sealed class TimetableParentReviewTests
                     paginator.ComputePageCount();
                     pageCounts[index] = paginator.PageCount;
                     Assert.True(pageCounts[index] >= 1);
-                }
+                });
+            }
 
-                Assert.Equal(pageCounts[0], pageCounts[1]);
-            }
-            finally
-            {
-                System.Windows.Application.Current.Resources.MergedDictionaries[0] = original;
-            }
+            Assert.Equal(pageCounts[0], pageCounts[1]);
         });
     }
 
@@ -749,21 +732,9 @@ public sealed class TimetableParentReviewTests
             var gridSplit = new WeeklyTimetableGrid { GridModel = modelSplit };
             RenderElementToPng(gridSplit, new Size(1200, 750), Path.Combine(outDir, "split_groups_grid.png"));
 
-            var dictionaries = System.Windows.Application.Current.Resources.MergedDictionaries;
-            ResourceDictionary lightTheme = dictionaries[0];
-            try
-            {
-                dictionaries[0] = new ResourceDictionary
-                {
-                    Source = new Uri("pack://application:,,,/Pencil2.UI;component/Themes/Colors.Dark.xaml"),
-                };
+            WithPalette("Dark", () =>
                 RenderElementToPng(new WeeklyTimetableGrid { GridModel = modelSplit }, new Size(1200, 750),
-                    Path.Combine(outDir, "dark_split_groups_grid.png"));
-            }
-            finally
-            {
-                dictionaries[0] = lightTheme;
-            }
+                    Path.Combine(outDir, "dark_split_groups_grid.png")));
 
             // 4. Small width grid
             RenderElementToPng(gridOverlap, new Size(800, 850), Path.Combine(outDir, "small_width_grid.png"));
@@ -805,19 +776,11 @@ public sealed class TimetableParentReviewTests
             };
             var fullPageLight = new TimetableView { DataContext = pageState };
             RenderElementToPng(fullPageLight, new Size(1440, 880), Path.Combine(outDir, "full_timetable_page_light.png"));
-            try
+            WithPalette("Dark", () =>
             {
-                dictionaries[0] = new ResourceDictionary
-                {
-                    Source = new Uri("pack://application:,,,/Pencil2.UI;component/Themes/Colors.Dark.xaml"),
-                };
                 var fullPageDark = new TimetableView { DataContext = pageState };
                 RenderElementToPng(fullPageDark, new Size(1440, 880), Path.Combine(outDir, "full_timetable_page_dark.png"));
-            }
-            finally
-            {
-                dictionaries[0] = lightTheme;
-            }
+            });
 
             // 5. FlowDocument printed output
             var printReq = new TimetablePrintRequest("2026/2027", "COL", false, TimetableOutputKind.Teacher, "T1", docOverlap, []);
@@ -841,6 +804,24 @@ public sealed class TimetableParentReviewTests
             Assert.True(File.Exists(Path.Combine(outDir, "small_width_grid.png")));
             Assert.True(File.Exists(Path.Combine(outDir, "printed_flow_document.png")));
         });
+    }
+
+    private static void WithPalette(string name, Action action)
+    {
+        var dictionaries = System.Windows.Application.Current.Resources.MergedDictionaries;
+        var palette = new ResourceDictionary
+        {
+            Source = new Uri($"pack://application:,,,/Pencil2.UI;component/Themes/Colors.{name}.xaml"),
+        };
+        dictionaries.Add(palette);
+        try
+        {
+            action();
+        }
+        finally
+        {
+            dictionaries.Remove(palette);
+        }
     }
 
     private static void RenderElementToPng(FrameworkElement element, Size size, string filePath)

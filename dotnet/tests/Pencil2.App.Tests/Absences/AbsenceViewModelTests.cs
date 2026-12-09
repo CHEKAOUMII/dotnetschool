@@ -1,16 +1,20 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Absences;
+using Pencil2.App.Absences.Documents;
+using Pencil2.App.Common.Documents;
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Correspondence;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Tests.TestDoubles;
+using Pencil2.App.Timetable;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
 using Pencil2.Application.Students;
+using Pencil2.Application.Timetable;
 using Pencil2.Domain.Absences;
 using Pencil2.Domain.Students;
 using Xunit;
@@ -135,6 +139,9 @@ public sealed class AbsenceViewModelTests
             Upserted.Add(row);
             return Task.FromResult(1);
         }
+
+        public Task<AbsenceDto?> FindByIdAsync(long id, CancellationToken ct = default) =>
+            Task.FromResult(Rows.FirstOrDefault(r => r.Id == id));
 
         public Task<int> DeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default)
         {
@@ -297,6 +304,78 @@ public sealed class AbsenceViewModelTests
             throw new NotImplementedException();
     }
 
+    private sealed class FakeTimetableQuery(
+        IReadOnlyList<LessonCell> lessons) : ITimetableQuery
+    {
+        public Task<IReadOnlyList<LessonCell>> GetLessonsAsync(
+            TimetableViewKind view,
+            string key,
+            CancellationToken ct = default) =>
+            Task.FromResult(lessons);
+    }
+
+    private sealed class FakeAbsenceDocumentOutput : IAbsenceDocumentOutput
+    {
+        public int WeeklyPreviewCount { get; private set; }
+        public int WeeklyBatchPreviewCount { get; private set; }
+        public int LastWeeklyBatchSize { get; private set; }
+        public int WeeklyPrintCount { get; private set; }
+        public int WeeklyBatchPrintCount { get; private set; }
+        public int CorrespondencePreviewCount { get; private set; }
+        public int CorrespondencePrintCount { get; private set; }
+        public bool PrintResult { get; set; } = true;
+
+        public Task<PreviewAdmission> PreviewWeeklyAsync(
+            WeeklyAbsenceSheetData data,
+            CancellationToken ct = default)
+        {
+            WeeklyPreviewCount++;
+            return Task.FromResult(PreviewAdmission.Accepted);
+        }
+
+        public Task<PreviewAdmission> PreviewWeeklyBatchAsync(
+            IReadOnlyList<WeeklyAbsenceSheetData> sheets,
+            CancellationToken ct = default)
+        {
+            WeeklyBatchPreviewCount++;
+            LastWeeklyBatchSize = sheets.Count;
+            return Task.FromResult(PreviewAdmission.Accepted);
+        }
+
+        public Task<bool> PrintWeeklyAsync(
+            WeeklyAbsenceSheetData data,
+            CancellationToken ct = default)
+        {
+            WeeklyPrintCount++;
+            return Task.FromResult(PrintResult);
+        }
+
+        public Task<bool> PrintWeeklyBatchAsync(
+            IReadOnlyList<WeeklyAbsenceSheetData> sheets,
+            CancellationToken ct = default)
+        {
+            WeeklyBatchPrintCount++;
+            LastWeeklyBatchSize = sheets.Count;
+            return Task.FromResult(PrintResult);
+        }
+
+        public Task<PreviewAdmission> PreviewCorrespondenceAsync(
+            AbsenceCorrespondenceDocumentData data,
+            CancellationToken ct = default)
+        {
+            CorrespondencePreviewCount++;
+            return Task.FromResult(PreviewAdmission.Accepted);
+        }
+
+        public Task<bool> PrintCorrespondenceAsync(
+            AbsenceCorrespondenceDocumentData data,
+            CancellationToken ct = default)
+        {
+            CorrespondencePrintCount++;
+            return Task.FromResult(PrintResult);
+        }
+    }
+
     private static AbsenceService AbsenceService(IAbsenceRepository repo, AbsenceStudentOwner? owner = null) =>
         new(repo, new FakeStudentResolver { Owner = owner }, new StubUnitOfWork(),
             new StubActorProvider(new ActorContext(1, Cycle, new HashSet<string> { Roles.Admin })),
@@ -391,7 +470,7 @@ public sealed class AbsenceViewModelTests
 
         await vm.ActivateAsync();
 
-        Assert.Equal(["1AC-1", "2AC-1"], vm.Sections);
+        Assert.Equal([AbsenceWeeklyViewModel.AllSectionsToken, "1AC-1", "2AC-1"], vm.Sections);
         Assert.Empty(vm.ClassName);
         Assert.Empty(vm.Sheet);
         Assert.Empty(students.RequestedSections);
@@ -485,6 +564,131 @@ public sealed class AbsenceViewModelTests
         Assert.Equal(AbsenceWeeklyViewModel.JustifiedMark, row.DayMarks[0]);
     }
 
+    [Fact]
+    public void WeeklySheetDefaultsToTheMondayContainingToday()
+    {
+        AbsenceWeeklyViewModel vm = new(
+            new RecordingErrorSink(),
+            clock: new AcademicYear2025Clock());
+
+        Assert.Equal(new DateOnly(2025, 11, 3), vm.WeekStart);
+        Assert.Equal(new DateOnly(2025, 11, 8), vm.WeekEnd);
+    }
+
+    [Fact]
+    public async Task WeeklySheetMergesTimetableSubjectAndSlotAbsence()
+    {
+        DateOnly monday = new(2025, 10, 6);
+        FakeStudentRepository students = new();
+        students.Rows.Add(Student("M1", "أحمد", "1AC-1", "الأولى إعدادي"));
+        FakeAbsenceRepository absences = new();
+        absences.DayRows.Add(new AbsenceDay
+        {
+            StudentCode = "M1",
+            AbsenceDate = monday,
+            AbsenceType = AbsenceType.Justified,
+            Slots = "8-9",
+            Hours = 1,
+            SchoolYear = Year,
+            CycleCode = Cycle,
+        });
+        var timetable = new FakeTimetableQuery(
+        [
+            new LessonCell(
+                0,
+                DayPeriod.Morning,
+                "H1",
+                1,
+                "1AC-1",
+                "الرياضيات",
+                "T1",
+                "A1"),
+        ]);
+        var output = new FakeAbsenceDocumentOutput();
+        AbsenceWeeklyViewModel vm = new(
+            new RecordingErrorSink(),
+            Cycle,
+            students,
+            AbsenceService(absences),
+            new FakeYearProvider(),
+            absenceRepo: absences,
+            timetable: timetable,
+            documents: output,
+            clock: new AcademicYear2025Clock())
+        {
+            WeekStart = monday,
+        };
+
+        await vm.ActivateAsync();
+        Assert.False(vm.IncludeSubjects);
+        vm.ClassName = "1AC-1";
+        await vm.RefreshCommand.ExecutionTask!;
+        Assert.Equal(string.Empty, vm.Slots[0].Subject);
+
+        vm.IncludeSubjects = true;
+        await vm.RefreshCommand.ExecutionTask!;
+
+        Assert.Equal(48, vm.Slots.Count);
+        WeeklySlot mondayFirst = vm.Slots[0];
+        Assert.Equal("الرياضيات", mondayFirst.Subject);
+        WeeklySheetRow row = Assert.Single(vm.Sheet);
+        WeeklySheetCell firstCell = row.SlotCells[0];
+        Assert.True(firstCell.IsAbsent);
+        Assert.True(firstCell.IsJustified);
+        Assert.Equal(AbsenceWeeklyViewModel.JustifiedMark, firstCell.DisplayMark);
+
+        vm.RecordedAbsenceMode = WeeklyRecordedAbsenceMode.Shade;
+        Assert.True(vm.Sheet[0].SlotCells[0].IsShaded);
+        Assert.Equal(string.Empty, vm.Sheet[0].SlotCells[0].DisplayMark);
+        Assert.True(vm.PreviewPdfCommand.CanExecute(null));
+        await vm.PreviewPdfCommand.ExecuteAsync(null);
+        Assert.Equal(1, output.WeeklyPreviewCount);
+    }
+
+    [Fact]
+    public async Task CorrespondenceFiltersCandidatesAndRecordsPrintedBatch()
+    {
+        FakeAbsenceRepository absenceRepo = new();
+        absenceRepo.Summary.Add(
+            new StudentAbsenceSummaryDto(1, "M1", "أحمد", "بن أحمد", "1AC-1", 7, 1, 6));
+        absenceRepo.Summary.Add(
+            new StudentAbsenceSummaryDto(2, "M2", "سارة", "الطاهري", "1AC-1", 2, 1, 1));
+        FakeStudentRepository students = new();
+        students.Rows.Add(Student("M1", "أحمد", "1AC-1", "الأولى إعدادي"));
+        students.Rows.Add(Student("M2", "سارة", "1AC-1", "الأولى إعدادي"));
+        FakeCorrespondenceRepository correspondenceRepo = new();
+        var output = new FakeAbsenceDocumentOutput();
+        CorrespondenceViewModel vm = new(
+            CorrespondenceService(
+                correspondenceRepo,
+                new AbsenceStudentOwner(1, "M1", Cycle, false)),
+            new RecordingErrorSink(),
+            new FakeYearProvider(),
+            AbsenceService(absenceRepo),
+            students,
+            output,
+            cycleCode: Cycle,
+            clock: new AcademicYear2025Clock())
+        {
+            MinimumHoursText = "4",
+            Metric = AbsenteeMetric.Unjustified,
+        };
+
+        await vm.ActivateAsync();
+
+        AbsenteeCandidateRow candidate = Assert.Single(vm.Candidates);
+        Assert.Equal("M1", candidate.StudentCode);
+        candidate.IsSelected = true;
+        Assert.True(vm.PrintCommand.CanExecute(null));
+
+        await vm.PrintCommand.ExecuteAsync(null);
+
+        Assert.Single(correspondenceRepo.Inserted);
+        Assert.Equal([7L], correspondenceRepo.MarkedPrinted);
+        Assert.Equal(1, output.CorrespondencePrintCount);
+        Assert.Contains("طباعة", vm.StatusMessage);
+    }
+
     private sealed class StubActorProvider(ActorContext actor) : IActorProvider
     {
         public ActorContext Current { get; } = actor;
@@ -567,6 +771,9 @@ public sealed class AbsenceViewModelTests
     public async Task DeleteCommandDeletesAndRefreshes()
     {
         FakeAbsenceRepository repo = new();
+        repo.Rows.Add(new AbsenceDto(
+            42, null, "M1", "تلميذ", "1AC-1", new DateOnly(2025, 10, 6), "10",
+            AbsenceType.Unjustified, 2, 0, null, Year, Cycle));
         AbsencesViewModel vm = new(AbsenceService(repo), new RecordingErrorSink(), new FakeYearProvider())
         {
             SchoolYear = Year,
@@ -950,5 +1157,192 @@ public sealed class AbsenceViewModelTests
         yearProvider.ActiveYear = "2026/2027";
         await vm.ActivateAsync();
         Assert.Equal("2026/2027", vm.SchoolYear);
+    }
+
+    [Fact]
+    public async Task WeeklySheetMapsSingleHourAndMiddaySlotsWithoutOverlap()
+    {
+        DateOnly monday = new(2025, 10, 6);
+        FakeStudentRepository students = new();
+        students.Rows.Add(Student("M1", "أحمد", "1AC-1", "الأولى إعدادي"));
+        FakeAbsenceRepository absences = new();
+        absences.DayRows.Add(new AbsenceDay
+        {
+            StudentCode = "M1",
+            AbsenceDate = monday,
+            AbsenceType = AbsenceType.Unjustified,
+            Slots = "9-10,13-14",
+            Hours = 2,
+            SchoolYear = Year,
+            CycleCode = Cycle,
+        });
+        AbsenceWeeklyViewModel vm = new(
+            new RecordingErrorSink(),
+            Cycle,
+            students,
+            AbsenceService(absences),
+            new FakeYearProvider(),
+            absenceRepo: absences,
+            clock: new AcademicYear2025Clock())
+        {
+            WeekStart = monday,
+        };
+
+        await vm.ActivateAsync();
+        vm.ClassName = "1AC-1";
+        await vm.RefreshCommand.ExecutionTask!;
+
+        WeeklySheetRow row = Assert.Single(vm.Sheet);
+        Assert.False(row.SlotCells[0].IsAbsent); // Morning H1 (8-9)
+        Assert.True(row.SlotCells[1].IsAbsent);  // Morning H2 (9-10)
+        Assert.False(row.SlotCells[2].IsAbsent); // Morning H3 (10-11)
+        Assert.True(row.SlotCells[4].IsAbsent);  // Afternoon H1 (13-14, 14-15)
+        Assert.False(row.SlotCells[5].IsAbsent); // Afternoon H2 (15-16)
+    }
+
+    [Fact]
+    public async Task CorrespondenceSectionFilterExcludesBlankSectionAndClearFiltersResetsScope()
+    {
+        FakeAbsenceRepository absenceRepo = new();
+        absenceRepo.Summary.Add(
+            new StudentAbsenceSummaryDto(1, "M1", "أحمد", "بن أحمد", "1AC-1", 6, 0, 6));
+        absenceRepo.Summary.Add(
+            new StudentAbsenceSummaryDto(2, "M2", "سارة", "الطاهري", null, 6, 0, 6));
+        FakeStudentRepository students = new();
+        students.Rows.Add(Student("M1", "أحمد", "1AC-1", "الأولى إعدادي"));
+        CorrespondenceViewModel vm = new(
+            CorrespondenceService(new FakeCorrespondenceRepository()),
+            new RecordingErrorSink(),
+            new FakeYearProvider(),
+            AbsenceService(absenceRepo),
+            students,
+            cycleCode: Cycle,
+            clock: new AcademicYear2025Clock());
+
+        await vm.ActivateAsync();
+        Assert.Equal(2, vm.Candidates.Count);
+        Assert.Equal(AbsenceSectionOptions.AllSections, vm.Section);
+
+        vm.Section = "1AC-1";
+        Assert.Single(vm.Candidates);
+        Assert.Equal("M1", vm.Candidates[0].StudentCode);
+
+        vm.ClearFiltersCommand.Execute(null);
+        Assert.Equal(AbsenceSectionOptions.AllLevels, vm.Level);
+        Assert.Equal(AbsenceSectionOptions.AllSections, vm.Section);
+        Assert.Equal(2, vm.Candidates.Count);
+    }
+
+    [Fact]
+    public async Task CorrespondenceReadOnlyGuardDisablesWritesWhileKeepingPreviewAvailable()
+    {
+        FakeAbsenceRepository absenceRepo = new();
+        absenceRepo.Summary.Add(
+            new StudentAbsenceSummaryDto(1, "M1", "أحمد", "بن أحمد", "1AC-1", 6, 0, 6));
+        FakeStudentRepository students = new();
+        students.Rows.Add(Student("M1", "أحمد", "1AC-1", "الأولى إعدادي"));
+        CorrespondenceViewModel vm = new(
+            CorrespondenceService(new FakeCorrespondenceRepository()),
+            new RecordingErrorSink(),
+            new FakeYearProvider(),
+            AbsenceService(absenceRepo),
+            students,
+            new FakeAbsenceDocumentOutput(),
+            cycleCode: Cycle,
+            clock: new AcademicYear2025Clock(),
+            writeGuard: new RefusingWriteGuard());
+
+        await vm.ActivateAsync();
+        vm.Candidates[0].IsSelected = true;
+
+        Assert.True(vm.IsReadOnly);
+        Assert.False(vm.PrintCommand.CanExecute(null));
+        Assert.False(vm.MarkPrintedCommand.CanExecute(1L));
+        Assert.True(vm.PreviewCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task WeeklySheetStarSelectionBuildsBatchForLevelAndAllLevels()
+    {
+        DateOnly monday = new(2025, 10, 6);
+        FakeStudentRepository students = new();
+        students.Rows.Add(Student("M1", "أحمد", "1AC-1", "الأولى إعدادي"));
+        students.Rows.Add(Student("M2", "سارة", "1AC-2", "الأولى إعدادي"));
+        students.Rows.Add(Student("M3", "آدم", "2AC-1", "الثانية إعدادي"));
+        FakeAbsenceRepository absences = new();
+        var output = new FakeAbsenceDocumentOutput();
+
+        AbsenceWeeklyViewModel vm = new(
+            new RecordingErrorSink(),
+            Cycle,
+            students,
+            AbsenceService(absences),
+            new FakeYearProvider(),
+            absenceRepo: absences,
+            documents: output,
+            clock: new AcademicYear2025Clock())
+        {
+            WeekStart = monday,
+        };
+
+        await vm.ActivateAsync();
+        vm.Level = "الأولى إعدادي";
+        Assert.Equal([AbsenceWeeklyViewModel.AllSectionsToken, "1AC-1", "1AC-2"], vm.Sections);
+
+        vm.ClassName = AbsenceWeeklyViewModel.AllSectionsToken;
+        await vm.RefreshCommand.ExecutionTask!;
+
+        Assert.Equal(2, vm.Sheets.Count);
+        Assert.Equal(2, vm.TotalStudentCount);
+        await vm.PreviewPdfCommand.ExecuteAsync(null);
+        Assert.Equal(1, output.WeeklyBatchPreviewCount);
+        Assert.Equal(2, output.LastWeeklyBatchSize);
+
+        vm.Level = AbsenceSectionOptions.AllLevels;
+        vm.ClassName = AbsenceWeeklyViewModel.AllSectionsToken;
+        await vm.RefreshCommand.ExecutionTask!;
+
+        Assert.Equal(3, vm.Sheets.Count);
+        Assert.True(vm.HasMultipleSheets);
+        Assert.Equal(0, vm.CurrentSheetIndex);
+        Assert.Equal("1AC-1", vm.CurrentSheet?.Section);
+        Assert.Equal("ورقة 1 من 3 — 1AC-1", vm.CurrentSheetPageText);
+        Assert.False(vm.PreviousSheetCommand.CanExecute(null));
+        Assert.True(vm.NextSheetCommand.CanExecute(null));
+
+        vm.NextSheetCommand.Execute(null);
+        Assert.Equal(1, vm.CurrentSheetIndex);
+        Assert.Equal("1AC-2", vm.CurrentSheet?.Section);
+        Assert.Equal("ورقة 2 من 3 — 1AC-2", vm.CurrentSheetPageText);
+        Assert.True(vm.PreviousSheetCommand.CanExecute(null));
+
+        vm.NextSheetCommand.Execute(null);
+        Assert.Equal(2, vm.CurrentSheetIndex);
+        Assert.Equal("2AC-1", vm.CurrentSheet?.Section);
+        Assert.False(vm.NextSheetCommand.CanExecute(null));
+
+        vm.PreviousSheetCommand.Execute(null);
+        Assert.Equal(1, vm.CurrentSheetIndex);
+
+        vm.ClassName = "1AC-1";
+        await vm.RefreshCommand.ExecutionTask!;
+        Assert.False(vm.HasMultipleSheets);
+        Assert.Equal(0, vm.CurrentSheetIndex);
+        Assert.Equal("ورقة 1 من 1 — 1AC-1", vm.CurrentSheetPageText);
+
+        vm.ClassName = AbsenceWeeklyViewModel.AllSectionsToken;
+        await vm.RefreshCommand.ExecutionTask!;
+        await vm.PrintCommand.ExecuteAsync(null);
+        Assert.Equal(1, output.WeeklyBatchPrintCount);
+        Assert.Equal(3, output.LastWeeklyBatchSize);
+    }
+
+    private sealed class RefusingWriteGuard : IAcademicWriteGuard
+    {
+        public AcademicWriteDecision Evaluate(AcademicWriteIntent intent) =>
+            AcademicWriteDecision.Refused("YEAR_CLOSED", "السنة مغلقة للقراءة فقط.");
+
+        public string Require(AcademicWriteIntent intent) =>
+            throw new AuthorizationException("YEAR_CLOSED", "السنة مغلقة للقراءة فقط.");
     }
 }

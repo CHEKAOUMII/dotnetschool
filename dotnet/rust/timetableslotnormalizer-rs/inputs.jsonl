@@ -1,0 +1,18 @@
+{"fn":"IsHalfDaySlotKey","args":["H1"]}
+{"fn":"IsHalfDaySlotKey","args":["h2"]}
+{"fn":"IsHalfDaySlotKey","args":["H4"]}
+{"fn":"IsHalfDaySlotKey","args":["H5"]}
+{"fn":"IsHalfDaySlotKey","args":["h6"]}
+{"fn":"IsHalfDaySlotKey","args":["H8"]}
+{"fn":"IsHalfDaySlotKey","args":["H0"]}
+{"fn":"IsHalfDaySlotKey","args":["H9"]}
+{"fn":"IsHalfDaySlotKey","args":["h١"]}
+{"fn":"IsHalfDaySlotKey","args":["Ｈ１"]}
+{"fn":"IsHalfDaySlotKey","args":[" H1"]}
+{"fn":"IsHalfDaySlotKey","args":["H1 "]}
+{"fn":"IsHalfDaySlotKey","args":["\tH1"]}
+{"fn":"IsHalfDaySlotKey","args":["HH"]}
+{"fn":"IsHalfDaySlotKey","args":["H11"]}
+{"fn":"IsHalfDaySlotKey","args":[""]}
+{"fn":"IsHalfDaySlotKey","args":["   "]}
+{"fn":"IsHalfDaySlotKey","args":[null]}

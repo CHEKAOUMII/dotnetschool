@@ -1,0 +1,8 @@
+# Production HTTPS bound to the server's WireGuard address.
+services:
+  caddy:
+    environment:
+      PENCIL2_DOMAIN: ${PENCIL2_WIREGUARD_IP:?Set PENCIL2_WIREGUARD_IP to the server WireGuard IPv4 address}
+      PENCIL2_CADDY_TLS_MODE: private_ip
+    ports: !override
+      - "${PENCIL2_WIREGUARD_IP}:443:443/tcp"

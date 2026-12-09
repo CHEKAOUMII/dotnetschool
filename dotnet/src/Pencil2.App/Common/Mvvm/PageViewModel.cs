@@ -44,7 +44,7 @@ public abstract class PageViewModel : ObservableObject, IDirtyAware, IDisposable
         GC.SuppressFinalize(this);
     }
 
-    public bool IsDirty
+    public virtual bool IsDirty
     {
         get => _isDirty;
         protected set => SetProperty(ref _isDirty, value);
@@ -86,9 +86,10 @@ public abstract class PageViewModel : ObservableObject, IDirtyAware, IDisposable
         AsyncRelayCommandOptions options = AsyncRelayCommandOptions.None)
     {
         ArgumentNullException.ThrowIfNull(execute);
-        return new AsyncRelayCommand(
+        return CreateGuardedAsyncCommand(
+            errorSink: null,
             ct => RunGuardedAsync(execute, ct),
-            canExecute ?? (() => true),
+            canExecute,
             options);
     }
 
@@ -117,6 +118,38 @@ public abstract class PageViewModel : ObservableObject, IDirtyAware, IDisposable
     /// </summary>
     protected IRelayCommand<T> GuardedSyncCommand<T>(Action<T?> execute, Predicate<T?>? canExecute = null) =>
         CreateGuardedSyncCommand(_errorSink, execute, canExecute);
+
+    /// <summary>
+    /// Shared guarded async command factory for child sub-ViewModels owned by a <see cref="PageViewModel"/>.
+    /// When <paramref name="errorSink"/> is provided, exceptions route through the unified error policy;
+    /// if omitted in standalone unit tests, non-cancellation exceptions propagate normally.
+    /// </summary>
+    public static IAsyncRelayCommand CreateGuardedAsyncCommand(
+        ICommandErrorSink? errorSink,
+        Func<CancellationToken, Task> execute,
+        Func<bool>? canExecute = null,
+        AsyncRelayCommandOptions options = AsyncRelayCommandOptions.None)
+    {
+        ArgumentNullException.ThrowIfNull(execute);
+        return new AsyncRelayCommand(
+            async ct =>
+            {
+                try
+                {
+                    await execute(ct).ConfigureAwait(true);
+                }
+                catch (OperationCanceledException)
+                {
+                    // A superseded/cancelled operation is not an error.
+                }
+                catch (Exception ex) when (errorSink is not null)
+                {
+                    errorSink.Report(ex);
+                }
+            },
+            canExecute ?? (() => true),
+            options);
+    }
 
     /// <summary>
     /// Shared guarded sync command factory for child sub-ViewModels owned by a <see cref="PageViewModel"/>.

@@ -415,6 +415,27 @@
     <Setter Property="MinRowHeight" Value="{DynamicResource Pencil.RowHeightComfortable}" />
   </Style>
 
+  <!-- Borderless DataGrid designed to sit inside a Ui.TableCard below a header strip. -->
+  <Style x:Key="Ui.DataGrid.Embedded" TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="MinRowHeight" Value="38" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="DataGrid">
+          <Border Background="{TemplateBinding Background}"
+                  BorderThickness="0"
+                  SnapsToDevicePixels="True">
+            <ScrollViewer x:Name="DG_ScrollViewer" Focusable="False"
+                          Template="{StaticResource Ui.DataGridScrollViewerTemplate}">
+              <ItemsPresenter SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+            </ScrollViewer>
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <!-- Element styles for numeric/date/code columns: centered and LTR so separators do not reorder -->
   <Style x:Key="Ui.Cell.Number" TargetType="TextBlock">
     <Setter Property="HorizontalAlignment" Value="Center" />

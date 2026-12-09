@@ -157,4 +157,36 @@ public sealed class CorrespondenceServiceClosedYearTests
         Assert.Equal(10, results[0].StudentId);
         Assert.Equal((10L, ActorCycle), Assert.Single(repo.ListByStudentCalls));
     }
+
+    [Fact]
+    public async Task SaveBatchAsyncReusesAnExistingLetterAndInsertsOnlyNewDates()
+    {
+        var (service, repo) = CreateService();
+        var existingDate = new DateOnly(2025, 10, 1);
+        var newDate = new DateOnly(2025, 10, 8);
+        CorrespondenceLetter existing = new()
+        {
+            StudentCode = "ST-10",
+            LetterType = "convocation",
+            LetterDate = existingDate,
+            TotalHours = 5,
+            SchoolYear = ActiveYear,
+        };
+        CorrespondenceLetter @new = new()
+        {
+            StudentCode = "ST-10",
+            LetterType = "convocation",
+            LetterDate = newDate,
+            TotalHours = 5,
+            SchoolYear = ActiveYear,
+        };
+
+        IReadOnlyList<long> ids = await service.SaveBatchAsync([existing, @new]);
+
+        Assert.Equal([1L, 101L], ids);
+        CorrespondenceLetter inserted = Assert.Single(repo.Inserted);
+        Assert.Equal(newDate, inserted.LetterDate);
+        Assert.Equal(ActorCycle, inserted.CycleCode);
+        Assert.False(inserted.Printed);
+    }
 }

@@ -66,6 +66,8 @@ public sealed class WriteServiceAuthorizationTests
         public void SoftDelete(int id, CancellationToken ct = default) => Writes++;
 
         public int SoftDeleteByYear(string schoolYear, CancellationToken ct = default) => ++Writes;
+        public IReadOnlyList<Teacher> ListActiveForCycle(string schoolYear, string cycleCode, CancellationToken ct = default) => [];
+        public void Update(Teacher teacher, DateTime? expectedUpdatedAt, CancellationToken ct = default) => Update(teacher, ct);
     }
 
     [Fact]

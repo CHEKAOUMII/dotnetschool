@@ -1,4 +1,10 @@
 cycle_code,level_code,label_ar,sort_order,is_wildcard
+primary,1AP,الأولى ابتدائي,1,false
+primary,2AP,الثانية ابتدائي,2,false
+primary,3AP,الثالثة ابتدائي,3,false
+primary,4AP,الرابعة ابتدائي,4,false
+primary,5AP,الخامسة ابتدائي,5,false
+primary,6AP,السادسة ابتدائي,6,false
 primary,*,*,9999,true
 secondary_collegial,1APIC,الأولى إعدادي,1,false
 secondary_collegial,2APIC,الثانية إعدادي,2,false

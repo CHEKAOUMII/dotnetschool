@@ -64,4 +64,162 @@ public sealed class ThemeManagerTests
             File.Delete(path);
         }
     }
+
+    [Fact]
+    public void CyclingPalettesUpdatesAnOpenWindowWithoutReplacingStyles()
+    {
+        string path = Path.Combine(Path.GetTempPath(), "pencil2-theme-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            WpfTestApp.Run(() =>
+            {
+                var themes = new ThemeManager(path);
+                var app = System.Windows.Application.Current;
+                themes.Apply(app.Resources);
+                ResourceDictionary theme = Assert.Single(app.Resources.MergedDictionaries);
+                Style style = Assert.IsType<Style>(app.FindResource("Ui.Window"));
+                var window = new Window
+                {
+                    Width = 200,
+                    Height = 100,
+                    Left = -10000,
+                    Top = -10000,
+                    ShowInTaskbar = false,
+                    ShowActivated = false,
+                    Style = style,
+                };
+                try
+                {
+                    window.Show();
+                    Color light = Assert.IsType<SolidColorBrush>(window.Background).Color;
+                    Color lightSuccess = Assert.IsType<SolidColorBrush>(app.FindResource("Pencil.Success")).Color;
+
+                    themes.CycleTheme();
+                    Color dark = Assert.IsType<SolidColorBrush>(window.Background).Color;
+                    Assert.NotEqual(light, dark);
+                    Assert.Equal(Assert.IsType<SolidColorBrush>(app.FindResource("Pencil.Background")).Color, dark);
+
+                    themes.CycleTheme();
+                    Color standard = Assert.IsType<SolidColorBrush>(window.Background).Color;
+                    Assert.NotEqual(light, standard);
+                    Assert.NotEqual(dark, standard);
+                    Assert.Equal(Assert.IsType<SolidColorBrush>(app.FindResource("Pencil.Background")).Color, standard);
+                    Assert.Equal(lightSuccess, Assert.IsType<SolidColorBrush>(app.FindResource("Pencil.Success")).Color);
+                    Assert.Equal(AppTheme.Standard, new ThemeManager(path).Current);
+
+                    themes.CycleTheme();
+                    Assert.Equal(light, Assert.IsType<SolidColorBrush>(window.Background).Color);
+                    Assert.Same(theme, Assert.Single(app.Resources.MergedDictionaries));
+                    Assert.Same(style, app.FindResource("Ui.Window"));
+                }
+                finally
+                {
+                    window.Close();
+                    themes.SetTheme(AppTheme.Light);
+                }
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void ReducedMotionSetterPersistsAndRestoresFromSettings()
+    {
+        string path = Path.Combine(Path.GetTempPath(), "pencil2-theme-motion-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            WpfTestApp.Run(() =>
+            {
+                var themes = new ThemeManager(path) { ReducedMotion = true };
+                Assert.True(themes.ReducedMotion);
+                Assert.True(new ThemeManager(path).ReducedMotion);
+            });
+        }
+        finally
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+    }
+
+    [Theory]
+    [InlineData("{\"theme\":123,\"reducedMotion\":\"yes\"}")]
+    [InlineData("[]")]
+    [InlineData("null")]
+    public void LoadHandlesInvalidSettingsShapeWithoutThrowing(string settingsJson)
+    {
+        string path = Path.Combine(Path.GetTempPath(), "pencil2-theme-badtypes-" + Guid.NewGuid().ToString("N") + ".json");
+        File.WriteAllText(path, settingsJson);
+        try
+        {
+            var themes = new ThemeManager(path);
+            Assert.Equal(AppTheme.Light, themes.Current);
+            Assert.False(themes.ReducedMotion);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void BareSettingsFileNameSavesWithoutDirectoryException()
+    {
+        string dir = Path.Combine(Path.GetTempPath(), "pencil2-theme-bare-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        string previousDir = Environment.CurrentDirectory;
+        try
+        {
+            Environment.CurrentDirectory = dir;
+            WpfTestApp.Run(() =>
+            {
+                var themes = new ThemeManager("settings.json") { ReducedMotion = true };
+                Assert.True(themes.ReducedMotion);
+            });
+            Assert.True(File.Exists(Path.Combine(dir, "settings.json")));
+        }
+        finally
+        {
+            Environment.CurrentDirectory = previousDir;
+            if (Directory.Exists(dir))
+            {
+                Directory.Delete(dir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
+    public void InstanceConstructionAndSetThemeDoNotMutateSharedSingleton()
+    {
+        string path = Path.Combine(Path.GetTempPath(), "pencil2-theme-shared-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            WpfTestApp.Run(() =>
+            {
+                ThemeManager sharedBefore = ThemeManager.Shared;
+                var isolated = new ThemeManager(path);
+                try
+                {
+                    isolated.SetTheme(AppTheme.Dark);
+                    Assert.Same(sharedBefore, ThemeManager.Shared);
+                }
+                finally
+                {
+                    isolated.SetTheme(AppTheme.Light);
+                }
+            });
+        }
+        finally
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+    }
 }

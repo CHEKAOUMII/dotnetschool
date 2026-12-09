@@ -7,9 +7,13 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Documents;
 using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Diagnostics;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
+using Pencil2.App.Services.Pilot;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Calendar;
+using Pencil2.Domain.Calendar;
 using Pencil2.Infrastructure.Backup;
 using Pencil2.UI;
 using Pencil2.UI.Theming;
@@ -113,8 +117,15 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
     private readonly DatabaseLifecycle? _databaseLifecycle;
     private readonly IBackupService? _backupService;
     private readonly Func<string?>? _backupFolderPicker;
+    private readonly PilotSessionState? _pilotSession;
+    private readonly ISchoolCalendar? _schoolCalendar;
+    private readonly AppSession? _appSession;
     private readonly Dictionary<ToastItem, ITimer> _toastTimers = [];
     private CancellationTokenSource? _activationCts;
+    // Opt-in perf instrumentation only: request timestamp/page of the most
+    // recent NavigateAsync, consumed by the next OnNavigated view-turn marker.
+    private long _perfNavigationRequestedAt;
+    private string? _perfNavigationPageId;
     private string _role;
     private object? _currentContent;
     private string? _currentPageId;
@@ -149,7 +160,10 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         IDocumentPreviewPresentation? documentPreview = null,
         IBackupService? backupService = null,
         Func<string?>? backupFolderPicker = null,
-        IDestinationSwitchCoordinator? destinationCoordinator = null)
+        IDestinationSwitchCoordinator? destinationCoordinator = null,
+        PilotSessionState? pilotSession = null,
+        ISchoolCalendar? schoolCalendar = null,
+        AppSession? appSession = null)
         : base(errors)
     {
         _registry = registry;
@@ -173,13 +187,16 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         DocumentPreview = documentPreview;
         _backupService = backupService;
         _backupFolderPicker = backupFolderPicker;
+        _pilotSession = pilotSession;
+        _schoolCalendar = schoolCalendar;
+        _appSession = appSession;
         _role = PageRegistry.ResolveRole(role);
 
         Groups = [];
         CycleOptions = [];
         SchoolYearOptions = [];
         Toasts = [];
-        NavigateCommand = GuardedCommand<string>((pageId, ct) => NavigateAsync(pageId, ct));
+        NavigateCommand = GuardedCommand<string>((pageId, ct) => NavigateAsync(pageId, "navigate", ct));
         SwitchCycleCommand = GuardedCommand<string>((cycle, ct) => SwitchCycleAsync(cycle, ct));
         SwitchSchoolYearCommand = GuardedCommand<string>((year, ct) => SwitchSchoolYearAsync(year, ct));
         ActivatePageCommand = GuardedCommand<PageActivationRequest>(
@@ -191,6 +208,10 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         BackupCommand = GuardedCommand(
             ct => ExportBackupAsync(ct),
             () => CanBackup && !IsBackingUp && !IsShutdownBusy);
+        LogoutCommand = GuardedCommand(
+            LogoutAsync,
+            () => CanLogout && !IsShutdownBusy);
+        RefreshPilotConfigCommand = GuardedCommand(RefreshPilotConfigAsync);
         ToggleThemeCommand = GuardedSyncCommand(() =>
         {
             _themes.Toggle();
@@ -221,6 +242,13 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         if (_schoolYears is not null)
         {
             _schoolYears.ActiveYearChanged += OnActiveSchoolYearChanged;
+        }
+
+        if (_pilotSession is not null)
+        {
+            _pilotSession.StateChanged += OnPilotStateChanged;
+            _pilotSession.ConfigVersionChanged += OnPilotConfigVersionChanged;
+            _pilotSession.SessionExpired += OnPilotSessionExpired;
         }
 
         RebuildSidebar();
@@ -255,13 +283,64 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
             if (SetProperty(ref _isShutdownBusy, value))
             {
                 BackupCommand.NotifyCanExecuteChanged();
+                LogoutCommand.NotifyCanExecuteChanged();
             }
         }
     }
 
+    public bool IsPilotMode => _pilotSession is { IsPilotMode: true };
+
+    public bool IsLocalMode => !IsPilotMode;
+
     public bool CanBackup =>
-        _backupService is not null
+        !IsPilotMode
+        && _backupService is not null
         && RoleCapabilities.HasCapability(Role, Capability.ImportWrite);
+
+    public bool CanLogout => IsPilotMode && (_pilotSession?.IsAuthenticated ?? false);
+
+    public string PilotStatusBanner => _localizer.GetString("Pilot.StatusBanner");
+
+    public string LogoutButtonLabel => _localizer.GetString("Pilot.LogoutButton");
+
+    public string LogoutButtonTooltip => _localizer.GetString("Pilot.LogoutTooltip");
+
+    public string SchoolName => _pilotSession?.Bootstrap?.SchoolName ?? string.Empty;
+
+    public string SchoolSubtitle
+    {
+        get
+        {
+            if (!IsPilotMode || _pilotSession?.Bootstrap is not { } b)
+            {
+                return string.Empty;
+            }
+
+            string?[] parts = [b.AcademyName, b.ProvinceName];
+            return string.Join(" — ", parts.Where(static p => !string.IsNullOrWhiteSpace(p)));
+        }
+    }
+
+    public string? SelectedSchoolYearStateText
+    {
+        get
+        {
+            if (!IsPilotMode || string.IsNullOrWhiteSpace(SelectedSchoolYear) || _schoolCalendar is null)
+            {
+                return null;
+            }
+
+            SchoolYearState state = _schoolCalendar.Snapshot.GetState(SelectedSchoolYear, _timeProvider.GetLocalNow());
+            return state switch
+            {
+                SchoolYearState.Preparing => _localizer.GetString("Pilot.YearState.Preparing"),
+                SchoolYearState.Active => _localizer.GetString("Pilot.YearState.Active"),
+                SchoolYearState.Closed => _localizer.GetString("Pilot.YearState.Closed"),
+                SchoolYearState.Reopened => _localizer.GetString("Pilot.YearState.Reopened"),
+                _ => null,
+            };
+        }
+    }
 
     public bool IsBackingUp
     {
@@ -280,6 +359,12 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
     public string BackupButtonTooltip => _localizer.GetString("Backup.ExportTooltip");
 
     public IAsyncRelayCommand BackupCommand { get; }
+
+    public IAsyncRelayCommand LogoutCommand { get; }
+
+    public IAsyncRelayCommand RefreshPilotConfigCommand { get; }
+
+    public event Action? LogoutCompleted;
 
     public string ToggleSidebarLabel => _localizer.GetString("Nav.ToggleSidebar");
 
@@ -300,12 +385,19 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
     public string? SelectedSchoolYear
     {
         get => _selectedSchoolYear;
-        set => SetProperty(ref _selectedSchoolYear, value);
+        set
+        {
+            if (SetProperty(ref _selectedSchoolYear, value))
+            {
+                OnPropertyChanged(nameof(SelectedSchoolYearStateText));
+            }
+        }
     }
 
     public string SwitcherLabel => _localizer.GetString("Switcher.Label");
 
     public string SchoolYearLabel => _localizer.GetString("Switcher.SchoolYearLabel");
+    public string EducationCycleLabel => _localizer.GetString("Switcher.EducationCycleLabel");
 
     public ObservableCollection<ToastItem> Toasts { get; }
 
@@ -414,13 +506,21 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
             var cycles = await _cycles.ListAsync(ct).ConfigureAwait(true);
             string? active = await _cycles.GetActiveAsync(ct).ConfigureAwait(true);
             var (state, options) = StageSwitcher.Build(cycles, active, _localizer.GetString);
-            CycleOptions.Clear();
-            foreach (var option in options)
+            if (!CycleOptions.SequenceEqual(options))
             {
-                CycleOptions.Add(option);
+                // Clear SelectedCycle before resetting the collection so WPF's OneWay
+                // SelectedItem binding re-syncs even when the active cycle matches the
+                // previous one by record equality.
+                SelectedCycle = null;
+                CycleOptions.Clear();
+                foreach (var option in options)
+                {
+                    CycleOptions.Add(option);
+                }
             }
 
             SelectedCycle = options.FirstOrDefault(o => o.IsSelected);
+            OnPropertyChanged(nameof(SelectedCycle));
             SwitcherState = state;
         }
         finally
@@ -593,17 +693,28 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
 
     private async Task ResetSelectorsToCurrentAsync(CancellationToken ct)
     {
-        if (_schoolYears is not null)
+        bool previousLoading = _isLoadingSwitchers;
+        _isLoadingSwitchers = true;
+        try
         {
-            SelectedSchoolYear = await _schoolYears.GetActiveAsync(ct).ConfigureAwait(true);
-        }
+            if (_schoolYears is not null)
+            {
+                SelectedSchoolYear = await _schoolYears.GetActiveAsync(ct).ConfigureAwait(true);
+                OnPropertyChanged(nameof(SelectedSchoolYear));
+            }
 
-        if (_cycles is not null)
+            if (_cycles is not null)
+            {
+                string? active = await _cycles.GetActiveAsync(ct).ConfigureAwait(true);
+                SelectedCycle = CycleOptions.FirstOrDefault(option =>
+                        string.Equals(option.CycleCode, active, StringComparison.OrdinalIgnoreCase))
+                    ?? CycleOptions.FirstOrDefault(option => option.IsSelected);
+                OnPropertyChanged(nameof(SelectedCycle));
+            }
+        }
+        finally
         {
-            string? active = await _cycles.GetActiveAsync(ct).ConfigureAwait(true);
-            SelectedCycle = CycleOptions.FirstOrDefault(option =>
-                    string.Equals(option.CycleCode, active, StringComparison.OrdinalIgnoreCase))
-                ?? CycleOptions.FirstOrDefault(option => option.IsSelected);
+            _isLoadingSwitchers = previousLoading;
         }
     }
 
@@ -621,13 +732,21 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
 
             IReadOnlyList<string> years = await _schoolYears.ListAsync(ct).ConfigureAwait(true);
             string? active = await _schoolYears.GetActiveAsync(ct).ConfigureAwait(true);
-            SchoolYearOptions.Clear();
-            foreach (string year in years)
+            if (!SchoolYearOptions.SequenceEqual(years, StringComparer.Ordinal))
             {
-                SchoolYearOptions.Add(year);
+                // Clear SelectedSchoolYear before resetting the collection so WPF's OneWay
+                // SelectedItem binding re-syncs even when the active school year is unchanged.
+                SelectedSchoolYear = null;
+                SchoolYearOptions.Clear();
+                foreach (string year in years)
+                {
+                    SchoolYearOptions.Add(year);
+                }
             }
 
             SelectedSchoolYear = active;
+            OnPropertyChanged(nameof(SelectedSchoolYear));
+            OnPropertyChanged(nameof(SelectedSchoolYearStateText));
         }
         finally
         {
@@ -664,7 +783,7 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         string? start = allowed.Contains(SidebarMenu.HomePageId, StringComparer.OrdinalIgnoreCase)
             ? SidebarMenu.HomePageId
             : allowed.Count > 0 ? allowed[0] : null;
-        return start is null ? Task.CompletedTask : NavigateAsync(start, ct);
+        return start is null ? Task.CompletedTask : NavigateAsync(start, "home", ct);
     }
 
     private async Task RefreshCurrentPageAsync(CancellationToken ct = default)
@@ -686,6 +805,13 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         if (_schoolYears is not null)
         {
             _schoolYears.ActiveYearChanged -= OnActiveSchoolYearChanged;
+        }
+
+        if (_pilotSession is not null)
+        {
+            _pilotSession.StateChanged -= OnPilotStateChanged;
+            _pilotSession.ConfigVersionChanged -= OnPilotConfigVersionChanged;
+            _pilotSession.SessionExpired -= OnPilotSessionExpired;
         }
 
         foreach (ITimer timer in _toastTimers.Values)
@@ -718,6 +844,12 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
     /// </summary>
     private async Task ActivatePageAsync(PageActivationRequest request)
     {
+        // Opt-in timing only; outcomes mirror the existing control flow exactly
+        // (cancelled is swallowed, failures rethrow through the finally marker).
+        string? perfPageId = CurrentPageId;
+        long perfStartedAt = PerformanceMarkers.GetTimestamp();
+        long perfInnerStartedAt = 0;
+        string perfOutcome = "completed";
         try
         {
             if (System.Windows.Application.Current?.Dispatcher is { HasShutdownStarted: false } appDispatcher
@@ -727,6 +859,7 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
             }
 
             request.Token.ThrowIfCancellationRequested();
+            perfInnerStartedAt = PerformanceMarkers.GetTimestamp();
             if (_databaseLifecycle is null)
             {
                 await request.Page.ActivateAsync(request.Token).ConfigureAwait(true);
@@ -739,12 +872,36 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         }
         catch (Exception) when (request.Token.IsCancellationRequested)
         {
+            perfOutcome = "cancelled";
             // Superseded navigation: the page is no longer on screen.
+        }
+        catch (Exception)
+        {
+            perfOutcome = "failed";
+            throw;
+        }
+        finally
+        {
+            PerformanceMarkers.ActivationCompleted(
+                perfPageId,
+                request.Page.GetType().Name,
+                perfOutcome,
+                perfStartedAt,
+                perfInnerStartedAt);
         }
     }
 
-    private Task<bool> NavigateAsync(string? pageId, CancellationToken ct = default) =>
-        _navigation.NavigateAsync(pageId ?? string.Empty, ct);
+    private Task<bool> NavigateAsync(string? pageId, string source = "navigate", CancellationToken ct = default)
+    {
+        if (PerformanceMarkers.Enabled)
+        {
+            _perfNavigationPageId = pageId;
+            _perfNavigationRequestedAt = PerformanceMarkers.NavigationRequested(pageId, source);
+            PerformanceMarkers.SetStage(pageId);
+        }
+
+        return _navigation.NavigateAsync(pageId ?? string.Empty, ct);
+    }
 
     private void OnNavigated(object? sender, string pageId)
     {
@@ -761,9 +918,53 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         UpdateActiveItem();
         CurrentContent = _navigation.CurrentViewModel;
         DestinationRefreshPending = false;
+        PerformanceMarkers.SetStage(pageId);
+        PostPerfViewTurnMarker(pageId, _activationCts.Token);
         if (CurrentContent is IPageActivation page)
         {
             ActivatePageCommand.Execute(new PageActivationRequest(page, _activationCts.Token));
+        }
+    }
+
+    /// <summary>
+    /// Opt-in only: posts a Background-priority callback so its execution
+    /// proves the assigned view passed a render turn. The request timestamp is
+    /// consumed once; refreshes (which never pass NavigateAsync) skip it.
+    /// </summary>
+    private void PostPerfViewTurnMarker(string pageId, CancellationToken activationToken)
+    {
+        if (!PerformanceMarkers.Enabled || _perfNavigationRequestedAt <= 0
+            || !string.Equals(_perfNavigationPageId, pageId, StringComparison.OrdinalIgnoreCase))
+        {
+            _perfNavigationRequestedAt = 0;
+            _perfNavigationPageId = null;
+            return;
+        }
+
+        long requestedAt = _perfNavigationRequestedAt;
+        _perfNavigationRequestedAt = 0;
+        _perfNavigationPageId = null;
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.HasShutdownStarted)
+        {
+            return;
+        }
+
+        try
+        {
+            dispatcher.BeginInvoke(
+                DispatcherPriority.Background,
+                new Action(() =>
+                {
+                    if (!activationToken.IsCancellationRequested)
+                    {
+                        PerformanceMarkers.ViewTurnCompleted(pageId, requestedAt);
+                    }
+                }));
+        }
+        catch (InvalidOperationException)
+        {
+            // Dispatcher already shut down (tests/teardown); marker is optional.
         }
     }
 
@@ -833,7 +1034,8 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         new(_navigation.RegisteredPageIds, StringComparer.OrdinalIgnoreCase);
 
     private bool IsPageAvailable(string pageId) =>
-        PageRegistrations.IsPageAvailable(pageId, _availability);
+        PageRegistrations.IsPageAvailable(pageId, _availability)
+        && _availability.IsPageAvailable(pageId);
 
     private void RebuildSidebar()
     {
@@ -972,5 +1174,141 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         };
 
         return dialog.ShowDialog() == true ? dialog.FolderName : null;
+    }
+
+    private async Task LogoutAsync(CancellationToken ct)
+    {
+        if (!IsPilotMode || _pilotSession is null)
+        {
+            return;
+        }
+
+        if (!await _navigation.CanLeaveAsync(ct).ConfigureAwait(true))
+        {
+            return;
+        }
+
+        DocumentPreview?.BeginClose();
+        await _pilotSession.LogoutAsync(ct).ConfigureAwait(true);
+        LogoutCompleted?.Invoke();
+    }
+
+    private void OnPilotStateChanged()
+    {
+        RunOnDispatcher(() =>
+        {
+            OnPropertyChanged(nameof(CanLogout));
+            OnPropertyChanged(nameof(SchoolName));
+            OnPropertyChanged(nameof(SchoolSubtitle));
+            OnPropertyChanged(nameof(SelectedSchoolYearStateText));
+            LogoutCommand.NotifyCanExecuteChanged();
+        });
+    }
+
+    private void OnPilotConfigVersionChanged(long _)
+    {
+        RunOnDispatcher(() =>
+        {
+            if (IsPilotMode && _pilotSession is { IsAuthenticated: true })
+            {
+                RefreshPilotConfigCommand.Execute(null);
+            }
+        });
+    }
+
+    private void OnPilotSessionExpired()
+    {
+        RunOnDispatcher(() =>
+        {
+            _messages.Toast(_localizer.GetString("Pilot.SessionExpired"), MessageSeverity.Warning);
+            LogoutCompleted?.Invoke();
+        });
+    }
+
+    private async Task RefreshPilotConfigAsync(CancellationToken ct)
+    {
+        if (!IsPilotMode || _pilotSession is not { IsAuthenticated: true })
+        {
+            return;
+        }
+
+        await _switchGate.WaitAsync(ct).ConfigureAwait(true);
+        try
+        {
+            long version;
+            do
+            {
+                version = _pilotSession.LastConfigVersion;
+                await ApplyPilotConfigAsync(ct).ConfigureAwait(true);
+            }
+            while (_pilotSession.IsAuthenticated && version < _pilotSession.LastConfigVersion);
+        }
+        finally
+        {
+            _switchGate.Release();
+        }
+    }
+
+    private async Task ApplyPilotConfigAsync(CancellationToken ct)
+    {
+        if (_pilotSession is not { IsAuthenticated: true })
+        {
+            return;
+        }
+
+        string? previousCycle = _appSession?.ActiveCycle;
+        await _pilotSession.RefreshMeAsync(ct).ConfigureAwait(true);
+        _appSession?.SyncPilotAllowedCycles(_pilotSession.AllowedCycles);
+        await _pilotSession.RefreshBootstrapAsync(ct).ConfigureAwait(true);
+        await _registry.LoadOverridesAsync(ct).ConfigureAwait(true);
+        if (_schoolCalendar is not null)
+        {
+            await _schoolCalendar.RefreshAsync(ct).ConfigureAwait(true);
+        }
+
+        string refreshedRole = _pilotSession.SessionInfo?.Role ?? Role;
+        if (!string.Equals(PageRegistry.ResolveRole(refreshedRole), Role, StringComparison.OrdinalIgnoreCase))
+        {
+            Role = refreshedRole;
+        }
+        else
+        {
+            RebuildSidebar();
+        }
+
+        await LoadCyclesAsync(ct).ConfigureAwait(true);
+        await LoadSchoolYearsAsync(ct).ConfigureAwait(true);
+
+        if (previousCycle != _appSession?.ActiveCycle
+            || CurrentPageId is not null
+            && (!_registry.CanAccess(Role, CurrentPageId) || !IsPageAvailable(CurrentPageId)))
+        {
+            _navigation.ResetSession();
+            CurrentContent = null;
+            CurrentPageId = null;
+            if (_appSession?.ActiveCycle is not null)
+            {
+                await NavigateHomeAsync(ct).ConfigureAwait(true);
+            }
+        }
+        else if (CurrentContent is Absences.DailyAbsencesViewModel absences)
+        {
+            absences.RefreshWriteAccess();
+        }
+    }
+
+    private static void RunOnDispatcher(Action action)
+    {
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess())
+        {
+            action();
+            return;
+        }
+
+        if (!dispatcher.HasShutdownStarted)
+        {
+            dispatcher.BeginInvoke(action);
+        }
     }
 }

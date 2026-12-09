@@ -461,4 +461,145 @@ public sealed class AbsencesCommitterTests
         Assert.All(repo.RecordedWrites, w => Assert.Equal(Code1, w.StudentCode));
         Assert.DoesNotContain(repo.RecordedWrites, w => w.Month == "10");
     }
+
+    private static (AbsencesCommitter Committer, RecordingAbsenceRepo Repo) CreateCommitter(
+        ActorContext actor)
+    {
+        var repo = new RecordingAbsenceRepo();
+        var uow = new ImmediateUnitOfWork();
+        var absenceService = new AbsenceService(repo, new FakeStudentResolver(), uow, new StubActor(actor), timeProvider: Clock);
+        return (new AbsencesCommitter(absenceService, uow, new StubActor(actor)), repo);
+    }
+
+    private static ImportReviewReport EmptyReview() => new(
+        ImportKind.Absences,
+        FileName,
+        TotalRows: 1,
+        ValidRows: 1,
+        Rejects: Array.Empty<RowReject>(),
+        UnmappableCodes: Array.Empty<string>(),
+        CanCommit: true);
+
+    [Fact]
+    public async Task MismatchedDestinationCycleIsRefusedAndWritesNothing()
+    {
+        (AbsencesCommitter committer, RecordingAbsenceRepo repo) = CreateCommitter(AdminActor);
+        ImportContext foreignContext = Context with { CycleCode = CycleCodes.Qualifiant };
+        var rows = new[]
+        {
+            new ImportRow(11, new Dictionary<string, string?>
+            {
+                ["code"] = Code1,
+                ["month"] = "10",
+                ["justified_days"] = "2",
+                ["justified_hours"] = "6",
+                ["unjustified_days"] = "1",
+                ["unjustified_hours"] = "3",
+            }),
+        };
+
+        // The session actor is collegial; a preview staged for the qualifiant
+        // cycle must fail closed instead of being redirected into collegial.
+        await Assert.ThrowsAsync<AuthorizationException>(
+            () => committer.CommitAsync(rows, EmptyReview(), foreignContext));
+        Assert.Empty(repo.RecordedWrites);
+    }
+
+    [Fact]
+    public async Task ActorWithoutAbsencesWriteCapabilityIsRefused()
+    {
+        var viewer = new ActorContext(7, CycleCodes.Collegial, new HashSet<string> { Roles.Viewer });
+        (AbsencesCommitter committer, RecordingAbsenceRepo repo) = CreateCommitter(viewer);
+        var rows = new[]
+        {
+            new ImportRow(11, new Dictionary<string, string?>
+            {
+                ["code"] = Code1,
+                ["month"] = "10",
+                ["justified_days"] = "2",
+                ["justified_hours"] = "6",
+                ["unjustified_days"] = null,
+                ["unjustified_hours"] = null,
+            }),
+        };
+
+        await Assert.ThrowsAsync<AuthorizationException>(
+            () => committer.CommitAsync(rows, EmptyReview(), Context));
+        Assert.Empty(repo.RecordedWrites);
+    }
+
+    [Fact]
+    public async Task MatchingDestinationCommitsThroughActorGuard()
+    {
+        (AbsencesCommitter committer, RecordingAbsenceRepo repo) = CreateCommitter(AdminActor);
+        var rows = new[]
+        {
+            new ImportRow(11, new Dictionary<string, string?>
+            {
+                ["code"] = Code1,
+                ["month"] = "10",
+                ["justified_days"] = "2",
+                ["justified_hours"] = "6",
+                ["unjustified_days"] = null,
+                ["unjustified_hours"] = null,
+            }),
+        };
+
+        ImportCommitResult result = await committer.CommitAsync(rows, EmptyReview(), Context);
+
+        Assert.Single(repo.RecordedWrites);
+        Assert.Equal(ImportSaveState.FullySaved, result.SaveState);
+    }
+
+    [Fact]
+    public async Task InvalidEntryIsSkippedByFreshParseWhileSiblingEntryPersists()
+    {
+        (AbsencesCommitter committer, RecordingAbsenceRepo repo) = CreateCommitter(AdminActor);
+        // No review cell rejects: the committer's shared parse must itself skip
+        // the non-0.5 justified days (previously only the validator checked this)
+        // and still persist the valid unjustified entry of the same row.
+        var rows = new[]
+        {
+            new ImportRow(11, new Dictionary<string, string?>
+            {
+                ["code"] = Code1,
+                ["month"] = "10",
+                ["justified_days"] = "1.3",
+                ["justified_hours"] = "2",
+                ["unjustified_days"] = "2",
+                ["unjustified_hours"] = "4",
+            }),
+        };
+
+        ImportCommitResult result = await committer.CommitAsync(rows, EmptyReview(), Context);
+
+        MonthlyAbsenceWrite write = Assert.Single(repo.RecordedWrites);
+        Assert.Equal(AbsenceType.Unjustified, write.AbsenceType);
+        Assert.Equal(2, write.Days);
+        Assert.Equal(4, write.Hours);
+        Assert.Equal(1, result.CommittedRows);
+    }
+
+    [Fact]
+    public async Task OutOfRangeEntryIsSkippedByFreshParse()
+    {
+        (AbsencesCommitter committer, RecordingAbsenceRepo repo) = CreateCommitter(AdminActor);
+        var rows = new[]
+        {
+            new ImportRow(11, new Dictionary<string, string?>
+            {
+                ["code"] = Code1,
+                ["month"] = "10",
+                ["justified_days"] = "5",
+                ["justified_hours"] = "305",
+                ["unjustified_days"] = "1",
+                ["unjustified_hours"] = "2",
+            }),
+        };
+
+        await committer.CommitAsync(rows, EmptyReview(), Context);
+
+        MonthlyAbsenceWrite write = Assert.Single(repo.RecordedWrites);
+        Assert.Equal(AbsenceType.Unjustified, write.AbsenceType);
+    }
 }

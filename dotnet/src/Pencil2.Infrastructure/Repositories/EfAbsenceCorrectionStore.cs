@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Pencil2.Application.Absences;
+using Pencil2.Application.Students;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
 using Pencil2.Domain.Absences;
@@ -122,6 +123,15 @@ public sealed class EfAbsenceCorrectionStore : IAbsenceCorrectionStore
         if (!confirmation.Matches(AbsenceCorrection.For(request)))
         {
             throw new InvalidOperationException("The confirmed absence correction input changed.");
+        }
+
+        var archivedStudent = await context.Students.AsNoTracking()
+            .Where(student => student.Id == request.StudentId && student.ArchivedAt != null)
+            .Select(student => new { student.Id, student.Code, student.ArchivedAt })
+            .FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        if (archivedStudent?.ArchivedAt is DateTime archivedAt)
+        {
+            throw RosterArchiveException.ForStudent(archivedStudent.Id, archivedStudent.Code, archivedAt);
         }
         EnsureChanged(snapshot.Day, request.ProposedDay);
 

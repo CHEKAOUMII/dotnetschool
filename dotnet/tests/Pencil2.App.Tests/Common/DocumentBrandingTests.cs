@@ -20,14 +20,217 @@ using Pencil2.Application.Staff;
 using Pencil2.Application.Students;
 using Pencil2.Application.Timetable;
 using Pencil2.Domain.Grading;
+using Pencil2.Domain.Staff;
+using Pencil2.Domain.Teachers;
 using QuestPDF.Fluent;
 using Xunit;
+using ImageGenerationSettings = QuestPDF.Infrastructure.ImageGenerationSettings;
 
 namespace Pencil2.App.Tests.Common;
 
 [Collection(WpfUiCollectionDefinition.Name)]
 public sealed class DocumentBrandingTests
 {
+    [Theory]
+    [InlineData(30, 30)]
+    [InlineData(100, 100)]
+    [InlineData(180, 180)]
+    [InlineData(250, 250)]
+    [InlineData(400, 180)]
+    public void SettingsPreviewSizesAllThreeImagesAtTheRequestedScale(int ministryScale, int otherScale)
+    {
+        WpfTestApp.Run(() =>
+        {
+            var branding = DocumentBrandingSnapshot.FromIdentity(ScaledIdentity(otherScale) with { MinistryLogoScale = ministryScale });
+            FlowDocument preview = FlowDocumentBrandingBuilder.BuildPreviewDocument(branding, DateTimeOffset.UnixEpoch, showSeal: true);
+            foreach (BlockUIContainer block in preview.Blocks.OfType<BlockUIContainer>())
+            {
+                block.Child.Measure(new Size(684, double.PositiveInfinity));
+            }
+
+            Image[] images = FindImages(preview).ToArray();
+            Assert.Equal(3, images.Length);
+            Assert.Equal(80 * ministryScale / 100.0, ImageWidth(images[0]), 0);
+            Assert.Equal(80 * otherScale / 100.0, ImageWidth(images[1]), 0);
+            Assert.Equal(Math.Round(72 * otherScale / 100.0), ImageWidth(images[2]), 0);
+        });
+    }
+
+    [Theory]
+    [InlineData(30, 30, false)]
+    [InlineData(100, 100, false)]
+    [InlineData(180, 180, false)]
+    [InlineData(250, 250, false)]
+    [InlineData(400, 180, false)]
+    [InlineData(400, 180, true)]
+    public void PdfLetterheadAndFooterUseTheSavedDimensions(int ministryScale, int otherScale, bool squareMinistryLogo)
+    {
+        WpfTestApp.Run(() =>
+        {
+            PdfFontRegistry.EnsureRegistered();
+            var metadata = new PdfDocumentMetadata
+            {
+                Kind = "branding", Title = "اختبار الترويسة", SchoolYear = "2026/2027", Context = string.Empty,
+                CapturedAt = DateTimeOffset.UnixEpoch, SuggestedFileName = "branding.pdf",
+                Branding = DocumentBrandingSnapshot.FromIdentity(
+                    ScaledIdentity(otherScale, squareMinistryLogo) with { MinistryLogoScale = ministryScale }, showSeal: true),
+            };
+            byte[] page = Assert.Single(Document.Create(document => document.Page(page =>
+            {
+                PdfDocumentTheme.PortraitPage(page, metadata);
+                page.Content().Column(column => PdfDocumentTheme.ComposeApprovalFooter(column, metadata));
+            })).GenerateImages(new ImageGenerationSettings { RasterDpi = 72 }));
+
+            Assert.InRange(ColorWidth(page, Colors.Red), 0.6 * ministryScale - 2, 0.6 * ministryScale + 2);
+            Assert.InRange(ColorWidth(page, Colors.Green), 0.6 * otherScale - 2, 0.6 * otherScale + 2);
+            Assert.InRange(ColorWidth(page, Colors.Blue), 0.54 * otherScale - 2, 0.54 * otherScale + 2);
+        });
+    }
+
+    [Theory]
+    [InlineData(WorkCertificateLanguage.Arabic)]
+    [InlineData(WorkCertificateLanguage.French)]
+    public void WorkCertificateIncludesTheSavedLogosOnOnePage(WorkCertificateLanguage language)
+    {
+        WpfTestApp.Run(() =>
+        {
+            PdfFontRegistry.EnsureRegistered();
+            var certificate = new WorkCertificate
+            {
+                SchoolYear = "2026/2027", Number = 3, TeacherId = 1,
+                IssueDate = new DateOnly(2026, 11, 29), Language = language, Gender = "2",
+                EmployeeName = language == WorkCertificateLanguage.Arabic ? "سلمى أمين" : "Salma Amine",
+                Cin = "AB123456", Ppr = "1234567", HireDate = "2008-09-05",
+                Cadre = language == WorkCertificateLanguage.Arabic ? "أستاذة التعليم الثانوي الإعدادي"
+                    : "Professeure de l’enseignement secondaire collégial",
+                Function = language == WorkCertificateLanguage.Arabic ? "التدريس" : "Enseignement",
+            };
+            var branding = DocumentBrandingSnapshot.FromIdentity(
+                ScaledIdentity(250) with { MinistryLogoScale = 400 }, certificate.SchoolYear);
+            StaffDocumentContent content = StaffDocumentContent.Certificate(certificate);
+            var document = new WorkCertificateDocument(certificate, branding, content.Title);
+            byte[] page = Assert.Single(document.GenerateImages(new ImageGenerationSettings { RasterDpi = 72 }));
+            Assert.InRange(ColorWidth(page, Colors.Red), 238, 242);
+            Assert.InRange(ColorWidth(page, Colors.Green), 137, 152);
+
+            FlowDocument print = document.BuildPrintDocument();
+            print.PageWidth = 740;
+            print.PageHeight = 1060;
+            DocumentPaginator paginator = ((IDocumentPaginatorSource)print).DocumentPaginator;
+            paginator.ComputePageCount();
+            Assert.Equal(1, paginator.PageCount);
+            Assert.Equal(2, CountImages(print));
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SharedLetterheadStartsTheVisibleMinistryLogoAtTheTop(bool transparentPadding)
+    {
+        WpfTestApp.Run(() =>
+        {
+            PdfFontRegistry.EnsureRegistered();
+            var identity = ScaledIdentity(250) with
+            {
+                LogoBase64 = string.Empty,
+                MinistryLogoBase64 = Convert.ToBase64String(CreatePngBytes(192, 84,
+                    transparentPadding ? Colors.Transparent : Color.FromRgb(252, 252, 252),
+                    new Rect(0, 30, 192, 24))),
+            };
+            var branding = DocumentBrandingSnapshot.FromIdentity(identity, "2026/2027");
+            var metadata = new PdfDocumentMetadata
+            {
+                Kind = "branding", Title = "اختبار الترويسة", SchoolYear = "2026/2027", Context = string.Empty,
+                CapturedAt = DateTimeOffset.UnixEpoch, SuggestedFileName = "branding.pdf", Branding = branding,
+            };
+            byte[] page = Assert.Single(Document.Create(document => document.Page(page =>
+            {
+                PdfDocumentTheme.LandscapePage(page, metadata);
+                page.Content().Text("محتوى الوثيقة");
+            })).GenerateImages(new ImageGenerationSettings { RasterDpi = 72 }));
+            Int32Rect logoBounds = ColorBounds(page, Colors.Red);
+            Assert.InRange(logoBounds.Y, 28, 30);
+            Assert.InRange(logoBounds.Width, 148, 152);
+
+            FlowDocument preview = FlowDocumentBrandingBuilder.BuildPreviewDocument(branding, DateTimeOffset.UnixEpoch, showSeal: false);
+            var letterhead = (FrameworkElement)Assert.Single(preview.Blocks.OfType<BlockUIContainer>(),
+                block => Equals(block.Tag, FlowDocumentBrandingBuilder.LetterheadBlockTag)).Child;
+            var logo = (Image)Assert.Single(FindImages(letterhead));
+            letterhead.Measure(new Size(684, double.PositiveInfinity));
+            letterhead.Arrange(new Rect(0, 0, 684, letterhead.DesiredSize.Height));
+
+            Assert.Equal(24, ((BitmapSource)logo.Source).PixelHeight);
+            Assert.Equal(0, logo.TranslatePoint(new Point(), letterhead).Y, 1);
+            Assert.Equal(200, ImageWidth(logo), 0);
+        });
+    }
+
+    private static SchoolIdentity ScaledIdentity(int scale, bool squareMinistryLogo = false) =>
+        FullIdentity(Convert.ToBase64String(CreatePngBytes(36, 36, Colors.Green))) with
+        {
+            MinistryLogoBase64 = Convert.ToBase64String(CreatePngBytes(squareMinistryLogo ? 30 : 120, 30, Colors.Red)),
+            SealBase64 = Convert.ToBase64String(CreatePngBytes(36, 36, Colors.Blue)),
+            SignatureBase64 = string.Empty,
+            MinistryLogoScale = scale,
+            LogoScale = scale,
+            SealScale = scale,
+        };
+
+    [Fact]
+    public void StaffMinutesUseTheSavedLogosInPdfAndPrinting()
+    {
+        WpfTestApp.Run(() =>
+        {
+            PdfFontRegistry.EnsureRegistered();
+            const string year = "2026/2027";
+            var entry = new Teacher { FullName = "أستاذ تجريبي", Subject = "الرياضيات", SchoolYear = year };
+            var branding = DocumentBrandingSnapshot.FromIdentity(ScaledIdentity(250) with { MinistryLogoScale = 400 }, year);
+            var content = (StaffMinutesStaffDocument)StaffDocumentContent.Minutes(
+                new(StaffMinutesKind.TeachingEntry, "دخول"), year, new DateOnly(2026, 11, 29),
+                StaffMinutesLayout.DefaultFor(StaffMinutesKind.TeachingEntry), [new(1, entry, "الرياضيات")], "الرياضيات");
+            var document = new StaffMinutesDocument(content, branding);
+            byte[] page = Assert.Single(document.GenerateImages(new ImageGenerationSettings { RasterDpi = 72 }));
+            Assert.InRange(ColorWidth(page, Colors.Red), 238, 242);
+            Assert.InRange(ColorWidth(page, Colors.Green), 148, 152);
+            Assert.Equal(2, CountImages(document.BuildPrintDocument()));
+        });
+    }
+
+    private static double ImageWidth(Image image) => image.DesiredSize.Width - image.Margin.Left - image.Margin.Right;
+
+    private static IEnumerable<Image> FindImages(DependencyObject element) => element is Image image ? [image]
+        : LogicalTreeHelper.GetChildren(element).OfType<DependencyObject>().SelectMany(FindImages);
+
+    private static int ColorWidth(byte[] png, Color color) => ColorBounds(png, color).Width;
+
+    private static Int32Rect ColorBounds(byte[] png, Color color)
+    {
+        using var stream = new MemoryStream(png);
+        BitmapFrame frame = BitmapFrame.Create(stream, BitmapCreateOptions.None, BitmapCacheOption.OnLoad);
+        var bitmap = new FormatConvertedBitmap(frame, PixelFormats.Bgra32, null, 0);
+        int stride = bitmap.PixelWidth * 4;
+        byte[] pixels = new byte[stride * bitmap.PixelHeight];
+        bitmap.CopyPixels(pixels, stride, 0);
+        int left = bitmap.PixelWidth;
+        int right = -1;
+        int top = bitmap.PixelHeight;
+        int bottom = -1;
+        for (int offset = 0; offset < pixels.Length; offset += 4)
+        {
+            if (pixels[offset] == color.B && pixels[offset + 1] == color.G && pixels[offset + 2] == color.R)
+            {
+                int x = offset % stride / 4;
+                int y = offset / stride;
+                left = Math.Min(left, x);
+                right = Math.Max(right, x);
+                top = Math.Min(top, y);
+                bottom = Math.Max(bottom, y);
+            }
+        }
+        return right < left ? Int32Rect.Empty : new Int32Rect(left, top, right - left + 1, bottom - top + 1);
+    }
+
     private static SchoolIdentity FullIdentity(string pngBase64) => new(
         Country: "المملكة المغربية",
         Ministry: "وزارة التربية الوطنية",
@@ -423,6 +626,87 @@ public sealed class DocumentBrandingTests
         });
     }
 
+    [Fact]
+    public void ExplicitShowSealFalseSuppressesSealEvenWhenBrandingEnablesIt()
+    {
+        WpfTestApp.Run(() =>
+        {
+            PdfFontRegistry.EnsureRegistered();
+            var metadata = new PdfDocumentMetadata
+            {
+                Kind = "branding",
+                Title = "اختبار الختم",
+                SchoolYear = "2026/2027",
+                Context = string.Empty,
+                CapturedAt = DateTimeOffset.UnixEpoch,
+                SuggestedFileName = "seal.pdf",
+                Branding = DocumentBrandingSnapshot.FromIdentity(ScaledIdentity(100), showSeal: true),
+                ShowSeal = false,
+            };
+
+            Assert.False(metadata.ShowSeal);
+            byte[] page = Assert.Single(Document.Create(document => document.Page(page =>
+            {
+                PdfDocumentTheme.PortraitPage(page, metadata);
+                page.Content().Column(column => PdfDocumentTheme.ComposeApprovalFooter(column, metadata));
+            })).GenerateImages(new ImageGenerationSettings { RasterDpi = 72 }));
+
+            Assert.Equal(0, ColorWidth(page, Colors.Blue));
+        });
+    }
+
+    [Fact]
+    public void LetterheadTrimsSchoolYearWhitespace()
+    {
+        WpfTestApp.Run(() =>
+        {
+            PdfFontRegistry.EnsureRegistered();
+            DocumentBrandingSnapshot branding = DocumentBrandingSnapshot.Empty with { SchoolName = "المؤسسة" };
+
+            byte[] Render(string year) => Assert.Single(Document.Create(document => document.Page(page =>
+            {
+                page.Size(QuestPDF.Helpers.PageSizes.A4);
+                page.Margin(12, QuestPDF.Infrastructure.Unit.Millimetre);
+                page.ContentFromRightToLeft();
+                page.DefaultTextStyle(style => style.FontFamily(PdfDocumentTheme.ArabicFontFamily).FontSize(10));
+                page.Content().Element(c => PdfDocumentTheme.ComposeLetterhead(c, branding, year));
+            })).GenerateImages(new ImageGenerationSettings { RasterDpi = 72 }));
+
+            Assert.Equal(Render("2026/2027"), Render("  2026/2027  "));
+        });
+    }
+
+    [Fact]
+    public void FlowDocumentApprovalFooterEnforcesSignatureMaxHeight()
+    {
+        WpfTestApp.Run(() =>
+        {
+            SchoolIdentity identity = SchoolIdentity.Defaults with
+            {
+                SignatureBase64 = Convert.ToBase64String(CreatePngBytes(100, 100, Colors.Green)),
+                SignatureScale = 100,
+            };
+            DocumentBrandingSnapshot branding = DocumentBrandingSnapshot.FromIdentity(identity, showSeal: false);
+            FlowDocument doc = CreateBaseDoc();
+
+            FlowDocumentBrandingBuilder.AddApprovalFooter(doc, branding, DateTimeOffset.UnixEpoch, showSealOverride: false);
+
+            Image sigImage = Assert.Single(FindImages(doc));
+            Assert.Equal(DocumentBrandingSnapshot.DefaultSignatureMaxHeightPx, sigImage.MaxHeight);
+        });
+    }
+
+    [Fact]
+    public void FitImageGuardsZeroOrNonPositiveDimensions()
+    {
+        WpfTestApp.Run(() =>
+        {
+            BitmapSource source = BitmapFrame.Create(new MemoryStream(CreatePngBytes(20, 20, Colors.Red)));
+            Assert.Equal(new Size(0, 0), FlowDocumentBrandingBuilder.FitImage(source, 0, 100));
+            Assert.Equal(new Size(0, 0), FlowDocumentBrandingBuilder.FitImage(source, 100, -5));
+        });
+    }
+
     private static void VerifyFlowDocBranding(FlowDocument docOff, FlowDocument docOn, string expectedYear)
     {
         BlockUIContainer lhOff = Assert.Single(docOff.Blocks.OfType<BlockUIContainer>(), b => Equals(b.Tag, FlowDocumentBrandingBuilder.LetterheadBlockTag));
@@ -452,12 +736,16 @@ public sealed class DocumentBrandingTests
         Assert.Equal("%PDF-", Encoding.ASCII.GetString(bytes, 0, 5));
     }
 
-    private static byte[] CreatePngBytes(int width, int height, Color color)
+    private static byte[] CreatePngBytes(int width, int height, Color color, Rect? artwork = null)
     {
         var visual = new DrawingVisual();
         using (DrawingContext ctx = visual.RenderOpen())
         {
             ctx.DrawRectangle(new SolidColorBrush(color), null, new Rect(0, 0, width, height));
+            if (artwork is Rect bounds)
+            {
+                ctx.DrawRectangle(Brushes.Red, null, bounds);
+            }
         }
 
         var rtb = new RenderTargetBitmap(width, height, 96, 96, PixelFormats.Pbgra32);

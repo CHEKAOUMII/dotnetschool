@@ -1,24 +1,28 @@
 // WPF entry point. Startup order (plan G1): host -> unlock DB key -> migrate ->
 // first-run wizard (if needed) -> login -> shell. Exit: encrypted backup.
+using System.Net.Http;
 using System.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Grades;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
+using Pencil2.App.Services.Pilot;
 using Pencil2.App.Settings;
 using Pencil2.App.Shell;
 using Pencil2.App.Startup;
 using Pencil2.UI.Theming;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Calendar;
+using Pencil2.Application.ImportCenter;
+using Pencil2.Contracts.Client;
 using Pencil2.Infrastructure.Audit;
 using Pencil2.Infrastructure.Backup;
 using Pencil2.Infrastructure.Encryption;
 using Serilog;
-#if DEBUG
 using Pencil2.App.Diagnostics;
-#endif
 
 namespace Pencil2.App;
 
@@ -44,6 +48,16 @@ public partial class App : System.Windows.Application
 
     protected override async void OnStartup(StartupEventArgs e)
     {
+#if DEBUG
+        if (e.Args is ["--shared-student-prototype", "editor" or "director"])
+        {
+            base.OnStartup(e);
+            ShutdownMode = ShutdownMode.OnMainWindowClose;
+            MainWindow = new StudentProfile.Prototype.SharedStudentWindow(e.Args[1] == "editor");
+            MainWindow.Show();
+            return;
+        }
+#endif
         IsFatalOrFailedShutdown = false;
         _recoveryMode = e.Args.Any(StartupRecovery.IsSwitch);
         string[] hostArgs = _recoveryMode ? e.Args.Where(arg => !StartupRecovery.IsSwitch(arg)).ToArray() : e.Args;
@@ -56,16 +70,24 @@ public partial class App : System.Windows.Application
             // Keep default logger on failure; startup must not fail because of logging.
         }
 
+        // Opt-in perf markers (no-op unless PENCIL2_PERF is set before launch).
+        PerformanceMarkers.Begin(Dispatcher);
+
         base.OnStartup(e);
         ShutdownMode = ShutdownMode.OnExplicitShutdown;
         try
         {
             EnsureLanguageConfigured();
             SqliteConnectionFactory.EnsureInitialized();
-            SqliteConnectionFactory.AssertCipherProvider();
 
             _host = AppHostFactory.Create(hostArgs);
+            PerformanceMarkers.StartupPhase("host_created");
             Pencil2Options options = _host.Services.GetRequiredService<Pencil2Options>();
+            ServerPilotOptions pilotOptions = _host.Services.GetRequiredService<ServerPilotOptions>();
+            if (!pilotOptions.Enabled)
+            {
+                SqliteConnectionFactory.AssertCipherProvider();
+            }
 
             // M13: refuse a second copy before it can open the same database.
             _singleInstance = new SingleInstanceService(options);
@@ -111,71 +133,128 @@ public partial class App : System.Windows.Application
                 return;
             }
 
-            if (!await StartSessionAsync(services).ConfigureAwait(true))
-            {
-                Shutdown();
-                return;
-            }
-
             INavigationService navigation = services.GetRequiredService<INavigationService>();
             PageRegistrations.RegisterFactories(
                 navigation,
                 vmType => PageViewModelFactory.Create(services, vmType));
-
-            AppSession session = services.GetRequiredService<AppSession>();
-            DatabaseLifecycle lifecycle = services.GetRequiredService<DatabaseLifecycle>();
-            IBackupService backupService = services.GetRequiredService<IBackupService>();
-            ShellViewModel shellViewModel = new(
-                services.GetRequiredService<PageRegistry>(),
-                navigation,
-                messages,
-                services.GetRequiredService<ThemeManager>(),
-                localizer,
-                errors,
-                services.GetRequiredService<IModuleAvailability>(),
-                session,
-                session,
-                session.User?.Role ?? "viewer",
-                databaseLifecycle: lifecycle,
-                documentPreview: services.GetRequiredService<Common.Documents.IDocumentPreviewPresentation>(),
-                backupService: backupService);
-            services.GetRequiredService<DestinationSwitchBridge>().Attach(shellViewModel);
-            _shutdown = new ShutdownCoordinator(
-                backupService,
-                visible => shellViewModel.IsShutdownBusy = visible,
-                ex => Log.Error(ex, "Backup on exit failed"),
-                lifecycle,
-                presentBackupFailure: ex =>
-                    ShutdownFailurePresenter.PresentAsync(ex, errors, messages, localizer));
-            ShellWindow window = new(
-                _shutdown,
-                navigation,
-                _host.Services.GetRequiredService<Common.Documents.IDocumentOutputService>(),
-                lifecycle,
-                errors)
+            if (pilotOptions.Enabled)
             {
-                DataContext = shellViewModel,
-            };
-            MainWindow = window;
-            ShutdownMode = ShutdownMode.OnMainWindowClose;
-            window.Show();
+                GradeSheetOverviewPage.RegisterNavigation(
+                    navigation,
+                    () => (GradeSheetOverviewViewModel)PageViewModelFactory.Create(services, typeof(GradeSheetOverviewViewModel)));
+            }
+
+            while (true)
+            {
+                if (!await StartSessionAsync(services).ConfigureAwait(true))
+                {
+                    Shutdown();
+                    return;
+                }
+
+                // Includes unlock/migrate/first-run/login wall time (dialog waits).
+                PerformanceMarkers.StartupPhase("session_ready");
+
+                AppSession session = services.GetRequiredService<AppSession>();
+                PilotSessionState? pilotSession = services.GetService<PilotSessionState>();
+                ISchoolCalendar? schoolCalendar = services.GetService<ISchoolCalendar>();
+                DatabaseLifecycle lifecycle = services.GetRequiredService<DatabaseLifecycle>();
+                IBackupService? backupService = pilotOptions.Enabled
+                    ? null
+                    : services.GetRequiredService<IBackupService>();
+                ShellViewModel shellViewModel = new(
+                    services.GetRequiredService<PageRegistry>(),
+                    navigation,
+                    messages,
+                    services.GetRequiredService<ThemeManager>(),
+                    localizer,
+                    errors,
+                    services.GetRequiredService<IModuleAvailability>(),
+                    session,
+                    session,
+                    session.User?.Role ?? "viewer",
+                    databaseLifecycle: pilotOptions.Enabled ? null : lifecycle,
+                    documentPreview: services.GetRequiredService<Common.Documents.IDocumentPreviewPresentation>(),
+                    backupService: backupService,
+                    pilotSession: pilotSession,
+                    schoolCalendar: schoolCalendar,
+                    appSession: session);
+                services.GetRequiredService<DestinationSwitchBridge>().Attach(shellViewModel);
+                _shutdown = pilotOptions.Enabled || backupService is null
+                    ? null
+                    : new ShutdownCoordinator(
+                        backupService,
+                        visible => shellViewModel.IsShutdownBusy = visible,
+                        ex => Log.Error(ex, "Backup on exit failed"),
+                        lifecycle,
+                        presentBackupFailure: ex =>
+                            ShutdownFailurePresenter.PresentAsync(ex, errors, messages, localizer));
+                ShellWindow window = new(
+                    _shutdown,
+                    navigation,
+                    _host.Services.GetRequiredService<Common.Documents.IDocumentOutputService>(),
+                    pilotOptions.Enabled ? null : lifecycle,
+                    errors)
+                {
+                    DataContext = shellViewModel,
+                };
+
+                TaskCompletionSource<bool> sessionEnded = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                void OnLogoutCompleted() => sessionEnded.TrySetResult(true);
+                void OnWindowClosed(object? _, EventArgs __) => sessionEnded.TrySetResult(false);
+                shellViewModel.LogoutCompleted += OnLogoutCompleted;
+                window.Closed += OnWindowClosed;
+
+                MainWindow = window;
+                ShutdownMode = ShutdownMode.OnMainWindowClose;
+                window.Show();
+                PerformanceMarkers.StartupPhase("shell_shown");
 #if DEBUG
-            _agentUiBridge = services.GetService<AgentUiBridge>();
-            _agentUiBridge?.Start(window, shellViewModel, session, localizer);
+                _agentUiBridge = services.GetService<AgentUiBridge>();
+                _agentUiBridge?.Start(window, shellViewModel, session, localizer);
 #endif
-            await shellViewModel.LoadCyclesAsync().ConfigureAwait(true);
-            await shellViewModel.LoadSchoolYearsAsync().ConfigureAwait(true);
+                await shellViewModel.LoadCyclesAsync().ConfigureAwait(true);
+                await shellViewModel.LoadSchoolYearsAsync().ConfigureAwait(true);
+                PerformanceMarkers.StartupPhase("switchers_loaded");
 
-            // Open the home page once the year/cycle context exists; without
-            // this the content area stays empty until a sidebar click.
-            await shellViewModel.NavigateHomeAsync().ConfigureAwait(true);
+                // Open the home page once the year/cycle context exists; without
+                // this the content area stays empty until a sidebar click.
+                await shellViewModel.NavigateHomeAsync().ConfigureAwait(true);
+                // Shell ready = window shown + switchers loaded + home navigation
+                // requested/content assigned. The home page activation itself is
+                // reported separately as a PageActivationCompleted marker.
+                PerformanceMarkers.StartupPhase("shell_ready");
 
-            // Task 21 / D-RF9: purge aged audit rows once per run, in the
-            // background, on the shared side of the lifecycle gate.
-            StartAuditRetention(services);
+                // Task 21 / D-RF9: purge aged audit rows once per run, in the
+                // background, on the shared side of the lifecycle gate (local SQLite only).
+                if (!pilotOptions.Enabled)
+                {
+                    StartAuditRetention(services);
+                }
+
+                bool relaunchLogin = await sessionEnded.Task.ConfigureAwait(true);
+                shellViewModel.LogoutCompleted -= OnLogoutCompleted;
+                window.Closed -= OnWindowClosed;
+                if (!relaunchLogin)
+                {
+                    break;
+                }
+
+                ShutdownMode = ShutdownMode.OnExplicitShutdown;
+                MainWindow = null;
+#if DEBUG
+                _agentUiBridge?.Stop();
+                _agentUiBridge = null;
+#endif
+                await window.CloseEndedSessionAsync().ConfigureAwait(true);
+                navigation.ResetSession();
+                services.GetRequiredService<Students.IStudentListFilterStore>().Save(new());
+                services.GetRequiredService<PilotIdempotentOperationRunner>().ResetSession();
+            }
         }
         catch (Exception ex)
         {
+            PerformanceMarkers.StartupPhase("startup_failed");
             IsFatalOrFailedShutdown = true;
             ILocalizer localizer = _host?.Services.GetService<ILocalizer>() ?? new ResxLocalizer();
             UserError error = ErrorPresenter.Present(ex, localizer, Log.Logger, CommandErrorSink.NewErrorId);
@@ -217,12 +296,48 @@ public partial class App : System.Windows.Application
         });
     }
 
-    /// <summary>Unlock -> migrate -> first-run -> login. Returns false when the user cancels.</summary>
+    /// <summary>Unlock -> migrate -> first-run -> login (or HTTPS pilot login when ServerPilot is enabled). Returns false when the user cancels.</summary>
     private static async Task<bool> StartSessionAsync(IServiceProvider services)
     {
+        ILocalizer localizer = services.GetRequiredService<ILocalizer>();
+        Pencil2Options options = services.GetRequiredService<Pencil2Options>();
+        ServerPilotOptions pilotOptions = services.GetRequiredService<ServerPilotOptions>();
+
+        if (pilotOptions.Enabled)
+        {
+            PilotSessionState pilotSession = services.GetRequiredService<PilotSessionState>();
+            ICommandErrorSink errors = services.GetRequiredService<ICommandErrorSink>();
+            while (true)
+            {
+                LoginWindow pilotLogin = new(
+                    services.GetRequiredService<LoginService>(),
+                    errors,
+                    remembered: null,
+                    pilotSession: pilotSession,
+                    rememberedPilot: new RememberedPilotLogin(Path.Combine(options.DataDir, "pilot-login.json")),
+                    localizer: localizer);
+                if (pilotLogin.ShowDialog() != true)
+                {
+                    return false;
+                }
+
+                try
+                {
+                    await services.GetRequiredService<AppSession>().InitializeAfterLoginAsync().ConfigureAwait(true);
+                    await services.GetRequiredService<PageRegistry>().LoadOverridesAsync().ConfigureAwait(true);
+                    return true;
+                }
+                catch (Exception ex) when (ex is Pencil2ApiException or HttpRequestException or TimeoutException
+                    or OperationCanceledException or AuthorizationException)
+                {
+                    await pilotSession.LogoutAsync().ConfigureAwait(true);
+                    errors.Report(ex);
+                }
+            }
+        }
+
         StartupCoordinator startup = services.GetRequiredService<StartupCoordinator>();
         IFirstRunSetup setup = services.GetRequiredService<IFirstRunSetup>();
-        ILocalizer localizer = services.GetRequiredService<ILocalizer>();
 
         if (!await startup.UnlockAsync(error => PromptUnlockAsync(error, localizer)).ConfigureAwait(true))
         {
@@ -233,6 +348,9 @@ public partial class App : System.Windows.Application
         {
             await startup.MigrateAsync().ConfigureAwait(true);
             await startup.SeedLookupsAsync().ConfigureAwait(true);
+            // The single-instance mutex is already held, so a previous executor of this
+            // data directory cannot still be running. Recovery never replays an import.
+            await ReconcileImportAttemptsAsync(services).ConfigureAwait(true);
         }
 
         if (await setup.IsSetupRequiredAsync().ConfigureAwait(true))
@@ -248,7 +366,6 @@ public partial class App : System.Windows.Application
         // shell builds its sidebar and the first CanAccess call runs.
         await services.GetRequiredService<Navigation.PageRegistry>().LoadOverridesAsync().ConfigureAwait(true);
 
-        Pencil2Options options = services.GetRequiredService<Pencil2Options>();
         LoginWindow login = new(
             services.GetRequiredService<LoginService>(),
             services.GetRequiredService<ICommandErrorSink>(),
@@ -263,6 +380,20 @@ public partial class App : System.Windows.Application
         await startup.EnsureYearRulesAsync().ConfigureAwait(true);
 
         return true;
+    }
+
+    private static async Task ReconcileImportAttemptsAsync(IServiceProvider services)
+    {
+        try
+        {
+            ImportAttemptRecovery recovery = services.GetRequiredService<ImportAttemptRecovery>();
+            await recovery.ReconcileAsync(ImportExecutorExclusion.Proven, CancellationToken.None)
+                .ConfigureAwait(true);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            Log.Error(ex, "Import attempt recovery failed");
+        }
     }
 
     private static Task<UnlockAttempt?> PromptUnlockAsync(string? error, ILocalizer localizer)
@@ -345,29 +476,39 @@ public partial class App : System.Windows.Application
 
     protected override void OnExit(ExitEventArgs e)
     {
+        // Stop the heartbeat and flush its summary before Log.CloseAndFlush below.
+        PerformanceMarkers.Shutdown();
 #if DEBUG
         _agentUiBridge?.Stop();
         _agentUiBridge = null;
 #endif
         if (_host is not null)
         {
-            // The shell Closing path records the backup task as soon as it starts.
-            // OnExit waits for that task (bounded) instead of starting a second
-            // backup; the fallback only covers exits that never showed a window.
-            DatabaseLifecycle? lifecycle = _host.Services.GetService<DatabaseLifecycle>();
-            if (_shutdown?.BackupAttempted == true)
+            ServerPilotOptions? pilotOptions = _host.Services.GetService<ServerPilotOptions>();
+            if (pilotOptions?.Enabled == true)
             {
-                if (!_shutdown.WaitForBackupAsync(ShutdownCoordinator.ExitBackupTimeout)
-                    .GetAwaiter().GetResult())
-                {
-                    Log.Warning(
-                        "The exit backup did not complete successfully within {Timeout}",
-                        ShutdownCoordinator.ExitBackupTimeout);
-                }
+                LogoutPilotOnExit(_host.Services.GetService<PilotSessionState>());
             }
-            else if (AppHostFactory.ShouldRunExitBackup(_recoveryMode, IsFatalOrFailedShutdown, lifecycle?.State))
+            else
             {
-                BackupOnExit(_host.Services);
+                // The shell Closing path records the backup task as soon as it starts.
+                // OnExit waits for that task (bounded) instead of starting a second
+                // backup; the fallback only covers exits that never showed a window.
+                DatabaseLifecycle? lifecycle = _host.Services.GetService<DatabaseLifecycle>();
+                if (_shutdown?.BackupAttempted == true)
+                {
+                    if (!_shutdown.WaitForBackupAsync(ShutdownCoordinator.ExitBackupTimeout)
+                        .GetAwaiter().GetResult())
+                    {
+                        Log.Warning(
+                            "The exit backup did not complete successfully within {Timeout}",
+                            ShutdownCoordinator.ExitBackupTimeout);
+                    }
+                }
+                else if (AppHostFactory.ShouldRunExitBackup(_recoveryMode, IsFatalOrFailedShutdown, lifecycle?.State))
+                {
+                    BackupOnExit(_host.Services);
+                }
             }
 
             Task.Run(() => _host.StopAsync()).GetAwaiter().GetResult();
@@ -412,6 +553,26 @@ public partial class App : System.Windows.Application
         catch (Exception ex)
         {
             Log.Error(ex, "Backup on exit failed");
+        }
+    }
+
+    private static void LogoutPilotOnExit(PilotSessionState? pilotSession)
+    {
+        if (pilotSession is not { IsAuthenticated: true })
+        {
+            return;
+        }
+
+        try
+        {
+            using CancellationTokenSource cts = new(TimeSpan.FromSeconds(3));
+            Task.Run(() => pilotSession.LogoutAsync(cts.Token))
+                .WaitAsync(TimeSpan.FromSeconds(3))
+                .GetAwaiter().GetResult();
+        }
+        catch (Exception ex)
+        {
+            Log.Warning(ex, "Best-effort pilot logout on exit failed");
         }
     }
 }
