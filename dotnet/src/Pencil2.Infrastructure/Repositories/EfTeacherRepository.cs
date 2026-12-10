@@ -10,9 +10,11 @@ namespace Pencil2.Infrastructure.Repositories;
 /// <summary>
 /// EF implementation of <see cref="ITeacherRepository"/>. The application port is
 /// synchronous (the teachers page historically wraps calls in Task.Run), so each
-/// operation leases the ambient context and commits synchronously. Reads are
-/// no-tracking; the global filter hides soft-deleted rows and the audit interceptor
-/// records creates/updates/deletes.
+/// operation leases the ambient context. Writes block on the async save pipeline
+/// so the PostgreSQL year-lock and post-lock re-read in
+/// <see cref="Pencil2DbContext.SaveChangesAsync(bool, CancellationToken)"/> apply
+/// inside the write transaction (DB-01). Reads are no-tracking; the global filter
+/// hides soft-deleted rows and the audit interceptor records creates/updates/deletes.
 /// </summary>
 public sealed class EfTeacherRepository : ITeacherRepository
 {
@@ -62,7 +64,7 @@ public sealed class EfTeacherRepository : ITeacherRepository
         Pencil2DbContext context = lease.Context;
         ThrowIfArchivedPpr(context, teacher.SchoolYear, teacher.Ppr, exceptId: 0);
         context.Teachers.Add(teacher);
-        TeacherPprConstraint.SaveChanges(context);
+        TeacherPprConstraint.SaveChangesAsync(context, ct).GetAwaiter().GetResult();
         return teacher.Id;
     }
 
@@ -88,7 +90,7 @@ public sealed class EfTeacherRepository : ITeacherRepository
             context.Entry(teacher).Property(t => t.UpdatedAt).OriginalValue = expectedUpdatedAt.Value;
         }
 
-        TeacherPprConstraint.SaveChanges(context);
+        TeacherPprConstraint.SaveChangesAsync(context, ct).GetAwaiter().GetResult();
     }
 
     public void SoftDelete(int id, CancellationToken ct = default)
@@ -105,7 +107,7 @@ public sealed class EfTeacherRepository : ITeacherRepository
         // The audit interceptor converts Remove into deleted_at/updated_at and
         // appends the Deleted audit row in the same save.
         context.Teachers.Remove(teacher);
-        context.SaveChanges();
+        context.SaveChangesAsync(ct).GetAwaiter().GetResult();
     }
 
     public int SoftDeleteByYear(string schoolYear, CancellationToken ct = default)
@@ -122,7 +124,7 @@ public sealed class EfTeacherRepository : ITeacherRepository
         }
 
         context.Teachers.RemoveRange(rows);
-        context.SaveChanges();
+        context.SaveChangesAsync(ct).GetAwaiter().GetResult();
         return rows.Count;
     }
 

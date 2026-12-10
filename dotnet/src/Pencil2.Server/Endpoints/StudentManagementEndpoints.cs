@@ -60,6 +60,7 @@ public static class StudentManagementEndpoints
         // students-register
         group.MapGet("/register/detail", GetRegisterDetailAsync);
         group.MapGet("/register/code-index", GetCodeIndexAsync);
+        group.MapPost("/register/code-cycle-lookup", GetCodeCycleLookupAsync);
         group.MapPost("/register/save", SaveStudentAsync)
             .WithMetadata(new IdempotencyMetadata("students.register.save", Capability.StudentsWrite, IdempotencyTransactionMode.Handler))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
@@ -170,10 +171,6 @@ public static class StudentManagementEndpoints
         IReadOnlyList<CodeIndexEntry> entries = await repository
             .ListCodeIndexAsync(validYear, activeCycle, ct)
             .ConfigureAwait(false);
-        IReadOnlyDictionary<string, string> codeCycles = await repository
-            .ListCodeCyclesAsync(validYear, ct)
-            .ConfigureAwait(false);
-
         bool existsInAnyCycle = false;
         if (!string.IsNullOrWhiteSpace(studentCode))
         {
@@ -182,7 +179,49 @@ public static class StudentManagementEndpoints
                 .ConfigureAwait(false);
         }
 
-        return Results.Ok(new StudentCodeIndexResponse(entries, codeCycles, existsInAnyCycle));
+        return Results.Ok(new StudentCodeIndexResponse(entries, existsInAnyCycle));
+    }
+
+    private static async Task<IResult> GetCodeCycleLookupAsync(
+        HttpContext httpContext,
+        StudentCodeCycleLookupRequest request,
+        ServerRequestContextAccessor accessor,
+        IDbContextFactory<Pencil2DbContext> dbFactory,
+        IStudentRepository repository,
+        CancellationToken ct)
+    {
+        ServerRequestContext context = await ServerPageAccessGuard
+            .RequireAcademicPageAsync(accessor, dbFactory, request.SchoolYear, RegisterPageId, ct)
+            .ConfigureAwait(false);
+
+        string validYear = StudentValidation.RequireSchoolYear(request.SchoolYear);
+        if (request.StudentCodes is null)
+        {
+            return Results.BadRequest(new ApiErrorResponse(
+                "INVALID_INPUT",
+                "StudentCodes is required.",
+                "Validation",
+                httpContext.TraceIdentifier));
+        }
+
+        string[] studentCodes = request.StudentCodes
+            .Where(code => !string.IsNullOrWhiteSpace(code))
+            .Select(code => code.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (studentCodes.Length > StudentCodeCycleLookupRequest.MaxCodes)
+        {
+            return Results.BadRequest(new ApiErrorResponse(
+                "TOO_MANY_CODE_LOOKUPS",
+                $"At most {StudentCodeCycleLookupRequest.MaxCodes.ToString(System.Globalization.CultureInfo.InvariantCulture)} student codes may be requested.",
+                "Validation",
+                httpContext.TraceIdentifier));
+        }
+
+        IReadOnlySet<string> foreignCodes = await repository
+            .FindCodesInOtherCyclesAsync(validYear, context.ActiveCycleCode!, studentCodes, ct)
+            .ConfigureAwait(false);
+        return Results.Ok(new StudentCodeCycleLookupResponse(foreignCodes.ToArray()));
     }
 
     private static async Task<IResult> SaveStudentAsync(

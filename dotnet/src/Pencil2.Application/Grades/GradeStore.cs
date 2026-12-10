@@ -91,6 +91,8 @@ public sealed class GradePage
 /// <see cref="GradeImportChangeActions.Insert"/> or <see cref="GradeImportChangeActions.Update"/>;
 /// the old values are the stored values before the write and the new values are the
 /// values actually persisted (so an absent cell that was not written keeps its value).
+/// <see cref="UpdatedAt"/> is the persisted revision stamp after the write, so a sheet
+/// caller can carry it into the next edit instead of conflicting with its own save.
 /// </summary>
 public sealed record GradeWriteResult(
     int GradeId,
@@ -98,7 +100,8 @@ public sealed record GradeWriteResult(
     double? OldGrade,
     string? OldAbsence,
     double? NewGrade,
-    string? NewAbsence);
+    string? NewAbsence,
+    DateTime? UpdatedAt = null);
 
 /// <summary>One manager resolution of unresolved grade teacher identities.</summary>
 public sealed record ResolveGradeTeacherRequest(

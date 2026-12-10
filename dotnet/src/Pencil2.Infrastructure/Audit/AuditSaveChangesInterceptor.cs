@@ -447,7 +447,7 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
         }
         else if (entry.State == EntityState.Modified)
         {
-            SetIfPresent(entry, nameof(AuditableEntity.UpdatedAt), now);
+            SetIfPresent(entry, nameof(AuditableEntity.UpdatedAt), Pencil2DbContext.ResolveUpdateStamp(entry, now));
         }
     }
 

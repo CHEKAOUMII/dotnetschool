@@ -28,7 +28,7 @@ public sealed class EfCalculationIssuanceStore : ICalculationIssuanceStore
         return PrepareAsync(record, ct);
     }
 
-    public async Task AuthorizedMarkSubmittedAsync(
+    public async Task<CalculationIssuanceRecord> AuthorizedMarkSubmittedAsync(
         int id,
         string? destination,
         ActorContext? actor,
@@ -48,10 +48,10 @@ public sealed class EfCalculationIssuanceStore : ICalculationIssuanceStore
         }
 
         IssuanceEntitlement.RequireWrite(actor, probe.CycleCode);
-        await MarkSubmittedAsync(id, destination, ct).ConfigureAwait(false);
+        return await MarkSubmittedAsync(id, destination, ct).ConfigureAwait(false);
     }
 
-    public async Task AuthorizedMarkCancelledAsync(
+    public async Task<CalculationIssuanceRecord> AuthorizedMarkCancelledAsync(
         int id,
         ActorContext? actor,
         CancellationToken ct = default)
@@ -70,10 +70,10 @@ public sealed class EfCalculationIssuanceStore : ICalculationIssuanceStore
         }
 
         IssuanceEntitlement.RequireWrite(actor, probe.CycleCode);
-        await MarkCancelledAsync(id, ct).ConfigureAwait(false);
+        return await MarkCancelledAsync(id, ct).ConfigureAwait(false);
     }
 
-    public async Task AuthorizedMarkFailedAsync(
+    public async Task<CalculationIssuanceRecord> AuthorizedMarkFailedAsync(
         int id,
         string failureReason,
         ActorContext? actor,
@@ -93,7 +93,7 @@ public sealed class EfCalculationIssuanceStore : ICalculationIssuanceStore
         }
 
         IssuanceEntitlement.RequireWrite(actor, probe.CycleCode);
-        await MarkFailedAsync(id, failureReason, ct).ConfigureAwait(false);
+        return await MarkFailedAsync(id, failureReason, ct).ConfigureAwait(false);
     }
 
     public async Task<CalculationIssuanceRecord?> AuthorizedGetByIdAsync(
@@ -260,7 +260,47 @@ public sealed class EfCalculationIssuanceStore : ICalculationIssuanceStore
         return record;
     }
 
-    public async Task MarkSubmittedAsync(int id, string? destination, CancellationToken ct = default)
+    public Task<CalculationIssuanceRecord> MarkSubmittedAsync(
+        int id,
+        string? destination,
+        CancellationToken ct = default) =>
+        MarkTerminalAsync(
+            id,
+            CalculationIssuanceStatus.Submitted,
+            NormalizeOptionalValue(destination),
+            failureReason: null,
+            ct);
+
+    public Task<CalculationIssuanceRecord> MarkCancelledAsync(
+        int id,
+        CancellationToken ct = default) =>
+        MarkTerminalAsync(
+            id,
+            CalculationIssuanceStatus.Cancelled,
+            destination: null,
+            failureReason: null,
+            ct);
+
+    public Task<CalculationIssuanceRecord> MarkFailedAsync(
+        int id,
+        string failureReason,
+        CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(failureReason);
+        return MarkTerminalAsync(
+            id,
+            CalculationIssuanceStatus.Failed,
+            destination: null,
+            failureReason.Trim(),
+            ct);
+    }
+
+    private async Task<CalculationIssuanceRecord> MarkTerminalAsync(
+        int id,
+        string requestedStatus,
+        string? destination,
+        string? failureReason,
+        CancellationToken ct)
     {
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext db = lease.Context;
@@ -274,84 +314,125 @@ public sealed class EfCalculationIssuanceStore : ICalculationIssuanceStore
             throw new KeyNotFoundException($"Calculation issuance record {id} not found.");
         }
 
-        if (record.Status != CalculationIssuanceStatus.Prepared)
+        if (!string.Equals(
+                record.Status,
+                CalculationIssuanceStatus.Prepared,
+                StringComparison.Ordinal))
         {
-            throw new InvalidOperationException($"Cannot submit issuance {id} in '{record.Status}' state.");
+            return ResolveStoredTerminalOutcome(record, requestedStatus, destination, failureReason);
         }
 
-        record.Status = CalculationIssuanceStatus.Submitted;
-        record.SubmittedAt = db.UtcNow;
-        record.Destination = destination;
+        record.Status = requestedStatus;
+        record.SubmittedAt = requestedStatus == CalculationIssuanceStatus.Submitted
+            ? db.UtcNow
+            : null;
+        record.Destination = requestedStatus == CalculationIssuanceStatus.Submitted
+            ? destination
+            : null;
+        record.FailureReason = requestedStatus == CalculationIssuanceStatus.Failed
+            ? failureReason
+            : null;
+
         try
         {
             await db.SaveChangesAsync(ct).ConfigureAwait(false);
+            return record;
         }
-        catch (DbUpdateConcurrencyException ex)
+        catch (DbUpdateConcurrencyException)
         {
-            throw new InvalidOperationException($"Issuance record {id} was modified concurrently and is no longer in prepared state.", ex);
+            return await ReloadConcurrentTerminalOutcomeAsync(
+                db,
+                id,
+                requestedStatus,
+                destination,
+                failureReason,
+                ct).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException)
+        {
+            if (!await HasTerminalStateAsync(db, id, ct).ConfigureAwait(false))
+            {
+                throw;
+            }
+
+            return await ReloadConcurrentTerminalOutcomeAsync(
+                db,
+                id,
+                requestedStatus,
+                destination,
+                failureReason,
+                ct).ConfigureAwait(false);
         }
     }
 
-    public async Task MarkCancelledAsync(int id, CancellationToken ct = default)
+    private static async Task<bool> HasTerminalStateAsync(
+        Pencil2DbContext db,
+        int id,
+        CancellationToken ct)
     {
-        await using DbContextLease lease = _db.Lease();
-        Pencil2DbContext db = lease.Context;
+        db.ChangeTracker.Clear();
+        string? status = await db.CalculationIssuances
+            .AsNoTracking()
+            .Where(r => r.Id == id)
+            .Select(r => r.Status)
+            .FirstOrDefaultAsync(ct)
+            .ConfigureAwait(false);
+        return status is not null
+            && !string.Equals(status, CalculationIssuanceStatus.Prepared, StringComparison.Ordinal);
+    }
 
-        CalculationIssuanceRecord? record = await db.CalculationIssuances
+    private static async Task<CalculationIssuanceRecord> ReloadConcurrentTerminalOutcomeAsync(
+        Pencil2DbContext db,
+        int id,
+        string requestedStatus,
+        string? destination,
+        string? failureReason,
+        CancellationToken ct)
+    {
+        db.ChangeTracker.Clear();
+        CalculationIssuanceRecord? stored = await db.CalculationIssuances
+            .AsNoTracking()
             .FirstOrDefaultAsync(r => r.Id == id, ct)
             .ConfigureAwait(false);
-
-        if (record is null)
-        {
-            throw new KeyNotFoundException($"Calculation issuance record {id} not found.");
-        }
-
-        if (record.Status != CalculationIssuanceStatus.Prepared)
-        {
-            throw new InvalidOperationException($"Cannot cancel issuance {id} in '{record.Status}' state.");
-        }
-
-        record.Status = CalculationIssuanceStatus.Cancelled;
-        try
-        {
-            await db.SaveChangesAsync(ct).ConfigureAwait(false);
-        }
-        catch (DbUpdateConcurrencyException ex)
-        {
-            throw new InvalidOperationException($"Issuance record {id} was modified concurrently and is no longer in prepared state.", ex);
-        }
+        return ResolveStoredTerminalOutcome(
+            stored ?? throw new KeyNotFoundException(
+                $"Calculation issuance record {id} no longer exists after a concurrent update."),
+            requestedStatus,
+            destination,
+            failureReason);
     }
 
-    public async Task MarkFailedAsync(int id, string failureReason, CancellationToken ct = default)
+    private static CalculationIssuanceRecord ResolveStoredTerminalOutcome(
+        CalculationIssuanceRecord stored,
+        string requestedStatus,
+        string? destination,
+        string? failureReason)
     {
-        await using DbContextLease lease = _db.Lease();
-        Pencil2DbContext db = lease.Context;
-
-        CalculationIssuanceRecord? record = await db.CalculationIssuances
-            .FirstOrDefaultAsync(r => r.Id == id, ct)
-            .ConfigureAwait(false);
-
-        if (record is null)
+        bool sameStatus = string.Equals(stored.Status, requestedStatus, StringComparison.Ordinal);
+        bool samePayload = requestedStatus switch
         {
-            throw new KeyNotFoundException($"Calculation issuance record {id} not found.");
+            CalculationIssuanceStatus.Submitted => string.Equals(
+                NormalizeOptionalValue(stored.Destination),
+                NormalizeOptionalValue(destination),
+                StringComparison.Ordinal),
+            CalculationIssuanceStatus.Failed => string.Equals(
+                stored.FailureReason?.Trim(),
+                failureReason?.Trim(),
+                StringComparison.Ordinal),
+            CalculationIssuanceStatus.Cancelled => true,
+            _ => false,
+        };
+
+        if (sameStatus && samePayload)
+        {
+            return stored;
         }
 
-        if (record.Status != CalculationIssuanceStatus.Prepared)
-        {
-            throw new InvalidOperationException($"Cannot mark issuance {id} failed from '{record.Status}' state.");
-        }
-
-        record.Status = CalculationIssuanceStatus.Failed;
-        record.FailureReason = failureReason;
-        try
-        {
-            await db.SaveChangesAsync(ct).ConfigureAwait(false);
-        }
-        catch (DbUpdateConcurrencyException ex)
-        {
-            throw new InvalidOperationException($"Issuance record {id} was modified concurrently and is no longer in prepared state.", ex);
-        }
+        throw new CalculationIssuanceTerminalConflictException(stored, requestedStatus);
     }
+
+    private static string? NormalizeOptionalValue(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     public Task<CalculationIssuanceRecord?> GetByIdAsync(int id, CancellationToken ct = default) =>
         GetByIdAsync(id, cycleCode: null, ct);

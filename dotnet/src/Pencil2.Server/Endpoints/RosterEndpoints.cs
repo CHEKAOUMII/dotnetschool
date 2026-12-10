@@ -6,6 +6,7 @@ using Pencil2.Contracts;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
 using Pencil2.Infrastructure.Data;
+using Pencil2.Server.Reliability;
 using Pencil2.Server.Security;
 
 namespace Pencil2.Server.Endpoints;
@@ -25,6 +26,18 @@ public static class RosterEndpoints
         RouteGroupBuilder group = app.MapGroup("/api/v1/roster/students");
         group.MapPost("/list", ListStudentsAsync);
         group.MapPost("/search", SearchStudentsAsync);
+        group.MapGet("/age-risk", GetAgeRiskCohortAsync);
+
+        RouteGroupBuilder archive = app.MapGroup("/api/v1/roster/archive");
+        archive.MapGet("/students", ListArchivedStudentsAsync);
+        archive.MapGet("/teachers", ListArchivedTeachersAsync);
+        archive.MapGet("/students/by-code", FindArchivedStudentByCodeAsync);
+        archive.MapPost("/students", ArchiveStudentAsync)
+            .WithMetadata(new IdempotencyMetadata("roster.archive.student", Capability.StudentsWrite, IdempotencyTransactionMode.AfterHandler))
+            .AddEndpointFilter<IdempotencyEndpointFilter>();
+        archive.MapPost("/teachers", ArchiveTeacherAsync)
+            .WithMetadata(new IdempotencyMetadata("roster.archive.teacher", Capability.TeachersWrite, IdempotencyTransactionMode.AfterHandler))
+            .AddEndpointFilter<IdempotencyEndpointFilter>();
         return group;
     }
 
@@ -291,8 +304,165 @@ public static class RosterEndpoints
         return normalizedName.Contains(normalizedQuery, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static StudentListItemDto MapDto(StudentDto student) =>
-        new(
+    private static async Task<IResult> GetAgeRiskCohortAsync(
+        HttpContext httpContext,
+        string? schoolYear,
+        ServerRequestContextAccessor requestContextAccessor,
+        IDbContextFactory<Pencil2DbContext> dbFactory,
+        IStudentAgeRiskQueryService ageRisk,
+        CancellationToken ct)
+    {
+        if (!TryResolveScope(
+            httpContext,
+            requestContextAccessor,
+            requestBody: schoolYear ?? string.Empty,
+            schoolYear,
+            out string activeCycle,
+            out string resolvedYear,
+            out IResult? errorResult))
+        {
+            return errorResult!;
+        }
+
+        await ServerPageAccessGuard.RequirePageAccessAsync(
+            dbFactory, requestContextAccessor.Current!.Session.Role, "students-list", ct).ConfigureAwait(false);
+
+        AgeRiskCohortSnapshot snapshot = await ageRisk.BuildAsync(resolvedYear, activeCycle, ct).ConfigureAwait(false);
+        return Results.Ok(snapshot);
+    }
+
+    private static async Task<IResult> ListArchivedStudentsAsync(
+        HttpContext httpContext,
+        string? schoolYear,
+        string? scope,
+        ServerRequestContextAccessor requestContextAccessor,
+        IDbContextFactory<Pencil2DbContext> dbFactory,
+        RosterArchiveService archive,
+        CancellationToken ct)
+    {
+        if (!TryResolveScope(httpContext, requestContextAccessor, schoolYear ?? string.Empty, schoolYear,
+                out string activeCycle, out string resolvedYear, out IResult? errorResult))
+        {
+            return errorResult!;
+        }
+
+        await ServerPageAccessGuard.RequirePageAccessAsync(
+            dbFactory, requestContextAccessor.Current!.Session.Role, "students-list", ct).ConfigureAwait(false);
+
+        RosterListScope listScope = Enum.TryParse(scope, ignoreCase: true, out RosterListScope parsed)
+            ? parsed
+            : RosterListScope.Archived;
+        return Results.Ok(await archive.ListStudentsAsync(resolvedYear, activeCycle, listScope, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> ListArchivedTeachersAsync(
+        HttpContext httpContext,
+        string? schoolYear,
+        string? scope,
+        ServerRequestContextAccessor requestContextAccessor,
+        IDbContextFactory<Pencil2DbContext> dbFactory,
+        RosterArchiveService archive,
+        CancellationToken ct)
+    {
+        if (!TryResolveScope(httpContext, requestContextAccessor, schoolYear ?? string.Empty, schoolYear,
+                out string activeCycle, out string resolvedYear, out IResult? errorResult))
+        {
+            return errorResult!;
+        }
+
+        await ServerPageAccessGuard.RequirePageAccessAsync(
+            dbFactory, requestContextAccessor.Current!.Session.Role, "teachers-list", ct).ConfigureAwait(false);
+
+        RosterListScope listScope = Enum.TryParse(scope, ignoreCase: true, out RosterListScope parsed)
+            ? parsed
+            : RosterListScope.Archived;
+        return Results.Ok(await archive.ListTeachersAsync(resolvedYear, activeCycle, listScope, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> FindArchivedStudentByCodeAsync(
+        HttpContext httpContext,
+        string? schoolYear,
+        string? code,
+        ServerRequestContextAccessor requestContextAccessor,
+        IDbContextFactory<Pencil2DbContext> dbFactory,
+        RosterArchiveService archive,
+        CancellationToken ct)
+    {
+        if (!TryResolveScope(httpContext, requestContextAccessor, schoolYear ?? string.Empty, schoolYear,
+                out string activeCycle, out string resolvedYear, out IResult? errorResult))
+        {
+            return errorResult!;
+        }
+
+        await ServerPageAccessGuard.RequirePageAccessAsync(
+            dbFactory, requestContextAccessor.Current!.Session.Role, "students-list", ct).ConfigureAwait(false);
+
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            return Results.NotFound();
+        }
+
+        RosterArchiveCandidate? match = await archive
+            .FindStudentByCodeAsync(code.Trim(), resolvedYear, activeCycle, ct)
+            .ConfigureAwait(false);
+        return match is null ? Results.NotFound() : Results.Ok(match);
+    }
+
+    private static async Task<IResult> ArchiveStudentAsync(
+        HttpContext httpContext,
+        RosterArchiveRequest request,
+        ServerRequestContextAccessor requestContextAccessor,
+        IDbContextFactory<Pencil2DbContext> dbFactory,
+        RosterArchiveService archive,
+        CancellationToken ct)
+    {
+        if (!TryResolveScope(httpContext, requestContextAccessor, request, request?.SchoolYear,
+                out string activeCycle, out string resolvedYear, out IResult? errorResult))
+        {
+            return errorResult!;
+        }
+
+        await ServerPageAccessGuard.RequirePageAccessAsync(
+            dbFactory, requestContextAccessor.Current!.Session.Role, "students-list", ct).ConfigureAwait(false);
+
+        RosterArchiveResult result = await archive.ArchiveStudentAsync(
+            request! with { SchoolYear = resolvedYear, CycleCode = activeCycle }, ct).ConfigureAwait(false);
+        return Results.Ok(result);
+    }
+
+    private static async Task<IResult> ArchiveTeacherAsync(
+        HttpContext httpContext,
+        RosterArchiveRequest request,
+        ServerRequestContextAccessor requestContextAccessor,
+        IDbContextFactory<Pencil2DbContext> dbFactory,
+        RosterArchiveService archive,
+        CancellationToken ct)
+    {
+        if (!TryResolveScope(httpContext, requestContextAccessor, request, request?.SchoolYear,
+                out string activeCycle, out string resolvedYear, out IResult? errorResult))
+        {
+            return errorResult!;
+        }
+
+        await ServerPageAccessGuard.RequirePageAccessAsync(
+            dbFactory, requestContextAccessor.Current!.Session.Role, "teachers-list", ct).ConfigureAwait(false);
+
+        RosterArchiveResult result = await archive.ArchiveTeacherAsync(
+            request! with { SchoolYear = resolvedYear, CycleCode = activeCycle }, ct).ConfigureAwait(false);
+        return Results.Ok(result);
+    }
+
+    private static StudentListItemDto MapDto(StudentDto student)
+    {
+        DateOnly? birthDate = null;
+        if (!string.IsNullOrWhiteSpace(student.BirthDate)
+            && DateOnly.TryParseExact(student.BirthDate, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                System.Globalization.DateTimeStyles.None, out DateOnly parsed))
+        {
+            birthDate = parsed;
+        }
+
+        return new(
             student.Id,
             student.Code,
             student.FullName,
@@ -300,7 +470,11 @@ public static class RosterEndpoints
             student.Level,
             student.Status,
             student.CycleCode,
-            student.SchoolYear);
+            student.SchoolYear,
+            student.Gender,
+            birthDate,
+            student.UpdatedAt);
+    }
 
     private static StudentListItemDto MapEntity(Student student) =>
         new(
@@ -311,5 +485,8 @@ public static class RosterEndpoints
             student.Level,
             StudentStatusCodes.ToCode(student.Status),
             student.CycleCode,
-            student.SchoolYear);
+            student.SchoolYear,
+            student.Gender,
+            student.BirthDate,
+            student.UpdatedAt == default ? null : student.UpdatedAt);
 }

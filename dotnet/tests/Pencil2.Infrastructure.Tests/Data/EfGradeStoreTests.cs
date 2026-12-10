@@ -5,6 +5,7 @@ using System.IO;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Pencil2.Application.Grades;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
@@ -454,12 +455,172 @@ public sealed class EfGradeStoreTests
         }
     }
 
+    // DB-03: a grade record (سجل النقطة) revision is the updated_at stamp seen when
+    // the sheet was opened. A fixed seed stamp keeps the two-session interleaving
+    // deterministic regardless of how fast the machine saves.
+    private static readonly DateTime SeedStamp = new(2025, 9, 1, 8, 0, 0, DateTimeKind.Utc);
+
+    [Fact]
+    public async Task StaleSheetRevisionConflictsAndKeepsTheFirstCommittedGrade()
+    {
+        string dbPath = TempDbPath();
+        try
+        {
+            await SeedAsync(dbPath, db => db.Grades.Add(new GradeRecord
+            {
+                SchoolYear = Year,
+                CycleCode = CycleC,
+                StudentCode = "S1",
+                Subject = "MATH",
+                SubjectCode = "MATH",
+                Assessment = "EXAM_1",
+                Grade = 10,
+                Semester = "1",
+                UpdatedAt = SeedStamp,
+            }));
+            var store = new EfGradeStore(Factory(dbPath));
+
+            // Session A saves first with the revision both sessions opened.
+            IReadOnlyList<GradeWriteResult> accepted = await store.SaveManyWithResultsAsync(
+                [Cell("S1", grade: 15, absence: null, teacherName: null, expectedUpdatedAt: SeedStamp)], "7");
+            GradeWriteResult first = Assert.Single(accepted);
+            Assert.NotNull(first.UpdatedAt);
+            Assert.NotEqual(SeedStamp, first.UpdatedAt);
+
+            // Session B still holds the opened-sheet revision: it must conflict,
+            // not silently overwrite A's committed mark.
+            BusinessRuleException conflict = await Assert.ThrowsAsync<BusinessRuleException>(
+                () => store.SaveManyWithResultsAsync(
+                    [Cell("S1", grade: 17, absence: null, teacherName: null, expectedUpdatedAt: SeedStamp)], "8"));
+            Assert.Equal("CONCURRENT_CHANGE", conflict.Code);
+            Assert.Contains("جلسة أخرى", conflict.Message);
+
+            await using Pencil2DbContext db = await OpenAsync(dbPath);
+            GradeRecord row = Assert.Single(await db.Grades.AsNoTracking().ToListAsync());
+            Assert.Equal(15, row.Grade);
+            Assert.Equal(first.UpdatedAt, row.UpdatedAt);
+        }
+        finally
+        {
+            DeleteDb(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task ExpectedAbsentInsertConflictsAfterAConcurrentInsert()
+    {
+        string dbPath = TempDbPath();
+        try
+        {
+            await SeedAsync(dbPath);
+            var store = new EfGradeStore(Factory(dbPath));
+
+            // Both sessions opened the sheet before any record existed for the cell.
+            IReadOnlyList<GradeWriteResult> accepted = await store.SaveManyWithResultsAsync(
+                [Cell("S1", grade: 14, absence: null, teacherName: null, expectAbsent: true)], "7");
+            Assert.Equal(GradeImportChangeActions.Insert, Assert.Single(accepted).Action);
+
+            BusinessRuleException conflict = await Assert.ThrowsAsync<BusinessRuleException>(
+                () => store.SaveManyWithResultsAsync(
+                    [Cell("S1", grade: 18, absence: null, teacherName: null, expectAbsent: true)], "8"));
+            Assert.Equal("CONCURRENT_CHANGE", conflict.Code);
+            Assert.Contains("تم إنشاء", conflict.Message);
+
+            await using Pencil2DbContext db = await OpenAsync(dbPath);
+            GradeRecord row = Assert.Single(await db.Grades.AsNoTracking().ToListAsync());
+            Assert.Equal(14, row.Grade);
+        }
+        finally
+        {
+            DeleteDb(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task ExpectedRevisionForARecordDeletedInAnotherSessionConflicts()
+    {
+        string dbPath = TempDbPath();
+        try
+        {
+            await SeedAsync(dbPath, db => db.Grades.Add(new GradeRecord
+            {
+                SchoolYear = Year,
+                CycleCode = CycleC,
+                StudentCode = "S1",
+                Subject = "MATH",
+                SubjectCode = "MATH",
+                Assessment = "EXAM_1",
+                Grade = 10,
+                Semester = "1",
+                UpdatedAt = SeedStamp,
+            }));
+            await using (Pencil2DbContext db = await OpenAsync(dbPath))
+            {
+                db.Grades.Remove(Assert.Single(await db.Grades.ToListAsync()));
+                await db.SaveChangesAsync();
+            }
+
+            var store = new EfGradeStore(Factory(dbPath));
+            BusinessRuleException conflict = await Assert.ThrowsAsync<BusinessRuleException>(
+                () => store.SaveManyWithResultsAsync(
+                    [Cell("S1", grade: 12, absence: null, teacherName: null, expectedUpdatedAt: SeedStamp)], "7"));
+            Assert.Equal("CONCURRENT_CHANGE", conflict.Code);
+            Assert.Contains("تم حذف", conflict.Message);
+
+            await using Pencil2DbContext verify = await OpenAsync(dbPath);
+            Assert.Empty(await verify.Grades.AsNoTracking().ToListAsync());
+        }
+        finally
+        {
+            DeleteDb(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task LegacySaveWithoutExpectationRemainsAnUpsert()
+    {
+        string dbPath = TempDbPath();
+        try
+        {
+            await SeedAsync(dbPath, db => db.Grades.Add(new GradeRecord
+            {
+                SchoolYear = Year,
+                CycleCode = CycleC,
+                StudentCode = "S1",
+                Subject = "MATH",
+                SubjectCode = "MATH",
+                Assessment = "EXAM_1",
+                Grade = 10,
+                Semester = "1",
+                UpdatedAt = SeedStamp,
+            }));
+            var store = new EfGradeStore(Factory(dbPath));
+
+            // Import-style callers supply no expectation and keep upserting.
+            IReadOnlyList<GradeWriteResult> results = await store.SaveManyWithResultsAsync(
+                [Cell("S1", grade: 12, absence: null, teacherName: null)], "7");
+
+            GradeWriteResult result = Assert.Single(results);
+            Assert.Equal(GradeImportChangeActions.Update, result.Action);
+            Assert.Equal(10, result.OldGrade);
+            Assert.Equal(12, result.NewGrade);
+            Assert.NotNull(result.UpdatedAt);
+            Assert.NotEqual(SeedStamp, result.UpdatedAt);
+        }
+        finally
+        {
+            DeleteDb(dbPath);
+        }
+    }
+
     private static GradeRecord Cell(
         string studentCode,
         double? grade,
         string? absence,
         string? teacherName,
-        string assessment = "EXAM_1") =>
+        string assessment = "EXAM_1",
+        DateTime? expectedUpdatedAt = null,
+        bool expectAbsent = false) =>
         new()
         {
             SchoolYear = Year,
@@ -473,6 +634,8 @@ public sealed class EfGradeStoreTests
             Semester = "1",
             TeacherName = teacherName,
             HasCellValue = true,
+            ExpectedUpdatedAt = expectedUpdatedAt,
+            ExpectAbsent = expectAbsent,
         };
 
     private static async Task SeedAsync(string dbPath, Action<Pencil2DbContext>? seed = null)

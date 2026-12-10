@@ -37,4 +37,16 @@
     <InternalsVisibleTo Include="Pencil2.App.Tests" />
     <InternalsVisibleTo Include="DocumentOutputIntegrationProof" />
   </ItemGroup>
+  <!-- Production transport lock-in (H4): values supplied at publish time by
+       dotnet/package-win-x64.ps1 are compiled into the assembly and cannot be
+       widened by editing pilot-login.json, appsettings.json, environment, or args.
+       Pipe/semicolon-separated; empty/absent properties leave the build unlocked. -->
+  <ItemGroup>
+    <AssemblyMetadata Include="Pencil2.AllowedServerOrigins" Condition="'$(Pencil2AllowedServerOrigins)' != ''">
+      <Value>$(Pencil2AllowedServerOrigins)</Value>
+    </AssemblyMetadata>
+    <AssemblyMetadata Include="Pencil2.CertificateSpkiPinsSha256Base64" Condition="'$(Pencil2CertificateSpkiPinsSha256Base64)' != ''">
+      <Value>$(Pencil2CertificateSpkiPinsSha256Base64)</Value>
+    </AssemblyMetadata>
+  </ItemGroup>
 </Project>

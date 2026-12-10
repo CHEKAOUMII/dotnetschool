@@ -76,7 +76,9 @@ public sealed class GradeLookupConfiguration : IEntityTypeConfiguration<GradeRec
         builder.Property(e => e.SourceSha256).HasColumnName("source_sha256");
         builder.Property(e => e.ImportBatchId).HasColumnName("import_batch_id");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at").IsRequired();
-        builder.Property(e => e.UpdatedAt).HasColumnName("updated_at").IsRequired();
+        // DB-03 / ADR-0003: updated_at is the grade record revision token, the
+        // same optimistic-concurrency convention as every other mutable entity.
+        builder.Property(e => e.UpdatedAt).HasColumnName("updated_at").IsRequired().IsConcurrencyToken();
         builder.Property(e => e.DeletedAt).HasColumnName("deleted_at");
 
         // The assessment key is unique among new-style rows; legacy suffix rows keep

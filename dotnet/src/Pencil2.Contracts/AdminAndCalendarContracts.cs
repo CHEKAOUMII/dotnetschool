@@ -1,4 +1,6 @@
 using Pencil2.Application.SettingsMin;
+using Pencil2.Application.StageRules;
+using Pencil2.Domain.Grading;
 
 namespace Pencil2.Contracts;
 
@@ -51,6 +53,9 @@ public sealed record SettingsBootstrapResponse(
     IReadOnlyList<string> GrantedCapabilities)
 {
     public bool SupportsTimetableRoomScope { get; init; }
+    public bool SupportsTimetableWorkspace { get; init; }
+    public bool SupportsFullStudentProfile { get; init; }
+    public bool SupportsTeacherManagement { get; init; }
 
     /// <summary>Pages implemented by the server for clients that support their HTTP contracts.</summary>
     public IReadOnlyList<string> SupportedPages { get; init; } = [];
@@ -65,3 +70,46 @@ public sealed record RevokeUserSessionsResponse(
     long TargetUserId,
     long ConfigVersion,
     DateTimeOffset RevokedAtUtc);
+
+public sealed record AdminCreateUserResponse(long Id);
+
+public sealed record AdminSetRoleRequest(string Role);
+
+public sealed record AdminSetDisabledRequest(bool Disabled);
+
+public sealed record AdminSetCycleAccessRequest(IReadOnlyList<string> CycleCodes);
+
+public sealed record AdminResetPasswordRequest(string NewPassword);
+
+public sealed record SettingKeyValueDto(string Key, string? Value);
+
+public sealed record SettingKeyValueUpdateRequest(string Value);
+
+public sealed record UpsertCoefficientRequest(
+    string SchoolYear, CoefficientEdit Edit, string? Reason, string? MemoRef);
+
+public sealed record UpsertExamCountRequest(
+    string SchoolYear, ExamCountEdit Edit, string? Reason, string? MemoRef);
+
+public sealed record UpsertWeightRequest(
+    string SchoolYear, SubjectWeightEdit Edit, string? Reason, string? MemoRef);
+
+public sealed record ResetCoefficientRequest(
+    string SchoolYear, string CycleCode, string LevelCode, string StreamCode, string SubjectCode,
+    string? Reason, string? MemoRef);
+
+public sealed record ResetExamCountRequest(
+    string SchoolYear, string CycleCode, string LevelCode, string SubjectCode,
+    string? Reason, string? MemoRef);
+
+public sealed record ResetWeightRequest(
+    string SchoolYear, string CycleCode, string LevelCode, string SubjectCode,
+    string? Reason, string? MemoRef);
+
+public sealed record UpdateLabelRequest(
+    string SchoolYear, string TableName, string Code, string? CycleCode, string LabelAr,
+    string? Reason, string? MemoRef);
+
+public sealed record ResetLabelRequest(
+    string SchoolYear, string TableName, string Code, string? CycleCode,
+    string? Reason, string? MemoRef);

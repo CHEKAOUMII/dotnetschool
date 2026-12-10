@@ -9,13 +9,10 @@
 services:
   postgres:
     container_name: pencil2-staging-postgres
-    image: postgres:19.0-alpine
+    image: postgres:19.0-alpine@sha256:5486f5ec5895b1865a92723024e364ed90d09f3def5380251a0523df50608baa
     volumes: !override
       - pgdata:/var/lib/postgresql
       - ./initdb:/docker-entrypoint-initdb.d:ro
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
-
   caddy:
     container_name: pencil2-staging-proxy
     # Loopback HTTPS only. scripts/verify-https.sh starts this profile.
@@ -31,6 +28,7 @@ services:
 
   pencil2-server:
     container_name: pencil2-staging-server
+    profiles: ["app"]
     environment:
       ASPNETCORE_ENVIRONMENT: Staging
     ports:
@@ -47,6 +45,8 @@ networks:
 volumes:
   pgdata:
     name: pencil2_staging_pg19_data
+  staged_uploads:
+    name: pencil2_staging_staged_uploads
   caddy_data:
     name: pencil2_staging_caddy_data
   caddy_config:

@@ -51,6 +51,7 @@ public sealed class ImportCenterEndpointsTests : IAsyncLifetime
 
     private string _dbPath = string.Empty;
     private string _stagedUploadsDir = string.Empty;
+    private bool _failNextOutcomeWrite;
     private WebApplication? _app;
     private string _currentYear = SchoolYearCalendar.FromDateTime(DateTimeOffset.UtcNow);
     private string _historicalYear = SchoolYearCalendar.GetPreviousYear(
@@ -115,12 +116,18 @@ public sealed class ImportCenterEndpointsTests : IAsyncLifetime
         builder.Services.AddTransient<AbsenceService>();
         builder.Services.AddTransient<StudentQueryService>();
         builder.Services.AddTransient<SettingsMinService>();
+        builder.Services.AddTransient<UserAdminService>();
+        builder.Services.AddTransient<IUserAdminOperations>(sp => sp.GetRequiredService<UserAdminService>());
         builder.Services.AddTransient<ISchoolIdentityService, SchoolIdentityService>();
         builder.Services.AddSingleton<ISchoolIdentityImageNormalizer, NoOpImageNormalizer>();
         builder.Services.AddTransient<SchoolCalendarService>();
         builder.Services.AddSingleton<Pencil2.Application.Staff.ISchoolYearProvider, SelectedYearProvider>();
 
         builder.Services.AddPencil2ServerOperationalPersistence(dbOptions);
+        builder.Services.AddSingleton<IOperationIdempotencyStore>(sp =>
+            new FailNextCompletion(
+                sp.GetRequiredService<DbOperationIdempotencyStore>(),
+                () => _failNextOutcomeWrite));
         builder.Services.AddSingleton<IImportLeaseManager, DbImportLeaseManager>();
         builder.Services.AddSingleton<IServerStagedUploadStore, FileSystemStagedUploadStore>();
         builder.Services.AddMassarRosterStagedPreview();
@@ -353,6 +360,113 @@ public sealed class ImportCenterEndpointsTests : IAsyncLifetime
         Assert.Null(histCommit.Failure);
         Assert.NotNull(histCommit.Commit);
         Assert.True(histCommit.Commit!.Result.CommittedRows >= 1);
+    }
+
+    [Fact]
+    public async Task GradesCommitRollsBackWhenRecordingTheOutcomeFailsAndCanRetryWithTheSameOperation()
+    {
+        using HttpClient http = _app!.GetTestClient();
+        LoginResponse principal = await LoginAsync(http, "principal");
+        ImportCenterPilotClient client = new(http);
+        PilotImportCallScope scope = new(principal.SessionToken, CycleCodes.Collegial, _currentYear, "0.1.0")
+        {
+            InstitutionCode = SchoolCode,
+            InstitutionName = InstitutionName,
+        };
+
+        byte[] gradesBytes = CreateNotesCcWorkbook(_currentYear, mark1: 12, mark2: 14, mark3: 16);
+        using MemoryStream gradesStream = new(gradesBytes);
+        ImportCenterPreviewOutcome previewOutcome = await client.TryPreviewAsync(
+            gradesStream,
+            "NotesCC.xlsx",
+            ImportKind.Grades,
+            scope);
+
+        Assert.Null(previewOutcome.Failure);
+        Assert.NotNull(previewOutcome.Preview);
+
+        ImportCenterCommitRequest commitRequest = new(
+            previewOutcome.Preview.StageToken,
+            ImportKind.Grades,
+            previewOutcome.Preview.UploadId,
+            ChangesConfirmed: false);
+        const string operationId = "op-grades-commit-durable-replay";
+
+        _failNextOutcomeWrite = true;
+        Pencil2ApiException failed = await Assert.ThrowsAsync<Pencil2ApiException>(() =>
+            client.TryCommitAsync(commitRequest, operationId, scope));
+        Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
+
+        // The failed outcome write must roll the data transaction back with it: no
+        // grades committed, the attempt ends Failed (not Succeeded), and neither the
+        // stage nor the staged upload was consumed, so the same operation can retry.
+        ImportCenterStateResponse afterFault = await client.GetStateAsync(_currentYear, scope);
+        Assert.Equal(0, afterFault.GradesCount);
+        Assert.Contains(
+            afterFault.Attempts,
+            attempt => attempt.Kind == nameof(ImportKind.Grades)
+                && attempt.Status == ImportBatchStatus.Failed);
+        Assert.DoesNotContain(
+            afterFault.Attempts,
+            attempt => attempt.Kind == nameof(ImportKind.Grades)
+                && attempt.Status == ImportBatchStatus.Succeeded);
+
+        ImportCenterCommitOutcome commitOutcome = await client.TryCommitAsync(
+            commitRequest,
+            operationId,
+            scope);
+
+        Assert.Null(commitOutcome.Failure);
+        Assert.NotNull(commitOutcome.Commit);
+        int batchId = Assert.IsType<int>(commitOutcome.Commit!.Result.BatchId);
+
+        ImportCenterStateResponse afterRetry = await client.GetStateAsync(_currentYear, scope);
+        Assert.True(afterRetry.GradesCount >= 3);
+        Assert.Equal([batchId], afterRetry.UndoableGradeBatchIds);
+        Assert.Single(
+            afterRetry.Attempts,
+            attempt => attempt.Kind == nameof(ImportKind.Grades)
+                && attempt.Status == ImportBatchStatus.Succeeded);
+
+        // A retry with the same operation id after a lost response replays the
+        // durable outcome instead of committing the staged grades a second time.
+        ImportCenterCommitOutcome replayOutcome = await client.TryCommitAsync(
+            commitRequest,
+            operationId,
+            scope);
+
+        Assert.Null(replayOutcome.Failure);
+        Assert.NotNull(replayOutcome.Commit);
+        Assert.Equal(batchId, replayOutcome.Commit!.Result.BatchId);
+
+        ImportCenterStateResponse afterReplay = await client.GetStateAsync(_currentYear, scope);
+        Assert.Equal(afterRetry.GradesCount, afterReplay.GradesCount);
+        Assert.Single(
+            afterReplay.Attempts,
+            attempt => attempt.Kind == nameof(ImportKind.Grades)
+                && attempt.Status == ImportBatchStatus.Succeeded);
+    }
+
+    private sealed class FailNextCompletion(
+        Pencil2.Server.Reliability.IOperationIdempotencyStore inner,
+        Func<bool> armed) : Pencil2.Server.Reliability.IOperationIdempotencyStore
+    {
+        private int _faultConsumed;
+
+        public Task<Pencil2.Server.Reliability.IdempotencyClaimResult> TryBeginAsync(
+            string operationId, long userId, string routeKey, string requestHash, CancellationToken ct = default) =>
+            inner.TryBeginAsync(operationId, userId, routeKey, requestHash, ct);
+
+        public Task CompleteAsync(
+            string operationId, long userId, string routeKey,
+            Pencil2.Server.Reliability.StoredIdempotentOutcome outcome, CancellationToken ct = default) =>
+            armed() && Interlocked.Exchange(ref _faultConsumed, 1) == 0
+                ? Task.FromException(new InvalidOperationException("Simulated outcome persistence failure."))
+                : inner.CompleteAsync(operationId, userId, routeKey, outcome, ct);
+
+        public Task AbandonAsync(
+            string operationId, long userId, string routeKey, CancellationToken ct = default) =>
+            inner.AbandonAsync(operationId, userId, routeKey, ct);
     }
 
     private async Task SeedDatabaseAsync(IServiceProvider services)

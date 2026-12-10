@@ -389,6 +389,8 @@ public sealed class TimetableReadSliceTests(Pencil2ServerTestFactory factory)
 
             SettingsBootstrapResponse bootstrap = await pilotClient.GetSettingsBootstrapAsync();
             Assert.True(bootstrap.SupportsTimetableRoomScope);
+            Assert.True(bootstrap.SupportsTimetableWorkspace);
+            Assert.True(bootstrap.SupportsFullStudentProfile);
             Assert.Contains("timetable", bootstrap.AllowedPages);
             Assert.Contains("timetable-rooms", bootstrap.AllowedPages);
 

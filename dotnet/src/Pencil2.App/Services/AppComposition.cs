@@ -391,14 +391,20 @@ public static class AppComposition
             sp.GetService<TimeProvider>()));
         services.AddSingleton<ISchoolCalendar>(sp => sp.GetRequiredService<PilotSchoolCalendar>());
         services.AddSingleton<IPageAccessStore, PilotPageAccessStore>();
+        services.AddTransient<ISettingsStore, PilotSettingsStore>();
         services.AddTransient<ISchoolIdentityStore>(sp => new PilotSchoolIdentityStore(
             sp.GetRequiredService<PilotSessionState>(),
             () => sp.GetRequiredService<AppSession>().ActiveSchoolYear));
         services.AddTransient<ISchoolIdentityService, PilotSchoolIdentitySettingsService>();
-        services.AddTransient<IUserAdminDirectory, PilotUserAdminDirectory>();
+        services.AddTransient<PilotUserAdminDirectory>();
+        services.AddTransient<IUserAdminDirectory>(sp => sp.GetRequiredService<PilotUserAdminDirectory>());
+        services.AddTransient<IUserAdminOperations>(sp => sp.GetRequiredService<PilotUserAdminDirectory>());
         services.AddKeyedTransient<Func<object>>(typeof(Pencil2.App.Settings.UsersAdminViewModel), (sp, _) =>
             () => new Pencil2.App.Settings.UsersAdminViewModel(
-                sp.GetRequiredService<IUserAdminDirectory>(), sp.GetRequiredService<ICommandErrorSink>()));
+                sp.GetRequiredService<IUserAdminOperations>(),
+                sp.GetRequiredService<IUserPrompts>(),
+                sp.GetRequiredService<ICommandErrorSink>(),
+                sp.GetService<IMessageService>()));
 
         services.AddSingleton<IPilotStudentManagementGateway, PilotStudentManagementGateway>();
         services.AddTransient<PilotStudentRepository>();
@@ -407,7 +413,8 @@ public static class AppComposition
         services.AddTransient<IStudentFileCorrectionStore, PilotStudentFileCorrectionStore>();
         services.AddTransient<IStudentListPageStore, PilotStudentListPageStore>();
         services.AddTransient<ISectionLevelProvider, PilotSectionLevelProvider>();
-        services.AddTransient<IStudentAgeRiskQueryService, PilotNoOpAgeRiskQueryService>();
+        services.AddTransient<IStudentAgeRiskQueryService, PilotStudentAgeRiskQueryService>();
+        services.AddTransient<IRosterArchiveStore, PilotRosterArchiveStore>();
 
         services.AddTransient<IPilotDailyAbsencesGateway, PilotDailyAbsencesGateway>();
         services.AddTransient<IAbsenceRepository, PilotAbsenceRepository>();
@@ -435,7 +442,9 @@ public static class AppComposition
         services.AddTransient<IPeriodicGradeSheetQuery, PilotPeriodicGradeSheetQuery>();
         services.AddTransient<IGradeGroupedResultsQuery, PilotGradeGroupedResultsQuery>();
         services.AddTransient<IExamPaperTracking, PilotExamPaperTracking>();
-        services.AddTransient<IReferenceDataReader, PilotReferenceDataReader>();
+        services.AddTransient<PilotReferenceDataReader>();
+        services.AddTransient<IReferenceDataReader>(sp => sp.GetRequiredService<PilotReferenceDataReader>());
+        services.AddTransient<IReferenceDataService>(sp => sp.GetRequiredService<PilotReferenceDataReader>());
         services.AddKeyedTransient<Func<object>>(typeof(Pencil2.App.StageRules.StageRulesViewModel), (sp, _) =>
             () => new Pencil2.App.StageRules.StageRulesViewModel(
                 sp.GetRequiredService<IReferenceDataService>(),
@@ -443,11 +452,34 @@ public static class AppComposition
                 sp.GetRequiredService<ISchoolYearProvider>(),
                 sp.GetRequiredService<ICycleProvider>(),
                 sp.GetRequiredService<ICommandErrorSink>(),
-                serverReads: sp.GetRequiredService<IReferenceDataReader>()));
+                agePolicy: sp.GetRequiredService<Pencil2.App.Settings.AgePolicySettingsViewModel>()));
         services.AddSingleton<IPilotMassarRosterPreviewClient, PilotMassarRosterPreviewGateway>();
         services.AddSingleton<IImportCenterPilotGateway, PilotImportCenterGateway>();
         services.AddSingleton<IPilotTimetableRedistributionGateway, PilotTimetableRedistributionGateway>();
         services.AddPilotStaffOperationsOverrides();
+        services.AddTransient<Pencil2.Application.Staff.IStaffAttendanceService, PilotStaffAttendanceService>();
+        services.AddTransient<ITeacherRepository, PilotTeacherRepository>();
+        services.AddTransient<ITeacherRosterQuery, PilotTeacherRosterQuery>();
+        services.AddTransient<ITeacherProfileDetailsRepository, PilotTeacherProfileDetailsRepository>();
+        services.AddTransient<IAffiliationRepository, PilotAffiliationRepository>();
+        services.AddTransient<IAssignmentReviewRepository, PilotAssignmentReviewRepository>();
+        services.AddTransient<ITimetableDataStore, PilotTimetableDataStore>();
+        services.AddTransient<Pencil2.Application.Timetable.ITimetableAuditSink, PilotTimetableAuditSink>();
+        services.AddTransient<ISubjectAliasStore, PilotSubjectAliasStore>();
+        services.AddTransient<ISectionStore, PilotSectionStore>();
+        services.AddTransient<IFetSectionMappingStore, PilotFetSectionMappingStore>();
+        services.AddTransient<IGradeStore, PilotGradeStore>();
+        services.AddTransient<IGradeCorrectionStore, PilotGradeCorrectionStore>();
+        services.AddTransient<IGradeTeacherCorrectionStore, PilotGradeTeacherCorrectionStore>();
+        services.AddSingleton<PilotStudentProfileFullGateway>();
+        services.AddTransient<PilotStudentProfileQuery>();
+        services.AddTransient<IStudentProfileQuery>(sp => sp.GetRequiredService<PilotStudentProfileQuery>());
+        services.AddTransient<PilotProfileRepository>();
+        services.AddTransient<IProfileRepository>(sp => sp.GetRequiredService<PilotProfileRepository>());
+        services.AddTransient<PilotStageRuleSetStore>();
+        services.AddTransient<IStageRuleSetStore>(sp => sp.GetRequiredService<PilotStageRuleSetStore>());
+        services.AddTransient<PilotCalculationIssuanceStore>();
+        services.AddTransient<ICalculationIssuanceStore>(sp => sp.GetRequiredService<PilotCalculationIssuanceStore>());
 
         return services;
     }
@@ -518,7 +550,7 @@ public static class AppComposition
                 }
 
                 ReleaseClient();
-                _httpClient = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+                _httpClient = new(PilotTransport.CreateHandler(_sessionState.Options))
                 {
                     BaseAddress = baseUri,
                     Timeout = TimeSpan.FromSeconds(Math.Clamp(_sessionState.Options.RequestTimeoutSeconds, 5, 120)),

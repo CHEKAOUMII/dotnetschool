@@ -211,7 +211,12 @@ public sealed class AbsenceViewModelTests
             return Task.FromResult(7L);
         }
 
-        public Task MarkPrintedAsync(long id, string cycleCode, CancellationToken ct = default)
+        public Task<IReadOnlyList<CorrespondenceRecordYear>> ListRecordYearsByIdsAsync(
+            IReadOnlyCollection<long> letterIds, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<CorrespondenceRecordYear>>([]);
+
+        public Task MarkPrintedAsync(
+            long id, string schoolYear, string cycleCode, CancellationToken ct = default)
         {
             if (ThrowOnWrite)
             {

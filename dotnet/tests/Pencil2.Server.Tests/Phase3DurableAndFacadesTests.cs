@@ -65,6 +65,7 @@ public sealed class Phase3DurableAndFacadesTests(Pencil2ServerTestFactory factor
         SettingsBootstrapResponse? bootstrap = await bootstrapRes.Content.ReadFromJsonAsync<SettingsBootstrapResponse>();
         Assert.NotNull(bootstrap);
         Assert.True(bootstrap.ConfigVersion >= 1);
+        Assert.True(bootstrap.SupportsTeacherManagement);
         Assert.NotEmpty(bootstrap.AllowedPages);
         Assert.Contains("SchoolSettingsWrite", bootstrap.GrantedCapabilities);
         Assert.Contains("YearReopen", bootstrap.GrantedCapabilities);

@@ -2,6 +2,7 @@ using Pencil2.Application.Auth;
 using Pencil2.Application.Calendar;
 using Pencil2.Application.Data;
 using Pencil2.Domain.Absences;
+using Pencil2.Domain.Common;
 
 namespace Pencil2.Application.Absences;
 
@@ -121,6 +122,7 @@ public sealed class CorrespondenceService
 
     public async Task MarkPrintedBatchAsync(
         IReadOnlyCollection<long> ids,
+        string schoolYear,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(ids);
@@ -130,26 +132,50 @@ public sealed class CorrespondenceService
             return;
         }
 
-        string cycle = RequireWriteCycle();
+        string year = RequireSchoolYear(schoolYear);
+        string cycle = _guard.Require(AcademicWriteIntent.ForYear(
+            Capability.CorrespondenceWrite, year));
         await _unit.ExecuteAsync(async unitCt =>
         {
+            await RequireSelectedYearAsync(validIds, year, cycle, unitCt).ConfigureAwait(false);
             foreach (long id in validIds)
             {
-                await _repo.MarkPrintedAsync(id, cycle, unitCt).ConfigureAwait(false);
+                await _repo.MarkPrintedAsync(id, year, cycle, unitCt).ConfigureAwait(false);
             }
         }, ct).ConfigureAwait(false);
     }
 
-    public async Task MarkPrintedAsync(long id, CancellationToken ct = default)
+    public async Task MarkPrintedAsync(
+        long id, string schoolYear, CancellationToken ct = default)
     {
-        string cycle = RequireWriteCycle();
         if (id <= 0)
         {
             throw new AbsenceValidationException("معرف المراسلة غير صالح.");
         }
 
-        await _unit.ExecuteAsync(
-            unitCt => _repo.MarkPrintedAsync(id, cycle, unitCt), ct).ConfigureAwait(false);
+        string year = RequireSchoolYear(schoolYear);
+        string cycle = _guard.Require(AcademicWriteIntent.ForYear(
+            Capability.CorrespondenceWrite, year));
+        await _unit.ExecuteAsync(async unitCt =>
+        {
+            await RequireSelectedYearAsync([id], year, cycle, unitCt).ConfigureAwait(false);
+            await _repo.MarkPrintedAsync(id, year, cycle, unitCt).ConfigureAwait(false);
+        }, ct).ConfigureAwait(false);
+    }
+
+    private async Task RequireSelectedYearAsync(
+        IReadOnlyCollection<long> ids, string schoolYear, string cycleCode, CancellationToken ct)
+    {
+        IReadOnlyList<CorrespondenceRecordYear> recordYears = await _repo
+            .ListRecordYearsByIdsAsync(ids, cycleCode, ct)
+            .ConfigureAwait(false);
+        if (recordYears.Any(row =>
+                !string.Equals(row.SchoolYear, schoolYear, StringComparison.Ordinal)))
+        {
+            throw new BusinessRuleException(
+                "لا يمكن تحديث مراسلات خارج سنة الجلسة المحددة.",
+                "SESSION_SCHOOL_YEAR_MISMATCH");
+        }
     }
 
     private async Task<AbsenceStudentOwner> ResolveOwnerAsync(
@@ -256,19 +282,6 @@ public sealed class CorrespondenceService
             CycleCode = owner.CycleCode,
             Printed = false,
         };
-    }
-
-    private ActorContext AuthorizeWrite()
-    {
-        ActorContext actor = _actor.Current;
-        AccessPolicy.Require(actor, Capability.CorrespondenceWrite);
-        return actor;
-    }
-
-    private string RequireWriteCycle()
-    {
-        string cycle = AccessPolicy.RequireCycle(AuthorizeWrite());
-        return cycle;
     }
 
     private static string RequireSchoolYear(string? value)

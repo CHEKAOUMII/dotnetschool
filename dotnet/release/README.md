@@ -14,6 +14,15 @@ font and QuestPDF notices. It does not install a Runtime or deploy the applicati
 The default output is `dotnet/artifacts/win-x64`; `-OutputDirectory` selects another
 local output folder. Keep the entire published folder together.
 
+For a production central-server build, pass `-RequireProductionTransport`,
+`-AllowedServerOrigins`, `-CertificateSpkiPinsSha256Base64`, and
+`-CodeSigningCertificateThumbprint` to the packaging script. Supply each HTTPS
+origin as a scheme, host, and optional port. Include the current and next
+server certificate SPKI pins before rotating its key. The Windows SDK SignTool
+uses the preinstalled certificate to sign and verify the executable and the
+Pencil2 assemblies. Supply an approved RFC 3161 endpoint with `-TimestampServer`
+to timestamp the signatures.
+
 ## Restore an encrypted backup
 
 1. Close Pencil2. Keep the backup `.db`, its `.db.manifest.json`, and its `.db.keys.json` together. Have the recovery key that was valid when the backup was made available separately.

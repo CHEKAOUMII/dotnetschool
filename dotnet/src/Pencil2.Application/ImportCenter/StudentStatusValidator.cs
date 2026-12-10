@@ -81,13 +81,19 @@ public sealed class StudentStatusValidator : IImportValidator
 
         // Code -> owning cycle for the data school year, so a student enrolled
         // in another cycle is reported as FOREIGN_CYCLE instead of unknown.
-        IReadOnlyDictionary<string, string> rawCycles =
-            await _studentRepo.ListCodeCyclesAsync(context.SchoolYear, ct).ConfigureAwait(false);
-        var cyclesByCode = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach ((string storedCode, string cycle) in rawCycles)
-        {
-            cyclesByCode[ImportNormalizer.NormalizeStudentCode(storedCode)] = cycle;
-        }
+        IReadOnlySet<string> matches =
+            await _studentRepo.FindCodesInOtherCyclesAsync(
+                context.SchoolYear,
+                context.CycleCode,
+                rows.Select(row => row.Values.GetValueOrDefault("code"))
+                    .Where(code => !string.IsNullOrWhiteSpace(code))
+                    .Select(code => ImportNormalizer.NormalizeStudentCode(code))
+                    .Where(code => code.Length > 0)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray(),
+                ct).ConfigureAwait(false);
+        var foreignCodes = matches.Select(code => ImportNormalizer.NormalizeStudentCode(code))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
         // Deterministic duplicate policy: the first row for a code wins.
         // A later row with the same normalized status is an equivalent
@@ -113,11 +119,10 @@ public sealed class StudentStatusValidator : IImportValidator
 
             if (!studentLookup.TryGetValue(code, out CodeIndexEntry? entry))
             {
-                if (cyclesByCode.TryGetValue(code, out string? owningCycle)
-                    && !MassarStudentRosterPolicy.CyclesMatch(owningCycle, context.CycleCode))
+                if (foreignCodes.Contains(code))
                 {
                     rejects.Add(new RowReject(rowNum, ImportErrorCodes.ForeignCycle,
-                        $"{MassarStudentRosterPolicy.RowLocation(row)}: التلميذ «{code}» مسجل في سلك تعليمي آخر ({owningCycle}) لهذا الموسم."));
+                        $"{MassarStudentRosterPolicy.RowLocation(row)}: التلميذ «{code}» مسجل في سلك تعليمي آخر لهذا الموسم."));
                 }
                 else
                 {

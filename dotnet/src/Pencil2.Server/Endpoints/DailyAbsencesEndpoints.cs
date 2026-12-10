@@ -222,6 +222,7 @@ public static class DailyAbsencesEndpoints
         HttpContext httpContext,
         SaveDailyAbsencesRequest request,
         ServerRequestContextAccessor requestContextAccessor,
+        IDbContextFactory<Pencil2DbContext> dbFactory,
         IStudentRepository studentRepository,
         AbsenceService absenceService,
         IConfigVersionService configVersion,
@@ -230,6 +231,8 @@ public static class DailyAbsencesEndpoints
         ArgumentNullException.ThrowIfNull(request);
 
         ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
+        await ServerPageAccessGuard.RequirePageAccessAsync(
+            dbFactory, requestContext.Session.Role, "absence-daily", ct).ConfigureAwait(false);
         string cycleCode = requestContext.ActiveCycleCode!.Trim();
 
         if (request.ConfirmedCorrection is not null)
@@ -388,6 +391,7 @@ public static class DailyAbsencesEndpoints
         HttpContext httpContext,
         HistoricalAbsenceCorrectRequest request,
         ServerRequestContextAccessor requestContextAccessor,
+        IDbContextFactory<Pencil2DbContext> dbFactory,
         AbsenceService absenceService,
         IServerCorrectionTokenService correctionTokenService,
         IConfigVersionService configVersion,
@@ -396,6 +400,8 @@ public static class DailyAbsencesEndpoints
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
+        await ServerPageAccessGuard.RequirePageAccessAsync(
+            dbFactory, requestContext.Session.Role, "absence-daily", ct).ConfigureAwait(false);
         string cycleCode = requestContext.ActiveCycleCode!.Trim();
 
         if (request.ConfirmedCorrection is null)
@@ -543,6 +549,11 @@ public static class DailyAbsencesEndpoints
                 "OperationName, SchoolYear, CycleCode, CapabilityName, EntityType, and EntityId are required.");
         }
 
+        if (string.IsNullOrWhiteSpace(request.Reason))
+        {
+            return BadRequest(httpContext, "CORRECTION_REASON_REQUIRED", "A non-empty correction reason is required.");
+        }
+
         if (!TryParseCapability(request.CapabilityName, out Capability capability))
         {
             return BadRequest(httpContext, "INVALID_CAPABILITY", $"Unknown capability '{request.CapabilityName}'.");
@@ -582,14 +593,22 @@ public static class DailyAbsencesEndpoints
 
     private static string? ResolveSchoolYear(string? requestedSchoolYear, ServerRequestContext requestContext)
     {
-        if (!string.IsNullOrWhiteSpace(requestedSchoolYear))
-        {
-            return requestedSchoolYear.Trim();
-        }
-
-        return string.IsNullOrWhiteSpace(requestContext.SelectedSchoolYear)
+        string? sessionYear = string.IsNullOrWhiteSpace(requestContext.SelectedSchoolYear)
             ? null
             : requestContext.SelectedSchoolYear.Trim();
+        string? explicitYear = string.IsNullOrWhiteSpace(requestedSchoolYear)
+            ? null
+            : requestedSchoolYear.Trim();
+        if (sessionYear is not null
+            && explicitYear is not null
+            && !string.Equals(sessionYear, explicitYear, StringComparison.Ordinal))
+        {
+            throw new BusinessRuleException(
+                "The requested school year does not match the selected session school year.",
+                "SESSION_SCHOOL_YEAR_MISMATCH");
+        }
+
+        return explicitYear ?? sessionYear;
     }
 
     private static string ResolveOperationId(HttpContext httpContext, ServerRequestContext requestContext) =>

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Primitives;
@@ -30,7 +31,8 @@ public static class AuthEndpoints
         ArgumentNullException.ThrowIfNull(app);
 
         RouteGroupBuilder group = app.MapGroup("/api/v1/auth");
-        group.MapPost("/login", LoginAsync);
+        group.MapPost("/login", LoginAsync).RequireRateLimiting(AuthEndpointProtection.PolicyName);
+        group.MapPost("/change-password", ChangePasswordAsync).RequireRateLimiting(AuthEndpointProtection.PolicyName);
         group.MapPost("/logout", LogoutAsync);
         group.MapGet("/me", GetMe);
         return group;
@@ -86,6 +88,78 @@ public static class AuthEndpoints
             session.AbsoluteExpiresAtUtc,
             sessionInfo);
 
+        return Results.Ok(response);
+    }
+
+    private static async Task<IResult> ChangePasswordAsync(
+        HttpContext httpContext,
+        ChangePasswordRequest request,
+        IPasswordHasher passwordHasher,
+        IUserCredentialStore credentialStore,
+        IDbContextFactory<Pencil2DbContext> dbFactory,
+        IOpaqueSessionStore sessionStore,
+        IConfigVersionService configVersion,
+        CancellationToken ct)
+    {
+        if (request is null
+            || string.IsNullOrWhiteSpace(request.UserName)
+            || string.IsNullOrWhiteSpace(request.CurrentPassword)
+            || string.IsNullOrWhiteSpace(request.NewPassword))
+        {
+            return Results.BadRequest(new ApiErrorResponse(
+                "INVALID_INPUT",
+                "UserName, CurrentPassword, and NewPassword are required.",
+                "Validation",
+                httpContext.TraceIdentifier));
+        }
+
+        TimeProvider clock = httpContext.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System;
+        LoginService loginService = new(passwordHasher, credentialStore, new SessionContext(), clock);
+        LoginResult authentication = await loginService
+            .LoginAsync(request.UserName, request.CurrentPassword, ct)
+            .ConfigureAwait(false);
+
+        if (!authentication.PasswordChangeRequired
+            || authentication.UserId <= 0)
+        {
+            if (authentication.Succeeded)
+            {
+                return Results.Conflict(new ApiErrorResponse(
+                    "PASSWORD_CHANGE_NOT_REQUIRED",
+                    "A password change is not required for this account.",
+                    "Authentication",
+                    httpContext.TraceIdentifier));
+            }
+
+            return MapLoginFailure(authentication, httpContext.TraceIdentifier);
+        }
+
+        LoginResult changed = await loginService
+            .CompletePasswordChangeAsync(
+                authentication.UserId,
+                request.CurrentPassword,
+                request.NewPassword,
+                CancellationToken.None)
+            .ConfigureAwait(false);
+        if (!changed.Succeeded || changed.User is null)
+        {
+            return MapPasswordChangeFailure(changed, httpContext.TraceIdentifier);
+        }
+
+        SessionUser user = changed.User;
+        // Finish invalidation even if the client disconnects after the password has changed.
+        await sessionStore.RevokeAllForUserAsync(user.Id, CancellationToken.None).ConfigureAwait(false);
+        IReadOnlyList<string> allowedCycles = await LoadAllowedCyclesAsync(dbFactory, user, ct)
+            .ConfigureAwait(false);
+        (string rawToken, OpaqueSessionRecord session) = await sessionStore
+            .CreateAsync(user.Id, user.Name, user.Email, user.Role, allowedCycles, ct)
+            .ConfigureAwait(false);
+
+        ISchoolCalendar? calendar = httpContext.RequestServices.GetService<ISchoolCalendar>();
+        LoginResponse response = new(
+            rawToken,
+            session.AbsoluteExpiresAtUtc,
+            BuildSessionInfo(session, calendar, clock, configVersion));
         return Results.Ok(response);
     }
 
@@ -178,6 +252,22 @@ public static class AuthEndpoints
             traceId);
 
         return Results.Json(invalidCredentialsError, statusCode: StatusCodes.Status401Unauthorized);
+    }
+
+    private static IResult MapPasswordChangeFailure(LoginResult result, string traceId)
+    {
+        if (string.Equals(result.ErrorCode, "LOCKED_OUT", StringComparison.Ordinal)
+            || string.Equals(result.ErrorCode, "INVALID_CREDENTIALS", StringComparison.Ordinal))
+        {
+            return MapLoginFailure(result, traceId);
+        }
+
+        ApiErrorResponse error = new(
+            string.IsNullOrWhiteSpace(result.ErrorCode) ? "PASSWORD_CHANGE_FAILED" : result.ErrorCode,
+            string.IsNullOrWhiteSpace(result.Message) ? "Password change failed." : result.Message,
+            "Validation",
+            traceId);
+        return Results.BadRequest(error);
     }
 
     private static async Task<IReadOnlyList<string>> LoadAllowedCyclesAsync(

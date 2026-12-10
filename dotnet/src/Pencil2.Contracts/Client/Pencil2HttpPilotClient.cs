@@ -5,7 +5,12 @@ using Pencil2.Application.Absences;
 using Pencil2.Application.Grades;
 using Pencil2.Application.Staff;
 using Pencil2.Application.SettingsMin;
+using Pencil2.Application.StageRules;
 using Pencil2.Application.Students;
+using Pencil2.Application.Teachers;
+using Pencil2.Domain.Absences;
+using Pencil2.Domain.Lookups;
+using Pencil2.Domain.Staff;
 using Pencil2.Domain.Students;
 using Pencil2.Domain.Teachers;
 
@@ -75,8 +80,22 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
 
     public async Task LogoutAsync(CancellationToken ct = default)
     {
-        await SendWithoutBodyAsync(HttpMethod.Post, "/api/v1/auth/logout", ct).ConfigureAwait(false);
-        SessionToken = null;
+        string? token = SessionToken;
+        using HttpRequestMessage request = CreateRequest(HttpMethod.Post, "/api/v1/auth/logout", operationId: null);
+        await SendWithoutBodyAsync(request, ct).ConfigureAwait(false);
+        if (SessionToken == token)
+        {
+            SessionToken = null;
+        }
+    }
+
+    public async Task RevokeSessionAsync(string token, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(token);
+        using HttpRequestMessage request = new(HttpMethod.Post, new Uri("api/v1/auth/logout", UriKind.Relative));
+        AttachOptionalHeader(request, Pencil2HttpHeaders.SessionToken, token);
+        AttachOptionalHeader(request, Pencil2HttpHeaders.AppVersion, AppVersion);
+        await SendWithoutBodyAsync(request, ct).ConfigureAwait(false);
     }
 
     public Task<SessionInfoDto> GetMeAsync(CancellationToken ct = default) =>
@@ -356,6 +375,330 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
         return SendGetAsync<T>(path, ct);
     }
 
+    public Task<AgeRiskCohortSnapshot> GetAgeRiskCohortAsync(string schoolYear, CancellationToken ct = default) =>
+        SendGetAsync<AgeRiskCohortSnapshot>(
+            $"/api/v1/roster/students/age-risk?schoolYear={Uri.EscapeDataString(schoolYear)}", ct);
+
+    public Task<RosterArchivePage> ListArchivedStudentsAsync(
+        string schoolYear, RosterListScope scope, CancellationToken ct = default) =>
+        SendGetAsync<RosterArchivePage>(
+            $"/api/v1/roster/archive/students?schoolYear={Uri.EscapeDataString(schoolYear)}&scope={Uri.EscapeDataString(scope.ToString())}", ct);
+
+    public Task<RosterArchivePage> ListArchivedTeachersAsync(
+        string schoolYear, RosterListScope scope, CancellationToken ct = default) =>
+        SendGetAsync<RosterArchivePage>(
+            $"/api/v1/roster/archive/teachers?schoolYear={Uri.EscapeDataString(schoolYear)}&scope={Uri.EscapeDataString(scope.ToString())}", ct);
+
+    public async Task<RosterArchiveCandidate?> FindArchivedStudentByCodeAsync(
+        string code, string schoolYear, CancellationToken ct = default)
+    {
+        using HttpRequestMessage request = CreateRequest(
+            HttpMethod.Get,
+            $"/api/v1/roster/archive/students/by-code?schoolYear={Uri.EscapeDataString(schoolYear)}&code={Uri.EscapeDataString(code)}",
+            operationId: null);
+        using HttpResponseMessage response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
+        ObserveConfigVersion(response);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            throw await CreateApiExceptionAsync(response, ct).ConfigureAwait(false);
+        }
+
+        return await response.Content.ReadFromJsonAsync<RosterArchiveCandidate>(JsonOptions, ct).ConfigureAwait(false);
+    }
+
+    public Task<RosterArchiveResult> ArchiveStudentAsync(
+        RosterArchiveRequest request, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<RosterArchiveRequest, RosterArchiveResult>(
+            HttpMethod.Post, "/api/v1/roster/archive/students", request, operationId, ct);
+
+    public Task<RosterArchiveResult> ArchiveTeacherAsync(
+        RosterArchiveRequest request, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<RosterArchiveRequest, RosterArchiveResult>(
+            HttpMethod.Post, "/api/v1/roster/archive/teachers", request, operationId, ct);
+
+    public Task<AnnualAbsenceMutationResponse> SaveAnnualAbsenceAsync(
+        Absence row, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<Absence, AnnualAbsenceMutationResponse>(
+            HttpMethod.Post, "/api/v1/absences/students/save", row, operationId, ct);
+
+    public async Task<AnnualAbsenceMutationResponse> DeleteAnnualAbsenceAsync(
+        long id, string schoolYear, string operationId, CancellationToken ct = default)
+    {
+        using HttpRequestMessage request = CreateRequest(
+            HttpMethod.Delete,
+            $"/api/v1/absences/students/{id.ToString(CultureInfo.InvariantCulture)}?schoolYear={Uri.EscapeDataString(schoolYear)}",
+            operationId);
+        return await SendCoreAsync<AnnualAbsenceMutationResponse>(request, ct).ConfigureAwait(false);
+    }
+
+    public Task<AnnualAbsenceMutationResponse> DeleteAnnualAbsencesByYearAsync(
+        string schoolYear, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<AnnualAbsenceDeleteYearRequest, AnnualAbsenceMutationResponse>(
+            HttpMethod.Post, "/api/v1/absences/students/delete-year", new AnnualAbsenceDeleteYearRequest(schoolYear), operationId, ct);
+
+    public Task<AdminCreateUserResponse> CreateUserAsync(
+        CreateUserRequest request, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<CreateUserRequest, AdminCreateUserResponse>(
+            HttpMethod.Post, "/api/v1/admin/users", request, operationId, ct);
+
+    public Task<bool> SetUserRoleAsync(long userId, string role, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<AdminSetRoleRequest, bool>(
+            HttpMethod.Put, $"/api/v1/admin/users/{userId.ToString(CultureInfo.InvariantCulture)}/role",
+            new AdminSetRoleRequest(role), operationId, ct);
+
+    public Task<bool> SetUserDisabledAsync(long userId, bool disabled, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<AdminSetDisabledRequest, bool>(
+            HttpMethod.Put, $"/api/v1/admin/users/{userId.ToString(CultureInfo.InvariantCulture)}/disabled",
+            new AdminSetDisabledRequest(disabled), operationId, ct);
+
+    public Task<bool> SetUserCycleAccessAsync(
+        long userId, IReadOnlyList<string> cycleCodes, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<AdminSetCycleAccessRequest, bool>(
+            HttpMethod.Put, $"/api/v1/admin/users/{userId.ToString(CultureInfo.InvariantCulture)}/cycles",
+            new AdminSetCycleAccessRequest(cycleCodes), operationId, ct);
+
+    public Task<PasswordResetResult> ResetUserPasswordAsync(
+        long userId, string newPassword, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<AdminResetPasswordRequest, PasswordResetResult>(
+            HttpMethod.Post, $"/api/v1/admin/users/{userId.ToString(CultureInfo.InvariantCulture)}/reset-password",
+            new AdminResetPasswordRequest(newPassword), operationId, ct);
+
+    public Task<SettingKeyValueDto> GetSettingValueAsync(string key, CancellationToken ct = default) =>
+        SendGetAsync<SettingKeyValueDto>($"/api/v1/settings/kv/{Uri.EscapeDataString(key)}", ct, includeDestination: false);
+
+    public Task<SettingKeyValueDto> SetSettingValueAsync(
+        string key, string value, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<SettingKeyValueUpdateRequest, SettingKeyValueDto>(
+            HttpMethod.Put, $"/api/v1/settings/kv/{Uri.EscapeDataString(key)}",
+            new SettingKeyValueUpdateRequest(value), operationId, ct);
+
+    public Task<RuleEditResult> UpsertCoefficientRuleAsync(
+        UpsertCoefficientRequest request, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<UpsertCoefficientRequest, RuleEditResult>(
+            HttpMethod.Post, "/api/v1/settings/stage-rules/coefficients/upsert", request, operationId, ct);
+
+    public Task<RuleEditResult> UpsertExamCountRuleAsync(
+        UpsertExamCountRequest request, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<UpsertExamCountRequest, RuleEditResult>(
+            HttpMethod.Post, "/api/v1/settings/stage-rules/exam-counts/upsert", request, operationId, ct);
+
+    public Task<RuleEditResult> UpsertWeightRuleAsync(
+        UpsertWeightRequest request, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<UpsertWeightRequest, RuleEditResult>(
+            HttpMethod.Post, "/api/v1/settings/stage-rules/weights/upsert", request, operationId, ct);
+
+    public Task<RuleEditResult> ResetCoefficientRuleAsync(
+        ResetCoefficientRequest request, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<ResetCoefficientRequest, RuleEditResult>(
+            HttpMethod.Post, "/api/v1/settings/stage-rules/coefficients/reset", request, operationId, ct);
+
+    public Task<RuleEditResult> ResetExamCountRuleAsync(
+        ResetExamCountRequest request, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<ResetExamCountRequest, RuleEditResult>(
+            HttpMethod.Post, "/api/v1/settings/stage-rules/exam-counts/reset", request, operationId, ct);
+
+    public Task<RuleEditResult> ResetWeightRuleAsync(
+        ResetWeightRequest request, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<ResetWeightRequest, RuleEditResult>(
+            HttpMethod.Post, "/api/v1/settings/stage-rules/weights/reset", request, operationId, ct);
+
+    public Task<RuleEditResult> UpdateLabelRuleAsync(
+        UpdateLabelRequest request, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<UpdateLabelRequest, RuleEditResult>(
+            HttpMethod.Post, "/api/v1/settings/stage-rules/labels/update", request, operationId, ct);
+
+    public Task<RuleEditResult> ResetLabelRuleAsync(
+        ResetLabelRequest request, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<ResetLabelRequest, RuleEditResult>(
+            HttpMethod.Post, "/api/v1/settings/stage-rules/labels/reset", request, operationId, ct);
+
+    public Task<StaffAttendancePage> QueryStaffAttendanceAsync(StaffAttendanceEntryFilter filter, CancellationToken ct = default) =>
+        SendWithBodyAsync<StaffAttendanceEntryFilter, StaffAttendancePage>(
+            HttpMethod.Post, "/api/v1/staff/attendance/query", filter, operationId: null, ct);
+
+    public Task<StaffAttendanceMonthStats> GetStaffAttendanceStatsAsync(CancellationToken ct = default) =>
+        SendGetAsync<StaffAttendanceMonthStats>("/api/v1/staff/attendance/stats", ct);
+
+    public Task<IReadOnlyList<StaffTeacherOption>> GetStaffAttendanceTeacherOptionsAsync(string? subject, CancellationToken ct = default)
+    {
+        string path = string.IsNullOrWhiteSpace(subject)
+            ? "/api/v1/staff/attendance/teacher-options"
+            : $"/api/v1/staff/attendance/teacher-options?subject={Uri.EscapeDataString(subject.Trim())}";
+        return SendGetAsync<IReadOnlyList<StaffTeacherOption>>(path, ct);
+    }
+
+    public Task<IReadOnlyList<string>> GetStaffAttendanceSubjectOptionsAsync(CancellationToken ct = default) =>
+        SendGetAsync<IReadOnlyList<string>>("/api/v1/staff/attendance/subject-options", ct);
+
+    public Task<bool> GetStaffAttendanceHasTimetableAsync(CancellationToken ct = default) =>
+        SendGetAsync<bool>("/api/v1/staff/attendance/has-timetable", ct);
+
+    public Task<IReadOnlyList<string>> GetStaffAttendanceAffectedSectionsAsync(
+        StaffAttendanceScheduleQueryRequest request, CancellationToken ct = default) =>
+        SendWithBodyAsync<StaffAttendanceScheduleQueryRequest, IReadOnlyList<string>>(
+            HttpMethod.Post, "/api/v1/staff/attendance/affected-sections", request, operationId: null, ct);
+
+    public Task<IReadOnlyList<string>> GetStaffAttendanceScheduleAsync(
+        StaffAttendanceScheduleQueryRequest request, CancellationToken ct = default) =>
+        SendWithBodyAsync<StaffAttendanceScheduleQueryRequest, IReadOnlyList<string>>(
+            HttpMethod.Post, "/api/v1/staff/attendance/schedule", request, operationId: null, ct);
+
+    public Task<IReadOnlyList<DateOnly>> GetStaffAttendanceSchedulableDatesAsync(
+        StaffAttendanceRangeQueryRequest request, CancellationToken ct = default) =>
+        SendWithBodyAsync<StaffAttendanceRangeQueryRequest, IReadOnlyList<DateOnly>>(
+            HttpMethod.Post, "/api/v1/staff/attendance/schedulable-dates", request, operationId: null, ct);
+
+    public Task<StaffAbsenceImpact> PreviewStaffAbsenceImpactAsync(
+        StaffAttendanceRangeQueryRequest request, CancellationToken ct = default) =>
+        SendWithBodyAsync<StaffAttendanceRangeQueryRequest, StaffAbsenceImpact>(
+            HttpMethod.Post, "/api/v1/staff/attendance/impact", request, operationId: null, ct);
+
+    public Task<StaffAttendanceSaveOutcome> SaveStaffAttendanceAsync(
+        StaffAttendanceSaveRequest request, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<StaffAttendanceSaveRequest, StaffAttendanceSaveOutcome>(
+            HttpMethod.Post, "/api/v1/staff/attendance/save", request, operationId, ct);
+
+    public Task<bool> UpdateStaffAttendanceAsync(
+        StaffAttendanceSaveRequest request, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<StaffAttendanceSaveRequest, bool>(
+            HttpMethod.Put, "/api/v1/staff/attendance/update", request, operationId, ct);
+
+    public async Task<bool> DeleteStaffAttendanceAsync(int id, string operationId, CancellationToken ct = default)
+    {
+        using HttpRequestMessage request = CreateRequest(
+            HttpMethod.Delete,
+            $"/api/v1/staff/attendance/{id.ToString(CultureInfo.InvariantCulture)}",
+            operationId);
+        return await SendCoreAsync<bool>(request, ct).ConfigureAwait(false);
+    }
+
+    public Task<IReadOnlyList<Teacher>> ListTeachersRawAsync(string schoolYear, CancellationToken ct = default) =>
+        SendGetAsync<IReadOnlyList<Teacher>>(
+            $"/api/v1/teachers/manage/list?schoolYear={Uri.EscapeDataString(schoolYear)}", ct);
+
+    public Task<IReadOnlyList<Teacher>> ListActiveTeachersForCycleAsync(string schoolYear, CancellationToken ct = default) =>
+        SendGetAsync<IReadOnlyList<Teacher>>(
+            $"/api/v1/teachers/manage/list-cycle?schoolYear={Uri.EscapeDataString(schoolYear)}", ct);
+
+    public Task<Teacher?> FindTeacherByIdAsync(int id, CancellationToken ct = default) =>
+        SendGetOptionalAsync<Teacher>($"/api/v1/teachers/manage/{id.ToString(CultureInfo.InvariantCulture)}", ct);
+
+    public Task<TeacherAddResponse> AddTeacherAsync(Teacher teacher, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<Teacher, TeacherAddResponse>(
+            HttpMethod.Post, "/api/v1/teachers/manage/add", teacher, operationId, ct);
+
+    public Task<bool> UpdateTeacherAsync(TeacherUpdateRequest request, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<TeacherUpdateRequest, bool>(
+            HttpMethod.Put, "/api/v1/teachers/manage/update", request, operationId, ct);
+
+    public async Task<bool> SoftDeleteTeacherAsync(int id, string operationId, CancellationToken ct = default)
+    {
+        using HttpRequestMessage request = CreateRequest(
+            HttpMethod.Delete,
+            $"/api/v1/teachers/manage/{id.ToString(CultureInfo.InvariantCulture)}",
+            operationId);
+        return await SendCoreAsync<bool>(request, ct).ConfigureAwait(false);
+    }
+
+    public Task<TeacherDeleteYearResponse> SoftDeleteTeachersByYearAsync(
+        string schoolYear, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<TeacherDeleteYearRequest, TeacherDeleteYearResponse>(
+            HttpMethod.Post, "/api/v1/teachers/manage/delete-year", new TeacherDeleteYearRequest(schoolYear), operationId, ct);
+
+    public Task<IReadOnlyList<TeacherRosterSection>> ListTeacherRosterSectionsAsync(string schoolYear, CancellationToken ct = default) =>
+        SendGetAsync<IReadOnlyList<TeacherRosterSection>>(
+            $"/api/v1/teachers/manage/roster-sections?schoolYear={Uri.EscapeDataString(schoolYear)}", ct);
+
+    public Task<TeacherProfileDetailsSnapshot?> GetTeacherProfileDetailsAsync(
+        int teacherId, string schoolYear, CancellationToken ct = default) =>
+        SendGetOptionalAsync<TeacherProfileDetailsSnapshot>(
+            $"/api/v1/teachers/manage/profile/{teacherId.ToString(CultureInfo.InvariantCulture)}?schoolYear={Uri.EscapeDataString(schoolYear)}", ct);
+
+    public Task<TeacherProfileDetailsSnapshot> SaveTeacherProfileDetailsAsync(
+        TeacherProfileSaveRequest request, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<TeacherProfileSaveRequest, TeacherProfileDetailsSnapshot>(
+            HttpMethod.Put, "/api/v1/teachers/manage/profile", request, operationId, ct);
+
+    public Task<IReadOnlyList<TeacherCycleAffiliation>> ListTeacherAffiliationsAsync(
+        int teacherId, string schoolYear, CancellationToken ct = default) =>
+        SendGetAsync<IReadOnlyList<TeacherCycleAffiliation>>(
+            $"/api/v1/teachers/manage/affiliations/{teacherId.ToString(CultureInfo.InvariantCulture)}?schoolYear={Uri.EscapeDataString(schoolYear)}", ct);
+
+    public Task<TeacherCycleAffiliation?> FindTeacherAffiliationAsync(
+        int teacherId, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+        SendGetOptionalAsync<TeacherCycleAffiliation>(
+            $"/api/v1/teachers/manage/affiliations/find?teacherId={teacherId.ToString(CultureInfo.InvariantCulture)}&schoolYear={Uri.EscapeDataString(schoolYear)}&cycleCode={Uri.EscapeDataString(cycleCode)}", ct);
+
+    public Task<AffiliationCycleStatusResponse> GetAffiliationCycleStatusAsync(string cycleCode, CancellationToken ct = default) =>
+        SendGetAsync<AffiliationCycleStatusResponse>(
+            $"/api/v1/teachers/manage/affiliations/cycle-status?cycleCode={Uri.EscapeDataString(cycleCode)}", ct, includeDestination: false);
+
+    public Task<bool> UpsertTeacherAffiliationAsync(
+        TeacherCycleAffiliation affiliation, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<TeacherCycleAffiliation, bool>(
+            HttpMethod.Post, "/api/v1/teachers/manage/affiliations/upsert", affiliation, operationId, ct);
+
+    public async Task<bool> DeleteManualTeacherAffiliationAsync(
+        int teacherId, string schoolYear, string cycleCode, string operationId, CancellationToken ct = default)
+    {
+        using HttpRequestMessage request = CreateRequest(
+            HttpMethod.Delete,
+            $"/api/v1/teachers/manage/affiliations?teacherId={teacherId.ToString(CultureInfo.InvariantCulture)}&schoolYear={Uri.EscapeDataString(schoolYear)}&cycleCode={Uri.EscapeDataString(cycleCode)}",
+            operationId);
+        return await SendCoreAsync<bool>(request, ct).ConfigureAwait(false);
+    }
+
+    public Task<bool> AuditTeacherAffiliationAsync(AffiliationAuditRequest request, CancellationToken ct = default) =>
+        SendWithBodyAsync<AffiliationAuditRequest, bool>(
+            HttpMethod.Post, "/api/v1/teachers/manage/affiliations/audit", request, operationId: null, ct);
+
+    public Task<IReadOnlyList<AssignmentReviewRow>> ListTeacherAssignmentsAsync(
+        int teacherId, string schoolYear, CancellationToken ct = default) =>
+        SendGetAsync<IReadOnlyList<AssignmentReviewRow>>(
+            $"/api/v1/teachers/manage/assignments/teacher/{teacherId.ToString(CultureInfo.InvariantCulture)}?schoolYear={Uri.EscapeDataString(schoolYear)}", ct);
+
+    public Task<IReadOnlyList<AssignmentReviewRow>> ListAssignmentReviewQueueAsync(string schoolYear, CancellationToken ct = default) =>
+        SendGetAsync<IReadOnlyList<AssignmentReviewRow>>(
+            $"/api/v1/teachers/manage/assignments/queue?schoolYear={Uri.EscapeDataString(schoolYear)}", ct);
+
+    public Task<AssignmentReviewRow?> FindAssignmentReviewAsync(int id, CancellationToken ct = default) =>
+        SendGetOptionalAsync<AssignmentReviewRow>(
+            $"/api/v1/teachers/manage/assignments/{id.ToString(CultureInfo.InvariantCulture)}", ct);
+
+    public Task<bool> UpdateAssignmentDecisionAsync(
+        AssignmentUpdateDecisionRequest request, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<AssignmentUpdateDecisionRequest, bool>(
+            HttpMethod.Put, "/api/v1/teachers/manage/assignments/decision", request, operationId, ct);
+
+    public Task<AssignmentAddSuggestionsResponse> AddAssignmentSuggestionsAsync(
+        IReadOnlyList<TeacherTeachingAssignment> suggestions, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<IReadOnlyList<TeacherTeachingAssignment>, AssignmentAddSuggestionsResponse>(
+            HttpMethod.Post, "/api/v1/teachers/manage/assignments/suggestions", suggestions, operationId, ct);
+
+    private async Task<TResponse?> SendGetOptionalAsync<TResponse>(string relativePath, CancellationToken ct)
+        where TResponse : class
+    {
+        using HttpRequestMessage request = CreateRequest(HttpMethod.Get, relativePath, operationId: null);
+        using HttpResponseMessage response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
+        ObserveConfigVersion(response);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return null;
+        }
+
+        if (!response.IsSuccessStatusCode)
+        {
+            throw await CreateApiExceptionAsync(response, ct).ConfigureAwait(false);
+        }
+
+        return await response.Content.ReadFromJsonAsync<TResponse>(JsonOptions, ct).ConfigureAwait(false);
+    }
+
     private async Task<TResponse> SendGetAsync<TResponse>(string relativePath, CancellationToken ct,
         bool includeDestination = true)
     {
@@ -375,9 +718,8 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
         return await SendCoreAsync<TResponse>(request, ct).ConfigureAwait(false);
     }
 
-    private async Task SendWithoutBodyAsync(HttpMethod method, string relativePath, CancellationToken ct)
+    private async Task SendWithoutBodyAsync(HttpRequestMessage request, CancellationToken ct)
     {
-        using HttpRequestMessage request = CreateRequest(method, relativePath, operationId: null);
         using HttpResponseMessage response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
         ObserveConfigVersion(response);
 

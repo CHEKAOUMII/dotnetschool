@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Pencil2.Contracts;
 
 /// <summary>Request to prepare a short-lived historical correction confirmation token.</summary>
@@ -11,6 +13,7 @@ public sealed record CorrectionPrepareRequest(
     string? RelatedSection = null,
     string? InputDigest = null,
     bool SectionSpecified = false,
+    [property: JsonRequired]
     string? Reason = null);
 
 /// <summary>Issued confirmation token and expiration timestamp for a prepared correction.</summary>

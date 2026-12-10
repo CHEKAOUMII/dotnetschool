@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Pencil2.Application.Councils;
+using Pencil2.Domain.Councils;
 
 namespace Pencil2.Contracts.Client;
 
@@ -10,6 +12,8 @@ namespace Pencil2.Contracts.Client;
 /// </summary>
 public interface IClassCouncilOverviewClient
 {
+    bool SupportsWrites => false;
+
     Task<ClassCouncilOverviewScopeResponse> GetScopeAsync(
         string schoolYear,
         CancellationToken ct = default);
@@ -20,6 +24,18 @@ public interface IClassCouncilOverviewClient
         string sectionCode,
         string? referenceDateText = null,
         CancellationToken ct = default);
+
+    Task<ClassCouncilDecision> SaveDraftReviewAsync(
+        SaveClassCouncilReviewRequest request,
+        CancellationToken ct = default) => throw new NotSupportedException();
+
+    Task<ApproveClassCouncilResult> ApproveDecisionsAsync(
+        ApproveClassCouncilRequest request,
+        CancellationToken ct = default) => throw new NotSupportedException();
+
+    Task<ClassCouncilDecision> CreateRevisionAsync(
+        ReviseClassCouncilDecisionRequest request,
+        CancellationToken ct = default) => throw new NotSupportedException();
 }
 
 /// <summary>
@@ -80,12 +96,39 @@ public sealed class ClassCouncilOverviewHttpClient
         return SendGetAsync<ClassCouncilOverviewResponse>(path, scope, ct);
     }
 
-    private async Task<TResponse> SendGetAsync<TResponse>(
-        string relativePath,
+    public Task<ClassCouncilDecision> SaveDraftReviewAsync(
+        SaveClassCouncilReviewRequest request,
         ClassCouncilOverviewCallScope scope,
+        string? operationId = null,
+        CancellationToken ct = default) =>
+        SendPostAsync<SaveClassCouncilReviewRequest, ClassCouncilDecision>(
+            "/api/v1/councils/class-council/review", request, scope, operationId, ct);
+
+    public Task<ApproveClassCouncilResult> ApproveDecisionsAsync(
+        ApproveClassCouncilRequest request,
+        ClassCouncilOverviewCallScope scope,
+        string? operationId = null,
+        CancellationToken ct = default) =>
+        SendPostAsync<ApproveClassCouncilRequest, ApproveClassCouncilResult>(
+            "/api/v1/councils/class-council/approve", request, scope, operationId, ct);
+
+    public Task<ClassCouncilDecision> CreateRevisionAsync(
+        ReviseClassCouncilDecisionRequest request,
+        ClassCouncilOverviewCallScope scope,
+        string? operationId = null,
+        CancellationToken ct = default) =>
+        SendPostAsync<ReviseClassCouncilDecisionRequest, ClassCouncilDecision>(
+            "/api/v1/councils/class-council/revise", request, scope, operationId, ct);
+
+    private async Task<TResponse> SendPostAsync<TRequest, TResponse>(
+        string relativePath,
+        TRequest payload,
+        ClassCouncilOverviewCallScope scope,
+        string? operationId,
         CancellationToken ct)
     {
-        using HttpRequestMessage request = CreateRequest(relativePath, scope);
+        using HttpRequestMessage request = CreateRequest(HttpMethod.Post, relativePath, scope, operationId);
+        request.Content = JsonContent.Create(payload, options: JsonOptions);
         using HttpResponseMessage response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
         ObserveConfigVersion(response);
         if (!response.IsSuccessStatusCode)
@@ -100,13 +143,35 @@ public sealed class ClassCouncilOverviewHttpClient
             "Server returned an empty JSON response.");
     }
 
-    private static HttpRequestMessage CreateRequest(string relativePath, ClassCouncilOverviewCallScope scope)
+    private async Task<TResponse> SendGetAsync<TResponse>(
+        string relativePath,
+        ClassCouncilOverviewCallScope scope,
+        CancellationToken ct)
     {
-        HttpRequestMessage request = new(HttpMethod.Get, new Uri(relativePath.TrimStart('/'), UriKind.Relative));
+        using HttpRequestMessage request = CreateRequest(HttpMethod.Get, relativePath, scope, operationId: null);
+        using HttpResponseMessage response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
+        ObserveConfigVersion(response);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw await CreateApiExceptionAsync(response, ct).ConfigureAwait(false);
+        }
+
+        TResponse? result = await response.Content.ReadFromJsonAsync<TResponse>(JsonOptions, ct).ConfigureAwait(false);
+        return result ?? throw new Pencil2ApiException(
+            response.StatusCode,
+            "EMPTY_RESPONSE",
+            "Server returned an empty JSON response.");
+    }
+
+    private static HttpRequestMessage CreateRequest(
+        HttpMethod method, string relativePath, ClassCouncilOverviewCallScope scope, string? operationId)
+    {
+        HttpRequestMessage request = new(method, new Uri(relativePath.TrimStart('/'), UriKind.Relative));
         AttachOptionalHeader(request, Pencil2HttpHeaders.SessionToken, scope.SessionToken);
         AttachOptionalHeader(request, Pencil2HttpHeaders.CycleCode, scope.CycleCode);
         AttachOptionalHeader(request, Pencil2HttpHeaders.SchoolYear, scope.SchoolYear);
         AttachOptionalHeader(request, Pencil2HttpHeaders.AppVersion, scope.AppVersion);
+        AttachOptionalHeader(request, Pencil2HttpHeaders.OperationId, operationId);
         return request;
     }
 

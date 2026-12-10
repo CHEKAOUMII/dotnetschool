@@ -47,20 +47,11 @@ internal static class TeacherPprConstraint
             ? new BusinessRuleException(ConcurrentChangeMessage, ConcurrentChangeCode)
             : new BusinessRuleException(ConcurrentChangeMessage, ConcurrentChangeCode, inner);
 
+    /// <summary>Legacy synchronous entry point; forwards to the async year-lock save (DB-01).</summary>
     public static void SaveChanges(Pencil2DbContext context)
     {
-        try
-        {
-            context.SaveChanges();
-        }
-        catch (DbUpdateConcurrencyException ex)
-        {
-            throw CreateConcurrentChange(ex);
-        }
-        catch (DbUpdateException ex) when (IsViolation(ex))
-        {
-            throw ToBusinessRule(ex);
-        }
+        ArgumentNullException.ThrowIfNull(context);
+        SaveChangesAsync(context, CancellationToken.None).GetAwaiter().GetResult();
     }
 
     public static async Task SaveChangesAsync(Pencil2DbContext context, CancellationToken ct)

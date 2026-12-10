@@ -456,7 +456,7 @@ public sealed class PilotTimetableRedistributionGateway : IPilotTimetableRedistr
 
     private TimetableRedistributionClient CreateDefaultClient(Uri serverUri)
     {
-        HttpClient httpClient = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+        HttpClient httpClient = new(PilotTransport.CreateHandler(_sessionState.Options))
         {
             BaseAddress = serverUri,
             Timeout = TimeSpan.FromSeconds(Math.Clamp(_sessionState.Options.RequestTimeoutSeconds, 5, 120)),

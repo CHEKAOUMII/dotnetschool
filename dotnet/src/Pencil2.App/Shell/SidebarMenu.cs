@@ -21,9 +21,8 @@ public static class SidebarMenu
     public static IReadOnlyList<SidebarSection> Sections { get; } =
     [
         new("students", "\uE77B",
-            ["students-list", "students-files", "students-register", "students-movement",
-             "students-arrivals", "students-departures",
-             "students-status", "students-access-codes", "student-profile-prototype", "student-support"]),
+            ["students-list", "students-movement", "students-arrivals", "students-departures",
+             "students-access-codes", "student-support"]),
         new("correspondence", "\uE715",
             ["school-file-request", "school-file-send"]),
         new("sessions", "\uE121",

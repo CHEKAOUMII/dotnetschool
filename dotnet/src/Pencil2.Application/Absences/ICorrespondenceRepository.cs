@@ -13,6 +13,8 @@ public sealed record CorrespondenceLetterDto(
     string CycleCode,
     bool Printed);
 
+public sealed record CorrespondenceRecordYear(long LetterId, string SchoolYear);
+
 /// <summary>
 /// Persistence port for correspondence letters (EF implementation in
 /// Infrastructure). Operations lease the ambient unit-of-work context so a
@@ -24,6 +26,9 @@ public interface ICorrespondenceRepository
         string schoolYear, string cycleCode, CancellationToken ct = default);
     Task<IReadOnlyList<CorrespondenceLetterDto>> ListByStudentAsync(
         long studentId, string cycleCode, CancellationToken ct = default);
+    Task<IReadOnlyList<CorrespondenceRecordYear>> ListRecordYearsByIdsAsync(
+        IReadOnlyCollection<long> letterIds, string cycleCode, CancellationToken ct = default);
     Task<long> InsertAsync(Domain.Absences.CorrespondenceLetter letter, CancellationToken ct = default);
-    Task MarkPrintedAsync(long id, string cycleCode, CancellationToken ct = default);
+    Task MarkPrintedAsync(
+        long id, string schoolYear, string cycleCode, CancellationToken ct = default);
 }

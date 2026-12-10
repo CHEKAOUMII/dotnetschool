@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using Microsoft.Extensions.Configuration;
 
 namespace Pencil2.App.Services;
@@ -7,13 +8,61 @@ namespace Pencil2.App.Services;
 /// Opt-in configuration for the central PostgreSQL-backed <c>Pencil2.Server</c> staging pilot.
 /// Normal local SQLCipher desktop mode remains active whenever <see cref="Enabled"/> is false.
 /// </summary>
+/// <remarks>
+/// Transport hardening (security review H4/M3):
+/// <list type="bullet">
+/// <item><see cref="AllowedServerOrigins"/> optionally restricts the editable/persisted server
+/// address to exact authorized origins (scheme + host + port). When configured — and always when
+/// production values are compiled into the binary (see <see cref="ProductionServerTransportSettings"/>)
+/// — any other origin is rejected before credentials, a session, or a network probe.</item>
+/// <item><see cref="CertificateSpkiPinsSha256Base64"/> optionally pins the server certificate SPKI
+/// (base64 SHA-256). Multiple pins are supported for rotation (current + next/backup).</item>
+/// <item><see cref="AllowInsecureLoopbackHttp"/> is ignored in Release builds.</item>
+/// <item><see cref="IdleLockMinutes"/> bounds client-side inactivity before the pilot session locks.</item>
+/// </list>
+/// </remarks>
 public sealed record ServerPilotOptions(
     bool Enabled = false,
     string? BaseUrl = null,
     int RequestTimeoutSeconds = 30,
-    bool AllowInsecureLoopbackHttp = false)
+    bool AllowInsecureLoopbackHttp = false,
+    IReadOnlyList<string>? AllowedServerOrigins = null,
+    IReadOnlyList<string>? CertificateSpkiPinsSha256Base64 = null,
+    int IdleLockMinutes = 15)
 {
     public const string SectionName = "ServerPilot";
+
+    private const bool InsecureLoopbackHttpSupported =
+#if DEBUG
+        true;
+#else
+        false;
+#endif
+
+    /// <summary>Enables the loopback HTTP opt-in for Debug builds.</summary>
+    public bool EffectiveAllowInsecureLoopbackHttp => AllowInsecureLoopbackHttp && InsecureLoopbackHttpSupported;
+
+    /// <summary>
+    /// Authorized origins in force: production values compiled into the binary win over
+    /// configuration, so an editable <c>appsettings.json</c>, environment variable, or
+    /// command-line argument cannot widen a locked production build.
+    /// </summary>
+    public IReadOnlyList<string> EffectiveAllowedServerOrigins =>
+        ProductionServerTransportSettings.AllowedServerOrigins.Count > 0
+            ? ProductionServerTransportSettings.AllowedServerOrigins
+            : AllowedServerOrigins ?? [];
+
+    /// <summary>SPKI pins in force (compiled-in production values win; see <see cref="EffectiveAllowedServerOrigins"/>).</summary>
+    public IReadOnlyList<string> EffectiveCertificateSpkiPinsSha256Base64 =>
+        ProductionServerTransportSettings.CertificateSpkiPinsSha256Base64.Count > 0
+            ? ProductionServerTransportSettings.CertificateSpkiPinsSha256Base64
+            : CertificateSpkiPinsSha256Base64 ?? [];
+
+    public string? SingleAuthorizedServerOrigin => EffectiveAllowedServerOrigins is [string origin]
+        && TryNormalizeOrigin(origin, out string normalized) ? normalized : null;
+
+    /// <summary>Idle-lock budget in minutes; zero or negative disables the idle lock (expiry still applies).</summary>
+    public int EffectiveIdleLockMinutes => Math.Clamp(IdleLockMinutes, 0, 120);
 
     public static ServerPilotOptions FromConfiguration(IConfiguration configuration)
     {
@@ -24,12 +73,69 @@ public sealed record ServerPilotOptions(
         string? baseUrl = section["BaseUrl"];
         int timeoutSeconds = Math.Clamp(section.GetValue("RequestTimeoutSeconds", 30), 5, 120);
         bool allowInsecureLoopback = section.GetValue("AllowInsecureLoopbackHttp", false);
+        int idleLockMinutes = Math.Clamp(section.GetValue("IdleLockMinutes", 15), 0, 120);
 
         return new ServerPilotOptions(
             enabled,
             string.IsNullOrWhiteSpace(baseUrl) ? null : baseUrl.Trim(),
             timeoutSeconds,
-            allowInsecureLoopback);
+            allowInsecureLoopback,
+            ReadList(section, "AllowedOrigins"),
+            ReadList(section, "CertificateSpkiPinsSha256Base64"),
+            idleLockMinutes);
+    }
+
+    private static IReadOnlyList<string>? ReadList(IConfigurationSection section, string key)
+    {
+        string[]? array = section.GetSection(key).Get<string[]>();
+        if (array is not null)
+        {
+            return array
+                .Select(static value => value?.Trim())
+                .Where(static value => !string.IsNullOrEmpty(value))
+                .Select(static value => value!)
+                .ToArray();
+        }
+
+        string? single = section[key];
+        return string.IsNullOrWhiteSpace(single)
+            ? null
+            : ProductionServerTransportSettings.ParseValues(single);
+    }
+
+    /// <summary>
+    /// True when <paramref name="uri"/> matches an authorized origin, or when no allowlist is
+    /// configured (development/staging builds without production transport settings).
+    /// </summary>
+    public bool IsAuthorizedServerUri(Uri uri)
+    {
+        ArgumentNullException.ThrowIfNull(uri);
+        IReadOnlyList<string> origins = EffectiveAllowedServerOrigins;
+        return uri.IsAbsoluteUri && (origins.Count == 0 || origins.Any(raw =>
+            TryNormalizeOrigin(raw, out string normalized)
+            && string.Equals(normalized, NormalizeOrigin(uri), StringComparison.OrdinalIgnoreCase)));
+    }
+
+    internal static string NormalizeOrigin(Uri uri) => uri.GetLeftPart(UriPartial.Authority);
+
+    internal static bool TryNormalizeOrigin(string? raw, out string normalized)
+    {
+        normalized = string.Empty;
+        if (string.IsNullOrWhiteSpace(raw)
+            || !Uri.TryCreate(raw.Trim(), UriKind.Absolute, out Uri? candidate)
+            || !string.IsNullOrEmpty(candidate.UserInfo)
+            || string.IsNullOrEmpty(candidate.Host)
+            || candidate.AbsolutePath != "/"
+            || candidate.Query.Length != 0
+            || candidate.Fragment.Length != 0
+            || (!string.Equals(candidate.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+                && !string.Equals(candidate.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+
+        normalized = NormalizeOrigin(candidate);
+        return true;
     }
 
     public static bool TryValidateBaseUrl(
@@ -75,6 +181,32 @@ public sealed record ServerPilotOptions(
         return true;
     }
 
+    /// <summary>
+    /// Validates scheme/loopback rules and, when an allowlist is in force, the authorized origin.
+    /// Call this before any credential is sent or any network probe is made.
+    /// </summary>
+    public static bool TryValidateAuthorizedBaseUrl(
+        string? rawUrl,
+        ServerPilotOptions options,
+        out Uri? normalizedUri,
+        out string errorKey)
+    {
+        ArgumentNullException.ThrowIfNull(options);
+        if (!TryValidateBaseUrl(rawUrl, options.EffectiveAllowInsecureLoopbackHttp, out normalizedUri, out errorKey))
+        {
+            return false;
+        }
+
+        if (!options.IsAuthorizedServerUri(normalizedUri!))
+        {
+            normalizedUri = null;
+            errorKey = "Pilot.ServerUrlNotAuthorized";
+            return false;
+        }
+
+        return true;
+    }
+
     public static string ResolveClientAppVersion()
     {
         Version? version = typeof(ServerPilotOptions).Assembly.GetName().Version;
@@ -86,5 +218,64 @@ public sealed record ServerPilotOptions(
         return string.Create(
             CultureInfo.InvariantCulture,
             $"{version.Major}.{version.Minor}.{Math.Max(0, version.Build)}");
+    }
+}
+
+/// <summary>
+/// Production transport values compiled into the binary at publish time (MSBuild properties
+/// <c>Pencil2AllowedServerOrigins</c> / <c>Pencil2CertificateSpkiPinsSha256Base64</c>, supplied by
+/// <c>dotnet/package-win-x64.ps1</c>). These cannot be widened by editing local configuration files.
+/// Empty when the build was produced without production transport settings.
+/// </summary>
+internal static class ProductionServerTransportSettings
+{
+    public const string AllowedOriginsMetadataKey = "Pencil2.AllowedServerOrigins";
+    public const string CertificateSpkiPinsMetadataKey = "Pencil2.CertificateSpkiPinsSha256Base64";
+
+    private static readonly Lazy<(IReadOnlyList<string> Origins, IReadOnlyList<string> Pins)> s_values =
+        new(Load);
+
+    public static IReadOnlyList<string> AllowedServerOrigins => s_values.Value.Origins;
+
+    public static IReadOnlyList<string> CertificateSpkiPinsSha256Base64 => s_values.Value.Pins;
+
+    private static (IReadOnlyList<string>, IReadOnlyList<string>) Load()
+    {
+        AssemblyMetadataAttribute[] attributes = typeof(ServerPilotOptions).Assembly
+            .GetCustomAttributes<AssemblyMetadataAttribute>()
+            .ToArray();
+        return FromMetadata(attributes);
+    }
+
+    internal static (IReadOnlyList<string> Origins, IReadOnlyList<string> Pins) FromMetadata(
+        IEnumerable<AssemblyMetadataAttribute> attributes)
+    {
+        ArgumentNullException.ThrowIfNull(attributes);
+        string? origins = null;
+        string? pins = null;
+        foreach (AssemblyMetadataAttribute attribute in attributes)
+        {
+            if (string.Equals(attribute.Key, AllowedOriginsMetadataKey, StringComparison.Ordinal))
+            {
+                origins = attribute.Value;
+            }
+            else if (string.Equals(attribute.Key, CertificateSpkiPinsMetadataKey, StringComparison.Ordinal))
+            {
+                pins = attribute.Value;
+            }
+        }
+
+        return (ParseValues(origins), ParseValues(pins));
+    }
+
+    /// <summary>Splits a semicolon/pipe/comma/whitespace separated value list, trimming and dropping empties.</summary>
+    internal static IReadOnlyList<string> ParseValues(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return [];
+        }
+
+        return raw.Split([';', '|', ',', ' ', '\t', '\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 }

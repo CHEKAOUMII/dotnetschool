@@ -21,6 +21,25 @@ public sealed class ServerOptions
     public int CorrectionTokenLifetimeMinutes { get; set; } = 5;
 
     /// <summary>
+    /// Comma- or semicolon-separated CIDR networks of trusted reverse proxies.
+    /// Forwarded client addresses are accepted only from these networks.
+    /// Environment name: <c>Server__TrustedProxyNetworks</c>. Empty ignores forwarded headers.
+    /// </summary>
+    public string TrustedProxyNetworks { get; set; } = string.Empty;
+
+    /// <summary>
+    /// Successful and failed attempts allowed per client address for login and password change.
+    /// Environment name: <c>Server__AuthRateLimitPermitLimit</c>. Values below 1 fall back to 10.
+    /// </summary>
+    public int AuthRateLimitPermitLimit { get; set; } = 10;
+
+    /// <summary>
+    /// Fixed window for <see cref="AuthRateLimitPermitLimit"/>, in seconds.
+    /// Environment name: <c>Server__AuthRateLimitWindowSeconds</c>. Values below 1 fall back to 60.
+    /// </summary>
+    public int AuthRateLimitWindowSeconds { get; set; } = 60;
+
+    /// <summary>
     /// HMAC-SHA256 signing secret for <see cref="ServerCorrectionTokenService"/> tokens.
     /// When unset in dev/test, an ephemeral 32-byte CSPRNG key is generated per instance in memory.
     /// </summary>

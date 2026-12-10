@@ -132,7 +132,7 @@ public sealed partial class StaffMinutesViewModel : PageViewModel, IPageActivati
     public bool IsFormInteractive => IsPageInteractive && !IsLayoutOpen;
     private bool IsPilotMode => _pilotGateway is not null || _pilotSession is { IsPilotMode: true };
     private bool Ready => IsFormInteractive && SchoolYear.Length > 0 && LoadError is null && SelectedType is not null;
-    private bool CanEditEmployees => !IsPilotMode && Ready && IsJoining
+    private bool CanEditEmployees => (!IsPilotMode || Editor.IsRemote) && Ready && IsJoining
         && _guard.Evaluate(AcademicWriteIntent.ForYear(Capability.TeachersWrite, SchoolYear)).IsAllowed;
     private StaffMinutesLayout DefaultLayout => StaffMinutesLayout.DefaultFor(SelectedType?.Kind);
     private StaffMinutesLayout CurrentLayout =>
@@ -312,7 +312,7 @@ public sealed partial class StaffMinutesViewModel : PageViewModel, IPageActivati
 
     private async Task OpenEmployeeEditorAsync(int? id, CancellationToken ct)
     {
-        if (IsPilotMode)
+        if (IsPilotMode && !Editor.IsRemote)
         {
             throw new BusinessRuleException(
                 "إضافة أو تعديل بيانات الموظفين غير متاح في وضع الخادم المركزي.",

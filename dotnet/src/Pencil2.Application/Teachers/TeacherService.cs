@@ -36,6 +36,8 @@ public sealed class TeacherService
         _correctionStore = correctionStore;
     }
 
+    public bool IsRemote => _repo.IsRemote;
+
     public IReadOnlyList<TeacherListItem> List(string schoolYear, CancellationToken ct = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(schoolYear);

@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text.Json;
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
@@ -392,6 +393,7 @@ public sealed class ServerImportCenterService
     public async Task<ImportCenterCommitWork> CommitAsync(
         ImportCenterCaller caller,
         ImportCenterCommitRequest? request,
+        Func<IResult, CancellationToken, Task>? writeIdempotencyOutcome = null,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(caller);
@@ -527,7 +529,24 @@ public sealed class ServerImportCenterService
                 caller.SchoolYear.Trim(),
                 targetKind);
 
-            ImportPipeline pipeline = BuildPipeline(leasedBatchStore);
+            // Massar notes (Grades) commits record their replay outcome inside the
+            // pipeline data transaction, so the grades, terminal attempt outcome and
+            // replay result commit or roll back together. The staged upload is still
+            // consumed only after that transaction commits (below).
+            Func<ImportCommitResult, CancellationToken, Task>? beforeDataCommitCallback = null;
+            if (request.Kind == ImportKind.Grades && writeIdempotencyOutcome is not null)
+            {
+                beforeDataCommitCallback = async (result, token) =>
+                {
+                    IResult response = Results.Ok(new ImportCenterCommitResponse(
+                        ImportCenterCommitResponse.CommittedOutcome,
+                        result,
+                        []));
+                    await writeIdempotencyOutcome(response, token).ConfigureAwait(false);
+                };
+            }
+
+            ImportPipeline pipeline = BuildPipeline(leasedBatchStore, beforeDataCommitCallback);
             try
             {
                 (ImportCommitResult? result, ImportFailure? failure) = await ExecuteCommitWithOptionalCorrectionAsync(
@@ -662,6 +681,13 @@ public sealed class ServerImportCenterService
             return new ImportDepartedStatusResponse(0);
         }
 
+        if (request.Items.Count > Student.MaxStatusBulkBatch)
+        {
+            throw new StudentValidationException(
+                "حجم الدفعة يتجاوز الحد الأقصى المسموح به (500).",
+                "STUDENT_STATUS_BATCH_SIZE_EXCEEDED");
+        }
+
         List<(long StudentId, string Status)> items = new(request.Items.Count);
         foreach (ImportDepartedStatusItemDto item in request.Items)
         {
@@ -673,9 +699,26 @@ public sealed class ServerImportCenterService
             items.Add((item.StudentId, item.Status.Trim()));
         }
 
-        int updated = await _unitOfWork.ExecuteAsync(
-            token => _studentRepo.UpdateStatusBulkAsync(items, cycle, token),
-            ct).ConfigureAwait(false);
+        int updated = await _unitOfWork.ExecuteAsync(async token =>
+        {
+            long[] targetIds = items
+                .Select(item => item.StudentId)
+                .Where(id => id > 0 && id <= int.MaxValue)
+                .Distinct()
+                .ToArray();
+            IReadOnlyList<StudentRecordYear> recordYears = await _studentRepo
+                .ListRecordYearsByIdsAsync(targetIds, cycle, token)
+                .ConfigureAwait(false);
+            if (recordYears.Any(row =>
+                    !string.Equals(row.SchoolYear, schoolYear, StringComparison.Ordinal)))
+            {
+                throw new BusinessRuleException(
+                    "لا يمكن تحديث وضعية تلاميذ خارج سنة الجلسة المحددة.",
+                    "SESSION_SCHOOL_YEAR_MISMATCH");
+            }
+
+            return await _studentRepo.UpdateStatusBulkAsync(items, cycle, token).ConfigureAwait(false);
+        }, ct).ConfigureAwait(false);
         return new ImportDepartedStatusResponse(updated);
     }
 
@@ -707,7 +750,9 @@ public sealed class ServerImportCenterService
             ct);
     }
 
-    private ImportPipeline BuildPipeline(IImportBatchStore? batchStore)
+    private ImportPipeline BuildPipeline(
+        IImportBatchStore? batchStore,
+        Func<ImportCommitResult, CancellationToken, Task>? beforeDataCommitCallback = null)
     {
         IImportReader[] readers =
         [
@@ -764,7 +809,8 @@ public sealed class ServerImportCenterService
             stages: _stages,
             guard: _guard,
             batchStore: batchStore,
-            clock: _clock);
+            clock: _clock,
+            beforeDataCommitCallback: batchStore is null ? null : beforeDataCommitCallback);
     }
 
     private async Task<(string State, DateTime? ReopenUntilUtc)> ReadYearStateAsync(

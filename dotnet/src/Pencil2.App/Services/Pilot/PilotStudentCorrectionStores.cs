@@ -28,6 +28,11 @@ public interface IPilotStudentManagementGateway
         string? studentCode = null,
         CancellationToken ct = default);
 
+    Task<StudentCodeCycleLookupResponse> GetCodeCycleLookupAsync(
+        string schoolYear,
+        IReadOnlyCollection<string> studentCodes,
+        CancellationToken ct = default);
+
     Task<StudentRegisterSaveResponse> SaveStudentAsync(
         string schoolYear,
         long? studentId,
@@ -186,6 +191,20 @@ public sealed class PilotStudentManagementGateway : IPilotStudentManagementGatew
         return ExecuteReadAsync(
             year,
             (client, scope, token) => client.GetCodeIndexAsync(year, studentCode, scope, token),
+            ct);
+    }
+
+    public Task<StudentCodeCycleLookupResponse> GetCodeCycleLookupAsync(
+        string schoolYear,
+        IReadOnlyCollection<string> studentCodes,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(studentCodes);
+        string year = RequireYear(schoolYear);
+        StudentCodeCycleLookupRequest request = new(year, studentCodes.ToArray());
+        return ExecuteReadAsync(
+            year,
+            (client, scope, token) => client.GetCodeCycleLookupAsync(request, scope, token),
             ct);
     }
 
@@ -359,7 +378,7 @@ public sealed class PilotStudentManagementGateway : IPilotStudentManagementGatew
             throw new InvalidOperationException("The student movement correction does not match the confirmed operation.");
         }
 
-        string reason = string.IsNullOrWhiteSpace(request.Reason) ? confirmed.Reason.Trim() : request.Reason.Trim();
+        string reason = ResolveCorrectionReason(request.Reason, confirmed, "The student movement correction");
         CorrectionPrepareRequest preparation = new(
             OperationName: operation.Name,
             SchoolYear: operation.SchoolYear,
@@ -523,7 +542,7 @@ public sealed class PilotStudentManagementGateway : IPilotStudentManagementGatew
             throw new InvalidOperationException("The student file correction does not match the confirmed operation.");
         }
 
-        string reason = string.IsNullOrWhiteSpace(request.Reason) ? confirmed.Reason.Trim() : request.Reason.Trim();
+        string reason = ResolveCorrectionReason(request.Reason, confirmed, "The student file correction");
         CorrectionPrepareRequest preparation = new(
             OperationName: operation.Name,
             SchoolYear: operation.SchoolYear,
@@ -704,7 +723,7 @@ public sealed class PilotStudentManagementGateway : IPilotStudentManagementGatew
     }
 
     private HttpClient CreateHttpClient(Uri baseUri) =>
-        new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+        new(PilotTransport.CreateHandler(_sessionState.Options))
         {
             BaseAddress = baseUri,
             Timeout = TimeSpan.FromSeconds(Math.Clamp(_sessionState.Options.RequestTimeoutSeconds, 5, 120)),
@@ -734,6 +753,26 @@ public sealed class PilotStudentManagementGateway : IPilotStudentManagementGatew
         }
 
         return schoolYear.Trim();
+    }
+
+    private static string ResolveCorrectionReason(
+        string? requestReason, ConfirmedCorrection confirmed, string correctionName)
+    {
+        confirmed.RequireValid();
+        string confirmedReason = confirmed.Reason.Trim();
+        if (string.IsNullOrWhiteSpace(confirmedReason))
+        {
+            throw new InvalidOperationException("A non-empty correction reason is required.");
+        }
+
+        if (!string.IsNullOrWhiteSpace(requestReason)
+            && !string.Equals(requestReason.Trim(), confirmedReason, StringComparison.Ordinal))
+        {
+            throw new InvalidOperationException(
+                $"{correctionName} reason does not match the confirmation.");
+        }
+
+        return confirmedReason;
     }
 
     private static Exception TranslateApiException(Pencil2ApiException apiError)

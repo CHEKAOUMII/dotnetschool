@@ -1,0 +1,35 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "geist mono",
+        "files": [
+          "dotnet/docs/pencil2-codebase-architecture.html"
+        ],
+        "createdAt": "2026-11-29T23:48:28.769Z",
+        "reason": "User confirmed the default Diagram Design style, which specifies Geist Mono for technical labels."
+      },
+      {
+        "rule": "overused-font",
+        "value": "instrument serif",
+        "files": [
+          "dotnet/docs/pencil2-codebase-architecture.html"
+        ],
+        "createdAt": "2026-11-29T23:48:38.438Z",
+        "reason": "User confirmed the default Diagram Design style, which specifies Instrument Serif for the title."
+      },
+      {
+        "rule": "overused-font",
+        "value": "geist",
+        "files": [
+          "dotnet/docs/pencil2-codebase-architecture.html"
+        ],
+        "createdAt": "2026-11-29T23:48:38.623Z",
+        "reason": "User confirmed the default Diagram Design style, which specifies Geist for component names."
+      }
+    ]
+  }
+}

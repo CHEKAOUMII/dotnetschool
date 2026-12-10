@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Pencil2.Domain.Absences;
 
 namespace Pencil2.Contracts.Client;
 
@@ -14,6 +15,31 @@ public interface ICorrespondenceReadClient
         string schoolYear,
         CorrespondenceCallScope scope,
         CancellationToken ct = default);
+
+    Task<SaveCorrespondenceLetterResponse> SaveLetterAsync(
+        CorrespondenceLetter letter,
+        CorrespondenceCallScope scope,
+        string? operationId = null,
+        CancellationToken ct = default) => throw new NotSupportedException();
+
+    Task<SaveCorrespondenceBatchResponse> SaveBatchAsync(
+        IReadOnlyList<CorrespondenceLetter> letters,
+        CorrespondenceCallScope scope,
+        string? operationId = null,
+        CancellationToken ct = default) => throw new NotSupportedException();
+
+    Task<bool> MarkPrintedAsync(
+        long id,
+        string schoolYear,
+        CorrespondenceCallScope scope,
+        string? operationId = null,
+        CancellationToken ct = default) => throw new NotSupportedException();
+
+    Task<bool> MarkPrintedBatchAsync(
+        MarkCorrespondencePrintedBatchRequest request,
+        CorrespondenceCallScope scope,
+        string? operationId = null,
+        CancellationToken ct = default) => throw new NotSupportedException();
 }
 
 /// <summary>HTTP implementation of <see cref="ICorrespondenceReadClient"/>.</summary>
@@ -48,12 +74,72 @@ public sealed class CorrespondenceReadHttpClient : ICorrespondenceReadClient
         return SendGetAsync(path, scope, ct);
     }
 
+    public Task<SaveCorrespondenceLetterResponse> SaveLetterAsync(
+        CorrespondenceLetter letter,
+        CorrespondenceCallScope scope,
+        string? operationId = null,
+        CancellationToken ct = default) =>
+        SendPostAsync<CorrespondenceLetter, SaveCorrespondenceLetterResponse>(
+            "api/v1/correspondence/letters", letter, scope, operationId, ct);
+
+    public Task<SaveCorrespondenceBatchResponse> SaveBatchAsync(
+        IReadOnlyList<CorrespondenceLetter> letters,
+        CorrespondenceCallScope scope,
+        string? operationId = null,
+        CancellationToken ct = default) =>
+        SendPostAsync<IReadOnlyList<CorrespondenceLetter>, SaveCorrespondenceBatchResponse>(
+            "api/v1/correspondence/letters/batch", letters, scope, operationId, ct);
+
+    public Task<bool> MarkPrintedAsync(
+        long id,
+        string schoolYear,
+        CorrespondenceCallScope scope,
+        string? operationId = null,
+        CancellationToken ct = default) =>
+        SendPostAsync<object, bool>(
+            $"api/v1/correspondence/letters/{id.ToString(CultureInfo.InvariantCulture)}/mark-printed?schoolYear={Uri.EscapeDataString(schoolYear.Trim())}",
+            new { },
+            scope,
+            operationId,
+            ct);
+
+    public Task<bool> MarkPrintedBatchAsync(
+        MarkCorrespondencePrintedBatchRequest request,
+        CorrespondenceCallScope scope,
+        string? operationId = null,
+        CancellationToken ct = default) =>
+        SendPostAsync<MarkCorrespondencePrintedBatchRequest, bool>(
+            "api/v1/correspondence/letters/mark-printed-batch", request, scope, operationId, ct);
+
+    private async Task<TResponse> SendPostAsync<TRequest, TResponse>(
+        string relativePath,
+        TRequest payload,
+        CorrespondenceCallScope scope,
+        string? operationId,
+        CancellationToken ct)
+    {
+        using HttpRequestMessage request = CreateRequest(HttpMethod.Post, relativePath, scope, operationId);
+        request.Content = JsonContent.Create(payload, options: JsonOptions);
+        using HttpResponseMessage response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
+        ObserveConfigVersion(response);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw await CreateApiExceptionAsync(response, ct).ConfigureAwait(false);
+        }
+
+        TResponse? result = await response.Content.ReadFromJsonAsync<TResponse>(JsonOptions, ct).ConfigureAwait(false);
+        return result ?? throw new Pencil2ApiException(
+            response.StatusCode,
+            "EMPTY_RESPONSE",
+            "Server returned an empty JSON response.");
+    }
+
     private async Task<CorrespondenceListResponse> SendGetAsync(
         string relativePath,
         CorrespondenceCallScope scope,
         CancellationToken ct)
     {
-        using HttpRequestMessage request = CreateRequest(relativePath, scope);
+        using HttpRequestMessage request = CreateRequest(HttpMethod.Get, relativePath, scope, operationId: null);
         using HttpResponseMessage response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
         ObserveConfigVersion(response);
         if (!response.IsSuccessStatusCode)
@@ -70,13 +156,15 @@ public sealed class CorrespondenceReadHttpClient : ICorrespondenceReadClient
             "Server returned an empty JSON response.");
     }
 
-    private static HttpRequestMessage CreateRequest(string relativePath, CorrespondenceCallScope scope)
+    private static HttpRequestMessage CreateRequest(
+        HttpMethod method, string relativePath, CorrespondenceCallScope scope, string? operationId)
     {
-        HttpRequestMessage request = new(HttpMethod.Get, new Uri(relativePath.TrimStart('/'), UriKind.Relative));
+        HttpRequestMessage request = new(method, new Uri(relativePath.TrimStart('/'), UriKind.Relative));
         AttachOptionalHeader(request, Pencil2HttpHeaders.SessionToken, scope.SessionToken);
         AttachOptionalHeader(request, Pencil2HttpHeaders.CycleCode, scope.CycleCode);
         AttachOptionalHeader(request, Pencil2HttpHeaders.SchoolYear, scope.SchoolYear);
         AttachOptionalHeader(request, Pencil2HttpHeaders.AppVersion, scope.AppVersion);
+        AttachOptionalHeader(request, Pencil2HttpHeaders.OperationId, operationId);
         return request;
     }
 

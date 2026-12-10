@@ -19,10 +19,10 @@ public sealed class GradeSheetOverviewGatewayTests
     {
         var stub = new StubPilotClient();
         using var session = new PilotSessionState(
-            new ServerPilotOptions(Enabled: true, BaseUrl: "http://127.0.0.1:5999/", AllowInsecureLoopbackHttp: true),
+            new ServerPilotOptions(Enabled: true, BaseUrl: "https://pilot.example.test/"),
             new SessionContext(),
             _ => stub);
-        await session.LoginAsync(new Uri("http://127.0.0.1:5999/"), "principal", "secret");
+        await session.LoginAsync(new Uri("https://pilot.example.test/"), "principal", "secret");
         session.SyncDestination(CycleCodes.Collegial, "2026/2027");
         stub.AppVersion = "9.9.9";
 
@@ -49,10 +49,10 @@ public sealed class GradeSheetOverviewGatewayTests
     {
         var stub = new StubPilotClient();
         using var session = new PilotSessionState(
-            new ServerPilotOptions(Enabled: true, BaseUrl: "http://127.0.0.1:5999/", AllowInsecureLoopbackHttp: true),
+            new ServerPilotOptions(Enabled: true, BaseUrl: "https://pilot.example.test/"),
             new SessionContext(),
             _ => stub);
-        await session.LoginAsync(new Uri("http://127.0.0.1:5999/"), "principal", "secret");
+        await session.LoginAsync(new Uri("https://pilot.example.test/"), "principal", "secret");
         session.SyncDestination(CycleCodes.Collegial, "2026/2027");
         int expired = 0;
         session.SessionExpired += () => expired++;

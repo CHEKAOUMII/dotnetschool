@@ -29,6 +29,11 @@ public interface IStudentManagementClient
         StudentManagementCallScope scope,
         CancellationToken ct = default);
 
+    Task<StudentCodeCycleLookupResponse> GetCodeCycleLookupAsync(
+        StudentCodeCycleLookupRequest request,
+        StudentManagementCallScope scope,
+        CancellationToken ct = default);
+
     Task<StudentRegisterSaveResponse> SaveStudentAsync(
         StudentRegisterSaveRequest request,
         string operationId,
@@ -182,6 +187,21 @@ public sealed class StudentManagementClient : IStudentManagementClient
         }
 
         return SendGetAsync<StudentCodeIndexResponse>(path.ToString(), scope, ct);
+    }
+
+    public Task<StudentCodeCycleLookupResponse> GetCodeCycleLookupAsync(
+        StudentCodeCycleLookupRequest request,
+        StudentManagementCallScope scope,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ArgumentNullException.ThrowIfNull(scope);
+        return SendPostAsync<StudentCodeCycleLookupRequest, StudentCodeCycleLookupResponse>(
+            "/api/v1/students/register/code-cycle-lookup",
+            request,
+            operationId: null,
+            scope,
+            ct);
     }
 
     public Task<StudentRegisterSaveResponse> SaveStudentAsync(

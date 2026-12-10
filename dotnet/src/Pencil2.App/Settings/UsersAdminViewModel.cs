@@ -13,7 +13,7 @@ namespace Pencil2.App.Settings;
 
 public sealed class UsersAdminViewModel : PageViewModel, IPageActivation
 {
-    private readonly UserAdminService? _service;
+    private readonly IUserAdminOperations? _service;
     private readonly IUserAdminDirectory _directory;
     private readonly IUserPrompts? _prompts;
     private readonly IMessageService? _messages;
@@ -27,12 +27,21 @@ public sealed class UsersAdminViewModel : PageViewModel, IPageActivation
     {
     }
 
+    public UsersAdminViewModel(
+        IUserAdminOperations operations,
+        IUserPrompts prompts,
+        ICommandErrorSink errors,
+        IMessageService? messages = null)
+        : this(operations, operations, prompts, errors, messages)
+    {
+    }
+
     internal UsersAdminViewModel(IUserAdminDirectory directory, ICommandErrorSink errors)
         : this(directory, null, null, errors, null)
     {
     }
 
-    private UsersAdminViewModel(IUserAdminDirectory directory, UserAdminService? service, IUserPrompts? prompts,
+    private UsersAdminViewModel(IUserAdminDirectory directory, IUserAdminOperations? service, IUserPrompts? prompts,
         ICommandErrorSink errors, IMessageService? messages)
         : base(errors)
     {

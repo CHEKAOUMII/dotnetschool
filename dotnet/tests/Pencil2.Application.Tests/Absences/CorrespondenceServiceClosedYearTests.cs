@@ -59,6 +59,7 @@ public sealed class CorrespondenceServiceClosedYearTests
     private sealed class FakeCorrespondenceRepository : ICorrespondenceRepository
     {
         public List<CorrespondenceLetter> Inserted { get; } = [];
+        public List<(long Id, string Year, string Cycle)> MarkedPrinted { get; } = [];
         public List<(string Year, string Cycle)> ListByYearCalls { get; } = [];
         public List<(long StudentId, string Cycle)> ListByStudentCalls { get; } = [];
 
@@ -80,6 +81,10 @@ public sealed class CorrespondenceServiceClosedYearTests
             ]);
         }
 
+        public Task<IReadOnlyList<CorrespondenceRecordYear>> ListRecordYearsByIdsAsync(
+            IReadOnlyCollection<long> letterIds, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<CorrespondenceRecordYear>>([]);
+
         public Task<long> InsertAsync(
             CorrespondenceLetter letter, CancellationToken ct = default)
         {
@@ -87,8 +92,12 @@ public sealed class CorrespondenceServiceClosedYearTests
             return Task.FromResult(101L);
         }
 
-        public Task MarkPrintedAsync(long id, string cycleCode, CancellationToken ct = default) =>
-            Task.CompletedTask;
+        public Task MarkPrintedAsync(
+            long id, string schoolYear, string cycleCode, CancellationToken ct = default)
+        {
+            MarkedPrinted.Add((id, schoolYear, cycleCode));
+            return Task.CompletedTask;
+        }
     }
 
     private static (CorrespondenceService Service, FakeCorrespondenceRepository Repo) CreateService()
@@ -132,6 +141,18 @@ public sealed class CorrespondenceServiceClosedYearTests
         long id = await service.SaveAsync(activeLetter);
         Assert.True(id > 0);
         Assert.Single(repo.Inserted);
+    }
+
+    [Fact]
+    public async Task MarkPrintedAsyncRefusesClosedYear()
+    {
+        var (service, repo) = CreateService();
+
+        BusinessRuleException ex = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            service.MarkPrintedAsync(1, ClosedYear));
+
+        Assert.Equal(AcademicWriteGuardErrorCodes.YearClosed, ex.Code);
+        Assert.Empty(repo.MarkedPrinted);
     }
 
     [Fact]

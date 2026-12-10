@@ -78,10 +78,12 @@ public sealed class PilotDailyAbsencesGateway(
 /// </summary>
 public sealed class PilotAbsenceRepository(
     PilotSessionState sessionState,
-    IPilotDailyAbsencesGateway dailyGateway) : IAbsenceRepository
+    IPilotDailyAbsencesGateway dailyGateway,
+    PilotIdempotentOperationRunner? idempotency = null) : IAbsenceRepository
 {
     private readonly PilotSessionState _sessionState = sessionState ?? throw new ArgumentNullException(nameof(sessionState));
     private readonly IPilotDailyAbsencesGateway _dailyGateway = dailyGateway ?? throw new ArgumentNullException(nameof(dailyGateway));
+    private readonly PilotIdempotentOperationRunner _idempotency = idempotency ?? new PilotIdempotentOperationRunner();
 
     public async Task<AbsenceAnalyticsDto> GetAnalyticsAsync(
         string schoolYear, string cycleCode, CancellationToken ct = default)
@@ -192,9 +194,55 @@ public sealed class PilotAbsenceRepository(
     public Task<IReadOnlyList<AbsenceDto>> GetByStudentIdAsync(long studentId, string schoolYear, string cycleCode, CancellationToken ct = default) => throw UnsupportedPilotOperation();
     public Task<IReadOnlyList<AbsenceDto>> GetByStudentCodeAsync(string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) => throw UnsupportedPilotOperation();
     public Task<IReadOnlyList<AbsenceDto>> GetBySectionAsync(string section, string schoolYear, string cycleCode, CancellationToken ct = default) => throw UnsupportedPilotOperation();
-    public Task<int> UpsertAsync(Absence row, CancellationToken ct = default) => throw UnsupportedPilotOperation();
-    public Task<int> DeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default) => throw UnsupportedPilotOperation();
-    public Task<int> DeleteByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw UnsupportedPilotOperation();
+    public async Task<int> UpsertAsync(Absence row, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        PilotSessionState.RequestScope scope = PilotAcademicScope.Capture(_sessionState, row.SchoolYear, row.CycleCode);
+        AnnualAbsenceMutationResponse response = await _idempotency.ExecuteAsync(
+            "absences.annual.save",
+            scope.CycleCode!,
+            row.SchoolYear,
+            row,
+            (operationId, token) => _sessionState.ExecuteAsync(
+                scope,
+                (client, innerCt) => client.SaveAnnualAbsenceAsync(row, operationId, innerCt),
+                token),
+            ct).ConfigureAwait(false);
+        return response.AffectedCount;
+    }
+
+    public async Task<int> DeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default)
+    {
+        string year = _sessionState.RequireClient().SelectedSchoolYear ?? _sessionState.DefaultSchoolYear ?? string.Empty;
+        PilotSessionState.RequestScope scope = PilotAcademicScope.Capture(_sessionState, year, cycleCode);
+        AnnualAbsenceMutationResponse response = await _idempotency.ExecuteAsync(
+            "absences.annual.delete",
+            scope.CycleCode!,
+            year,
+            new { id, year },
+            (operationId, token) => _sessionState.ExecuteAsync(
+                scope,
+                (client, innerCt) => client.DeleteAnnualAbsenceAsync(id, year, operationId, innerCt),
+                token),
+            ct).ConfigureAwait(false);
+        return response.AffectedCount;
+    }
+
+    public async Task<int> DeleteByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        PilotSessionState.RequestScope scope = PilotAcademicScope.Capture(_sessionState, schoolYear, cycleCode);
+        AnnualAbsenceMutationResponse response = await _idempotency.ExecuteAsync(
+            "absences.annual.delete-year",
+            scope.CycleCode!,
+            schoolYear,
+            schoolYear,
+            (operationId, token) => _sessionState.ExecuteAsync(
+                scope,
+                (client, innerCt) => client.DeleteAnnualAbsencesByYearAsync(schoolYear, operationId, innerCt),
+                token),
+            ct).ConfigureAwait(false);
+        return response.AffectedCount;
+    }
     public Task<AbsenceStatsDto> GetStatsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw UnsupportedPilotOperation();
     public Task<IReadOnlyList<StudentAbsenceSummaryDto>> GetSummaryByStudentAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw UnsupportedPilotOperation();
     public Task<IReadOnlyList<(string StudentCode, string Month, string AbsenceType)>> DistinctKeysByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw UnsupportedPilotOperation();

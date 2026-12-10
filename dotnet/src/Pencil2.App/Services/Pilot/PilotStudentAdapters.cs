@@ -293,12 +293,23 @@ public sealed class PilotStudentRepository : IStudentRepository
         return response.Entries;
     }
 
-    public async Task<IReadOnlyDictionary<string, string>> ListCodeCyclesAsync(string schoolYear, CancellationToken ct = default)
+    public Task<IReadOnlyDictionary<string, string>> ListCodeCyclesAsync(string schoolYear, CancellationToken ct = default) =>
+        throw new NotSupportedException("Code-cycle lookups require the specific student codes.");
+
+    public async Task<IReadOnlySet<string>> FindCodesInOtherCyclesAsync(
+        string schoolYear, string cycleCode, IReadOnlyCollection<string> studentCodes, CancellationToken ct = default)
     {
-        StudentCodeIndexResponse response = await GetGateway()
-            .GetCodeIndexAsync(schoolYear, studentCode: null, ct)
-            .ConfigureAwait(false);
-        return response.CodeCycles;
+        EnsureCycleMatches(cycleCode);
+        ArgumentNullException.ThrowIfNull(studentCodes);
+        var foreignCodes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (string[] batch in studentCodes.Distinct(StringComparer.OrdinalIgnoreCase).Chunk(StudentCodeCycleLookupRequest.MaxCodes))
+        {
+            StudentCodeCycleLookupResponse response = await GetGateway().GetCodeCycleLookupAsync(schoolYear, batch, ct)
+                .ConfigureAwait(false);
+            foreignCodes.UnionWith(response.CodesInOtherCycles);
+        }
+
+        return foreignCodes;
     }
 
     public async Task<bool> ExistsInAnyCycleAsync(string studentCode, string schoolYear, CancellationToken ct = default)
@@ -519,9 +530,9 @@ public sealed class PilotStudentRepository : IStudentRepository
             Code: item.Code,
             FullName: item.FullName,
             FamilyName: null,
-            BirthDate: null,
+            BirthDate: item.BirthDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
             BirthPlace: string.Empty,
-            Gender: null,
+            Gender: item.Gender,
             Section: item.Section,
             Level: item.Level ?? string.Empty,
             SchoolName: string.Empty,
@@ -529,7 +540,7 @@ public sealed class PilotStudentRepository : IStudentRepository
             Status: item.Status,
             RegistrationType: "new",
             CycleCode: item.CycleCode,
-            UpdatedAt: null);
+            UpdatedAt: item.UpdatedAt);
 
     internal static Student MapEntity(StudentListItemDto item)
     {
@@ -549,11 +560,14 @@ public sealed class PilotStudentRepository : IStudentRepository
             Code = item.Code,
             FullName = item.FullName,
             NormalizedFullName = LookupNormalizer.Normalize(item.FullName),
+            Gender = item.Gender,
+            BirthDate = item.BirthDate,
             Section = item.Section,
             Level = item.Level ?? string.Empty,
             SchoolYear = item.SchoolYear,
             CycleCode = item.CycleCode,
             Status = status,
+            UpdatedAt = item.UpdatedAt ?? default,
         };
     }
 
@@ -775,6 +789,145 @@ public sealed class PilotSectionLevelProvider : ISectionLevelProvider
         string schoolYear, string cycleCode, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyDictionary<string, string>>(
             new Dictionary<string, string>(StringComparer.Ordinal));
+}
+
+/// <summary>
+/// Server-backed <see cref="IStudentAgeRiskQueryService"/> querying PostgreSQL via <c>GET /api/v1/roster/students/age-risk</c>.
+/// Falls back to an empty snapshot only if connected to an older server without the endpoint.
+/// </summary>
+public sealed class PilotStudentAgeRiskQueryService(PilotSessionState sessionState) : IStudentAgeRiskQueryService
+{
+    private readonly PilotSessionState _sessionState = sessionState ?? throw new ArgumentNullException(nameof(sessionState));
+
+    public Task<AgeRiskCohortSnapshot> BuildAsync(string schoolYear, CancellationToken ct = default)
+    {
+        PilotSessionState.RequestScope scope = PilotAcademicScope.Capture(_sessionState, schoolYear);
+        return BuildCoreAsync(scope, schoolYear, ct);
+    }
+
+    public Task<AgeRiskCohortSnapshot> BuildAsync(string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        PilotSessionState.RequestScope scope = PilotAcademicScope.Capture(_sessionState, schoolYear, cycleCode);
+        return BuildCoreAsync(scope, schoolYear, ct);
+    }
+
+    public async Task<AgeRiskVisibleAnnotation> AnnotateAsync(
+        string schoolYear, IReadOnlyList<StudentDto> students, CancellationToken ct = default)
+    {
+        if (students.Count == 0)
+        {
+            return AgeRiskVisibleAnnotation.Empty;
+        }
+
+        AgeRiskCohortSnapshot snapshot = await BuildAsync(schoolYear, ct).ConfigureAwait(false);
+        return new AgeRiskVisibleAnnotation(snapshot.Policy, snapshot.CycleCode, snapshot.ByStudentCode);
+    }
+
+    private async Task<AgeRiskCohortSnapshot> BuildCoreAsync(
+        PilotSessionState.RequestScope scope, string schoolYear, CancellationToken ct)
+    {
+        try
+        {
+            return await _sessionState.ExecuteAsync(
+                scope,
+                (client, token) => client.GetAgeRiskCohortAsync(schoolYear, token),
+                ct).ConfigureAwait(false);
+        }
+        catch (NotSupportedException)
+        {
+            return EmptySnapshot(schoolYear, scope.CycleCode ?? string.Empty);
+        }
+        catch (Pencil2ApiException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
+        {
+            return EmptySnapshot(schoolYear, scope.CycleCode ?? string.Empty);
+        }
+    }
+
+    private static AgeRiskCohortSnapshot EmptySnapshot(string schoolYear, string cycleCode) =>
+        new(
+            schoolYear,
+            cycleCode,
+            LevelAgePolicy.Default,
+            [],
+            new Dictionary<string, StudentAgeEvaluation>(StringComparer.Ordinal),
+            [],
+            [],
+            new Dictionary<string, IReadOnlyList<AgeRiskBucket>>(StringComparer.OrdinalIgnoreCase),
+            []);
+}
+
+/// <summary>
+/// Server-backed <see cref="IRosterArchiveStore"/> routing student and teacher archive queries and mutations
+/// over HTTPS to PostgreSQL without ever touching local SQLite.
+/// </summary>
+public sealed class PilotRosterArchiveStore(
+    PilotSessionState sessionState,
+    PilotIdempotentOperationRunner operations) : IRosterArchiveStore
+{
+    private readonly PilotSessionState _sessionState = sessionState ?? throw new ArgumentNullException(nameof(sessionState));
+    private readonly PilotIdempotentOperationRunner _operations = operations ?? throw new ArgumentNullException(nameof(operations));
+
+    public Task<RosterArchivePage> ListStudentsAsync(
+        string schoolYear, string cycleCode, RosterListScope scope, CancellationToken ct)
+    {
+        PilotSessionState.RequestScope requestScope = PilotAcademicScope.Capture(_sessionState, schoolYear, cycleCode);
+        return _sessionState.ExecuteAsync(
+            requestScope,
+            (client, token) => client.ListArchivedStudentsAsync(schoolYear, scope, token),
+            ct);
+    }
+
+    public Task<RosterArchivePage> ListTeachersAsync(
+        string schoolYear, string cycleCode, RosterListScope scope, CancellationToken ct)
+    {
+        PilotSessionState.RequestScope requestScope = PilotAcademicScope.Capture(_sessionState, schoolYear, cycleCode);
+        return _sessionState.ExecuteAsync(
+            requestScope,
+            (client, token) => client.ListArchivedTeachersAsync(schoolYear, scope, token),
+            ct);
+    }
+
+    public Task<RosterArchiveCandidate?> FindStudentByCodeAsync(
+        string code, string schoolYear, string cycleCode, CancellationToken ct)
+    {
+        PilotSessionState.RequestScope requestScope = PilotAcademicScope.Capture(_sessionState, schoolYear, cycleCode);
+        return _sessionState.ExecuteAsync(
+            requestScope,
+            (client, token) => client.FindArchivedStudentByCodeAsync(code, schoolYear, token),
+            ct);
+    }
+
+    public Task<RosterArchiveResult> ArchiveStudentAsync(
+        RosterArchiveRequest request, DateTime archivedAt, long? actorUserId, CancellationToken ct)
+    {
+        PilotSessionState.RequestScope requestScope = PilotAcademicScope.Capture(_sessionState, request.SchoolYear, request.CycleCode);
+        return _operations.ExecuteAsync(
+            "roster.archive.student",
+            requestScope.CycleCode!,
+            request.SchoolYear,
+            request,
+            (operationId, token) => _sessionState.ExecuteAsync(
+                requestScope,
+                (client, innerCt) => client.ArchiveStudentAsync(request, operationId, innerCt),
+                token),
+            ct);
+    }
+
+    public Task<RosterArchiveResult> ArchiveTeacherAsync(
+        RosterArchiveRequest request, DateTime archivedAt, long? actorUserId, CancellationToken ct)
+    {
+        PilotSessionState.RequestScope requestScope = PilotAcademicScope.Capture(_sessionState, request.SchoolYear, request.CycleCode);
+        return _operations.ExecuteAsync(
+            "roster.archive.teacher",
+            requestScope.CycleCode!,
+            request.SchoolYear,
+            request,
+            (operationId, token) => _sessionState.ExecuteAsync(
+                requestScope,
+                (client, innerCt) => client.ArchiveTeacherAsync(request, operationId, innerCt),
+                token),
+            ct);
+    }
 }
 
 /// <summary>

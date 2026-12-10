@@ -107,6 +107,40 @@ public sealed class PilotSchoolIdentityStore(
 }
 
 /// <summary>
+/// Server-backed <see cref="ISettingsStore"/> routing allowed settings keys (such as level age policies)
+/// over HTTPS to PostgreSQL without ever touching local SQLite.
+/// </summary>
+public sealed class PilotSettingsStore(
+    PilotSessionState sessionState,
+    PilotIdempotentOperationRunner operations) : ISettingsStore
+{
+    private readonly PilotSessionState _sessionState = sessionState ?? throw new ArgumentNullException(nameof(sessionState));
+    private readonly PilotIdempotentOperationRunner _operations = operations ?? throw new ArgumentNullException(nameof(operations));
+
+    public async Task<string?> GetAsync(string key, CancellationToken ct = default)
+    {
+        SettingKeyValueDto dto = await _sessionState.ExecuteAsync(
+            _sessionState.CaptureScope(),
+            (client, token) => client.GetSettingValueAsync(key, token),
+            ct).ConfigureAwait(false);
+        return dto.Value;
+    }
+
+    public Task SetAsync(string key, string value, CancellationToken ct = default)
+    {
+        PilotSessionState.RequestScope scope = _sessionState.CaptureScope();
+        return _operations.ExecuteAsync(
+            "settings.kv.set",
+            scope.CycleCode ?? string.Empty,
+            scope.SchoolYear ?? string.Empty,
+            new { key, value },
+            (operationId, token) => _sessionState.ExecuteAsync(
+                scope, (client, innerCt) => client.SetSettingValueAsync(key, value, operationId, innerCt), token),
+            ct);
+    }
+}
+
+/// <summary>
 /// Restricts sidebar and page navigation to explicitly server-supported pilot pages.
 /// </summary>
 public sealed class PilotModuleAvailability(
@@ -151,10 +185,7 @@ public sealed class PilotModuleAvailability(
         "inspectors",
         "settings-imports",
         "timetable-redistribution",
-        "students-register",
         "students-movement",
-        "students-status",
-        "students-files",
         "compensation-tracking",
         "staff-daily-report",
         "staff-work-certificates",

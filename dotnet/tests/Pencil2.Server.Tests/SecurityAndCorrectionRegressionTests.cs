@@ -259,6 +259,31 @@ public sealed class SecurityAndCorrectionRegressionTests(Pencil2ServerTestFactor
     }
 
     [Fact]
+    public async Task CorrectionPreparationRejectsBlankReason()
+    {
+        Pencil2HttpPilotClient client = _factory.CreatePilotClient();
+        await client.LoginAsync(
+            new LoginRequest(Pencil2ServerTestFactory.PrincipalUserName, Pencil2ServerTestFactory.TestPassword));
+        client.ActiveCycleCode = CycleCodes.Collegial;
+        client.SelectedSchoolYear = _factory.HistoricalSchoolYear;
+
+        CorrectionPrepareRequest request = new(
+            OperationName: "absences.historical-correct",
+            SchoolYear: _factory.HistoricalSchoolYear,
+            CycleCode: CycleCodes.Collegial,
+            CapabilityName: nameof(Capability.AbsencesWrite),
+            EntityType: "AbsenceDay",
+            EntityId: "1:2025-01-01",
+            Reason: "  ");
+
+        Pencil2ApiException error = await Assert.ThrowsAsync<Pencil2ApiException>(
+            () => client.PrepareCorrectionAsync(request));
+
+        Assert.Equal(HttpStatusCode.BadRequest, error.StatusCode);
+        Assert.Equal("CORRECTION_REASON_REQUIRED", error.ErrorCode);
+    }
+
+    [Fact]
     public async Task HistoricalAbsenceCorrectionCompletesViaConfirmedEnvelopeAndRejectsTokenReplay()
     {
         // Seed a student in the historical closed school year.
@@ -387,6 +412,15 @@ public sealed class SecurityAndCorrectionRegressionTests(Pencil2ServerTestFactor
             ConfirmedCorrection: new ConfirmedCorrectionEnvelope(prepared.Token, correctionReason));
 
         string opId = $"op-hist-correct-{Guid.NewGuid():N}";
+        Pencil2ApiException reasonMismatch = await Assert.ThrowsAsync<Pencil2ApiException>(
+            () => client.CorrectHistoricalAbsenceAsync(
+                httpRequest with
+                {
+                    ConfirmedCorrection = new ConfirmedCorrectionEnvelope(prepared.Token, "سبب مختلف"),
+                },
+                operationId: $"op-hist-reason-{Guid.NewGuid():N}"));
+        Assert.Equal("CORRECTION_TOKEN_MISMATCH", reasonMismatch.ErrorCode);
+
         HistoricalAbsenceCorrectResponse first = await client.CorrectHistoricalAbsenceAsync(httpRequest, operationId: opId);
         Assert.Equal(opId, first.OperationId);
 

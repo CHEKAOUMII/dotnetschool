@@ -133,7 +133,16 @@ public sealed class StaffAttendanceServiceClosedYearTests
         }
 
         public int SoftDeleteByYear(string schoolYear, CancellationToken ct = default) => 0;
-        public IReadOnlyList<Teacher> ListActiveForCycle(string schoolYear, string cycleCode, CancellationToken ct = default) => [];
+        public IReadOnlyList<Teacher> ListActiveForCycle(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+        [
+            new Teacher
+            {
+                Id = 7,
+                SchoolYear = schoolYear,
+                FullName = "الحسني",
+                Active = true,
+            },
+        ];
         public void Update(Teacher teacher, DateTime? expectedUpdatedAt, CancellationToken ct = default) => Update(teacher, ct);
     }
 

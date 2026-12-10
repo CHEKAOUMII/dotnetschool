@@ -133,7 +133,7 @@ public sealed class PilotGradeSheetOverviewGateway : IGradeSheetOverviewClient, 
 
     private HttpClient CreateHttpClient(Uri baseUri)
     {
-        return new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+        return new HttpClient(PilotTransport.CreateHandler(_session.Options))
         {
             BaseAddress = baseUri,
             Timeout = TimeSpan.FromSeconds(_session.Options.RequestTimeoutSeconds),

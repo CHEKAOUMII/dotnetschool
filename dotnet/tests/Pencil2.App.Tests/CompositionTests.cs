@@ -28,6 +28,7 @@ public sealed class CompositionTests
             [
                 $"--DbPath={Path.Combine(dir, "pencil2.db")}",
                 "--Encryption:Enabled=false",
+                "--ServerPilot:Enabled=false",
             ]);
 
             foreach (PageViewEntry entry in PageRegistrations.All)
@@ -191,6 +192,7 @@ public sealed class CompositionTests
             [
                 $"--DbPath={Path.Combine(dir, "pencil2.db")}",
                 "--Encryption:Enabled=false",
+                "--ServerPilot:Enabled=false",
                 "--Backup:Keep=7",
                 "--Backup:KeepDays=21",
                 "--Backup:KeepPreMigration=5",

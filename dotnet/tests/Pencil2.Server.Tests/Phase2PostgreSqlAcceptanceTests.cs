@@ -25,7 +25,9 @@ namespace Pencil2.Server.Tests;
 /// Opt-in Phase 2 acceptance on PostgreSQL 19. Set <see cref="Phase2PostgreSqlAcceptanceFixture.ConnectionStringVariable"/>
 /// to an administrator connection string. Each run creates and drops a database named
 /// <c>pencil2_phase2_</c> plus a GUID, seeds only synthetic rows, and never opens a deployed server.
-/// When the variable is unset, the tests are skipped.
+/// When the variable is unset, the tests are skipped unless required mode
+/// (<see cref="PostgreSqlRequiredMode.EnvVar"/>=1, as in the CI <c>postgres19</c> job) is on,
+/// in which case the fixture fails explicitly instead of skipping (DB-04).
 /// </summary>
 public sealed class Phase2PostgreSqlAcceptanceTests : IClassFixture<Phase2PostgreSqlAcceptanceFixture>
 {
@@ -163,10 +165,27 @@ internal sealed class PostgreSql19FactAttribute : FactAttribute
 {
     public PostgreSql19FactAttribute()
     {
-        if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(Phase2PostgreSqlAcceptanceFixture.ConnectionStringVariable)))
+        // In required mode (CI postgres19 job) a missing connection string must fail
+        // in the fixture instead of silently skipping every acceptance test.
+        if (!PostgreSqlRequiredMode.IsRequired
+            && string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(Phase2PostgreSqlAcceptanceFixture.ConnectionStringVariable)))
         {
             Skip = "Set PENCIL2_TEST_POSTGRES19_CS to a disposable PostgreSQL 19 test server.";
         }
+    }
+}
+
+internal static class PostgreSqlRequiredMode
+{
+    public const string EnvVar = "PENCIL2_REQUIRE_POSTGRES_TESTS";
+
+    public static bool IsRequired => IsRequiredValue(Environment.GetEnvironmentVariable(EnvVar));
+
+    public static bool IsRequiredValue(string? raw)
+    {
+        string? trimmed = raw?.Trim();
+        return string.Equals(trimmed, "1", StringComparison.Ordinal)
+            || string.Equals(trimmed, "true", StringComparison.OrdinalIgnoreCase);
     }
 }
 
@@ -186,6 +205,14 @@ public sealed class Phase2PostgreSqlAcceptanceFixture : IAsyncLifetime, IDisposa
         string? raw = Environment.GetEnvironmentVariable(ConnectionStringVariable);
         if (string.IsNullOrWhiteSpace(raw))
         {
+            if (PostgreSqlRequiredMode.IsRequired)
+            {
+                throw new InvalidOperationException(
+                    $"PostgreSQL 19 acceptance tests are required ({PostgreSqlRequiredMode.EnvVar}=1), but {ConnectionStringVariable} is not set. "
+                    + "Point it at a disposable synthetic PostgreSQL 19 server (for example the CI postgres:19.0-alpine container), "
+                    + $"or unset {PostgreSqlRequiredMode.EnvVar} to skip live acceptance tests.");
+            }
+
             return;
         }
 
@@ -481,6 +508,7 @@ internal sealed class Phase2PostgreSqlServerFactory : WebApplicationFactory<Prog
         builder.UseSetting("Database:ConnectionString", _connectionString);
         builder.UseSetting("Database:AutoCreateOperationalSchema", "true");
         builder.UseSetting("Server:MinClientVersion", "0.1.0");
+        builder.UseSetting("Server:AuthRateLimitPermitLimit", "10000");
         builder.UseSetting("StagedUploads:RootDirectory", _stagedUploadsDir);
     }
 

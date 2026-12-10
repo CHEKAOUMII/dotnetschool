@@ -25,7 +25,7 @@ public sealed class StudentTransferImport(
             AcademicWriteIntent.ForYear(Capability.StudentsWrite, context.SchoolYear));
         bool arrival = kind == ImportKind.StudentArrivals;
 
-        Dictionary<string, string> cyclesByCode = await LoadCyclesByCodeAsync(context.SchoolYear, ct)
+        HashSet<string> foreignCodes = await LoadForeignCodesAsync(rows, context.SchoolYear, destinationCycle, ct)
             .ConfigureAwait(false);
         HashSet<string> destinationCodes = await LoadDestinationCodesAsync(
                 context.SchoolYear, destinationCycle, ct)
@@ -74,13 +74,12 @@ public sealed class StudentTransferImport(
             // exists in the destination cycle. A code known in no cycle is
             // likewise deferred, never rejected here.
             if (!destinationCodes.Contains(transfer.StudentCode)
-                && cyclesByCode.TryGetValue(transfer.StudentCode, out string? owningCycle)
-                && !MassarStudentRosterPolicy.CyclesMatch(owningCycle, destinationCycle))
+                && foreignCodes.Contains(transfer.StudentCode))
             {
                 var reject = new RowReject(row.RowNumber, ImportErrorCodes.ForeignCycle,
                     arrival
-                        ? $"{location}: التلميذ «{transfer.StudentCode}» مسجل حاليا في سلك آخر ({owningCycle})؛ سيُحفظ التحويل ويرتبط عند توفر سجله في السلك النشط."
-                        : $"{location}: التلميذ «{transfer.StudentCode}» مسجل في سلك آخر ({owningCycle}) لهذا الموسم؛ لا يمكن تسجيل مغادرة من السلك النشط.");
+                        ? $"{location}: التلميذ «{transfer.StudentCode}» مسجل حاليا في سلك آخر؛ سيُحفظ التحويل ويرتبط عند توفر سجله في السلك النشط."
+                        : $"{location}: التلميذ «{transfer.StudentCode}» مسجل في سلك آخر لهذا الموسم؛ لا يمكن تسجيل مغادرة من السلك النشط.");
                 if (arrival)
                 {
                     warnings.Add(reject);
@@ -117,17 +116,22 @@ public sealed class StudentTransferImport(
         };
     }
 
-    private async Task<Dictionary<string, string>> LoadCyclesByCodeAsync(string schoolYear, CancellationToken ct)
+    private async Task<HashSet<string>> LoadForeignCodesAsync(
+        IReadOnlyList<ImportRow> rows, string schoolYear, string cycleCode, CancellationToken ct)
     {
-        IReadOnlyDictionary<string, string> raw =
-            await studentRepo.ListCodeCyclesAsync(schoolYear, ct).ConfigureAwait(false);
-        var cyclesByCode = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        foreach ((string storedCode, string cycle) in raw)
-        {
-            cyclesByCode[ImportNormalizer.NormalizeStudentCode(storedCode)] = cycle;
-        }
-
-        return cyclesByCode;
+        IReadOnlySet<string> matches =
+            await studentRepo.FindCodesInOtherCyclesAsync(
+                schoolYear,
+                cycleCode,
+                rows.Select(row => row.Values.GetValueOrDefault("code"))
+                    .Where(code => !string.IsNullOrWhiteSpace(code))
+                    .Select(code => ImportNormalizer.NormalizeStudentCode(code))
+                    .Where(code => code.Length > 0)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray(),
+                ct).ConfigureAwait(false);
+        return matches.Select(code => ImportNormalizer.NormalizeStudentCode(code))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
     }
 
     private async Task<HashSet<string>> LoadDestinationCodesAsync(

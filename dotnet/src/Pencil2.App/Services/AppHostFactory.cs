@@ -1,6 +1,7 @@
 ﻿// F2: Generic Host + Serilog + global exception handlers.
 // The WPF entry point (Program.cs / App.xaml, out of this package's scope)
 // calls AppHostFactory.Create() and AttachGlobalHandlers().
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -9,6 +10,7 @@ using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Services.Pilot;
 using Pencil2.App.Startup;
+using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
 using Pencil2.Infrastructure.Backup;
 using Pencil2.Infrastructure.Data;
@@ -38,9 +40,24 @@ public sealed record Pencil2Options(
                 "افتح التطبيق من اختصاره المعتاد، ثم أعد فتح السنة المطلوبة من مركز الاستيراد.");
         }
 
+        string? configuredDataDir = config["DataDir"];
+        string dbPath = config["DbPath"]
+            ?? (!string.IsNullOrWhiteSpace(configuredDataDir)
+                ? Path.Combine(Path.GetFullPath(configuredDataDir.Trim()), "pencil2.db")
+                : DefaultDbPath());
+
+        // Release builds never honor Encryption:Enabled=false from configuration
+        // (environment/command line included); the downgrade stays a Debug/test aid.
+        bool encryptionEnabled =
+#if DEBUG
+            config.GetValue("Encryption:Enabled", true);
+#else
+            true;
+#endif
+
         return new(
-            config["DbPath"] ?? DefaultDbPath(),
-            config.GetValue("Encryption:Enabled", true),
+            dbPath,
+            encryptionEnabled,
             config.GetValue("Backup:Keep", 10),
             config.GetValue("Backup:KeepDays", 14),
             config.GetValue("Backup:KeepPreMigration", 3));
@@ -82,11 +99,6 @@ public static class AppHostFactory
     /// </summary>
     internal static IHostBuilder CreateHostBuilder(string[]? args)
     {
-        // Production startup ordering: the SQLCipher native provider must win
-        // before any connection (EF or direct) opens. App.OnStartup also calls
-        // this first; repeating it here keeps non-WPF hosts (tests, tools) safe.
-        SqliteConnectionFactory.EnsureInitialized();
-
         // Keep the generic host's provider order: command line > environment > JSON.
         return Host.CreateDefaultBuilder(args)
             // N16: fail at startup, in every environment, when the graph is
@@ -123,11 +135,25 @@ public static class AppHostFactory
     /// Registers every service of the app. Public so tests can build the exact production
     /// container (with a temp <c>DbPath</c>) without starting WPF or Serilog.
     /// </summary>
-    public static void ConfigureServices(IServiceCollection services, IConfiguration configuration)
+    public static void ConfigureServices(IServiceCollection services, IConfiguration configuration) =>
+        ConfigureServices(services, configuration, Pencil2Options.FromConfiguration(configuration));
+
+    internal static void ConfigureServices(
+        IServiceCollection services, IConfiguration configuration, Pencil2Options options)
     {
-        var options = Pencil2Options.FromConfiguration(configuration);
         ServerPilotOptions pilotOptions = ServerPilotOptions.FromConfiguration(configuration);
+        if (!pilotOptions.Enabled)
+        {
+            // Automated SQLite test fixtures only (ADR-0003); production runs in server mode.
+            SqliteConnectionFactory.EnsureInitialized();
+        }
+
         Directory.CreateDirectory(options.DataDir);
+        if (LocalDataDirectoryAcl.IsDefaultDataDirectory(options.DataDir)
+            && !LocalDataDirectoryAcl.TryEnsureCurrentUserOnly(options.DataDir))
+        {
+            Log.Warning("Could not restrict the local data directory ACL; continuing with inherited permissions");
+        }
 
         services.AddSingleton(options);
         services.AddSingleton(pilotOptions);
@@ -135,7 +161,8 @@ public static class AppHostFactory
         services.AddSingleton(sp => new PilotSessionState(
             sp.GetRequiredService<ServerPilotOptions>(),
             sp.GetRequiredService<Pencil2.Application.Auth.SessionContext>(),
-            sp.GetService<Func<Uri, Pencil2.Contracts.Client.IPencil2PilotClient>>()));
+            sp.GetService<Func<Uri, Pencil2.Contracts.Client.IPencil2PilotClient>>(),
+            sp.GetService<TimeProvider>() ?? TimeProvider.System));
         services.AddSingleton<ILocalizer, ResxLocalizer>();
         services.AddSingleton<IMessageService, WpfMessageService>();
         services.AddSingleton<IShortcutService, ShortcutService>();
@@ -153,46 +180,86 @@ public static class AppHostFactory
         // Key provisioning: login/first-run unlocks via DatabaseKeyManager
         // and provisions the result into this shared source (null until
         // unlock; encrypted opens fail closed while it is null).
-        DatabaseKeySource keySource = new();
-        services.AddSingleton(keySource);
+        // In server mode these descriptors must remain valid for constructor validation,
+        // but resolving any local SQLite key/backup path fails before touching SQLCipher.
+        DatabaseKeySource? keySource = null;
         EncryptionOptions encryptionOptions = new();
         configuration.GetSection(EncryptionOptions.SectionName).Bind(encryptionOptions);
         services.AddSingleton(encryptionOptions);
-        services.AddSingleton(new DatabaseKeyManager(options.DataDir, encryptionOptions, options.DbPath));
-        // D3: the first-run admin's login password owns the DB-key password slot.
-        // D-RF8: the App-level decorator puts the promote rekey on the exclusive
-        // side of the gate; Infrastructure stays unaware of the gate.
-        services.AddSingleton<DatabaseKeySlotPasswordSync>();
-        services.AddSingleton<Pencil2.Application.SettingsMin.IDatabaseKeyPasswordSlot>(provider =>
-            new GatedDatabaseKeySlot(
-                provider.GetRequiredService<DatabaseKeySlotPasswordSync>(),
-                provider.GetRequiredService<DatabaseLifecycle>()));
-        services.AddSingleton<IRecoveryKeyPrompt, WpfRecoveryKeyPrompt>();
-        services.AddSingleton(provider => new EncryptedBackupService(
-            options.DbPath,
-            options.DataDir,
-            () => keySource.Key,
-            new BackupOptions
-            {
-                KeepCount = options.BackupKeepCount,
-                KeepDailyDays = options.BackupKeepDays,
-                KeepPreMigration = options.BackupKeepPreMigration,
-            },
-            provider.GetRequiredService<TimeProvider>(),
-            Path.Combine(options.DataDir, encryptionOptions.KeyFileName),
-            recoveryPrompt: provider.GetRequiredService<IRecoveryKeyPrompt>()));
-        services.AddSingleton<IBackupService>(provider => new GatedBackupService(
-            provider.GetRequiredService<EncryptedBackupService>(),
-            provider.GetRequiredService<DatabaseLifecycle>(),
-            provider.GetRequiredService<IAppRestart>()));
+        if (pilotOptions.Enabled)
+        {
+            services.AddSingleton<DatabaseKeySource>(
+                _ => ThrowLocalSqliteDisabled<DatabaseKeySource>());
+            services.AddSingleton<IRecoveryKeyPrompt>(
+                _ => ThrowLocalSqliteDisabled<IRecoveryKeyPrompt>());
+            services.AddSingleton<DatabaseKeyManager>(_ => ThrowLocalSqliteDisabled<DatabaseKeyManager>());
+            services.AddSingleton<DatabaseKeySlotPasswordSync>(
+                _ => ThrowLocalSqliteDisabled<DatabaseKeySlotPasswordSync>());
+            services.AddSingleton<Pencil2.Application.SettingsMin.IDatabaseKeyPasswordSlot>(
+                _ => ThrowLocalSqliteDisabled<Pencil2.Application.SettingsMin.IDatabaseKeyPasswordSlot>());
+            services.AddSingleton<EncryptedBackupService>(
+                _ => ThrowLocalSqliteDisabled<EncryptedBackupService>());
+            services.AddSingleton<IBackupService>(_ => ThrowLocalSqliteDisabled<IBackupService>());
+        }
+        else
+        {
+            keySource = new DatabaseKeySource();
+            services.AddSingleton(keySource);
+            services.AddSingleton<IRecoveryKeyPrompt, WpfRecoveryKeyPrompt>();
+            services.AddSingleton(new DatabaseKeyManager(options.DataDir, encryptionOptions, options.DbPath));
+            // D3: the first-run admin's login password owns the DB-key password slot.
+            // D-RF8: the App-level decorator puts the promote rekey on the exclusive
+            // side of the gate; Infrastructure stays unaware of the gate.
+            services.AddSingleton<DatabaseKeySlotPasswordSync>();
+            services.AddSingleton<Pencil2.Application.SettingsMin.IDatabaseKeyPasswordSlot>(provider =>
+                new GatedDatabaseKeySlot(
+                    provider.GetRequiredService<DatabaseKeySlotPasswordSync>(),
+                    provider.GetRequiredService<DatabaseLifecycle>()));
+            services.AddSingleton(provider => new EncryptedBackupService(
+                options.DbPath,
+                options.DataDir,
+                () => keySource!.Key,
+                new BackupOptions
+                {
+                    KeepCount = options.BackupKeepCount,
+                    KeepDailyDays = options.BackupKeepDays,
+                    KeepPreMigration = options.BackupKeepPreMigration,
+                },
+                provider.GetRequiredService<TimeProvider>(),
+                Path.Combine(options.DataDir, encryptionOptions.KeyFileName),
+                recoveryPrompt: provider.GetRequiredService<IRecoveryKeyPrompt>()));
+            services.AddSingleton<IBackupService>(provider => new GatedBackupService(
+                provider.GetRequiredService<EncryptedBackupService>(),
+                provider.GetRequiredService<DatabaseLifecycle>(),
+                provider.GetRequiredService<IAppRestart>()));
+        }
+
         services.AddPencil2Session();
-        services.AddPencil2Data(options.DbPath, () => keySource.Key, options.EncryptionEnabled);
+        Func<byte[]?> sqliteKeyProvider = pilotOptions.Enabled
+            ? static () => null
+            : () => keySource!.Key;
+        services.AddPencil2Data(options.DbPath, sqliteKeyProvider, options.EncryptionEnabled);
+        if (pilotOptions.Enabled)
+        {
+            // Replace the SQLite factory registered by AddPencil2Data with a fail-closed factory.
+            // Shared ViewModels can still construct cleanly in DI, while any attempt to open or
+            // create a local SQLite DbContext fails immediately before touching disk or SQLCipher.
+            services.AddSingleton<IDbContextFactory<Pencil2DbContext>, FailClosedServerModeDbContextFactory>();
+        }
+
         // Registered after AddPencil2Data so the App-level decorator is the
         // IUnitOfWork every consumer receives; Infrastructure stays unaware.
         services.AddTransient<IUnitOfWork>(provider => new GatedUnitOfWork(
             new EfUnitOfWork(provider.GetRequiredService<AmbientDbScope>()),
             provider.GetRequiredService<DatabaseLifecycle>()));
         services.AddPencil2Application();
+        if (pilotOptions.Enabled)
+        {
+            // Keep LoginService registered for constructor-validation compatibility,
+            // but fail closed if legacy code attempts to resolve the SQLite login path.
+            services.AddTransient<LoginService>(_ => ThrowLocalSqliteDisabled<LoginService>());
+        }
+
 #if DEBUG
         services.AddSingleton<AgentUiBridge>();
 #endif
@@ -201,6 +268,19 @@ public static class AppHostFactory
         {
             services.AddPencil2PilotOverrides();
         }
+    }
+
+    private static T ThrowLocalSqliteDisabled<T>() =>
+        throw new InvalidOperationException(
+            $"{typeof(T).Name} is unavailable when ServerPilot is enabled; use Pencil2.Server.");
+
+    private sealed class FailClosedServerModeDbContextFactory : IDbContextFactory<Pencil2DbContext>
+    {
+        public Pencil2DbContext CreateDbContext() => ThrowLocalSqliteDisabled<Pencil2DbContext>();
+
+        public Task<Pencil2DbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) =>
+            Task.FromException<Pencil2DbContext>(new InvalidOperationException(
+                $"{nameof(Pencil2DbContext)} is unavailable when ServerPilot is enabled; use Pencil2.Server."));
     }
 
     /// <summary>

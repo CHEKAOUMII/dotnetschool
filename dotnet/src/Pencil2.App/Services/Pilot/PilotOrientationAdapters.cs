@@ -19,10 +19,24 @@ namespace Pencil2.App.Services.Pilot;
 /// </summary>
 public interface IPilotOrientationScreenGateway
 {
+    bool SupportsWrites => false;
+
     Task<OrientationScreenResponse> LoadScreenAsync(
         string schoolYear,
         OrientationScreenQuery? query = null,
         CancellationToken ct = default);
+
+    Task<OrientationOperationOutcome> SaveChoicesAsync(
+        SaveOrientationChoicesRequest request,
+        CancellationToken ct = default) => throw new NotSupportedException();
+
+    Task<OrientationOperationOutcome> ApproveDecisionAsync(
+        ApproveOrientationDecisionRequest request,
+        CancellationToken ct = default) => throw new NotSupportedException();
+
+    Task<OrientationOperationOutcome> ReopenDecisionAsync(
+        ReopenOrientationDecisionRequest request,
+        CancellationToken ct = default) => throw new NotSupportedException();
 }
 
 /// <summary>
@@ -32,6 +46,7 @@ public interface IPilotOrientationScreenGateway
 public sealed class PilotOrientationScreenGateway : IPilotOrientationScreenGateway, IDisposable
 {
     private readonly PilotSessionState _sessionState;
+    private readonly PilotIdempotentOperationRunner _operations;
     private readonly Func<Uri, HttpClient>? _httpClientFactory;
     private readonly object _sync = new();
     private HttpClient? _httpClient;
@@ -39,17 +54,23 @@ public sealed class PilotOrientationScreenGateway : IPilotOrientationScreenGatew
     private Uri? _baseUri;
     private bool _disposed;
 
-    public PilotOrientationScreenGateway(PilotSessionState sessionState)
-        : this(sessionState, httpClientFactory: null)
+    public bool SupportsWrites => true;
+
+    public PilotOrientationScreenGateway(
+        PilotSessionState sessionState,
+        PilotIdempotentOperationRunner? operations = null)
+        : this(sessionState, httpClientFactory: null, operations)
     {
     }
 
     internal PilotOrientationScreenGateway(
         PilotSessionState sessionState,
-        Func<Uri, HttpClient>? httpClientFactory)
+        Func<Uri, HttpClient>? httpClientFactory,
+        PilotIdempotentOperationRunner? operations = null)
     {
         _sessionState = sessionState ?? throw new ArgumentNullException(nameof(sessionState));
         _httpClientFactory = httpClientFactory;
+        _operations = operations ?? new PilotIdempotentOperationRunner();
     }
 
     public async Task<OrientationScreenResponse> LoadScreenAsync(
@@ -77,6 +98,78 @@ public sealed class PilotOrientationScreenGateway : IPilotOrientationScreenGatew
         {
             PublishConfigVersion(client);
         }
+    }
+
+    public Task<OrientationOperationOutcome> SaveChoicesAsync(
+        SaveOrientationChoicesRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return ExecuteWriteAsync(
+            "orientation.choices",
+            request.SchoolYear,
+            request,
+            (client, scope, opId, token) => client.SaveChoicesAsync(request, scope, opId, token),
+            ct);
+    }
+
+    public Task<OrientationOperationOutcome> ApproveDecisionAsync(
+        ApproveOrientationDecisionRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return ExecuteWriteAsync(
+            "orientation.approve",
+            request.SchoolYear,
+            request,
+            (client, scope, opId, token) => client.ApproveDecisionAsync(request, scope, opId, token),
+            ct);
+    }
+
+    public Task<OrientationOperationOutcome> ReopenDecisionAsync(
+        ReopenOrientationDecisionRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return ExecuteWriteAsync(
+            "orientation.reopen",
+            request.SchoolYear,
+            request,
+            (client, scope, opId, token) => client.ReopenDecisionAsync(request, scope, opId, token),
+            ct);
+    }
+
+    private Task<OrientationOperationOutcome> ExecuteWriteAsync<TPayload>(
+        string operationKey,
+        string schoolYear,
+        TPayload payload,
+        Func<OrientationScreenHttpClient, OrientationCallScope, string, CancellationToken, Task<OrientationOperationOutcome>> call,
+        CancellationToken ct)
+    {
+        (string year, OrientationCallScope scope) = CaptureVerifiedScope(schoolYear);
+        OrientationScreenHttpClient client = GetClient();
+        return _operations.ExecuteAsync(
+            operationKey,
+            scope.CycleCode!,
+            year,
+            payload,
+            async (operationId, token) =>
+            {
+                try
+                {
+                    return await call(client, scope, operationId, token).ConfigureAwait(false);
+                }
+                catch (Pencil2ApiException ex) when (IsSessionInvalidation(ex))
+                {
+                    _sessionState.NotifyUnauthorized(scope.SessionToken);
+                    throw;
+                }
+                finally
+                {
+                    PublishConfigVersion(client);
+                }
+            },
+            ct);
     }
 
     public void Dispose()
@@ -185,7 +278,7 @@ public sealed class PilotOrientationScreenGateway : IPilotOrientationScreenGatew
     }
 
     private HttpClient CreateHttpClient(Uri baseUri) =>
-        new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+        new(PilotTransport.CreateHandler(_sessionState.Options))
         {
             BaseAddress = baseUri,
             Timeout = TimeSpan.FromSeconds(Math.Clamp(_sessionState.Options.RequestTimeoutSeconds, 5, 120)),
@@ -297,18 +390,33 @@ public sealed class PilotOrientationRepository(
 
     public Task<OrientationOperationOutcome> SaveChoicesAsync(
         string schoolYear, string cycleCode, SaveOrientationChoicesRequest request, string actorName,
-        CancellationToken ct = default) =>
-        throw UnsupportedPilotOperation();
+        CancellationToken ct = default)
+    {
+        EnsureCycleMatches(cycleCode);
+        return _gateway.SupportsWrites
+            ? _gateway.SaveChoicesAsync(request with { SchoolYear = schoolYear }, ct)
+            : throw UnsupportedPilotOperation();
+    }
 
     public Task<OrientationOperationOutcome> ApproveDecisionAsync(
         string schoolYear, string cycleCode, ApproveOrientationDecisionRequest request,
-        long actorUserId, string actorName, DateTime approvedAtUtc, CancellationToken ct = default) =>
-        throw UnsupportedPilotOperation();
+        long actorUserId, string actorName, DateTime approvedAtUtc, CancellationToken ct = default)
+    {
+        EnsureCycleMatches(cycleCode);
+        return _gateway.SupportsWrites
+            ? _gateway.ApproveDecisionAsync(request with { SchoolYear = schoolYear }, ct)
+            : throw UnsupportedPilotOperation();
+    }
 
     public Task<OrientationOperationOutcome> ReopenDecisionAsync(
         string schoolYear, string cycleCode, ReopenOrientationDecisionRequest request,
-        long actorUserId, string actorName, CancellationToken ct = default) =>
-        throw UnsupportedPilotOperation();
+        long actorUserId, string actorName, CancellationToken ct = default)
+    {
+        EnsureCycleMatches(cycleCode);
+        return _gateway.SupportsWrites
+            ? _gateway.ReopenDecisionAsync(request with { SchoolYear = schoolYear }, ct)
+            : throw UnsupportedPilotOperation();
+    }
 
     public Task<OrientationBatchApplyResult> ApplyChoicesBatchAsync(
         string schoolYear, string cycleCode, IReadOnlyList<OrientationChoiceImportRow> rows, string actorName,

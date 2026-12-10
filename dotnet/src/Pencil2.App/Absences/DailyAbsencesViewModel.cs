@@ -382,7 +382,10 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
         SaveCommand = _saveCommand;
         OpenImportCommand = GuardedCommand(
             ct => navigation?.NavigateAsync("settings-imports", Pencil2.Application.ImportCenter.ImportKind.Absences, ct) ?? Task.CompletedTask,
-            () => !IsPilotMode && navigation is not null);
+            () => navigation is not null
+                && (!IsPilotMode
+                    || (_pilotSession?.Bootstrap?.SupportedPages.Contains("settings-imports", StringComparer.OrdinalIgnoreCase) == true
+                        && _pilotSession.Bootstrap.AllowedPages.Contains("settings-imports", StringComparer.OrdinalIgnoreCase))));
         RefreshCommand = GuardedCommand(
             RefreshWithDirtyGuardAsync,
             () => CanLoadRoster || _dateValidationFailed || _filterLoadFailed,

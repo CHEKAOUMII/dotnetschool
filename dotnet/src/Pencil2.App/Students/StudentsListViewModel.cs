@@ -31,8 +31,7 @@ namespace Pencil2.App.Students;
 /// 25/page paging, count badge, inline student profile, print of all filtered rows,
 /// and an import shortcut. Legacy parity: searchStudents,
 /// sl_filters persistence, PAGE_SIZE 25, '#' unsortable, Ctrl+F in the view.
-/// Delete stays in students-register (PF-5, pending Q2): the command is kept for
-/// compatibility but unbound in the view.
+/// The delete command is kept for compatibility with existing callers.
 /// </summary>
 public sealed record StudentsListNavigationRequest(
     string? SchoolYear,
@@ -157,13 +156,13 @@ public sealed class StudentsListViewModel :
         _pilotSession = pilotSession;
         // Only local roster reads participate in the SQLite lifecycle.
         _databaseLifecycle = IsPilotMode ? null : databaseLifecycle;
-        if (archive is not null && !IsPilotMode)
+        if (archive is not null)
         {
             ArchiveBrowser = new RosterArchiveViewModel(
                 ct => archive.ListStudentsAsync(SchoolYear, AccessPolicy.RequireCycle(_actor.Current), RosterListScope.Archived, ct),
                 OpenArchivedStudentAsync, _localizer, errors);
         }
-        ArchiveSelectedCommand = GuardedCommand<StudentListRow>(ArchiveStudentAsync, _ => !IsPilotMode && _archive is not null);
+        ArchiveSelectedCommand = GuardedCommand<StudentListRow>(ArchiveStudentAsync, _ => _archive is not null);
         _searchDebouncer = new Debouncer(TimeSpan.FromMilliseconds(SearchDebounceMs), errors.Report, timeProvider);
 
         _loadCommand = GuardedCommand(
@@ -195,13 +194,13 @@ public sealed class StudentsListViewModel :
             () => _documents is not null && _ageRiskSnapshot is not null && Total > 0 && !IsBusy);
         _openImportCommand = GuardedCommand(
             ct => OpenImportCenterAsync(ct),
-            () => !IsPilotMode || CanOpenPilotRosterPreview);
+            () => !IsPilotMode || CanOpenPilotImportCenter || CanOpenPilotRosterPreview);
         OpenImportCommand = _openImportCommand;
         if (_pilotSession is not null)
         {
             _pilotSession.StateChanged += OnPilotSessionStateChanged;
         }
-        _deleteCommand = GuardedCommand(ct => DeleteSelectedAsync(ct), () => !IsPilotMode && Selected is not null);
+        _deleteCommand = GuardedCommand(ct => DeleteSelectedAsync(ct), () => Selected is not null);
         DeleteCommand = _deleteCommand;
         ExportAgeRiskExcelCommand = GuardedCommand(
             ct => ExportAgeRiskExcelAsync(ct),
@@ -212,12 +211,19 @@ public sealed class StudentsListViewModel :
     private bool CanOpenProfile => !IsPilotMode
         || (_remoteProfile?.IsRemote == true
             && _pilotSession?.Bootstrap?.AllowedPages.Contains("student-profile-prototype", StringComparer.OrdinalIgnoreCase) == true);
+    private bool CanOpenPilotImportCenter =>
+        IsPilotMode
+        && _navigation is not null
+        && _pilotSession is { IsAuthenticated: true, Bootstrap: { } bootstrap }
+        && bootstrap.SupportedPages.Contains("settings-imports", StringComparer.OrdinalIgnoreCase)
+        && bootstrap.AllowedPages.Contains("settings-imports", StringComparer.OrdinalIgnoreCase)
+        && HasImportWriteCapability();
     private bool CanOpenPilotRosterPreview =>
         IsPilotMode
         && _navigation is not null
         && _pilotSession is { IsAuthenticated: true, Bootstrap: { } bootstrap }
         && HasPilotRosterPreviewAccess(bootstrap);
-    public bool SupportsDetailedFilters => !IsPilotMode;
+    public bool SupportsDetailedFilters => _pilotSession is not null || !IsPilotMode;
 
     public ICommand LoadCommand { get; }
     public ICommand SearchCommand { get; }
@@ -721,7 +727,7 @@ public sealed class StudentsListViewModel :
 
     private async Task ArchiveStudentAsync(StudentListRow row, CancellationToken ct)
     {
-        if (IsPilotMode || _archive is null)
+        if (_archive is null)
         {
             return;
         }
@@ -923,6 +929,13 @@ public sealed class StudentsListViewModel :
 
         if (IsPilotMode)
         {
+            if (CanOpenPilotImportCenter)
+            {
+                PersistFilters();
+                await _navigation.NavigateAsync("settings-imports", ImportKind.MassarStudents, ct).ConfigureAwait(true);
+                return;
+            }
+
             if (!CanOpenPilotRosterPreview)
             {
                 return;
@@ -937,13 +950,8 @@ public sealed class StudentsListViewModel :
         await _navigation.NavigateAsync("settings-imports", ImportKind.MassarStudents, ct).ConfigureAwait(true);
     }
 
-    private bool HasPilotRosterPreviewAccess(Contracts.SettingsBootstrapResponse bootstrap)
+    private bool HasImportWriteCapability()
     {
-        if (!PilotPageAccessStore.AllowsRosterPreview(bootstrap))
-        {
-            return false;
-        }
-
         try
         {
             return AccessPolicy.IsAllowed(_actor.Current, Capability.ImportWrite);
@@ -952,6 +960,16 @@ public sealed class StudentsListViewModel :
         {
             return false;
         }
+    }
+
+    private bool HasPilotRosterPreviewAccess(Contracts.SettingsBootstrapResponse bootstrap)
+    {
+        if (!PilotPageAccessStore.AllowsRosterPreview(bootstrap))
+        {
+            return false;
+        }
+
+        return HasImportWriteCapability();
     }
 
     private void OnPilotSessionStateChanged()
@@ -977,7 +995,7 @@ public sealed class StudentsListViewModel :
     public async Task DeleteSelectedAsync(CancellationToken ct = default)
     {
         StudentDto? student = Selected?.Student;
-        if (IsPilotMode || student is null)
+        if (student is null)
         {
             return;
         }

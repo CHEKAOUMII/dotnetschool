@@ -192,6 +192,69 @@ public sealed class TeachersStaffAttendanceServerModeTests
         Assert.Equal(0, repository.ListCalls);
     }
 
+    [Theory]
+    [InlineData(false, "سامية العلمي")]
+    [InlineData(true, "نادية العلمي")]
+    public async Task TeachersListLoadsExistingRecordsUsingAdvertisedTeacherManagement(
+        bool supportsManagement, string expectedTeacher)
+    {
+        RecordingPilotClient pilot = new();
+        using PilotSessionState session = await OpenSessionAsync(
+            pilot, TeachersStaffAttendanceScreenClient.TeachersListPageId);
+        if (supportsManagement)
+        {
+            pilot.Bootstrap = pilot.Bootstrap! with { SupportsTeacherManagement = true };
+            pilot.RawTeachers =
+            [
+                new Teacher
+                {
+                    Id = 8, FullName = expectedTeacher, SchoolYear = Year, Gender = "2",
+                    SpecialtySubject = "فيزياء", Cadre = "إطار التدريس", Grade = "الدرجة الأولى",
+                    Echelon = 6, Source = TeacherQuery.SourceMinistryFile, FunctionTitle = "مدرس",
+                },
+                new Teacher { Id = 9, FullName = "أحمد", SchoolYear = Year, Gender = "1", Subject = "رياضيات" },
+            ];
+            await session.RefreshBootstrapAsync();
+        }
+        TestActorProvider actor = TestActorProvider.Admin();
+        TeacherService teachers = new(new PilotTeacherRepository(session, new PilotIdempotentOperationRunner()), actor);
+        AffiliationService affiliations = new(new EmptyAffiliations(), actor, new PassThroughUnit());
+        FakeScreenGateway gateway = new()
+        {
+            Teachers = Page(new TeacherListItemDto(7, "سامية العلمي", "P7", "رياضيات", "مدرس", true, 2), 1, 1),
+        };
+        using TeachersViewModel vm = new(
+            teachers, affiliations, new RecordingErrorSink(), actorProvider: actor,
+            pilotSession: session, teachersStaffScreen: gateway);
+        vm.SchoolYear = Year;
+
+        await vm.RefreshAsync();
+
+        Assert.Null(vm.ErrorMessage);
+        Assert.Equal(supportsManagement, vm.SupportsDetailedTeacherFilters);
+        if (supportsManagement)
+        {
+            Assert.Equal(2, vm.TotalCount);
+            Assert.Contains(vm.SubjectOptions, option => option.Value == "فيزياء");
+            Assert.Contains(vm.CadreOptions, option => option.Value == "إطار التدريس");
+            vm.GenderFilter = TeacherQuery.GenderFemale;
+            Assert.Equal(expectedTeacher, Assert.Single(vm.PagedRows).Teacher.FullName);
+            vm.ClearFilters();
+            vm.SubjectFilter = "فيزياء";
+            Assert.Equal(expectedTeacher, Assert.Single(vm.PagedRows).Teacher.FullName);
+            vm.ClearFilters();
+            vm.CadreFilter = "إطار التدريس";
+            TeacherListItem teacher = Assert.Single(vm.PagedRows).Teacher;
+            Assert.Equal("الدرجة الأولى", teacher.Grade);
+            Assert.Equal(6, teacher.Echelon);
+            Assert.Equal("الوزارة", teacher.SourceLabel);
+        }
+        else
+        {
+            Assert.Equal(expectedTeacher, Assert.Single(vm.PagedRows).Teacher.FullName);
+        }
+    }
+
     [Fact]
     public async Task TeachersListServerSearchIsSentToTheFacadeAndFailuresDoNotReadSqlite()
     {
@@ -463,6 +526,7 @@ public sealed class TeachersStaffAttendanceServerModeTests
         public long LastObservedConfigVersion => 0;
 
         public SettingsBootstrapResponse? Bootstrap { get; set; }
+        public IReadOnlyList<Teacher>? RawTeachers { get; set; }
 
         public event Action<long>? ConfigVersionChanged
         {
@@ -505,6 +569,12 @@ public sealed class TeachersStaffAttendanceServerModeTests
 
         public Task<SettingsBootstrapResponse> GetSettingsBootstrapAsync(CancellationToken ct = default) =>
             Task.FromResult(Bootstrap ?? throw new InvalidOperationException("Bootstrap was not arranged."));
+
+        public Task<IReadOnlyList<Teacher>> ListTeachersRawAsync(string schoolYear, CancellationToken ct = default) =>
+            RawTeachers is { } teachers
+                ? Task.FromResult(teachers)
+                : Task.FromException<IReadOnlyList<Teacher>>(
+                    new Pencil2ApiException(HttpStatusCode.NotFound, "HTTP_404", "Route not found."));
     }
 
     private sealed class FakeScreenGateway : ITeachersStaffAttendanceScreenGateway

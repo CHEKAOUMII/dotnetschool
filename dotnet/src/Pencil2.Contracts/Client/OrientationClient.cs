@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Net.Http.Json;
 using System.Text;
 using System.Text.Json;
+using Pencil2.Application.Profile;
 
 namespace Pencil2.Contracts.Client;
 
@@ -70,12 +71,39 @@ public sealed class OrientationScreenHttpClient
         return SendGetAsync<OrientationScreenResponse>(path.ToString(), scope, ct);
     }
 
-    private async Task<TResponse> SendGetAsync<TResponse>(
-        string relativePath,
+    public Task<OrientationOperationOutcome> SaveChoicesAsync(
+        SaveOrientationChoicesRequest request,
         OrientationCallScope scope,
+        string? operationId = null,
+        CancellationToken ct = default) =>
+        SendPostAsync<SaveOrientationChoicesRequest, OrientationOperationOutcome>(
+            "/api/v1/orientation/choices", request, scope, operationId, ct);
+
+    public Task<OrientationOperationOutcome> ApproveDecisionAsync(
+        ApproveOrientationDecisionRequest request,
+        OrientationCallScope scope,
+        string? operationId = null,
+        CancellationToken ct = default) =>
+        SendPostAsync<ApproveOrientationDecisionRequest, OrientationOperationOutcome>(
+            "/api/v1/orientation/approve", request, scope, operationId, ct);
+
+    public Task<OrientationOperationOutcome> ReopenDecisionAsync(
+        ReopenOrientationDecisionRequest request,
+        OrientationCallScope scope,
+        string? operationId = null,
+        CancellationToken ct = default) =>
+        SendPostAsync<ReopenOrientationDecisionRequest, OrientationOperationOutcome>(
+            "/api/v1/orientation/reopen", request, scope, operationId, ct);
+
+    private async Task<TResponse> SendPostAsync<TRequest, TResponse>(
+        string relativePath,
+        TRequest payload,
+        OrientationCallScope scope,
+        string? operationId,
         CancellationToken ct)
     {
-        using HttpRequestMessage request = CreateRequest(relativePath, scope);
+        using HttpRequestMessage request = CreateRequest(HttpMethod.Post, relativePath, scope, operationId);
+        request.Content = JsonContent.Create(payload, options: JsonOptions);
         using HttpResponseMessage response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
         ObserveConfigVersion(response);
         if (!response.IsSuccessStatusCode)
@@ -90,13 +118,35 @@ public sealed class OrientationScreenHttpClient
             "Server returned an empty JSON response.");
     }
 
-    private static HttpRequestMessage CreateRequest(string relativePath, OrientationCallScope scope)
+    private async Task<TResponse> SendGetAsync<TResponse>(
+        string relativePath,
+        OrientationCallScope scope,
+        CancellationToken ct)
     {
-        HttpRequestMessage request = new(HttpMethod.Get, new Uri(relativePath.TrimStart('/'), UriKind.Relative));
+        using HttpRequestMessage request = CreateRequest(HttpMethod.Get, relativePath, scope, operationId: null);
+        using HttpResponseMessage response = await _httpClient.SendAsync(request, ct).ConfigureAwait(false);
+        ObserveConfigVersion(response);
+        if (!response.IsSuccessStatusCode)
+        {
+            throw await CreateApiExceptionAsync(response, ct).ConfigureAwait(false);
+        }
+
+        TResponse? result = await response.Content.ReadFromJsonAsync<TResponse>(JsonOptions, ct).ConfigureAwait(false);
+        return result ?? throw new Pencil2ApiException(
+            response.StatusCode,
+            "EMPTY_RESPONSE",
+            "Server returned an empty JSON response.");
+    }
+
+    private static HttpRequestMessage CreateRequest(
+        HttpMethod method, string relativePath, OrientationCallScope scope, string? operationId)
+    {
+        HttpRequestMessage request = new(method, new Uri(relativePath.TrimStart('/'), UriKind.Relative));
         AttachOptionalHeader(request, Pencil2HttpHeaders.SessionToken, scope.SessionToken);
         AttachOptionalHeader(request, Pencil2HttpHeaders.CycleCode, scope.CycleCode);
         AttachOptionalHeader(request, Pencil2HttpHeaders.SchoolYear, scope.SchoolYear);
         AttachOptionalHeader(request, Pencil2HttpHeaders.AppVersion, scope.AppVersion);
+        AttachOptionalHeader(request, Pencil2HttpHeaders.OperationId, operationId);
         return request;
     }
 

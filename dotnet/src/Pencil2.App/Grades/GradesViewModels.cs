@@ -37,6 +37,14 @@ public sealed class GradeRowViewModel : ObservableObject
     }
 
     public int Id { get; set; }
+
+    /// <summary>
+    /// Revision stamp (updated_at) of the grade record as loaded from the opened
+    /// sheet; carried into the next save so a concurrent edit conflicts instead of
+    /// being overwritten. Null for a locally created row with no stored record.
+    /// </summary>
+    public DateTime? OriginalUpdatedAt { get; set; }
+
     public string StudentCode { get; set; } = string.Empty;
     public string StudentName { get; set; } = string.Empty;
     public string Subject { get; set; } = string.Empty;
@@ -513,6 +521,7 @@ public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivati
                 var vm = new GradeRowViewModel(() => MarkDirty())
                 {
                     Id = row.Id,
+                    OriginalUpdatedAt = row.UpdatedAt,
                     StudentCode = row.StudentCode,
                     StudentName = studentName ?? string.Empty,
                     Subject = row.Subject,
@@ -634,6 +643,20 @@ public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivati
                 Semester = row.Semester,
                 Grade = row.Grade,
             };
+
+            // DB-03: carry the revision opened with this sheet into the write.
+            // A row with no stored record must still be absent when it lands.
+            if (row.Id > 0)
+            {
+                record.ExpectedUpdatedAt =
+                    row.OriginalUpdatedAt is { } stamp && stamp != DateTime.MinValue
+                        ? stamp
+                        : null;
+            }
+            else
+            {
+                record.ExpectAbsent = true;
+            }
             string? code = GradeEntryValidation.Validate(record);
             if (code is not null)
             {
@@ -650,16 +673,29 @@ public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivati
         try
         {
             // One atomic batch, attributed to the signed-in user by GradeService.
-            await grades.SaveManyAsync(records, ct).ConfigureAwait(true);
+            // Each record carries the revision opened with this sheet (DB-03);
+            // the write results refresh it below so a later edit in this same
+            // session does not conflict with this save.
+            IReadOnlyList<GradeWriteResult> results =
+                await grades.SaveManyWithResultsAsync(records, ct).ConfigureAwait(true);
             foreach (var row in dirtyRows)
             {
                 row.MarkClean();
             }
+            RefreshRowRevisions(dirtyRows, records, results);
             ClearDirty();
             StatusMessage = $"{records.Count} نتيجة محفوظة";
         }
         catch (OperationCanceledException)
         {
+        }
+        catch (BusinessRuleException ex) when (
+            string.Equals(ex.Code, "CONCURRENT_CHANGE", StringComparison.Ordinal))
+        {
+            // Another session committed first and its value remains. Keep the
+            // edits dirty so the operator can reload the sheet and reapply.
+            DescribeError(ex);
+            StatusMessage = "تم تعديل سجل النقطة في جلسة أخرى؛ أعد تحميل كشف النقط ثم حاول مجدداً.";
         }
         catch (Exception ex)
         {
@@ -901,6 +937,51 @@ public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivati
                 StatusMessage = "غيّرت معايير التصفية؛ أعد تحميل كشف النقط قبل الحفظ.";
             }
             RaisePagingCommandsChanged();
+        }
+    }
+
+    private static void RefreshRowRevisions(
+        List<GradeRowViewModel> rows,
+        List<GradeRecord> records,
+        IReadOnlyList<GradeWriteResult> results)
+    {
+        if (results.Count == 0)
+        {
+            return;
+        }
+
+        var byGradeId = new Dictionary<int, GradeWriteResult>();
+        foreach (GradeWriteResult result in results)
+        {
+            if (result.GradeId > 0)
+            {
+                byGradeId[result.GradeId] = result;
+            }
+        }
+
+        for (int i = 0; i < rows.Count; i++)
+        {
+            GradeWriteResult? result = null;
+            if (records[i].Id > 0)
+            {
+                byGradeId.TryGetValue(records[i].Id, out result);
+            }
+
+            result ??= i < results.Count ? results[i] : null;
+            if (result is null)
+            {
+                continue;
+            }
+
+            if (result.GradeId > 0)
+            {
+                rows[i].Id = result.GradeId;
+            }
+
+            if (result.UpdatedAt is { } stamp)
+            {
+                rows[i].OriginalUpdatedAt = stamp;
+            }
         }
     }
 

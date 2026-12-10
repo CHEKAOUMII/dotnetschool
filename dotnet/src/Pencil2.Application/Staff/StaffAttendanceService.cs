@@ -86,6 +86,7 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
         string year = await _schoolYears.RequireActiveAsync(ct).ConfigureAwait(false);
         string cycle = _guard.Require(AcademicWriteIntent.ForYear(Capability.StaffWrite, year));
         Validate(request, year);
+        RequireRequestedTeacherInScope(request, year, cycle, ct);
 
         bool isLate = request.Type == AttendanceType.Late;
         AbsencePeriod period = isLate ? AbsencePeriod.FullDay : NormalizePeriod(request.Period);
@@ -153,6 +154,9 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
             {
                 throw new BusinessRuleException("لا يمكن تعديل سجل لا ينتمي إلى سنة الجلسة");
             }
+
+            RequirePersistedTeacherInScope(existing, year, cycle, innerCt);
+            RequireRequestedTeacherInScope(request, year, cycle, innerCt);
 
             IReadOnlyList<StaffLesson> lessons = await RequireTeacherLessonsAsync(request, year, cycle, innerCt).ConfigureAwait(false);
 
@@ -226,6 +230,8 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
             {
                 throw new BusinessRuleException("لا يمكن حذف سجل لا ينتمي إلى سنة الجلسة");
             }
+
+            RequirePersistedTeacherInScope(existing, year, cycle, innerCt);
 
             await _repo.DeleteAsync(id, innerCt).ConfigureAwait(false);
 
@@ -501,6 +507,52 @@ public sealed class StaffAttendanceService : IStaffAttendanceService
     }
 
     // ── Helpers ──
+
+    /// <summary>
+    /// The stored teacher must belong to the session school year and the actor's
+    /// active education cycle. A missing or out-of-scope row is reported as not
+    /// found so the id alone does not reveal another cycle's record.
+    /// </summary>
+    private void RequirePersistedTeacherInScope(
+        StaffAttendanceRecord existing, string year, string cycle, CancellationToken ct)
+    {
+        if (!IsTeacherInActiveCycle(TeacherIdentity.Normalize(existing.TeacherId, existing.TeacherName), year, cycle, ct))
+        {
+            throw new BusinessRuleException("لم يتم العثور على السجل");
+        }
+    }
+
+    private void RequireRequestedTeacherInScope(
+        StaffAttendanceSaveRequest request, string year, string cycle, CancellationToken ct)
+    {
+        if (!IsTeacherInActiveCycle(TeacherIdentity.Normalize(request.TeacherId, request.TeacherName), year, cycle, ct))
+        {
+            throw new BusinessRuleException("الأستاذ(ة) غير مرتبط بالسلك التعليمي والسنة الدراسية الحاليين");
+        }
+    }
+
+    private bool IsTeacherInActiveCycle(TeacherIdentity identity, string year, string cycle, CancellationToken ct)
+    {
+        int? teacherId = identity.Id is > 0 ? identity.Id : ResolveUnambiguousTeacherId(identity.Name, year, ct);
+        return teacherId is > 0
+            && _teachers.ListActiveForCycle(year, cycle, ct).Any(teacher => teacher.Id == teacherId.Value);
+    }
+
+    private int? ResolveUnambiguousTeacherId(string name, string year, CancellationToken ct)
+    {
+        if (name.Length == 0)
+        {
+            return null;
+        }
+
+        // Check the year roster before filtering by cycle so a namesake cannot confer access.
+        int[] matchingIds = _teachers.List(year, ct)
+            .Where(teacher => string.Equals(teacher.FullName.Trim(), name, StringComparison.Ordinal))
+            .Select(teacher => teacher.Id)
+            .Take(2)
+            .ToArray();
+        return matchingIds.Length == 1 ? matchingIds[0] : null;
+    }
 
     private async Task<IReadOnlyList<StaffLesson>> RequireTeacherLessonsAsync(
         StaffAttendanceSaveRequest request, string year, string cycle, CancellationToken ct)

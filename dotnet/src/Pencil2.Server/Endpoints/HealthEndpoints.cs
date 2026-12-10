@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Options;
 using Pencil2.Contracts;
 using Pencil2.Infrastructure.Data;
@@ -27,24 +28,30 @@ public static class HealthEndpoints
 
     private static async Task<IResult> GetLivenessAsync(
         HttpContext httpContext,
+        IHostEnvironment environment,
         TimeProvider clock,
         IConfigVersionService configVersion,
         CancellationToken ct)
     {
+        if (environment.IsProduction())
+        {
+            return WriteStatus("ok", string.Empty, clock.GetUtcNow(), 0, ready: true);
+        }
+
         string providerName = await ResolveProviderNameAsync(httpContext.RequestServices, ct)
             .ConfigureAwait(false);
 
-        HealthStatusResponse response = new(
+        return WriteStatus(
             "ok",
             providerName,
             clock.GetUtcNow(),
-            configVersion.CurrentVersion);
-
-        return Results.Ok(response);
+            configVersion.CurrentVersion,
+            ready: true);
     }
 
     private static async Task<IResult> GetReadinessAsync(
         HttpContext httpContext,
+        IHostEnvironment environment,
         IDbContextFactory<Pencil2DbContext> dbFactory,
         TimeProvider clock,
         IConfigVersionService configVersion,
@@ -78,15 +85,28 @@ public static class HealthEndpoints
             canConnect = false;
         }
 
-        HealthStatusResponse response = new(
+        return WriteStatus(
             canConnect ? "ok" : "unavailable",
-            providerName,
+            environment.IsProduction() ? string.Empty : providerName,
             clock.GetUtcNow(),
-            configVersion.CurrentVersion);
+            environment.IsProduction() ? 0 : configVersion.CurrentVersion,
+            canConnect);
+    }
 
-        return canConnect
-            ? Results.Ok(response)
-            : Results.Json(response, statusCode: StatusCodes.Status503ServiceUnavailable);
+    /// <summary>
+    /// Production probes keep the response shape and blank the database provider and config version.
+    /// Other environments keep both so existing acceptance checks can read them.
+    /// </summary>
+    private static IResult WriteStatus(
+        string status,
+        string providerName,
+        DateTimeOffset serverTimeUtc,
+        long configVersion,
+        bool ready)
+    {
+        HealthStatusResponse response = new(status, providerName, serverTimeUtc, configVersion);
+        int statusCode = ready ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable;
+        return Results.Json(response, statusCode: statusCode);
     }
 
     private static async Task<string> ResolveProviderNameAsync(

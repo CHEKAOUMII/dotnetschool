@@ -33,6 +33,8 @@ public sealed class TeacherEditorViewModel : PageViewModel
 {
     private readonly TeacherService _teachers;
     private readonly IMessageService? _messages;
+
+    internal bool IsRemote => _teachers.IsRemote;
     private readonly ISchoolYearProvider? _schoolYears;
     private readonly IActorProvider? _actors;
     private readonly ICorrectionSessionEvents? _correctionSessionEvents;

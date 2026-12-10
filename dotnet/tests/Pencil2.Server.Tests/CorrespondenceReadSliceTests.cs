@@ -289,6 +289,7 @@ public sealed class CorrespondenceReadSliceTests : IAsyncLifetime
                 builder.UseSetting("Database:Provider", "Sqlite");
                 builder.UseSetting("Database:ConnectionString", dbPath);
                 builder.UseSetting("Server:MinClientVersion", "0.1.0");
+                builder.UseSetting("Server:AuthRateLimitPermitLimit", "10000");
             }
         }
 

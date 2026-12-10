@@ -98,7 +98,7 @@ public interface IRosterArchiveStore
         string schoolYear, string cycleCode, RosterListScope scope, CancellationToken ct);
 
     Task<RosterArchiveCandidate?> FindStudentByCodeAsync(
-        string code, string schoolYear, CancellationToken ct);
+        string code, string schoolYear, string cycleCode, CancellationToken ct);
 
     Task<RosterArchiveResult> ArchiveStudentAsync(
         RosterArchiveRequest request, DateTime archivedAt, long? actorUserId, CancellationToken ct);
@@ -162,10 +162,10 @@ public sealed class RosterArchiveService(
     }
 
     public Task<RosterArchiveCandidate?> FindStudentByCodeAsync(
-        string code, string schoolYear, CancellationToken ct = default)
+        string code, string schoolYear, string cycleCode, CancellationToken ct = default)
     {
-        string year = StudentValidation.RequireSchoolYear(schoolYear);
-        return store.FindStudentByCodeAsync(code.Trim(), year, ct);
+        var (year, cycle) = RequireScope(schoolYear, cycleCode);
+        return store.FindStudentByCodeAsync(code.Trim(), year, cycle, ct);
     }
 
     public Task<RosterArchiveResult> ArchiveStudentAsync(RosterArchiveRequest request, CancellationToken ct = default)

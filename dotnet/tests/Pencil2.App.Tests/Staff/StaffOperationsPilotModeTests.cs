@@ -685,7 +685,7 @@ public sealed class StaffOperationsPilotModeTests
             SessionToken = "session-token";
             return Task.FromResult(new LoginResponse(
                 "session-token",
-                FixedNow.AddHours(1),
+                DateTimeOffset.UtcNow.AddHours(1),
                 new SessionInfoDto(1, "principal", null, Roles.Principal, false, [CycleCodes.Collegial], Year, 1)));
         }
 
