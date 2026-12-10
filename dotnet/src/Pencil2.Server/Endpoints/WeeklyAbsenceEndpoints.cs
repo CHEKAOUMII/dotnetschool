@@ -1,9 +1,12 @@
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.Absences;
+using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
 using Pencil2.Contracts;
+using Pencil2.Domain.Absences;
 using Pencil2.Domain.Common;
 using Pencil2.Infrastructure.Data;
+using Pencil2.Server.Reliability;
 using Pencil2.Server.Security;
 
 namespace Pencil2.Server.Endpoints;
@@ -19,6 +22,15 @@ internal static class WeeklyAbsenceEndpoints
         group.MapGet("/catalog", CatalogAsync);
         group.MapGet("/section", SectionAsync);
         app.MapGet("/api/v1/absences/students/register", AnnualRegisterAsync);
+        app.MapPost("/api/v1/absences/students/save", SaveAnnualAbsenceAsync)
+            .WithMetadata(new IdempotencyMetadata("absences.annual.save", Capability.AbsencesWrite, IdempotencyTransactionMode.AfterHandler))
+            .AddEndpointFilter<IdempotencyEndpointFilter>();
+        app.MapDelete("/api/v1/absences/students/{id:long}", DeleteAnnualAbsenceAsync)
+            .WithMetadata(new IdempotencyMetadata("absences.annual.delete", Capability.AbsencesWrite, IdempotencyTransactionMode.AfterHandler))
+            .AddEndpointFilter<IdempotencyEndpointFilter>();
+        app.MapPost("/api/v1/absences/students/delete-year", DeleteAnnualAbsencesByYearAsync)
+            .WithMetadata(new IdempotencyMetadata("absences.annual.delete-year", Capability.AbsencesWrite, IdempotencyTransactionMode.AfterHandler))
+            .AddEndpointFilter<IdempotencyEndpointFilter>();
     }
 
     private static async Task<IResult> AnnualRegisterAsync(string schoolYear, ServerRequestContextAccessor accessor,
@@ -27,6 +39,43 @@ internal static class WeeklyAbsenceEndpoints
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
             accessor, dbFactory, schoolYear, AnnualPageId, ct).ConfigureAwait(false);
         return Results.Ok(await absences.ListByYearAsync(context.SelectedSchoolYear!, ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> SaveAnnualAbsenceAsync(
+        Absence row, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
+        AbsenceService absences, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+        ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
+            accessor, dbFactory, row.SchoolYear, AnnualPageId, ct).ConfigureAwait(false);
+        row.SchoolYear = context.SelectedSchoolYear!;
+        row.CycleCode = context.ActiveCycleCode!;
+        var result = await absences.SaveOneAsync(row, ct).ConfigureAwait(false);
+        return Results.Ok(new AnnualAbsenceMutationResponse(result.Count));
+    }
+
+    private static async Task<IResult> DeleteAnnualAbsenceAsync(
+        long id, string schoolYear, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
+        AbsenceService absences, CancellationToken ct)
+    {
+        ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
+            accessor, dbFactory, schoolYear, AnnualPageId, ct).ConfigureAwait(false);
+        int affected = await absences.DeleteByIdAsync(
+            id, context.SelectedSchoolYear!, ct).ConfigureAwait(false);
+        return Results.Ok(new AnnualAbsenceMutationResponse(affected));
+    }
+
+    private static async Task<IResult> DeleteAnnualAbsencesByYearAsync(
+        AnnualAbsenceDeleteYearRequest request, ServerRequestContextAccessor accessor,
+        IDbContextFactory<Pencil2DbContext> dbFactory, AbsenceService absences, IAbsenceRepository repo,
+        IAcademicWriteGuard guard, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
+            accessor, dbFactory, request.SchoolYear, AnnualPageId, ct).ConfigureAwait(false);
+        guard.Require(AcademicWriteIntent.ForYear(Capability.AbsencesWrite, context.SelectedSchoolYear!));
+        int affected = await repo.DeleteByYearAsync(context.SelectedSchoolYear!, context.ActiveCycleCode!, ct).ConfigureAwait(false);
+        return Results.Ok(new AnnualAbsenceMutationResponse(affected));
     }
 
     private static async Task<IResult> CatalogAsync(string schoolYear, ServerRequestContextAccessor accessor,

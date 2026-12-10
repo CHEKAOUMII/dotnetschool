@@ -13,19 +13,28 @@ public interface ICalculationIssuanceStore
     Task<CalculationIssuanceRecord> PrepareAsync(CalculationIssuanceRecord record, CancellationToken ct = default);
 
     /// <summary>
-    /// Updates status to submitted after successful submission to the printer queue.
+    /// Records submission after the printer queue accepts the document. An exact
+    /// terminal repeat returns the stored outcome; a different terminal request conflicts.
     /// </summary>
-    Task MarkSubmittedAsync(int id, string? destination, CancellationToken ct = default);
+    Task<CalculationIssuanceRecord> MarkSubmittedAsync(
+        int id,
+        string? destination,
+        CancellationToken ct = default);
 
     /// <summary>
-    /// Updates status to cancelled when user cancels the print dialog.
+    /// Records cancellation when the user cancels the print dialog. An exact repeat
+    /// returns the stored outcome.
     /// </summary>
-    Task MarkCancelledAsync(int id, CancellationToken ct = default);
+    Task<CalculationIssuanceRecord> MarkCancelledAsync(int id, CancellationToken ct = default);
 
     /// <summary>
-    /// Updates status to failed when printer throws or prints fails.
+    /// Records a printer failure. An exact repeat with the same reason returns the
+    /// stored outcome.
     /// </summary>
-    Task MarkFailedAsync(int id, string failureReason, CancellationToken ct = default);
+    Task<CalculationIssuanceRecord> MarkFailedAsync(
+        int id,
+        string failureReason,
+        CancellationToken ct = default);
 
     Task<CalculationIssuanceRecord?> GetByIdAsync(int id, CancellationToken ct = default);
 
@@ -99,7 +108,7 @@ public interface ICalculationIssuanceStore
     /// <summary>
     /// Marks submitted only when the actor is entitled to the record's cycle.
     /// </summary>
-    Task AuthorizedMarkSubmittedAsync(
+    Task<CalculationIssuanceRecord> AuthorizedMarkSubmittedAsync(
         int id,
         string? destination,
         Auth.ActorContext? actor,
@@ -109,7 +118,7 @@ public interface ICalculationIssuanceStore
     /// <summary>
     /// Marks cancelled only when the actor is entitled to the record's cycle.
     /// </summary>
-    Task AuthorizedMarkCancelledAsync(
+    Task<CalculationIssuanceRecord> AuthorizedMarkCancelledAsync(
         int id,
         Auth.ActorContext? actor,
         CancellationToken ct = default) =>
@@ -118,7 +127,7 @@ public interface ICalculationIssuanceStore
     /// <summary>
     /// Marks failed only when the actor is entitled to the record's cycle.
     /// </summary>
-    Task AuthorizedMarkFailedAsync(
+    Task<CalculationIssuanceRecord> AuthorizedMarkFailedAsync(
         int id,
         string failureReason,
         Auth.ActorContext? actor,

@@ -22,6 +22,48 @@ public sealed class RosterArchiveAndLetterCorrectionTests
     private static readonly DateOnly WrittenOn = new(2026, 9, 8);
 
     [Fact]
+    public async Task Neon03ArchivedStudentLookupCannotCrossEducationCycle()
+    {
+        await using ImportBatchTestDatabase db = await ImportBatchTestDatabase.CreateAsync();
+        var student = new Student
+        {
+            Code = "NEON-ARCHIVED-SYNTHETIC",
+            FullName = "تلميذ مؤرشف اصطناعي",
+            SchoolYear = Year,
+            CycleCode = Cycle,
+            BirthPlace = "فاس",
+            ArchivedAt = new DateTime(2026, 9, 1, 0, 0, 0, DateTimeKind.Utc),
+        };
+        var currentStudent = new Student
+        {
+            Code = "NEON-CURRENT-SYNTHETIC",
+            FullName = "تلميذ حالي اصطناعي",
+            SchoolYear = Year,
+            CycleCode = Cycle,
+            BirthPlace = "مكناس",
+        };
+        await using (Pencil2DbContext seed = db.Open())
+        {
+            seed.Students.AddRange(student, currentStudent);
+            await seed.SaveChangesAsync();
+        }
+
+        RosterArchiveService archive = ArchiveService(db);
+
+        RosterArchiveCandidate? sameCycle = await archive.FindStudentByCodeAsync(
+            student.Code, Year, Cycle);
+        RosterArchiveCandidate? otherCycle = await archive.FindStudentByCodeAsync(
+            student.Code, Year, CycleCodes.Collegial);
+        RosterArchiveCandidate? current = await archive.FindStudentByCodeAsync(
+            currentStudent.Code, Year, Cycle);
+
+        Assert.NotNull(sameCycle);
+        Assert.Equal(student.Id, sameCycle!.Id);
+        Assert.Null(otherCycle);
+        Assert.Null(current);
+    }
+
+    [Fact]
     public async Task ArchivingHidesTheCurrentRosterAndKeepsHistoryAndIdentity()
     {
         await using ImportBatchTestDatabase db = await ImportBatchTestDatabase.CreateAsync();

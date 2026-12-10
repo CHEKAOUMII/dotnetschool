@@ -118,12 +118,12 @@ public sealed class CorrespondenceViewModel : PageViewModel, IPageActivation
         RefreshCommand = GuardedCommand(RefreshAsync);
         SaveCommand = GuardedCommand<CorrespondenceLetter>(
             (letter, ct) => SaveAsync(letter!, ct),
-            _ => !IsPilotMode && !IsReadOnly);
+            _ => !IsPilotWriteBlocked && !IsReadOnly);
         MarkPrintedCommand = GuardedCommand<long>(
             (id, ct) => MarkPrintedAsync(id, ct),
-            _ => !IsPilotMode && !IsReadOnly);
-        PreviewCommand = GuardedCommand(PreviewAsync, () => !IsPilotMode && !IsBusy && CanOutput);
-        PrintCommand = GuardedCommand(PrintAsync, () => !IsPilotMode && !IsBusy && !IsReadOnly && CanOutput);
+            _ => !IsPilotWriteBlocked && !IsReadOnly);
+        PreviewCommand = GuardedCommand(PreviewAsync, () => !IsPilotWriteBlocked && !IsBusy && CanOutput);
+        PrintCommand = GuardedCommand(PrintAsync, () => !IsPilotWriteBlocked && !IsBusy && !IsReadOnly && CanOutput);
         ClearFiltersCommand = GuardedSyncCommand(ClearFilters, () => HasActiveFilters);
         PropertyChanged += (_, args) =>
         {
@@ -136,6 +136,8 @@ public sealed class CorrespondenceViewModel : PageViewModel, IPageActivation
     }
 
     public bool IsPilotMode => _pilotReader is not null || _pilotSession is { IsPilotMode: true };
+
+    private bool IsPilotWriteBlocked => IsPilotMode && _pilotReader?.SupportsWrites != true;
 
     public bool IsHistoryExpanded
     {
@@ -378,7 +380,7 @@ public sealed class CorrespondenceViewModel : PageViewModel, IPageActivation
     public bool ShowEmptyClearFilters => HasAnyAbsenceData && HasActiveFilters;
     public int SelectedCandidateCount => Candidates.Count(row => row.IsSelected);
     public bool HasSelectedCandidates => SelectedCandidateCount > 0;
-    public bool CanOutput => !IsPilotMode
+    public bool CanOutput => !IsPilotWriteBlocked
         && _documents is not null
         && MinimumHours.HasValue
         && HasSelectedCandidates
@@ -461,15 +463,18 @@ public sealed class CorrespondenceViewModel : PageViewModel, IPageActivation
                         response.CycleCode,
                         item.Printed))
                     .ToList();
+                _summaries = response.Summaries ?? [];
+                _sectionCatalog = (response.SectionCatalog ?? [])
+                    .Select(s => (s.Section, string.IsNullOrWhiteSpace(s.Level) ? (string?)null : s.Level))
+                    .ToArray();
             }
             catch
             {
                 Letters = [];
+                _summaries = [];
+                _sectionCatalog = [];
                 throw;
             }
-
-            _summaries = [];
-            _sectionCatalog = [];
         }
         else
         {
@@ -513,36 +518,56 @@ public sealed class CorrespondenceViewModel : PageViewModel, IPageActivation
         CorrespondenceLetter letter,
         CancellationToken ct = default)
     {
-        if (IsPilotMode)
+        if (IsPilotWriteBlocked)
         {
             throw UnsupportedPilotWrite();
         }
 
         using IDisposable busy = BeginBusy();
         letter.SchoolYear = SchoolYear;
-        long id = await _service!.SaveAsync(letter, ct).ConfigureAwait(true);
-        StatusMessage = "تم حفظ المراسلة";
-        Letters = await _service.ListByYearAsync(SchoolYear, ct).ConfigureAwait(true);
+        long id;
+        if (IsPilotMode && _pilotReader is not null)
+        {
+            id = await _pilotReader.SaveLetterAsync(letter, ct).ConfigureAwait(true);
+            StatusMessage = "تم حفظ المراسلة";
+            await RefreshAsync(ct).ConfigureAwait(true);
+        }
+        else
+        {
+            id = await _service!.SaveAsync(letter, ct).ConfigureAwait(true);
+            StatusMessage = "تم حفظ المراسلة";
+            Letters = await _service.ListByYearAsync(SchoolYear, ct).ConfigureAwait(true);
+        }
+
         return id;
     }
 
     public async Task MarkPrintedAsync(long id, CancellationToken ct = default)
     {
-        if (IsPilotMode)
+        if (IsPilotWriteBlocked)
         {
             throw UnsupportedPilotWrite();
         }
 
         using IDisposable busy = BeginBusy();
-        await _service!.MarkPrintedAsync(id, ct).ConfigureAwait(true);
-        StatusMessage = "تم تسجيل المراسلة كمطبوعة.";
-        Letters = await _service.ListByYearAsync(SchoolYear, ct).ConfigureAwait(true);
-        RebuildCandidates();
+        if (IsPilotMode && _pilotReader is not null)
+        {
+            await _pilotReader.MarkPrintedAsync(id, SchoolYear, ct).ConfigureAwait(true);
+            StatusMessage = "تم تسجيل المراسلة كمطبوعة.";
+            await RefreshAsync(ct).ConfigureAwait(true);
+        }
+        else
+        {
+            await _service!.MarkPrintedAsync(id, SchoolYear, ct).ConfigureAwait(true);
+            StatusMessage = "تم تسجيل المراسلة كمطبوعة.";
+            Letters = await _service.ListByYearAsync(SchoolYear, ct).ConfigureAwait(true);
+            RebuildCandidates();
+        }
     }
 
     private async Task PreviewAsync(CancellationToken ct)
     {
-        if (IsPilotMode)
+        if (IsPilotWriteBlocked)
         {
             return;
         }
@@ -562,7 +587,7 @@ public sealed class CorrespondenceViewModel : PageViewModel, IPageActivation
 
     private async Task PrintAsync(CancellationToken ct)
     {
-        if (IsPilotMode)
+        if (IsPilotWriteBlocked)
         {
             throw UnsupportedPilotWrite();
         }
@@ -589,14 +614,32 @@ public sealed class CorrespondenceViewModel : PageViewModel, IPageActivation
             })
             .ToList();
 
-        IReadOnlyList<long> ids = await _service!.SaveBatchAsync(drafts, token)
+        if (IsPilotMode && _pilotReader is not null)
+        {
+            IReadOnlyList<long> ids = await _pilotReader.SaveBatchAsync(drafts, token).ConfigureAwait(true);
+            bool submitted = await _documents.PrintCorrespondenceAsync(batch, token).ConfigureAwait(true);
+            if (submitted)
+            {
+                await _pilotReader.MarkPrintedBatchAsync(SchoolYear, ids, token).ConfigureAwait(true);
+                StatusMessage = $"تمت طباعة وتسجيل {batch.Letters.Count} مراسلة.";
+            }
+            else
+            {
+                StatusMessage = $"حفظت {batch.Letters.Count} مراسلة كمسودة لأن الطباعة أُلغيت.";
+            }
+
+            await RefreshAsync(token).ConfigureAwait(true);
+            return;
+        }
+
+        IReadOnlyList<long> localIds = await _service!.SaveBatchAsync(drafts, token)
             .ConfigureAwait(true);
-        bool submitted = await _documents
+        bool localSubmitted = await _documents
             .PrintCorrespondenceAsync(batch, token)
             .ConfigureAwait(true);
-        if (submitted)
+        if (localSubmitted)
         {
-            await _service.MarkPrintedBatchAsync(ids, token).ConfigureAwait(true);
+            await _service.MarkPrintedBatchAsync(localIds, SchoolYear, token).ConfigureAwait(true);
             StatusMessage = $"تمت طباعة وتسجيل {batch.Letters.Count} مراسلة.";
         }
         else
@@ -851,7 +894,7 @@ public sealed class CorrespondenceViewModel : PageViewModel, IPageActivation
 
     private void UpdateReadOnlyState()
     {
-        if (IsPilotMode)
+        if (IsPilotWriteBlocked)
         {
             IsReadOnly = true;
             ReadOnlyReason = "وضع القراءة فقط عبر الخادم المركزي؛ الحفظ والطباعة وتعليم المراسلات كمطبوعة غير متاحة.";

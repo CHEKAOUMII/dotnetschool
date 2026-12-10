@@ -3,6 +3,12 @@ namespace Pencil2.Contracts;
 /// <summary>Credentials payload for session sign-in.</summary>
 public sealed record LoginRequest(string UserName, string Password);
 
+/// <summary>Credentials for replacing a temporary password before sign-in completes.</summary>
+public sealed record ChangePasswordRequest(
+    string UserName,
+    string CurrentPassword,
+    string NewPassword);
+
 /// <summary>Authenticated session token and user context returned on sign-in.</summary>
 public sealed record LoginResponse(
     string SessionToken,

@@ -3,9 +3,11 @@ using System.Net.Http;
 using Pencil2.App.Services;
 using Pencil2.App.Services.Pilot;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Councils;
 using Pencil2.Contracts;
 using Pencil2.Contracts.Client;
 using Pencil2.Domain.Common;
+using Pencil2.Domain.Councils;
 
 namespace Pencil2.App.Councils;
 
@@ -14,15 +16,20 @@ namespace Pencil2.App.Councils;
 /// forwards <c>X-Config-Version</c> updates, handles 401 session invalidation, and verifies scope
 /// matching without touching local SQLite.
 /// </summary>
-public sealed class ClassCouncilPilotOverviewClient(PilotSessionState sessionState)
+public sealed class ClassCouncilPilotOverviewClient(
+    PilotSessionState sessionState,
+    PilotIdempotentOperationRunner? operations = null)
     : IClassCouncilOverviewClient, IDisposable
 {
     private readonly PilotSessionState _sessionState = sessionState ?? throw new ArgumentNullException(nameof(sessionState));
+    private readonly PilotIdempotentOperationRunner _operations = operations ?? new PilotIdempotentOperationRunner();
     private readonly object _httpGate = new();
     private HttpClient? _httpClient;
     private ClassCouncilOverviewHttpClient? _overviewClient;
     private Uri? _boundBaseUri;
     private bool _disposed;
+
+    public bool SupportsWrites => true;
 
     public async Task<ClassCouncilOverviewScopeResponse> GetScopeAsync(
         string schoolYear,
@@ -90,6 +97,74 @@ public sealed class ClassCouncilPilotOverviewClient(PilotSessionState sessionSta
         }
     }
 
+    public Task<ClassCouncilDecision> SaveDraftReviewAsync(
+        SaveClassCouncilReviewRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return ExecuteWriteAsync(
+            "councils.review",
+            request.SchoolYear,
+            request,
+            (http, scope, opId, token) => http.SaveDraftReviewAsync(request, scope, opId, token),
+            ct);
+    }
+
+    public Task<ApproveClassCouncilResult> ApproveDecisionsAsync(
+        ApproveClassCouncilRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return ExecuteWriteAsync(
+            "councils.approve",
+            request.SchoolYear,
+            request,
+            (http, scope, opId, token) => http.ApproveDecisionsAsync(request, scope, opId, token),
+            ct);
+    }
+
+    public Task<ClassCouncilDecision> CreateRevisionAsync(
+        ReviseClassCouncilDecisionRequest request, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return ExecuteWriteAsync(
+            "councils.revise",
+            request.SchoolYear,
+            request,
+            (http, scope, opId, token) => http.CreateRevisionAsync(request, scope, opId, token),
+            ct);
+    }
+
+    private Task<TResponse> ExecuteWriteAsync<TPayload, TResponse>(
+        string operationKey,
+        string schoolYear,
+        TPayload payload,
+        Func<ClassCouncilOverviewHttpClient, ClassCouncilOverviewCallScope, string, CancellationToken, Task<TResponse>> call,
+        CancellationToken ct)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        string trimmedYear = schoolYear.Trim();
+        (ClassCouncilOverviewHttpClient http, ClassCouncilOverviewCallScope callScope) = BindCallScope(trimmedYear);
+        return _operations.ExecuteAsync(
+            operationKey,
+            callScope.CycleCode ?? string.Empty,
+            trimmedYear,
+            payload,
+            async (operationId, token) =>
+            {
+                try
+                {
+                    TResponse response = await call(http, callScope, operationId, token).ConfigureAwait(false);
+                    SyncConfigVersion(http);
+                    return response;
+                }
+                catch (Pencil2ApiException apiEx) when (IsSessionInvalidation(apiEx))
+                {
+                    _sessionState.NotifyUnauthorized(callScope.SessionToken);
+                    throw;
+                }
+            },
+            ct);
+    }
+
     public void Dispose()
     {
         lock (_httpGate)
@@ -145,7 +220,7 @@ public sealed class ClassCouncilPilotOverviewClient(PilotSessionState sessionSta
                     StringComparison.OrdinalIgnoreCase) != 0)
             {
                 _httpClient?.Dispose();
-                _httpClient = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+                _httpClient = new HttpClient(PilotTransport.CreateHandler(_sessionState.Options))
                 {
                     BaseAddress = baseUri,
                     Timeout = TimeSpan.FromSeconds(_sessionState.Options.RequestTimeoutSeconds),

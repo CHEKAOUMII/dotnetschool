@@ -309,6 +309,32 @@ public sealed class EfStudentRepository : IStudentRepository
         return cyclesByCode;
     }
 
+    public async Task<IReadOnlyDictionary<string, string>> ListCodeCyclesAsync(
+        string schoolYear, IReadOnlyCollection<string> studentCodes, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(studentCodes);
+        string[] codes = studentCodes
+            .Where(code => !string.IsNullOrWhiteSpace(code))
+            .Select(code => code.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+        if (codes.Length == 0)
+        {
+            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        }
+
+        await using DbContextLease lease = _db.Lease();
+        List<(string Code, string CycleCode)> rows = await lease.Context.Students
+            .AsNoTracking()
+            .Where(s =>
+                s.SchoolYear == schoolYear
+                && s.ArchivedAt == null
+                && codes.Contains(s.Code))
+            .Select(s => new ValueTuple<string, string>(s.Code, s.CycleCode))
+            .ToListAsync(ct).ConfigureAwait(false);
+        return rows.ToDictionary(pair => pair.Code, pair => pair.CycleCode, StringComparer.OrdinalIgnoreCase);
+    }
+
     public async Task<bool> ExistsInAnyCycleAsync(
         string studentCode, string schoolYear, CancellationToken ct = default)
     {

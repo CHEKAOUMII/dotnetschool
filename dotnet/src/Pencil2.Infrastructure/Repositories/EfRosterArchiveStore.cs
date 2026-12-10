@@ -59,11 +59,16 @@ internal sealed class EfRosterArchiveStore(AmbientDbScope db) : IRosterArchiveSt
     }
 
     public async Task<RosterArchiveCandidate?> FindStudentByCodeAsync(
-        string code, string schoolYear, CancellationToken ct)
+        string code, string schoolYear, string cycleCode, CancellationToken ct)
     {
         await using DbContextLease lease = db.Lease();
         Student? student = await lease.Context.Students.AsNoTracking()
-            .FirstOrDefaultAsync(row => row.Code == code && row.SchoolYear == schoolYear, ct)
+            .FirstOrDefaultAsync(
+                row => row.Code == code
+                    && row.SchoolYear == schoolYear
+                    && row.CycleCode == cycleCode
+                    && row.ArchivedAt != null,
+                ct)
             .ConfigureAwait(false);
         return student is null
             ? null

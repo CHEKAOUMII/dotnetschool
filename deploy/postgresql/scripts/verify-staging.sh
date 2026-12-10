@@ -27,7 +27,7 @@ DEPLOY_DIR="$(cd "${SCRIPT_DIR}/.." && pwd)"
 REPO_ROOT="$(cd "${DEPLOY_DIR}/../.." && pwd)"
 ENV_STAGING="${DEPLOY_DIR}/.env.staging"
 WORK="${DEPLOY_DIR}/.staging-work"
-RUNTIME_IMAGE="mcr.microsoft.com/dotnet/runtime:10.0"
+RUNTIME_IMAGE="mcr.microsoft.com/dotnet/runtime:10.0@sha256:b724880e30980ccced5d2ec2d25bd878ea68bc03dd5fa366ba87ec918d424583"
 
 FRESH=0
 SKIP_API=0
@@ -127,6 +127,7 @@ export COMPOSE_FILE="docker-compose.yml$(compose_sep)docker-compose.staging.yml"
 export PENCIL2_DEPLOY_ENV_FILE="${ENV_STAGING}"
 export MOROCCO_SYNC_MODE=none
 export PENCIL2_SERVER_IMAGE="${PENCIL2_SERVER_IMAGE:-pencil2-server:staging}"
+export RESTORE_ROW_MINIMUMS="${RESTORE_ROW_MINIMUMS:-server_sessions:0,school_years:0,users:0,students:0,teachers:0}"
 printf -v PENCIL2_TARGET_POSTGRES_CS 'Host=127.0.0.1;Port=5432;Database="%s";Username="%s";Password="%s";Pooling=false' \
     "${POSTGRES_DB//\"/\"\"}" "${POSTGRES_USER//\"/\"\"}" "${POSTGRES_PASSWORD//\"/\"\"}"
 export PENCIL2_TARGET_POSTGRES_CS
@@ -137,6 +138,11 @@ WORK_MOUNT="$(docker_path "${WORK}")"
 
 compose() {
     docker compose --env-file "${ENV_STAGING}" "$@"
+}
+
+postgres_admin() {
+    PGPASSWORD="${POSTGRES_PASSWORD}" compose exec -e PGPASSWORD -T postgres \
+        psql -X -w -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -v ON_ERROR_STOP=1 "$@"
 }
 
 if [[ "${FRESH}" == "1" ]]; then
@@ -176,9 +182,9 @@ if [[ "${internal_flag}" != "true" ]]; then
     exit 1
 fi
 
-server_version="$(compose exec -T postgres psql -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -tAc "SHOW server_version;")"
+server_version="$(postgres_admin -tAc "SHOW server_version;")"
 server_version="$(printf '%s' "${server_version}" | tr -d '[:space:]')"
-collation="$(compose exec -T postgres psql -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -tAc "SELECT datcollate || '/' || datctype FROM pg_database WHERE datname = current_database();")"
+collation="$(postgres_admin -tAc "SELECT datcollate || '/' || datctype FROM pg_database WHERE datname = current_database();")"
 collation="$(printf '%s' "${collation}" | tr -d '[:space:]')"
 say "PostgreSQL ${server_version}; collation ${collation}; published ports ${published_ports}."
 
@@ -191,7 +197,7 @@ if [[ "${collation}" != "C/C" ]]; then
     exit 1
 fi
 
-app_restricted="$(compose exec -T postgres psql -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -v ON_ERROR_STOP=1 -tA -v app_user="${POSTGRES_APP_USER}" <<'EOSQL'
+app_restricted="$(postgres_admin -tA -v app_user="${POSTGRES_APP_USER}" <<'EOSQL'
 SELECT (NOT (rolsuper OR rolcreatedb OR rolcreaterole OR rolbypassrls)
     AND NOT has_schema_privilege(rolname, 'public', 'CREATE'))::text
 FROM pg_roles WHERE rolname = :'app_user';
@@ -203,12 +209,43 @@ if [[ "${app_restricted}" != "true" ]]; then
     exit 1
 fi
 
+public_hardened="$(
+    postgres_admin -tA -v app_user="${POSTGRES_APP_USER}" \
+        -v connection_limit="${POSTGRES_APP_CONNECTION_LIMIT:-40}" <<'EOSQL'
+SELECT (
+    NOT EXISTS (
+        SELECT 1
+        FROM pg_database d
+        CROSS JOIN LATERAL aclexplode(COALESCE(d.datacl, acldefault('d', d.datdba))) acl
+        WHERE d.datname = current_database() AND acl.grantee = 0
+    )
+    AND NOT EXISTS (
+        SELECT 1
+        FROM pg_namespace n
+        CROSS JOIN LATERAL aclexplode(COALESCE(n.nspacl, acldefault('n', n.nspowner))) acl
+        WHERE n.nspname = 'public' AND acl.grantee = 0
+    )
+    AND (SELECT rolconnlimit = :'connection_limit'::integer FROM pg_roles WHERE rolname = :'app_user')
+    AND string_to_array(current_setting('log_connections'), ',') @> ARRAY['receipt','authentication','authorization']
+    AND current_setting('log_disconnections') = 'on'
+    AND NOT EXISTS (SELECT 1 FROM pg_hba_file_rules WHERE auth_method = 'trust' OR error IS NOT NULL)
+)::text;
+EOSQL
+)"
+public_hardened="$(printf '%s' "${public_hardened}" | tr -d '[:space:]')"
+if [[ "${public_hardened}" != "true" ]]; then
+    echo "ERROR: Staging database privileges, limits, logging, or authentication did not pass verification." >&2
+    exit 1
+fi
+
 say "Publishing the staging helper and Pencil2.Migrator for ${PUBLISH_RID}."
 dotnet publish "${REPO_ROOT}/dotnet/tools/Pencil2.StagingVerify/Pencil2.StagingVerify.csproj" \
     -c Release -r "${PUBLISH_RID}" --self-contained false \
+    -p:DebugType=None -p:DebugSymbols=false \
     -o "${WORK}/publish/staging"
 dotnet publish "${REPO_ROOT}/dotnet/src/Pencil2.Migrator/Pencil2.Migrator.csproj" \
     -c Release -r "${PUBLISH_RID}" --self-contained false \
+    -p:DebugType=None -p:DebugSymbols=false \
     -o "${WORK}/publish/migrator"
 
 run_on_postgres_net() {
@@ -236,7 +273,7 @@ fi
 domain_rows() {
     local total=0
     local tables table count
-    tables="$(compose exec -T postgres psql -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -tAc "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '__EFMigrationsHistory' AND tablename !~ '^server_' ORDER BY 1;")"
+    tables="$(postgres_admin -tAc "SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> '__EFMigrationsHistory' AND tablename !~ '^server_' ORDER BY 1;")"
     while IFS= read -r table; do
         table="${table//$'\r'/}"
         table="${table#"${table%%[![:space:]]*}"}"
@@ -248,7 +285,7 @@ domain_rows() {
             echo "ERROR: refusing to count unexpected table name '${table}'." >&2
             exit 1
         fi
-        count="$(compose exec -T postgres psql -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -tAc "SELECT count(*) FROM public.\"${table}\";")"
+        count="$(postgres_admin -tAc "SELECT count(*) FROM public.\"${table}\";")"
         count="${count//$'\r'/}"
         count="${count//[[:space:]]/}"
         total=$((total + count))
@@ -341,7 +378,7 @@ else
     export AGE_RECIPIENT
     export AGE_IDENTITY_FILE="${WORK}/age/age.key"
     export BACKUP_DIR="${WORK}/backups"
-    MIN_TABLES="$(compose exec -T postgres psql -U "${POSTGRES_USER}" -d "${POSTGRES_DB}" -tAc "SELECT count(*) FROM pg_tables WHERE schemaname = 'public';")"
+    MIN_TABLES="$(postgres_admin -tAc "SELECT count(*) FROM pg_tables WHERE schemaname = 'public';")"
     MIN_TABLES="$(printf '%s' "${MIN_TABLES}" | tr -d '[:space:]')"
     export MIN_TABLES
     say "Running encrypted backup and disposable restore verification (public recipient ${AGE_RECIPIENT})."
@@ -358,11 +395,14 @@ else
     say "Publishing Pencil2.Server and starting it on 127.0.0.1:18080."
     dotnet publish "${REPO_ROOT}/dotnet/src/Pencil2.Server/Pencil2.Server.csproj" \
         -c Release -r "${PUBLISH_RID}" --self-contained false \
+        -p:DebugType=None -p:DebugSymbols=false \
         -o "${WORK}/publish/server"
     docker build \
         -f "$(docker_path "${DEPLOY_DIR}/Dockerfile.server-runtime")" \
         -t "${PENCIL2_SERVER_IMAGE}" \
         "$(docker_path "${WORK}/publish/server")"
+    docker run --rm --entrypoint /bin/bash "${PENCIL2_SERVER_IMAGE}" -ec \
+        'test ! -e /app/Dockerfile && test ! -e /app/appsettings.Development.json && ! find /app -type f \( -name "*.pdb" -o -name "*.xml" -o -name "*.map" \) -print -quit | grep -q .'
     compose up -d pencil2-server
 
     fetch_url() {

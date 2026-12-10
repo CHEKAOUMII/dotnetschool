@@ -487,7 +487,19 @@ public sealed class StudentManagementPilotModeTests
                 .Where(s => s.SchoolYear == schoolYear)
                 .ToDictionary(s => s.Code, s => s.CycleCode, StringComparer.OrdinalIgnoreCase);
             bool exists = !string.IsNullOrWhiteSpace(studentCode) && cycles.ContainsKey(studentCode);
-            return Task.FromResult(new StudentCodeIndexResponse(entries, cycles, exists));
+            return Task.FromResult(new StudentCodeIndexResponse(entries, exists));
+        }
+
+        public Task<StudentCodeCycleLookupResponse> GetCodeCycleLookupAsync(
+            StudentCodeCycleLookupRequest request,
+            StudentManagementCallScope scope,
+            CancellationToken ct = default)
+        {
+            string[] foreignCodes = DetailsById.Values
+                .Where(s => s.SchoolYear == request.SchoolYear && s.CycleCode != scope.CycleCode
+                    && request.StudentCodes.Contains(s.Code, StringComparer.OrdinalIgnoreCase))
+                .Select(s => s.Code).ToArray();
+            return Task.FromResult(new StudentCodeCycleLookupResponse(foreignCodes));
         }
 
         public Task<StudentRegisterSaveResponse> SaveStudentAsync(
@@ -684,7 +696,7 @@ public sealed class StudentManagementPilotModeTests
         {
             SessionToken = "pilot-token";
             SessionInfoDto info = new(1, request.UserName, null, role, false, [CycleCodes.Collegial, CycleCodes.Qualifiant], CurrentYear, 1);
-            return Task.FromResult(new LoginResponse(SessionToken, FixedNow.AddHours(1), info));
+            return Task.FromResult(new LoginResponse(SessionToken, DateTimeOffset.UtcNow.AddHours(1), info));
         }
 
         public Task LogoutAsync(CancellationToken ct = default) => Task.CompletedTask;

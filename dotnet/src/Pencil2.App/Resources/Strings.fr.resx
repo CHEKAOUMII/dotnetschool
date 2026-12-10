@@ -736,6 +736,7 @@
   <data name="Pilot.ServerUrlRequired" xml:space="preserve"><value>Saisissez l’adresse HTTPS du serveur central.</value></data>
   <data name="Pilot.ServerUrlInvalid" xml:space="preserve"><value>Le format de l’adresse du serveur est invalide.</value></data>
   <data name="Pilot.ServerUrlHttpsRequired" xml:space="preserve"><value>L’adresse du serveur doit utiliser le protocole https://.</value></data>
+  <data name="Pilot.ServerUrlNotAuthorized" xml:space="preserve"><value>Cette adresse de serveur n’est pas autorisée dans cette version.</value></data>
   <data name="Pilot.LoginHeading" xml:space="preserve"><value>Connexion — Serveur pilote</value></data>
   <data name="Pilot.LoginSubtitle" xml:space="preserve"><value>Connexion sécurisée HTTPS au serveur PostgreSQL central</value></data>
   <data name="Pilot.ServerUrlLabel" xml:space="preserve"><value>Adresse du serveur (HTTPS)</value></data>

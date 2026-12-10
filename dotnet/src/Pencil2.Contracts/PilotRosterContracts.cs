@@ -18,7 +18,10 @@ public sealed record StudentListItemDto(
     string? Level,
     string Status,
     string CycleCode,
-    string SchoolYear);
+    string SchoolYear,
+    string? Gender = null,
+    DateOnly? BirthDate = null,
+    DateTime? UpdatedAt = null);
 
 /// <summary>Paged student list response.</summary>
 public sealed record StudentSectionLevelDto(string Section, string Level);

@@ -248,6 +248,38 @@ public sealed class StudentManagementEndpointsTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Neon03StudentCodeIndexDoesNotExposeYearWideCycleData()
+    {
+        StudentManagementClient client = _host.CreateClient();
+        StudentManagementCallScope scope = StudentManagementTestHost.Scope(
+            Roles.Principal, CycleCodes.Collegial, CurrentYear);
+
+        StudentCodeIndexResponse response = await client.GetCodeIndexAsync(
+            CurrentYear, StudentManagementTestHost.QualifiantStudentCode, scope);
+
+        Assert.True(response.StudentExistsInAnyCycle);
+        Assert.DoesNotContain(response.Entries, entry =>
+            entry.Code == StudentManagementTestHost.QualifiantStudentCode);
+        Assert.Empty(response.CodeCycles);
+    }
+
+    [Fact]
+    public async Task Neon03MassarCodeCycleLookupReturnsOnlyRequestedSyntheticCodes()
+    {
+        StudentManagementClient client = _host.CreateClient();
+        StudentManagementCallScope scope = StudentManagementTestHost.Scope(
+            Roles.Principal, CycleCodes.Collegial, CurrentYear);
+        StudentCodeCycleLookupRequest request = new(
+            CurrentYear,
+            [StudentManagementTestHost.QualifiantStudentCode, StudentManagementTestHost.CurrentStudent1Code, "NEON-UNKNOWN-SYNTHETIC"]);
+
+        StudentCodeCycleLookupResponse response =
+            await client.GetCodeCycleLookupAsync(request, scope);
+
+        Assert.Equal(StudentManagementTestHost.QualifiantStudentCode, Assert.Single(response.CodesInOtherCycles));
+    }
+
+    [Fact]
     public async Task MovementsRecordAtomicUpdatesStudentAndSupportsHistoricalCorrection()
     {
         StudentManagementClient client = _host.CreateClient();
@@ -707,7 +739,7 @@ public sealed class StudentManagementEndpointsTests : IAsyncLifetime
                         string.IsNullOrWhiteSpace(request.RelatedSection) ? null : request.RelatedSection.Trim(),
                         string.IsNullOrWhiteSpace(request.InputDigest) ? null : request.InputDigest.Trim(),
                         request.SectionSpecified));
-                return Results.Ok(tokenService.Prepare(op, request.Reason));
+                return Results.Ok(tokenService.Prepare(op, request.Reason ?? string.Empty));
             });
 
             await app.StartAsync();

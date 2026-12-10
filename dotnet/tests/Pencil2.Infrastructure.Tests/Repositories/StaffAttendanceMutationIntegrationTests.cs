@@ -445,8 +445,25 @@ public sealed class StaffAttendanceMutationIntegrationTests
                 new Pencil2.Domain.Lookups.Cycle { Code = CycleCodes.Collegial, LabelAr = "الإعدادي", IsActive = true },
                 new Pencil2.Domain.Lookups.Cycle { Code = CycleCodes.Qualifiant, LabelAr = "التأهيلي", IsActive = true });
             db.Teachers.AddRange(
-                new Teacher { Id = 7, SchoolYear = Year, FullName = "أستاذ الاختبار" },
-                new Teacher { Id = 8, SchoolYear = Year, FullName = "أستاذ الاختبار 2" });
+                new Teacher { Id = 7, SchoolYear = Year, FullName = "أستاذ الاختبار", Active = true },
+                new Teacher { Id = 8, SchoolYear = Year, FullName = "أستاذ الاختبار 2", Active = true });
+            db.TeacherCycleAffiliations.AddRange(
+                new TeacherCycleAffiliation
+                {
+                    TeacherId = 7,
+                    SchoolYear = Year,
+                    CycleCode = CycleCodes.Collegial,
+                    Source = AffiliationSource.Manual,
+                    IsActive = true,
+                },
+                new TeacherCycleAffiliation
+                {
+                    TeacherId = 8,
+                    SchoolYear = Year,
+                    CycleCode = CycleCodes.Collegial,
+                    Source = AffiliationSource.Manual,
+                    IsActive = true,
+                });
             await db.SaveChangesAsync();
             return fixture;
         }

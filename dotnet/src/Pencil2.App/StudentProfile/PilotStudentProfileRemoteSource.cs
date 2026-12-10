@@ -1,4 +1,5 @@
 using System.Net.Http;
+using Pencil2.App.Services;
 using Pencil2.App.Services.Pilot;
 using Pencil2.Contracts;
 using Pencil2.Contracts.Client;
@@ -82,7 +83,7 @@ public sealed class PilotStudentProfileRemoteSource(PilotSessionState session) :
             if (_http is null || _baseUri is null || !UriMatches(_baseUri, baseUri))
             {
                 _http?.Dispose();
-                _http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+                _http = new HttpClient(PilotTransport.CreateHandler(_session.Options))
                 {
                     BaseAddress = baseUri,
                     Timeout = TimeSpan.FromSeconds(_session.Options.RequestTimeoutSeconds),

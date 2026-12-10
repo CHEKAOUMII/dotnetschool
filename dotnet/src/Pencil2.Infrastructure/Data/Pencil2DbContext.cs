@@ -13,6 +13,7 @@ using Pencil2.Application.Auth;
 using Pencil2.Application.Calendar;
 using Pencil2.Domain.Absences;
 using Pencil2.Domain.Common;
+using Pencil2.Domain.Grading;
 using Pencil2.Infrastructure.Audit;
 using Pencil2.Infrastructure.Data.StageRules;
 
@@ -444,7 +445,7 @@ public partial class Pencil2DbContext : DbContext
                     SetTimestampIfDefault(entry, nameof(AuditableEntity.UpdatedAt), now);
                     break;
                 case EntityState.Modified:
-                    SetTimestampIfPresent(entry, nameof(AuditableEntity.UpdatedAt), now);
+                    SetTimestampIfPresent(entry, nameof(AuditableEntity.UpdatedAt), ResolveUpdateStamp(entry, now));
                     break;
                 case EntityState.Unchanged:
                 case EntityState.Detached:
@@ -471,5 +472,19 @@ public partial class Pencil2DbContext : DbContext
         {
             entry.Property(name).CurrentValue = now;
         }
+    }
+
+    internal static DateTime ResolveUpdateStamp(EntityEntry entry, DateTime now)
+    {
+        // Grade revisions must advance even when two writes share a millisecond or
+        // the clock moves backwards. Both the context and audit interceptor stamp updates.
+        if (entry.Entity is GradeRecord
+            && entry.Property(nameof(GradeRecord.UpdatedAt)).OriginalValue is DateTime previous
+            && previous >= now)
+        {
+            return previous.AddMilliseconds(1);
+        }
+
+        return now;
     }
 }

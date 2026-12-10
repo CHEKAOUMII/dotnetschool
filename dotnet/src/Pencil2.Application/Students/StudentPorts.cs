@@ -7,6 +7,7 @@
 // Role policy lives in Pencil2.Application.Auth.AccessPolicy; repositories trust the
 // cycle already authorized and resolved by the calling service.
 
+using Pencil2.Application.Levels;
 using Pencil2.Domain.Students;
 
 namespace Pencil2.Application.Students;
@@ -138,6 +139,31 @@ public interface IStudentRepository
     /// </summary>
     Task<IReadOnlyDictionary<string, string>> ListCodeCyclesAsync(
         string schoolYear, CancellationToken ct = default);
+
+    /// <summary>
+    /// Live cycle ownership for only the requested student codes. Normal callers should
+    /// prefer this overload so Massar duplicate checks do not load the year's full index.
+    /// </summary>
+    async Task<IReadOnlyDictionary<string, string>> ListCodeCyclesAsync(
+        string schoolYear, IReadOnlyCollection<string> studentCodes, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(studentCodes);
+        IReadOnlyDictionary<string, string> all = await ListCodeCyclesAsync(schoolYear, ct).ConfigureAwait(false);
+        var requested = new HashSet<string>(studentCodes.Where(code => !string.IsNullOrWhiteSpace(code)),
+            StringComparer.OrdinalIgnoreCase);
+        return all.Where(pair => requested.Contains(pair.Key))
+            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
+    }
+
+    async Task<IReadOnlySet<string>> FindCodesInOtherCyclesAsync(
+        string schoolYear, string cycleCode, IReadOnlyCollection<string> studentCodes, CancellationToken ct = default)
+    {
+        IReadOnlyDictionary<string, string> matches = await ListCodeCyclesAsync(schoolYear, studentCodes, ct)
+            .ConfigureAwait(false);
+        return matches.Where(pair => !EducationCycles.CyclesMatch(pair.Value, cycleCode))
+            .Select(pair => pair.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
 
     /// <summary>
     /// True when the code exists in the year under any cycle. Used to distinguish

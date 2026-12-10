@@ -11,12 +11,22 @@ public sealed class StudentsValidatorTests
     private sealed class FakeStudentRepo : IStudentRepository
     {
         public Dictionary<string, string> CodeCycles { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public List<string> RequestedCodeCycleLookups { get; } = new();
         public List<CodeIndexEntry> CurrentCycleCodes { get; } = new();
         public List<IReadOnlyList<StudentBulkUpsert>> UpsertCalls { get; } = new();
 
         public Task<IReadOnlyDictionary<string, string>> ListCodeCyclesAsync(
             string schoolYear, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyDictionary<string, string>>(CodeCycles);
+
+        public Task<IReadOnlyDictionary<string, string>> ListCodeCyclesAsync(
+            string schoolYear, IReadOnlyCollection<string> studentCodes, CancellationToken ct = default)
+        {
+            RequestedCodeCycleLookups.AddRange(studentCodes);
+            return Task.FromResult<IReadOnlyDictionary<string, string>>(
+                CodeCycles.Where(pair => studentCodes.Contains(pair.Key, StringComparer.OrdinalIgnoreCase))
+                    .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase));
+        }
 
         public Task<IReadOnlyList<CodeIndexEntry>> ListCodeIndexAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<CodeIndexEntry>>(CurrentCycleCodes);
@@ -173,6 +183,38 @@ public sealed class StudentsValidatorTests
         Assert.Equal(0, report.ValidRows);
         Assert.Single(report.Rejects);
         Assert.Equal("CYCLE_MISMATCH", report.Rejects[0].Code);
+    }
+
+    [Fact]
+    public async Task Neon03MassarDuplicateLookupUsesOnlySyntheticSourceCodes()
+    {
+        var repo = new FakeStudentRepo();
+        repo.CodeCycles["G140130899"] = "secondary";
+        repo.CodeCycles["UNRELATED-PRIVATE-CODE"] = "qualifiant";
+        var validator = new StudentsValidator(repo);
+        var context = new ImportContext("2025/2026", "INST1", "college", 1);
+        var rows = new List<ImportRow>
+        {
+            new(1, new Dictionary<string, string?>
+            {
+                ["code"] = "G140130899",
+                ["full_name"] = "تلميذ اصطناعي",
+                ["level"] = "1APIC",
+            }),
+            new(2, new Dictionary<string, string?>
+            {
+                ["code"] = "G163076207",
+                ["full_name"] = "تلميذ اصطناعي ثان",
+                ["level"] = "1APIC",
+            }),
+        };
+
+        await validator.ValidateAsync(rows, "neon-03-synthetic.xlsx", context);
+
+        Assert.Equal(
+            ["G140130899", "G163076207"],
+            repo.RequestedCodeCycleLookups.Order(StringComparer.Ordinal).ToArray());
+        Assert.DoesNotContain("UNRELATED-PRIVATE-CODE", repo.RequestedCodeCycleLookups);
     }
 
     [Fact]

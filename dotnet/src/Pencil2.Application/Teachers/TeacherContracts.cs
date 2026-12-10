@@ -74,6 +74,7 @@ public sealed record TeacherEditorContext(Teacher? Teacher, IReadOnlyList<Teache
 
 public interface ITeacherRepository
 {
+    bool IsRemote => false;
     IReadOnlyList<Teacher> List(string schoolYear, CancellationToken ct = default);
     IReadOnlyList<Teacher> ListActiveForCycle(string schoolYear, string cycleCode, CancellationToken ct = default);
     Teacher? Find(int id, CancellationToken ct = default);

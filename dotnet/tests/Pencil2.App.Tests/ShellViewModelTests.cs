@@ -652,7 +652,7 @@ public sealed class ShellViewModelTests
         Assert.Single(navigation.NavigatedPages);
 
         navigation.CanLeaveResult = false;
-        await vm.NavigateCommand.ExecuteAsync("students-register");
+        await vm.NavigateCommand.ExecuteAsync("students-movement");
 
         Assert.Single(navigation.NavigatedPages);
         Assert.Equal(2, navigation.CanLeaveCalls);

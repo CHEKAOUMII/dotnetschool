@@ -15,7 +15,7 @@ namespace Pencil2.Server.Security;
 /// </summary>
 public interface IServerCorrectionTokenService
 {
-    CorrectionPrepareResponse Prepare(CorrectionOperation operation, string? boundReason = null);
+    CorrectionPrepareResponse Prepare(CorrectionOperation operation, string boundReason);
 
     Task<T> ExecuteWithConfirmedCorrectionAsync<T>(
         ConfirmedCorrectionEnvelope envelope,
@@ -43,9 +43,16 @@ public sealed class ServerCorrectionTokenService(
     private readonly byte[] _signingKey = (options ?? throw new ArgumentNullException(nameof(options))).Value.GetSigningKeyBytes();
     private readonly ConcurrentDictionary<string, DateTimeOffset> _pendingNonces = new(StringComparer.Ordinal);
 
-    public CorrectionPrepareResponse Prepare(CorrectionOperation operation, string? boundReason = null)
+    public CorrectionPrepareResponse Prepare(CorrectionOperation operation, string boundReason)
     {
         ArgumentNullException.ThrowIfNull(operation);
+        if (string.IsNullOrWhiteSpace(boundReason))
+        {
+            throw new BusinessRuleException(
+                "A non-empty correction reason is required.",
+                "CORRECTION_REASON_REQUIRED");
+        }
+        string normalizedReason = boundReason.Trim();
 
         ServerRequestContext requestContext = _requestAccessor.Current
             ?? throw new BusinessRuleException(
@@ -66,7 +73,6 @@ public sealed class ServerCorrectionTokenService(
 
         DateTimeOffset expiresAtUtc = now.AddMinutes(_options.Value.CorrectionTokenLifetimeMinutes);
         string nonce = EncodeBase64Url(RandomNumberGenerator.GetBytes(24));
-        string? normalizedReason = string.IsNullOrWhiteSpace(boundReason) ? null : boundReason.Trim();
 
         CorrectionTokenPayload payload = new(
             SessionTokenHash: requestContext.Session.TokenHash,
@@ -205,7 +211,9 @@ public sealed class ServerCorrectionTokenService(
                 ex);
         }
 
-        if (payload is null || string.IsNullOrWhiteSpace(payload.Nonce))
+        if (payload is null
+            || string.IsNullOrWhiteSpace(payload.Nonce)
+            || string.IsNullOrWhiteSpace(payload.BoundReason))
         {
             throw new BusinessRuleException(
                 "Correction confirmation token payload is invalid.",
@@ -237,8 +245,8 @@ public sealed class ServerCorrectionTokenService(
             ? string.Empty
             : expectedOperation.CycleCode.Trim();
 
-        if (payload.BoundReason is not null
-            && !string.Equals(payload.BoundReason, (reason ?? string.Empty).Trim(), StringComparison.Ordinal))
+        if (string.IsNullOrWhiteSpace(reason)
+            || !string.Equals(payload.BoundReason, reason.Trim(), StringComparison.Ordinal))
         {
             return false;
         }
@@ -311,7 +319,7 @@ public sealed class ServerCorrectionTokenService(
         string CapabilityName,
         string? CapabilityPageId,
         CorrectionTarget Target,
-        string? BoundReason,
+        string BoundReason,
         string Nonce,
         DateTimeOffset ExpiresAtUtc);
 }

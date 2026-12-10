@@ -3,8 +3,11 @@ using Microsoft.Extensions.DependencyInjection;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
+using Pencil2.Application.Students;
 using Pencil2.Contracts;
+using Pencil2.Domain.Absences;
 using Pencil2.Infrastructure.Data;
+using Pencil2.Server.Reliability;
 using Pencil2.Server.Security;
 
 namespace Pencil2.Server.Endpoints;
@@ -25,6 +28,18 @@ public static class CorrespondenceEndpoints
 
         RouteGroupBuilder group = app.MapGroup("/api/v1/correspondence");
         group.MapGet("/letters", ListLettersAsync);
+        group.MapPost("/letters", SaveLetterAsync)
+            .WithMetadata(new IdempotencyMetadata("correspondence.save", Capability.CorrespondenceWrite, IdempotencyTransactionMode.AfterHandler))
+            .AddEndpointFilter<IdempotencyEndpointFilter>();
+        group.MapPost("/letters/batch", SaveBatchAsync)
+            .WithMetadata(new IdempotencyMetadata("correspondence.save-batch", Capability.CorrespondenceWrite, IdempotencyTransactionMode.AfterHandler))
+            .AddEndpointFilter<IdempotencyEndpointFilter>();
+        group.MapPost("/letters/{id:long}/mark-printed", MarkPrintedAsync)
+            .WithMetadata(new IdempotencyMetadata("correspondence.mark-printed", Capability.CorrespondenceWrite, IdempotencyTransactionMode.AfterHandler))
+            .AddEndpointFilter<IdempotencyEndpointFilter>();
+        group.MapPost("/letters/mark-printed-batch", MarkPrintedBatchAsync)
+            .WithMetadata(new IdempotencyMetadata("correspondence.mark-printed-batch", Capability.CorrespondenceWrite, IdempotencyTransactionMode.AfterHandler))
+            .AddEndpointFilter<IdempotencyEndpointFilter>();
         return group;
     }
 
@@ -101,7 +116,87 @@ public static class CorrespondenceEndpoints
                 row.Printed))
             .ToList();
 
-        return Results.Ok(new CorrespondenceListResponse(cycleCode, resolvedSchoolYear, letters));
+        AbsenceService? absenceService = httpContext.RequestServices.GetService<AbsenceService>();
+        IStudentRepository? studentRepo = httpContext.RequestServices.GetService<IStudentRepository>();
+        IReadOnlyList<StudentAbsenceSummaryDto> summaries = absenceService is not null
+            ? await absenceService.GetSummaryByStudentAsync(resolvedSchoolYear, ct).ConfigureAwait(false)
+            : [];
+        IReadOnlyList<StudentSectionLevelDto> sectionCatalog = studentRepo is not null
+            ? (await studentRepo.ListSectionLevelsAsync(resolvedSchoolYear, cycleCode, ct).ConfigureAwait(false))
+                .Select(s => new StudentSectionLevelDto(s.Section, s.Level ?? string.Empty))
+                .ToArray()
+            : [];
+
+        return Results.Ok(new CorrespondenceListResponse(cycleCode, resolvedSchoolYear, letters, summaries, sectionCatalog));
+    }
+
+    private static async Task<IResult> SaveLetterAsync(
+        CorrespondenceLetter letter,
+        ServerRequestContextAccessor requestContextAccessor,
+        IDbContextFactory<Pencil2DbContext> dbFactory,
+        CorrespondenceService correspondenceService,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(letter);
+        ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
+            requestContextAccessor, dbFactory, letter.SchoolYear, CorrespondencePageKey, ct).ConfigureAwait(false);
+        letter.SchoolYear = context.SelectedSchoolYear!;
+        letter.CycleCode = context.ActiveCycleCode!;
+        long id = await correspondenceService.SaveAsync(letter, ct).ConfigureAwait(false);
+        return Results.Ok(new SaveCorrespondenceLetterResponse(id));
+    }
+
+    private static async Task<IResult> SaveBatchAsync(
+        IReadOnlyList<CorrespondenceLetter> letters,
+        ServerRequestContextAccessor requestContextAccessor,
+        IDbContextFactory<Pencil2DbContext> dbFactory,
+        CorrespondenceService correspondenceService,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(letters);
+        string year = letters.Count > 0 && !string.IsNullOrWhiteSpace(letters[0].SchoolYear)
+            ? letters[0].SchoolYear
+            : requestContextAccessor.Current?.SelectedSchoolYear ?? string.Empty;
+        ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
+            requestContextAccessor, dbFactory, year, CorrespondencePageKey, ct).ConfigureAwait(false);
+        foreach (CorrespondenceLetter letter in letters)
+        {
+            letter.SchoolYear = context.SelectedSchoolYear!;
+            letter.CycleCode = context.ActiveCycleCode!;
+        }
+
+        IReadOnlyList<long> ids = await correspondenceService.SaveBatchAsync(letters, ct).ConfigureAwait(false);
+        return Results.Ok(new SaveCorrespondenceBatchResponse(ids));
+    }
+
+    private static async Task<IResult> MarkPrintedAsync(
+        long id,
+        string schoolYear,
+        ServerRequestContextAccessor requestContextAccessor,
+        IDbContextFactory<Pencil2DbContext> dbFactory,
+        CorrespondenceService correspondenceService,
+        CancellationToken ct)
+    {
+        ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
+            requestContextAccessor, dbFactory, schoolYear, CorrespondencePageKey, ct).ConfigureAwait(false);
+        await correspondenceService.MarkPrintedAsync(
+            id, context.SelectedSchoolYear!, ct).ConfigureAwait(false);
+        return Results.Ok(true);
+    }
+
+    private static async Task<IResult> MarkPrintedBatchAsync(
+        MarkCorrespondencePrintedBatchRequest request,
+        ServerRequestContextAccessor requestContextAccessor,
+        IDbContextFactory<Pencil2DbContext> dbFactory,
+        CorrespondenceService correspondenceService,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
+            requestContextAccessor, dbFactory, request.SchoolYear, CorrespondencePageKey, ct).ConfigureAwait(false);
+        await correspondenceService.MarkPrintedBatchAsync(
+            request.Ids, context.SelectedSchoolYear!, ct).ConfigureAwait(false);
+        return Results.Ok(true);
     }
 
     private static ServerRequestContext RequireActiveContext(ServerRequestContextAccessor accessor)

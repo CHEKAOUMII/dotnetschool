@@ -32,7 +32,10 @@ public static class ImportCenterEndpoints
         group.MapPost("/preview", PreviewAsync);
 
         group.MapPost("/commit", CommitAsync)
-            .WithMetadata(new IdempotencyMetadata("imports.commit", Capability.ImportWrite))
+            .WithMetadata(new IdempotencyMetadata(
+                "imports.commit",
+                Capability.ImportWrite,
+                IdempotencyTransactionMode.Handler))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
 
         group.MapPost("/massar-roster/commit", CommitMassarRosterAsync)
@@ -147,7 +150,7 @@ public static class ImportCenterEndpoints
         }
 
         ImportCenterCaller caller = CreateCaller(requestContext, resolvedYear);
-        return await ExecuteCommitAsync(httpContext, caller, request, importService, ct).ConfigureAwait(false);
+        return await ExecuteCommitAsync(httpContext, requestContext, caller, request, importService, ct).ConfigureAwait(false);
     }
 
     private static async Task<IResult> CommitMassarRosterAsync(
@@ -180,7 +183,7 @@ public static class ImportCenterEndpoints
                 request.CycleCode);
 
         ImportCenterCaller caller = CreateCaller(requestContext, resolvedYear);
-        return await ExecuteCommitAsync(httpContext, caller, commitRequest, importService, ct).ConfigureAwait(false);
+        return await ExecuteCommitAsync(httpContext, requestContext, caller, commitRequest, importService, ct).ConfigureAwait(false);
     }
 
     private static async Task<IResult> UndoGradeImportAsync(
@@ -249,14 +252,32 @@ public static class ImportCenterEndpoints
 
     private static async Task<IResult> ExecuteCommitAsync(
         HttpContext httpContext,
+        ServerRequestContext requestContext,
         ImportCenterCaller caller,
         ImportCenterCommitRequest? request,
         ServerImportCenterService importService,
         CancellationToken ct)
     {
+        // Handler mode: Massar notes commits record the replay outcome inside the
+        // import data transaction via this delegate. When the service did not write
+        // it in-transaction (other kinds), the outcome is written here after the
+        // commit, preserving the previous post-commit behavior for those kinds.
+        bool outcomeWritten = false;
+        Func<IResult, CancellationToken, Task>? writeOutcome = null;
+        if (requestContext.WriteIdempotencyOutcome is { } endpointWriteOutcome)
+        {
+            writeOutcome = async (response, token) =>
+            {
+                await endpointWriteOutcome(response, token).ConfigureAwait(false);
+                outcomeWritten = true;
+            };
+        }
+
         try
         {
-            ImportCenterCommitWork work = await importService.CommitAsync(caller, request, ct).ConfigureAwait(false);
+            ImportCenterCommitWork work = await importService
+                .CommitAsync(caller, request, writeOutcome, ct)
+                .ConfigureAwait(false);
             if (work.Refusal is { } refusal)
             {
                 return ToRefusalResult(httpContext, refusal, "ImportCommit");
@@ -273,7 +294,13 @@ public static class ImportCenterEndpoints
                     statusCode: StatusCodes.Status422UnprocessableEntity);
             }
 
-            return Results.Ok(work.Commit);
+            IResult response = Results.Ok(work.Commit);
+            if (writeOutcome is not null && !outcomeWritten)
+            {
+                await writeOutcome(response, CancellationToken.None).ConfigureAwait(false);
+            }
+
+            return response;
         }
         catch (StagedUploadAccessException ex)
         {

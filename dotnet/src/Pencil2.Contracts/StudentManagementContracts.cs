@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Students;
 
@@ -20,10 +21,41 @@ public sealed record StudentRegisterDetailResponse(
     IReadOnlyList<StudentSectionLevelDto> SectionLevels,
     bool ExistsInAnyCycle = false);
 
-public sealed record StudentCodeIndexResponse(
-    IReadOnlyList<CodeIndexEntry> Entries,
-    IReadOnlyDictionary<string, string> CodeCycles,
-    bool StudentExistsInAnyCycle = false);
+public sealed record StudentCodeIndexResponse
+{
+    [JsonConstructor]
+    public StudentCodeIndexResponse(
+        IReadOnlyList<CodeIndexEntry> entries,
+        bool studentExistsInAnyCycle = false)
+    {
+        Entries = entries;
+        StudentExistsInAnyCycle = studentExistsInAnyCycle;
+    }
+
+    public IReadOnlyList<CodeIndexEntry> Entries { get; init; }
+
+    public bool StudentExistsInAnyCycle { get; init; }
+
+    [JsonIgnore]
+    public IReadOnlyDictionary<string, string> CodeCycles { get; } =
+        new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+    public StudentCodeIndexResponse(
+        IReadOnlyList<CodeIndexEntry> entries,
+        IReadOnlyDictionary<string, string> _,
+        bool studentExistsInAnyCycle = false)
+        : this(entries, studentExistsInAnyCycle) { }
+}
+
+public sealed record StudentCodeCycleLookupRequest(
+    string SchoolYear,
+    IReadOnlyList<string> StudentCodes)
+{
+    public const int MaxCodes = 10_000;
+}
+
+public sealed record StudentCodeCycleLookupResponse(
+    IReadOnlyList<string> CodesInOtherCycles);
 
 public sealed record StudentRegisterSaveRequest(
     string SchoolYear,

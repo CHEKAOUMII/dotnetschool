@@ -43,6 +43,26 @@ public static class CalendarAndSettingsEndpoints
 
         group.MapPost("/admin/users/{userId:long}/revoke-sessions", RevokeUserSessionsAsync);
         group.MapGet("/admin/users", GetUserDirectoryAsync);
+        group.MapPost("/admin/users", CreateUserAsync)
+            .WithMetadata(new IdempotencyMetadata("admin.users.create", Capability.UserAdmin, IdempotencyTransactionMode.AfterHandler))
+            .AddEndpointFilter<IdempotencyEndpointFilter>();
+        group.MapPut("/admin/users/{userId:long}/role", SetUserRoleAsync)
+            .WithMetadata(new IdempotencyMetadata("admin.users.role", Capability.UserAdmin, IdempotencyTransactionMode.AfterHandler))
+            .AddEndpointFilter<IdempotencyEndpointFilter>();
+        group.MapPut("/admin/users/{userId:long}/disabled", SetUserDisabledAsync)
+            .WithMetadata(new IdempotencyMetadata("admin.users.disabled", Capability.UserAdmin, IdempotencyTransactionMode.AfterHandler))
+            .AddEndpointFilter<IdempotencyEndpointFilter>();
+        group.MapPut("/admin/users/{userId:long}/cycles", SetUserCycleAccessAsync)
+            .WithMetadata(new IdempotencyMetadata("admin.users.cycles", Capability.UserAdmin, IdempotencyTransactionMode.AfterHandler))
+            .AddEndpointFilter<IdempotencyEndpointFilter>();
+        group.MapPost("/admin/users/{userId:long}/reset-password", ResetUserPasswordAsync)
+            .WithMetadata(new IdempotencyMetadata("admin.users.reset-password", Capability.UserAdmin, IdempotencyTransactionMode.AfterHandler))
+            .AddEndpointFilter<IdempotencyEndpointFilter>();
+
+        group.MapGet("/settings/kv/{key}", GetSettingValueAsync);
+        group.MapPut("/settings/kv/{key}", SetSettingValueAsync)
+            .WithMetadata(new IdempotencyMetadata("settings.kv.set", Capability.SchoolSettingsWrite, IdempotencyTransactionMode.AfterHandler))
+            .AddEndpointFilter<IdempotencyEndpointFilter>();
 
         return group;
     }
@@ -354,6 +374,9 @@ public static class CalendarAndSettingsEndpoints
             grantedCapabilities)
         {
             SupportsTimetableRoomScope = true,
+            SupportsTimetableWorkspace = true,
+            SupportsFullStudentProfile = true,
+            SupportsTeacherManagement = true,
             SupportedPages =
             [
                 "settings-school", ContinuousAssessmentMarksPage.Id, PeriodicGradeSheetConstants.PageId,
@@ -429,6 +452,97 @@ public static class CalendarAndSettingsEndpoints
         AccessPolicy.Require(actor.Current, Capability.UserAdmin);
         await ServerPageAccessGuard.RequirePageAccessAsync(dbFactory, context.Session.Role, "settings-users", ct).ConfigureAwait(false);
         return Results.Ok(await users.ListAsync(ct).ConfigureAwait(false));
+    }
+
+    private static async Task<IResult> CreateUserAsync(
+        CreateUserRequest request, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
+        UserAdminService userAdmin, IConfigVersionService configVersion, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ServerRequestContext context = RequireAuthenticatedContext(accessor);
+        await ServerPageAccessGuard.RequirePageAccessAsync(dbFactory, context.Session.Role, "settings-users", ct).ConfigureAwait(false);
+        long id = await userAdmin.CreateAsync(request, ct).ConfigureAwait(false);
+        configVersion.Bump();
+        return Results.Ok(new AdminCreateUserResponse(id));
+    }
+
+    private static async Task<IResult> SetUserRoleAsync(
+        long userId, AdminSetRoleRequest request, ServerRequestContextAccessor accessor,
+        IDbContextFactory<Pencil2DbContext> dbFactory, UserAdminService userAdmin,
+        IOpaqueSessionStore sessionStore, IConfigVersionService configVersion, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ServerRequestContext context = RequireAuthenticatedContext(accessor);
+        await ServerPageAccessGuard.RequirePageAccessAsync(dbFactory, context.Session.Role, "settings-users", ct).ConfigureAwait(false);
+        await userAdmin.SetRoleAsync(userId, request.Role, ct).ConfigureAwait(false);
+        await sessionStore.RevokeAllForUserAsync(userId, ct).ConfigureAwait(false);
+        configVersion.Bump();
+        return Results.Ok(true);
+    }
+
+    private static async Task<IResult> SetUserDisabledAsync(
+        long userId, AdminSetDisabledRequest request, ServerRequestContextAccessor accessor,
+        IDbContextFactory<Pencil2DbContext> dbFactory, UserAdminService userAdmin,
+        IOpaqueSessionStore sessionStore, IConfigVersionService configVersion, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ServerRequestContext context = RequireAuthenticatedContext(accessor);
+        await ServerPageAccessGuard.RequirePageAccessAsync(dbFactory, context.Session.Role, "settings-users", ct).ConfigureAwait(false);
+        await userAdmin.SetDisabledAsync(userId, request.Disabled, ct).ConfigureAwait(false);
+        if (request.Disabled)
+        {
+            await sessionStore.RevokeAllForUserAsync(userId, ct).ConfigureAwait(false);
+        }
+
+        configVersion.Bump();
+        return Results.Ok(true);
+    }
+
+    private static async Task<IResult> SetUserCycleAccessAsync(
+        long userId, AdminSetCycleAccessRequest request, ServerRequestContextAccessor accessor,
+        IDbContextFactory<Pencil2DbContext> dbFactory, UserAdminService userAdmin,
+        IOpaqueSessionStore sessionStore, IConfigVersionService configVersion, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ServerRequestContext context = RequireAuthenticatedContext(accessor);
+        await ServerPageAccessGuard.RequirePageAccessAsync(dbFactory, context.Session.Role, "settings-users", ct).ConfigureAwait(false);
+        await userAdmin.SetCycleAccessAsync(userId, request.CycleCodes, ct).ConfigureAwait(false);
+        await sessionStore.RevokeAllForUserAsync(userId, ct).ConfigureAwait(false);
+        configVersion.Bump();
+        return Results.Ok(true);
+    }
+
+    private static async Task<IResult> ResetUserPasswordAsync(
+        long userId, AdminResetPasswordRequest request, ServerRequestContextAccessor accessor,
+        IDbContextFactory<Pencil2DbContext> dbFactory, UserAdminService userAdmin,
+        IOpaqueSessionStore sessionStore, IConfigVersionService configVersion, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ServerRequestContext context = RequireAuthenticatedContext(accessor);
+        await ServerPageAccessGuard.RequirePageAccessAsync(dbFactory, context.Session.Role, "settings-users", ct).ConfigureAwait(false);
+        PasswordResetResult result = await userAdmin.ResetPasswordAsync(userId, request.NewPassword, ct).ConfigureAwait(false);
+        await sessionStore.RevokeAllForUserAsync(userId, ct).ConfigureAwait(false);
+        configVersion.Bump();
+        return Results.Ok(result);
+    }
+
+    private static async Task<IResult> GetSettingValueAsync(
+        string key, ServerRequestContextAccessor accessor, SettingsMinService settings, CancellationToken ct)
+    {
+        RequireAuthenticatedContext(accessor);
+        string? value = await settings.GetAsync(key, ct).ConfigureAwait(false);
+        return Results.Ok(new SettingKeyValueDto(key, value));
+    }
+
+    private static async Task<IResult> SetSettingValueAsync(
+        string key, SettingKeyValueUpdateRequest request, ServerRequestContextAccessor accessor,
+        SettingsMinService settings, IConfigVersionService configVersion, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        RequireAuthenticatedContext(accessor);
+        await settings.SetAsync(key, request.Value, ct).ConfigureAwait(false);
+        configVersion.Bump();
+        return Results.Ok(new SettingKeyValueDto(key, request.Value));
     }
 
     private static async Task<IResult> RevokeUserSessionsAsync(

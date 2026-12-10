@@ -190,7 +190,8 @@ public sealed class PageRegistry
             id,
             $"Nav.{id}",
             RoleCapabilities.RolesForPage(id),
-            AllScopePages.Contains(id) ? PageCycleScope.All : PageCycleScope.ActiveCycle)),
+            AllScopePages.Contains(id) ? PageCycleScope.All : PageCycleScope.ActiveCycle,
+            IsContextual: id == "student-profile-prototype")),
         new("students-roster-preview", "Nav.students-roster-preview",
             RoleCapabilities.RolesForPage("settings-imports"), IsContextual: true),
     ];

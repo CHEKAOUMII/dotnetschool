@@ -71,6 +71,7 @@ public static class StaffOperationsServiceCollectionExtensions
             sp.GetService<TimeProvider>(),
             sp.GetRequiredService<IAcademicWriteGuard>()));
 
+        services.TryAddTransient<IStaffAttendanceService, StaffAttendanceService>();
         services.TryAddTransient<WorkCertificateService>();
         services.TryAddTransient<StaffMinutesService>();
 

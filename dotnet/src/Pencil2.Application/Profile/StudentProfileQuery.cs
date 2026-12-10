@@ -18,6 +18,7 @@ public sealed record ProfileEnrollment(
     string? Section,
     string Level,
     StudentStatus Status = StudentStatus.Active);
+public sealed record CalculationPreview(string Token, DateTimeOffset ExpiresAtUtc);
 public sealed record StudentProfileDto(
     StudentDto? Student, bool IdentityAvailable,
     StudentAveragesResult? Averages, IReadOnlyList<StudentCardSubject> Subjects,
@@ -25,7 +26,8 @@ public sealed record StudentProfileDto(
     double JustifiedHours, double UnjustifiedHours, IReadOnlyList<ProfileAbsenceMonth> AbsenceMonths,
     bool AbsencesAvailable, IReadOnlyList<ProfileEnrollment> History, bool HistoryAvailable,
     CalculationReferenceDateSelection? ReferenceDate = null,
-    StudentAgeEvaluation? AgeEvaluation = null)
+    StudentAgeEvaluation? AgeEvaluation = null,
+    CalculationPreview? CalculationPreview = null)
 {
     public int SubjectCount => Subjects.Count;
     public bool HasSubjects => Subjects.Count > 0;

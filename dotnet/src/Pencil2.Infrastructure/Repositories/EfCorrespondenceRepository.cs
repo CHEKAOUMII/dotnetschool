@@ -59,6 +59,32 @@ public sealed class EfCorrespondenceRepository : ICorrespondenceRepository
         return rows.Select(l => ToDto(l, maps)).ToList();
     }
 
+    public async Task<IReadOnlyList<CorrespondenceRecordYear>> ListRecordYearsByIdsAsync(
+        IReadOnlyCollection<long> letterIds, string cycleCode, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(letterIds);
+        long[] ids = letterIds.Where(id => id > 0).Distinct().ToArray();
+        if (ids.Length == 0)
+        {
+            return [];
+        }
+
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        List<CorrespondenceRecordYear> years = new(ids.Length);
+        foreach (long[] chunk in ids.Chunk(500))
+        {
+            years.AddRange(await context.CorrespondenceLetters
+                .AsNoTracking()
+                .Where(letter => chunk.Contains(letter.Id) && letter.CycleCode == cycleCode)
+                .Select(letter => new CorrespondenceRecordYear(letter.Id, letter.SchoolYear))
+                .ToListAsync(ct)
+                .ConfigureAwait(false));
+        }
+
+        return years;
+    }
+
     public async Task<long> InsertAsync(
         Domain.Absences.CorrespondenceLetter letter, CancellationToken ct = default)
     {
@@ -74,7 +100,8 @@ public sealed class EfCorrespondenceRepository : ICorrespondenceRepository
         return letter.Id;
     }
 
-    public async Task MarkPrintedAsync(long id, string cycleCode, CancellationToken ct = default)
+    public async Task MarkPrintedAsync(
+        long id, string schoolYear, string cycleCode, CancellationToken ct = default)
     {
         if (id <= 0)
         {
@@ -84,7 +111,9 @@ public sealed class EfCorrespondenceRepository : ICorrespondenceRepository
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
         CorrespondenceLetter? letter = await context.CorrespondenceLetters
-            .FirstOrDefaultAsync(l => l.Id == id && l.CycleCode == cycleCode, ct)
+            .FirstOrDefaultAsync(
+                l => l.Id == id && l.SchoolYear == schoolYear && l.CycleCode == cycleCode,
+                ct)
             .ConfigureAwait(false);
         if (letter != null)
         {

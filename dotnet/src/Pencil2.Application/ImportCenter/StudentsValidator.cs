@@ -28,11 +28,19 @@ public sealed class StudentsValidator : IImportValidator
         MassarStudentRosterAnalysis roster =
             MassarStudentRosterPolicy.Analyze(rows, context.CycleCode);
 
-        // Fetch live code → cycle pairs to report students already present in another
-        // cycle for this school year. Repository failures propagate: the pipeline fails
-        // closed (STUDENTS_UNAVAILABLE) instead of silently skipping the check.
-        IReadOnlyDictionary<string, string> cyclesByCode =
-            await _studentRepo.ListCodeCyclesAsync(context.SchoolYear, ct).ConfigureAwait(false);
+        // Check only codes present in the import. Repository failures propagate so
+        // the pipeline cannot accept rows without verifying their enrollment.
+        IReadOnlySet<string> foreignCodes =
+            await _studentRepo.FindCodesInOtherCyclesAsync(
+                context.SchoolYear,
+                context.CycleCode,
+                roster.Rows
+                    .Select(decision => decision.NormalizedCode)
+                    .Where(code => !string.IsNullOrWhiteSpace(code))
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray(),
+                ct)
+            .ConfigureAwait(false);
 
         int validCount = 0;
 
@@ -92,8 +100,7 @@ public sealed class StudentsValidator : IImportValidator
 
             // Cross-cycle identity remains authoritative even when the row's
             // source evidence otherwise matches the destination.
-            if (cyclesByCode.TryGetValue(code, out string? owningCycle)
-                && !MassarStudentRosterPolicy.CyclesMatch(owningCycle, context.CycleCode))
+            if (foreignCodes.Contains(code))
             {
                 rejects.Add(new RowReject(
                     rowNum,

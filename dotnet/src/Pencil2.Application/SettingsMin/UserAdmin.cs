@@ -96,7 +96,16 @@ public interface IUserAdminDirectory
     Task<IReadOnlyList<UserAdminDto>> ListAsync(CancellationToken ct = default);
 }
 
-public sealed class UserAdminService : IUserAdminDirectory
+public interface IUserAdminOperations : IUserAdminDirectory
+{
+    Task<long> CreateAsync(CreateUserRequest request, CancellationToken ct = default);
+    Task SetRoleAsync(long id, string role, CancellationToken ct = default);
+    Task SetDisabledAsync(long id, bool disabled, CancellationToken ct = default);
+    Task SetCycleAccessAsync(long id, IReadOnlyList<string> cycleCodes, CancellationToken ct = default);
+    Task<PasswordResetResult> ResetPasswordAsync(long id, string newPassword, CancellationToken ct = default);
+}
+
+public sealed class UserAdminService : IUserAdminOperations
 {
     private static readonly SemaphoreSlim LastAdminGate = new(1, 1);
 

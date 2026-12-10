@@ -218,14 +218,34 @@ public sealed class AbsenceService
             .ConfigureAwait(false);
     }
 
-    public async Task<int> DeleteByIdAsync(long id, CancellationToken ct = default)
+    public Task<int> DeleteByIdAsync(long id, CancellationToken ct = default)
     {
         ActorContext actor = _actor.Current;
         AccessPolicy.Require(actor, Capability.AbsencesWrite);
-        string cycle = AccessPolicy.RequireCycle(actor);
+        return DeleteByIdCoreAsync(id, selectedSchoolYear: null, AccessPolicy.RequireCycle(actor), ct);
+    }
+
+    public Task<int> DeleteByIdAsync(
+        long id, string schoolYear, CancellationToken ct = default)
+    {
+        string year = RequireSchoolYear(schoolYear);
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Capability.AbsencesWrite);
+        return DeleteByIdCoreAsync(id, year, AccessPolicy.RequireCycle(actor), ct);
+    }
+
+    private async Task<int> DeleteByIdCoreAsync(
+        long id, string? selectedSchoolYear, string cycle, CancellationToken ct)
+    {
         if (id <= 0)
         {
             return 0;
+        }
+
+        if (selectedSchoolYear is not null)
+        {
+            _guard.Require(AcademicWriteIntent.ForYear(
+                Capability.AbsencesWrite, selectedSchoolYear));
         }
 
         return await _unit.ExecuteAsync(async unitCt =>
@@ -239,6 +259,14 @@ public sealed class AbsenceService
             if (string.IsNullOrWhiteSpace(row.SchoolYear))
             {
                 throw new BusinessRuleException("السنة الدراسية غير صالحة.", AcademicWriteGuardErrorCodes.InvalidSchoolYear);
+            }
+
+            if (selectedSchoolYear is not null
+                && !string.Equals(row.SchoolYear, selectedSchoolYear, StringComparison.Ordinal))
+            {
+                throw new BusinessRuleException(
+                    "لا يمكن حذف سجل غياب خارج سنة الجلسة المحددة.",
+                    "SESSION_SCHOOL_YEAR_MISMATCH");
             }
 
             _guard.Require(AcademicWriteIntent.ForYear(Capability.AbsencesWrite, row.SchoolYear));

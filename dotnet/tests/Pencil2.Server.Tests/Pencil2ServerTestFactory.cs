@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Calendar;
+using Pencil2.Contracts;
 using Pencil2.Contracts.Client;
 using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Grading;
@@ -61,7 +62,13 @@ public sealed class Pencil2ServerTestFactory : WebApplicationFactory<Program>, I
         builder.UseSetting("Database:Provider", "Sqlite");
         builder.UseSetting("Database:ConnectionString", _dbPath);
         builder.UseSetting("Server:MinClientVersion", "0.1.0");
+        builder.UseSetting("Server:AuthRateLimitPermitLimit", "10000");
         builder.UseSetting("StagedUploads:RootDirectory", _stagedUploadsDir);
+    }
+
+    protected override void ConfigureClient(HttpClient client)
+    {
+        client.DefaultRequestHeaders.TryAddWithoutValidation(Pencil2HttpHeaders.AppVersion, "0.1.0");
     }
 
     public Pencil2HttpPilotClient CreatePilotClient() => new(CreateClient());

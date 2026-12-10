@@ -100,7 +100,10 @@ public sealed class SidebarTests
         string[] hidden = [.. registry.GetAllowedPages("admin")
             .Where(id => !reachable.Contains(id, StringComparer.OrdinalIgnoreCase))];
 
-        Assert.Equal(20, hidden.Length);
+        Assert.Equal(23, hidden.Length);
+        Assert.Contains("students-files", hidden);
+        Assert.Contains("students-register", hidden);
+        Assert.Contains("students-status", hidden);
         Assert.DoesNotContain("students-orientation", hidden);
         Assert.Contains("app-admin", hidden);
         Assert.Contains("settings-sync", hidden);
@@ -117,7 +120,7 @@ public sealed class SidebarTests
         ShellViewModel shell = NewShell(role, out _);
         string[] pages = [.. shell.Groups.SelectMany(g => g.Items).Select(i => i.PageId)];
 
-        Assert.Contains("student-profile-prototype", pages);
+        Assert.DoesNotContain("student-profile-prototype", pages);
         Assert.DoesNotContain("exams-schedule", pages);
         Assert.DoesNotContain("exams-rooms", pages);
         Assert.Contains("timetable", pages);
@@ -125,8 +128,10 @@ public sealed class SidebarTests
         Assert.DoesNotContain("reports-forms", pages);
         Assert.Contains("absence-daily", pages);
 
-        Assert.Contains("students-list", pages);
-        Assert.Contains("students-status", pages);
+        SidebarGroup students = Assert.Single(shell.Groups, group => group.Id == "students");
+        Assert.Equal(
+            ["students-list", "students-movement", "students-arrivals", "students-departures", "students-access-codes"],
+            students.Items.Select(item => item.PageId));
         Assert.Contains("teachers-list", pages);
         Assert.Contains("inspectors", pages);
         // IStaffAttendanceService is real now, so the attendance page is visible.

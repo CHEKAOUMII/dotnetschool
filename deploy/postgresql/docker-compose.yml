@@ -9,10 +9,26 @@
 
 services:
   postgres:
-    image: postgres:19.0-alpine
+    image: postgres:19.0-alpine@sha256:5486f5ec5895b1865a92723024e364ed90d09f3def5380251a0523df50608baa
     container_name: pencil2-postgres
     restart: unless-stopped
     init: true
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    # The official Alpine entrypoint starts as root long enough to repair a
+    # named-volume data directory, then switches to the postgres account.
+    cap_add:
+      - CHOWN
+      - DAC_OVERRIDE
+      - FOWNER
+      - SETGID
+      - SETUID
+    mem_limit: ${POSTGRES_MEMORY_LIMIT:-1g}
+    cpus: ${POSTGRES_CPUS:-1.0}
+    pids_limit: ${POSTGRES_PIDS_LIMIT:-256}
     # SECURITY: NEVER add a `ports:` block publishing 5432.
     # Docker manipulates iptables directly and bypasses ufw rules; keeping
     # PostgreSQL attached solely to `pencil2_internal` (internal: true)
@@ -25,28 +41,29 @@ services:
       # Dedicated least-privilege runtime role provisioned by initdb/01-create-app-role.sh:
       POSTGRES_APP_USER: ${POSTGRES_APP_USER:?POSTGRES_APP_USER must be set in .env}
       POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?POSTGRES_APP_PASSWORD must be set in .env}
+      POSTGRES_APP_CONNECTION_LIMIT: ${POSTGRES_APP_CONNECTION_LIMIT:-40}
       # Deterministic byte-order collation (LC_COLLATE=C) preserves consistent
       # student roster ordering across Linux/glibc/musl versions.
-      POSTGRES_INITDB_ARGS: "--locale=C --encoding=UTF8"
+      POSTGRES_INITDB_ARGS: "--locale=C --encoding=UTF8 --auth-local=scram-sha-256 --auth-host=scram-sha-256"
+    command:
+      - postgres
+      - -c
+      - max_connections=${POSTGRES_MAX_CONNECTIONS:-100}
+      - -c
+      - log_connections=receipt,authentication,authorization
+      - -c
+      - log_disconnections=on
+      - -c
+      - password_encryption=scram-sha-256
     # Memory & connection tuning guidance:
     # - OCI Always Free VM.Standard.E2.1.Micro (1 GB RAM):
     #     max_connections=50, shared_buffers=128MB, effective_cache_size=384MB, work_mem=4MB
     # - OCI Always Free VM.Standard.A1.Flex (2-4 OCPU, 12-24 GB RAM) or School LAN host (8+ GB RAM):
     #     max_connections=100, shared_buffers=512MB, effective_cache_size=2GB, work_mem=8MB
-    # Uncomment and tune `command:` below for your host RAM tier:
-    # command:
-    #   - "postgres"
-    #   - "-c"
-    #   - "max_connections=100"
-    #   - "-c"
-    #   - "shared_buffers=256MB"
-    #   - "-c"
-    #   - "effective_cache_size=768MB"
-    #   - "-c"
-    #   - "work_mem=4MB"
-    #   - "-c"
-    #   - "log_min_duration_statement=500"
     shm_size: 256mb
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=256m,mode=1777
+      - /var/run/postgresql:rw,nosuid,nodev,size=16m,mode=3775,uid=70,gid=70
     volumes:
       - pgdata:/var/lib/postgresql
       - ./initdb:/docker-entrypoint-initdb.d:ro
@@ -54,16 +71,26 @@ services:
       - pencil2_internal
     healthcheck:
       # The init scripts run against a temporary server that only listens on a Unix socket.
-      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      test: ["CMD-SHELL", "PGPASSWORD=\"$${POSTGRES_PASSWORD}\" pg_isready -h 127.0.0.1 -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
       interval: 10s
       timeout: 5s
       retries: 5
       start_period: 15s
 
   caddy:
-    image: caddy:2-alpine
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
     container_name: pencil2-proxy
     restart: unless-stopped
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    mem_limit: ${CADDY_MEMORY_LIMIT:-256m}
+    cpus: ${CADDY_CPUS:-0.5}
+    pids_limit: ${CADDY_PIDS_LIMIT:-128}
     environment:
       PENCIL2_DOMAIN: ${PENCIL2_DOMAIN:?PENCIL2_DOMAIN must be set in .env}
       PENCIL2_CADDY_TLS_MODE: ${PENCIL2_CADDY_TLS_MODE:-default}
@@ -75,17 +102,33 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=64m,mode=1777
     networks:
       # Edge-only: Caddy has NO access to `pencil2_internal` or PostgreSQL.
       - pencil2_edge
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2018/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
   # Phase 2 application server (enable with: docker compose --profile app up -d)
   pencil2-server:
     profiles: ["app"]
-    image: ${PENCIL2_SERVER_IMAGE:-pencil2-server:latest}
+    image: ${PENCIL2_SERVER_IMAGE:?Set PENCIL2_SERVER_IMAGE to an approved digest-pinned runtime image}
     container_name: pencil2-server
     restart: unless-stopped
     init: true
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    mem_limit: ${SERVER_MEMORY_LIMIT:-1g}
+    cpus: ${SERVER_CPUS:-1.0}
+    pids_limit: ${SERVER_PIDS_LIMIT:-256}
     depends_on:
       postgres:
         condition: service_healthy
@@ -100,9 +143,22 @@ services:
       Database__Database: ${POSTGRES_DB}
       Database__Username: ${POSTGRES_APP_USER}
       Database__Password: ${POSTGRES_APP_PASSWORD}
+      Server__TrustedProxyNetworks: ${PENCIL2_TRUSTED_PROXY_NETWORKS:-}
+      Server__CorrectionSigningKey: ${PENCIL2_CORRECTION_SIGNING_KEY:-}
+      StagedUploads__RootDirectory: /app/staged-uploads
+    volumes:
+      - staged_uploads:/app/staged-uploads
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=256m,mode=1777
     networks:
       - pencil2_internal
       - pencil2_edge
+    healthcheck:
+      test: ["CMD", "/bin/bash", "-ec", "exec 3<>/dev/tcp/127.0.0.1/8080; printf 'GET /readyz HTTP/1.0\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3; IFS=' ' read -r protocol status reason <&3; [ \"$$status\" = 200 ]"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
 
 networks:
   pencil2_internal:
@@ -116,6 +172,8 @@ networks:
 volumes:
   pgdata:
     name: pencil2_pg19_data
+  staged_uploads:
+    name: pencil2_staged_uploads
   caddy_data:
     name: pencil2_caddy_data
   caddy_config:

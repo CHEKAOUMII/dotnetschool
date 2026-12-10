@@ -157,13 +157,15 @@ public sealed class TimetableReadSliceAdapterTests
 
         ThrowingWorkspaceSession localSession = new();
         RecordingErrorSink errors = new();
+        using var store = new PilotTimetableDataStore(sessionState, new PilotIdempotentOperationRunner());
 
         using TimetableViewModel vm = new(
             localSession,
             context,
             context,
             errors,
-            remoteSource: remoteSource);
+            remoteSource: remoteSource,
+            timetableDataStore: store);
 
         Assert.True(vm.IsReadOnlyRemoteMode);
         Assert.False(vm.CanWriteTimetable);
@@ -463,13 +465,15 @@ public sealed class TimetableReadSliceAdapterTests
 
         ThrowingWorkspaceSession localSession = new();
         RecordingErrorSink errors = new();
+        using var store = new PilotTimetableDataStore(sessionState, new PilotIdempotentOperationRunner());
 
         using TimetableViewModel vm = new(
             localSession,
             context,
             context,
             errors,
-            remoteSource: remoteSource);
+            remoteSource: remoteSource,
+            timetableDataStore: store);
 
         Assert.True(vm.IsReadOnlyRemoteMode);
         Assert.True(vm.CanViewRooms);

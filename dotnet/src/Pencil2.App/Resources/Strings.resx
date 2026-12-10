@@ -736,6 +736,7 @@
   <data name="Pilot.ServerUrlRequired" xml:space="preserve"><value>أدخل عنوان الخادم المركزي (HTTPS).</value></data>
   <data name="Pilot.ServerUrlInvalid" xml:space="preserve"><value>صيغة عنوان الخادم غير صالحة.</value></data>
   <data name="Pilot.ServerUrlHttpsRequired" xml:space="preserve"><value>يجب أن يبدأ عنوان الخادم بـ https:// للاتصال الآمن.</value></data>
+  <data name="Pilot.ServerUrlNotAuthorized" xml:space="preserve"><value>عنوان الخادم هذا غير مصرح به في هذا الإصدار.</value></data>
   <data name="Pilot.LoginHeading" xml:space="preserve"><value>تسجيل الدخول — الخادم التجريبي</value></data>
   <data name="Pilot.LoginSubtitle" xml:space="preserve"><value>اتصال آمن عبر HTTPS بخادم PostgreSQL المركزي</value></data>
   <data name="Pilot.ServerUrlLabel" xml:space="preserve"><value>عنوان الخادم (HTTPS)</value></data>

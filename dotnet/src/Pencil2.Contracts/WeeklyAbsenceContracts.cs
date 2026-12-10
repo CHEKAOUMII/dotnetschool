@@ -12,3 +12,7 @@ public sealed record WeeklyAbsenceSectionResponse(
     string SchoolYear, string CycleCode, string Section, DateOnly WeekStart,
     IReadOnlyList<WeeklyAbsenceStudent> Students, IReadOnlyList<WeeklyDailyAbsenceMark> Days,
     IReadOnlyList<WeeklyLegacyAbsenceMark> LegacyMarks);
+
+public sealed record AnnualAbsenceMutationResponse(int AffectedCount);
+
+public sealed record AnnualAbsenceDeleteYearRequest(string SchoolYear);

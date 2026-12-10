@@ -214,7 +214,7 @@ public sealed class TeachersStaffAttendanceScreenGateway : ITeachersStaffAttenda
 
     private TeachersStaffAttendanceScreenClient CreateHttpClient(Uri serverUri)
     {
-        HttpClient httpClient = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+        HttpClient httpClient = new(PilotTransport.CreateHandler(_sessionState.Options))
         {
             BaseAddress = serverUri,
             Timeout = TimeSpan.FromSeconds(Math.Clamp(_sessionState.Options.RequestTimeoutSeconds, 5, 120)),

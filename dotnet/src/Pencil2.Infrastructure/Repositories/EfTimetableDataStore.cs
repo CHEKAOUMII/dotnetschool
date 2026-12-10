@@ -46,6 +46,19 @@ public sealed class EfTimetableDataStore : ITimetableDataStore
             .ConfigureAwait(false);
     }
 
+    public async Task<IReadOnlyList<TimetableDataRow>> ListByYearAndCycleAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(schoolYear);
+        ArgumentException.ThrowIfNullOrWhiteSpace(cycleCode);
+
+        using DbContextLease lease = _db.Lease();
+        return await lease.Context.TimetableData.AsNoTracking()
+            .Where(row => row.SchoolYear == schoolYear && row.CycleCode == cycleCode)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+    }
+
     public Task UpsertAsync(string schoolYear, string cycleCode, string json, CancellationToken ct = default) =>
         UpsertAsync(schoolYear, cycleCode, json, null, null, null, null, ct);
 

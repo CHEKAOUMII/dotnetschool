@@ -136,6 +136,23 @@ public sealed class GradeRecord : IAudited, ISoftDeletable, ICycleScoped
     public bool HasCellValue { get; set; }
 
     /// <summary>
+    /// Optimistic-concurrency expectation for a sheet save: the <see cref="UpdatedAt"/>
+    /// stamp the caller saw when this grade record (سجل النقطة) was loaded. Null with
+    /// <see cref="ExpectAbsent"/> false means the caller supplied no expectation and the
+    /// store keeps its legacy upsert behaviour (imports). Never persisted.
+    /// </summary>
+    [NotMapped]
+    public DateTime? ExpectedUpdatedAt { get; set; }
+
+    /// <summary>
+    /// Sheet-save expectation that no grade record existed for this cell at load time:
+    /// a record created by another session in the meantime must conflict instead of
+    /// being overwritten. Never persisted.
+    /// </summary>
+    [NotMapped]
+    public bool ExpectAbsent { get; set; }
+
+    /// <summary>
     /// Legacy grades.teacher_resolution: NULL for rows never reviewed, 'resolved' once a
     /// manager mapped the raw teacher name to a teacher (teachers:resolveAssignmentReview).
     /// </summary>

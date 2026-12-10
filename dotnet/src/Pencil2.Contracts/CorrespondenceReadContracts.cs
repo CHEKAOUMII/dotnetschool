@@ -1,12 +1,22 @@
+using Pencil2.Application.Absences;
+
 namespace Pencil2.Contracts;
 
 /// <summary>
-/// Read-only correspondence listing response scoped to the active education cycle and session school year.
+/// Correspondence listing and candidate summary response scoped to the active education cycle and session school year.
 /// </summary>
 public sealed record CorrespondenceListResponse(
     string CycleCode,
     string SchoolYear,
-    IReadOnlyList<CorrespondenceLetterSummaryDto> Letters);
+    IReadOnlyList<CorrespondenceLetterSummaryDto> Letters,
+    IReadOnlyList<StudentAbsenceSummaryDto>? Summaries = null,
+    IReadOnlyList<StudentSectionLevelDto>? SectionCatalog = null);
+
+public sealed record SaveCorrespondenceLetterResponse(long Id);
+
+public sealed record SaveCorrespondenceBatchResponse(IReadOnlyList<long> Ids);
+
+public sealed record MarkCorrespondencePrintedBatchRequest(string SchoolYear, IReadOnlyList<long> Ids);
 
 /// <summary>
 /// Minimal correspondence letter fields required by the absence correspondence page.

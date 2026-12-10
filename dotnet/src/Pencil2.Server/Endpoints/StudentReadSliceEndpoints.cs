@@ -3,11 +3,17 @@ using Microsoft.Extensions.DependencyInjection;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Grades;
+using Pencil2.Application.ImportCenter;
+using Pencil2.Application.ImportCenter.Fet;
 using Pencil2.Application.Profile;
 using Pencil2.Application.StageRules;
 using Pencil2.Application.Students;
+using Pencil2.Application.Timetable;
 using Pencil2.Contracts;
+using Pencil2.Domain.Grading;
+using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
+using Pencil2.Domain.Teachers;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Server.Security;
 
@@ -54,7 +60,9 @@ public static class StudentReadSliceEndpoints
         MovementStats movements = await students.GetMovementStatsAsync(resolvedYear, cycleCode, ct).ConfigureAwait(false);
         DateOnly today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
         StudentDashboardSummary summary = StudentDashboardSummaryBuilder.Build(cycleCode, resolvedYear, rows, movements, today);
-        return Results.Ok(ToResponse(summary));
+        IReadOnlyList<StudentDashboardSubjectRatioDto> ratios = await BuildDashboardSubjectRatiosAsync(
+            httpContext.RequestServices, resolvedYear, cycleCode, rows, ct).ConfigureAwait(false);
+        return Results.Ok(ToResponse(summary, ratios));
     }
 
     private static async Task<IResult> GetProfileOverviewAsync(
@@ -102,7 +110,221 @@ public static class StudentReadSliceEndpoints
             services.GetService<ISectionLevelProvider>());
     }
 
-    private static StudentDashboardSummaryResponse ToResponse(StudentDashboardSummary summary) =>
+    private static readonly HashSet<string> ExcludedRatioSubjects = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "الاقتصاد العام والإحصاء",
+        "القانون",
+        "المحاسبة والرياضيات المالية",
+        "معلوميات التدبير",
+        "المواكبة",
+        "الاقتصاد والتنظيم الإداري للمقاولات",
+        "المواظبة والسلوك",
+    };
+
+    private static async Task<IReadOnlyList<StudentDashboardSubjectRatioDto>> BuildDashboardSubjectRatiosAsync(
+        IServiceProvider services,
+        string schoolYear,
+        string cycleCode,
+        IReadOnlyList<Student> rows,
+        CancellationToken ct)
+    {
+        if (rows.Count == 0)
+        {
+            return [];
+        }
+
+        ITimetableDataStore? timetableStore = services.GetService<ITimetableDataStore>();
+        if (timetableStore is null)
+        {
+            return [];
+        }
+
+        TimetableDataRow? timetableRow = await timetableStore.GetAsync(schoolYear, cycleCode, ct).ConfigureAwait(false);
+        if (timetableRow is null
+            || string.IsNullOrWhiteSpace(timetableRow.DataJson)
+            || !TimetableDocumentCodec.TryDecode(timetableRow.DataJson, out TimetableDocument? doc, out _)
+            || doc is null
+            || doc.Activities.Count == 0)
+        {
+            return [];
+        }
+
+        IReadOnlyCollection<SubjectAlias>? aliases = null;
+        ISubjectAliasStore? aliasStore = services.GetService<ISubjectAliasStore>();
+        if (aliasStore is not null)
+        {
+            try
+            {
+                aliases = await aliasStore.ListByCycleAsync(cycleCode, ct).ConfigureAwait(false);
+            }
+            catch
+            {
+                aliases = null;
+            }
+        }
+
+        var sectionCounts = new Dictionary<string, (int Total, int Males, int Females)>(StringComparer.OrdinalIgnoreCase);
+        foreach (Student student in rows)
+        {
+            string? sec = student.Section?.Trim();
+            if (string.IsNullOrEmpty(sec))
+            {
+                continue;
+            }
+
+            sectionCounts.TryGetValue(sec, out var cur);
+            sectionCounts[sec] = (
+                cur.Total + 1,
+                cur.Males + (StudentGender.IsMale(student.Gender) ? 1 : 0),
+                cur.Females + (StudentGender.IsFemale(student.Gender) ? 1 : 0));
+        }
+
+        if (sectionCounts.Count == 0)
+        {
+            return [];
+        }
+
+        var assignments = new Dictionary<string, (HashSet<string> Sections, HashSet<string> Teachers)>(StringComparer.OrdinalIgnoreCase);
+        foreach (TimetableActivity activity in doc.Activities)
+        {
+            string subject = ResolveCanonicalSubjectName(activity.Subject, aliases);
+            if (string.IsNullOrWhiteSpace(subject) || ExcludedRatioSubjects.Contains(subject))
+            {
+                continue;
+            }
+
+            List<string> sections = [];
+            if (activity.Classes.Count > 0)
+            {
+                foreach (string cls in activity.Classes)
+                {
+                    string candidate = doc.ResolveSectionCode(cls) ?? cls.Trim();
+                    if (!string.IsNullOrEmpty(candidate) && sectionCounts.ContainsKey(candidate))
+                    {
+                        sections.Add(candidate);
+                    }
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(activity.StudentsLabel))
+            {
+                foreach (StudentGroupReference group in StudentGroupReference.ParseAll(activity.StudentsLabel))
+                {
+                    string candidate = doc.ResolveSectionCode(group.ClassName) ?? group.ClassName.Trim();
+                    if (!string.IsNullOrEmpty(candidate) && sectionCounts.ContainsKey(candidate))
+                    {
+                        sections.Add(candidate);
+                    }
+                }
+            }
+
+            if (sections.Count == 0)
+            {
+                continue;
+            }
+
+            if (!assignments.TryGetValue(subject, out var entry))
+            {
+                entry = (new HashSet<string>(StringComparer.OrdinalIgnoreCase), new HashSet<string>(StringComparer.OrdinalIgnoreCase));
+                assignments[subject] = entry;
+            }
+
+            foreach (string sec in sections)
+            {
+                entry.Sections.Add(sec);
+            }
+
+            string teacherKey = ResolveCanonicalTeacherKey(activity, doc);
+            if (!string.IsNullOrEmpty(teacherKey))
+            {
+                entry.Teachers.Add(teacherKey);
+            }
+        }
+
+        var results = new List<StudentDashboardSubjectRatioDto>(assignments.Count);
+        foreach ((string subject, (HashSet<string> sections, HashSet<string> teachers)) in assignments)
+        {
+            if (teachers.Count == 0 || sections.Count == 0)
+            {
+                continue;
+            }
+
+            int totalStudents = 0, maleStudents = 0, femaleStudents = 0;
+            foreach (string sec in sections)
+            {
+                if (sectionCounts.TryGetValue(sec, out var counts))
+                {
+                    totalStudents += counts.Total;
+                    maleStudents += counts.Males;
+                    femaleStudents += counts.Females;
+                }
+            }
+
+            if (totalStudents == 0)
+            {
+                continue;
+            }
+
+            int ratio = (int)Math.Round(totalStudents / (double)teachers.Count, MidpointRounding.AwayFromZero);
+            int femaleRatio = (int)Math.Round(femaleStudents / (double)teachers.Count, MidpointRounding.AwayFromZero);
+            int sharePercent = Math.Min((int)Math.Round(totalStudents * 100d / rows.Count, MidpointRounding.AwayFromZero), 100);
+            results.Add(new StudentDashboardSubjectRatioDto(
+                subject, ratio, femaleRatio, teachers.Count, totalStudents, maleStudents, femaleStudents, sections.Count, sharePercent));
+        }
+
+        return results
+            .OrderByDescending(r => r.StudentCount)
+            .ThenByDescending(r => r.Ratio)
+            .ThenBy(r => r.Subject, StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    private static string ResolveCanonicalSubjectName(SubjectIdentity subject, IReadOnlyCollection<SubjectAlias>? aliases)
+    {
+        if (!string.IsNullOrWhiteSpace(subject.SubjectCode)
+            && SubjectCatalog.CodeToLabel.TryGetValue(subject.SubjectCode.Trim(), out string? directLabel))
+        {
+            return directLabel;
+        }
+
+        string raw = !string.IsNullOrWhiteSpace(subject.SubjectName)
+            ? subject.SubjectName.Trim()
+            : subject.SourceName?.Trim() ?? string.Empty;
+        if (raw.Length == 0)
+        {
+            return string.Empty;
+        }
+
+        FetSubjectResolution res = FetSubjectResolver.Resolve(raw, aliases);
+        string? code = res.SubjectCode ?? res.SuggestedCode;
+        if (!string.IsNullOrWhiteSpace(code)
+            && SubjectCatalog.CodeToLabel.TryGetValue(code.Trim(), out string? resolvedLabel))
+        {
+            return resolvedLabel;
+        }
+
+        return raw;
+    }
+
+    private static string ResolveCanonicalTeacherKey(TimetableActivity activity, TimetableDocument doc)
+    {
+        TeacherIdentity? teacher = activity.Teacher ?? doc.ResolveTeacher(activity.TeacherKey);
+        if (teacher?.TeacherId is > 0 and int id)
+        {
+            return "id:" + id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+
+        string? name = teacher?.TeacherName ?? teacher?.DisplayName;
+        if (!string.IsNullOrWhiteSpace(name))
+        {
+            return "name:" + name.Trim().ToLowerInvariant();
+        }
+
+        return activity.TeacherKey?.Trim() ?? string.Empty;
+    }
+
+    private static StudentDashboardSummaryResponse ToResponse(
+        StudentDashboardSummary summary,
+        IReadOnlyList<StudentDashboardSubjectRatioDto> ratios) =>
         new(
             summary.CycleCode,
             summary.SchoolYear,
@@ -132,7 +354,8 @@ public static class StudentReadSliceEndpoints
             summary.Risks.Select(risk => new StudentDashboardRiskDto(
                 risk.Level, risk.Label, risk.Note, risk.Value, risk.WidthPercent)).ToArray(),
             summary.Milestones.Select(milestone => new StudentDashboardMilestoneDto(
-                milestone.Kind, milestone.Title, milestone.Date, milestone.Text, milestone.MetricsText)).ToArray());
+                milestone.Kind, milestone.Title, milestone.Date, milestone.Text, milestone.MetricsText)).ToArray(),
+            ratios);
 
     private static StudentProfileOverviewResponse ToOverview(
         string cycleCode,

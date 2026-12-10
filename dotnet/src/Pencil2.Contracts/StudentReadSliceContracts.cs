@@ -4,6 +4,17 @@ namespace Pencil2.Contracts;
 /// Coarse read model for the home-page student summary. Counts follow the roster rules used by
 /// <c>StudentDashboardQuery</c> when timetable ratios and age-risk cohorts are not part of the slice.
 /// </summary>
+public sealed record StudentDashboardSubjectRatioDto(
+    string Subject,
+    int Ratio,
+    int FemaleRatio,
+    int TeacherCount,
+    int StudentCount,
+    int MaleCount,
+    int FemaleCount,
+    int SectionCount,
+    int SharePercent);
+
 public sealed record StudentDashboardSummaryResponse(
     string CycleCode,
     string SchoolYear,
@@ -21,7 +32,8 @@ public sealed record StudentDashboardSummaryResponse(
     IReadOnlyList<StudentDashboardLevelSummaryDto> LevelBreakdowns,
     IReadOnlyList<StudentDashboardAgeBucketDto> Ages,
     IReadOnlyList<StudentDashboardRiskDto> Risks,
-    IReadOnlyList<StudentDashboardMilestoneDto> Milestones);
+    IReadOnlyList<StudentDashboardMilestoneDto> Milestones,
+    IReadOnlyList<StudentDashboardSubjectRatioDto>? Ratios = null);
 
 /// <summary>One education level on the dashboard summary.</summary>
 public sealed record StudentDashboardLevelSummaryDto(

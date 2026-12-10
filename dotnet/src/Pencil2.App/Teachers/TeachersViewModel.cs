@@ -127,10 +127,11 @@ public sealed partial class TeachersViewModel : PageViewModel, IPageActivation, 
     private readonly PilotSessionState? _pilotSession;
     private readonly ITeachersStaffAttendanceScreenGateway? _teachersStaffScreen;
 
-    /// <summary>Central-server read of the teachers list. Local SQLCipher mode stays on the repository.</summary>
-    public bool IsServerReadOnly => _pilotSession is { IsPilotMode: true };
+    /// <summary>Uses the read-only teachers list facade until the server advertises teacher management.</summary>
+    public bool IsServerReadOnly => _pilotSession is { IsPilotMode: true }
+        && (!_teachers.IsRemote || _pilotSession.Bootstrap?.SupportsTeacherManagement != true);
 
-    /// <summary>Gender, cadre, source, subject, function, surplus, and review filters need the local roster.</summary>
+    /// <summary>Detailed filters require the full teacher roster.</summary>
     public bool SupportsDetailedTeacherFilters => !IsServerReadOnly;
 
     public TeachersViewModel(
@@ -211,7 +212,7 @@ public sealed partial class TeachersViewModel : PageViewModel, IPageActivation, 
             (p, ct) => p is TeacherGridRow row ? DeleteRowAsync(row, ct) : Task.CompletedTask,
             _ => !IsServerReadOnly && !IsBusy);
         DeleteRowCommand = _deleteRowCommand;
-        _openImportCommand = GuardedCommand(ct => OpenImportCenterAsync(ct), () => !IsServerReadOnly);
+        _openImportCommand = GuardedCommand(OpenImportCenterAsync, () => CanAccessTeacherImport);
         OpenImportCommand = _openImportCommand;
         _printCommand = GuardedCommand(
             ct => PrintAsync(ct), () => !IsServerReadOnly && !IsBusy && _filteredItems.Count > 0);
@@ -996,7 +997,7 @@ public sealed partial class TeachersViewModel : PageViewModel, IPageActivation, 
     /// <summary>Opens the Import Center (legacy agent-xml import shortcut).</summary>
     public async Task OpenImportCenterAsync(CancellationToken ct = default)
     {
-        if (IsServerReadOnly || _navigation is null)
+        if (_navigation is null || !CanAccessTeacherImport)
         {
             return;
         }
@@ -1005,6 +1006,12 @@ public sealed partial class TeachersViewModel : PageViewModel, IPageActivation, 
             SearchText, GenderFilter, SubjectFilter, CadreFilter, SourceFilter, FunctionFilter, SurplusOnly);
         await _navigation.NavigateAsync("settings-imports", ImportKind.PprTeachers, ct).ConfigureAwait(true);
     }
+
+    private bool CanAccessTeacherImport => _pilotSession is not { IsPilotMode: true }
+        || (_pilotSession?.Bootstrap is { } bootstrap
+            && bootstrap.SupportedPages.Contains("settings-imports", StringComparer.OrdinalIgnoreCase)
+            && bootstrap.AllowedPages.Contains("settings-imports", StringComparer.OrdinalIgnoreCase)
+            && bootstrap.GrantedCapabilities.Contains(Capability.ImportWrite.Name, StringComparer.OrdinalIgnoreCase));
 
     public bool ShowSeal
     {

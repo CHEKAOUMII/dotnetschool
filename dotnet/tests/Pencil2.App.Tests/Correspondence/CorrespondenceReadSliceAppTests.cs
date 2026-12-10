@@ -114,10 +114,10 @@ public sealed class CorrespondenceReadSliceAppTests
             pilotReader: reader);
 
         Assert.True(vm.IsPilotMode);
-        Assert.True(vm.IsReadOnly);
+        Assert.False(vm.IsReadOnly);
         Assert.True(vm.IsHistoryExpanded);
-        Assert.False(vm.SaveCommand.CanExecute(null));
-        Assert.False(vm.MarkPrintedCommand.CanExecute(42L));
+        Assert.True(vm.SaveCommand.CanExecute(new CorrespondenceLetter()));
+        Assert.True(vm.MarkPrintedCommand.CanExecute(42L));
         Assert.False(vm.PreviewCommand.CanExecute(null));
         Assert.False(vm.PrintCommand.CanExecute(null));
 
@@ -142,19 +142,11 @@ public sealed class CorrespondenceReadSliceAppTests
         Assert.False(letter.Printed);
         Assert.Empty(vm.Candidates);
 
-        // Writes and candidate-dependent preview/print remain disabled and fail closed.
-        Assert.False(vm.SaveCommand.CanExecute(new CorrespondenceLetter()));
-        Assert.False(vm.MarkPrintedCommand.CanExecute(42L));
+        // Writes are enabled in server mode and delegate to HTTP without touching local SQLite.
+        Assert.True(vm.SaveCommand.CanExecute(new CorrespondenceLetter()));
+        Assert.True(vm.MarkPrintedCommand.CanExecute(42L));
         Assert.False(vm.PreviewCommand.CanExecute(null));
         Assert.False(vm.PrintCommand.CanExecute(null));
-
-        BusinessRuleException saveEx = await Assert.ThrowsAsync<BusinessRuleException>(
-            () => vm.SaveAsync(new CorrespondenceLetter { StudentCode = "M001", LetterType = "convocation" }));
-        Assert.Equal("PILOT_WRITE_NOT_SUPPORTED", saveEx.Code);
-
-        BusinessRuleException printMarkEx = await Assert.ThrowsAsync<BusinessRuleException>(
-            () => vm.MarkPrintedAsync(42L));
-        Assert.Equal("PILOT_WRITE_NOT_SUPPORTED", printMarkEx.Code);
         Assert.Equal(0, throwingLocalRepo.CallCount);
     }
 
@@ -317,7 +309,7 @@ public sealed class CorrespondenceReadSliceAppTests
                     Button markPrintedBtn = Assert.Single(
                         FindVisualChildren<Button>(view),
                         b => b.Content as string == "تعليم كمطبوعة");
-                    Assert.False(markPrintedBtn.IsEnabled);
+                    Assert.True(markPrintedBtn.IsEnabled);
 
                     Button previewBtn = Assert.Single(
                         FindVisualChildren<Button>(view),
@@ -416,7 +408,12 @@ public sealed class CorrespondenceReadSliceAppTests
         public Task<long> InsertAsync(CorrespondenceLetter letter, CancellationToken ct = default) =>
             throw new InvalidOperationException("Must not be called in Pilot mode.");
 
-        public Task MarkPrintedAsync(long id, string cycleCode, CancellationToken ct = default) =>
+        public Task<IReadOnlyList<CorrespondenceRecordYear>> ListRecordYearsByIdsAsync(
+            IReadOnlyCollection<long> letterIds, string cycleCode, CancellationToken ct = default) =>
+            throw new InvalidOperationException("Must not be called in Pilot mode.");
+
+        public Task MarkPrintedAsync(
+            long id, string schoolYear, string cycleCode, CancellationToken ct = default) =>
             throw new InvalidOperationException("Must not be called in Pilot mode.");
     }
 
@@ -432,7 +429,16 @@ public sealed class CorrespondenceReadSliceAppTests
 
         public Task<long> InsertAsync(CorrespondenceLetter letter, CancellationToken ct = default) => Task.FromResult(1L);
 
-        public Task MarkPrintedAsync(long id, string cycleCode, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<IReadOnlyList<CorrespondenceRecordYear>> ListRecordYearsByIdsAsync(
+            IReadOnlyCollection<long> letterIds, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<CorrespondenceRecordYear>>(
+                Rows.Where(row => letterIds.Contains(row.Id) && row.CycleCode == cycleCode)
+                    .Select(row => new CorrespondenceRecordYear(row.Id, row.SchoolYear))
+                    .ToList());
+
+        public Task MarkPrintedAsync(
+            long id, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.CompletedTask;
     }
 
     private sealed class ThrowingAbsenceRepository : IAbsenceRepository
@@ -540,7 +546,7 @@ public sealed class CorrespondenceReadSliceAppTests
             SessionToken = "tok-corr-123";
             return Task.FromResult(new LoginResponse(
                 SessionToken,
-                FixedNow.AddHours(8),
+                DateTimeOffset.UtcNow.AddHours(8),
                 new SessionInfoDto(
                     1,
                     request.UserName,

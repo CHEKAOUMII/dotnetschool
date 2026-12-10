@@ -10,6 +10,7 @@ using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Common.Session;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
+using Pencil2.App.Services.Pilot;
 using Pencil2.App.Timetable.Output;
 using Pencil2.Application.Auth;
 using Pencil2.Application.ImportCenter;
@@ -67,6 +68,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
     private readonly ISchoolIdentityStore? _identityStore;
     private readonly IMessageService? _messages;
     private readonly ITimetableReadSliceSource? _remoteSource;
+    private readonly PilotTimetableDataStore? _pilotTimetableStore;
     private ITimetableWorkspace? _subscribedWorkspace;
 
     // Opt-in read-only remote mode state (Phase 3 Pilot slice)
@@ -161,7 +163,8 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         IDocumentOutputService? documentOutput = null,
         ISchoolIdentityStore? identityStore = null,
         IMessageService? messages = null,
-        ITimetableReadSliceSource? remoteSource = null)
+        ITimetableReadSliceSource? remoteSource = null,
+        ITimetableDataStore? timetableDataStore = null)
         : base(errors)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
@@ -175,6 +178,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         _identityStore = identityStore;
         _messages = messages;
         _remoteSource = remoteSource;
+        _pilotTimetableStore = timetableDataStore as PilotTimetableDataStore;
         if (_schoolYearProvider is not null)
         {
             _schoolYearProvider.ActiveYearChanged += OnRemoteSchoolYearChanged;
@@ -225,7 +229,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         EscapeCommand = GuardedSyncCommand(HandleEscape);
     }
 
-    public bool IsReadOnlyRemoteMode => _remoteSource?.IsRemote == true;
+    public bool IsReadOnlyRemoteMode => _remoteSource?.IsRemote == true && _pilotTimetableStore?.SupportsWorkspace != true;
     public bool CanViewRooms => !IsReadOnlyRemoteMode || _remoteSource?.CanReadRoomScope == true;
     public ITimetableWorkspace? Workspace => IsReadOnlyRemoteMode ? null : _session?.CurrentWorkspace;
     public string SchoolYear => Workspace?.SchoolYear ?? _remoteSchoolYear;

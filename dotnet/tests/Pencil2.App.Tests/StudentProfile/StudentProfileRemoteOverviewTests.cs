@@ -1,5 +1,8 @@
+using Pencil2.App.Services;
+using Pencil2.App.Services.Pilot;
 using Pencil2.App.StudentProfile;
 using Pencil2.App.Tests.TestDoubles;
+using Pencil2.Application.Auth;
 using Pencil2.Application.Profile;
 using Pencil2.Application.Students;
 using Pencil2.Contracts;
@@ -20,19 +23,18 @@ public sealed class StudentProfileRemoteOverviewTests
         var local = new ExplodingProfileQuery();
         var remote = new FakeProfileRemote(Overview());
         var actor = TestActorProvider.Admin();
+        using var session = new PilotSessionState(new ServerPilotOptions(Enabled: true), new SessionContext());
+        using var gateway = new PilotStudentProfileFullGateway(session);
         var vm = new StudentProfileViewModel(
             new ProfileTabService(tabs, actor),
             actor,
             new RecordingErrorSink(),
             local,
-            remoteProfile: remote)
-        {
-            StudentCode = Code,
-            SchoolYear = Year,
-        };
+            remoteProfile: remote,
+            pilotProfile: new PilotProfileRepository(gateway));
 
         Assert.False(vm.CanWriteProfile);
-        await vm.LoadAsync();
+        await vm.LoadFromRosterAsync(Code, "تلميذ القراءة", Year, false, _ => Task.CompletedTask, default);
 
         Assert.Equal(0, local.Calls);
         Assert.Equal(0, tabs.ListCalls);

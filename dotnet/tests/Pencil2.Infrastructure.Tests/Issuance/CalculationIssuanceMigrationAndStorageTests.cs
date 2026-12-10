@@ -666,6 +666,185 @@ public sealed class CalculationIssuanceMigrationAndStorageTests
     }
 
     [Fact]
+    public async Task AuthorizedEquivalentTerminalRepeatReturnsStoredOutcomeWithoutWriteOrAudit()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"pencil2-issuance-replay-{Guid.NewGuid():N}.db");
+        try
+        {
+            var options = CreateSqliteOptions(path);
+            await using var db = new Pencil2DbContext(options);
+            await db.Database.MigrateAsync();
+
+            var store = new EfCalculationIssuanceStore(new TestDbContextFactory(options));
+            ActorContext actor = new(
+                73,
+                CycleCodes.Collegial,
+                new HashSet<string> { Roles.Admin },
+                "replay-operator");
+            CalculationIssuanceRecord prepared = await store.AuthorizedPrepareAsync(
+                CreateReplayRecord("KEY-REPLAY"), actor);
+
+            CalculationIssuanceRecord first = await store.AuthorizedMarkSubmittedAsync(
+                prepared.Id, "PrinterA", actor);
+            int auditCount = await db.AuditLog.AsNoTracking().CountAsync();
+            DateTime? updatedAt = first.UpdatedAt;
+
+            CalculationIssuanceRecord replayed = await store.AuthorizedMarkSubmittedAsync(
+                prepared.Id, " PrinterA ", actor);
+
+            Assert.Equal(CalculationIssuanceStatus.Submitted, replayed.Status);
+            Assert.Equal("PrinterA", replayed.Destination);
+            Assert.Equal(first.SubmittedAt, replayed.SubmittedAt);
+            Assert.Equal(updatedAt, replayed.UpdatedAt);
+            Assert.Equal(auditCount, await db.AuditLog.AsNoTracking().CountAsync());
+        }
+        finally
+        {
+            foreach (string file in new[] { path, path + "-wal", path + "-shm" })
+            {
+                if (File.Exists(file))
+                {
+                    try { File.Delete(file); } catch { }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public async Task ConflictingTerminalRequestPreservesOriginalSnapshotAndReturnsConflict()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"pencil2-issuance-terminal-conflict-{Guid.NewGuid():N}.db");
+        try
+        {
+            var options = CreateSqliteOptions(path);
+            await using var db = new Pencil2DbContext(options);
+            await db.Database.MigrateAsync();
+
+            var store = new EfCalculationIssuanceStore(new TestDbContextFactory(options));
+            ActorContext actor = new(
+                73,
+                CycleCodes.Collegial,
+                new HashSet<string> { Roles.Admin },
+                "conflict-operator");
+            CalculationIssuanceRecord prepared = await store.AuthorizedPrepareAsync(
+                CreateReplayRecord("KEY-CONFLICT"), actor);
+            CalculationIssuanceRecord submitted = await store.AuthorizedMarkSubmittedAsync(
+                prepared.Id, "PrinterA", actor);
+
+            CalculationIssuanceTerminalConflictException payloadConflict =
+                await Assert.ThrowsAsync<CalculationIssuanceTerminalConflictException>(
+                    () => store.AuthorizedMarkSubmittedAsync(prepared.Id, "PrinterB", actor));
+            Assert.Equal(CalculationIssuanceStatus.Submitted, payloadConflict.StoredOutcome.Status);
+            CalculationIssuanceTerminalConflictException statusConflict =
+                await Assert.ThrowsAsync<CalculationIssuanceTerminalConflictException>(
+                    () => store.AuthorizedMarkFailedAsync(prepared.Id, "Printer offline", actor));
+            Assert.Equal(CalculationIssuanceStatus.Submitted, statusConflict.StoredOutcome.Status);
+
+            CalculationIssuanceRecord? stored = await store.GetByIdAsync(prepared.Id);
+            Assert.NotNull(stored);
+            Assert.Equal(submitted.Status, stored.Status);
+            Assert.Equal(submitted.Destination, stored.Destination);
+            Assert.Equal(submitted.SubmittedAt, stored.SubmittedAt);
+            Assert.Equal(submitted.UpdatedAt, stored.UpdatedAt);
+            Assert.Null(stored.FailureReason);
+        }
+        finally
+        {
+            foreach (string file in new[] { path, path + "-wal", path + "-shm" })
+            {
+                if (File.Exists(file))
+                {
+                    try { File.Delete(file); } catch { }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public async Task CancelledAndFailedTerminalRepeatsReturnTheirStoredPayloads()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"pencil2-issuance-terminal-payloads-{Guid.NewGuid():N}.db");
+        try
+        {
+            var options = CreateSqliteOptions(path);
+            await using var db = new Pencil2DbContext(options);
+            await db.Database.MigrateAsync();
+
+            var store = new EfCalculationIssuanceStore(new TestDbContextFactory(options));
+            CalculationIssuanceRecord cancelled = await store.PrepareAsync(
+                CreateReplayRecord("KEY-CANCEL-REPLAY"));
+            CalculationIssuanceRecord failed = await store.PrepareAsync(
+                CreateReplayRecord("KEY-FAIL-REPLAY"));
+
+            CalculationIssuanceRecord firstCancelled = await store.MarkCancelledAsync(cancelled.Id);
+            CalculationIssuanceRecord replayedCancelled = await store.MarkCancelledAsync(cancelled.Id);
+            CalculationIssuanceRecord firstFailed = await store.MarkFailedAsync(
+                failed.Id, "Printer offline");
+            CalculationIssuanceRecord replayedFailed = await store.MarkFailedAsync(
+                failed.Id, " Printer offline ");
+
+            Assert.Equal(CalculationIssuanceStatus.Cancelled, replayedCancelled.Status);
+            Assert.Equal(firstCancelled.UpdatedAt, replayedCancelled.UpdatedAt);
+            Assert.Equal(CalculationIssuanceStatus.Failed, replayedFailed.Status);
+            Assert.Equal("Printer offline", replayedFailed.FailureReason);
+            Assert.Equal(firstFailed.UpdatedAt, replayedFailed.UpdatedAt);
+        }
+        finally
+        {
+            foreach (string file in new[] { path, path + "-wal", path + "-shm" })
+            {
+                if (File.Exists(file))
+                {
+                    try { File.Delete(file); } catch { }
+                }
+            }
+        }
+    }
+
+    [Fact]
+    public async Task ConcurrentEquivalentTerminalRequestsBothReturnStoredOutcome()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"pencil2-issuance-replay-concurrent-{Guid.NewGuid():N}.db");
+        try
+        {
+            var options = CreateSqliteOptions(path);
+            await using var db = new Pencil2DbContext(options);
+            await db.Database.MigrateAsync();
+
+            var store1 = new EfCalculationIssuanceStore(new TestDbContextFactory(options));
+            var store2 = new EfCalculationIssuanceStore(new TestDbContextFactory(options));
+            CalculationIssuanceRecord prepared = await store1.PrepareAsync(CreateReplayRecord("KEY-REPLAY-CONCURRENT"));
+            TaskCompletionSource gate = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            Task<CalculationIssuanceRecord> first = TransitionAfterGateAsync(
+                () => store1.MarkSubmittedAsync(prepared.Id, "PrinterA"), gate.Task);
+            Task<CalculationIssuanceRecord> second = TransitionAfterGateAsync(
+                () => store2.MarkSubmittedAsync(prepared.Id, "PrinterA"), gate.Task);
+            gate.SetResult();
+
+            CalculationIssuanceRecord[] outcomes = await Task.WhenAll(first, second);
+            Assert.All(outcomes, outcome =>
+            {
+                Assert.Equal(CalculationIssuanceStatus.Submitted, outcome.Status);
+                Assert.Equal("PrinterA", outcome.Destination);
+                Assert.Equal(outcomes[0].SubmittedAt, outcome.SubmittedAt);
+                Assert.Equal(outcomes[0].UpdatedAt, outcome.UpdatedAt);
+            });
+            Assert.Single(await db.CalculationIssuances.AsNoTracking().ToListAsync());
+        }
+        finally
+        {
+            foreach (string file in new[] { path, path + "-wal", path + "-shm" })
+            {
+                if (File.Exists(file))
+                {
+                    try { File.Delete(file); } catch { }
+                }
+            }
+        }
+    }
+
+    [Fact]
     public async Task ConcurrencyTokenPreventsOverwritingTerminalStatus()
     {
         string path = Path.Combine(Path.GetTempPath(), $"pencil2-issuance-concurrency-{Guid.NewGuid():N}.db");
@@ -751,6 +930,49 @@ public sealed class CalculationIssuanceMigrationAndStorageTests
         public Pencil2DbContext CreateDbContext() => new(options, clock: clock);
     }
 
+    private static CalculationIssuanceRecord CreateReplayRecord(string issuanceKey)
+    {
+        AcademicGradingSnapshot snapshot = new(
+            DocumentSchoolYear: "2025/2026",
+            DataSchoolYear: "2025/2026",
+            CycleCode: CycleCodes.Collegial,
+            StudentCode: "ST_REPLAY",
+            StudentName: "Replay Student",
+            RuleSetId: null,
+            RuleRevision: null,
+            Algorithm: null,
+            ReferenceDate: null,
+            ReferenceDateSource: null,
+            ReferenceDateLabel: null,
+            GeneralAverage: 15.0,
+            Term1Average: null,
+            Term2Average: null,
+            SubjectCount: 0,
+            SubjectAverages: new Dictionary<string, double>(),
+            PassingText: null,
+            Mention: null,
+            IsBlank: false,
+            IsLegacy: false,
+            Incomplete: false,
+            OfficialExportBlocked: false,
+            MetadataStatus: null,
+            MetadataCode: null);
+        (string json, string hash) = AcademicGradingSnapshot.SerializeAndHash(snapshot);
+        return new CalculationIssuanceRecord
+        {
+            IssuanceKey = issuanceKey,
+            DocumentSchoolYear = "2025/2026",
+            DataSchoolYear = "2025/2026",
+            CycleCode = CycleCodes.Collegial,
+            StudentCode = "ST_REPLAY",
+            StudentName = "Replay Student",
+            GeneralAverage = 15.0,
+            GradingSnapshotJson = json,
+            GradingSnapshotHash = hash,
+            ActorUserId = "73",
+        };
+    }
+
     private static object DifferentValue(Type propertyType, object? currentValue)
     {
         Type valueType = Nullable.GetUnderlyingType(propertyType) ?? propertyType;
@@ -789,6 +1011,10 @@ public sealed class CalculationIssuanceMigrationAndStorageTests
             await transition();
             return true;
         }
+        catch (CalculationIssuanceTerminalConflictException)
+        {
+            return false;
+        }
         catch (InvalidOperationException)
         {
             return false;
@@ -801,5 +1027,13 @@ public sealed class CalculationIssuanceMigrationAndStorageTests
         {
             return false;
         }
+    }
+
+    private static async Task<CalculationIssuanceRecord> TransitionAfterGateAsync(
+        Func<Task<CalculationIssuanceRecord>> transition,
+        Task gate)
+    {
+        await gate;
+        return await transition();
     }
 }

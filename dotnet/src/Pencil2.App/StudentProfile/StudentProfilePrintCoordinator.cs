@@ -5,6 +5,7 @@ using Pencil2.App.Common.Mvvm;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Issuance;
 using Pencil2.Application.Students;
+using Pencil2.Contracts.Client;
 using Pencil2.Domain.Issuance;
 
 namespace Pencil2.App.StudentProfile;
@@ -37,7 +38,9 @@ public sealed record ProfilePrintPreviewFrame(
     AcademicGradingSnapshot? AcademicSnapshot,
     string? GradingSnapshotJson,
     string? GradingSnapshotHash,
-    FrozenPrintContent? Frozen = null)
+    FrozenPrintContent? Frozen = null,
+    string? PreviewToken = null,
+    DateTimeOffset? PreviewExpiresAtUtc = null)
 {
     internal bool MatchesCurrent(IActorProvider? provider)
     {
@@ -134,7 +137,9 @@ public sealed record ProfilePrintPreviewFrame(
             AcademicSnapshot: snapshot,
             GradingSnapshotJson: snapshotJson,
             GradingSnapshotHash: snapshotHash,
-            Frozen: frozen);
+            Frozen: frozen,
+            PreviewToken: frozen.PreviewToken,
+            PreviewExpiresAtUtc: frozen.PreviewExpiresAtUtc);
     }
 
     private static AcademicGradingSnapshot BuildSnapshotFromFrozen(FrozenPrintContent frozen, string cycleCode)
@@ -309,8 +314,20 @@ public interface IStudentProfilePrintCoordinator
         CancellationToken ct = default);
 }
 
+public interface IAuthenticatedCalculationIssuanceStore
+{
+    Task<CalculationIssuanceRecord> AuthorizedPrepareAsync(
+        CalculationIssuanceRecord record,
+        string previewToken,
+        ActorContext? actor,
+        CancellationToken ct = default);
+}
+
 public sealed class StudentProfilePrintCoordinator : IStudentProfilePrintCoordinator
 {
+    private const string RefreshPreviewMessage =
+        "تعذر استخدام معاينة الحساب الحالية؛ يرجى تحديث المعاينة وإعادة فتحها قبل الطباعة.";
+
     private readonly ICalculationIssuanceStore _issuanceStore;
     private readonly IActorProvider _actor;
     private readonly ISchoolYearProvider? _schoolYears;
@@ -479,6 +496,15 @@ public sealed class StudentProfilePrintCoordinator : IStudentProfilePrintCoordin
         }
 
         // 3. Prepare durable issuance record from frozen preview snapshot
+        if (_issuanceStore is IAuthenticatedCalculationIssuanceStore)
+        {
+            string? previewError = ValidateAuthenticatedPreview(frame);
+            if (previewError is not null)
+            {
+                return new ProfilePrintSubmissionResult(false, null, previewError);
+            }
+        }
+
         string cycleCode = frame.ActorCycleCode ?? string.Empty;
         string docYear = frame.DocumentSchoolYear;
         string issuanceKey = $"ISS-{docYear.Replace('/', '-')}-{Guid.NewGuid().ToString("N")[..8].ToUpperInvariant()}";
@@ -526,7 +552,13 @@ public sealed class StudentProfilePrintCoordinator : IStudentProfilePrintCoordin
             // The coordinator also enforces the actor cycle boundary so a role or
             // cycle drift between frame capture and preparation cannot persist an
             // issuance for an unauthorized cycle.
-            prepared = await _issuanceStore.AuthorizedPrepareAsync(record, _actor.Current, ct).ConfigureAwait(true);
+            prepared = _issuanceStore is IAuthenticatedCalculationIssuanceStore authenticated
+                ? await authenticated.AuthorizedPrepareAsync(
+                    record,
+                    frame.PreviewToken!,
+                    _actor.Current,
+                    ct).ConfigureAwait(true)
+                : await _issuanceStore.AuthorizedPrepareAsync(record, _actor.Current, ct).ConfigureAwait(true);
         }
         catch (OperationCanceledException cancelled)
         {
@@ -560,6 +592,12 @@ public sealed class StudentProfilePrintCoordinator : IStudentProfilePrintCoordin
         }
         catch (Exception failure)
         {
+            if (failure is Pencil2ApiException apiFailure
+                && IsPreviewRefreshError(apiFailure.ErrorCode))
+            {
+                return new ProfilePrintSubmissionResult(false, null, RefreshPreviewMessage);
+            }
+
             return new ProfilePrintSubmissionResult(
                 SubmittedToPrinter: false,
                 Issuance: null,
@@ -646,11 +684,17 @@ public sealed class StudentProfilePrintCoordinator : IStudentProfilePrintCoordin
         // failures are still reported honestly as PostSubmitDbFailure.
         try
         {
-            await _issuanceStore.AuthorizedMarkSubmittedAsync(prepared.Id, dialogResult.Destination, _actor.Current, CancellationToken.None).ConfigureAwait(true);
-            prepared.Status = CalculationIssuanceStatus.Submitted;
-            prepared.SubmittedAt = _clock.GetUtcNow().UtcDateTime;
-            prepared.Destination = dialogResult.Destination;
-            return new ProfilePrintSubmissionResult(SubmittedToPrinter: true, Issuance: prepared, ErrorMessage: null);
+            CalculationIssuanceRecord submitted = await _issuanceStore
+                .AuthorizedMarkSubmittedAsync(
+                    prepared.Id,
+                    dialogResult.Destination,
+                    _actor.Current,
+                    CancellationToken.None)
+                .ConfigureAwait(true);
+            return new ProfilePrintSubmissionResult(
+                SubmittedToPrinter: true,
+                Issuance: submitted,
+                ErrorMessage: null);
         }
         catch (Exception failure)
         {
@@ -785,4 +829,21 @@ public sealed class StudentProfilePrintCoordinator : IStudentProfilePrintCoordin
         return frame.MatchesCurrent(_actor) ? null
             : "تغير سياق الجلسة أو غاب مرجعها؛ يرجى فتح معاينة جديدة.";
     }
+
+    private string? ValidateAuthenticatedPreview(ProfilePrintPreviewFrame frame)
+    {
+        if (string.IsNullOrWhiteSpace(frame.PreviewToken)
+            || frame.PreviewExpiresAtUtc is not { } expiresAtUtc
+            || expiresAtUtc.ToUniversalTime() <= _clock.GetUtcNow())
+        {
+            return RefreshPreviewMessage;
+        }
+
+        return null;
+    }
+
+    private static bool IsPreviewRefreshError(string? code) =>
+        string.Equals(code, "CALCULATION_PREVIEW_EXPIRED", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(code, "CALCULATION_PREVIEW_MISMATCH", StringComparison.OrdinalIgnoreCase)
+        || string.Equals(code, "CALCULATION_PREVIEW_REQUIRED", StringComparison.OrdinalIgnoreCase);
 }

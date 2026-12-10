@@ -161,7 +161,7 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
             _ownsPilotOverviewClient = true;
         }
 
-        if (IsPilotMode)
+        if (IsPilotWriteBlocked)
         {
             _isReadOnly = true;
             _readOnlyReason = PilotReadOnlyReasonText;
@@ -493,6 +493,8 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
 
     public bool IsPilotMode => _pilotOverviewClient is not null || _pilotSession is { IsPilotMode: true };
 
+    private bool IsPilotWriteBlocked => IsPilotMode && _pilotOverviewClient?.SupportsWrites != true;
+
     public bool CanReviewCapability => IsPilotMode
         ? (_pilotCanReview ?? CheckCapability(() => _actorProvider is null || AccessPolicy.IsAllowed(_actorProvider.Current, Capability.ClassCouncilReview)))
         : CheckCapability(() => _actorProvider is null || AccessPolicy.IsAllowed(_actorProvider.Current, Capability.ClassCouncilReview));
@@ -510,7 +512,7 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
 
     public bool CanSaveReview =>
         !IsBusy
-        && !IsPilotMode
+        && !IsPilotWriteBlocked
         && !IsReadOnly
         && CanReviewCapability
         && SelectedRow is not null
@@ -519,7 +521,7 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
 
     public bool CanApproveSelected =>
         !IsBusy
-        && !IsPilotMode
+        && !IsPilotWriteBlocked
         && !IsReadOnly
         && CanApproveCapability
         && SelectedRow is not null
@@ -529,14 +531,14 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
 
     public bool CanApproveSection =>
         !IsBusy
-        && !IsPilotMode
+        && !IsPilotWriteBlocked
         && !IsReadOnly
         && CanApproveCapability
         && _allRows.Any(r => !r.IsApproved && r.IsEligibleForOfficialDecision && !string.IsNullOrWhiteSpace(r.Dto.DecisionLabel));
 
     public bool CanBeginRevision =>
         !IsBusy
-        && !IsPilotMode
+        && !IsPilotWriteBlocked
         && !IsReadOnly
         && CanApproveCapability
         && SelectedRow is not null
@@ -545,7 +547,7 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
 
     public bool CanConfirmRevision =>
         !IsBusy
-        && !IsPilotMode
+        && !IsPilotWriteBlocked
         && !IsReadOnly
         && CanApproveCapability
         && SelectedRow is not null
@@ -844,7 +846,7 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
 
     private void BeginRevisionMode()
     {
-        if (IsPilotMode || IsReadOnly || SelectedRow is null || !SelectedRow.IsApproved)
+        if (IsPilotWriteBlocked || IsReadOnly || SelectedRow is null || !SelectedRow.IsApproved)
         {
             return;
         }
@@ -859,7 +861,7 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
 
     private async Task SaveDraftReviewAsync(CancellationToken ct)
     {
-        if (IsPilotMode)
+        if (IsPilotWriteBlocked)
         {
             DenyPilotWrite();
             return;
@@ -873,7 +875,7 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
         using IDisposable busy = BeginBusy();
         try
         {
-            await _service.SaveDraftReviewAsync(new SaveClassCouncilReviewRequest(
+            SaveClassCouncilReviewRequest request = new(
                 SchoolYear,
                 SelectedTermCode,
                 SelectedSectionCode,
@@ -883,7 +885,16 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
                 EditorOverrideReason,
                 EditorCouncilNote,
                 CalculationReferenceDate.TryParseDate(ReferenceDateText),
-                ReferenceDateText), ct).ConfigureAwait(true);
+                ReferenceDateText);
+
+            if (IsPilotMode && _pilotOverviewClient is not null)
+            {
+                await _pilotOverviewClient.SaveDraftReviewAsync(request, ct).ConfigureAwait(true);
+            }
+            else
+            {
+                await _service.SaveDraftReviewAsync(request, ct).ConfigureAwait(true);
+            }
 
             StatusMessage = $"تم حفظ مراجعة قرار مجلس القسم للتلميذ(ة) {SelectedRow.StudentName}.";
             HasWarning = false;
@@ -956,7 +967,7 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
         IReadOnlyList<ApproveClassCouncilStudentInput> inputs,
         CancellationToken ct)
     {
-        if (IsPilotMode)
+        if (IsPilotWriteBlocked)
         {
             DenyPilotWrite();
             return;
@@ -970,15 +981,16 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
         using IDisposable busy = BeginBusy();
         try
         {
-            ApproveClassCouncilResult result = await _service.ApproveDecisionsAsync(
-                new ApproveClassCouncilRequest(
-                    SchoolYear,
-                    SelectedTermCode,
-                    SelectedSectionCode,
-                    inputs,
-                    CalculationReferenceDate.TryParseDate(ReferenceDateText),
-                    ReferenceDateText),
-                ct).ConfigureAwait(true);
+            ApproveClassCouncilRequest request = new(
+                SchoolYear,
+                SelectedTermCode,
+                SelectedSectionCode,
+                inputs,
+                CalculationReferenceDate.TryParseDate(ReferenceDateText),
+                ReferenceDateText);
+            ApproveClassCouncilResult result = IsPilotMode && _pilotOverviewClient is not null
+                ? await _pilotOverviewClient.ApproveDecisionsAsync(request, ct).ConfigureAwait(true)
+                : await _service.ApproveDecisionsAsync(request, ct).ConfigureAwait(true);
 
             if (!result.Succeeded)
             {
@@ -1019,7 +1031,7 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
 
     private async Task ConfirmRevisionAsync(CancellationToken ct)
     {
-        if (IsPilotMode)
+        if (IsPilotWriteBlocked)
         {
             DenyPilotWrite();
             return;
@@ -1033,21 +1045,22 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
         using IDisposable busy = BeginBusy();
         try
         {
-            ClassCouncilDecision revised = await _service.CreateRevisionAsync(
-                new ReviseClassCouncilDecisionRequest(
-                    SchoolYear,
-                    SelectedTermCode,
-                    SelectedSectionCode,
-                    SelectedRow.StudentCode,
-                    EditorDecisionCode,
-                    EditorDecisionLabel,
-                    EditorOverrideReason,
-                    EditorCouncilNote,
-                    EditorRevisionReason ?? string.Empty,
-                    SelectedRow.Dto.LiveInputSnapshotHash,
-                    CalculationReferenceDate.TryParseDate(ReferenceDateText),
-                    ReferenceDateText),
-                ct).ConfigureAwait(true);
+            ReviseClassCouncilDecisionRequest request = new(
+                SchoolYear,
+                SelectedTermCode,
+                SelectedSectionCode,
+                SelectedRow.StudentCode,
+                EditorDecisionCode,
+                EditorDecisionLabel,
+                EditorOverrideReason,
+                EditorCouncilNote,
+                EditorRevisionReason ?? string.Empty,
+                SelectedRow.Dto.LiveInputSnapshotHash,
+                CalculationReferenceDate.TryParseDate(ReferenceDateText),
+                ReferenceDateText);
+            ClassCouncilDecision revised = IsPilotMode && _pilotOverviewClient is not null
+                ? await _pilotOverviewClient.CreateRevisionAsync(request, ct).ConfigureAwait(true)
+                : await _service.CreateRevisionAsync(request, ct).ConfigureAwait(true);
 
             StatusMessage = $"تم إنشاء مراجعة موثقة (#{revised.Revision}) لقرار التلميذ(ة) {SelectedRow.StudentName}.";
             HasWarning = false;
@@ -1326,7 +1339,7 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
 
     private void EvaluateWriteAccess()
     {
-        if (IsPilotMode)
+        if (IsPilotWriteBlocked)
         {
             IsReadOnly = true;
             ReadOnlyReason = PilotReadOnlyReasonText;

@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net;
 using System.Text.Json;
 using System.Windows;
 using System.Windows.Documents;
@@ -17,6 +18,7 @@ using Pencil2.Application.SettingsMin;
 using Pencil2.Application.StageRules;
 using Pencil2.Application.StageRules.Packages;
 using Pencil2.Application.Students;
+using Pencil2.Contracts.Client;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Issuance;
@@ -178,7 +180,7 @@ public sealed class StudentProfilePrintCoordinatorTests
             return record;
         }
 
-        public Task MarkSubmittedAsync(int id, string? destination = null, CancellationToken ct = default)
+        public Task<CalculationIssuanceRecord> MarkSubmittedAsync(int id, string? destination = null, CancellationToken ct = default)
         {
             if (ShouldCancelOnMarkSubmitted)
             {
@@ -193,35 +195,26 @@ public sealed class StudentProfilePrintCoordinatorTests
                 throw new InvalidOperationException("DB locked during submission commit");
             }
 
-            CalculationIssuanceRecord? rec = _records.FirstOrDefault(r => r.Id == id);
-            if (rec is not null)
-            {
-                rec.Status = CalculationIssuanceStatus.Submitted;
-                rec.SubmittedAt = DateTime.UtcNow;
-                rec.Destination = destination;
-            }
-            return Task.CompletedTask;
+            CalculationIssuanceRecord rec = _records.Single(r => r.Id == id);
+            rec.Status = CalculationIssuanceStatus.Submitted;
+            rec.SubmittedAt = DateTime.UtcNow;
+            rec.Destination = destination;
+            return Task.FromResult(rec);
         }
 
-        public Task MarkCancelledAsync(int id, CancellationToken ct = default)
+        public Task<CalculationIssuanceRecord> MarkCancelledAsync(int id, CancellationToken ct = default)
         {
-            CalculationIssuanceRecord? rec = _records.FirstOrDefault(r => r.Id == id);
-            if (rec is not null)
-            {
-                rec.Status = CalculationIssuanceStatus.Cancelled;
-            }
-            return Task.CompletedTask;
+            CalculationIssuanceRecord rec = _records.Single(r => r.Id == id);
+            rec.Status = CalculationIssuanceStatus.Cancelled;
+            return Task.FromResult(rec);
         }
 
-        public Task MarkFailedAsync(int id, string failureReason, CancellationToken ct = default)
+        public Task<CalculationIssuanceRecord> MarkFailedAsync(int id, string failureReason, CancellationToken ct = default)
         {
-            CalculationIssuanceRecord? rec = _records.FirstOrDefault(r => r.Id == id);
-            if (rec is not null)
-            {
-                rec.Status = CalculationIssuanceStatus.Failed;
-                rec.FailureReason = failureReason;
-            }
-            return Task.CompletedTask;
+            CalculationIssuanceRecord rec = _records.Single(r => r.Id == id);
+            rec.Status = CalculationIssuanceStatus.Failed;
+            rec.FailureReason = failureReason;
+            return Task.FromResult(rec);
         }
 
         public Task<CalculationIssuanceRecord?> GetByIdAsync(int id, CancellationToken ct = default)
@@ -314,7 +307,7 @@ public sealed class StudentProfilePrintCoordinatorTests
             return PrepareAsync(record, ct);
         }
 
-        public Task AuthorizedMarkSubmittedAsync(int id, string? destination, ActorContext? actor, CancellationToken ct = default)
+        public Task<CalculationIssuanceRecord> AuthorizedMarkSubmittedAsync(int id, string? destination, ActorContext? actor, CancellationToken ct = default)
         {
             CalculationIssuanceRecord? record = _records.FirstOrDefault(r => r.Id == id);
             if (actor is null || record is null || !string.Equals(record.CycleCode, actor.CycleCode, StringComparison.Ordinal))
@@ -325,7 +318,7 @@ public sealed class StudentProfilePrintCoordinatorTests
             return MarkSubmittedAsync(id, destination, ct);
         }
 
-        public Task AuthorizedMarkCancelledAsync(int id, ActorContext? actor, CancellationToken ct = default)
+        public Task<CalculationIssuanceRecord> AuthorizedMarkCancelledAsync(int id, ActorContext? actor, CancellationToken ct = default)
         {
             CalculationIssuanceRecord? record = _records.FirstOrDefault(r => r.Id == id);
             if (actor is null || record is null || !string.Equals(record.CycleCode, actor.CycleCode, StringComparison.Ordinal))
@@ -336,7 +329,7 @@ public sealed class StudentProfilePrintCoordinatorTests
             return MarkCancelledAsync(id, ct);
         }
 
-        public Task AuthorizedMarkFailedAsync(int id, string failureReason, ActorContext? actor, CancellationToken ct = default)
+        public Task<CalculationIssuanceRecord> AuthorizedMarkFailedAsync(int id, string failureReason, ActorContext? actor, CancellationToken ct = default)
         {
             CalculationIssuanceRecord? record = _records.FirstOrDefault(r => r.Id == id);
             if (actor is null || record is null || !string.Equals(record.CycleCode, actor.CycleCode, StringComparison.Ordinal))
@@ -346,6 +339,149 @@ public sealed class StudentProfilePrintCoordinatorTests
 
             return MarkFailedAsync(id, failureReason, ct);
         }
+    }
+
+    private sealed class AuthenticatedInMemoryIssuanceStore : IAuthenticatedCalculationIssuanceStore
+    {
+        public CalculationIssuanceRecord? PreparedRecord { get; private set; }
+        public string? ReceivedPreviewToken { get; private set; }
+        public Exception? Failure { get; set; }
+
+        public Task<CalculationIssuanceRecord> AuthorizedPrepareAsync(
+            CalculationIssuanceRecord record,
+            string previewToken,
+            ActorContext? actor,
+            CancellationToken ct = default)
+        {
+            if (Failure is not null)
+            {
+                throw Failure;
+            }
+
+            ReceivedPreviewToken = previewToken;
+            PreparedRecord = record;
+            record.Id = 1;
+            return Task.FromResult(record);
+        }
+    }
+
+    private sealed class AuthenticatedIssuanceStoreAdapter(
+        IAuthenticatedCalculationIssuanceStore inner)
+        : ICalculationIssuanceStore, IAuthenticatedCalculationIssuanceStore
+    {
+        private CalculationIssuanceRecord? _prepared;
+
+        public async Task<CalculationIssuanceRecord> AuthorizedPrepareAsync(
+            CalculationIssuanceRecord record,
+            string previewToken,
+            ActorContext? actor,
+            CancellationToken ct = default)
+        {
+            _prepared = await inner.AuthorizedPrepareAsync(record, previewToken, actor, ct);
+            return _prepared;
+        }
+
+        public async Task<CalculationIssuanceRecord> AuthorizedPrepareAsync(
+            CalculationIssuanceRecord record,
+            ActorContext? actor,
+            CancellationToken ct = default)
+        {
+            _prepared = await inner.AuthorizedPrepareAsync(
+                record,
+                "legacy-adapter-token",
+                actor,
+                ct);
+            return _prepared;
+        }
+
+        public Task<CalculationIssuanceRecord> PrepareAsync(
+            CalculationIssuanceRecord record,
+            CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<CalculationIssuanceRecord> MarkSubmittedAsync(
+            int id,
+            string? destination = null,
+            CancellationToken ct = default)
+        {
+            _prepared!.Status = CalculationIssuanceStatus.Submitted;
+            _prepared.Destination = destination;
+            return Task.FromResult(_prepared);
+        }
+
+        public Task<CalculationIssuanceRecord> MarkCancelledAsync(
+            int id,
+            CancellationToken ct = default)
+        {
+            if (_prepared is not null)
+            {
+                _prepared.Status = CalculationIssuanceStatus.Cancelled;
+            }
+            return Task.FromResult(_prepared!);
+        }
+
+        public Task<CalculationIssuanceRecord> MarkFailedAsync(
+            int id,
+            string failureReason,
+            CancellationToken ct = default)
+        {
+            _prepared!.Status = CalculationIssuanceStatus.Failed;
+            _prepared.FailureReason = failureReason;
+            return Task.FromResult(_prepared);
+        }
+
+        public Task<CalculationIssuanceRecord?> GetByIdAsync(int id, CancellationToken ct = default) =>
+            Task.FromResult<CalculationIssuanceRecord?>(_prepared);
+
+        public Task<CalculationIssuanceRecord?> GetByKeyAsync(string issuanceKey, CancellationToken ct = default) =>
+            Task.FromResult<CalculationIssuanceRecord?>(_prepared);
+
+        public Task<IReadOnlyList<CalculationIssuanceRecord>> ListByStudentAsync(
+            string studentCode,
+            string? documentSchoolYear = null,
+            CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<CalculationIssuanceRecord>>([]);
+
+        public Task<CalculationIssuanceRecord?> AuthorizedGetByIdAsync(
+            int id,
+            ActorContext? actor,
+            string? expectedCycleCode = null,
+            CancellationToken ct = default) =>
+            GetByIdAsync(id, ct);
+
+        public Task<CalculationIssuanceRecord?> AuthorizedGetByKeyAsync(
+            string issuanceKey,
+            ActorContext? actor,
+            string? expectedCycleCode = null,
+            CancellationToken ct = default) =>
+            GetByKeyAsync(issuanceKey, ct);
+
+        public Task<IReadOnlyList<CalculationIssuanceRecord>> AuthorizedListByStudentAsync(
+            string studentCode,
+            ActorContext? actor,
+            string? documentSchoolYear = null,
+            CancellationToken ct = default) =>
+            ListByStudentAsync(studentCode, documentSchoolYear, ct);
+
+        public Task<CalculationIssuanceRecord> AuthorizedMarkSubmittedAsync(
+            int id,
+            string? destination,
+            ActorContext? actor,
+            CancellationToken ct = default) =>
+            MarkSubmittedAsync(id, destination, ct);
+
+        public Task<CalculationIssuanceRecord> AuthorizedMarkCancelledAsync(
+            int id,
+            ActorContext? actor,
+            CancellationToken ct = default) =>
+            MarkCancelledAsync(id, ct);
+
+        public Task<CalculationIssuanceRecord> AuthorizedMarkFailedAsync(
+            int id,
+            string failureReason,
+            ActorContext? actor,
+            CancellationToken ct = default) =>
+            MarkFailedAsync(id, failureReason, ct);
     }
 
     private sealed class FakeActorProvider(long userId, string cycleCode, string username = "teacher1") : IActorProvider
@@ -502,6 +638,113 @@ public sealed class StudentProfilePrintCoordinatorTests
             StudentProfilePrintService.BuildDocumentFromFrozen(frame.Frozen!, SchoolIdentity.Defaults));
         return (document, frame);
     }
+
+    [Fact]
+    public async Task AuthenticatedPreviewCarriesExactTokenIntoPrepareBeforePrinterDialog()
+    {
+        AuthenticatedInMemoryIssuanceStore store = new();
+        FakeActorProvider actor = new(42, CycleCodes.Qualifiant, "teacher42");
+        FakeSchoolYearProvider years = new("2025/2026");
+        FakePrinterAdapter printer = new();
+        StudentProfilePrintCoordinator coordinator = CreateCoordinatorWithAuthenticatedStore(store, actor, printer, years);
+        DateTimeOffset expiresAt = new(2099, 1, 1, 0, 0, 0, TimeSpan.Zero);
+        StudentProfileDto profile = CreateSeededProfile() with
+        {
+            CalculationPreview = new CalculationPreview("preview-token-1", expiresAt),
+        };
+        StudentProfilePrintRequest request = new(profile, "2025/2026", SensitiveTabs, null, null, false);
+        var (document, frame) = CreateRenderedPreview(request, actor, years);
+
+        ProfilePrintSubmissionResult result = await WpfTestApp.Run(() =>
+            coordinator.ExecutePrintSubmissionAsync(document, request, frame));
+
+        Assert.True(result.SubmittedToPrinter);
+        Assert.Equal("preview-token-1", frame.PreviewToken);
+        Assert.Equal(expiresAt, frame.PreviewExpiresAtUtc);
+        Assert.Equal(frame.PreviewToken, store.ReceivedPreviewToken);
+        Assert.NotNull(store.PreparedRecord);
+        Assert.Equal(1, printer.ShowPrintDialogCallCount);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("expired")]
+    public async Task MissingOrExpiredAuthenticatedPreviewStopsBeforePrinter(string? state)
+    {
+        AuthenticatedInMemoryIssuanceStore store = new();
+        FakeActorProvider actor = new(42, CycleCodes.Qualifiant, "teacher42");
+        FakeSchoolYearProvider years = new("2025/2026");
+        FakePrinterAdapter printer = new();
+        StudentProfilePrintCoordinator coordinator = CreateCoordinatorWithAuthenticatedStore(store, actor, printer, years);
+        StudentProfileDto profile = CreateSeededProfile();
+        if (state is not null)
+        {
+            profile = profile with
+            {
+                CalculationPreview = new CalculationPreview(
+                    "expired-token",
+                    new DateTimeOffset(2020, 1, 1, 0, 0, 0, TimeSpan.Zero)),
+            };
+        }
+        StudentProfilePrintRequest request = new(profile, "2025/2026", SensitiveTabs, null, null, false);
+        var (document, frame) = CreateRenderedPreview(request, actor, years);
+
+        ProfilePrintSubmissionResult result = await WpfTestApp.Run(() =>
+            coordinator.ExecutePrintSubmissionAsync(document, request, frame));
+
+        Assert.False(result.SubmittedToPrinter);
+        Assert.Contains("تحديث المعاينة", result.ErrorMessage, StringComparison.Ordinal);
+        Assert.Null(store.PreparedRecord);
+        Assert.Equal(0, printer.ShowPrintDialogCallCount);
+        Assert.False(printer.PrintDocumentCalled);
+    }
+
+    [Theory]
+    [InlineData("CALCULATION_PREVIEW_EXPIRED")]
+    [InlineData("CALCULATION_PREVIEW_MISMATCH")]
+    public async Task ServerAuthenticatedPreviewFailureIsRecoverableBeforePrinterDialog(string errorCode)
+    {
+        AuthenticatedInMemoryIssuanceStore store = new()
+        {
+            Failure = new Pencil2ApiException(
+                HttpStatusCode.Conflict,
+                errorCode,
+                "The preview does not match the frozen record."),
+        };
+        FakeActorProvider actor = new(42, CycleCodes.Qualifiant, "teacher42");
+        FakeSchoolYearProvider years = new("2025/2026");
+        FakePrinterAdapter printer = new();
+        StudentProfilePrintCoordinator coordinator = CreateCoordinatorWithAuthenticatedStore(store, actor, printer, years);
+        StudentProfileDto profile = CreateSeededProfile() with
+        {
+            CalculationPreview = new CalculationPreview(
+                "mismatched-token",
+                new DateTimeOffset(2099, 1, 1, 0, 0, 0, TimeSpan.Zero)),
+        };
+        StudentProfilePrintRequest request = new(profile, "2025/2026", SensitiveTabs, null, null, false);
+        var (document, frame) = CreateRenderedPreview(request, actor, years);
+
+        ProfilePrintSubmissionResult result = await WpfTestApp.Run(() =>
+            coordinator.ExecutePrintSubmissionAsync(document, request, frame));
+
+        Assert.False(result.SubmittedToPrinter);
+        Assert.Contains("تحديث المعاينة", result.ErrorMessage, StringComparison.Ordinal);
+        Assert.Null(store.PreparedRecord);
+        Assert.Equal(0, printer.ShowPrintDialogCallCount);
+        Assert.False(printer.PrintDocumentCalled);
+    }
+
+    private static StudentProfilePrintCoordinator CreateCoordinatorWithAuthenticatedStore(
+        IAuthenticatedCalculationIssuanceStore store,
+        IActorProvider actor,
+        IProfilePrinterAdapter printer,
+        ISchoolYearProvider years) =>
+        new(
+            new AuthenticatedIssuanceStoreAdapter(store),
+            actor,
+            printer,
+            CreateErrorSink().Sink,
+            years);
 
     [Fact]
     public async Task ProductionPreviewGateIgnoresDoubleClickUntilSubmissionFinishes()

@@ -12,6 +12,7 @@ using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
+using Pencil2.App.Services.Pilot;
 using Pencil2.App.StudentProfile.Tabs;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Absences;
@@ -41,6 +42,7 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
     private readonly DispatcherTimer _riskTimer;
     private readonly IStudentProfileQuery? _profileQuery;
     private readonly IStudentProfileRemoteSource? _remoteProfile;
+    private readonly PilotProfileRepository? _pilotProfile;
     private readonly ISchoolYearProvider? _schoolYears;
     private readonly StudentQueryService? _students;
     private readonly INavigationService? _navigation;
@@ -98,7 +100,8 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
         TimeProvider? clock = null,
         AmbientDbScope? readScope = null,
         DatabaseLifecycle? databaseLifecycle = null,
-        IStudentProfileRemoteSource? remoteProfile = null)
+        IStudentProfileRemoteSource? remoteProfile = null,
+        PilotProfileRepository? pilotProfile = null)
         : base(errors)
     {
         ArgumentNullException.ThrowIfNull(actor);
@@ -106,6 +109,7 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
         _tabs = tabs;
         _profileQuery = profileQuery;
         _remoteProfile = remoteProfile;
+        _pilotProfile = pilotProfile;
         _writeGuard = writeGuard;
         _schoolYears = schoolYears;
         _students = students;
@@ -338,7 +342,8 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
         OnPropertyChanged(nameof(ProfileError));
     }
 
-    private bool IsServerProfile => _remoteProfile?.IsRemote == true;
+    private bool IsFullServerProfile => _pilotProfile?.SupportsFullProfile == true && _profileQuery is not null;
+    private bool IsServerProfile => _remoteProfile?.IsRemote == true && !IsFullServerProfile;
 
     private async Task PrintAsync(bool blank, CancellationToken ct)
     {
@@ -691,6 +696,11 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
         if (remoteOverview)
         {
             return ReadRemoteOverviewAsync(context, ct);
+        }
+
+        if (IsFullServerProfile)
+        {
+            return ReadFromStoresAsync(ct);
         }
 
         // SQLite's async provider can run queries synchronously on the calling thread.

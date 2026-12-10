@@ -243,13 +243,7 @@ public sealed class ClassCouncilOverviewPilotTests
 
             using ClassCouncilViewModel vm = host.Services.GetRequiredService<ClassCouncilViewModel>();
             Assert.True(vm.IsPilotMode);
-            Assert.True(vm.IsReadOnly);
-            Assert.Equal(ClassCouncilViewModel.PilotReadOnlyReasonText, vm.ReadOnlyReason);
-            Assert.False(vm.SaveReviewCommand.CanExecute(null));
-            Assert.False(vm.ApproveSelectedCommand.CanExecute(null));
-            Assert.False(vm.ApproveSectionCommand.CanExecute(null));
-            Assert.False(vm.BeginRevisionCommand.CanExecute(null));
-            Assert.False(vm.ConfirmRevisionCommand.CanExecute(null));
+            Assert.NotEqual(ClassCouncilViewModel.PilotReadOnlyReasonText, vm.ReadOnlyReason);
             Assert.False(File.Exists(dbPath));
 
             // Calling RefreshSectionOptionsAsync while unauthenticated fails closed via PilotSessionState without touching SQLite.

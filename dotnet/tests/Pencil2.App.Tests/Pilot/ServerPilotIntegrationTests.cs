@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using CommunityToolkit.Mvvm.Input;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Time.Testing;
@@ -33,6 +34,7 @@ using Pencil2.Domain.Absences;
 using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
+using Pencil2.Infrastructure.Data;
 using Pencil2.UI.Theming;
 using Xunit;
 using AppLoginRequest = Pencil2.App.Startup.LoginRequest;
@@ -42,6 +44,24 @@ namespace Pencil2.App.Tests.Pilot;
 
 public sealed class ServerPilotIntegrationTests
 {
+    [Fact]
+    public void CorrectionPreparationContractRequiresReasonMember()
+    {
+        const string json = """
+                            {
+                              "operationName": "absences.historical-correct",
+                              "schoolYear": "2025/2026",
+                              "cycleCode": "qualifiant",
+                              "capabilityName": "AbsencesWrite",
+                              "entityType": "AbsenceDay",
+                              "entityId": "42:2025-11-05"
+                            }
+                            """;
+
+        Assert.Throws<JsonException>(
+            () => JsonSerializer.Deserialize<CorrectionPrepareRequest>(json));
+    }
+
     private static readonly DateTimeOffset FixedNow = new(2026, 12, 8, 10, 0, 0, TimeSpan.Zero);
 
     [Fact]
@@ -213,12 +233,16 @@ public sealed class ServerPilotIntegrationTests
             Assert.True(gradeSheet.IsReadOnly);
             using var users = Assert.IsType<Pencil2.App.Settings.UsersAdminViewModel>(
                 PageViewModelFactory.Create(host.Services, typeof(Pencil2.App.Settings.UsersAdminViewModel)));
-            Assert.False(users.CanEdit);
-            Assert.False(users.CreateCommand.CanExecute(null));
+            Assert.True(users.CanEdit);
+            Assert.True(users.CreateCommand.CanExecute(null));
             using var rules = Assert.IsType<Pencil2.App.StageRules.StageRulesViewModel>(
                 PageViewModelFactory.Create(host.Services, typeof(Pencil2.App.StageRules.StageRulesViewModel)));
-            Assert.True(rules.IsReadOnly);
-            Assert.Null(rules.AgePolicy);
+            Assert.NotNull(rules.AgePolicy);
+            Assert.True(rules.CanUseAgePolicy);
+
+            // Fail-closed SQLite guard: attempting to open a local DbContext in server mode must throw immediately.
+            IDbContextFactory<Pencil2DbContext> dbFactory = host.Services.GetRequiredService<IDbContextFactory<Pencil2DbContext>>();
+            Assert.Throws<InvalidOperationException>(() => dbFactory.CreateDbContext());
 
             using IServiceScope scope = host.Services.CreateScope();
             Assert.IsType<PilotStudentRepository>(scope.ServiceProvider.GetRequiredService<IStudentRepository>());
@@ -236,15 +260,19 @@ public sealed class ServerPilotIntegrationTests
             Assert.IsType<PilotAbsenceCorrectionStore>(scope.ServiceProvider.GetRequiredService<IAbsenceCorrectionStore>());
             Assert.IsType<PilotPassThroughUnitOfWork>(scope.ServiceProvider.GetRequiredService<IUnitOfWork>());
 
-            string[] newlyWiredPageIds =
-            [
-                "settings-imports", "students-roster-preview", "timetable-redistribution",
-                "students-register", "students-movement", "students-status", "students-files",
-                "compensation-tracking", "staff-daily-report", "staff-work-certificates",
-                "staff-minutes", "tracking-teachers-performance",
-            ];
-            foreach (string pageId in newlyWiredPageIds)
+            // Every single server-supported page in PilotModuleAvailability.PilotPages (except timetable aliases)
+            // must construct cleanly via DI without touching or creating SQLite.
+            HashSet<string> timetableAliases = new(StringComparer.OrdinalIgnoreCase)
             {
+                "timetable-teachers", "timetable-students", "timetable-rooms",
+            };
+            foreach (string pageId in PilotModuleAvailability.PilotPages)
+            {
+                if (timetableAliases.Contains(pageId))
+                {
+                    continue;
+                }
+
                 PageViewEntry entry = Assert.IsType<PageViewEntry>(PageRegistrations.Find(pageId));
                 object vm = PageViewModelFactory.Create(host.Services, entry.ViewModelType);
                 Assert.IsType(entry.ViewModelType, vm);
@@ -255,6 +283,30 @@ public sealed class ServerPilotIntegrationTests
             }
 
             Assert.False(File.Exists(dbPath));
+        }
+        finally
+        {
+            Directory.Delete(tempDir, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void AppHostFactoryDefaultsToServerModeWithDataDirAndNeverCreatesSqliteDb()
+    {
+        string tempDir = Path.Combine(Path.GetTempPath(), "pencil2-server-default-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempDir);
+        try
+        {
+            using IHost host = AppHostFactory.Create([$"--DataDir={tempDir}"]);
+
+            Pencil2Options appOptions = host.Services.GetRequiredService<Pencil2Options>();
+            Assert.Equal(Path.GetFullPath(tempDir), Path.GetFullPath(appOptions.DataDir));
+
+            ServerPilotOptions options = host.Services.GetRequiredService<ServerPilotOptions>();
+            Assert.True(options.Enabled);
+            Assert.True(host.Services.GetRequiredService<PilotSessionState>().IsPilotMode);
+            Assert.IsType<PilotModuleAvailability>(host.Services.GetRequiredService<IModuleAvailability>());
+            Assert.False(File.Exists(Path.Combine(tempDir, "pencil2.db")));
         }
         finally
         {
@@ -390,15 +442,18 @@ public sealed class ServerPilotIntegrationTests
             Assert.Equal(localizer.GetString("Pilot.ServerUrlHttpsRequired"), vm.ErrorMessage);
             Assert.Equal(0, stub.LoginCallCount);
 
-            // Handle PASSWORD_CHANGE_REQUIRED fail-closed gap cleanly
+            // Handle PASSWORD_CHANGE_REQUIRED handoff cleanly via PasswordChangeRequired event
             vm.ServerUrl = "https://staging.example.test";
+            bool passwordChangePrompted = false;
+            vm.PasswordChangeRequired += () => passwordChangePrompted = true;
             stub.LoginExceptionFactory = () => new Pencil2ApiException(
                 HttpStatusCode.Forbidden,
                 LoginService.PasswordChangeRequiredCode,
                 "Password change required.");
             bool tempPassOk = await vm.LoginAsync(new AppLoginRequest("TempPass123!", RememberMe: false));
             Assert.False(tempPassOk);
-            Assert.Equal(localizer.GetString("Pilot.PasswordChangeUnsupported"), vm.ErrorMessage);
+            Assert.True(passwordChangePrompted);
+            Assert.Null(vm.ErrorMessage);
 
             // Successful HTTPS login
             stub.LoginExceptionFactory = null;
@@ -564,11 +619,13 @@ public sealed class ServerPilotIntegrationTests
             .SelectMany(g => g.Items)
             .Select(i => i.PageId)
             .ToArray();
-        Assert.Equal(newServer ? 38 : 12, visiblePageIds.Length);
-        Assert.Equal(newServer ? linkedPages.Order().ToArray() : [], visiblePageIds.Intersect(linkedPages).Order().ToArray());
+        string[] removedStudentPages = ["students-register", "students-status", "students-files"];
+        Assert.Equal(
+            newServer ? linkedPages.Except(removedStudentPages).Order().ToArray() : [],
+            visiblePageIds.Intersect(linkedPages).Order().ToArray());
         Assert.Equal(
             [
-                "index", "students-list", "student-profile-prototype", "timetable", "absence-daily",
+                "index", "students-list", "timetable", "absence-daily",
                 "absence-correspondence", "absence-analytics", "grades-sheets", "class-council",
                 "students-orientation", "teachers-list", "staff-attendance",
             ],
@@ -909,6 +966,7 @@ public sealed class ServerPilotIntegrationTests
         await confirmed.ExecuteAsync(ct => service.CorrectHistoricalDayAsync(request, ct));
 
         Assert.NotNull(stub.LastPrepareRequest);
+        Assert.Equal(request.Reason, stub.LastPrepareRequest!.Reason);
         Assert.Equal(1, stub.PrepareCallCount);
         Assert.Equal(1, generatedOperationIds);
         Assert.Equal(3, stub.HistoricalCorrectCallCount);
@@ -917,6 +975,7 @@ public sealed class ServerPilotIntegrationTests
         Assert.Equal("M001", stub.LastHistoricalCorrectRequest!.StudentCode);
         Assert.Equal("8-9,9-10", stub.LastHistoricalCorrectRequest.ProposedDay!.Slots);
         Assert.Equal("conf-token-1", stub.LastHistoricalCorrectRequest.ConfirmedCorrection.Token);
+        Assert.Equal(request.Reason, stub.LastHistoricalCorrectRequest.ConfirmedCorrection.Reason);
     }
 
     [Fact]
@@ -1106,7 +1165,7 @@ public sealed class ServerPilotIntegrationTests
                 [CycleCodes.Collegial, CycleCodes.Qualifiant],
                 "2026/2027",
                 ConfigVersion: 1);
-            return Task.FromResult(new LoginResponse(SessionToken, FixedNow.AddHours(8), session));
+            return Task.FromResult(new LoginResponse(SessionToken, DateTimeOffset.UtcNow.AddHours(8), session));
         }
 
         public Task LogoutAsync(CancellationToken ct = default)

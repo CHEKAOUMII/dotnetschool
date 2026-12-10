@@ -38,16 +38,18 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
 
         ServerOptions serverOptions = options.Value;
         bool isExempt = IsExemptRoute(context.Request.Path);
-        TryStampVersionHeaders(context.Response, serverOptions, configVersion, tolerateDbFailure: isExempt);
+        bool hideConfigVersion = IsHealthRoute(context.Request.Path)
+            && context.RequestServices.GetRequiredService<IHostEnvironment>().IsProduction();
+        TryStampVersionHeaders(context.Response, serverOptions, configVersion, isExempt, hideConfigVersion);
 
         context.Response.OnStarting(() =>
         {
-            TryStampVersionHeaders(context.Response, serverOptions, configVersion, tolerateDbFailure: isExempt);
+            TryStampVersionHeaders(context.Response, serverOptions, configVersion, isExempt, hideConfigVersion);
             return Task.CompletedTask;
         });
 
-        string? rawAppVersion = ReadOptionalHeader(context.Request.Headers, Pencil2HttpHeaders.AppVersion);
-        if (rawAppVersion is not null)
+        List<string> appVersions = ReadHeaderValues(context.Request.Headers, Pencil2HttpHeaders.AppVersion);
+        foreach (string rawAppVersion in appVersions)
         {
             if (!Version.TryParse(rawAppVersion, out Version? clientVersion))
             {
@@ -73,7 +75,7 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
             }
         }
 
-        if (IsExemptRoute(context.Request.Path))
+        if (isExempt)
         {
             await _next(context).ConfigureAwait(false);
             return;
@@ -105,23 +107,47 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
             return;
         }
 
-        // Validate live account state (disabled, role changes, and cycle grants) on every request
-        // so revoking a user or removing cycle access takes effect immediately on active tokens.
-        OpaqueSessionRecord? liveSession = await RefreshLiveAuthorizationAsync(
-            dbContextFactory, session, context.RequestAborted).ConfigureAwait(false);
-        if (liveSession is null)
+        if (appVersions.Count == 0)
         {
-            await sessionStore.RevokeAsync(rawToken, context.RequestAborted).ConfigureAwait(false);
             await WriteErrorAsync(
                 context,
-                StatusCodes.Status401Unauthorized,
-                "ACCOUNT_DISABLED",
-                "User account is disabled or no longer active.")
+                StatusCodes.Status400BadRequest,
+                "APP_VERSION_REQUIRED",
+                $"Header '{Pencil2HttpHeaders.AppVersion}' is required.")
                 .ConfigureAwait(false);
             return;
         }
 
-        session = liveSession;
+        // Validate live account state (disabled, password-change required, role, and cycle grants)
+        // on every request so a direct account change takes effect on active tokens.
+        LiveAuthorization live = await RefreshLiveAuthorizationAsync(
+            dbContextFactory, session, context.RequestAborted).ConfigureAwait(false);
+        if (live.Session is null)
+        {
+            await sessionStore.RevokeAsync(rawToken, context.RequestAborted).ConfigureAwait(false);
+            if (live.PasswordChangeRequired)
+            {
+                await WriteErrorAsync(
+                    context,
+                    StatusCodes.Status403Forbidden,
+                    LoginService.PasswordChangeRequiredCode,
+                    "Password change is required before this session can continue.")
+                    .ConfigureAwait(false);
+            }
+            else
+            {
+                await WriteErrorAsync(
+                    context,
+                    StatusCodes.Status401Unauthorized,
+                    "ACCOUNT_DISABLED",
+                    "User account is disabled or no longer active.")
+                    .ConfigureAwait(false);
+            }
+
+            return;
+        }
+
+        session = live.Session;
 
         string? requestedCycle = ReadOptionalHeader(context.Request.Headers, Pencil2HttpHeaders.CycleCode);
         string? activeCycleCode;
@@ -159,7 +185,9 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
         await _next(context).ConfigureAwait(false);
     }
 
-    private static async Task<OpaqueSessionRecord?> RefreshLiveAuthorizationAsync(
+    private readonly record struct LiveAuthorization(OpaqueSessionRecord? Session, bool PasswordChangeRequired);
+
+    private static async Task<LiveAuthorization> RefreshLiveAuthorizationAsync(
         IDbContextFactory<Pencil2DbContext> dbContextFactory,
         OpaqueSessionRecord session,
         CancellationToken ct)
@@ -170,7 +198,12 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
             .ConfigureAwait(false);
         if (user is null || user.Disabled)
         {
-            return null;
+            return new LiveAuthorization(null, PasswordChangeRequired: false);
+        }
+
+        if (user.MustChangePassword)
+        {
+            return new LiveAuthorization(null, PasswordChangeRequired: true);
         }
 
         string liveRole = Roles.ResolveRole(user.Role);
@@ -199,23 +232,52 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
                 .ToArray();
         }
 
-        return session with
+        return new LiveAuthorization(session with
         {
             UserName = user.Name,
             Email = user.Email,
             Role = liveRole,
             AllowedCycles = liveCycles,
-        };
+        }, PasswordChangeRequired: false);
     }
 
     private static bool IsExemptRoute(PathString path) =>
+        IsHealthRoute(path)
+        || path.Equals("/api/v1/auth/login", StringComparison.OrdinalIgnoreCase)
+        || path.Equals("/api/v1/auth/change-password", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsHealthRoute(PathString path) =>
         path.Equals("/healthz", StringComparison.OrdinalIgnoreCase)
-        || path.Equals("/readyz", StringComparison.OrdinalIgnoreCase)
-        || path.Equals("/api/v1/auth/login", StringComparison.OrdinalIgnoreCase);
+        || path.Equals("/readyz", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsCycleAuthorized(OpaqueSessionRecord session, string cycleCode) =>
         CycleAccess.HasFullCycleAccess(session.Role)
         || session.AllowedCycles.Contains(cycleCode, StringComparer.Ordinal);
+
+    private static List<string> ReadHeaderValues(IHeaderDictionary headers, string headerName)
+    {
+        if (!headers.TryGetValue(headerName, out StringValues values) || values.Count == 0)
+        {
+            return [];
+        }
+
+        List<string> parsed = new(values.Count);
+        for (int i = 0; i < values.Count; i++)
+        {
+            string? value = values[i];
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                continue;
+            }
+
+            foreach (string part in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                parsed.Add(part);
+            }
+        }
+
+        return parsed;
+    }
 
     private static string? ReadOptionalHeader(IHeaderDictionary headers, string headerName)
     {
@@ -240,9 +302,15 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
         HttpResponse response,
         ServerOptions serverOptions,
         IConfigVersionService configVersion,
-        bool tolerateDbFailure)
+        bool tolerateDbFailure,
+        bool hideConfigVersion)
     {
         response.Headers[Pencil2HttpHeaders.AppMinVersion] = serverOptions.MinClientVersion;
+        if (hideConfigVersion)
+        {
+            return;
+        }
+
         try
         {
             response.Headers[Pencil2HttpHeaders.ConfigVersion] =

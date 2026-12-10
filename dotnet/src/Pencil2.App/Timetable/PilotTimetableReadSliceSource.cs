@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http;
+using Pencil2.App.Services;
 using Pencil2.App.Services.Pilot;
 using Pencil2.Application.Auth;
 using Pencil2.Contracts;
@@ -263,7 +264,7 @@ public sealed class PilotTimetableReadSliceSource : ITimetableReadSliceSource, I
 
     private TimetableReadSliceHttpClient CreateDefaultClient(Uri serverUri)
     {
-        HttpClient httpClient = new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+        HttpClient httpClient = new(PilotTransport.CreateHandler(_sessionState.Options))
         {
             BaseAddress = serverUri,
             Timeout = TimeSpan.FromSeconds(Math.Clamp(_sessionState.Options.RequestTimeoutSeconds, 5, 120)),

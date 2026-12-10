@@ -11,6 +11,7 @@ using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Profile;
 using Pencil2.Infrastructure.Data;
+using Pencil2.Server.Reliability;
 using Pencil2.Server.Security;
 
 namespace Pencil2.Server.Endpoints;
@@ -49,6 +50,15 @@ public static class OrientationEndpoints
 
         RouteGroupBuilder group = app.MapGroup("/api/v1/orientation");
         group.MapGet("/screen", GetOrientationScreenAsync);
+        group.MapPost("/choices", SaveChoicesAsync)
+            .WithMetadata(new IdempotencyMetadata("orientation.choices", Capability.OrientationWrite, IdempotencyTransactionMode.AfterHandler))
+            .AddEndpointFilter<IdempotencyEndpointFilter>();
+        group.MapPost("/approve", ApproveDecisionAsync)
+            .WithMetadata(new IdempotencyMetadata("orientation.approve", Capability.OrientationApprove, IdempotencyTransactionMode.AfterHandler))
+            .AddEndpointFilter<IdempotencyEndpointFilter>();
+        group.MapPost("/reopen", ReopenDecisionAsync)
+            .WithMetadata(new IdempotencyMetadata("orientation.reopen", Capability.OrientationApprove, IdempotencyTransactionMode.AfterHandler))
+            .AddEndpointFilter<IdempotencyEndpointFilter>();
         return group;
     }
 
@@ -185,6 +195,51 @@ public static class OrientationEndpoints
             pagedItems);
 
         return Results.Ok(response);
+    }
+
+    private static async Task<IResult> SaveChoicesAsync(
+        HttpContext httpContext,
+        SaveOrientationChoicesRequest request,
+        ServerRequestContextAccessor requestContextAccessor,
+        IDbContextFactory<Pencil2DbContext> dbFactory,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        await ServerPageAccessGuard.RequireAcademicPageAsync(
+            requestContextAccessor, dbFactory, request.SchoolYear, OrientationService.OrientationPageId, ct).ConfigureAwait(false);
+        OrientationService service = ResolveOrientationService(httpContext.RequestServices);
+        OrientationOperationOutcome outcome = await service.SaveChoicesAsync(request, ct).ConfigureAwait(false);
+        return Results.Ok(outcome);
+    }
+
+    private static async Task<IResult> ApproveDecisionAsync(
+        HttpContext httpContext,
+        ApproveOrientationDecisionRequest request,
+        ServerRequestContextAccessor requestContextAccessor,
+        IDbContextFactory<Pencil2DbContext> dbFactory,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        await ServerPageAccessGuard.RequireAcademicPageAsync(
+            requestContextAccessor, dbFactory, request.SchoolYear, OrientationService.OrientationPageId, ct).ConfigureAwait(false);
+        OrientationService service = ResolveOrientationService(httpContext.RequestServices);
+        OrientationOperationOutcome outcome = await service.ApproveDecisionAsync(request, ct).ConfigureAwait(false);
+        return Results.Ok(outcome);
+    }
+
+    private static async Task<IResult> ReopenDecisionAsync(
+        HttpContext httpContext,
+        ReopenOrientationDecisionRequest request,
+        ServerRequestContextAccessor requestContextAccessor,
+        IDbContextFactory<Pencil2DbContext> dbFactory,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        await ServerPageAccessGuard.RequireAcademicPageAsync(
+            requestContextAccessor, dbFactory, request.SchoolYear, OrientationService.OrientationPageId, ct).ConfigureAwait(false);
+        OrientationService service = ResolveOrientationService(httpContext.RequestServices);
+        OrientationOperationOutcome outcome = await service.ReopenDecisionAsync(request, ct).ConfigureAwait(false);
+        return Results.Ok(outcome);
     }
 
     private static OrientationService ResolveOrientationService(IServiceProvider services) =>

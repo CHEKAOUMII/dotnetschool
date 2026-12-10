@@ -482,7 +482,7 @@ public sealed class PilotImportCenterGateway : IImportCenterPilotGateway, IDispo
     }
 
     private HttpClient CreateHttpClient(Uri baseUri) =>
-        new(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+        new(PilotTransport.CreateHandler(_sessionState.Options))
         {
             BaseAddress = baseUri,
             Timeout = TimeSpan.FromSeconds(Math.Clamp(_sessionState.Options.RequestTimeoutSeconds, 5, 120)),

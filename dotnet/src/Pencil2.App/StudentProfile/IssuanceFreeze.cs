@@ -50,7 +50,9 @@ public sealed record FrozenPrintContent(
     IReadOnlyDictionary<string, string> TabsJson,
     IReadOnlySet<string> HiddenTabs,
     bool IsBlank,
-    string? IssuanceKey);
+    string? IssuanceKey,
+    string? PreviewToken = null,
+    DateTimeOffset? PreviewExpiresAtUtc = null);
 
 public sealed record FrozenRisk(
     double Score,
@@ -142,7 +144,9 @@ public static class IssuanceFreeze
             TabsJson: tabsCopy,
             HiddenTabs: hidden,
             IsBlank: request.Blank,
-            IssuanceKey: request.IssuanceKey);
+            IssuanceKey: request.IssuanceKey,
+            PreviewToken: request.Profile?.CalculationPreview?.Token,
+            PreviewExpiresAtUtc: request.Profile?.CalculationPreview?.ExpiresAtUtc);
     }
 
     /// <summary>

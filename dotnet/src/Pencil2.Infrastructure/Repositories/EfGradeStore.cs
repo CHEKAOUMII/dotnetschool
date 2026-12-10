@@ -13,6 +13,7 @@ using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Pencil2.Application.Grades;
 using Pencil2.Application.Students;
 using Pencil2.Application.Grading;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
@@ -740,6 +741,13 @@ public sealed class EfGradeStore : IGradeStore
                     }
                     else
                     {
+                        if (record.ExpectedUpdatedAt.HasValue)
+                        {
+                            // The caller opened an existing record that another
+                            // session has since removed.
+                            throw Conflict(DeletedInAnotherSessionMessage);
+                        }
+
                         context.Set<GradeRecord>().Add(record);
                         writes.Add(new Write(record, GradeImportChangeActions.Insert, null, null));
                         continue;
@@ -748,14 +756,44 @@ public sealed class EfGradeStore : IGradeStore
             }
             else if (!byLegacyKey.TryGetValue(entry.Key, out current))
             {
+                if (record.ExpectedUpdatedAt.HasValue)
+                {
+                    // The caller opened an existing record that another
+                    // session has since removed.
+                    throw Conflict(DeletedInAnotherSessionMessage);
+                }
+
                 context.Set<GradeRecord>().Add(record);
                 writes.Add(new Write(record, GradeImportChangeActions.Insert, null, null));
                 continue;
             }
 
+            if (record.ExpectAbsent)
+            {
+                // The sheet opened an empty cell; another session created the
+                // record in the meantime. Never overwrite it silently.
+                throw Conflict(CreatedInAnotherSessionMessage);
+            }
+
+            if (record.ExpectedUpdatedAt is { } expected
+                && TruncateToMilliseconds(expected) != TruncateToMilliseconds(current.UpdatedAt))
+            {
+                // The opened revision no longer matches the stored one: another
+                // session committed first. Their value must remain.
+                throw Conflict(ModifiedInAnotherSessionMessage);
+            }
+
             double? oldGrade = current.Grade;
             string? oldAbsence = current.Absence;
             ApplyUpdate(current, record);
+            if (record.ExpectedUpdatedAt is { } expectedStamp)
+            {
+                // Re-arm the token with the caller's opened revision (not the
+                // just-loaded row) so a commit landing between the load above
+                // and this flush also conflicts at the database.
+                context.Entry(current).Property(g => g.UpdatedAt).OriginalValue =
+                    TruncateToMilliseconds(expectedStamp);
+            }
             writes.Add(new Write(current, GradeImportChangeActions.Update, oldGrade, oldAbsence));
         }
 
@@ -763,8 +801,29 @@ public sealed class EfGradeStore : IGradeStore
         {
             await context.SaveChangesAsync(ct).ConfigureAwait(false);
         }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            // The updated_at token stopped matching between the load above and
+            // this flush: another session committed first. Never overwrite it.
+            throw Conflict(ModifiedInAnotherSessionMessage, ex);
+        }
+        catch (DbUpdateException ex) when (
+            DbFailureClassifier.ClassifyChain(ex) == DbFailure.ConcurrentChange
+            && staged.Values.Any(HasExpectation))
+        {
+            throw Conflict(ModifiedInAnotherSessionMessage, ex);
+        }
         catch (DbUpdateException ex) when (allowRetry && DbFailureClassifier.ClassifyChain(ex) == DbFailure.Duplicate)
         {
+            if (staged.Values.Any(HasExpectation))
+            {
+                // A sheet caller that expected its opened cell state must see
+                // the conflict, not the legacy reload-and-overwrite retry.
+                string message = staged.Values.Any(record => record.ExpectAbsent)
+                    ? CreatedInAnotherSessionMessage
+                    : ModifiedInAnotherSessionMessage;
+                throw Conflict(message, ex);
+            }
             foreach (EntityEntry<GradeRecord> tracked in context.ChangeTracker.Entries<GradeRecord>()
                 .Where(e => e.State is EntityState.Added or EntityState.Modified)
                 .ToList())
@@ -797,8 +856,31 @@ public sealed class EfGradeStore : IGradeStore
             write.OldGrade,
             write.OldAbsence,
             write.Row.Grade,
-            write.Row.Absence))];
+            write.Row.Absence,
+            write.Row.UpdatedAt))];
     }
+
+    // DB-03: recoverable optimistic-concurrency conflict for sheet saves. The
+    // code matches the project-wide CONCURRENT_CHANGE contract (Arabic message,
+    // localized Errors.CONCURRENT_CHANGE in WPF, BusinessRule mapping on the
+    // server); the first committed value always remains.
+    private const string ConcurrentChangeCode = "CONCURRENT_CHANGE";
+    private const string ModifiedInAnotherSessionMessage =
+        "تم تعديل سجل النقطة في جلسة أخرى؛ يرجى إعادة التحميل.";
+    private const string CreatedInAnotherSessionMessage =
+        "تم إنشاء سجل النقطة في جلسة أخرى؛ يرجى إعادة التحميل.";
+    private const string DeletedInAnotherSessionMessage =
+        "تم حذف سجل النقطة في جلسة أخرى؛ يرجى إعادة التحميل.";
+
+    private static BusinessRuleException Conflict(string message, Exception? innerException = null) =>
+        new(message, ConcurrentChangeCode, innerException);
+
+    private static bool HasExpectation(GradeRecord record) =>
+        record.ExpectAbsent || record.ExpectedUpdatedAt.HasValue;
+
+    /// <summary>Revisions are millisecond TEXT stamps (ADR-0003); compare at that precision.</summary>
+    private static DateTime TruncateToMilliseconds(DateTime value) =>
+        new(value.Ticks - (value.Ticks % TimeSpan.TicksPerMillisecond), value.Kind);
 
     private static void ApplyUpdate(GradeRecord current, GradeRecord record)
     {

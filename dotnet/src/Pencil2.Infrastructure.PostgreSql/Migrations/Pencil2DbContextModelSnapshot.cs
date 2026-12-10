@@ -1128,6 +1128,7 @@ namespace Pencil2.Infrastructure.PostgreSql.Migrations
                         .HasColumnName("teacher_resolution");
 
                     b.Property<string>("UpdatedAt")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("updated_at");

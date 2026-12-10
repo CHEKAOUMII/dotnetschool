@@ -313,6 +313,7 @@ public sealed class ImportPipeline
     private readonly IImportBatchStore? _batchStore;
     private readonly TimeProvider _clock;
     private readonly ISessionSwitchGate? _switchGate;
+    private readonly Func<ImportCommitResult, CancellationToken, Task>? _beforeDataCommitCallback;
 
     public ImportPipeline(
         IEnumerable<IImportReader> readers,
@@ -327,7 +328,8 @@ public sealed class ImportPipeline
         IAcademicWriteGuard? guard = null,
         IImportBatchStore? batchStore = null,
         TimeProvider? clock = null,
-        ISessionSwitchGate? switchGate = null)
+        ISessionSwitchGate? switchGate = null,
+        Func<ImportCommitResult, CancellationToken, Task>? beforeDataCommitCallback = null)
     {
         ArgumentNullException.ThrowIfNull(actor);
         if (auditSink is not null && unitOfWork is null)
@@ -344,6 +346,13 @@ public sealed class ImportPipeline
                 nameof(unitOfWork));
         }
 
+        if (beforeDataCommitCallback is not null && unitOfWork is null)
+        {
+            throw new ArgumentException(
+                "A before-commit callback requires a unit of work so its writes commit or roll back with the import.",
+                nameof(beforeDataCommitCallback));
+        }
+
         _readers = readers.ToList();
         _validators = validators.ToList();
         _committers = committers.ToList();
@@ -356,6 +365,7 @@ public sealed class ImportPipeline
         _batchStore = batchStore;
         _clock = clock ?? TimeProvider.System;
         _switchGate = switchGate;
+        _beforeDataCommitCallback = beforeDataCommitCallback;
         _guard = guard ?? new AcademicWriteGuard(actor, () => PermissiveSchoolYearCalendarSnapshot.Instance, _clock);
     }
 
@@ -968,6 +978,15 @@ public sealed class ImportPipeline
                             if (denied is not null)
                             {
                                 throw new CommitRefusedException(denied);
+                            }
+
+                            if (_beforeDataCommitCallback is not null)
+                            {
+                                // Runs inside the data unit, after the committer, audit row
+                                // and terminal batch completion, so a caller recording its
+                                // replay outcome here commits or rolls back with the import.
+                                ArgumentNullException.ThrowIfNull(committed);
+                                await _beforeDataCommitCallback(committed, unitToken).ConfigureAwait(false);
                             }
 
                             result = committed;

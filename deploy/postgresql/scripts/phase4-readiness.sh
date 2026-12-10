@@ -134,16 +134,26 @@ require_fixed() {
 
 static_mode() {
     say "Checking deploy/postgresql pins and the migrator commands the checklist calls."
-    require_fixed "${DEPLOY_DIR}/docker-compose.yml" '^    image: postgres:19\.0-alpine$' "production PostgreSQL 19 image"
+    require_fixed "${DEPLOY_DIR}/docker-compose.yml" '^    image: postgres:19\.0-alpine@sha256:5486f5ec5895b1865a92723024e364ed90d09f3def5380251a0523df50608baa$' "digest-pinned production PostgreSQL 19 image"
+    require_fixed "${DEPLOY_DIR}/docker-compose.yml" '^    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0$' "digest-pinned Caddy image"
+    require_fixed "${DEPLOY_DIR}/Dockerfile.server-runtime" '^FROM mcr\.microsoft\.com/dotnet/aspnet:10\.0@sha256:e4f02c02f087efd118ac2d279306df7ef2c686945dd9e42e53a5666564830cd7 ' "digest-pinned ASP.NET runtime base"
     require_fixed "${DEPLOY_DIR}/docker-compose.yml" '^[[:space:]]*-[[:space:]]*pgdata:/var/lib/postgresql[[:space:]]*$' "production pgdata mount at /var/lib/postgresql"
     require_fixed "${DEPLOY_DIR}/docker-compose.yml" '^[[:space:]]*name:[[:space:]]*pencil2_pg19_data[[:space:]]*$' "production pgdata volume name pencil2_pg19_data"
-    require_fixed "${DEPLOY_DIR}/docker-compose.staging.yml" '^    image: postgres:19\.0-alpine$' "staging PostgreSQL 19 image"
+    require_fixed "${DEPLOY_DIR}/docker-compose.staging.yml" '^    image: postgres:19\.0-alpine@sha256:5486f5ec5895b1865a92723024e364ed90d09f3def5380251a0523df50608baa$' "digest-pinned staging PostgreSQL 19 image"
     require_fixed "${DEPLOY_DIR}/docker-compose.staging.yml" '^[[:space:]]*-[[:space:]]*pgdata:/var/lib/postgresql[[:space:]]*$' "staging pgdata mount at /var/lib/postgresql"
     require_fixed "${DEPLOY_DIR}/docker-compose.staging.yml" '^[[:space:]]*name:[[:space:]]*pencil2_staging_pg19_data[[:space:]]*$' "staging pgdata volume name pencil2_staging_pg19_data"
     if grep -E -q 'pgdata:/var/lib/postgresql/data' "${DEPLOY_DIR}/docker-compose.yml" "${DEPLOY_DIR}/docker-compose.staging.yml"; then
         die "compose files must mount pgdata at /var/lib/postgresql, not /var/lib/postgresql/data"
     fi
     require_fixed "${DEPLOY_DIR}/Caddyfile.staging" '^[[:space:]]*tls internal$' "staging tls internal"
+    require_fixed "${DEPLOY_DIR}/Caddyfile" '^[[:space:]]*admin off$' "disabled Caddy admin endpoint"
+    local caddyfile
+    for caddyfile in Caddyfile Caddyfile.staging; do
+        require_fixed "${DEPLOY_DIR}/${caddyfile}" '^[[:space:]]*method POST$' "staged-upload method"
+        require_fixed "${DEPLOY_DIR}/${caddyfile}" '^[[:space:]]*path /api/v1/imports/stage$' "exact staged-upload route"
+        require_fixed "${DEPLOY_DIR}/${caddyfile}" '^[[:space:]]*max_size 30000000$' "default request-body limit"
+        require_fixed "${DEPLOY_DIR}/${caddyfile}" '^[[:space:]]*max_size 53477376$' "multipart staged-upload overhead limit"
+    done
     if grep -E -q '^[[:space:]]*tls internal$' "${DEPLOY_DIR}/Caddyfile"; then
         die "production Caddyfile gained an active tls internal directive"
     fi
@@ -163,7 +173,7 @@ static_mode() {
     fi
 
     local script
-    for script in verify-staging.sh verify-https.sh verify-restore.sh backup.sh phase4-readiness.sh; do
+    for script in verify-staging.sh verify-https.sh verify-restore.sh verify-production-config.sh backup.sh harden-postgresql.sh phase4-readiness.sh; do
         bash -n "${SCRIPT_DIR}/${script}"
     done
 
@@ -173,7 +183,7 @@ static_mode() {
         echo "BLOCKER: docker was not found. docker compose config was not rendered, and scripts/verify-https.sh was not executed."
     fi
 
-    say "Static checks passed. Production and synthetic staging both pin PostgreSQL 19 (postgres:19.0-alpine) with distinct pgdata volumes."
+    say "Static checks passed. Production and synthetic staging use verified image digests, PostgreSQL 19, and distinct pgdata volumes."
     print_checklist
 }
 
@@ -200,7 +210,7 @@ check_rendered_compose() {
         die "staging docker compose config failed"
     fi
     if ! env -u COMPOSE_FILE -u COMPOSE_PROJECT_NAME \
-        docker compose -p pencil2prodcfg \
+        PENCIL2_SERVER_IMAGE=pencil2-server:config-render docker compose -p pencil2prodcfg \
         -f "${DEPLOY_DIR}/docker-compose.yml" \
         --env-file "${DEPLOY_DIR}/.env.example" \
         config --format json > "${production_json}" 2> "${production_err}"; then
@@ -247,7 +257,9 @@ def volume_name(config, logical_name):
 
 stage_pg = staging["services"]["postgres"]
 stage_caddy = staging["services"]["caddy"]
-if stage_pg.get("image") != "postgres:19.0-alpine":
+expected_pg = "postgres:19.0-alpine@sha256:5486f5ec5895b1865a92723024e364ed90d09f3def5380251a0523df50608baa"
+expected_caddy = "caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0"
+if stage_pg.get("image") != expected_pg:
     raise SystemExit(f"staging postgres image is {stage_pg.get('image')!r}")
 if pgdata_targets(stage_pg) != ["/var/lib/postgresql"]:
     raise SystemExit(f"staging pgdata mount targets are {pgdata_targets(stage_pg)!r}")
@@ -273,7 +285,7 @@ if not any(item.replace("\\", "/").endswith("Caddyfile.staging") for item in bin
 
 prod_pg = production["services"]["postgres"]
 prod_caddy = production["services"]["caddy"]
-if prod_pg.get("image") != "postgres:19.0-alpine":
+if prod_pg.get("image") != expected_pg:
     raise SystemExit(f"production postgres image is {prod_pg.get('image')!r}")
 if pgdata_targets(prod_pg) != ["/var/lib/postgresql"]:
     raise SystemExit(f"production pgdata mount targets are {pgdata_targets(prod_pg)!r}")
@@ -285,6 +297,17 @@ if ports(prod_pg):
 published = sorted(str(item.get("published")) for item in ports(prod_caddy))
 if "80" not in published or "443" not in published:
     raise SystemExit(f"production caddy published ports changed: {published!r}")
+if prod_caddy.get("image") != expected_caddy:
+    raise SystemExit(f"production Caddy image is {prod_caddy.get('image')!r}")
+for label, service in (("postgres", prod_pg), ("caddy", prod_caddy), ("server", production["services"]["pencil2-server"])):
+    if service.get("read_only") is not True:
+        raise SystemExit(f"{label} is not read_only")
+    if "ALL" not in (service.get("cap_drop") or []):
+        raise SystemExit(f"{label} did not drop all capabilities")
+    if "no-new-privileges:true" not in (service.get("security_opt") or []):
+        raise SystemExit(f"{label} lacks no-new-privileges")
+if prod_pg.get("networks") and set(prod_pg["networks"]) != {"pencil2_internal"}:
+    raise SystemExit(f"production postgres networks changed: {prod_pg.get('networks')!r}")
 print("rendered_compose=pass")
 PY
     rm -f "${staging_json}" "${production_json}" "${staging_err}" "${production_err}"

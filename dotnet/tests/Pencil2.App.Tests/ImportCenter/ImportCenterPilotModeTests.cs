@@ -736,7 +736,7 @@ public sealed class ImportCenterPilotModeTests
                 [CycleCodes.Collegial, CycleCodes.Qualifiant],
                 SelectedSchoolYear ?? "2026/2027",
                 ConfigVersion: 1);
-            return Task.FromResult(new LoginResponse(SessionToken, FixedNow.AddHours(8), session));
+            return Task.FromResult(new LoginResponse(SessionToken, DateTimeOffset.UtcNow.AddHours(8), session));
         }
 
         public Task LogoutAsync(CancellationToken ct = default) => Task.CompletedTask;

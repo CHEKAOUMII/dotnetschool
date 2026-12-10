@@ -172,7 +172,7 @@ public sealed class ProfilePrintPreviewWindowTests
             return record;
         }
 
-        public Task MarkSubmittedAsync(int id, string? destination = null, CancellationToken ct = default)
+        public Task<CalculationIssuanceRecord> MarkSubmittedAsync(int id, string? destination = null, CancellationToken ct = default)
         {
             if (ShouldThrowOnMarkSubmitted)
             {
@@ -184,38 +184,26 @@ public sealed class ProfilePrintPreviewWindowTests
                 throw new OperationCanceledException(ct);
             }
 
-            CalculationIssuanceRecord? rec = _records.FirstOrDefault(r => r.Id == id);
-            if (rec is not null)
-            {
-                rec.Status = CalculationIssuanceStatus.Submitted;
-                rec.SubmittedAt = DateTime.UtcNow;
-                rec.Destination = destination;
-            }
-
-            return Task.CompletedTask;
+            CalculationIssuanceRecord rec = _records.Single(r => r.Id == id);
+            rec.Status = CalculationIssuanceStatus.Submitted;
+            rec.SubmittedAt = DateTime.UtcNow;
+            rec.Destination = destination;
+            return Task.FromResult(rec);
         }
 
-        public Task MarkCancelledAsync(int id, CancellationToken ct = default)
+        public Task<CalculationIssuanceRecord> MarkCancelledAsync(int id, CancellationToken ct = default)
         {
-            CalculationIssuanceRecord? rec = _records.FirstOrDefault(r => r.Id == id);
-            if (rec is not null)
-            {
-                rec.Status = CalculationIssuanceStatus.Cancelled;
-            }
-
-            return Task.CompletedTask;
+            CalculationIssuanceRecord rec = _records.Single(r => r.Id == id);
+            rec.Status = CalculationIssuanceStatus.Cancelled;
+            return Task.FromResult(rec);
         }
 
-        public Task MarkFailedAsync(int id, string failureReason, CancellationToken ct = default)
+        public Task<CalculationIssuanceRecord> MarkFailedAsync(int id, string failureReason, CancellationToken ct = default)
         {
-            CalculationIssuanceRecord? rec = _records.FirstOrDefault(r => r.Id == id);
-            if (rec is not null)
-            {
-                rec.Status = CalculationIssuanceStatus.Failed;
-                rec.FailureReason = failureReason;
-            }
-
-            return Task.CompletedTask;
+            CalculationIssuanceRecord rec = _records.Single(r => r.Id == id);
+            rec.Status = CalculationIssuanceStatus.Failed;
+            rec.FailureReason = failureReason;
+            return Task.FromResult(rec);
         }
 
         public Task<CalculationIssuanceRecord?> GetByIdAsync(int id, CancellationToken ct = default) =>
@@ -273,13 +261,13 @@ public sealed class ProfilePrintPreviewWindowTests
             return PrepareAsync(record, ct);
         }
 
-        public Task AuthorizedMarkSubmittedAsync(int id, string? destination, ActorContext? actor, CancellationToken ct = default) =>
+        public Task<CalculationIssuanceRecord> AuthorizedMarkSubmittedAsync(int id, string? destination, ActorContext? actor, CancellationToken ct = default) =>
             MarkSubmittedAsync(id, destination, ct);
 
-        public Task AuthorizedMarkCancelledAsync(int id, ActorContext? actor, CancellationToken ct = default) =>
+        public Task<CalculationIssuanceRecord> AuthorizedMarkCancelledAsync(int id, ActorContext? actor, CancellationToken ct = default) =>
             MarkCancelledAsync(id, ct);
 
-        public Task AuthorizedMarkFailedAsync(int id, string failureReason, ActorContext? actor, CancellationToken ct = default) =>
+        public Task<CalculationIssuanceRecord> AuthorizedMarkFailedAsync(int id, string failureReason, ActorContext? actor, CancellationToken ct = default) =>
             MarkFailedAsync(id, failureReason, ct);
 
         private static Task<CalculationIssuanceRecord?> AuthorizedGetAsync(CalculationIssuanceRecord? record, ActorContext? actor, string? expectedCycleCode)

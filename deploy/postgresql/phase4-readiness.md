@@ -10,8 +10,8 @@ On 2026-12-09, the owner approved switching production PostgreSQL from 17 to 19 
 
 | Surface | Major version | Meaning |
 | :--- | :--- | :--- |
-| `docker-compose.yml`, ADR-0003 | 19 (`postgres:19.0-alpine`) | Approved production target (2026-12-09). Production volume is `pencil2_pg19_data` mounted at `/var/lib/postgresql`. Any earlier PostgreSQL 17 volume (`pencil2_pgdata`) remains separate if it exists and requires a separate approved upgrade/restore procedure. |
-| `docker-compose.staging.yml`, `scripts/verify-staging.sh` | 19 (`postgres:19.0-alpine`) | Synthetic staging only. Staging volume remains `pencil2_staging_pg19_data` mounted at `/var/lib/postgresql`. The staging script rejects any other major version. |
+| `docker-compose.yml`, ADR-0003 | 19 (`postgres:19.0-alpine@sha256:5486…08baa`) | Approved production target (2026-12-09). Production volume is `pencil2_pg19_data` mounted at `/var/lib/postgresql`. Any earlier PostgreSQL 17 volume (`pencil2_pgdata`) remains separate if it exists and requires a separate approved upgrade/restore procedure. |
+| `docker-compose.staging.yml`, `scripts/verify-staging.sh` | 19 (`postgres:19.0-alpine@sha256:5486…08baa`) | Synthetic staging only. Staging volume remains `pencil2_staging_pg19_data` mounted at `/var/lib/postgresql`. The staging script rejects any other major version. |
 | Phase 4 cutover | 19 | `gate` requires the recorded major version of the server used for the isolated dry runs. |
 
 ## What every data mode refuses
@@ -37,7 +37,15 @@ Symlinks named `*.db` or `keys.json`, and database sidecars that are symlinks, a
 bash scripts/phase4-readiness.sh
 ```
 
-Exit 0 means the Compose image pins and volume mount paths, Caddy TLS settings, and migrator and `Pencil2.StagingVerify` usage strings match this checklist. When `docker` is on `PATH`, the script also renders both configurations using `docker compose config --format json`. It checks their PostgreSQL images, distinct volume names and mount paths, unpublished PostgreSQL ports, and the staging Caddy loopback binding. When `docker` is absent, the command prints a `BLOCKER` line and exits 0 after the file checks.
+Exit 0 means the verified Compose image pins, read-only/capability policy,
+volume mount paths, Caddy TLS/body-size settings, and migrator and
+`Pencil2.StagingVerify` usage strings match this checklist. When `docker` is
+on `PATH`, the script also renders both configurations using `docker compose
+config --format json`. It checks the digest-pinned images, distinct volume
+names and mount paths, unpublished PostgreSQL ports, internal database
+network, container hardening, and staging Caddy loopback binding. When
+`docker` is absent, the command prints a `BLOCKER` line and exits 0 after the
+file checks.
 
 `bash scripts/phase4-readiness.sh rollback-plan` prints section 7 and executes nothing.
 

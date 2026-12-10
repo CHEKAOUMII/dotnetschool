@@ -10,8 +10,27 @@ internal sealed class PilotSchoolFileWorkflows(
     PilotSessionState session, IAcademicWriteGuard guard, PilotIdempotentOperationRunner operations)
     : IStudentTransferOperations, ISchoolFileCorrespondence
 {
-    public bool CanWrite(string year, Capability capability) => capability != Capability.ImportWrite
-        && !string.IsNullOrWhiteSpace(year) && !guard.Evaluate(AcademicWriteIntent.ForYear(capability, year)).IsRefused;
+    public bool CanWrite(string year, Capability capability)
+    {
+        if (string.IsNullOrWhiteSpace(year))
+        {
+            return false;
+        }
+
+        if (capability == Capability.ImportWrite)
+        {
+            SettingsBootstrapResponse? bootstrap = session.Bootstrap;
+            bool importsSupported = bootstrap is not null
+                && bootstrap.SupportedPages.Contains("settings-imports", StringComparer.OrdinalIgnoreCase)
+                && bootstrap.AllowedPages.Contains("settings-imports", StringComparer.OrdinalIgnoreCase);
+            if (!importsSupported)
+            {
+                return false;
+            }
+        }
+
+        return !guard.Evaluate(AcademicWriteIntent.ForYear(capability, year)).IsRefused;
+    }
 
     bool ISchoolFileCorrespondence.CanWrite(string schoolYear) => CanWrite(schoolYear, Capability.CorrespondenceWrite);
 

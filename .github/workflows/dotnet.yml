@@ -29,3 +29,43 @@ jobs:
         with:
           name: test-results
           path: dotnet/**/TestResults/*.trx
+
+  postgres19:
+    name: PostgreSQL 19 synthetic (required)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    services:
+      postgres:
+        image: postgres:19.0-alpine
+        env:
+          POSTGRES_PASSWORD: pencil2_ci_synthetic_only
+          POSTGRES_INITDB_ARGS: --locale=C --encoding=UTF8
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -h 127.0.0.1 -U postgres -d postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    defaults:
+      run:
+        working-directory: dotnet
+    env:
+      PENCIL2_TEST_POSTGRES_CS: "Host=localhost;Port=5432;Database=postgres;Username=postgres;Password=pencil2_ci_synthetic_only"
+      PENCIL2_TEST_POSTGRES19_CS: "Host=localhost;Port=5432;Database=postgres;Username=postgres;Password=pencil2_ci_synthetic_only"
+      PENCIL2_REQUIRE_POSTGRES_TESTS: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Test PostgreSQL 19 infrastructure including DB-01
+        run: dotnet test tests/Pencil2.Infrastructure.Tests/Pencil2.Infrastructure.Tests.csproj -c Release -p:EnableWindowsTargeting=true -p:UseAppHost=false --filter "FullyQualifiedName~Pencil2.Infrastructure.Tests.PostgreSql" --logger "trx;LogFileName=postgres19-infrastructure.trx"
+      - name: Test PostgreSQL 19 server acceptance
+        run: dotnet test tests/Pencil2.Server.Tests/Pencil2.Server.Tests.csproj -c Release --filter "FullyQualifiedName~Phase2PostgreSqlAcceptanceTests" --logger "trx;LogFileName=postgres19-phase2.trx"
+      - name: Upload PostgreSQL test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: postgres19-test-results
+          path: dotnet/**/TestResults/*.trx

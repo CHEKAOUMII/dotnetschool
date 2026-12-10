@@ -98,6 +98,8 @@ builder.Services.AddTransient<ISectionLevelProvider, SectionLevelProvider>();
 builder.Services.AddTransient<IStudentListPageStore, EfStudentListPageStore>();
 builder.Services.AddTransient<StudentAgeRiskQueryService>();
 builder.Services.AddTransient<IStudentAgeRiskQueryService>(sp => sp.GetRequiredService<StudentAgeRiskQueryService>());
+builder.Services.AddTransient<LevelAgePolicyService>();
+builder.Services.AddTransient<RosterArchiveService>();
 builder.Services.AddTransient<IStudentListQueryService>(sp => new StudentListQueryService(
     sp.GetRequiredService<StudentQueryService>(),
     sp.GetRequiredService<IActorProvider>(),
@@ -105,6 +107,9 @@ builder.Services.AddTransient<IStudentListQueryService>(sp => new StudentListQue
     sp.GetRequiredService<IStudentListPageStore>(),
     sp.GetRequiredService<IStudentAgeRiskQueryService>()));
 builder.Services.AddTransient<SettingsMinService>();
+builder.Services.AddTransient<UserAdminService>();
+builder.Services.AddTransient<IUserAdminOperations>(sp => sp.GetRequiredService<UserAdminService>());
+builder.Services.AddTransient<Pencil2.Application.Issuance.ICalculationIssuanceStore, Pencil2.Infrastructure.Repositories.EfCalculationIssuanceStore>();
 builder.Services.AddTransient<ISchoolIdentityService, SchoolIdentityService>();
 builder.Services.AddSingleton<ISchoolIdentityImageNormalizer, ServerSchoolIdentityImageNormalizer>();
 builder.Services.AddTransient<SchoolCalendarService>();
@@ -121,15 +126,18 @@ builder.Services.AddStaffOperationsServerServices();
 builder.Services.AddOrientationServerServices();
 builder.Services.AddClassCouncilOverview();
 builder.Services.AddTransient<IReferenceDataService, EfReferenceDataService>();
+builder.Services.AddTransient<Pencil2.Application.Teachers.AssignmentReviewService>();
 builder.Services.AddTransient<IContinuousAssessmentMarksQuery, ContinuousAssessmentMarksService>();
 builder.Services.AddTransient<IPeriodicGradeSheetQuery, PeriodicGradeSheetService>();
 builder.Services.AddTransient<IExamPaperTracking, ExamPaperTrackingService>();
 builder.Services.AddTransient<CorrespondenceService>();
 builder.Services.AddSingleton<IServerCorrectionTokenService, ServerCorrectionTokenService>();
+builder.Services.AddSingleton<CalculationPreviewTokenService>();
 builder.Services.AddTransient<IdempotencyEndpointFilter>();
 
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddProblemDetails();
+AuthEndpointProtection.Add(builder);
 
 WebApplication app = builder.Build();
 
@@ -158,6 +166,7 @@ catch (Exception ex) when (ex is not OperationCanceledException)
     Log.Warning(ex, "Startup calendar/operational schema initialization deferred (database may not yet be initialized).");
 }
 
+AuthEndpointProtection.Use(app);
 app.UseExceptionHandler();
 app.UseMiddleware<ServerContextMiddleware>();
 
@@ -175,15 +184,19 @@ app.MapMassarRosterPreviewEndpoints();
 app.MapImportCenterServerEndpoints();
 app.MapTimetableReadSliceEndpoints();
 app.MapTimetableRedistributionEndpoints();
+app.MapTimetableAndImportExtrasEndpoints();
 app.MapOrientationEndpoints();
 app.MapClassCouncilOverviewEndpoints();
 app.MapCorrespondenceEndpoints();
 app.MapStudentReadSliceEndpoints();
+app.MapStudentProfileFullEndpoints();
 app.MapStudentManagementEndpoints();
 app.MapStaffOperationsEndpoints();
+app.MapStaffAttendanceAndTeachersEndpoints();
 app.MapCalendarAndSettingsEndpoints();
 app.MapAcademicFacadesEndpoints();
 app.MapGradeWorkflowEndpoints();
+app.MapGradeStoreEndpoints();
 app.MapReferenceDataEndpoints();
 
 app.Run();

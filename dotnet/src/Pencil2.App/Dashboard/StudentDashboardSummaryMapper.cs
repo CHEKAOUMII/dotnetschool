@@ -37,7 +37,16 @@ public static class StudentDashboardSummaryMapper
         return new DashboardSnapshot(
             summary,
             response.Ages.Select(age => new AgeBucket(age.Age, age.Males, age.Females)).ToArray(),
-            [],
+            (response.Ratios ?? []).Select(ratio => new SubjectRatio(
+                ratio.Subject,
+                ratio.Ratio,
+                ratio.FemaleRatio,
+                ratio.TeacherCount,
+                ratio.StudentCount,
+                ratio.MaleCount,
+                ratio.FemaleCount,
+                ratio.SectionCount,
+                ratio.SharePercent)).ToArray(),
             response.Risks.Select(risk => new RiskCohort(
                 ParseRisk(risk.Level),
                 risk.Label,

@@ -7,6 +7,7 @@ using Pencil2.Application.Grades;
 using Pencil2.Application.Grading;
 using Pencil2.Application.Teachers;
 using Pencil2.Contracts;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Staff;
@@ -418,14 +419,22 @@ public static partial class AcademicFacadesEndpoints
 
     private static string? ResolveSchoolYear(string? requestedSchoolYear, ServerRequestContext requestContext)
     {
-        if (!string.IsNullOrWhiteSpace(requestedSchoolYear))
-        {
-            return requestedSchoolYear.Trim();
-        }
-
-        return string.IsNullOrWhiteSpace(requestContext.SelectedSchoolYear)
+        string? sessionYear = string.IsNullOrWhiteSpace(requestContext.SelectedSchoolYear)
             ? null
             : requestContext.SelectedSchoolYear.Trim();
+        string? explicitYear = string.IsNullOrWhiteSpace(requestedSchoolYear)
+            ? null
+            : requestedSchoolYear.Trim();
+        if (sessionYear is not null
+            && explicitYear is not null
+            && !string.Equals(sessionYear, explicitYear, StringComparison.Ordinal))
+        {
+            throw new BusinessRuleException(
+                "The requested school year does not match the selected session school year.",
+                "SESSION_SCHOOL_YEAR_MISMATCH");
+        }
+
+        return explicitYear ?? sessionYear;
     }
 
     private static IResult BadRequest(HttpContext httpContext, string code, string message) =>

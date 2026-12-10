@@ -49,7 +49,7 @@ public sealed class AbsencesValidator : IKindImportValidator
         ArgumentNullException.ThrowIfNull(context);
         metadata ??= EmptyMetadata;
 
-        ValidationLookupState lookup = await LoadLookupStateAsync(context, metadata, ct).ConfigureAwait(false);
+        ValidationLookupState lookup = await LoadLookupStateAsync(rows, context, metadata, ct).ConfigureAwait(false);
         ValidationAccumulator acc = new();
 
         foreach (ImportRow row in rows)
@@ -66,7 +66,7 @@ public sealed class AbsencesValidator : IKindImportValidator
     private sealed record ValidationLookupState(
         IReadOnlyList<Student> ActiveStudents,
         Dictionary<string, Student> StudentByCode,
-        IReadOnlyDictionary<string, string> CodeCycles,
+        IReadOnlySet<string> ForeignCodes,
         Dictionary<string, AbsenceDto> StoredByKey,
         HashSet<string> StoredDatedByStudentMonth,
         Dictionary<string, (double Days, double Hours)> DayTotalsByKey,
@@ -95,6 +95,7 @@ public sealed class AbsencesValidator : IKindImportValidator
     }
 
     private async Task<ValidationLookupState> LoadLookupStateAsync(
+        IReadOnlyList<ImportRow> rows,
         ImportContext context,
         IReadOnlyDictionary<string, string?> metadata,
         CancellationToken ct)
@@ -109,8 +110,17 @@ public sealed class AbsencesValidator : IKindImportValidator
             studentByCode.TryAdd(ImportNormalizer.NormalizeStudentCode(student.Code), student);
         }
 
-        IReadOnlyDictionary<string, string> codeCycles = await _students
-            .ListCodeCyclesAsync(context.SchoolYear, ct)
+        IReadOnlySet<string> foreignCodes = await _students
+            .FindCodesInOtherCyclesAsync(
+                context.SchoolYear,
+                context.CycleCode,
+                rows.Select(row => Value(row.Values, "code"))
+                    .Where(code => !string.IsNullOrWhiteSpace(code))
+                    .Select(code => ImportNormalizer.NormalizeStudentCode(code))
+                    .Where(code => code.Length > 0)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray(),
+                ct)
             .ConfigureAwait(false);
 
         IReadOnlyList<AbsenceDto> storedAbsences = await _absences
@@ -188,7 +198,7 @@ public sealed class AbsencesValidator : IKindImportValidator
         return new ValidationLookupState(
             activeStudents,
             studentByCode,
-            codeCycles,
+            foreignCodes,
             storedByKey,
             storedDatedByStudentMonth,
             dayTotalsByKey,
@@ -242,15 +252,14 @@ public sealed class AbsencesValidator : IKindImportValidator
 
         if (!lookup.StudentByCode.TryGetValue(code, out Student? student))
         {
-            if (lookup.CodeCycles.TryGetValue(code, out string? owningCycle)
-                && !string.Equals(owningCycle, context.CycleCode, StringComparison.OrdinalIgnoreCase))
+            if (lookup.ForeignCodes.Contains(code))
             {
                 if (acc.SeenUnknownStudentCodes.Add(code))
                 {
                     acc.Rejects.Add(new RowReject(
                         rowNum,
                         ImportErrorCodes.ForeignCycle,
-                        $"التلميذ «{code}» مسجل في سلك تعليمي آخر ({owningCycle}) لهذا الموسم."));
+                        $"التلميذ «{code}» مسجل في سلك تعليمي آخر لهذا الموسم."));
                 }
             }
             else

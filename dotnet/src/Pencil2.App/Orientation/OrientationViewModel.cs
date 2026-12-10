@@ -72,6 +72,7 @@ public sealed class OrientationViewModel : PageViewModel, IPageActivation
     private readonly IMessageService? _messages;
     private readonly TimeProvider _clock;
     private readonly PilotSessionState? _pilotSession;
+    private readonly IPilotOrientationScreenGateway? _pilotGateway;
 
     private const string ServerReadOnlyBannerMessage =
         "وضع القراءة فقط عبر الخادم المركزي: عرض قرارات التوجيه وتصديرها متاح فقط، وتعديل الرغبات أو اعتماد القرارات غير مدعوم حالياً.";
@@ -141,7 +142,8 @@ public sealed class OrientationViewModel : PageViewModel, IPageActivation
         ICommandErrorSink errors,
         TimeProvider? clock = null,
         IMessageService? messages = null,
-        PilotSessionState? pilotSession = null)
+        PilotSessionState? pilotSession = null,
+        IPilotOrientationScreenGateway? pilotGateway = null)
         : base(errors)
     {
         _service = service ?? throw new ArgumentNullException(nameof(service));
@@ -155,6 +157,7 @@ public sealed class OrientationViewModel : PageViewModel, IPageActivation
         _messages = messages;
         _clock = clock ?? TimeProvider.System;
         _pilotSession = pilotSession;
+        _pilotGateway = pilotGateway;
 
         StatusFilterOptions =
         [
@@ -382,7 +385,7 @@ public sealed class OrientationViewModel : PageViewModel, IPageActivation
         }
     }
 
-    public bool IsServerReadOnly => _pilotSession is { IsPilotMode: true };
+    public bool IsServerReadOnly => _pilotSession is { IsPilotMode: true } && _pilotGateway?.SupportsWrites != true;
 
     public bool IsReadOnlyMode => IsServerReadOnly || (!CanEditChoices && !CanApproveDecision);
 

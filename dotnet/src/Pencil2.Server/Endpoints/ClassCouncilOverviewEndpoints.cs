@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Data;
 using Pencil2.Application.Calendar;
 using Pencil2.Application.Councils;
 using Pencil2.Application.Grades;
@@ -11,6 +12,7 @@ using Pencil2.Domain.Common;
 using Pencil2.Domain.Councils;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Infrastructure.Data.StageRules;
+using Pencil2.Server.Reliability;
 using Pencil2.Server.Security;
 
 namespace Pencil2.Server.Endpoints;
@@ -45,9 +47,15 @@ public static class ClassCouncilOverviewEndpoints
         RouteGroupBuilder group = app.MapGroup("/api/v1/councils/class-council");
         group.MapGet("/scope", GetScopeAsync);
         group.MapGet("/overview", GetOverviewAsync);
-        group.MapPost("/review", DenyReviewWriteAsync);
-        group.MapPost("/approve", DenyApproveWriteAsync);
-        group.MapPost("/revise", DenyReviseWriteAsync);
+        group.MapPost("/review", SaveDraftReviewAsync)
+            .WithMetadata(new IdempotencyMetadata("councils.review", Capability.ClassCouncilReview, IdempotencyTransactionMode.Handler))
+            .AddEndpointFilter<IdempotencyEndpointFilter>();
+        group.MapPost("/approve", ApproveDecisionsAsync)
+            .WithMetadata(new IdempotencyMetadata("councils.approve", Capability.ClassCouncilApprove, IdempotencyTransactionMode.Handler))
+            .AddEndpointFilter<IdempotencyEndpointFilter>();
+        group.MapPost("/revise", CreateRevisionAsync)
+            .WithMetadata(new IdempotencyMetadata("councils.revise", Capability.ClassCouncilApprove, IdempotencyTransactionMode.Handler))
+            .AddEndpointFilter<IdempotencyEndpointFilter>();
         return group;
     }
 
@@ -108,7 +116,7 @@ public static class ClassCouncilOverviewEndpoints
                         resolvedSchoolYear,
                         ClassCouncilTermCodes.Term1,
                         defaultSection,
-                        IsReadOnlyMode: true,
+                        IsReadOnlyMode: false,
                         canReview,
                         canApprove,
                         loaded,
@@ -121,7 +129,7 @@ public static class ClassCouncilOverviewEndpoints
         return Results.Ok(new ClassCouncilOverviewScopeResponse(
             cycleCode,
             resolvedSchoolYear,
-            IsReadOnlyMode: true,
+            IsReadOnlyMode: false,
             CanView: true,
             CanReview: canReview,
             CanApprove: canApprove,
@@ -221,84 +229,113 @@ public static class ClassCouncilOverviewEndpoints
             resolvedSchoolYear,
             resolvedTermCode,
             matchedSection.Code,
-            IsReadOnlyMode: true,
+            IsReadOnlyMode: false,
             canReview,
             canApprove,
             loaded,
             printableRows));
     }
 
-    private static Task<IResult> DenyReviewWriteAsync(
+    private static async Task<IResult> SaveDraftReviewAsync(
         HttpContext httpContext,
-        string? schoolYear,
+        SaveClassCouncilReviewRequest request,
         ServerRequestContextAccessor requestContextAccessor,
         IActorProvider actorProvider,
         IDbContextFactory<Pencil2DbContext> dbFactory,
-        CancellationToken ct) =>
-        DenyUnsupportedWriteAsync(
-            httpContext,
-            schoolYear,
-            requestContextAccessor,
-            actorProvider,
-            dbFactory,
-            Capability.ClassCouncilReview,
-            ct);
-
-    private static Task<IResult> DenyApproveWriteAsync(
-        HttpContext httpContext,
-        string? schoolYear,
-        ServerRequestContextAccessor requestContextAccessor,
-        IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
-        CancellationToken ct) =>
-        DenyUnsupportedWriteAsync(
-            httpContext,
-            schoolYear,
-            requestContextAccessor,
-            actorProvider,
-            dbFactory,
-            Capability.ClassCouncilApprove,
-            ct);
-
-    private static Task<IResult> DenyReviseWriteAsync(
-        HttpContext httpContext,
-        string? schoolYear,
-        ServerRequestContextAccessor requestContextAccessor,
-        IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
-        CancellationToken ct) =>
-        DenyUnsupportedWriteAsync(
-            httpContext,
-            schoolYear,
-            requestContextAccessor,
-            actorProvider,
-            dbFactory,
-            Capability.ClassCouncilApprove,
-            ct);
-
-    private static async Task<IResult> DenyUnsupportedWriteAsync(
-        HttpContext httpContext,
-        string? schoolYear,
-        ServerRequestContextAccessor requestContextAccessor,
-        IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
-        Capability requiredCapability,
+        ClassCouncilService councilService,
+        IUnitOfWork unitOfWork,
         CancellationToken ct)
     {
+        ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
         await RequireClassCouncilPageAccessAsync(
             dbFactory, requestContext.Session.Role, ct).ConfigureAwait(false);
-        AccessPolicy.Require(actorProvider.Current, requiredCapability);
+        AccessPolicy.Require(actorProvider.Current, Capability.ClassCouncilReview);
 
-        if (!string.IsNullOrWhiteSpace(schoolYear)
-            && !TryResolveAndValidateSchoolYear(httpContext, schoolYear, requestContext, out _, out IResult? errorResult))
+        if (!TryResolveAndValidateSchoolYear(httpContext, request.SchoolYear, requestContext, out string resolvedYear, out IResult? errorResult))
         {
             return errorResult!;
         }
 
-        throw new BusinessRuleException(
-            "Class council review, approval, and revision operations are disabled in Phase 3 read-only overview mode.",
-            "PILOT_WRITE_NOT_SUPPORTED");
+        var writeOutcome = requestContext.WriteIdempotencyOutcome
+            ?? throw new InvalidOperationException("Class council review saves require an idempotency claim.");
+        return await unitOfWork.ExecuteAsync(async writeCt =>
+        {
+            ClassCouncilDecision saved = await councilService
+                .SaveDraftReviewAsync(request with { SchoolYear = resolvedYear }, writeCt)
+                .ConfigureAwait(false);
+            IResult response = Results.Ok(saved);
+            await writeOutcome(response, writeCt).ConfigureAwait(false);
+            return response;
+        }, ct).ConfigureAwait(false);
+    }
+
+    private static async Task<IResult> ApproveDecisionsAsync(
+        HttpContext httpContext,
+        ApproveClassCouncilRequest request,
+        ServerRequestContextAccessor requestContextAccessor,
+        IActorProvider actorProvider,
+        IDbContextFactory<Pencil2DbContext> dbFactory,
+        ClassCouncilService councilService,
+        IUnitOfWork unitOfWork,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
+        await RequireClassCouncilPageAccessAsync(
+            dbFactory, requestContext.Session.Role, ct).ConfigureAwait(false);
+        AccessPolicy.Require(actorProvider.Current, Capability.ClassCouncilApprove);
+
+        if (!TryResolveAndValidateSchoolYear(httpContext, request.SchoolYear, requestContext, out string resolvedYear, out IResult? errorResult))
+        {
+            return errorResult!;
+        }
+
+        var writeOutcome = requestContext.WriteIdempotencyOutcome
+            ?? throw new InvalidOperationException("Class council approvals require an idempotency claim.");
+        return await unitOfWork.ExecuteAsync(async writeCt =>
+        {
+            ApproveClassCouncilResult result = await councilService
+                .ApproveDecisionsAsync(request with { SchoolYear = resolvedYear }, writeCt)
+                .ConfigureAwait(false);
+            IResult response = Results.Ok(result);
+            await writeOutcome(response, writeCt).ConfigureAwait(false);
+            return response;
+        }, ct).ConfigureAwait(false);
+    }
+
+    private static async Task<IResult> CreateRevisionAsync(
+        HttpContext httpContext,
+        ReviseClassCouncilDecisionRequest request,
+        ServerRequestContextAccessor requestContextAccessor,
+        IActorProvider actorProvider,
+        IDbContextFactory<Pencil2DbContext> dbFactory,
+        ClassCouncilService councilService,
+        IUnitOfWork unitOfWork,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
+        await RequireClassCouncilPageAccessAsync(
+            dbFactory, requestContext.Session.Role, ct).ConfigureAwait(false);
+        AccessPolicy.Require(actorProvider.Current, Capability.ClassCouncilApprove);
+
+        if (!TryResolveAndValidateSchoolYear(httpContext, request.SchoolYear, requestContext, out string resolvedYear, out IResult? errorResult))
+        {
+            return errorResult!;
+        }
+
+        var writeOutcome = requestContext.WriteIdempotencyOutcome
+            ?? throw new InvalidOperationException("Class council revisions require an idempotency claim.");
+        return await unitOfWork.ExecuteAsync(async writeCt =>
+        {
+            ClassCouncilDecision revised = await councilService
+                .CreateRevisionAsync(request with { SchoolYear = resolvedYear }, writeCt)
+                .ConfigureAwait(false);
+            IResult response = Results.Ok(revised);
+            await writeOutcome(response, writeCt).ConfigureAwait(false);
+            return response;
+        }, ct).ConfigureAwait(false);
     }
 
     private static async Task<List<ClassCouncilSectionOptionDto>> LoadScopedSectionsAsync(

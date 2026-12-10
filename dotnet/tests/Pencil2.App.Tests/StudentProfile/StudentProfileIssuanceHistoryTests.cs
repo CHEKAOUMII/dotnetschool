@@ -22,14 +22,14 @@ public sealed class StudentProfileIssuanceHistoryTests
         public Task<CalculationIssuanceRecord> PrepareAsync(CalculationIssuanceRecord record, CancellationToken ct = default) =>
             Task.FromResult(record);
 
-        public Task MarkSubmittedAsync(int id, string? destination = null, CancellationToken ct = default) =>
-            Task.CompletedTask;
+        public Task<CalculationIssuanceRecord> MarkSubmittedAsync(int id, string? destination = null, CancellationToken ct = default) =>
+            Task.FromResult(records.Single(r => r.Id == id));
 
-        public Task MarkCancelledAsync(int id, CancellationToken ct = default) =>
-            Task.CompletedTask;
+        public Task<CalculationIssuanceRecord> MarkCancelledAsync(int id, CancellationToken ct = default) =>
+            Task.FromResult(records.Single(r => r.Id == id));
 
-        public Task MarkFailedAsync(int id, string failureReason, CancellationToken ct = default) =>
-            Task.CompletedTask;
+        public Task<CalculationIssuanceRecord> MarkFailedAsync(int id, string failureReason, CancellationToken ct = default) =>
+            Task.FromResult(records.Single(r => r.Id == id));
 
         public Task<CalculationIssuanceRecord?> GetByIdAsync(int id, CancellationToken ct = default) =>
             Task.FromResult(records.FirstOrDefault(r => r.Id == id));
@@ -100,14 +100,14 @@ public sealed class StudentProfileIssuanceHistoryTests
         public Task<CalculationIssuanceRecord> AuthorizedPrepareAsync(CalculationIssuanceRecord record, Pencil2.Application.Auth.ActorContext? actor, CancellationToken ct = default) =>
             Task.FromResult(record);
 
-        public Task AuthorizedMarkSubmittedAsync(int id, string? destination, Pencil2.Application.Auth.ActorContext? actor, CancellationToken ct = default) =>
-            Task.CompletedTask;
+        public Task<CalculationIssuanceRecord> AuthorizedMarkSubmittedAsync(int id, string? destination, Pencil2.Application.Auth.ActorContext? actor, CancellationToken ct = default) =>
+            MarkSubmittedAsync(id, destination, ct);
 
-        public Task AuthorizedMarkCancelledAsync(int id, Pencil2.Application.Auth.ActorContext? actor, CancellationToken ct = default) =>
-            Task.CompletedTask;
+        public Task<CalculationIssuanceRecord> AuthorizedMarkCancelledAsync(int id, Pencil2.Application.Auth.ActorContext? actor, CancellationToken ct = default) =>
+            MarkCancelledAsync(id, ct);
 
-        public Task AuthorizedMarkFailedAsync(int id, string failureReason, Pencil2.Application.Auth.ActorContext? actor, CancellationToken ct = default) =>
-            Task.CompletedTask;
+        public Task<CalculationIssuanceRecord> AuthorizedMarkFailedAsync(int id, string failureReason, Pencil2.Application.Auth.ActorContext? actor, CancellationToken ct = default) =>
+            MarkFailedAsync(id, failureReason, ct);
     }
 
     [Fact]

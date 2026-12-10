@@ -215,7 +215,7 @@ public sealed class OrientationServerModeTests
             Assert.Equal("ينتقل للثانوي التأهيلي", snapshot.Cases[0].CouncilDecisionLabel);
             Assert.Empty(await councilReader.ListApprovedByYearAsync(SchoolYear, CycleCodes.Collegial));
 
-            // All writes & local-only operations fail closed with PILOT_WRITE_NOT_SUPPORTED
+            // Local-only synchronous / batch SQLite operations fail closed with PILOT_WRITE_NOT_SUPPORTED.
             Assert.Equal("PILOT_WRITE_NOT_SUPPORTED", Assert.Throws<BusinessRuleException>(() =>
                 repo.List(SchoolYear)).Code);
             Assert.Equal("PILOT_WRITE_NOT_SUPPORTED", Assert.Throws<BusinessRuleException>(() =>
@@ -225,19 +225,10 @@ public sealed class OrientationServerModeTests
             Assert.Equal("PILOT_WRITE_NOT_SUPPORTED", Assert.Throws<BusinessRuleException>(() =>
                 repo.Delete("S1", SchoolYear)).Code);
             Assert.Equal("PILOT_WRITE_NOT_SUPPORTED", (await Assert.ThrowsAsync<BusinessRuleException>(() =>
-                repo.SaveChoicesAsync(SchoolYear, CycleCodes.Collegial,
-                    new SaveOrientationChoicesRequest("S1", SchoolYear, "3APIC", []), "principal"))).Code);
-            Assert.Equal("PILOT_WRITE_NOT_SUPPORTED", (await Assert.ThrowsAsync<BusinessRuleException>(() =>
-                repo.ApproveDecisionAsync(SchoolYear, CycleCodes.Collegial,
-                    new ApproveOrientationDecisionRequest("S1", SchoolYear, "TCS", ExternalSchool),
-                    1, "principal", FixedNow.UtcDateTime))).Code);
-            Assert.Equal("PILOT_WRITE_NOT_SUPPORTED", (await Assert.ThrowsAsync<BusinessRuleException>(() =>
-                repo.ReopenDecisionAsync(SchoolYear, CycleCodes.Collegial,
-                    new ReopenOrientationDecisionRequest("S1", SchoolYear, "سبب"),
-                    1, "principal"))).Code);
-            Assert.Equal("PILOT_WRITE_NOT_SUPPORTED", (await Assert.ThrowsAsync<BusinessRuleException>(() =>
                 repo.ApplyChoicesBatchAsync(SchoolYear, CycleCodes.Collegial, [], "principal"))).Code);
 
+            // Interactive write operations delegate to server HTTP endpoints without touching SQLite.
+            Assert.True(gateway.SupportsWrites);
             Assert.False(File.Exists(dbPath));
         }
         finally
@@ -293,12 +284,37 @@ public sealed class OrientationServerModeTests
                     CreateUnderReviewCase("S2", "تلميذ قيد المراجعة"),
                 ]);
 
-            using StubHttpMessageHandler handler = new(_ => new HttpResponseMessage(HttpStatusCode.OK)
+            bool sawChoicesPost = false;
+            using StubHttpMessageHandler handler = new(req =>
             {
-                Content = new StringContent(
-                    JsonSerializer.Serialize(payload, JsonOptions),
-                    Encoding.UTF8,
-                    "application/json"),
+                if (req.Method == HttpMethod.Post
+                    && req.RequestUri!.AbsolutePath.Equals("/api/v1/orientation/choices", StringComparison.Ordinal))
+                {
+                    sawChoicesPost = true;
+                    OrientationOperationOutcome outcome = new(
+                        Ok: true,
+                        ErrorCode: null,
+                        Message: "تم حفظ الرغبات.",
+                        UpdatedCase: PilotOrientationRepository.MapToCaseDto(
+                            CreateUnderReviewCase("S2", "تلميذ قيد المراجعة"),
+                            SchoolYear,
+                            CycleCodes.Collegial));
+                    return new HttpResponseMessage(HttpStatusCode.OK)
+                    {
+                        Content = new StringContent(
+                            JsonSerializer.Serialize(outcome, JsonOptions),
+                            Encoding.UTF8,
+                            "application/json"),
+                    };
+                }
+
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent(
+                        JsonSerializer.Serialize(payload, JsonOptions),
+                        Encoding.UTF8,
+                        "application/json"),
+                };
             });
 
             using PilotOrientationScreenGateway gateway = new(
@@ -326,39 +342,36 @@ public sealed class OrientationServerModeTests
                 errorSink,
                 clock,
                 messages: null,
-                pilotSession: sessionState)
+                pilotSession: sessionState,
+                pilotGateway: gateway)
             {
                 SaveExcelPathPicker = _ => excelOut,
             };
 
             await vm.ActivateAsync();
 
-            // 1. Read-only server mode state even for Principal in an active school year
-            Assert.True(vm.IsServerReadOnly);
-            Assert.True(vm.IsReadOnlyMode);
-            Assert.False(vm.CanEditChoices);
-            Assert.False(vm.CanApproveDecision);
-            Assert.False(string.IsNullOrWhiteSpace(vm.ReadOnlyBannerText));
+            // 1. Full read+write server mode enabled for Principal in an active school year
+            Assert.False(vm.IsServerReadOnly);
+            Assert.False(vm.IsReadOnlyMode);
+            Assert.True(vm.CanEditChoices);
+            Assert.True(vm.CanApproveDecision);
             Assert.Equal(2, vm.TotalStudents);
             Assert.Equal(1, vm.ApprovedCount);
             Assert.Equal(1, vm.UnderReviewCount);
             Assert.Equal(1, vm.TransferredCount);
             Assert.Equal(1, vm.DeviatedCount);
 
-            // 2. Detail drawer inspection works read-only and all write commands stay disabled
+            // 2. Detail drawer inspection opens in editable mode for Principal
             vm.OpenEditorCommand.Execute(vm.Rows.First(r => r.StudentCode == "S2"));
             Assert.True(vm.IsEditorOpen);
-            Assert.False(vm.IsChoicesEditorEditable);
-            Assert.False(vm.IsDecisionEditorEditable);
-            Assert.False(vm.SaveChoicesCommand.CanExecute(null));
-            Assert.False(vm.ApproveDecisionCommand.CanExecute(null));
-            Assert.False(vm.ReopenDecisionCommand.CanExecute(null));
+            Assert.True(vm.IsChoicesEditorEditable);
+            Assert.True(vm.IsDecisionEditorEditable);
 
-            // 3. Direct write calls through OrientationService fail closed without touching SQLite
-            BusinessRuleException saveErr = await Assert.ThrowsAsync<BusinessRuleException>(() =>
-                service.SaveChoicesAsync(new SaveOrientationChoicesRequest(
-                    "S2", SchoolYear, "3APIC", [new OrientationChoiceEntry(1, "TCS", CurrentSchool)])));
-            Assert.Equal("PILOT_WRITE_NOT_SUPPORTED", saveErr.Code);
+            // 3. Direct write calls through OrientationService post to server HTTP without touching SQLite
+            OrientationOperationOutcome saveOutcome = await service.SaveChoicesAsync(new SaveOrientationChoicesRequest(
+                "S2", SchoolYear, "3APIC", [new OrientationChoiceEntry(1, "TCS", CurrentSchool)]));
+            Assert.True(saveOutcome.Ok);
+            Assert.True(sawChoicesPost);
 
             // 4. Local filtering + PDF preview + Excel export work without SQLite
             vm.TransferredOnly = true;
@@ -540,7 +553,7 @@ public sealed class OrientationServerModeTests
             ConfigVersionChanged?.Invoke(1);
             return Task.FromResult(new LoginResponse(
                 "tok-1",
-                FixedNow.AddHours(8),
+                DateTimeOffset.UtcNow.AddHours(8),
                 new SessionInfoDto(
                     1,
                     request.UserName,

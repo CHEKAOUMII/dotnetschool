@@ -42,6 +42,7 @@ public sealed class GradesSheetsViewModelTests
         public List<(IReadOnlyList<GradeRecord> Records, string? Actor)> Batches { get; } = new();
         public Exception? Failure { get; init; }
         public GradePage Page { get; set; } = new();
+        public IReadOnlyList<GradeWriteResult>? ResultsToReturn { get; set; }
 
         public Task<GradePage> ListAsync(GradeFilter filter, CancellationToken ct = default) =>
             Task.FromResult(Page);
@@ -71,6 +72,19 @@ public sealed class GradesSheetsViewModelTests
 
             Batches.Add((records, actor));
             return Task.CompletedTask;
+        }
+
+        public async Task<IReadOnlyList<GradeWriteResult>> SaveManyWithResultsAsync(
+            IReadOnlyList<GradeRecord> records, string? actor, CancellationToken ct = default)
+        {
+            if (ResultsToReturn is not null)
+            {
+                Batches.Add((records, actor));
+                return ResultsToReturn;
+            }
+
+            await SaveManyAsync(records, actor, ct).ConfigureAwait(false);
+            return Array.Empty<GradeWriteResult>();
         }
 
         public Task DeleteAsync(int id, string? actor, string? reason, CancellationToken ct = default) =>
@@ -259,6 +273,94 @@ public sealed class GradesSheetsViewModelTests
         Assert.Empty(store.Batches);
         Assert.Equal("db down", viewModel.StatusMessage);
         Assert.False(viewModel.IsBusy);
+    }
+
+    [Fact]
+    public async Task LoadCarriesTheOpenedRevisionIntoTheSaveBatch()
+    {
+        var stamp = new DateTime(2025, 9, 1, 8, 0, 0, DateTimeKind.Utc);
+        GradeRecord loaded = Record(1);
+        loaded.UpdatedAt = stamp;
+        var store = new RecordingGradeStore
+        {
+            Page = new GradePage { Total = 1, Rows = [loaded] },
+        };
+        GradesSheetsViewModel viewModel = ViewModel(store);
+
+        await viewModel.LoadAsync();
+        GradeRowViewModel row = Assert.Single(viewModel.Rows);
+        Assert.Equal(stamp, row.OriginalUpdatedAt);
+
+        row.Grade = 18;
+        await viewModel.SaveAsync();
+
+        GradeRecord saved = Assert.Single(Assert.Single(store.Batches).Records);
+        Assert.Equal(stamp, saved.ExpectedUpdatedAt);
+        Assert.False(saved.ExpectAbsent);
+    }
+
+    [Fact]
+    public async Task SuccessfulSaveRefreshesTheRowRevisionFromTheWriteResult()
+    {
+        var openedStamp = new DateTime(2025, 9, 1, 8, 0, 0, DateTimeKind.Utc);
+        var savedStamp = new DateTime(2025, 9, 1, 9, 30, 0, DateTimeKind.Utc);
+        var savedStamp2 = new DateTime(2025, 9, 1, 10, 15, 0, DateTimeKind.Utc);
+        GradeRecord loaded = Record(1);
+        loaded.UpdatedAt = openedStamp;
+        var store = new RecordingGradeStore
+        {
+            Page = new GradePage { Total = 1, Rows = [loaded] },
+            ResultsToReturn =
+            [
+                new GradeWriteResult(1, GradeImportChangeActions.Update, 15, null, 18, null, savedStamp),
+            ],
+        };
+        GradesSheetsViewModel viewModel = ViewModel(store);
+        await viewModel.LoadAsync();
+        GradeRowViewModel row = Assert.Single(viewModel.Rows);
+
+        row.Grade = 18;
+        await viewModel.SaveAsync();
+
+        Assert.False(row.IsDirty);
+        Assert.Equal(savedStamp, row.OriginalUpdatedAt);
+
+        // A second edit in the same session must send the refreshed revision,
+        // not the stamp from when the sheet was opened.
+        store.ResultsToReturn =
+        [
+            new GradeWriteResult(1, GradeImportChangeActions.Update, 18, null, 19, null, savedStamp2),
+        ];
+        row.Grade = 19;
+        await viewModel.SaveAsync();
+
+        GradeRecord secondSave = Assert.Single(store.Batches[^1].Records);
+        Assert.Equal(savedStamp, secondSave.ExpectedUpdatedAt);
+        Assert.Equal(savedStamp2, row.OriginalUpdatedAt);
+    }
+
+    [Fact]
+    public async Task ConcurrentChangeShowsArabicReloadGuidanceAndKeepsEditsDirty()
+    {
+        var store = new RecordingGradeStore
+        {
+            Failure = new BusinessRuleException(
+                "تم تعديل سجل النقطة في جلسة أخرى؛ يرجى إعادة التحميل.",
+                "CONCURRENT_CHANGE"),
+            Page = new GradePage { Total = 1, Rows = [Record(1)] },
+        };
+        GradesSheetsViewModel viewModel = ViewModel(store);
+        await viewModel.LoadAsync();
+        GradeRowViewModel row = Assert.Single(viewModel.Rows);
+
+        row.Grade = 18;
+        await viewModel.SaveAsync();
+
+        Assert.Equal(
+            "تم تعديل سجل النقطة في جلسة أخرى؛ أعد تحميل كشف النقط ثم حاول مجدداً.",
+            viewModel.StatusMessage);
+        Assert.True(row.IsDirty);
+        Assert.True(viewModel.IsDirty);
     }
 
     [Fact]

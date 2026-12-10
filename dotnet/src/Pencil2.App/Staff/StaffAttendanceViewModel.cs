@@ -121,8 +121,8 @@ public sealed partial class StaffAttendanceViewModel : PageViewModel, IPageActiv
     internal const string ServerReadOnlyReason =
         "عرض الحضور من الخادم للقراءة فقط في تاريخ واحد. التسجيل والتعديل والحذف غير متاحة.";
 
-    /// <summary>Central-server read of one attendance day. Local mode keeps <see cref="IStaffAttendanceService"/>.</summary>
-    public bool IsServerReadOnly => _pilotSession is { IsPilotMode: true };
+    /// <summary>Central-server read-only fallback when <see cref="IStaffAttendanceService"/> is not server-backed.</summary>
+    public bool IsServerReadOnly => _pilotSession is { IsPilotMode: true } && _service is not PilotStaffAttendanceService;
 
     public StaffAttendanceViewModel(
         IStaffAttendanceService service,
