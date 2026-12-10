@@ -1,0 +1,44 @@
+[13:58:34.106] NavPerf - Pencil2 navigation performance harness
+[13:58:34.119] workspace=D:\Projects\dotnetschool
+[13:58:34.119] out=D:\Projects\dotnetschool\.scratch\navperf\published-baseline data=D:\Projects\dotnetschool\.scratch\navperf\published-baseline\data label=smoke
+[13:58:34.120] students=200 iterations=1 e2e=True
+[13:58:34.143] published exe=C:\Users\cheka\AppData\Local\Temp\Pencil2-PageLoadingBaseline-22b194f6784742f69ab2f670031d5f6b\published\Pencil2.App.exe
+[13:58:34.143] hook=D:\Projects\dotnetschool\dotnet\tools\NavPerf\bin\Release\net10.0-windows\NavPerf.TraceHook.dll
+[13:58:34.147] pages=settings-school sizes=200
+[13:58:34.149] protocol: one fresh process per route, no in-process NavPerf warmup, synthetic encrypted fixture
+[13:58:34.390] provisioning synthetic encrypted fixture students=200
+[13:58:34.517] SQLCipher provider verified
+[13:58:34.518] fresh database D:\Projects\dotnetschool\.scratch\navperf\published-baseline\fixtures\students-200\pencil2.db
+[13:58:34.654] first-run setup: initialize DB key + encrypted schema + lookups + admin
+[13:58:34.790] db key initialized (recovery key length 39, not persisted in harness)
+[13:58:48.263] admin user created: id=1 (key password-owner slot not promoted, see comment)
+[13:58:49.183] signed in as admin (admin)
+[13:58:51.957] session ready: year=2026/2027 cycle=secondary_collegial role=admin
+[13:58:52.624] seeded school identity (year=2026/2027)
+[13:58:53.338] seeded sections=10 levels=1APIC/2APIC/3APIC
+[13:58:54.157]   students 200/200
+[13:58:55.099]   files 800/800
+[13:58:55.842]   absences 240/240
+[13:58:56.503]   movements 28/28
+[13:58:56.513] db students=200 sampleCode=NAVPERF-00000
+[13:58:56.514] fixture db=D:\Projects\dotnetschool\.scratch\navperf\published-baseline\fixtures\students-200\pencil2.db year=2026/2027
+[13:58:56.541] launch settings-school students=200 iter=1
+[13:58:56.604] pid=20972 hook=True
+[13:59:17.580] login window ready
+[13:59:18.307] password entered into the focused field
+[13:59:18.381] login submitted
+[13:59:36.155] shell window shown
+[13:59:36.255] shell ready in 39710 ms
+[13:59:36.477] invoke الإعدادات والإدارة
+[13:59:36.688] invoke إعدادات المؤسسة
+[13:59:36.691] cold click settings-school
+[13:59:37.618] cold first useful in 1023 ms; ui quiet=1023 ms; max stall=552 ms
+[13:59:37.618] return visit: home, then the same route
+[13:59:37.669] invoke الرئيسية
+[13:59:37.945] invoke إعدادات المؤسسة
+[13:59:37.947] warm click settings-school
+[13:59:38.713] warm first useful in 869 ms; ui quiet=869 ms; max stall=501 ms
+[13:59:42.802] process exited 0
+[13:59:42.918] wrote D:\Projects\dotnetschool\.scratch\navperf\published-baseline\results-smoke.md
+[13:59:42.918] wrote D:\Projects\dotnetschool\.scratch\navperf\published-baseline\results-smoke.json
+[13:59:42.919] published samples=1 failed=0

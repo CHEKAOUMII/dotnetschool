@@ -1,0 +1,5 @@
+[13:58:33.899] NavPerf - Pencil2 navigation performance harness
+[13:58:33.907] workspace=D:\Projects\dotnetschool
+[13:58:33.907] out=D:\Projects\dotnetschool\.scratch\navperf\published-baseline data=D:\Projects\dotnetschool\.scratch\navperf\published-baseline\data label=selfcheck
+[13:58:33.907] students=2000 iterations=3 e2e=True
+[13:58:33.973] published self-check passed

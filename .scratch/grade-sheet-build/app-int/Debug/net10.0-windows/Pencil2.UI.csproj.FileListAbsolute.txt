@@ -1,0 +1,17 @@
+D:\Projects\dotnetschool\.scratch\grade-sheet-build\app-int\Debug\net10.0-windows\Controls\DialogWindow.baml
+D:\Projects\dotnetschool\.scratch\grade-sheet-build\app-int\Debug\net10.0-windows\Themes\Colors.Dark.baml
+D:\Projects\dotnetschool\.scratch\grade-sheet-build\app-int\Debug\net10.0-windows\Themes\Colors.Light.baml
+D:\Projects\dotnetschool\.scratch\grade-sheet-build\app-int\Debug\net10.0-windows\Themes\Colors.Standard.baml
+D:\Projects\dotnetschool\.scratch\grade-sheet-build\app-int\Debug\net10.0-windows\Themes\Controls.Containers.baml
+D:\Projects\dotnetschool\.scratch\grade-sheet-build\app-int\Debug\net10.0-windows\Themes\Controls.baml
+D:\Projects\dotnetschool\.scratch\grade-sheet-build\app-int\Debug\net10.0-windows\Themes\Focus.baml
+D:\Projects\dotnetschool\.scratch\grade-sheet-build\app-int\Debug\net10.0-windows\Themes\Generic.baml
+D:\Projects\dotnetschool\.scratch\grade-sheet-build\app-int\Debug\net10.0-windows\Themes\Pencil.baml
+D:\Projects\dotnetschool\.scratch\grade-sheet-build\app-int\Debug\net10.0-windows\Themes\Results.baml
+D:\Projects\dotnetschool\.scratch\grade-sheet-build\app-int\Debug\net10.0-windows\Themes\Tokens.baml
+D:\Projects\dotnetschool\.scratch\grade-sheet-build\app-int\Debug\net10.0-windows\Themes\Typography.baml
+D:\Projects\dotnetschool\.scratch\grade-sheet-build\app-int\Debug\net10.0-windows\Controls\DialogWindow.g.cs
+D:\Projects\dotnetschool\.scratch\grade-sheet-build\app-int\Debug\net10.0-windows\Gallery\GalleryWindow.g.cs
+D:\Projects\dotnetschool\.scratch\grade-sheet-build\app-int\Debug\net10.0-windows\GeneratedInternalTypeHelper.g.cs
+D:\Projects\dotnetschool\.scratch\grade-sheet-build\app-int\Debug\net10.0-windows\Pencil2.UI_MarkupCompile.cache
+D:\Projects\dotnetschool\.scratch\grade-sheet-build\app-int\Debug\net10.0-windows\Pencil2.UI_MarkupCompile.lref

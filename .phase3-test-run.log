@@ -1,0 +1,726 @@
+  Pencil2.Domain -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Domain\bin\Debug\net10.0\Pencil2.Domain.dll
+  Pencil2.UI -> D:\Projects\dotnetschool\dotnet\src\Pencil2.UI\bin\Debug\net10.0-windows\Pencil2.UI.dll
+  Pencil2.Application -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\bin\Debug\net10.0\Pencil2.Application.dll
+  Pencil2.Domain.Tests -> D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\bin\Debug\net10.0-windows\Pencil2.Domain.Tests.dll
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Domain.Tests\bin\Debug\net10.0-windows\Pencil2.Domain.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+  Pencil2.Application.Tests -> D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Debug\net10.0-windows\Pencil2.Application.Tests.dll
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\bin\Debug\net10.0-windows\Pencil2.Application.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+Results File: D:\Projects\dotnetschool\.scratch\phase3-tests\phase3_net10.0_20261206014544.trx
+
+Passed!  - Failed:     0, Passed:   281, Skipped:     0, Total:   281, Duration: 201 ms - Pencil2.Domain.Tests.dll (net10.0)
+VSTEST_ARTIFACTS_DIRECTORY environment variable was not found, falling back to a user-private temporary directory. This is most likely caused by an outdated Microsoft.NET.Test.Sdk package reference in the test project.
+  Pencil2.Infrastructure -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\bin\Debug\net10.0-windows\Pencil2.Infrastructure.dll
+  ImportBatchCrashProbe -> D:\Projects\dotnetschool\dotnet\tools\ImportBatchCrashProbe\bin\Debug\net10.0-windows\ImportBatchCrashProbe.dll
+[xUnit.net 00:00:03.57]     Pencil2.Application.Tests.Auth.PageVisibilityParityTests.PageVisibilityMatchesTheLegacyMatrixExceptSettingsUsers [FAIL]
+  Failed Pencil2.Application.Tests.Auth.PageVisibilityParityTests.PageVisibilityMatchesTheLegacyMatrixExceptSettingsUsers [5 ms]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: 53
+Actual:   58
+  Stack Trace:
+     at Pencil2.Application.Tests.Auth.PageVisibilityParityTests.PageVisibilityMatchesTheLegacyMatrixExceptSettingsUsers() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Auth\PageVisibilityParityTests.cs:line 42
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:04.64]     Pencil2.Application.Tests.Golden.PermissionsParityTests.GetAllowedPagesMatchesGoldenFixture [FAIL]
+  Failed Pencil2.Application.Tests.Golden.PermissionsParityTests.GetAllowedPagesMatchesGoldenFixture [6 ms]
+  Error Message:
+   permissions case 47: GetAllowedPages(role=admin) expected [index,students-list,students-files,students-register,students-movement,students-status,students-orientation,student-profile-prototype,student-support,absence-daily,absence-students,absence-weekly,absence-analytics,absence-correspondence,grades-sheets,exam-papers,grades-results,results-hub,exams-schedule,exams-rooms,exams-proctors,exams-tests,teachers-list,inspectors,teachers-schedule,teachers-performance,teachers-absence,staff-attendance,staff-daily-report,timetable,timetable-teachers,timetable-students,timetable-rooms,timetable-redistribution,compensation-tracking,tracking-teachers-performance,analytics,reports-forms,reports-certificates,reports-semester,settings-school,settings-imports,settings-users,settings-defaults,app-admin,settings-license,settings-logs,settings-sync] but was [index,students-list,students-files,students-register,students-movement,students-arrivals,students-departures,students-status,students-access-codes,students-orientation,student-profile-prototype,student-support,absence-daily,absence-students,absence-weekly,absence-analytics,absence-correspondence,school-file-request,school-file-send,grades-sheets,exam-papers,grades-results,results-hub,exams-schedule,exams-rooms,exams-proctors,exams-tests,teachers-list,inspectors,teachers-schedule,teachers-performance,teachers-absence,staff-attendance,staff-daily-report,timetable,timetable-teachers,timetable-students,timetable-rooms,timetable-redistribution,compensation-tracking,tracking-teachers-performance,analytics,reports-forms,reports-certificates,reports-semester,settings-school,settings-imports,settings-users,settings-defaults,app-admin,settings-license,settings-logs,settings-sync].
+  Stack Trace:
+     at Pencil2.Application.Tests.Golden.PermissionsParityTests.GetAllowedPagesMatchesGoldenFixture() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Golden\permissionsParityTests.cs:line 74
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Pencil2.Infrastructure.Tests -> D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Debug\net10.0-windows\Pencil2.Infrastructure.Tests.dll
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\bin\Debug\net10.0-windows\Pencil2.Infrastructure.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:18.50]     Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryApplicationWriteMethodCallsAuthorizationGuardOrIsJustified [FAIL]
+  Failed Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryApplicationWriteMethodCallsAuthorizationGuardOrIsJustified [1 s]
+  Error Message:
+   Every Application write method must call AccessPolicy.Require, AcademicWriteGuard.Require, or an allowed private helper:
+SchoolFileCorrespondenceService.CanWrite
+SchoolFileCorrespondenceService.PrepareAsync
+SchoolFileCorrespondenceService.RecordDispatchAsync
+SchoolFileCorrespondenceService.RecordReceiptAsync
+StudentTransferService.CanWrite
+  Stack Trace:
+     at Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryApplicationWriteMethodCallsAuthorizationGuardOrIsJustified() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Architecture\ApplicationAuthorizationArchitectureTests.cs:line 249
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+[xUnit.net 00:00:18.51]     Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryWriteServiceEitherInjectsTheActorProviderOrIsJustified [FAIL]
+  Failed Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryWriteServiceEitherInjectsTheActorProviderOrIsJustified [4 ms]
+  Error Message:
+   Convert these write services to IActorProvider or justify them in the allowlist: Pencil2.Application.ImportCenter.StudentTransferImport
+  Stack Trace:
+     at Pencil2.Application.Tests.Architecture.ApplicationAuthorizationArchitectureTests.EveryWriteServiceEitherInjectsTheActorProviderOrIsJustified() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Application.Tests\Architecture\ApplicationAuthorizationArchitectureTests.cs:line 134
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+Results File: D:\Projects\dotnetschool\.scratch\phase3-tests\phase3_net10.0_20261206014605.trx
+
+Failed!  - Failed:     4, Passed:  2334, Skipped:     0, Total:  2338, Duration: 16 s - Pencil2.Application.Tests.dll (net10.0)
+VSTEST_ARTIFACTS_DIRECTORY environment variable was not found, falling back to a user-private temporary directory. This is most likely caused by an outdated Microsoft.NET.Test.Sdk package reference in the test project.
+  Pencil2.App -> D:\Projects\dotnetschool\dotnet\src\Pencil2.App\bin\Debug\net10.0-windows\Pencil2.App.dll
+  Pencil2.App.Tests -> D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Debug\net10.0-windows\Pencil2.App.Tests.dll
+Test run for D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\bin\Debug\net10.0-windows\Pencil2.App.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+[xUnit.net 00:00:11.09]     Pencil2.App.Tests.Common.Documents.BrowserProfileLeaseTests.UnknownAndMalformedMarkersAreSkipped [FAIL]
+  Failed Pencil2.App.Tests.Common.Documents.BrowserProfileLeaseTests.UnknownAndMalformedMarkersAreSkipped [2 ms]
+  Error Message:
+   System.UnauthorizedAccessException : Access to the path 'C:\Users\cheka\AppData\Local\Pencil2\DocumentPreview\tests-5bb2d9e2-8a95-400d-906b-ee58fff1ef19\unknown' is denied.
+  Stack Trace:
+     at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Tests.Common.Documents.BrowserProfileLeaseTests.UnknownAndMalformedMarkersAreSkipped() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Common\Documents\BrowserProfileLeaseTests.cs:line 46
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:11.17]     Pencil2.App.Tests.Common.Documents.BrowserProfileLeaseTests.LockedInactiveLeaseIsDeferredUntilLockReleased [FAIL]
+[xUnit.net 00:00:11.31]     Pencil2.App.Tests.Common.Documents.BrowserProfileLeaseTests.LiveLeaseIsSkippedAndReleasedLeaseIsCleaned [FAIL]
+  Failed Pencil2.App.Tests.Common.Documents.BrowserProfileLeaseTests.LockedInactiveLeaseIsDeferredUntilLockReleased [3 ms]
+  Error Message:
+   System.UnauthorizedAccessException : Access to the path 'C:\Users\cheka\AppData\Local\Pencil2\DocumentPreview\tests-72c80d96-ea54-4104-8eb9-c81cc7a10aba' is denied.
+  Stack Trace:
+     at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Common.Documents.BrowserProfileLease.CreateIn(String root) in D:\Projects\dotnetschool\dotnet\src\Pencil2.App\Common\Documents\BrowserProfileLease.cs:line 30
+   at Pencil2.App.Tests.Common.Documents.BrowserProfileLeaseTests.LockedInactiveLeaseIsDeferredUntilLockReleased() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Common\Documents\BrowserProfileLeaseTests.cs:line 29
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+  Failed Pencil2.App.Tests.Common.Documents.BrowserProfileLeaseTests.LiveLeaseIsSkippedAndReleasedLeaseIsCleaned [1 ms]
+  Error Message:
+   System.UnauthorizedAccessException : Access to the path 'C:\Users\cheka\AppData\Local\Pencil2\DocumentPreview\tests-354c36f2-4ae8-4330-aa8a-aa69ea16301e' is denied.
+  Stack Trace:
+     at System.IO.FileSystem.CreateDirectory(String fullPath, Byte[] securityDescriptor)
+   at System.IO.Directory.CreateDirectory(String path)
+   at Pencil2.App.Common.Documents.BrowserProfileLease.CreateIn(String root) in D:\Projects\dotnetschool\dotnet\src\Pencil2.App\Common\Documents\BrowserProfileLease.cs:line 30
+   at Pencil2.App.Tests.Common.Documents.BrowserProfileLeaseTests.LiveLeaseIsSkippedAndReleasedLeaseIsCleaned() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Common\Documents\BrowserProfileLeaseTests.cs:line 13
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:12.22]     Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoUnobservedFireAndForgetAsyncCalls [FAIL]
+  Failed Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoUnobservedFireAndForgetAsyncCalls [947 ms]
+  Error Message:
+   Unapproved fire-and-forget calls. Convert them to the toolkit/guarded commands or add a D-HP allowance:
+src/Pencil2.App/Absences/DailyAbsencesViewModel.DateValidation.cs: 1 unapproved fire-and-forget(s)
+  Stack Trace:
+     at Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoUnobservedFireAndForgetAsyncCalls() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Architecture\MvvmArchitectureTests.cs:line 159
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:14.94]     Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoRawExceptionMessagesInTheUi [FAIL]
+  Failed Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoRawExceptionMessagesInTheUi [786 ms]
+  Error Message:
+   Unapproved raw exception message accesses. Convert them to the toolkit/guarded commands or add a D-HP allowance:
+src/Pencil2.App/Students/StudentAccessCodesViewModel.cs: 1 unapproved raw exception message access(s)
+  Stack Trace:
+     at Pencil2.App.Tests.Architecture.MvvmArchitectureTests.NoRawExceptionMessagesInTheUi() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Architecture\MvvmArchitectureTests.cs:line 193
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.MethodBaseInvoker.InvokeWithNoArgs(Object obj, BindingFlags invokeAttr)
+[xUnit.net 00:00:53.79]     Pencil2.Infrastructure.Tests.Repositories.EfWorkCertificateRepositoryTests.ReissuingActiveSameNumberAndLanguageThrowsBusinessRuleExceptionDirectingToPreviewOrNewNumber [FAIL]
+  Failed Pencil2.Infrastructure.Tests.Repositories.EfWorkCertificateRepositoryTests.ReissuingActiveSameNumberAndLanguageThrowsBusinessRuleExceptionDirectingToPreviewOrNewNumber [8 s]
+  Error Message:
+   Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.
+---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'FOREIGN KEY constraint failed'.
+  Stack Trace:
+     at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 142
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 205
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 224
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 232
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SavingChangesAsync(DbContextEventData eventData, InterceptionResult`1 result, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 142
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 142
+   at Pencil2.Infrastructure.Repositories.EfWorkCertificateRepository.IssueAsync(WorkCertificate certificate, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Repositories\EfWorkCertificateRepository.cs:line 62
+   at Pencil2.Infrastructure.Repositories.EfWorkCertificateRepository.IssueAsync(WorkCertificate certificate, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Repositories\EfWorkCertificateRepository.cs:line 68
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 53
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 56
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 56
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 56
+   at Pencil2.Infrastructure.Tests.Repositories.EfWorkCertificateRepositoryTests.ReissuingActiveSameNumberAndLanguageThrowsBusinessRuleExceptionDirectingToPreviewOrNewNumber() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Repositories\EfWorkCertificateRepositoryTests.cs:line 22
+   at Pencil2.Infrastructure.Tests.Repositories.EfWorkCertificateRepositoryTests.ReissuingActiveSameNumberAndLanguageThrowsBusinessRuleExceptionDirectingToPreviewOrNewNumber() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Repositories\EfWorkCertificateRepositoryTests.cs:line 32
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+[xUnit.net 00:01:04.54]     Pencil2.Infrastructure.Tests.Repositories.EfWorkCertificateRepositoryTests.TwoConcurrentConnectionsIssuingSameNumberAcrossLanguagesSerializeCleanly [FAIL]
+  Failed Pencil2.Infrastructure.Tests.Repositories.EfWorkCertificateRepositoryTests.TwoConcurrentConnectionsIssuingSameNumberAcrossLanguagesSerializeCleanly [10 s]
+  Error Message:
+   Assert.Equal() Failure: Values differ
+Expected: 1
+Actual:   0
+  Stack Trace:
+     at Pencil2.Infrastructure.Tests.Repositories.EfWorkCertificateRepositoryTests.TwoConcurrentConnectionsIssuingSameNumberAcrossLanguagesSerializeCleanly() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Repositories\EfWorkCertificateRepositoryTests.cs:line 91
+   at Pencil2.Infrastructure.Tests.Repositories.EfWorkCertificateRepositoryTests.TwoConcurrentConnectionsIssuingSameNumberAcrossLanguagesSerializeCleanly() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Repositories\EfWorkCertificateRepositoryTests.cs:line 94
+--- End of stack trace from previous location ---
+[xUnit.net 00:01:16.94]     Pencil2.Infrastructure.Tests.Repositories.EfWorkCertificateRepositoryTests.NextNumberAsyncClampsAtMaxNumber [FAIL]
+  Failed Pencil2.Infrastructure.Tests.Repositories.EfWorkCertificateRepositoryTests.NextNumberAsyncClampsAtMaxNumber [12 s]
+  Error Message:
+   Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.
+---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'FOREIGN KEY constraint failed'.
+  Stack Trace:
+     at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 142
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 205
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 224
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 232
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SavingChangesAsync(DbContextEventData eventData, InterceptionResult`1 result, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 142
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 142
+   at Pencil2.Infrastructure.Repositories.EfWorkCertificateRepository.IssueAsync(WorkCertificate certificate, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Repositories\EfWorkCertificateRepository.cs:line 62
+   at Pencil2.Infrastructure.Repositories.EfWorkCertificateRepository.IssueAsync(WorkCertificate certificate, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Repositories\EfWorkCertificateRepository.cs:line 68
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 53
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 56
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 56
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 56
+   at Pencil2.Infrastructure.Tests.Repositories.EfWorkCertificateRepositoryTests.NextNumberAsyncClampsAtMaxNumber() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Repositories\EfWorkCertificateRepositoryTests.cs:line 115
+   at Pencil2.Infrastructure.Tests.Repositories.EfWorkCertificateRepositoryTests.NextNumberAsyncClampsAtMaxNumber() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Repositories\EfWorkCertificateRepositoryTests.cs:line 120
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+[xUnit.net 00:01:27.81]     Pencil2.Infrastructure.Tests.Repositories.EfWorkCertificateRepositoryTests.SoftDeletedNumberAndLanguageRemainsPermanentlyReserved [FAIL]
+  Failed Pencil2.Infrastructure.Tests.Repositories.EfWorkCertificateRepositoryTests.SoftDeletedNumberAndLanguageRemainsPermanentlyReserved [10 s]
+  Error Message:
+   Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.
+---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'FOREIGN KEY constraint failed'.
+  Stack Trace:
+     at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 142
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 205
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 224
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 232
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SavingChangesAsync(DbContextEventData eventData, InterceptionResult`1 result, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 142
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 142
+   at Pencil2.Infrastructure.Repositories.EfWorkCertificateRepository.IssueAsync(WorkCertificate certificate, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Repositories\EfWorkCertificateRepository.cs:line 62
+   at Pencil2.Infrastructure.Repositories.EfWorkCertificateRepository.IssueAsync(WorkCertificate certificate, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Repositories\EfWorkCertificateRepository.cs:line 68
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 53
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 56
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 56
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 56
+   at Pencil2.Infrastructure.Tests.Repositories.EfWorkCertificateRepositoryTests.SoftDeletedNumberAndLanguageRemainsPermanentlyReserved() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Repositories\EfWorkCertificateRepositoryTests.cs:line 41
+   at Pencil2.Infrastructure.Tests.Repositories.EfWorkCertificateRepositoryTests.SoftDeletedNumberAndLanguageRemainsPermanentlyReserved() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Repositories\EfWorkCertificateRepositoryTests.cs:line 48
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+[xUnit.net 00:01:40.84]     Pencil2.Infrastructure.Tests.Repositories.EfWorkCertificateRepositoryTests.RemoveAsyncWithEmptyIdsIsANoOp [FAIL]
+  Failed Pencil2.Infrastructure.Tests.Repositories.EfWorkCertificateRepositoryTests.RemoveAsyncWithEmptyIdsIsANoOp [12 s]
+  Error Message:
+   Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.
+---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'FOREIGN KEY constraint failed'.
+  Stack Trace:
+     at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 142
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 205
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 224
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 232
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SavingChangesAsync(DbContextEventData eventData, InterceptionResult`1 result, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 142
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 142
+   at Pencil2.Infrastructure.Repositories.EfWorkCertificateRepository.IssueAsync(WorkCertificate certificate, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Repositories\EfWorkCertificateRepository.cs:line 62
+   at Pencil2.Infrastructure.Repositories.EfWorkCertificateRepository.IssueAsync(WorkCertificate certificate, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Repositories\EfWorkCertificateRepository.cs:line 68
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 53
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 56
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 56
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 56
+   at Pencil2.Infrastructure.Tests.Repositories.EfWorkCertificateRepositoryTests.RemoveAsyncWithEmptyIdsIsANoOp() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Repositories\EfWorkCertificateRepositoryTests.cs:line 103
+   at Pencil2.Infrastructure.Tests.Repositories.EfWorkCertificateRepositoryTests.RemoveAsyncWithEmptyIdsIsANoOp() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Repositories\EfWorkCertificateRepositoryTests.cs:line 106
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+[xUnit.net 00:02:23.15]     Pencil2.Infrastructure.Tests.Data.SchemaMigrationRecoveryTests.SqliteMigrationRunnerReplayingUnrecorded0026PerformsNoDuplicateAuditOrCleanup [FAIL]
+  Failed Pencil2.Infrastructure.Tests.Data.SchemaMigrationRecoveryTests.SqliteMigrationRunnerReplayingUnrecorded0026PerformsNoDuplicateAuditOrCleanup [32 s]
+  Error Message:
+   Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'migration_0026_preflight: unexpected custom index on rebuilt table "student_movements"'.
+  Stack Trace:
+     at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at System.Data.Common.DbCommand.ExecuteNonQueryAsync(CancellationToken cancellationToken)
+--- End of stack trace from previous location ---
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteNonQueryAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteNonQueryAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteNonQueryAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Migrations.Internal.MigrationCommandExecutor.ExecuteAsync(IReadOnlyList`1 migrationCommands, IRelationalConnection connection, MigrationExecutionState executionState, Boolean beginTransaction, Boolean commitTransaction, Nullable`1 isolationLevel, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Migrations.Internal.MigrationCommandExecutor.ExecuteAsync(IReadOnlyList`1 migrationCommands, IRelationalConnection connection, MigrationExecutionState executionState, Boolean beginTransaction, Boolean commitTransaction, Nullable`1 isolationLevel, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Migrations.Internal.MigrationCommandExecutor.ExecuteNonQueryAsync(IReadOnlyList`1 migrationCommands, IRelationalConnection connection, MigrationExecutionState executionState, Boolean commitTransaction, Nullable`1 isolationLevel, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Migrations.Internal.Migrator.MigrateImplementationAsync(DbContext context, String targetMigration, MigrationExecutionState state, Boolean useTransaction, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Migrations.Internal.Migrator.MigrateImplementationAsync(DbContext context, String targetMigration, MigrationExecutionState state, Boolean useTransaction, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Migrations.Internal.Migrator.<>c.<<MigrateAsync>b__22_1>d.MoveNext()
+--- End of stack trace from previous location ---
+   at Microsoft.EntityFrameworkCore.Migrations.Internal.Migrator.MigrateAsync(String targetMigration, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Migrations.Internal.Migrator.MigrateAsync(String targetMigration, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Data.SqliteMigrationRunner.RunAsync(Pencil2DbContext db, Func`2 migrateAsync, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\SqliteMigrationRunner.cs:line 98
+   at Pencil2.Infrastructure.Data.SqliteMigrationRunner.RunAsync(Pencil2DbContext db, Func`2 migrateAsync, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\SqliteMigrationRunner.cs:line 115
+   at Pencil2.Infrastructure.Tests.Data.SchemaMigrationRecoveryTests.SqliteMigrationRunnerReplayingUnrecorded0026PerformsNoDuplicateAuditOrCleanup() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\SchemaMigrationRecoveryTests.cs:line 610
+   at Pencil2.Infrastructure.Tests.Data.SchemaMigrationRecoveryTests.SqliteMigrationRunnerReplayingUnrecorded0026PerformsNoDuplicateAuditOrCleanup() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\SchemaMigrationRecoveryTests.cs:line 624
+--- End of stack trace from previous location ---
+[xUnit.net 00:03:27.05]     Pencil2.Infrastructure.Tests.Data.EfGradeStoreTests.CellWritesClearTheOtherColumnAndKeepAResolvedTeacher [FAIL]
+  Failed Pencil2.Infrastructure.Tests.Data.EfGradeStoreTests.CellWritesClearTheOtherColumnAndKeepAResolvedTeacher [207 ms]
+  Error Message:
+   Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.
+---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'CHECK constraint failed: CK_grades_mark_absence'.
+  Stack Trace:
+     at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 142
+   at Pencil2.Infrastructure.Tests.Data.EfGradeStoreTests.SeedAsync(String dbPath, Action`1 seed) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\EfGradeStoreTests.cs:line 485
+   at Pencil2.Infrastructure.Tests.Data.EfGradeStoreTests.SeedAsync(String dbPath, Action`1 seed) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\EfGradeStoreTests.cs:line 485
+   at Pencil2.Infrastructure.Tests.Data.EfGradeStoreTests.CellWritesClearTheOtherColumnAndKeepAResolvedTeacher() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\EfGradeStoreTests.cs:line 86
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+[xUnit.net 00:03:28.75]     Pencil2.Infrastructure.Tests.Data.EfGradeStoreTests.ManualSaveWithoutACellKeepsTheStoredAbsence [FAIL]
+  Failed Pencil2.Infrastructure.Tests.Data.EfGradeStoreTests.ManualSaveWithoutACellKeepsTheStoredAbsence [148 ms]
+  Error Message:
+   Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.
+---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'CHECK constraint failed: CK_grades_mark_absence'.
+  Stack Trace:
+     at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 142
+   at Pencil2.Infrastructure.Tests.Data.EfGradeStoreTests.SeedAsync(String dbPath, Action`1 seed) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\EfGradeStoreTests.cs:line 485
+   at Pencil2.Infrastructure.Tests.Data.EfGradeStoreTests.SeedAsync(String dbPath, Action`1 seed) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\EfGradeStoreTests.cs:line 485
+   at Pencil2.Infrastructure.Tests.Data.EfGradeStoreTests.ManualSaveWithoutACellKeepsTheStoredAbsence() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\EfGradeStoreTests.cs:line 161
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+[xUnit.net 00:04:50.41]     Pencil2.Infrastructure.Tests.Data.TeacherPersistenceTests.CertificateNumberBelongsToOneEmployeeAndSurvivesDeletion [FAIL]
+  Failed Pencil2.Infrastructure.Tests.Data.TeacherPersistenceTests.CertificateNumberBelongsToOneEmployeeAndSurvivesDeletion [7 s]
+  Error Message:
+   Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.
+---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'FOREIGN KEY constraint failed'.
+  Stack Trace:
+     at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 142
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 205
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 224
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 232
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SavingChangesAsync(DbContextEventData eventData, InterceptionResult`1 result, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 142
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 142
+   at Pencil2.Infrastructure.Repositories.EfWorkCertificateRepository.IssueAsync(WorkCertificate certificate, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Repositories\EfWorkCertificateRepository.cs:line 62
+   at Pencil2.Infrastructure.Repositories.EfWorkCertificateRepository.IssueAsync(WorkCertificate certificate, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Repositories\EfWorkCertificateRepository.cs:line 68
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 53
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 56
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 56
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync[T](Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 56
+   at Pencil2.Infrastructure.Tests.Data.TeacherPersistenceTests.CertificateNumberBelongsToOneEmployeeAndSurvivesDeletion() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\TeacherPersistenceTests.cs:line 46
+   at Pencil2.Infrastructure.Tests.Data.TeacherPersistenceTests.CertificateNumberBelongsToOneEmployeeAndSurvivesDeletion() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\TeacherPersistenceTests.cs:line 65
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+[xUnit.net 00:09:01.47]     Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: "UPDATE grades SET absence = 'justified' WHERE id ="···) [FAIL]
+  Failed Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(hostileSql: "UPDATE grades SET absence = 'justified' WHERE id ="···) [14 s]
+  Error Message:
+   Assert.Throws() Failure: Exception type was not an exact match
+Expected: typeof(System.InvalidOperationException)
+Actual:   typeof(Microsoft.Data.Sqlite.SqliteException)
+---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'CHECK constraint failed: CK_grades_mark_absence'.
+  Stack Trace:
+     at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionMutationFailsAtFinalCommitAsync(ImportBatchTestDatabase database, String hostileSql) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 594
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(String hostileSql) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 635
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.PostCompletionTargetGradeMutationsFailAtFinalCommitAndRollBack(String hostileSql) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 642
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at System.Data.Common.DbCommand.ExecuteNonQueryAsync(CancellationToken cancellationToken)
+--- End of stack trace from previous location ---
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteNonQueryAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteNonQueryAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteNonQueryAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.RelationalDatabaseFacadeExtensions.ExecuteSqlRawAsync(DatabaseFacade databaseFacade, String sql, IEnumerable`1 parameters, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.<>c__DisplayClass19_0.<<PostCompletionMutationFailsAtFinalCommitAsync>b__2>d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 603
+--- End of stack trace from previous location ---
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.<>c__DisplayClass19_0.<<PostCompletionMutationFailsAtFinalCommitAsync>b__2>d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 607
+--- End of stack trace from previous location ---
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 35
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 37
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 37
+   at Pencil2.Infrastructure.Data.EfUnitOfWork.ExecuteAsync(Func`2 work, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\EfUnitOfWork.cs:line 37
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.<>c__DisplayClass19_0.<<PostCompletionMutationFailsAtFinalCommitAsync>b__1>d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 598
+--- End of stack trace from previous location ---
+   at Pencil2.Application.Auth.ConfirmedCorrection.<>c__DisplayClass21_0.<<ExecuteAsync>b__0>d.MoveNext() in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs:line 163
+--- End of stack trace from previous location ---
+   at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync[T](Func`2 action, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs:line 146
+   at Pencil2.Application.Auth.ConfirmedCorrection.ExecuteAsync(Func`2 action, CancellationToken ct) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\Auth\CorrectionExecution.cs:line 161
+   at Pencil2.Infrastructure.Tests.Data.GradeTeacherCorrectionIntegrationTests.<>c__DisplayClass19_0.<<PostCompletionMutationFailsAtFinalCommitAsync>b__0>d.MoveNext() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\GradeTeacherCorrectionIntegrationTests.cs:line 596
+--- End of stack trace from previous location ---
+[xUnit.net 00:09:21.00]     Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.AuditFailureRollsBackGradeAndTimetableAndKeepsWorkspaceDirty [FAIL]
+  Failed Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.AuditFailureRollsBackGradeAndTimetableAndKeepsWorkspaceDirty [11 s]
+  Error Message:
+   Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.
+---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'CHECK constraint failed: CK_grades_mark_absence'.
+  Stack Trace:
+     at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 142
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 205
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 224
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 232
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SavingChangesAsync(DbContextEventData eventData, InterceptionResult`1 result, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 142
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 142
+   at Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.ExerciseReassignmentAsync(Boolean failAudit, Boolean legacyZeroTeacher) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\TimetableGradeSyncIntegrationTests.cs:line 446
+   at Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.ExerciseReassignmentAsync(Boolean failAudit, Boolean legacyZeroTeacher) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\TimetableGradeSyncIntegrationTests.cs:line 447
+   at Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.ExerciseReassignmentAsync(Boolean failAudit, Boolean legacyZeroTeacher) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\TimetableGradeSyncIntegrationTests.cs:line 477
+   at Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.AuditFailureRollsBackGradeAndTimetableAndKeepsWorkspaceDirty() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\TimetableGradeSyncIntegrationTests.cs:line 40
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+[xUnit.net 00:09:29.36]     Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.RevokingTargetTeacherAffiliationAfterReviewRollsBackGradesTimetableAndCommitsZeroAuditRows(deleteAffiliationRow: True) [FAIL]
+  Failed Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.RevokingTargetTeacherAffiliationAfterReviewRollsBackGradesTimetableAndCommitsZeroAuditRows(deleteAffiliationRow: True) [8 s]
+  Error Message:
+   Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.
+---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'CHECK constraint failed: CK_grades_mark_absence'.
+  Stack Trace:
+     at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 142
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 205
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 224
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 232
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SavingChangesAsync(DbContextEventData eventData, InterceptionResult`1 result, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 142
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 142
+   at Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.RevokingTargetTeacherAffiliationAfterReviewRollsBackGradesTimetableAndCommitsZeroAuditRows(Boolean deleteAffiliationRow) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\TimetableGradeSyncIntegrationTests.cs:line 249
+   at Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.RevokingTargetTeacherAffiliationAfterReviewRollsBackGradesTimetableAndCommitsZeroAuditRows(Boolean deleteAffiliationRow) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\TimetableGradeSyncIntegrationTests.cs:line 250
+   at Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.RevokingTargetTeacherAffiliationAfterReviewRollsBackGradesTimetableAndCommitsZeroAuditRows(Boolean deleteAffiliationRow) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\TimetableGradeSyncIntegrationTests.cs:line 323
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+[xUnit.net 00:09:37.86]     Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.RevokingTargetTeacherAffiliationAfterReviewRollsBackGradesTimetableAndCommitsZeroAuditRows(deleteAffiliationRow: False) [FAIL]
+  Failed Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.RevokingTargetTeacherAffiliationAfterReviewRollsBackGradesTimetableAndCommitsZeroAuditRows(deleteAffiliationRow: False) [8 s]
+  Error Message:
+   Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.
+---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'CHECK constraint failed: CK_grades_mark_absence'.
+  Stack Trace:
+     at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 142
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 205
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 224
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 232
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SavingChangesAsync(DbContextEventData eventData, InterceptionResult`1 result, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 142
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 142
+   at Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.RevokingTargetTeacherAffiliationAfterReviewRollsBackGradesTimetableAndCommitsZeroAuditRows(Boolean deleteAffiliationRow) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\TimetableGradeSyncIntegrationTests.cs:line 249
+   at Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.RevokingTargetTeacherAffiliationAfterReviewRollsBackGradesTimetableAndCommitsZeroAuditRows(Boolean deleteAffiliationRow) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\TimetableGradeSyncIntegrationTests.cs:line 250
+   at Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.RevokingTargetTeacherAffiliationAfterReviewRollsBackGradesTimetableAndCommitsZeroAuditRows(Boolean deleteAffiliationRow) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\TimetableGradeSyncIntegrationTests.cs:line 323
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+[xUnit.net 00:09:54.46]     Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.ReviewedGradeReassignmentCommitsWithTimetableAndPreservesOtherData(legacyZeroTeacher: False) [FAIL]
+  Failed Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.ReviewedGradeReassignmentCommitsWithTimetableAndPreservesOtherData(legacyZeroTeacher: False) [8 s]
+  Error Message:
+   Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.
+---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'CHECK constraint failed: CK_grades_mark_absence'.
+  Stack Trace:
+     at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 142
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 205
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 224
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 232
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SavingChangesAsync(DbContextEventData eventData, InterceptionResult`1 result, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 142
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 142
+   at Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.ExerciseReassignmentAsync(Boolean failAudit, Boolean legacyZeroTeacher) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\TimetableGradeSyncIntegrationTests.cs:line 446
+   at Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.ExerciseReassignmentAsync(Boolean failAudit, Boolean legacyZeroTeacher) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\TimetableGradeSyncIntegrationTests.cs:line 447
+   at Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.ExerciseReassignmentAsync(Boolean failAudit, Boolean legacyZeroTeacher) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\TimetableGradeSyncIntegrationTests.cs:line 477
+   at Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.ReviewedGradeReassignmentCommitsWithTimetableAndPreservesOtherData(Boolean legacyZeroTeacher) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\TimetableGradeSyncIntegrationTests.cs:line 34
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+[xUnit.net 00:10:03.21]     Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.ReviewedGradeReassignmentCommitsWithTimetableAndPreservesOtherData(legacyZeroTeacher: True) [FAIL]
+  Failed Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.ReviewedGradeReassignmentCommitsWithTimetableAndPreservesOtherData(legacyZeroTeacher: True) [8 s]
+  Error Message:
+   Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.
+---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'CHECK constraint failed: CK_grades_mark_absence'.
+  Stack Trace:
+     at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 142
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 205
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 224
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 232
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SavingChangesAsync(DbContextEventData eventData, InterceptionResult`1 result, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 142
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 142
+   at Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.ExerciseReassignmentAsync(Boolean failAudit, Boolean legacyZeroTeacher) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\TimetableGradeSyncIntegrationTests.cs:line 446
+   at Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.ExerciseReassignmentAsync(Boolean failAudit, Boolean legacyZeroTeacher) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\TimetableGradeSyncIntegrationTests.cs:line 447
+   at Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.ExerciseReassignmentAsync(Boolean failAudit, Boolean legacyZeroTeacher) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\TimetableGradeSyncIntegrationTests.cs:line 477
+   at Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.ReviewedGradeReassignmentCommitsWithTimetableAndPreservesOtherData(Boolean legacyZeroTeacher) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\TimetableGradeSyncIntegrationTests.cs:line 34
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+[xUnit.net 00:10:12.52]     Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.MappedTimetableEndToEndGradeSyncEnforcesReviewFiltersAndOptInPersistence [FAIL]
+  Failed Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.MappedTimetableEndToEndGradeSyncEnforcesReviewFiltersAndOptInPersistence [9 s]
+  Error Message:
+   Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.
+---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'CHECK constraint failed: CK_grades_mark_absence'.
+  Stack Trace:
+     at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 142
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 205
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 224
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 232
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SavingChangesAsync(DbContextEventData eventData, InterceptionResult`1 result, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 142
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 142
+   at Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.MappedTimetableEndToEndGradeSyncEnforcesReviewFiltersAndOptInPersistence() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\TimetableGradeSyncIntegrationTests.cs:line 87
+   at Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.MappedTimetableEndToEndGradeSyncEnforcesReviewFiltersAndOptInPersistence() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\TimetableGradeSyncIntegrationTests.cs:line 88
+   at Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.MappedTimetableEndToEndGradeSyncEnforcesReviewFiltersAndOptInPersistence() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\TimetableGradeSyncIntegrationTests.cs:line 157
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+[xUnit.net 00:10:18.85]     Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.ReassignTeacherAsyncRejectsNullEmptyInvalidOrDuplicateExpectedGradeIds [FAIL]
+  Failed Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.ReassignTeacherAsyncRejectsNullEmptyInvalidOrDuplicateExpectedGradeIds [6 s]
+  Error Message:
+   Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.
+---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'CHECK constraint failed: CK_grades_mark_absence'.
+  Stack Trace:
+     at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 142
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 205
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 224
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 232
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SavingChangesAsync(DbContextEventData eventData, InterceptionResult`1 result, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 142
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 142
+   at Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.ReassignTeacherAsyncRejectsNullEmptyInvalidOrDuplicateExpectedGradeIds() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\TimetableGradeSyncIntegrationTests.cs:line 333
+   at Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.ReassignTeacherAsyncRejectsNullEmptyInvalidOrDuplicateExpectedGradeIds() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\TimetableGradeSyncIntegrationTests.cs:line 334
+   at Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.ReassignTeacherAsyncRejectsNullEmptyInvalidOrDuplicateExpectedGradeIds() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\TimetableGradeSyncIntegrationTests.cs:line 373
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+[xUnit.net 00:10:24.68]     Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.ReviewRejectsUnaffiliatedInactiveAndWrongCycleTargetTeachersUpfront [FAIL]
+  Failed Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.ReviewRejectsUnaffiliatedInactiveAndWrongCycleTargetTeachersUpfront [5 s]
+  Error Message:
+   Microsoft.EntityFrameworkCore.DbUpdateException : An error occurred while saving the entity changes. See the inner exception for details.
+---- Microsoft.Data.Sqlite.SqliteException : SQLite Error 19: 'CHECK constraint failed: CK_grades_mark_absence'.
+  Stack Trace:
+     at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.Internal.BatchExecutor.ExecuteAsync(IEnumerable`1 commandBatches, IRelationalConnection connection, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalDatabase.SaveChangesAsync(IList`1 entries, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(IList`1 entriesToSave, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.ChangeTracking.Internal.StateManager.SaveChangesAsync(StateManager stateManager, Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 142
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 205
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 224
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SaveWithAuditAsync(DbContext context, List`1 plans, DateTime stampedAtUtc, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 232
+   at Pencil2.Infrastructure.Audit.AuditSaveChangesInterceptor.SavingChangesAsync(DbContextEventData eventData, InterceptionResult`1 result, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Audit\AuditSaveChangesInterceptor.cs:line 142
+   at Microsoft.EntityFrameworkCore.DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+   at Pencil2.Infrastructure.Data.Pencil2DbContext.SaveChangesAsync(Boolean acceptAllChangesOnSuccess, CancellationToken cancellationToken) in D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Data\Pencil2DbContext.cs:line 142
+   at Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.ReviewRejectsUnaffiliatedInactiveAndWrongCycleTargetTeachersUpfront() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\TimetableGradeSyncIntegrationTests.cs:line 174
+   at Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.ReviewRejectsUnaffiliatedInactiveAndWrongCycleTargetTeachersUpfront() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\TimetableGradeSyncIntegrationTests.cs:line 175
+   at Pencil2.Infrastructure.Tests.Data.TimetableGradeSyncIntegrationTests.ReviewRejectsUnaffiliatedInactiveAndWrongCycleTargetTeachersUpfront() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.Infrastructure.Tests\Data\TimetableGradeSyncIntegrationTests.cs:line 182
+--- End of stack trace from previous location ---
+----- Inner Stack Trace -----
+   at Microsoft.Data.Sqlite.SqliteDataReader.NextResult()
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteReader(CommandBehavior behavior)
+   at Microsoft.Data.Sqlite.SqliteCommand.ExecuteDbDataReaderAsync(CommandBehavior behavior, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Storage.RelationalCommand.ExecuteReaderAsync(RelationalCommandParameterObject parameterObject, CancellationToken cancellationToken)
+   at Microsoft.EntityFrameworkCore.Update.ReaderModificationCommandBatch.ExecuteAsync(IRelationalConnection connection, CancellationToken cancellationToken)
+[xUnit.net 00:14:48.57]     Pencil2.App.Tests.Timetable.TimetableParentReviewTests.PressedLessonCapturesMouseUntilReleaseForFastDrags [FAIL]
+  Failed Pencil2.App.Tests.Timetable.TimetableParentReviewTests.PressedLessonCapturesMouseUntilReleaseForFastDrags [65 ms]
+  Error Message:
+   Assert.True() Failure
+Expected: True
+Actual:   False
+  Stack Trace:
+     at Pencil2.App.Tests.Timetable.TimetableParentReviewTests.<>c.<PressedLessonCapturesMouseUntilReleaseForFastDrags>b__5_0() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Timetable\TimetableParentReviewTests.cs:line 271
+   at System.Windows.Threading.DispatcherOperation.InvokeDelegateCore()
+   at System.Windows.Threading.DispatcherOperation.InvokeImpl()
+--- End of stack trace from previous location ---
+   at System.Windows.Threading.Dispatcher.InvokeImpl(DispatcherOperation operation, CancellationToken cancellationToken, TimeSpan timeout)
+   at System.Windows.Threading.Dispatcher.Invoke(Action callback)
+   at Pencil2.App.Tests.TestSupport.WpfTestApp.Run(Action action) in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\TestSupport\WpfTestApp.cs:line 16
+   at Pencil2.App.Tests.Timetable.TimetableParentReviewTests.PressedLessonCapturesMouseUntilReleaseForFastDrags() in D:\Projects\dotnetschool\dotnet\tests\Pencil2.App.Tests\Timetable\TimetableParentReviewTests.cs:line 249
+   at System.RuntimeMethodHandle.InvokeMethod(ObjectHandleOnStack target, Void** arguments, ObjectHandleOnStack sig, BOOL isConstructor, ObjectHandleOnStack result)
+   at System.Reflection.MethodBaseInvoker.InterpretedInvoke_Method(Object obj, IntPtr* args)
+   at System.Reflection.RuntimeMethodInfo.Invoke(Object obj, BindingFlags invokeAttr, Binder binder, Object[] parameters, CultureInfo culture)
+Results File: D:\Projects\dotnetschool\.scratch\phase3-tests\phase3_net10.0_20261206020112.trx
+
+Failed!  - Failed:     6, Passed:  1809, Skipped:     0, Total:  1815, Duration: 14 m 49 s - Pencil2.App.Tests.dll (net10.0)
+VSTEST_ARTIFACTS_DIRECTORY environment variable was not found, falling back to a user-private temporary directory. This is most likely caused by an outdated Microsoft.NET.Test.Sdk package reference in the test project.
+Results File: D:\Projects\dotnetschool\.scratch\phase3-tests\phase3_net10.0_20261206115027.trx
+
+Failed!  - Failed:    18, Passed:  1282, Skipped:     0, Total:  1300, Duration: 10 h 4 m - Pencil2.Infrastructure.Tests.dll (net10.0)
+VSTEST_ARTIFACTS_DIRECTORY environment variable was not found, falling back to a user-private temporary directory. This is most likely caused by an outdated Microsoft.NET.Test.Sdk package reference in the test project.

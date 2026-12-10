@@ -1,0 +1,20 @@
+D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj : error NU1801: Warning As Error: Unable to load the service index for source https://api.nuget.org/v3/index.json.
+D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj : error NU1801: Warning As Error: Unable to load the service index for source https://api.nuget.org/v3/index.json.
+D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj : error NU1801: Warning As Error: Unable to load the service index for source https://api.nuget.org/v3/index.json.
+D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj : error NU1801: Warning As Error: Unable to load the service index for source https://api.nuget.org/v3/index.json.
+D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj : error NU1801: Warning As Error: Unable to load the service index for source https://api.nuget.org/v3/index.json.
+D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj : error NU1801: Warning As Error: Unable to load the service index for source https://api.nuget.org/v3/index.json.
+D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj : error NU1801: Warning As Error: Unable to load the service index for source https://api.nuget.org/v3/index.json.
+D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj : error NU1801: Warning As Error: Unable to load the service index for source https://api.nuget.org/v3/index.json.
+D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj : error NU1801: Warning As Error: Unable to load the service index for source https://api.nuget.org/v3/index.json.
+D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj : error NU1801: Warning As Error: Unable to load the service index for source https://api.nuget.org/v3/index.json.
+D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj : error NU1801: Warning As Error: Unable to load the service index for source https://api.nuget.org/v3/index.json.
+D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj : error NU1801: Warning As Error: Unable to load the service index for source https://api.nuget.org/v3/index.json.
+D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj : error NU1101: Unable to find package Microsoft.EntityFrameworkCore.Sqlite. No packages exist with this id in source(s): nuget.org
+D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj : error NU1101: Unable to find package Microsoft.EntityFrameworkCore.Design. No packages exist with this id in source(s): nuget.org
+D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj : error NU1101: Unable to find package System.Security.Cryptography.ProtectedData. No packages exist with this id in source(s): nuget.org
+D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj : error NU1101: Unable to find package SQLitePCLRaw.bundle_e_sqlcipher. No packages exist with this id in source(s): nuget.org
+D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj : error NU1101: Unable to find package ClosedXML. No packages exist with this id in source(s): nuget.org
+D:\Projects\dotnetschool\dotnet\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj : error NU1101: Unable to find package ExcelDataReader. No packages exist with this id in source(s): nuget.org
+  Pencil2.Domain -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Domain\bin\Debug\net10.0\Pencil2.Domain.dll
+  Pencil2.Application -> D:\Projects\dotnetschool\dotnet\src\Pencil2.Application\bin\Debug\net10.0\Pencil2.Application.dll

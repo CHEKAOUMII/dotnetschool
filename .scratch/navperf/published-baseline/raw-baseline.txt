@@ -1,0 +1,136 @@
+[14:00:29.467] NavPerf - Pencil2 navigation performance harness
+[14:00:29.475] workspace=D:\Projects\dotnetschool
+[14:00:29.475] out=D:\Projects\dotnetschool\.scratch\navperf\published-baseline data=D:\Projects\dotnetschool\.scratch\navperf\published-baseline\data label=baseline
+[14:00:29.475] students=2000 iterations=1 e2e=True
+[14:00:29.480] published exe=C:\Users\cheka\AppData\Local\Temp\Pencil2-PageLoadingBaseline-22b194f6784742f69ab2f670031d5f6b\published\Pencil2.App.exe
+[14:00:29.480] hook=D:\Projects\dotnetschool\dotnet\tools\NavPerf\bin\Release\net10.0-windows\NavPerf.TraceHook.dll
+[14:00:29.483] pages=settings-school,students-list,settings-defaults sizes=200,2000
+[14:00:29.483] protocol: one fresh process per route, no in-process NavPerf warmup, synthetic encrypted fixture
+[14:00:29.569] reusing synthetic fixture D:\Projects\dotnetschool\.scratch\navperf\published-baseline\fixtures\students-200
+[14:00:29.575] launch settings-school students=200 iter=1
+[14:00:29.599] pid=3712 hook=True
+[14:00:48.823] login window ready
+[14:00:49.760] password entered into the focused field
+[14:00:49.800] login submitted
+[14:00:54.547] shell window shown
+[14:00:54.640] shell ready in 25060 ms
+[14:00:54.905] invoke الإعدادات والإدارة
+[14:00:55.137] invoke إعدادات المؤسسة
+[14:00:55.140] cold click settings-school
+[14:00:56.099] cold first useful in 1069 ms; ui quiet=1069 ms; max stall=617 ms
+[14:00:56.099] return visit: home, then the same route
+[14:00:56.190] invoke الرئيسية
+[14:00:56.574] invoke إعدادات المؤسسة
+[14:00:56.596] warm click settings-school
+[14:00:57.541] warm first useful in 1079 ms; ui quiet=1079 ms; max stall=606 ms
+[14:01:01.182] process exited 0
+[14:01:01.308] launch students-list students=200 iter=1
+[14:01:01.320] pid=3988 hook=True
+[14:01:19.188] login window ready
+[14:01:20.012] password entered into the focused field
+[14:01:20.037] login submitted
+[14:01:25.019] shell window shown
+[14:01:25.071] shell ready in 23763 ms
+[14:01:25.422] invoke تدبير التلاميذ
+[14:01:25.637] invoke لائحة التلاميذ
+[14:01:25.640] cold click students-list
+[14:01:29.328] cold first useful in 3768 ms; ui quiet=3768 ms; max stall=283 ms
+[14:01:29.328] return visit: home, then the same route
+[14:01:29.410] invoke الرئيسية
+[14:01:29.886] invoke لائحة التلاميذ
+[14:01:29.992] warm click students-list
+[14:01:33.735] warm first useful in 3977 ms; ui quiet=3977 ms; max stall=149 ms
+[14:01:37.764] process exited 0
+[14:01:37.783] launch settings-defaults students=200 iter=1
+[14:01:37.793] pid=5124 hook=True
+[14:01:57.010] login window ready
+[14:01:57.823] password entered into the focused field
+[14:01:57.850] login submitted
+[14:02:02.223] shell window shown
+[14:02:02.273] shell ready in 24490 ms
+[14:02:02.556] invoke الإعدادات والإدارة
+[14:02:02.796] invoke المعطيات المرجعية
+[14:02:02.799] cold click settings-defaults
+[14:02:09.217] cold first useful in 6531 ms; ui quiet=6531 ms; max stall=5836 ms
+[14:02:09.217] return visit: home, then the same route
+[14:02:09.276] invoke الرئيسية
+[14:02:09.663] invoke المعطيات المرجعية
+[14:02:09.688] warm click settings-defaults
+[14:02:15.945] warm first useful in 6395 ms; ui quiet=6396 ms; max stall=5847 ms
+[14:02:16.192] select تبويب عدد الفروض
+[14:02:16.464] tab probe responded in 517 ms
+[14:02:20.772] process exited 0
+[14:02:20.813] provisioning synthetic encrypted fixture students=2000
+[14:02:20.875] SQLCipher provider verified
+[14:02:20.876] fresh database D:\Projects\dotnetschool\.scratch\navperf\published-baseline\fixtures\students-2000\pencil2.db
+[14:02:21.021] first-run setup: initialize DB key + encrypted schema + lookups + admin
+[14:02:21.145] db key initialized (recovery key length 39, not persisted in harness)
+[14:02:34.861] admin user created: id=1 (key password-owner slot not promoted, see comment)
+[14:02:35.875] signed in as admin (admin)
+[14:02:38.705] session ready: year=2026/2027 cycle=secondary_collegial role=admin
+[14:02:39.451] seeded school identity (year=2026/2027)
+[14:02:40.220] seeded sections=10 levels=1APIC/2APIC/3APIC
+[14:02:41.656]   students 1000/2000
+[14:02:42.947]   students 2000/2000
+[14:02:44.883]   files 4000/8000
+[14:02:46.827]   files 8000/8000
+[14:02:48.296]   absences 2400/2400
+[14:02:49.154]   movements 280/280
+[14:02:50.584] db students=2000 sampleCode=NAVPERF-00000
+[14:02:50.585] fixture db=D:\Projects\dotnetschool\.scratch\navperf\published-baseline\fixtures\students-2000\pencil2.db year=2026/2027
+[14:02:50.612] launch settings-school students=2000 iter=1
+[14:02:50.624] pid=25592 hook=True
+[14:03:10.117] login window ready
+[14:03:10.897] password entered into the focused field
+[14:03:10.927] login submitted
+[14:03:15.446] shell window shown
+[14:03:15.539] shell ready in 24926 ms
+[14:03:15.808] invoke الإعدادات والإدارة
+[14:03:16.031] invoke إعدادات المؤسسة
+[14:03:16.034] cold click settings-school
+[14:03:17.030] cold first useful in 1116 ms; ui quiet=1116 ms; max stall=611 ms
+[14:03:17.030] return visit: home, then the same route
+[14:03:17.137] invoke الرئيسية
+[14:03:17.588] invoke إعدادات المؤسسة
+[14:03:17.610] warm click settings-school
+[14:03:18.500] warm first useful in 1031 ms; ui quiet=1031 ms; max stall=516 ms
+[14:03:22.312] process exited 0
+[14:03:22.338] launch students-list students=2000 iter=1
+[14:03:22.349] pid=29952 hook=True
+[14:03:39.755] login window ready
+[14:03:40.541] password entered into the focused field
+[14:03:40.568] login submitted
+[14:03:45.092] shell window shown
+[14:03:45.189] shell ready in 22851 ms
+[14:03:45.430] invoke تدبير التلاميذ
+[14:03:45.611] invoke لائحة التلاميذ
+[14:03:45.613] cold click students-list
+[14:03:49.002] cold first useful in 3469 ms; ui quiet=3469 ms; max stall=238 ms
+[14:03:49.002] return visit: home, then the same route
+[14:03:49.067] invoke الرئيسية
+[14:03:49.412] invoke لائحة التلاميذ
+[14:03:49.449] warm click students-list
+[14:03:52.164] warm first useful in 2827 ms; ui quiet=2827 ms; max stall=130 ms
+[14:03:56.104] process exited 0
+[14:03:56.130] launch settings-defaults students=2000 iter=1
+[14:03:56.142] pid=36828 hook=True
+[14:04:12.811] login window ready
+[14:04:13.638] password entered into the focused field
+[14:04:13.662] login submitted
+[14:04:18.145] shell window shown
+[14:04:18.246] shell ready in 22116 ms
+[14:04:18.543] invoke الإعدادات والإدارة
+[14:04:18.778] invoke المعطيات المرجعية
+[14:04:18.780] cold click settings-defaults
+[14:04:22.841] cold first useful in 4167 ms; ui quiet=4168 ms; max stall=3455 ms
+[14:04:22.841] return visit: home, then the same route
+[14:04:22.901] invoke الرئيسية
+[14:04:23.324] invoke المعطيات المرجعية
+[14:04:23.348] warm click settings-defaults
+[14:04:30.137] warm first useful in 6930 ms; ui quiet=6930 ms; max stall=6241 ms
+[14:04:30.520] select تبويب عدد الفروض
+[14:04:30.804] tab probe responded in 668 ms
+[14:04:34.824] process exited 0
+[14:04:34.915] wrote D:\Projects\dotnetschool\.scratch\navperf\published-baseline\results-baseline.md
+[14:04:34.915] wrote D:\Projects\dotnetschool\.scratch\navperf\published-baseline\results-baseline.json
+[14:04:34.916] published samples=6 failed=0

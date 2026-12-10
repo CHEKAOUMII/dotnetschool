@@ -1,0 +1,17 @@
+{
+  "software": "DSH metadata writer (Pillow 12.3.0)",
+  "jobs": [
+    {
+      "src": "D:\\Projects\\dotnetschool\\.scratch\\exif\\scan-1.jpg",
+      "dst": "D:\\Projects\\dotnetschool\\.scratch\\exif\\out\\1000269614.jpg",
+      "artist": "Naoufal Labrihmi",
+      "copyright": "© 2026 Naoufal Labrihmi"
+    },
+    {
+      "src": "D:\\Projects\\dotnetschool\\.scratch\\exif\\scan-2.jpg",
+      "dst": "D:\\Projects\\dotnetschool\\.scratch\\exif\\out\\1000269615.jpg",
+      "artist": "Bougrine Abdelmadjid",
+      "copyright": "© 2026 Bougrine Abdelmadjid"
+    }
+  ]
+}

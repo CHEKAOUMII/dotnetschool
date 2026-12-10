@@ -1,0 +1,10 @@
+======================================================================
+D:\Projects\dotnetschool\.scratch\exif\scan-1.jpg
+format=JPEG size=2546x1646 mode=RGB
+-- no EXIF IFD0 --
+
+======================================================================
+D:\Projects\dotnetschool\.scratch\exif\scan-2.jpg
+format=JPEG size=2454x1709 mode=RGB
+-- no EXIF IFD0 --
+
