@@ -466,6 +466,11 @@
     <Setter Property="ToolTip" Value="{Binding Text, RelativeSource={RelativeSource Self}}" />
   </Style>
 
+  <Style x:Key="Ui.Cell.StudentName" TargetType="TextBlock" BasedOn="{StaticResource Ui.Cell.Ellipsis}">
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
   <!-- Centered LTR ellipsis cell for codes/grades so separators do not reorder -->
   <Style x:Key="Ui.Cell.EllipsisCenterLtr" TargetType="TextBlock" BasedOn="{StaticResource Ui.Cell.Ellipsis}">
     <Setter Property="TextAlignment" Value="Center" />

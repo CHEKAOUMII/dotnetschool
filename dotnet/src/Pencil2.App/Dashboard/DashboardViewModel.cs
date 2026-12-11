@@ -51,6 +51,8 @@ public sealed record SubjectRatioItem(
     public RiskLevel LoadLevel { get; init; } = RiskLevel.Stable;
 }
 
+public sealed record DashboardLevelOption(string Code, string Name);
+
 public sealed record LevelBreakdownItem(
     string LevelCode,
     string Name,
@@ -147,6 +149,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
         _clock = clock ?? TimeProvider.System;
         _refreshCommand = GuardedCommand(ct => RefreshAsync(ct), () => !IsBusy);
         RefreshCommand = _refreshCommand;
+        ExportReportCommand = GuardedSyncCommand(ExportReport, () => !IsBusy && !HasError && _lastSnapshot is not null);
 
         SetAgeGenderFilterCommand = GuardedSyncCommand<string?>(SetAgeGenderFilter);
         ToggleAgePercentagesCommand = GuardedSyncCommand(ToggleAgePercentages);
@@ -165,6 +168,23 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
     public ObservableCollection<LevelBreakdownItem> Levels { get; } = new();
 
     public ICommand RefreshCommand { get; }
+    public IRelayCommand ExportReportCommand { get; }
+
+    private static readonly DashboardLevelOption AllLevels = new("all", "جميع المستويات");
+    public IReadOnlyList<DashboardLevelOption> LevelOptions { get; private set; } = [AllLevels];
+
+    // The cards toggle on a second click. A selector instead keeps its current value.
+    public string? LevelFilter
+    {
+        get => SelectedLevel;
+        set
+        {
+            if (value is not null && value != SelectedLevel && LevelOptions.Any(option => option.Code == value))
+            {
+                SelectLevelCommand.Execute(value);
+            }
+        }
+    }
 
     public IRelayCommand<string?> SetAgeGenderFilterCommand { get; }
     public IRelayCommand ToggleAgePercentagesCommand { get; }
@@ -181,6 +201,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
         if (e.PropertyName is null or nameof(IsBusy))
         {
             _refreshCommand.NotifyCanExecuteChanged();
+            ExportReportCommand.NotifyCanExecuteChanged();
             base.OnPropertyChanged(new PropertyChangedEventArgs(nameof(IsLoading)));
         }
     }
@@ -244,6 +265,7 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
         {
             if (SetProperty(ref _selectedLevel, value))
             {
+                OnPropertyChanged(nameof(LevelFilter));
                 OnPropertyChanged(nameof(IsLevelFiltered));
                 OnPropertyChanged(nameof(IsAllLevelsSelected));
             }
@@ -545,11 +567,66 @@ public sealed class DashboardViewModel : PageViewModel, IPageActivation
     private void Apply(DashboardSnapshot snapshot)
     {
         _lastSnapshot = snapshot;
+        LevelOptions = [AllLevels, .. snapshot.LevelBreakdowns.Select(level => new DashboardLevelOption(level.LevelCode, level.Name))];
+        OnPropertyChanged(nameof(LevelOptions));
 
         Replace(Milestones, snapshot.Milestones);
         UpdateSeasonProgress();
 
         ReapplyCurrentSnapshot();
+        OnPropertyChanged(nameof(LevelFilter));
+    }
+
+    private void ExportReport()
+    {
+        var picker = new Microsoft.Win32.SaveFileDialog
+        {
+            FileName = $"مسار الطالب {SchoolYear.Replace('/', '-')}.csv",
+            Filter = "CSV (*.csv)|*.csv",
+            DefaultExt = ".csv",
+        };
+        if (picker.ShowDialog() == true)
+        {
+            System.IO.File.WriteAllText(picker.FileName, BuildReportCsv(), new System.Text.UTF8Encoding(true));
+        }
+    }
+
+    internal string BuildReportCsv()
+    {
+        var csv = new System.Text.StringBuilder();
+        void Row(params object[] values) => csv.AppendLine(string.Join(",", values.Select(Quote)));
+
+        Row("السنة الدراسية", "السلك", "المستوى", "المسجلون", "المتمدرسون", "الأقسام", "ذكور", "إناث");
+        Row(SchoolYear, CycleCode, SelectedLevelLabel, TotalText, ActiveText, SectionsText, MalesCount, FemalesCount);
+        Row();
+        Row("السن", "ذكور", "إناث", "المجموع");
+        foreach (var bar in AgeBars)
+        {
+            Row(bar.Age, bar.Males, bar.Females, bar.TotalCount);
+        }
+        Row();
+        Row("المادة", "الأساتذة", "التلاميذ لكل أستاذ", "الإناث لكل أستاذ");
+        foreach (var subject in SubjectRatios)
+        {
+            Row(subject.Subject, subject.TeachersLabel, subject.TotalPerTeacherText, subject.FemalesPerTeacherText);
+        }
+        Row();
+        Row("اليقظة وحركة التلاميذ", "العدد");
+        foreach (var risk in Risks)
+        {
+            Row(risk.Label, risk.Value);
+        }
+        return csv.ToString();
+
+        static string Quote(object value)
+        {
+            string text = Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty;
+            if (text.TrimStart() is ['=' or '+' or '-' or '@', ..])
+            {
+                text = "'" + text;
+            }
+            return '"' + text.Replace("\"", "\"\"") + '"';
+        }
     }
 
     private void UpdateSeasonProgress()

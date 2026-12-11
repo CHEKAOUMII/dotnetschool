@@ -98,7 +98,7 @@ public sealed class ViewSmokeTests
     }
 
     [Fact]
-    public void DashboardShowsTwoRiskCardsAndStacksThemWhenNarrow()
+    public void DashboardGroupsRisksWithMovementAndStacksTheCardPairsWhenNarrow()
     {
         var age = new RiskCohort(RiskLevel.Critical, "المتجاوزون للسن / الأكثر تكراراً",
             "172 منهم ضمن السن الإلزامي", 217, 25) { IsAgeRisk = true };
@@ -134,18 +134,52 @@ public sealed class ViewSmokeTests
             Assert.All(FindVisualChildren<TextBlock>(mobilityList).Where(text => text.Name == "MobilityNote"),
                 text => Assert.Equal(Visibility.Collapsed, text.Visibility));
 
-            var panel = Assert.IsType<UniformGrid>(VisualTreeHelper.GetParent(agePanel));
-            Assert.Equal(2, panel.Children.Count);
+            var subjects = Assert.IsType<Border>(view.FindName("SubjectLoadCard"));
+            var vigilance = Assert.IsType<Border>(view.FindName("VigilanceCard"));
+            var ageChart = Assert.IsType<Border>(view.FindName("AgeChartCard"));
+            var levels = Assert.IsType<Border>(view.FindName("LevelDistributionCard"));
+            Assert.True(vigilance.IsAncestorOf(agePanel));
+            Assert.True(vigilance.IsAncestorOf(mobilityList));
             Assert.DoesNotContain(FindVisualChildren<TextBlock>(view), text => text.Text == "مؤشر الخطر المركّب");
-            Assert.Equal(1, panel.Rows);
-            Assert.Equal(agePanel.ActualWidth, panel.ActualWidth / 2, precision: 0);
+            Assert.Equal(2, Grid.GetColumn(vigilance));
+            Assert.Equal(2, Grid.GetColumn(levels));
+            Assert.True(subjects.ActualWidth > vigilance.ActualWidth);
 
             Layout(view, width: 600);
 
-            Assert.Equal(1, panel.Columns);
-            Assert.Equal(agePanel.ActualWidth, panel.ActualWidth, precision: 0);
+            Assert.Equal(1, Grid.GetRow(vigilance));
+            Assert.Equal(1, Grid.GetRow(levels));
+            Assert.Equal(subjects.ActualWidth, vigilance.ActualWidth, precision: 0);
+            Assert.Equal(ageChart.ActualWidth, levels.ActualWidth, precision: 0);
             Assert.True(agePanel.TranslatePoint(new Point(0, agePanel.ActualHeight), view).Y
                 < mobilityList.TranslatePoint(new Point(), view).Y);
+        });
+    }
+
+    [Fact]
+    public void DashboardFillsTheAvailableWidthAndReflowsCardsWhenResized()
+    {
+        InBothThemes(() =>
+        {
+            var view = new DashboardView { DataContext = new DashboardHeaderState() };
+            var scaffold = Assert.IsType<PageScaffold>(view.Content);
+            var cards = Assert.IsType<UniformGrid>(view.FindName("SummaryCards"));
+            var levels = Assert.IsType<Border>(view.FindName("LevelDistributionCard"));
+
+            // Logical widths after subtracting the expanded sidebar, then a collapsed sidebar.
+            foreach ((int width, int columns, int pairRow) in new[]
+            {
+                (3592, 4, 0), (1672, 4, 0), (1288, 2, 0), (1118, 2, 0),
+                (1032, 2, 1), (845, 2, 1), (600, 1, 1), (1474, 4, 0),
+            })
+            {
+                Layout(view, width);
+                Assert.Equal(width, scaffold.ActualWidth, 0);
+                Assert.Equal(new Thickness(24), scaffold.Padding);
+                Assert.Equal(columns, cards.Columns);
+                Assert.Equal(pairRow, Grid.GetRow(levels));
+                Assert.InRange(width - cards.ActualWidth, 48, 72);
+            }
         });
     }
 
@@ -179,7 +213,12 @@ public sealed class ViewSmokeTests
                 Assert.NotNull(scaffold.InlineFilters);
 
                 var title = Assert.Single(FindVisualChildren<TextBlock>(view), text => text.Text == "مسار الطالب");
-                var allLevels = Assert.Single(FindVisualChildren<Button>(view), button => Equals(button.Content, "جميع المستويات"));
+                var allLevels = Assert.IsType<ComboBox>(view.FindName("LevelSwitch"));
+                Assert.Equal("all", allLevels.SelectedValue);
+                Assert.True(scaffold.IsDashboard);
+                Assert.Empty(scaffold.Badge);
+                Assert.Empty(scaffold.Subtitle);
+                Assert.Contains(FindVisualChildren<Button>(view), button => AutomationProperties.GetName(button) == "تصدير التقرير");
                 Assert.True(allLevels.ActualWidth > 0 && allLevels.ActualHeight > 0);
                 Point titleScreen = title.PointToScreen(new Point());
                 Point allLevelsScreen = allLevels.PointToScreen(new Point());
@@ -1002,6 +1041,8 @@ public sealed class ViewSmokeTests
         public string? ErrorMessage { get; init; }
         public bool HasOverAgeStudents { get; init; } = true;
         public string OverAgeBadgeText { get; init; } = "تجاوز السن القانوني: 3 تلميذ";
+        public string? LevelFilter { get; set; } = "all";
+        public IReadOnlyList<DashboardLevelOption> LevelOptions { get; } = [new("all", "جميع المستويات")];
         public bool IsAllLevelsSelected { get; init; } = true;
         public bool HasRatioData { get; init; }
         public bool HasAgeData { get; init; }

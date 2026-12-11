@@ -959,24 +959,39 @@ public sealed class ShellViewModelTests
     }
 
     [Fact]
-    public void ThemeGlyphMatchesIconsThemeAndNotifiesOnToggle()
+    public void ThemeGlyphShowsTheTargetModeAndNotifiesOnToggle()
     {
         ResxLocalizer localizer = new();
         WpfMessageService messages = new(localizer);
-        using ShellViewModel vm = NewShell(
-            new PageRegistry(), new TrackingNavigationService(), messages, localizer);
-
-        Assert.Equal(Pencil2.UI.Icons.Theme, vm.ThemeGlyph);
-        bool changed = false;
-        vm.PropertyChanged += (_, e) =>
+        string path = System.IO.Path.GetTempFileName();
+        try
         {
-            if (e.PropertyName == nameof(ShellViewModel.ThemeGlyph))
+            var themes = new ThemeManager(path);
+            using ShellViewModel vm = new(
+                new PageRegistry(), new TrackingNavigationService(), messages, themes, localizer,
+                new CommandErrorSink(messages, localizer), FakeModuleAvailability.AllAvailable());
+            vm.SelectStandardThemeCommand.Execute(null);
+            Assert.Equal(Pencil2.UI.Icons.Moon, vm.ThemeGlyph);
+            bool changed = false;
+            vm.PropertyChanged += (_, e) =>
             {
-                changed = true;
-            }
-        };
-        vm.ToggleThemeCommand.Execute(null);
-        Assert.True(changed);
+                if (e.PropertyName == nameof(ShellViewModel.ThemeGlyph))
+                {
+                    changed = true;
+                }
+            };
+            vm.ToggleThemeCommand.Execute(null);
+            Assert.True(changed);
+            Assert.True(vm.IsWarmDarkTheme);
+            Assert.Equal(Pencil2.UI.Icons.Theme, vm.ThemeGlyph);
+            vm.ToggleThemeCommand.Execute(null);
+            Assert.True(vm.IsEyeCareTheme);
+            Assert.Equal(Pencil2.UI.Icons.Moon, vm.ThemeGlyph);
+        }
+        finally
+        {
+            System.IO.File.Delete(path);
+        }
     }
 
     [Fact]

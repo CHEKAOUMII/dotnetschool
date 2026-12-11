@@ -212,6 +212,14 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
             LogoutAsync,
             () => CanLogout && !IsShutdownBusy);
         RefreshPilotConfigCommand = GuardedCommand(RefreshPilotConfigAsync);
+        SelectPaletteCommand = GuardedSyncCommand<string>(name =>
+        {
+            if (Enum.TryParse(name, out AppPalette palette))
+            {
+                _themes.SetPalette(palette);
+                NotifyThemeChanged();
+            }
+        });
         ToggleThemeCommand = GuardedSyncCommand(() =>
         {
             _themes.Toggle();
@@ -257,7 +265,7 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
     /// <summary>Home entry followed by the role-filtered accordion sections.</summary>
     public ObservableCollection<SidebarGroup> Groups { get; }
 
-    public const double SidebarExpandedWidth = 230;
+    public const double SidebarExpandedWidth = 248;
     public const double SidebarCollapsedWidth = 62;
 
     public bool IsSidebarCollapsed
@@ -415,6 +423,12 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
     public IAsyncRelayCommand RetryDestinationRefreshCommand { get; }
 
     public IRelayCommand ToggleThemeCommand { get; }
+    public IRelayCommand<string> SelectPaletteCommand { get; }
+
+    public bool IsClassicPalette => _themes.Palette == AppPalette.Classic;
+    public bool IsBluePalette => _themes.Palette == AppPalette.Blue;
+    public bool IsAtlasPalette => _themes.Palette == AppPalette.Atlas;
+    public bool IsPlumPalette => _themes.Palette == AppPalette.Plum;
 
     public IRelayCommand SelectEyeCareThemeCommand { get; }
 
@@ -431,13 +445,16 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
     private void NotifyThemeChanged()
     {
         OnPropertyChanged(nameof(ThemeGlyph));
+        OnPropertyChanged(nameof(IsClassicPalette));
+        OnPropertyChanged(nameof(IsBluePalette));
+        OnPropertyChanged(nameof(IsAtlasPalette));
+        OnPropertyChanged(nameof(IsPlumPalette));
         OnPropertyChanged(nameof(IsEyeCareTheme));
         OnPropertyChanged(nameof(IsWarmDarkTheme));
         OnPropertyChanged(nameof(IsStandardTheme));
     }
 
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "WPF binding target")]
-    public string ThemeGlyph => Icons.Theme;
+    public string ThemeGlyph => IsWarmDarkTheme ? Icons.Theme : Icons.Moon;
 
     internal ThemeManager Themes => _themes;
 

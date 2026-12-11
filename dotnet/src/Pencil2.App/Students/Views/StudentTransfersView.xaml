@@ -277,7 +277,7 @@
         </StackPanel>
       </Grid>
 
-      <!-- Consolidated 5-column scannable transfers table -->
+      <!-- Transfers table: Massar code and full name are separate sortable columns -->
       <ui:StateView Grid.Row="2"
                     IsBusy="{Binding IsBusy}"
                     IsEmpty="{Binding IsEmpty}"
@@ -302,29 +302,16 @@
                   SelectionMode="Single"
                   EnableRowVirtualization="True"
                   ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                  FrozenColumnCount="2"
                   AutomationProperties.Name="{Binding Title}">
           <DataGrid.Columns>
-            <!-- 1. Student: Name + Massar code -->
-            <DataGridTemplateColumn Header="التلميذ" Width="1.55*" MinWidth="175" SortMemberPath="FullName">
-              <DataGridTemplateColumn.CellTemplate>
-                <DataTemplate>
-                  <StackPanel Margin="0,8" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding FullName}"
-                               Style="{StaticResource Ui.Text.BodyStrong}"
-                               TextTrimming="CharacterEllipsis"
-                               ToolTip="{Binding FullName}" />
-                    <TextBlock Text="{Binding Transfer.StudentCode}"
-                               Style="{StaticResource Ui.Text.Caption}"
-                               FlowDirection="LeftToRight"
-                               HorizontalAlignment="Left"
-                               Typography.NumeralAlignment="Tabular"
-                               Margin="0,4,0,0" />
-                  </StackPanel>
-                </DataTemplate>
-              </DataGridTemplateColumn.CellTemplate>
-            </DataGridTemplateColumn>
-
-            <!-- 2. Section: clean badge or quiet dash -->
+            <DataGridTextColumn Header="رمز مسار" Binding="{Binding Transfer.StudentCode}"
+                                Width="128" MinWidth="118" SortMemberPath="Transfer.StudentCode"
+                                ElementStyle="{StaticResource Ui.Cell.Number}" HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}" />
+            <DataGridTextColumn Header="الاسم الكامل" Binding="{Binding FullName}"
+                                Width="1.55*" MinWidth="160" SortMemberPath="FullName"
+                                ElementStyle="{StaticResource Ui.Cell.StudentName}" />
+            <!-- Section: clean badge or quiet dash -->
             <DataGridTemplateColumn Header="القسم" Width="0.75*" MinWidth="105"
                                     HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
                                     SortMemberPath="Section">
@@ -353,55 +340,27 @@
               </DataGridTemplateColumn.CellTemplate>
             </DataGridTemplateColumn>
 
-            <!-- 3. Origin / Receiving School + Directorate/Academy -->
-            <DataGridTemplateColumn Width="1.9*" MinWidth="210" SortMemberPath="OtherSchool">
-              <DataGridTemplateColumn.HeaderTemplate>
+            <DataGridTextColumn Binding="{Binding OtherSchool}" Width="1.9*" MinWidth="200"
+                                ElementStyle="{StaticResource Ui.Cell.Ellipsis}" SortMemberPath="OtherSchool">
+              <DataGridTextColumn.HeaderTemplate>
                 <DataTemplate>
                   <TextBlock Text="{Binding DataContext.OtherSchoolLabel, RelativeSource={RelativeSource AncestorType=UserControl}}" />
                 </DataTemplate>
-              </DataGridTemplateColumn.HeaderTemplate>
-              <DataGridTemplateColumn.CellTemplate>
-                <DataTemplate>
-                  <StackPanel Margin="0,8" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding OtherSchool}"
-                               Style="{StaticResource Ui.Text.BodyStrong}"
-                               TextTrimming="CharacterEllipsis"
-                               ToolTip="{Binding OtherSchool}" />
-                    <TextBlock Text="{Binding SchoolLocation}"
-                               Style="{StaticResource Ui.Text.Caption}"
-                               TextTrimming="CharacterEllipsis"
-                               ToolTip="{Binding SchoolLocation}"
-                               Margin="0,4,0,0"
-                               Visibility="{Binding SchoolLocation, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
-                  </StackPanel>
-                </DataTemplate>
-              </DataGridTemplateColumn.CellTemplate>
-            </DataGridTemplateColumn>
-
-            <!-- 4. Transfer Date + Transfer Type -->
-            <DataGridTemplateColumn Header="التحويل" Width="0.95*" MinWidth="120"
-                                    HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
-                                    SortMemberPath="Transfer.TransferDate">
-              <DataGridTemplateColumn.CellTemplate>
-                <DataTemplate>
-                  <StackPanel Margin="0,8" HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <TextBlock Text="{Binding FormattedDate}"
-                               Style="{StaticResource Ui.Text.BodyStrong}"
-                               FlowDirection="LeftToRight"
-                               HorizontalAlignment="Center"
-                               Typography.NumeralAlignment="Tabular" />
-                    <TextBlock Text="{Binding Transfer.TransferType}"
-                               Style="{StaticResource Ui.Text.Caption}"
-                               HorizontalAlignment="Center"
-                               TextTrimming="CharacterEllipsis"
-                               Margin="0,4,0,0"
-                               Visibility="{Binding Transfer.TransferType, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
-                  </StackPanel>
-                </DataTemplate>
-              </DataGridTemplateColumn.CellTemplate>
-            </DataGridTemplateColumn>
-
-            <!-- 5. Matching Status Pill + contextual inline link button -->
+              </DataGridTextColumn.HeaderTemplate>
+            </DataGridTextColumn>
+            <DataGridTextColumn Header="المديرية" Binding="{Binding Transfer.OtherDirectorate}"
+                                Width="1.1*" MinWidth="135" SortMemberPath="Transfer.OtherDirectorate"
+                                ElementStyle="{StaticResource Ui.Cell.Ellipsis}" />
+            <DataGridTextColumn Header="الأكاديمية" Binding="{Binding Transfer.OtherAcademy}"
+                                Width="1.1*" MinWidth="135" SortMemberPath="Transfer.OtherAcademy"
+                                ElementStyle="{StaticResource Ui.Cell.Ellipsis}" />
+            <DataGridTextColumn Header="تاريخ التحويل" Binding="{Binding FormattedDate}"
+                                Width="125" MinWidth="125" SortMemberPath="Transfer.TransferDate"
+                                ElementStyle="{StaticResource Ui.Cell.Number}" HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}" />
+            <DataGridTextColumn Header="نوع التحويل" Binding="{Binding Transfer.TransferType}"
+                                Width="120" MinWidth="120" SortMemberPath="Transfer.TransferType"
+                                ElementStyle="{StaticResource Ui.Cell.Ellipsis}" />
+            <!-- Matching Status Pill + contextual inline link button -->
             <DataGridTemplateColumn Header="المطابقة" Width="1.4*" MinWidth="195"
                                     HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
                                     SortMemberPath="IsPending">
@@ -507,7 +466,7 @@
             </ui:FormField>
             <ui:FormField Label="رقم الطلب" Width="136" Margin="0,0,8,0"
                           Visibility="{Binding IsDeparture, Converter={StaticResource Ui.BoolToVisibility}}">
-              <TextBox Text="{Binding RequestNumber, UpdateSourceTrigger=PropertyChanged}"
+              <TextBox x:Name="TransferRequestNumber" Text="{Binding RequestNumber, UpdateSourceTrigger=PropertyChanged}"
                        AutomationProperties.Name="رقم طلب التحويل" />
             </ui:FormField>
             <ui:FormField Label="تاريخ الطلب" Width="168" Margin="0,0,8,0"

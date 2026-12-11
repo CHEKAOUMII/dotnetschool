@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Shell;
@@ -30,6 +31,16 @@ public sealed class SidebarTests
             registry, navigation, messages, new ThemeManager(), localizer,
             new Pencil2.App.Common.Mvvm.CommandErrorSink(messages, localizer),
             selectedAvailability, null, schoolYears: null, role: role);
+    }
+
+    [Fact]
+    public void SchoolManagementGroupsFollowDailyWorkflowRegardlessOfPageRegistrationOrder()
+    {
+        var menu = SidebarMenu.Build(["settings-school", "school-file-send", "class-council",
+            "timetable", "teachers-list", "absence-daily", "students-list", "index"]);
+
+        Assert.Equal(["students", "absences", "staff", "sessions", "results", "correspondence", "settings"],
+            menu.Select(group => group.Id));
     }
 
     [Fact]
@@ -245,24 +256,64 @@ public sealed class SidebarTests
         Assert.False(absences.IsExpanded);
     }
 
-    [Fact]
-    public void ShellWindowLoadsWithSidebarOnPhysicalRight()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ShellWindowLoadsWithSidebarOnPhysicalRight(bool collapsed)
     {
-        double sidebarX = 0, windowWidth = 0;
         WpfTestApp.Run(() =>
         {
             ShellViewModel shell = NewShell("admin", out _);
+            if (collapsed)
+            {
+                shell.ToggleSidebarCommand.Execute(null);
+            }
             ShellWindow window = new() { DataContext = shell, Width = 1000, Height = 700, ShowInTaskbar = false };
-            window.Show();
-            window.UpdateLayout();
-            FrameworkElement sidebar = (FrameworkElement)((System.Windows.Controls.Grid)window.Content)
-                .Children.OfType<System.Windows.Controls.Border>()
-                .First(b => System.Windows.Controls.Grid.GetColumn(b) == 1 && System.Windows.Controls.Grid.GetRow(b) == 1);
-            sidebarX = sidebar.TranslatePoint(new Point(0, 0), window).X;
-            windowWidth = window.ActualWidth;
-            window.Close();
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+                var root = Assert.IsType<Grid>(window.Content);
+                var sidebar = Assert.IsType<Border>(window.FindName("Sidebar"));
+                var bar = Assert.IsType<Border>(window.FindName("TopBar"));
+                Assert.Equal(root.ActualWidth, sidebar.TranslatePoint(new Point(), root).X, 1);
+                Assert.Equal(0, sidebar.TranslatePoint(new Point(), root).Y, 1);
+                Assert.Equal(root.ActualHeight, sidebar.ActualHeight, 1);
+                Assert.Equal(root.ActualWidth - sidebar.ActualWidth, bar.ActualWidth, 1);
+                Assert.InRange(Math.Abs(sidebar.ActualWidth - shell.SidebarWidth), 0, 1);
+            }
+            finally
+            {
+                window.Close();
+            }
         });
+    }
 
-        Assert.True(sidebarX > windowWidth / 2, $"sidebar x={sidebarX}, window width={windowWidth}");
+    [Fact]
+    public void PageSearchFiltersOnlyAvailableSidebarEntries()
+    {
+        WpfTestApp.Run(() =>
+        {
+            ShellViewModel shell = NewShell("admin", out _);
+            ShellWindow window = new() { DataContext = shell, ShowInTaskbar = false };
+            try
+            {
+                window.Show();
+                var search = Assert.IsType<Button>(window.FindName("SearchButton"));
+                var query = Assert.IsType<TextBox>(window.FindName("SearchQuery"));
+                var results = Assert.IsType<ListBox>(window.FindName("SearchResults"));
+                search.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                query.Text = "ورقة الغياب الأسبوعية";
+                Assert.Equal("absence-weekly", Assert.IsType<SidebarItem>(results.SelectedItem).PageId);
+                query.Text = "no-such-page";
+                Assert.Empty(results.Items);
+                query.Clear();
+                Assert.Equal(shell.Groups.SelectMany(group => group.Items), results.Items.Cast<SidebarItem>());
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
     }
 }

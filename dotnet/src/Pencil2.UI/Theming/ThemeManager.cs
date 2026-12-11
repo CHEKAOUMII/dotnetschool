@@ -1,4 +1,4 @@
-// F3: Smart 3-mode theme manager:
+// Display mode and dashboard palette are saved together.
 // - AppTheme.Light (default: مريح للعين — Low-glare Muted Pastel & Warm Off-White, Colors.Light.xaml)
 // - AppTheme.Dark (ليلي دافئ — Warm Dark Slate, Colors.Dark.xaml)
 // - AppTheme.Standard (قياسي — Standard Cool-White Light, Colors.Standard.xaml)
@@ -17,11 +17,11 @@ public enum AppTheme
     Standard,
 }
 
+public enum AppPalette { Classic, Blue, Atlas, Plum }
+
 public sealed class ThemeManager
 {
     private const string LightFile = "Colors.Light.xaml";
-    private const string DarkFile = "Colors.Dark.xaml";
-    private const string StandardFile = "Colors.Standard.xaml";
     private const string ThemeFile = "Pencil.xaml";
     private const string ThemesBase = "pack://application:,,,/Pencil2.UI;component/Themes/";
 
@@ -40,14 +40,17 @@ public sealed class ThemeManager
     {
     }
 
-    public ThemeManager(string settingsPath, Action<string, Exception>? logFailure = null)
+    public ThemeManager(string settingsPath, Action<string, Exception>? logFailure = null,
+        AppPalette initialPalette = AppPalette.Classic)
     {
         _settingsPath = settingsPath;
         _logFailure = logFailure;
-        (Current, _reducedMotion) = Load();
+        (Current, _reducedMotion, Palette) = Load(initialPalette);
     }
 
     public AppTheme Current { get; private set; }
+
+    public AppPalette Palette { get; private set; }
 
     public string CurrentLabel => GetThemeLabel(Current);
 
@@ -73,12 +76,35 @@ public sealed class ThemeManager
     public void SetTheme(AppTheme theme)
     {
         Current = theme;
+        if (theme == AppTheme.Standard)
+        {
+            Palette = AppPalette.Classic;
+        }
+        Commit();
+    }
+
+    public void SetPalette(AppPalette palette)
+    {
+        if (!Enum.IsDefined(palette))
+        {
+            throw new ArgumentOutOfRangeException(nameof(palette));
+        }
+        Palette = palette;
+        if (Current == AppTheme.Standard && palette != AppPalette.Classic)
+        {
+            Current = AppTheme.Light;
+        }
+        Commit();
+    }
+
+    private void Commit()
+    {
         Apply(System.Windows.Application.Current?.Resources);
         Save();
         ThemeChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    public void Toggle() => SetTheme(Current == AppTheme.Light ? AppTheme.Dark : AppTheme.Light);
+    public void Toggle() => SetTheme(Current == AppTheme.Dark ? AppTheme.Light : AppTheme.Dark);
 
     public void CycleTheme() => SetTheme(Current switch
     {
@@ -101,16 +127,13 @@ public sealed class ThemeManager
 
         // Registers the pack:// scheme when no Application exists yet (tests, startup).
         _ = PackUriHelper.UriSchemePack;
-        string wanted = Current switch
-        {
-            AppTheme.Dark => DarkFile,
-            AppTheme.Standard => StandardFile,
-            _ => LightFile,
-        };
+        string wanted = Palette == AppPalette.Classic
+            ? $"Colors.{Current}.xaml"
+            : $"Colors.{Palette}.{Current}.xaml";
         var merged = resources.MergedDictionaries;
         var theme = merged.FirstOrDefault(dictionary => HasSource(dictionary, ThemeFile));
         var activePalette = merged.FirstOrDefault(dictionary =>
-            HasSource(dictionary, LightFile) || HasSource(dictionary, DarkFile) || HasSource(dictionary, StandardFile));
+            dictionary.Source?.OriginalString.StartsWith(ThemesBase + "Colors.", StringComparison.OrdinalIgnoreCase) == true);
 
         // WPF refreshes open windows when the application's own merged dictionaries change.
         // Pencil.xaml supplies the default light palette, and other modes override it here.
@@ -161,7 +184,7 @@ public sealed class ThemeManager
         }
     }
 
-    private (AppTheme Theme, bool ReducedMotion) Load()
+    private (AppTheme Theme, bool ReducedMotion, AppPalette Palette) Load(AppPalette initialPalette)
     {
         try
         {
@@ -186,7 +209,11 @@ public sealed class ThemeManager
                 bool reduced = root.TryGetProperty("reducedMotion", out var r)
                     && r.ValueKind is JsonValueKind.True or JsonValueKind.False
                     && r.GetBoolean();
-                return (theme, reduced);
+                AppPalette palette = theme != AppTheme.Standard &&
+                    root.TryGetProperty("palette", out var value) && value.ValueKind == JsonValueKind.String &&
+                    Enum.TryParse<AppPalette>(value.GetString(), true, out var parsed) && Enum.IsDefined(parsed)
+                    ? parsed : AppPalette.Classic;
+                return (theme, reduced, palette);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
@@ -195,7 +222,7 @@ public sealed class ThemeManager
             _logFailure?.Invoke("Failed to load theme settings", ex);
         }
 
-        return (AppTheme.Light, false);
+        return (AppTheme.Light, false, initialPalette);
     }
 
     private void Save()
@@ -216,6 +243,7 @@ public sealed class ThemeManager
             string json = JsonSerializer.Serialize(new
             {
                 theme = themeValue,
+                palette = Palette.ToString().ToLowerInvariant(),
                 reducedMotion = ReducedMotion,
             });
             File.WriteAllText(_settingsPath, json);

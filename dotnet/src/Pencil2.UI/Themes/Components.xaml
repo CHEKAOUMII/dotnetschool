@@ -5,6 +5,37 @@
   <!-- Card, chip, filter panel, drop zone and toast styles. Styles of other dictionaries are referenced
        with DynamicResource so this file stays independent of merge order. -->
 
+  <Style x:Key="Ui.PaletteChoice" TargetType="RadioButton">
+    <Setter Property="Width" Value="40" />
+    <Setter Property="Height" Value="40" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="FocusVisualStyle" Value="{DynamicResource Ui.FocusVisual}" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="RadioButton">
+          <Grid Background="Transparent">
+            <Ellipse x:Name="Ring" Width="32" Height="32" StrokeThickness="2" />
+            <Ellipse Width="24" Height="24" Fill="{TemplateBinding Background}"
+                     Stroke="{DynamicResource Pencil.Navigation.Muted}" />
+            <Path x:Name="Mark" Visibility="Collapsed" FlowDirection="LeftToRight"
+                  HorizontalAlignment="Center" VerticalAlignment="Center"
+                  Stroke="{DynamicResource Pencil.Swatch.Mark}" StrokeThickness="2"
+                  Data="M 0,5 L 4,9 12,0" />
+          </Grid>
+          <ControlTemplate.Triggers>
+            <Trigger Property="IsMouseOver" Value="True">
+              <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Pencil.Navigation.Muted}" />
+            </Trigger>
+            <Trigger Property="IsChecked" Value="True">
+              <Setter TargetName="Ring" Property="Stroke" Value="{DynamicResource Pencil.Navigation.Active}" />
+              <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
+            </Trigger>
+          </ControlTemplate.Triggers>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
+  </Style>
+
   <Style x:Key="Ui.Button.StatFilter" TargetType="Button">
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="BorderBrush" Value="Transparent" />

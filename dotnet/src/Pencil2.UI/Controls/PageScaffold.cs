@@ -10,11 +10,21 @@ namespace Pencil2.UI.Controls;
 public class PageScaffold : ContentControl
 {
     private const double CompactWidth = 760;
+    private const double DashboardCompactWidth = 1080;
 
     private static readonly DependencyPropertyKey IsCompactPropertyKey = DependencyProperty.RegisterReadOnly(
         nameof(IsCompact), typeof(bool), typeof(PageScaffold), new PropertyMetadata(false));
 
     public static readonly DependencyProperty IsCompactProperty = IsCompactPropertyKey.DependencyProperty;
+
+    public static readonly DependencyProperty IsDashboardProperty = DependencyProperty.Register(
+        nameof(IsDashboard), typeof(bool), typeof(PageScaffold), new PropertyMetadata(false));
+
+    public bool IsDashboard
+    {
+        get => (bool)GetValue(IsDashboardProperty);
+        set => SetValue(IsDashboardProperty, value);
+    }
 
     public static readonly DependencyProperty TitleProperty = DependencyProperty.Register(
         nameof(Title), typeof(string), typeof(PageScaffold), new PropertyMetadata(string.Empty));
@@ -93,7 +103,7 @@ public class PageScaffold : ContentControl
         base.OnRenderSizeChanged(sizeInfo);
         if (ActualWidth > 0)
         {
-            bool isCompact = ActualWidth < CompactWidth;
+            bool isCompact = ActualWidth < (IsDashboard ? DashboardCompactWidth : CompactWidth);
             if (IsCompact != isCompact)
             {
                 SetValue(IsCompactPropertyKey, isCompact);

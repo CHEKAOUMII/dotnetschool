@@ -12,7 +12,11 @@ public sealed class ContrastTests
 
     private readonly record struct Rgba(double R, double G, double B, double A);
 
-    public static TheoryData<string> Themes => new() { "Light", "Dark", "Standard" };
+    public static TheoryData<string> Themes => new()
+    {
+        "Light", "Dark", "Standard", "Atlas.Light", "Atlas.Dark",
+        "Blue.Light", "Blue.Dark", "Plum.Light", "Plum.Dark",
+    };
 
     private static Dictionary<string, Rgba> Load(string theme) => LoadPalette($"Colors.{theme}.xaml");
 
@@ -89,6 +93,11 @@ public sealed class ContrastTests
         }
 
         Pair(t, "Primary", "Surface", 4.5, failures);
+        foreach (string role in new[] { "Text", "Muted", "Active" })
+        {
+            Pair(t, "Navigation." + role, "Navigation.Background", 4.5, failures);
+            Pair(t, "Navigation." + role, "Navigation.Surface", 4.5, failures);
+        }
         Pair(t, "Primary", "Background", 4.5, failures);
         Pair(t, "OnPrimary", "Primary", 4.5, failures);
         Pair(t, "OnPrimary", "PrimaryDark", 4.5, failures);

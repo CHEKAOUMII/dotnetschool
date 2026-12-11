@@ -11,6 +11,49 @@ namespace Pencil2.App.Tests.Theming;
 [Collection(WpfUiCollectionDefinition.Name)]
 public sealed class ThemeManagerTests
 {
+    [Theory]
+    [InlineData(AppPalette.Atlas)]
+    [InlineData(AppPalette.Blue)]
+    [InlineData(AppPalette.Plum)]
+    public void DashboardPalettePersistsAcrossNightModeAndCanBeRemoved(AppPalette palette)
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"pencil2-palette-{Guid.NewGuid():N}.json");
+        try
+        {
+            WpfTestApp.Run(() =>
+            {
+                var themes = new ThemeManager(path);
+                var resources = System.Windows.Application.Current.Resources;
+                themes.Apply(resources);
+                Color original = Assert.IsType<SolidColorBrush>(resources["Pencil.Primary"]).Color;
+                try
+                {
+                    themes.SetPalette(palette);
+                    Color day = Assert.IsType<SolidColorBrush>(resources["Pencil.Primary"]).Color;
+                    Assert.NotEqual(original, day);
+                    themes.Toggle();
+                    var saved = new ThemeManager(path);
+                    Assert.Equal(AppTheme.Dark, saved.Current);
+                    Assert.Equal(palette, saved.Palette);
+                    Assert.NotEqual(day, Assert.IsType<SolidColorBrush>(resources["Pencil.Primary"]).Color);
+                    themes.Toggle();
+                    Assert.Equal(day, Assert.IsType<SolidColorBrush>(resources["Pencil.Primary"]).Color);
+                    themes.SetPalette(AppPalette.Classic);
+                    Assert.Equal(original, Assert.IsType<SolidColorBrush>(resources["Pencil.Primary"]).Color);
+                }
+                finally
+                {
+                    themes.SetPalette(AppPalette.Classic);
+                    themes.SetTheme(AppTheme.Light);
+                }
+            });
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
     private static Color Surface(ResourceDictionary resources) =>
         ((SolidColorBrush)resources["Pencil.Surface"]).Color;
 

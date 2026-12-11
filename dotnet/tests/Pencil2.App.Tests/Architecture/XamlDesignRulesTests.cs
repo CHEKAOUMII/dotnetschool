@@ -171,7 +171,9 @@ public sealed partial class XamlDesignRulesTests
         foreach (string file in XamlFiles(uiRoot))
         {
             string fileName = Path.GetFileName(file);
-            if (fileName is "Tokens.xaml" or "GalleryWindow.xaml" or "Colors.Light.xaml" or "Colors.Dark.xaml" or "Colors.Standard.xaml")
+            if (fileName is "Tokens.xaml" or "GalleryWindow.xaml" ||
+                (Path.GetDirectoryName(file) == SolutionPaths.UiThemes &&
+                 fileName.StartsWith("Colors.", StringComparison.Ordinal)))
             {
                 continue;
             }

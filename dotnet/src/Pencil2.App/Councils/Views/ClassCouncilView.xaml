@@ -173,6 +173,7 @@
           </ui:StateView.EmptyAction>
 
           <DataGrid ItemsSource="{Binding FilteredRows}"
+                    FrozenColumnCount="2" ScrollViewer.HorizontalScrollBarVisibility="Auto"
                     SelectedItem="{Binding SelectedRow, Mode=TwoWay}"
                     AutoGenerateColumns="False"
                     CanUserAddRows="False"
@@ -181,61 +182,74 @@
                     SelectionMode="Single"
                     AutomationProperties.Name="جدول قرارات مجلس القسم">
             <DataGrid.Columns>
-              <DataGridTextColumn Header="رمز مسار"
-                                  Binding="{Binding StudentCode}"
-                                  ElementStyle="{StaticResource Ui.Cell.Number}"
-                                  Width="110" />
-              <DataGridTextColumn Header="الاسم الكامل"
-                                  Binding="{Binding StudentName}"
-                                  ElementStyle="{StaticResource Ui.Text.Body}"
-                                  Width="1.6*" />
+              <DataGridTextColumn Header="رمز مسار" Binding="{Binding StudentCode}"
+                                  Width="128" MinWidth="118" SortMemberPath="StudentCode"
+                                  ElementStyle="{StaticResource Ui.Cell.Number}" HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}" />
+              <DataGridTextColumn Header="الاسم الكامل" Binding="{Binding StudentName}"
+                                  Width="1.55*" MinWidth="160" SortMemberPath="StudentName"
+                                  ElementStyle="{StaticResource Ui.Cell.StudentName}" />
               <DataGridTextColumn Header="الدورة 1"
-                                  Binding="{Binding Term1Text}"
+                                  Binding="{Binding Term1Text}" SortMemberPath="Dto.Term1Average"
+                                  HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
                                   ElementStyle="{StaticResource Ui.Cell.Number}"
-                                  Width="80" />
+                                  Width="80" MinWidth="80" />
               <DataGridTextColumn x:Name="Term2Column"
                                   Header="الدورة 2"
-                                  Binding="{Binding Term2Text}"
+                                  Binding="{Binding Term2Text}" SortMemberPath="Dto.Term2Average"
+                                  HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
                                   ElementStyle="{StaticResource Ui.Cell.Number}"
-                                  Width="80" />
+                                  Width="80" MinWidth="80" />
               <DataGridTextColumn x:Name="GeneralAverageColumn"
                                   Header="المعدل العام"
-                                  Binding="{Binding GeneralText}"
+                                  Binding="{Binding GeneralText}" SortMemberPath="Dto.GeneralAverage"
+                                  HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
                                   ElementStyle="{StaticResource Ui.Cell.Number}"
-                                  Width="90" />
-              <DataGridTextColumn Header="رتبة القسم"
-                                  Binding="{Binding ClassRankText}"
-                                  ElementStyle="{StaticResource Ui.Cell.Number}"
-                                  Width="95" />
-              <DataGridTextColumn Header="رتبة المستوى"
-                                  Binding="{Binding LevelRankText}"
-                                  ElementStyle="{StaticResource Ui.Cell.Number}"
-                                  Width="100" />
+                                  Width="90" MinWidth="90" />
+              <DataGridTextColumn Header="رتبة القسم" Binding="{Binding Dto.ClassRank, TargetNullValue=—}"
+                                  Width="115" MinWidth="115" SortMemberPath="Dto.ClassRank"
+                                  ElementStyle="{StaticResource Ui.Cell.Number}" HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}" />
+              <DataGridTextColumn Header="عدد تلاميذ القسم" Binding="{Binding Dto.ClassCohortSize}"
+                                  Width="145" MinWidth="145" SortMemberPath="Dto.ClassCohortSize"
+                                  ElementStyle="{StaticResource Ui.Cell.Number}" HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}" />
+              <DataGridTextColumn Header="تعادل القسم" Binding="{Binding ClassTieText}"
+                                  Width="125" MinWidth="125" SortMemberPath="ClassTieText"
+                                  ElementStyle="{StaticResource Ui.Cell.Ellipsis}" />
+              <DataGridTextColumn Header="رتبة المستوى" Binding="{Binding Dto.LevelRank, TargetNullValue=—}"
+                                  Width="115" MinWidth="115" SortMemberPath="Dto.LevelRank"
+                                  ElementStyle="{StaticResource Ui.Cell.Number}" HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}" />
+              <DataGridTextColumn Header="عدد تلاميذ المستوى" Binding="{Binding Dto.LevelCohortSize}"
+                                  Width="145" MinWidth="145" SortMemberPath="Dto.LevelCohortSize"
+                                  ElementStyle="{StaticResource Ui.Cell.Number}" HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}" />
+              <DataGridTextColumn Header="تعادل المستوى" Binding="{Binding LevelTieText}"
+                                  Width="125" MinWidth="125" SortMemberPath="LevelTieText"
+                                  ElementStyle="{StaticResource Ui.Cell.Ellipsis}" />
               <DataGridTextColumn Header="الميزة"
                                   Binding="{Binding MentionText}"
                                   ElementStyle="{StaticResource Ui.Text.Body}"
-                                  Width="95" />
+                                  Width="95" MinWidth="95" />
               <DataGridTextColumn Header="المؤشر"
                                   Binding="{Binding PassingText}"
                                   ElementStyle="{StaticResource Ui.Text.Body}"
-                                  Width="85" />
+                                  Width="85" MinWidth="85" />
               <DataGridTextColumn Header="قرار المجلس"
                                   Binding="{Binding DecisionLabelText}"
                                   ElementStyle="{StaticResource Ui.Text.BodyStrong}"
-                                  Width="1.2*" />
+                                  Width="1.2*" MinWidth="145" />
               <DataGridTextColumn Header="الوضعية"
                                   Binding="{Binding StateLabel}"
                                   ElementStyle="{StaticResource Ui.Text.Body}"
-                                  Width="95" />
+                                  Width="95" MinWidth="95" />
               <DataGridTextColumn Header="الإصدار"
-                                  Binding="{Binding RevisionText}"
+                                  Binding="{Binding RevisionText}" SortMemberPath="Dto.Revision"
                                   ElementStyle="{StaticResource Ui.Cell.Number}"
-                                  Width="65" />
-              <DataGridTextColumn Header="سبب النقص / الملاحظة"
-                                  Binding="{Binding MissingSummaryText}"
-                                  ElementStyle="{StaticResource Ui.Text.Caption}"
-                                  Width="1.4*" />
-              <DataGridTemplateColumn Header="مراجعة" Width="90">
+                                  Width="65" MinWidth="65" />
+              <DataGridTextColumn Header="سبب النقص" Binding="{Binding MissingSummaryText}"
+                                  Width="1.4*" MinWidth="165" SortMemberPath="MissingSummaryText"
+                                  ElementStyle="{StaticResource Ui.Cell.Ellipsis}" />
+              <DataGridTextColumn Header="ملاحظة المجلس" Binding="{Binding Dto.CouncilNote, TargetNullValue=—}"
+                                  Width="1.4*" MinWidth="165" SortMemberPath="Dto.CouncilNote"
+                                  ElementStyle="{StaticResource Ui.Cell.Ellipsis}" />
+              <DataGridTemplateColumn Header="مراجعة" Width="90" MinWidth="90">
                 <DataGridTemplateColumn.CellTemplate>
                   <DataTemplate>
                     <Button Content="مراجعة"

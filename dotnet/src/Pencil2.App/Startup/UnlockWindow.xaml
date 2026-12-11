@@ -1,6 +1,7 @@
 <Window x:Class="Pencil2.App.Startup.UnlockWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Icon="/Pencil2.App;component/Assets/Nibras.ico"
         Title="فتح قاعدة البيانات" Width="440" SizeToContent="Height"
         WindowStartupLocation="CenterScreen" ResizeMode="NoResize"
         Style="{StaticResource Ui.Window}"

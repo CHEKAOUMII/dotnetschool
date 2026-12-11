@@ -27,7 +27,7 @@
                 <RowDefinition Height="Auto" />
               </Grid.RowDefinitions>
 
-              <Border BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="0,0,0,1" Padding="0,0,0,12" Margin="0,0,0,16">
+              <Border x:Name="HeaderBorder" BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="0,0,0,1" Padding="0,0,0,12" Margin="0,0,0,16">
                 <Grid>
                   <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -41,7 +41,7 @@
                   </Grid.ColumnDefinitions>
                   <StackPanel x:Name="HeaderText" VerticalAlignment="Center">
                     <WrapPanel>
-                      <TextBlock Text="{TemplateBinding Title}" Style="{DynamicResource Ui.Text.Title}"
+                      <TextBlock x:Name="HeaderTitle" Text="{TemplateBinding Title}" Style="{DynamicResource Ui.Text.Title}"
                                  VerticalAlignment="Center"
                                  AutomationProperties.HeadingLevel="Level1" />
                       <Border x:Name="BadgeChip" Style="{DynamicResource Ui.Chip.Primary}" Margin="8,0,0,0"
@@ -72,6 +72,14 @@
             </Grid>
           </Border>
           <ControlTemplate.Triggers>
+            <Trigger Property="IsDashboard" Value="True">
+              <Setter TargetName="HeaderBorder" Property="BorderThickness" Value="0" />
+              <Setter TargetName="HeaderBorder" Property="Padding" Value="0" />
+              <Setter TargetName="HeaderBorder" Property="Margin" Value="0,0,0,24" />
+              <Setter TargetName="HeaderTitle" Property="Style" Value="{DynamicResource Ui.Text.Display}" />
+              <Setter TargetName="HeaderTitle" Property="FontWeight" Value="Bold" />
+              <Setter TargetName="HeaderActions" Property="Margin" Value="8,0,0,0" />
+            </Trigger>
             <Trigger Property="InlineFilters" Value="{x:Null}">
               <Setter TargetName="HeaderInlineFilters" Property="Visibility" Value="Collapsed" />
               <Setter TargetName="HeaderTextColumn" Property="Width" Value="*" />
@@ -91,6 +99,18 @@
               <Setter TargetName="HeaderActions" Property="HorizontalAlignment" Value="Right" />
               <Setter TargetName="HeaderActions" Property="Margin" Value="0,8,0,0" />
             </Trigger>
+            <MultiTrigger>
+              <MultiTrigger.Conditions>
+                <Condition Property="IsDashboard" Value="True" />
+                <Condition Property="IsCompact" Value="True" />
+              </MultiTrigger.Conditions>
+              <Setter TargetName="HeaderInlineFilters" Property="Grid.ColumnSpan" Value="2" />
+              <Setter TargetName="HeaderInlineFilters" Property="HorizontalAlignment" Value="Right" />
+              <Setter TargetName="HeaderActions" Property="Grid.Row" Value="1" />
+              <Setter TargetName="HeaderActions" Property="Grid.Column" Value="2" />
+              <Setter TargetName="HeaderActions" Property="Grid.ColumnSpan" Value="1" />
+              <Setter TargetName="HeaderActions" Property="Margin" Value="8,8,0,0" />
+            </MultiTrigger>
             <Trigger Property="Actions" Value="{x:Null}">
               <Setter TargetName="HeaderActions" Property="Visibility" Value="Collapsed" />
             </Trigger>

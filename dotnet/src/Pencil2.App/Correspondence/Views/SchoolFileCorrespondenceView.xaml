@@ -395,7 +395,7 @@
               </Grid>
             </Border>
 
-            <!-- 6-column checkable queue DataGrid -->
+            <!-- File queue -->
             <ui:StateView Grid.Row="3"
                           IsBusy="{Binding IsBusy}"
                           BusyText="جارٍ تحميل الملفات…"
@@ -412,6 +412,7 @@
               </ui:StateView.EmptyAction>
 
               <DataGrid x:Name="QueueGrid"
+                        FrozenColumnCount="3"
                         Style="{StaticResource Ui.DataGrid.Comfortable}"
                         ItemsSource="{Binding Rows}"
                         SelectedItem="{Binding ActiveQueueRow, Mode=TwoWay}"
@@ -424,8 +425,8 @@
                         ScrollViewer.HorizontalScrollBarVisibility="Auto"
                         AutomationProperties.Name="لائحة الملفات المدرسية">
                 <DataGrid.Columns>
-                  <!-- 1. Checkbox selection -->
-                  <DataGridTemplateColumn Width="48" CanUserResize="False" CanUserSort="False"
+                  <!-- Checkbox selection -->
+                  <DataGridTemplateColumn Width="48" MinWidth="48" CanUserResize="False" CanUserSort="False"
                                           HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}">
                     <DataGridTemplateColumn.HeaderTemplate>
                       <DataTemplate>
@@ -446,27 +447,13 @@
                     </DataGridTemplateColumn.CellTemplate>
                   </DataGridTemplateColumn>
 
-                  <!-- 2. Student: Name + Massar code -->
-                  <DataGridTemplateColumn Header="التلميذ" Width="1.55*" MinWidth="170" SortMemberPath="Candidate.FullName">
-                    <DataGridTemplateColumn.CellTemplate>
-                      <DataTemplate>
-                        <StackPanel Margin="0,8" VerticalAlignment="Center">
-                          <TextBlock Text="{Binding Candidate.FullName}"
-                                     Style="{StaticResource Ui.Text.BodyStrong}"
-                                     TextTrimming="CharacterEllipsis"
-                                     ToolTip="{Binding Candidate.FullName}" />
-                          <TextBlock Text="{Binding Candidate.Transfer.StudentCode}"
-                                     Style="{StaticResource Ui.Text.Caption}"
-                                     FlowDirection="LeftToRight"
-                                     HorizontalAlignment="Left"
-                                     Typography.NumeralAlignment="Tabular"
-                                     Margin="0,4,0,0" />
-                        </StackPanel>
-                      </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                  </DataGridTemplateColumn>
-
-                  <!-- 3. Section badge or quiet dash -->
+                  <DataGridTextColumn Header="رمز مسار" Binding="{Binding Candidate.Transfer.StudentCode}"
+                                      Width="128" MinWidth="118" SortMemberPath="Candidate.Transfer.StudentCode"
+                                      ElementStyle="{StaticResource Ui.Cell.Number}" HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}" />
+                  <DataGridTextColumn Header="الاسم الكامل" Binding="{Binding Candidate.FullName}"
+                                      Width="1.55*" MinWidth="160" SortMemberPath="Candidate.FullName"
+                                      ElementStyle="{StaticResource Ui.Cell.StudentName}" />
+                  <!-- Section badge or quiet dash -->
                   <DataGridTemplateColumn Header="القسم" Width="0.75*" MinWidth="100"
                                           HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
                                           SortMemberPath="Candidate.Section">
@@ -495,20 +482,16 @@
                     </DataGridTemplateColumn.CellTemplate>
                   </DataGridTemplateColumn>
 
-                  <!-- 4. Institution -->
-                  <DataGridTemplateColumn Header="المؤسسة" Width="1.8*" MinWidth="195" SortMemberPath="Candidate.OtherSchool">
-                    <DataGridTemplateColumn.CellTemplate>
-                      <DataTemplate>
-                        <StackPanel Margin="0,8" VerticalAlignment="Center" ToolTip="{Binding Candidate.SchoolLocation}">
-                          <TextBlock Text="{Binding Candidate.OtherSchool}"
-                                     Style="{StaticResource Ui.Text.BodyStrong}"
-                                     TextTrimming="CharacterEllipsis" />
-                        </StackPanel>
-                      </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                  </DataGridTemplateColumn>
-
-                  <!-- 5. Status pill with semantic dot -->
+                  <DataGridTextColumn Header="المؤسسة" Binding="{Binding Candidate.OtherSchool}"
+                                      Width="1.8*" MinWidth="190" SortMemberPath="Candidate.OtherSchool"
+                                      ElementStyle="{StaticResource Ui.Cell.Ellipsis}" />
+                  <DataGridTextColumn Header="المديرية" Binding="{Binding Candidate.Transfer.OtherDirectorate}"
+                                      Width="1.1*" MinWidth="135" SortMemberPath="Candidate.Transfer.OtherDirectorate"
+                                      ElementStyle="{StaticResource Ui.Cell.Ellipsis}" />
+                  <DataGridTextColumn Header="الأكاديمية" Binding="{Binding Candidate.Transfer.OtherAcademy}"
+                                      Width="1.1*" MinWidth="135" SortMemberPath="Candidate.Transfer.OtherAcademy"
+                                      ElementStyle="{StaticResource Ui.Cell.Ellipsis}" />
+                  <!-- Status pill with semantic dot -->
                   <DataGridTemplateColumn Header="الحالة" Width="1.2*" MinWidth="150"
                                           HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
                                           SortMemberPath="Status">
@@ -562,39 +545,23 @@
                     </DataGridTemplateColumn.CellTemplate>
                   </DataGridTemplateColumn>
 
-                  <!-- 6. Authoritative letter reference & date -->
-                  <DataGridTemplateColumn Header="المراسلة" Width="1.05*" MinWidth="130"
-                                          HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
-                                          SortMemberPath="Authoritative.LetterDate">
+                  <DataGridTextColumn Header="رقم المراسلة" Binding="{Binding Authoritative.Reference, FallbackValue=—, TargetNullValue=—}"
+                                      Width="130" MinWidth="130" SortMemberPath="Authoritative.Reference"
+                                      ElementStyle="{StaticResource Ui.Cell.EllipsisCenterLtr}" HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}" />
+                  <DataGridTextColumn Header="تاريخ المراسلة" Binding="{Binding AuthoritativeDateText}"
+                                      Width="130" MinWidth="130" SortMemberPath="Authoritative.LetterDate"
+                                      ElementStyle="{StaticResource Ui.Cell.Number}" HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}" />
+                  <DataGridTemplateColumn Header="السجل" Width="140" MinWidth="140" CanUserSort="False"
+                                          HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}">
                     <DataGridTemplateColumn.CellTemplate>
                       <DataTemplate>
-                        <StackPanel Margin="0,8" HorizontalAlignment="Center" VerticalAlignment="Center"
-                              ToolTip="{Binding TrackingTooltip}">
-                          <StackPanel Visibility="{Binding HasAuthoritative, Converter={StaticResource Ui.BoolToVisibility}}"
-                                      HorizontalAlignment="Center">
-                            <TextBlock Style="{StaticResource Ui.Text.BodyStrong}"
-                                       FlowDirection="LeftToRight"
-                                       HorizontalAlignment="Center"
-                                       Typography.NumeralAlignment="Tabular"
-                                       Text="{Binding Authoritative.Reference}" />
-                            <TextBlock Text="{Binding AuthoritativeDateText}"
-                                       Style="{StaticResource Ui.Text.Caption}"
-                                       FlowDirection="LeftToRight"
-                                       HorizontalAlignment="Center"
-                                       Typography.NumeralAlignment="Tabular"
-                                       Margin="0,4,0,0" />
-                          </StackPanel>
-                          <TextBlock Text="—"
-                                     Style="{StaticResource Ui.Text.Muted}"
-                                     HorizontalAlignment="Center"
-                                     Visibility="{Binding HasHistory, Converter={StaticResource Ui.InverseBoolToVisibility}}" />
-                          <Button Style="{StaticResource Ui.Button.Ghost}"
-                                  Visibility="{Binding HasHistory, Converter={StaticResource Ui.BoolToVisibility}}"
-                                  Content="{Binding DataContext.OpenTransferHistoryLabel, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                  AutomationProperties.Name="{Binding Content, RelativeSource={RelativeSource Self}}"
-                                  Command="{Binding DataContext.OpenTransferHistoryCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
-                                  CommandParameter="{Binding}" />
-                        </StackPanel>
+                        <Button Style="{StaticResource Ui.Button.Ghost}"
+                                Visibility="{Binding HasHistory, Converter={StaticResource Ui.BoolToVisibility}}"
+                                ToolTip="{Binding TrackingTooltip}"
+                                Content="{Binding DataContext.OpenTransferHistoryLabel, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                AutomationProperties.Name="{Binding Content, RelativeSource={RelativeSource Self}}"
+                                Command="{Binding DataContext.OpenTransferHistoryCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                CommandParameter="{Binding}" />
                       </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                   </DataGridTemplateColumn>
@@ -644,7 +611,7 @@
                       AutomationProperties.Name="معاينة سجل المراسلات بصيغة PDF" />
             </Grid>
 
-            <!-- 5-column consolidated register table -->
+            <!-- Register table: Massar code and full name are separate sortable columns -->
             <ui:StateView Grid.Row="1"
                           IsBusy="{Binding IsBusy}"
                           BusyText="جارٍ تحميل السجل…"
@@ -653,6 +620,7 @@
                           EmptyText="اختر تلميذاً في تبويب الملفات لإعداد مراسلة."
                           EmptyIcon="{x:Static ui:Icons.Document}">
               <DataGrid x:Name="HistoryGrid"
+                        FrozenColumnCount="2"
                         Style="{StaticResource Ui.DataGrid.Comfortable}"
                         ItemsSource="{Binding HistoryRows}"
                         SelectedItem="{Binding SelectedHistoryRow, Mode=TwoWay}"
@@ -664,101 +632,61 @@
                         ScrollViewer.HorizontalScrollBarVisibility="Auto"
                         AutomationProperties.Name="سجل مراسلات الملفات المدرسية">
                 <DataGrid.Columns>
-                  <!-- 1. Letter Reference -->
-                  <DataGridTemplateColumn Header="رقم المراسلة" Width="1.15*" MinWidth="135" SortMemberPath="Letter.Reference">
-                    <DataGridTemplateColumn.CellTemplate>
-                      <DataTemplate>
-                        <StackPanel Margin="0,8" VerticalAlignment="Center">
-                          <TextBlock Text="{Binding Letter.Reference}"
-                                     Style="{StaticResource Ui.Text.BodyStrong}"
-                                     FlowDirection="LeftToRight"
-                                     HorizontalAlignment="Left"
-                                     Typography.NumeralAlignment="Tabular" />
-                          <TextBlock Text="{Binding ReferenceDetail}"
-                                     Style="{StaticResource Ui.Text.Caption}"
-                                     TextTrimming="CharacterEllipsis"
-                                     Margin="0,4,0,0"
-                                     Visibility="{Binding ReferenceDetail, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
-                          <TextBlock Text="{Binding VersionLabel}" Style="{StaticResource Ui.Text.Caption}"
-                                     TextWrapping="Wrap" Margin="0,4,0,0" />
-                          <TextBlock Text="{Binding PredecessorLabel}" Style="{StaticResource Ui.Text.Caption}"
-                                     TextWrapping="Wrap" Margin="0,4,0,0"
-                                     Visibility="{Binding PredecessorLabel, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
-                        </StackPanel>
-                      </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                  </DataGridTemplateColumn>
-
-                  <!-- 2. Institution + Student -->
-                  <DataGridTemplateColumn Header="المؤسسة" Width="1.95*" MinWidth="210" SortMemberPath="Letter.RecipientSchool">
-                    <DataGridTemplateColumn.CellTemplate>
-                      <DataTemplate>
-                        <StackPanel Margin="0,8" VerticalAlignment="Center">
-                          <TextBlock Text="{Binding Letter.RecipientSchool}"
-                                     Style="{StaticResource Ui.Text.BodyStrong}"
-                                     TextTrimming="CharacterEllipsis"
-                                     ToolTip="{Binding Letter.RecipientSchool}" />
-                          <TextBlock Text="{Binding StudentSummary}"
-                                     Style="{StaticResource Ui.Text.Caption}"
-                                     TextTrimming="CharacterEllipsis"
-                                     ToolTip="{Binding StudentSummary}"
-                                     Margin="0,4,0,0" />
-                        </StackPanel>
-                      </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                  </DataGridTemplateColumn>
-
-                  <!-- 3. File count in batch -->
-                  <DataGridTemplateColumn Header="عدد الملفات" Width="0.8*" MinWidth="105"
-                                          HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
-                                          SortMemberPath="BatchFileCount">
-                    <DataGridTemplateColumn.CellTemplate>
-                      <DataTemplate>
-                        <Border Margin="0,8"
-                                Padding="8,4"
-                                HorizontalAlignment="Center"
-                                VerticalAlignment="Center"
-                                Background="{DynamicResource Pencil.SurfaceAlt}"
-                                BorderBrush="{DynamicResource Pencil.Border}"
-                                BorderThickness="1"
-                                CornerRadius="{DynamicResource Pencil.RadiusPill}">
-                          <TextBlock Text="{Binding BatchFileCount}"
-                                     Style="{StaticResource Ui.Chip.Text}"
-                                     Foreground="{DynamicResource Pencil.TextMain}"
-                                     Typography.NumeralAlignment="Tabular" />
-                        </Border>
-                      </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                  </DataGridTemplateColumn>
-
-                  <!-- 4. Issue, dispatch and receipt dates -->
-                  <DataGridTemplateColumn Header="التاريخ" Width="1.05*" MinWidth="125"
-                                          HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
-                                          SortMemberPath="Letter.LetterDate">
-                    <DataGridTemplateColumn.CellTemplate>
-                      <DataTemplate>
-                        <StackPanel Margin="0,8" HorizontalAlignment="Center" VerticalAlignment="Center">
-                          <TextBlock Text="{Binding LetterDateText}"
-                                     Style="{StaticResource Ui.Text.BodyStrong}"
-                                     FlowDirection="LeftToRight"
-                                     HorizontalAlignment="Center"
-                                     Typography.NumeralAlignment="Tabular" />
-                          <TextBlock Text="{Binding DispatchDateText}"
-                                     Style="{StaticResource Ui.Text.Caption}"
-                                     HorizontalAlignment="Center"
-                                     Margin="0,4,0,0"
-                                     Visibility="{Binding DispatchDateText, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
-                          <TextBlock Text="{Binding ReceiptDateText}"
-                                     Style="{StaticResource Ui.Text.Caption}"
-                                     HorizontalAlignment="Center"
-                                     Margin="0,4,0,0"
-                                     Visibility="{Binding ReceiptDateText, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
-                        </StackPanel>
-                      </DataTemplate>
-                    </DataGridTemplateColumn.CellTemplate>
-                  </DataGridTemplateColumn>
-
-                  <!-- 5. Status pill -->
+                  <DataGridTextColumn Header="رمز مسار" Binding="{Binding Letter.StudentCode}"
+                                      Width="128" MinWidth="118" SortMemberPath="Letter.StudentCode"
+                                      ElementStyle="{StaticResource Ui.Cell.Number}" HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}" />
+                  <DataGridTextColumn Header="الاسم الكامل" Binding="{Binding Letter.StudentName}"
+                                      Width="1.55*" MinWidth="160" SortMemberPath="Letter.StudentName"
+                                      ElementStyle="{StaticResource Ui.Cell.StudentName}" />
+                  <DataGridTextColumn Header="القسم" Binding="{Binding Letter.Section}"
+                                      Width="100" MinWidth="100" SortMemberPath="Letter.Section"
+                                      ElementStyle="{StaticResource Ui.Cell.EllipsisCenterLtr}" HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}" />
+                  <DataGridTextColumn Header="رقم المراسلة" Binding="{Binding Letter.Reference}"
+                                      Width="130" MinWidth="130" SortMemberPath="Letter.Reference"
+                                      ElementStyle="{StaticResource Ui.Cell.EllipsisCenterLtr}" HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}" />
+                  <DataGridTextColumn Header="تاريخ المراسلة" Binding="{Binding LetterDateText}"
+                                      Width="130" MinWidth="130" SortMemberPath="Letter.LetterDate"
+                                      ElementStyle="{StaticResource Ui.Cell.Number}" HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}" />
+                  <DataGridTextColumn Header="المؤسسة" Binding="{Binding Letter.RecipientSchool}"
+                                      Width="1.8*" MinWidth="190" SortMemberPath="Letter.RecipientSchool"
+                                      ElementStyle="{StaticResource Ui.Cell.Ellipsis}" />
+                  <DataGridTextColumn Header="المديرية" Binding="{Binding Letter.RecipientDirectorate}"
+                                      Width="1.1*" MinWidth="135" SortMemberPath="Letter.RecipientDirectorate"
+                                      ElementStyle="{StaticResource Ui.Cell.Ellipsis}" />
+                  <DataGridTextColumn Header="الأكاديمية" Binding="{Binding Letter.RecipientAcademy}"
+                                      Width="1.1*" MinWidth="135" SortMemberPath="Letter.RecipientAcademy"
+                                      ElementStyle="{StaticResource Ui.Cell.Ellipsis}" />
+                  <DataGridTextColumn Header="عدد الملفات" Binding="{Binding BatchFileCount}"
+                                      Width="110" MinWidth="110" SortMemberPath="BatchFileCount"
+                                      ElementStyle="{StaticResource Ui.Cell.Number}" HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}" />
+                  <DataGridTextColumn Header="نوع الإصدار" Binding="{Binding VersionLabel}"
+                                      Width="135" MinWidth="135" SortMemberPath="VersionLabel"
+                                      ElementStyle="{StaticResource Ui.Cell.Ellipsis}" />
+                  <DataGridTextColumn Header="اعتماد النسخة" Binding="{Binding AuthorityLabel}"
+                                      Width="170" MinWidth="170" SortMemberPath="AuthorityLabel"
+                                      ElementStyle="{StaticResource Ui.Cell.Ellipsis}" />
+                  <DataGridTextColumn Header="المرجع السابق" Binding="{Binding PredecessorReference}"
+                                      Width="140" MinWidth="140" SortMemberPath="PredecessorReference"
+                                      ElementStyle="{StaticResource Ui.Cell.EllipsisCenterLtr}" HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}" />
+                  <DataGridTextColumn Header="رقم الطلب الوارد" Binding="{Binding Letter.IncomingRequestReference, TargetNullValue=—}"
+                                      Width="150" MinWidth="150" SortMemberPath="Letter.IncomingRequestReference"
+                                      ElementStyle="{StaticResource Ui.Cell.EllipsisCenterLtr}" HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}" />
+                  <DataGridTextColumn Header="تاريخ الطلب الوارد" Binding="{Binding Letter.IncomingRequestDate, TargetNullValue=—, StringFormat={}{0:dd/MM/yyyy}}"
+                                      Width="155" MinWidth="155" SortMemberPath="Letter.IncomingRequestDate"
+                                      ElementStyle="{StaticResource Ui.Cell.EllipsisCenterLtr}" HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}" />
+                  <DataGridTextColumn Header="مرجع الإرسال" Binding="{Binding Letter.DispatchReference, TargetNullValue=—}"
+                                      Width="135" MinWidth="135" SortMemberPath="Letter.DispatchReference"
+                                      ElementStyle="{StaticResource Ui.Cell.EllipsisCenterLtr}" HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}" />
+                  <DataGridTextColumn Header="تاريخ الإرسال" Binding="{Binding Letter.DispatchedOn, TargetNullValue=—, StringFormat={}{0:dd/MM/yyyy}}"
+                                      Width="130" MinWidth="130" SortMemberPath="Letter.DispatchedOn"
+                                      ElementStyle="{StaticResource Ui.Cell.EllipsisCenterLtr}" HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}" />
+                  <DataGridTextColumn Header="مرجع التوصل" Binding="{Binding Letter.ReceiptReference, TargetNullValue=—}"
+                                      Width="135" MinWidth="135" SortMemberPath="Letter.ReceiptReference"
+                                      ElementStyle="{StaticResource Ui.Cell.EllipsisCenterLtr}" HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}" />
+                  <DataGridTextColumn Header="تاريخ التوصل" Binding="{Binding Letter.ReceivedOn, TargetNullValue=—, StringFormat={}{0:dd/MM/yyyy}}"
+                                      Width="130" MinWidth="130" SortMemberPath="Letter.ReceivedOn"
+                                      ElementStyle="{StaticResource Ui.Cell.EllipsisCenterLtr}" HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}" />
+                  <!-- Status pill -->
                   <DataGridTemplateColumn Header="الحالة" Width="1.2*" MinWidth="150"
                                           HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
                                           SortMemberPath="Status">

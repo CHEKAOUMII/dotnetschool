@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:shell="clr-namespace:Pencil2.App.Shell"
         xmlns:ui="urn:pencil2-ui"
+        Icon="/Pencil2.App;component/Assets/Nibras.ico"
         Title="{Binding SchoolTitle, FallbackValue='برنامج التدبير المدرسي'}"
         Width="1280" Height="800"
         Style="{StaticResource Ui.Window}"
@@ -12,7 +13,7 @@
   <Window.Resources>
     <Style x:Key="Sidebar.Button" TargetType="Button">
       <Setter Property="Background" Value="Transparent" />
-      <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
+      <Setter Property="Foreground" Value="{DynamicResource Pencil.Navigation.Text}" />
       <Setter Property="FontSize" Value="{DynamicResource Pencil.FontSize.Body}" />
       <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeight}" />
       <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -28,17 +29,20 @@
                                   HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                   VerticalAlignment="Center" />
                 <Rectangle x:Name="ActiveMarker" Width="3" HorizontalAlignment="Left" Margin="4,8"
-                           Fill="{DynamicResource Pencil.Primary}" RadiusX="1.5" RadiusY="1.5"
+                           Fill="{DynamicResource Pencil.Navigation.Active}" RadiusX="1.5" RadiusY="1.5"
                            Visibility="Collapsed" IsHitTestVisible="False" />
               </Grid>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Root" Property="Background" Value="{DynamicResource Pencil.PrimaryMist}" />
+                <Setter TargetName="Root" Property="Background" Value="{DynamicResource Pencil.Navigation.Highlight}" />
               </Trigger>
               <Trigger Property="ui:Selection.IsSelected" Value="True">
                 <Setter TargetName="ActiveMarker" Property="Visibility" Value="Visible" />
               </Trigger>
+              <DataTrigger Binding="{Binding IsDirect}" Value="True">
+                <Setter TargetName="ActiveMarker" Property="Visibility" Value="Collapsed" />
+              </DataTrigger>
               <Trigger Property="IsPressed" Value="True">
                 <Setter TargetName="Root" Property="Background" Value="{DynamicResource Pencil.FocusRing}" />
               </Trigger>
@@ -51,8 +55,8 @@
       </Setter>
       <Style.Triggers>
         <Trigger Property="ui:Selection.IsSelected" Value="True">
-          <Setter Property="Background" Value="{DynamicResource Pencil.PrimaryMist}" />
-          <Setter Property="Foreground" Value="{DynamicResource Pencil.Primary}" />
+          <Setter Property="Background" Value="{DynamicResource Pencil.Navigation.Highlight}" />
+          <Setter Property="Foreground" Value="{DynamicResource Pencil.Navigation.Active}" />
           <Setter Property="FontWeight" Value="SemiBold" />
         </Trigger>
       </Style.Triggers>
@@ -61,23 +65,24 @@
     <Style x:Key="Sidebar.Item" TargetType="Button" BasedOn="{StaticResource Sidebar.Button}">
       <Setter Property="Padding" Value="16,4,8,4" />
       <Setter Property="MinHeight" Value="{DynamicResource Pencil.ControlHeightCompact}" />
-      <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMuted}" />
+      <Setter Property="Foreground" Value="{DynamicResource Pencil.Navigation.Muted}" />
       <Style.Triggers>
         <DataTrigger Binding="{Binding IsActive}" Value="True">
           <Setter Property="ui:Selection.IsSelected" Value="True" />
-          <Setter Property="Foreground" Value="{DynamicResource Pencil.Primary}" />
+          <Setter Property="Foreground" Value="{DynamicResource Pencil.Navigation.Active}" />
         </DataTrigger>
       </Style.Triggers>
     </Style>
 
     <Style x:Key="Sidebar.Header" TargetType="Button" BasedOn="{StaticResource Sidebar.Button}">
-      <Setter Property="Padding" Value="12,4" />
+      <Setter Property="Padding" Value="12,8" />
+      <Setter Property="MinHeight" Value="{DynamicResource Pencil.RowHeightComfortable}" />
       <Style.Triggers>
         <DataTrigger Binding="{Binding ShowItems}" Value="True">
           <Setter Property="FontWeight" Value="SemiBold" />
         </DataTrigger>
         <DataTrigger Binding="{Binding HasActive}" Value="True">
-          <Setter Property="Foreground" Value="{DynamicResource Pencil.Primary}" />
+          <Setter Property="Foreground" Value="{DynamicResource Pencil.Navigation.Active}" />
           <Setter Property="FontWeight" Value="SemiBold" />
         </DataTrigger>
         <MultiDataTrigger>
@@ -105,14 +110,14 @@
                 <ColumnDefinition Width="16" />
               </Grid.ColumnDefinitions>
               <TextBlock Text="{Binding Glyph}" Style="{DynamicResource Ui.Icon}" HorizontalAlignment="Center" />
-              <TextBlock Grid.Column="1" Text="{Binding Title}" Margin="8,0"
+              <TextBlock Grid.Column="1" Text="{Binding Title}" Margin="8,0" FontWeight="Bold"
                          VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
               <TextBlock x:Name="Chevron" Grid.Column="2" Text="{x:Static ui:Icons.ChevronDown}"
                          Style="{DynamicResource Ui.Icon}" FontSize="{DynamicResource Pencil.IconSize.Small}"
-                         HorizontalAlignment="Center" Foreground="{DynamicResource Pencil.TextMuted}" />
+                         HorizontalAlignment="Center" Foreground="{DynamicResource Pencil.Navigation.Muted}" />
             </Grid>
           </Button>
-          <Border BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="1,0,0,0"
+          <Border BorderBrush="{DynamicResource Pencil.Navigation.Border}" BorderThickness="1,0,0,0"
                   Margin="24,0,8,8" Padding="8,0,0,0"
                   Visibility="{Binding ShowItems, Converter={StaticResource Ui.BoolToVisibility}}">
             <ItemsControl ItemsSource="{Binding Items}">
@@ -132,8 +137,8 @@
       </Border>
       <DataTemplate.Triggers>
         <DataTrigger Binding="{Binding ShowItems}" Value="True">
-          <Setter TargetName="GroupSurface" Property="Background" Value="{DynamicResource Pencil.Surface}" />
-          <Setter TargetName="GroupSurface" Property="BorderBrush" Value="{DynamicResource Pencil.Border}" />
+          <Setter TargetName="GroupSurface" Property="Background" Value="{DynamicResource Pencil.Navigation.Surface}" />
+          <Setter TargetName="GroupSurface" Property="BorderBrush" Value="{DynamicResource Pencil.Navigation.Border}" />
           <Setter TargetName="Chevron" Property="Text" Value="{x:Static ui:Icons.ChevronUp}" />
         </DataTrigger>
         <DataTrigger Binding="{Binding IsDirect}" Value="True">
@@ -159,7 +164,7 @@
     </DataTemplate>
 
     <Style x:Key="Sidebar.Groups" TargetType="ItemsControl">
-      <Setter Property="Margin" Value="8,8" />
+      <Setter Property="Margin" Value="8,16" />
       <Setter Property="ItemTemplate" Value="{StaticResource Sidebar.GroupExpanded}" />
       <Style.Triggers>
         <DataTrigger Binding="{Binding IsSidebarCollapsed}" Value="True">
@@ -182,75 +187,88 @@
       <ColumnDefinition Width="Auto" />
     </Grid.ColumnDefinitions>
 
-    <!-- Top bar: sidebar toggle, school identity, year & cycle switchers on the right; theme toggle & backup on the left -->
-    <Border Grid.Row="0" Grid.ColumnSpan="2" FlowDirection="RightToLeft"
+    <Border x:Name="TopBar" Grid.Column="0" FlowDirection="RightToLeft" MinHeight="76"
             Background="{DynamicResource Pencil.Sidebar}"
             BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="0,0,0,1"
-            Padding="16,8">
-      <Grid>
+            Padding="32,8" SizeChanged="TopBarSizeChanged">
+      <Grid VerticalAlignment="Center">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
         <Grid.ColumnDefinitions>
-          <ColumnDefinition Width="Auto" />
-          <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="*" />
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="Auto" />
           <ColumnDefinition Width="Auto" />
         </Grid.ColumnDefinitions>
-        <Button Grid.Column="0" Style="{StaticResource Ui.Button.Icon}"
-                Command="{Binding ToggleSidebarCommand}" Margin="0,0,12,0"
-                ToolTip="{Binding ToggleSidebarLabel}"
-                AutomationProperties.Name="{Binding ToggleSidebarLabel}">
+        <Button Style="{StaticResource Ui.Button.Icon}" Foreground="{DynamicResource Pencil.TextMuted}"
+                Command="{Binding ToggleSidebarCommand}" Margin="0,0,12,0" VerticalAlignment="Center"
+                ToolTip="{Binding ToggleSidebarLabel}" AutomationProperties.Name="{Binding ToggleSidebarLabel}">
           <TextBlock Text="{x:Static ui:Icons.Menu}" Style="{DynamicResource Ui.Icon}" />
         </Button>
-        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-          <Border Width="{DynamicResource Pencil.ControlHeight}" Height="{DynamicResource Pencil.ControlHeight}"
-                  CornerRadius="{DynamicResource Pencil.RadiusSm}"
-                  Background="{DynamicResource Pencil.Primary}" Margin="0,0,12,0" VerticalAlignment="Center">
-            <TextBlock Text="{x:Static ui:Icons.People}" Style="{DynamicResource Ui.Icon}"
-                       Foreground="{DynamicResource Pencil.OnPrimary}"
-                       HorizontalAlignment="Center" VerticalAlignment="Center" />
-          </Border>
-          <StackPanel Orientation="Vertical" VerticalAlignment="Center">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-              <TextBlock x:Name="SchoolNameText" Text="{Binding SchoolName}" Style="{DynamicResource Ui.Text.Subtitle}" VerticalAlignment="Center" />
-              <Border Style="{StaticResource Ui.Chip.Primary}" Margin="8,0,0,0" VerticalAlignment="Center">
-                <TextBlock Text="منظومة مسار" Style="{StaticResource Ui.Chip.Text}" />
-              </Border>
-            </StackPanel>
-            <TextBlock x:Name="SchoolTypeText" Text="{Binding SchoolSubtitle}" Style="{DynamicResource Ui.Text.Caption}" />
-          </StackPanel>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+          <TextBlock x:Name="SchoolNameText" Text="{Binding SchoolName}" Style="{DynamicResource Ui.Text.Subtitle}"
+                     TextTrimming="CharacterEllipsis" ToolTip="{Binding SchoolName}" FontWeight="Bold" />
+          <DockPanel Margin="0,4,0,0"
+                     Visibility="{Binding SchoolSubtitle, Converter={StaticResource Ui.NullOrEmptyToVisibility}, FallbackValue=Collapsed}">
+            <Path Width="12" Height="14" Stretch="Uniform" VerticalAlignment="Center" Margin="0,0,4,0"
+                  Stroke="{DynamicResource Pencil.TextMuted}" StrokeThickness="1.2"
+                  Data="M6 13 C5 12 1 8 1 6 A5 5 0 1 1 11 6 C11 8 7 12 6 13 Z M8 6 A2 2 0 1 1 4 6 A2 2 0 1 1 8 6 Z" />
+            <TextBlock x:Name="SchoolTypeText" Text="{Binding SchoolSubtitle}" Style="{DynamicResource Ui.Text.Caption}"
+                       TextTrimming="CharacterEllipsis" ToolTip="{Binding SchoolSubtitle}" />
+          </DockPanel>
         </StackPanel>
-        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-          <Border Width="1" Height="24" Background="{DynamicResource Pencil.Border}"
-                  Margin="16,0" VerticalAlignment="Center" />
-          <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,16,0">
-            <TextBlock Text="{Binding SchoolYearLabel}" Style="{DynamicResource Ui.Text.Muted}"
-                       VerticalAlignment="Center" Margin="0,0,8,0" />
-            <ComboBox x:Name="SchoolYearSwitch" Width="130"
-                      FlowDirection="LeftToRight"
-                      ItemsSource="{Binding SchoolYearOptions}"
+        <StackPanel x:Name="SessionSwitches" Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+          <Grid>
+            <ComboBox x:Name="SchoolYearSwitch" Style="{StaticResource Ui.ComboBox.Header}" MinWidth="128"
+                      ItemsSource="{Binding SchoolYearOptions}" ToolTip="{Binding SelectedSchoolYearStateText}"
                       SelectedItem="{Binding SelectedSchoolYear, Mode=OneWay}"
                       SelectionChanged="SchoolYearSwitch_SelectionChanged"
-                      AutomationProperties.Name="{Binding SchoolYearLabel}" />
-            <Border Style="{StaticResource Ui.Chip.Neutral}" Margin="8,0,0,0" VerticalAlignment="Center"
-                    Visibility="{Binding SelectedSchoolYearStateText, Converter={StaticResource Ui.NullOrEmptyToVisibility}, FallbackValue=Collapsed}">
-              <TextBlock Text="{Binding SelectedSchoolYearStateText}" Style="{StaticResource Ui.Chip.Text}" />
-            </Border>
-          </StackPanel>
-          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <TextBlock Text="{Binding SwitcherLabel, FallbackValue='السلك'}" Style="{DynamicResource Ui.Text.Muted}"
-                       VerticalAlignment="Center" Margin="0,0,8,0" />
-            <ComboBox x:Name="CycleSwitch" Width="168"
+                      AutomationProperties.Name="{Binding SchoolYearLabel}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate><TextBlock Text="{Binding}" FlowDirection="LeftToRight" /></DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <TextBlock Text="{x:Static ui:Icons.Calendar}" Style="{StaticResource Ui.Icon}"
+                       HorizontalAlignment="Left" IsHitTestVisible="False" Margin="8,0" />
+          </Grid>
+          <Grid Margin="12,0,0,0">
+            <ComboBox x:Name="CycleSwitch" Style="{StaticResource Ui.ComboBox.Header}" MinWidth="144"
                       AutomationProperties.Name="{Binding EducationCycleLabel}"
                       ItemsSource="{Binding CycleOptions}"
                       SelectedItem="{Binding SelectedCycle, Mode=OneWay}"
                       DisplayMemberPath="Label"
                       SelectionChanged="CycleSwitch_SelectionChanged" />
-          </StackPanel>
+            <TextBlock Text="{x:Static ui:Icons.Education}" Style="{StaticResource Ui.Icon}"
+                       HorizontalAlignment="Left" IsHitTestVisible="False" Margin="8,0" />
+          </Grid>
+          <Border x:Name="SessionDivider" Width="1" Height="24" Background="{DynamicResource Pencil.Border}" Margin="12,0" />
         </StackPanel>
+        <Button x:Name="SearchButton" Grid.Column="3" Style="{StaticResource Ui.Button.Icon}"
+                Foreground="{DynamicResource Pencil.TextMuted}" Margin="0,0,12,0"
+                Click="OpenPageSearch" ToolTip="بحث في الصفحات (Ctrl+K)" AutomationProperties.Name="بحث في الصفحات">
+          <TextBlock Text="{x:Static ui:Icons.Search}" Style="{DynamicResource Ui.Icon}" />
+        </Button>
+        <Popup x:Name="PageSearch" PlacementTarget="{Binding ElementName=SearchButton}" Placement="Bottom"
+               StaysOpen="False" AllowsTransparency="True" Opened="FocusPageSearch">
+          <Border Width="336" Padding="12" Margin="0,8,0,0" Background="{DynamicResource Pencil.Surface}"
+                  BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="1" CornerRadius="{DynamicResource Pencil.RadiusMd}">
+            <StackPanel KeyboardNavigation.TabNavigation="Cycle" PreviewKeyDown="SearchKeyDown">
+              <TextBox x:Name="SearchQuery" ui:Placeholder.Text="بحث في الصفحات" TextChanged="FilterPages"
+                       AutomationProperties.Name="بحث في الصفحات" />
+              <ListBox x:Name="SearchResults" MaxHeight="288" Margin="0,8,0,0" BorderThickness="0"
+                       Background="Transparent" Foreground="{DynamicResource Pencil.TextMain}"
+                       AutomationProperties.Name="نتائج البحث" DisplayMemberPath="Title"
+                       MouseLeftButtonUp="ChooseSearchResult" />
+              <TextBlock Text="لا توجد صفحات مطابقة" Style="{StaticResource Ui.Text.Muted}"
+                         Visibility="{Binding HasItems, ElementName=SearchResults, Converter={StaticResource Ui.InverseBoolToVisibility}}" />
+            </StackPanel>
+          </Border>
+        </Popup>
         <Button Grid.Column="4" Style="{StaticResource Ui.Button.Icon}"
-                Command="{Binding ToggleThemeCommand}" Margin="0,0,0,0"
+                Command="{Binding ToggleThemeCommand}" Foreground="{DynamicResource Pencil.TextMuted}"
                 ToolTip="{x:Static ui:UiText.ThemeTooltip}"
                 AutomationProperties.Name="{x:Static ui:UiText.ThemeTooltip}">
           <Button.ContextMenu>
@@ -270,53 +288,101 @@
                         IsChecked="{Binding IsStandardTheme, Mode=OneWay}" />
             </ContextMenu>
           </Button.ContextMenu>
-          <TextBlock Text="{Binding ThemeGlyph, FallbackValue={x:Static ui:Icons.Theme}}" Style="{DynamicResource Ui.Icon}" />
-        </Button>
-        <Button x:Name="BackupButton" Grid.Column="5" Style="{StaticResource Ui.Button.Secondary}"
-                Command="{Binding BackupCommand}" Margin="8,0,0,0"
-                ToolTip="{Binding BackupButtonTooltip}"
-                AutomationProperties.Name="{Binding BackupButtonLabel}"
-                Visibility="{Binding CanBackup, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
-          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <TextBlock Text="{x:Static ui:Icons.Save}" Style="{DynamicResource Ui.Icon}"
-                       VerticalAlignment="Center" Margin="0,0,8,0" />
-            <TextBlock Text="{Binding BackupButtonLabel}" Style="{DynamicResource Ui.Text.Body}"
-                       VerticalAlignment="Center" />
-          </StackPanel>
-        </Button>
-        <Button x:Name="LogoutButton" Grid.Column="6" Style="{StaticResource Ui.Button.Secondary}"
-                Command="{Binding LogoutCommand}" Margin="8,0,0,0"
-                ToolTip="{Binding LogoutButtonTooltip}"
-                AutomationProperties.Name="{Binding LogoutButtonLabel}"
-                Visibility="{Binding CanLogout, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
-          <TextBlock Text="{Binding LogoutButtonLabel}" Style="{DynamicResource Ui.Text.Body}"
-                     VerticalAlignment="Center" />
+          <TextBlock Text="{Binding ThemeGlyph, FallbackValue={x:Static ui:Icons.Moon}}" Style="{DynamicResource Ui.Icon}"
+                     RenderTransformOrigin="0.5,0.5">
+            <TextBlock.RenderTransform><ScaleTransform ScaleX="-1" /></TextBlock.RenderTransform>
+          </TextBlock>
         </Button>
       </Grid>
     </Border>
 
-    <!-- Sidebar: right edge, 230px expanded / 62px icon rail -->
-    <Border Grid.Row="1" Grid.Column="1" FlowDirection="RightToLeft"
-            Width="{Binding SidebarWidth}" Background="{DynamicResource Pencil.Sidebar}"
-            BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="0,0,1,0">
+    <Border x:Name="Sidebar" Grid.RowSpan="2" Grid.Column="1" FlowDirection="RightToLeft"
+            Width="{Binding SidebarWidth}" Background="{DynamicResource Pencil.Navigation.Background}"
+            BorderBrush="{DynamicResource Pencil.Navigation.Border}" BorderThickness="0,0,1,0">
       <DockPanel LastChildFill="True">
+        <StackPanel DockPanel.Dock="Top" Height="76" Orientation="Horizontal">
+          <StackPanel.Style>
+            <Style TargetType="StackPanel">
+              <Setter Property="Margin" Value="24,0" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsSidebarCollapsed}" Value="True">
+                  <Setter Property="Margin" Value="8,0" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </StackPanel.Style>
+          <Viewbox Width="42" FlowDirection="LeftToRight" VerticalAlignment="Center">
+            <Canvas Width="48" Height="45">
+              <Path Fill="{DynamicResource Pencil.Navigation.BookLeft}" Data="M2 13 Q13 13 22 21 V42 Q13 35 2 35Z M9 5 Q19 7 23 16 Q16 11 9 10Z M39 5 Q29 7 25 16 Q32 11 39 10Z" />
+              <Path Fill="{DynamicResource Pencil.Navigation.BookRight}" Data="M46 13 Q35 13 26 21 V42 Q35 35 46 35Z" />
+              <Ellipse Canvas.Left="20" Canvas.Top="1" Width="8" Height="8" Fill="{DynamicResource Pencil.Navigation.BookDot}" />
+            </Canvas>
+          </Viewbox>
+          <TextBlock Text="نبراس" Margin="12,0,0,0" FontSize="{DynamicResource Pencil.FontSize.Brand}" FontWeight="Bold"
+                     Foreground="{DynamicResource Pencil.Navigation.Text}" VerticalAlignment="Center"
+                     Visibility="{Binding IsSidebarCollapsed, Converter={StaticResource Ui.InverseBoolToVisibility}}" />
+        </StackPanel>
         <Border DockPanel.Dock="Bottom"
-                BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="0,1,0,0"
+                BorderBrush="{DynamicResource Pencil.Navigation.Border}" BorderThickness="0,1,0,0"
                 Padding="12">
           <StackPanel>
+            <Button x:Name="BackupButton" Style="{StaticResource Sidebar.Button}" Padding="8,4" Margin="0,0,0,8"
+                    Command="{Binding BackupCommand}" ToolTip="{Binding BackupButtonTooltip}"
+                    AutomationProperties.Name="{Binding BackupButtonLabel}"
+                    Visibility="{Binding CanBackup, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{x:Static ui:Icons.Save}" Style="{StaticResource Ui.Icon}" />
+                <TextBlock Text="{Binding BackupButtonLabel}" VerticalAlignment="Center" Margin="8,0,0,0"
+                           Visibility="{Binding IsSidebarCollapsed, Converter={StaticResource Ui.InverseBoolToVisibility}}" />
+              </StackPanel>
+            </Button>
+            <Button x:Name="LogoutButton" Style="{StaticResource Sidebar.Button}" Padding="8,4" Margin="0,0,0,8"
+                    Command="{Binding LogoutCommand}" ToolTip="{Binding LogoutButtonTooltip}"
+                    AutomationProperties.Name="{Binding LogoutButtonLabel}"
+                    Visibility="{Binding CanLogout, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
+              <StackPanel Orientation="Horizontal">
+                <TextBlock Text="{x:Static ui:Icons.SignOut}" Style="{StaticResource Ui.Icon}" />
+                <TextBlock Text="{Binding LogoutButtonLabel}" VerticalAlignment="Center" Margin="8,0,0,0"
+                           Visibility="{Binding IsSidebarCollapsed, Converter={StaticResource Ui.InverseBoolToVisibility}}" />
+              </StackPanel>
+            </Button>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,8"
+                        AutomationProperties.Name="ألوان التطبيق"
+                        Visibility="{Binding IsSidebarCollapsed, Converter={StaticResource Ui.InverseBoolToVisibility}}">
+              <RadioButton Style="{StaticResource Ui.PaletteChoice}" GroupName="Palette"
+                           ToolTip="الألوان الأصلية" AutomationProperties.Name="الألوان الأصلية"
+                           Command="{Binding SelectPaletteCommand}" CommandParameter="Classic"
+                           IsChecked="{Binding IsClassicPalette, Mode=OneWay}"
+                           Background="{DynamicResource Pencil.Swatch.Classic}" />
+              <RadioButton Style="{StaticResource Ui.PaletteChoice}" GroupName="Palette"
+                           ToolTip="الأزرق والفيروزي" AutomationProperties.Name="الأزرق والفيروزي"
+                           Command="{Binding SelectPaletteCommand}" CommandParameter="Blue"
+                           IsChecked="{Binding IsBluePalette, Mode=OneWay}"
+                           Background="{DynamicResource Pencil.Swatch.Blue}" />
+              <RadioButton Style="{StaticResource Ui.PaletteChoice}" GroupName="Palette"
+                           ToolTip="الأخضر والزعفراني" AutomationProperties.Name="الأخضر والزعفراني"
+                           Command="{Binding SelectPaletteCommand}" CommandParameter="Atlas"
+                           IsChecked="{Binding IsAtlasPalette, Mode=OneWay}"
+                           Background="{DynamicResource Pencil.Swatch.Atlas}" />
+              <RadioButton Style="{StaticResource Ui.PaletteChoice}" GroupName="Palette"
+                           ToolTip="البنفسجي والمشمشي" AutomationProperties.Name="البنفسجي والمشمشي"
+                           Command="{Binding SelectPaletteCommand}" CommandParameter="Plum"
+                           IsChecked="{Binding IsPlumPalette, Mode=OneWay}"
+                           Background="{DynamicResource Pencil.Swatch.Plum}" />
+            </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
                         ToolTip="قاعدة البيانات المحلية نشطة"
                         Visibility="{Binding IsLocalMode, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Visible}">
               <Ellipse Width="8" Height="8" Fill="{DynamicResource Pencil.Success}" VerticalAlignment="Center" />
-              <TextBlock Text="قاعدة البيانات المحلية نشطة" Style="{DynamicResource Ui.Text.Caption}"
+              <TextBlock Text="قاعدة البيانات المحلية نشطة" Style="{DynamicResource Ui.Text.Caption}" Foreground="{DynamicResource Pencil.Navigation.Muted}"
                          Margin="8,0,0,0" VerticalAlignment="Center"
                          Visibility="{Binding IsSidebarCollapsed, Converter={StaticResource Ui.InverseBoolToVisibility}}" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
                         ToolTip="{Binding PilotStatusBanner}"
                         Visibility="{Binding IsPilotMode, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
-              <Ellipse Width="8" Height="8" Fill="{DynamicResource Pencil.Primary}" VerticalAlignment="Center" />
-              <TextBlock Text="{Binding PilotStatusBanner}" Style="{DynamicResource Ui.Text.Caption}"
+              <Ellipse Width="8" Height="8" Fill="{DynamicResource Pencil.Navigation.Active}" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding PilotStatusBanner}" Style="{DynamicResource Ui.Text.Caption}" Foreground="{DynamicResource Pencil.Navigation.Muted}"
                          Margin="8,0,0,0" VerticalAlignment="Center"
                          Visibility="{Binding IsSidebarCollapsed, Converter={StaticResource Ui.InverseBoolToVisibility}}" />
             </StackPanel>
