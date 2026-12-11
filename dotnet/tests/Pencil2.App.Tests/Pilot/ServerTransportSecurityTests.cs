@@ -5,7 +5,6 @@ using System.Net.Http;
 using System.Net.Http.Json;
 using System.Net.Security;
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Security.AccessControl;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -543,7 +542,7 @@ public sealed class ServerTransportSecurityTests
     [Fact]
     public void PackagingScriptSupportsProductionTransportAndPreinstalledSigning()
     {
-        string script = File.ReadAllText(PackagingScriptPath());
+        string script = File.ReadAllText(Path.Combine(SolutionPaths.Root, "package-win-x64.ps1"));
 
         Assert.Contains("AllowedServerOrigins", script);
         Assert.Contains("CertificateSpkiPinsSha256Base64", script);
@@ -572,10 +571,6 @@ public sealed class ServerTransportSecurityTests
 
         return Convert.ToBase64String(SHA256.HashData(writer.Encode().ToArray()));
     }
-
-    private static string PackagingScriptPath([CallerFilePath] string path = "") =>
-        Path.GetFullPath(Path.Combine(
-            Path.GetDirectoryName(path)!, "..", "..", "..", "package-win-x64.ps1"));
 
     private sealed class StubHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler
     {

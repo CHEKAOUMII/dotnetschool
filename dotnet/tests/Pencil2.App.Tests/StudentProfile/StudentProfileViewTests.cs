@@ -64,6 +64,9 @@ public sealed class StudentProfileViewTests
         };
         await vm.LoadAsync();
         StudentProfileView view = new() { DataContext = vm };
+        var layout = Assert.IsType<Grid>(view.FindName("ProfileLayout"));
+        // Keep the initial breakpoint independent of the CI display size.
+        layout.Width = 1200;
         Window window = new() { Content = view, Width = 1400, Height = 900, ShowInTaskbar = false };
         try
         {
@@ -114,7 +117,6 @@ public sealed class StudentProfileViewTests
             Assert.Contains(choices, button => Equals(button.Content, "أعراض ذهانية"));
             Assert.Contains(choices, button => Equals(button.Content, "تفارق / انفصال"));
             Assert.All(choices, button => Assert.False(string.IsNullOrWhiteSpace(AutomationProperties.GetName(button))));
-            var layout = Assert.IsType<Grid>(view.FindName("ProfileLayout"));
             var main = Assert.IsType<TabControl>(view.FindName("MainContent"));
             var side = Assert.IsType<StackPanel>(view.FindName("SideContent"));
             Assert.Equal(0, Grid.GetRow(main));

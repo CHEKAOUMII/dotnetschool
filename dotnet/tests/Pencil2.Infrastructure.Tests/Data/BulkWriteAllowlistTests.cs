@@ -1,8 +1,8 @@
 // Task 8: EF bulk writes bypass both soft delete and the audit interceptor.
 // Infrastructure must use tracked changes instead; an EF ExecuteDelete/ExecuteUpdate
 // is only allowed when this list records the file and a D-HP decision for it.
-using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
+using Pencil2.TestSupport;
 using Xunit;
 
 namespace Pencil2.Infrastructure.Tests.Data;
@@ -93,7 +93,7 @@ public sealed class BulkWriteAllowlistTests
     [Fact]
     public void InfrastructureHasNoUnapprovedBulkDeleteOrUpdateCalls()
     {
-        string solutionRoot = FindSolutionRoot();
+        string solutionRoot = SolutionDirectory.Root;
         string sourceRoot = Path.Combine(solutionRoot, "src", "Pencil2.Infrastructure");
         var offenders = new List<string>();
 
@@ -127,7 +127,7 @@ public sealed class BulkWriteAllowlistTests
     [Fact]
     public void InfrastructureHasNoUnapprovedRawSqlCalls()
     {
-        string solutionRoot = FindSolutionRoot();
+        string solutionRoot = SolutionDirectory.Root;
         string sourceRoot = Path.Combine(solutionRoot, "src", "Pencil2.Infrastructure");
         var offenders = new List<string>();
 
@@ -162,7 +162,7 @@ public sealed class BulkWriteAllowlistTests
     [Fact]
     public void InfrastructureHasNoUnapprovedCommandTextWrites()
     {
-        string solutionRoot = FindSolutionRoot();
+        string solutionRoot = SolutionDirectory.Root;
         string sourceRoot = Path.Combine(solutionRoot, "src", "Pencil2.Infrastructure");
         var offenders = new List<string>();
 
@@ -197,7 +197,7 @@ public sealed class BulkWriteAllowlistTests
     [Fact]
     public void EveryAllowlistEntryNamesADecisionAndAnExistingFile()
     {
-        string solutionRoot = FindSolutionRoot();
+        string solutionRoot = SolutionDirectory.Root;
         Assert.All(Allowlist, entry => AssertAllowlisted(solutionRoot, entry));
         Assert.All(RawSqlAllowlist, entry => AssertAllowlisted(solutionRoot, entry));
         Assert.All(CommandTextAllowlist, entry => AssertAllowlisted(solutionRoot, entry));
@@ -336,19 +336,6 @@ public sealed class BulkWriteAllowlistTests
         return trimmed.StartsWith("//", StringComparison.Ordinal)
             || trimmed.StartsWith('*')
             || trimmed.StartsWith("/*", StringComparison.Ordinal);
-    }
-
-    private static string FindSolutionRoot([CallerFilePath] string callerFile = "")
-    {
-        DirectoryInfo? directory = new(Path.GetDirectoryName(callerFile)!);
-        while (directory is not null
-            && !File.Exists(Path.Combine(directory.FullName, "Pencil2.sln")))
-        {
-            directory = directory.Parent;
-        }
-
-        return directory?.FullName
-            ?? throw new InvalidOperationException($"Could not find Pencil2.sln above {callerFile}.");
     }
 
     private sealed record BulkWriteAllowance(int MaxCalls, string Decision);

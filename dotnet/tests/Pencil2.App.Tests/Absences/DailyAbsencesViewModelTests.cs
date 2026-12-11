@@ -398,8 +398,6 @@ public sealed class DailyAbsencesViewModelTests
 
         DailyAbsencesViewModel vm = new(service, sink, students, new FakeYearProvider(), cycleCode: Cycle)
         {
-            SchoolYear = Year,
-            SelectedSection = "1AC-1",
             Date = date,
         };
 

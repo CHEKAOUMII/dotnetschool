@@ -2,8 +2,8 @@
 // Task.Delay whose delay is a literal is always a smell: deterministic tests
 // advance a FakeTimeProvider, await an exposed completion task, or wait on a
 // bounded WaitAsync. Each allowance carries the reason it cannot.
-using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
+using Pencil2.App.Tests.TestSupport;
 using Xunit;
 
 namespace Pencil2.App.Tests.Architecture;
@@ -25,7 +25,7 @@ public sealed class TaskDelayAllowlistTests
     [Fact]
     public void TestProjectsSleepOnlyThroughAllowlistedLiteralDelays()
     {
-        string solutionRoot = FindSolutionRoot();
+        string solutionRoot = SolutionPaths.Root;
         string testsRoot = Path.Combine(solutionRoot, "tests");
         var offenders = new List<string>();
 
@@ -67,7 +67,7 @@ public sealed class TaskDelayAllowlistTests
     [Fact]
     public void EveryAllowlistEntryHasAReasonAndAnExistingFile()
     {
-        string solutionRoot = FindSolutionRoot();
+        string solutionRoot = SolutionPaths.Root;
         Assert.All(Allowlist, entry =>
         {
             Assert.False(string.IsNullOrWhiteSpace(entry.Value), $"{entry.Key} must state a reason.");
@@ -114,16 +114,5 @@ public sealed class TaskDelayAllowlistTests
         }
 
         return LiteralDelay.IsMatch(line);
-    }
-
-    private static string FindSolutionRoot([CallerFilePath] string? source = null)
-    {
-        DirectoryInfo? dir = new(Path.GetDirectoryName(source ?? ".") ?? ".");
-        while (dir is not null && !File.Exists(Path.Combine(dir.FullName, "Pencil2.sln")))
-        {
-            dir = dir.Parent;
-        }
-
-        return dir?.FullName ?? throw new InvalidOperationException("Pencil2.sln not found above the test project.");
     }
 }

@@ -2,8 +2,8 @@
 // must not introduce async void/fire-and-forget, and every temporary allowance
 // names the D-HP decision that will remove it.
 
-using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
+using Pencil2.App.Tests.TestSupport;
 using Xunit;
 
 namespace Pencil2.App.Tests.Architecture;
@@ -54,6 +54,8 @@ public sealed class MvvmArchitectureTests
     {
         ["src/Pencil2.App/ImportCenter/ImportCenterViewModel.cs"] =
             new(1, "D-HP14: ImportCenter default export CSV file name; separated from clock pass."),
+        ["src/Pencil2.App/Diagnostics/PerformanceDiagnostics.cs"] =
+            new(1, "D-HP11: process uptime compares the system clock with the OS process start time."),
     };
 
     private static readonly Dictionary<string, Allowance> DirectDiagnosticsAllowlist =
@@ -71,11 +73,16 @@ public sealed class MvvmArchitectureTests
     {
         ["src/Pencil2.App/Common/Mvvm/PageViewModel.cs"] =
             new(4, "D-EH6: PageViewModel is the single guarded command factory."),
+        ["src/Pencil2.App/Grades/GradeSheetOverviewViewModel.cs"] =
+            new(3, "D-EH6: the read-only grade sheet retains three disabled compatibility commands."),
     };
 
-    /// <summary>Raw exception message access sites. Empty since StartupCoordinator resolves localized Unlock.* keys (D-EH7).</summary>
-    private static readonly Dictionary<string, Allowance> RawExceptionMessageAllowlist =
-        new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Legacy exception message access sites pending localized error mapping.</summary>
+    private static readonly Dictionary<string, Allowance> RawExceptionMessageAllowlist = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["src/Pencil2.App/Grades/GradeSheetOverviewViewModel.cs"] =
+            new(6, "D-EH7: the server grade-sheet flow still maps authentication and API failures to inline status."),
+    };
 
     /// <summary>Raw exception text flowing into a user-facing failure/result/diagnostic record. Empty by design (D-RF11).</summary>
     private static readonly Dictionary<string, Allowance> RawUserFacingRecordMessageAllowlist =
@@ -93,8 +100,6 @@ public sealed class MvvmArchitectureTests
     {
         ["src/Pencil2.App/App.xaml.cs::OnStartup"] =
             new(1, "D-HP11: WPF startup override; the body catches and reports failures."),
-        ["src/Pencil2.App/App.xaml.cs::OnSessionEnding"] =
-            new(1, "D-HP11: WPF session-ending override; bounded backup wait then Shutdown()."),
     };
 
     /// <summary>Event handlers that are allowed to stay `async void` at the end of the pass.</summary>
@@ -107,10 +112,18 @@ public sealed class MvvmArchitectureTests
         "src/Pencil2.App/Shell/ShellWindow.xaml.cs::OnClosing",
         "src/Pencil2.App/Common/Documents/PdfPreviewView.xaml.cs::Save_Click",
         "src/Pencil2.App/Common/Documents/PdfPreviewView.xaml.cs::Retry_Click",
+        "src/Pencil2.App/StudentProfile/Prototype/SharedStudentWindow.xaml.cs::LoadRecord",
+        "src/Pencil2.App/StudentProfile/Prototype/SharedStudentWindow.xaml.cs::SaveRecord",
     };
 
-    /// <summary>Unobserved fire-and-forget calls. Empty since Task 17 converted ImportCenter.</summary>
-    private static readonly Dictionary<string, Allowance> FireAndForgetAllowlist = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Background loads whose implementations handle cancellation and report failures.</summary>
+    private static readonly Dictionary<string, Allowance> FireAndForgetAllowlist = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["src/Pencil2.App/StageRules/StageRulesViewModel.Loading.cs"] =
+            new(1, "D-HP11: synchronous section selection starts a tracked load with per-section error state."),
+        ["src/Pencil2.App/Students/StudentsListViewModel.cs"] =
+            new(1, "D-HP11: age-risk annotations load after the roster and report errors for the current generation."),
+    };
 
     [Fact]
     public void NoCommandImplementationOutsideTheToolkit()
@@ -354,7 +367,7 @@ public sealed class MvvmArchitectureTests
 
     private static IEnumerable<SourceFile> SourceFiles(params string[] projects)
     {
-        string solutionRoot = FindSolutionRoot();
+        string solutionRoot = SolutionPaths.Root;
         string[] selectedProjects = projects.Length == 0 ? ["Pencil2.App"] : projects;
         foreach (string project in selectedProjects)
         {
@@ -382,18 +395,6 @@ public sealed class MvvmArchitectureTests
                     Path.GetRelativePath(solutionRoot, file).Replace('\\', '/'), text);
             }
         }
-    }
-
-    private static string FindSolutionRoot([CallerFilePath] string callerFile = "")
-    {
-        DirectoryInfo? directory = new(Path.GetDirectoryName(callerFile)!);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "Pencil2.sln")))
-        {
-            directory = directory.Parent;
-        }
-
-        return directory?.FullName
-            ?? throw new InvalidOperationException($"Could not find Pencil2.sln above {callerFile}.");
     }
 
     private sealed record SourceFile(string RelativePath, string Text);

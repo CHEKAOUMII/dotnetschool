@@ -64,6 +64,8 @@ public sealed class StageRulesViewModelTests
 
         public Action? OnCoefficients { get; set; }
 
+        public Action? OnExamCounts { get; set; }
+
         public bool FailCoefficients { get; set; }
 
         public bool AppendLogOnWrite { get; set; }
@@ -124,6 +126,7 @@ public sealed class StageRulesViewModelTests
             string schoolYear, string cycleCode, CancellationToken ct = default)
         {
             ExamCountCalls++;
+            OnExamCounts?.Invoke();
             if (ExamCountGate is not null)
             {
                 await ExamCountGate.Task.WaitAsync(ct).ConfigureAwait(false);
@@ -1349,10 +1352,18 @@ public sealed class StageRulesViewModelTests
         service.CoefficientGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         StageRulesViewModel viewModel = CreateViewModel(service);
 
+        TaskCompletionSource firstRead = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        TaskCompletionSource secondRead = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.OnCoefficients = () =>
+        {
+            TaskCompletionSource read = service.CoefficientCalls == 1 ? firstRead : secondRead;
+            read.TrySetResult();
+        };
+
         Task first = viewModel.LoadAsync();
-        await WaitUntil(() => service.CoefficientCalls >= 1);
+        await firstRead.Task.WaitAsync(TimeSpan.FromSeconds(5));
         Task second = viewModel.LoadAsync();
-        await WaitUntil(() => service.CoefficientCalls >= 2);
+        await secondRead.Task.WaitAsync(TimeSpan.FromSeconds(5));
         service.CoefficientGate.TrySetResult(true);
         await Task.WhenAll(first, second);
 
@@ -1370,8 +1381,11 @@ public sealed class StageRulesViewModelTests
         service.CoefficientGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         StageRulesViewModel viewModel = CreateViewModel(service);
 
+        TaskCompletionSource readStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.OnCoefficients = () => readStarted.TrySetResult();
+
         Task load = viewModel.LoadAsync();
-        await WaitUntil(() => service.CoefficientCalls >= 1);
+        await readStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
         viewModel.Dispose();
         service.CoefficientGate.TrySetResult(true);
         await load;
@@ -1393,8 +1407,11 @@ public sealed class StageRulesViewModelTests
         StageRulesViewModel viewModel = CreateViewModel(service);
         await viewModel.LoadAsync();
 
+        TaskCompletionSource readStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.OnExamCounts = () => readStarted.TrySetResult();
+
         Task examCounts = viewModel.SelectSectionAsync(StageRulesSection.ExamCounts);
-        await WaitUntil(() => service.ExamCountCalls >= 1);
+        await readStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
         await viewModel.SelectSectionAsync(StageRulesSection.Weights);
         service.ExamCountGate.TrySetResult(true);
         await examCounts;
@@ -1459,20 +1476,6 @@ public sealed class StageRulesViewModelTests
         Assert.True(viewModel.SaveCommand.CanExecute(null));
         Assert.True(viewModel.CancelCommand.CanExecute(null));
         Assert.True(viewModel.EditCoefficientCommand.CanExecute(null));
-    }
-
-    private static async Task WaitUntil(Func<bool> condition)
-    {
-        DateTime deadline = DateTime.UtcNow.AddSeconds(5);
-        while (!condition())
-        {
-            if (DateTime.UtcNow > deadline)
-            {
-                throw new TimeoutException("The stage-rules load did not reach the expected state.");
-            }
-
-            await Task.Delay(10);
-        }
     }
 
     private static RuleChangeLogView Log(int id, DateTime changedAt) => new(

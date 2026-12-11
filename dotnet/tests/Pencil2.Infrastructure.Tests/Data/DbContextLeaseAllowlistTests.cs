@@ -1,8 +1,8 @@
 // Task 1: inside a unit every repository/store must lease the ambient context.
 // A new CreateDbContext(Async) call is only allowed where the file owns the
 // context on purpose, and every allowance carries a reason.
-using System.Runtime.CompilerServices;
 using System.Text.RegularExpressions;
+using Pencil2.TestSupport;
 using Xunit;
 
 namespace Pencil2.Infrastructure.Tests.Data;
@@ -34,7 +34,7 @@ public sealed class DbContextLeaseAllowlistTests
     [Fact]
     public void InfrastructureCreatesContextsOnlyThroughAllowlistedFiles()
     {
-        string solutionRoot = FindSolutionRoot();
+        string solutionRoot = SolutionDirectory.Root;
         string sourceRoot = Path.Combine(solutionRoot, "src", "Pencil2.Infrastructure");
         var offenders = new List<string>();
 
@@ -71,7 +71,7 @@ public sealed class DbContextLeaseAllowlistTests
     [Fact]
     public void EveryAllowlistEntryHasAReasonAndAnExistingFile()
     {
-        string solutionRoot = FindSolutionRoot();
+        string solutionRoot = SolutionDirectory.Root;
         Assert.All(Allowlist, entry =>
         {
             Assert.False(string.IsNullOrWhiteSpace(entry.Value), $"{entry.Key} must state a reason.");
@@ -115,18 +115,5 @@ public sealed class DbContextLeaseAllowlistTests
         }
 
         return ContextCreation.IsMatch(line);
-    }
-
-    private static string FindSolutionRoot([CallerFilePath] string callerFile = "")
-    {
-        DirectoryInfo? directory = new(Path.GetDirectoryName(callerFile)!);
-        while (directory is not null
-            && !File.Exists(Path.Combine(directory.FullName, "Pencil2.sln")))
-        {
-            directory = directory.Parent;
-        }
-
-        return directory?.FullName
-            ?? throw new InvalidOperationException($"Could not find Pencil2.sln above {callerFile}.");
     }
 }

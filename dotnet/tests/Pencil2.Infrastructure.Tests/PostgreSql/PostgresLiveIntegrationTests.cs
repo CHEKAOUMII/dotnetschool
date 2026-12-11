@@ -305,8 +305,7 @@ public sealed class PostgresLiveIntegrationTests
         });
 
         await readerStartedTx.Task;
-        Task completedEarly = await Task.WhenAny(readerTask, Task.Delay(250));
-        Assert.NotSame(readerTask, completedEarly);
+        await Assert.ThrowsAsync<TimeoutException>(() => readerTask.WaitAsync(TimeSpan.FromMilliseconds(250)));
         Assert.False(readerTask.IsCompleted);
 
         dbWriter.SchoolYears.Add(new SchoolYearRow
