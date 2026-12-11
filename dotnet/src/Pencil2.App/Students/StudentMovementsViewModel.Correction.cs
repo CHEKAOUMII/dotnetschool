@@ -366,6 +366,7 @@ public sealed partial class StudentMovementsViewModel
         _activeCorrectionCts?.Dispose();
         _activeCorrectionCts = null;
 
+        CancelPendingLookup();
         CancelCorrection();
         base.Dispose();
     }
