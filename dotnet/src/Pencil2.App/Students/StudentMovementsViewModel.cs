@@ -672,9 +672,20 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
 
         public int Compare(string? x, string? y)
         {
-            if (ReferenceEquals(x, y)) return 0;
-            if (x is null) return -1;
-            if (y is null) return 1;
+            if (ReferenceEquals(x, y))
+            {
+                return 0;
+            }
+
+            if (x is null)
+            {
+                return -1;
+            }
+
+            if (y is null)
+            {
+                return 1;
+            }
 
             int ix = 0, iy = 0;
             while (ix < x.Length && iy < y.Length)
@@ -682,31 +693,54 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
                 if (char.IsDigit(x[ix]) && char.IsDigit(y[iy]))
                 {
                     int numStartX = ix;
-                    while (ix < x.Length && char.IsDigit(x[ix])) ix++;
+                    while (ix < x.Length && char.IsDigit(x[ix]))
+                    {
+                        ix++;
+                    }
+
                     int numStartY = iy;
-                    while (iy < y.Length && char.IsDigit(y[iy])) iy++;
+                    while (iy < y.Length && char.IsDigit(y[iy]))
+                    {
+                        iy++;
+                    }
 
                     ReadOnlySpan<char> numX = x.AsSpan(numStartX, ix - numStartX).TrimStart('0');
                     ReadOnlySpan<char> numY = y.AsSpan(numStartY, iy - numStartY).TrimStart('0');
 
                     int lenCmp = numX.Length.CompareTo(numY.Length);
-                    if (lenCmp != 0) return lenCmp;
+                    if (lenCmp != 0)
+                    {
+                        return lenCmp;
+                    }
 
                     int digitsCmp = numX.CompareTo(numY, StringComparison.Ordinal);
-                    if (digitsCmp != 0) return digitsCmp;
+                    if (digitsCmp != 0)
+                    {
+                        return digitsCmp;
+                    }
                 }
                 else
                 {
                     int textStartX = ix;
-                    while (ix < x.Length && !char.IsDigit(x[ix])) ix++;
+                    while (ix < x.Length && !char.IsDigit(x[ix]))
+                    {
+                        ix++;
+                    }
+
                     int textStartY = iy;
-                    while (iy < y.Length && !char.IsDigit(y[iy])) iy++;
+                    while (iy < y.Length && !char.IsDigit(y[iy]))
+                    {
+                        iy++;
+                    }
 
                     int textCmp = string.Compare(
                         x[textStartX..ix],
                         y[textStartY..iy],
-                        StringComparison.CurrentCultureIgnoreCase);
-                    if (textCmp != 0) return textCmp;
+                        StringComparison.OrdinalIgnoreCase);
+                    if (textCmp != 0)
+                    {
+                        return textCmp;
+                    }
                 }
             }
 
