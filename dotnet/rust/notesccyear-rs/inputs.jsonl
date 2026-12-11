@@ -1,0 +1,26 @@
+{"fn":"Resolve","args":["2025/2026","18"]}
+{"fn":"Resolve","args":["2026/2027","19"]}
+{"fn":"Resolve","args":["2025-2026","18"]}
+{"fn":"Resolve","args":["2025_2026","18"]}
+{"fn":"Resolve","args":["٢٠٢٥/٢٠٢٦","١٨"]}
+{"fn":"Resolve","args":["الموسم الدراسي 2025/2026","18"]}
+{"fn":"Resolve","args":["2025/2026","19"]}
+{"fn":"Resolve","args":["2026/2027","18"]}
+{"fn":"Resolve","args":["2025/2027","18"]}
+{"fn":"Resolve","args":["2025/2026",null]}
+{"fn":"Resolve","args":[null,"18"]}
+{"fn":"Resolve","args":[null,null]}
+{"fn":"Resolve","args":["2025/2026","-1"]}
+{"fn":"Resolve","args":["2025/2026","018"]}
+{"fn":"Resolve","args":["2025/2026","M5"]}
+{"fn":"Resolve","args":["","18"]}
+{"fn":"ParseYearId","args":["18"]}
+{"fn":"ParseYearId","args":["19"]}
+{"fn":"ParseYearId","args":["١٨"]}
+{"fn":"ParseYearId","args":["M5"]}
+{"fn":"ParseYearId","args":[null]}
+{"fn":"ParseYearId","args":[""]}
+{"fn":"ParseYearId","args":[" 19 "]}
+{"fn":"ParseYearId","args":["+18"]}
+{"fn":"ParseYearId","args":["-1"]}
+{"fn":"ParseYearId","args":["018"]}

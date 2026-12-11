@@ -28,7 +28,7 @@ internal sealed class GradeTeacherCorrectionPlan : IDisposable, ICorrectionPlan
     private readonly Teacher targetTeacher;
     private readonly TeacherCycleAffiliation affiliation;
     private readonly DateTime startUtc;
-    private readonly IReadOnlyList<SavedAuditState> priorAudits;
+    private readonly IReadOnlyList<SavedAuditSnapshot> priorAudits;
     private readonly IReadOnlyList<GradeBaseline> siblingGrades;
     private readonly IReadOnlyList<StudentBaseline> students;
     private readonly TeacherBaseline targetTeacherBaseline;
@@ -39,20 +39,8 @@ internal sealed class GradeTeacherCorrectionPlan : IDisposable, ICorrectionPlan
     private bool auditValidated;
     private bool completed;
     private SavedGradeState? savedGrade;
-    private SavedAuditState? savedAudit;
+    private SavedAuditSnapshot? savedAudit;
     private DateTime frozenAuditUtcAt;
-
-    internal sealed record SavedAuditState(
-        long Id,
-        DateTime UtcAt,
-        long? ActorUserId,
-        AuditAction Action,
-        string EntityType,
-        string EntityId,
-        string? CycleCode,
-        string? Reason,
-        string? BeforeJson,
-        string? AfterJson);
 
     private sealed record GradeBaseline(
         int Id, string SchoolYear, string? CycleCode, int? StudentId, string StudentCode,
@@ -102,7 +90,7 @@ internal sealed class GradeTeacherCorrectionPlan : IDisposable, ICorrectionPlan
         TimeProvider clock,
         Teacher targetTeacher,
         TeacherCycleAffiliation affiliation,
-        IReadOnlyList<SavedAuditState> priorAudits,
+        IReadOnlyList<SavedAuditSnapshot> priorAudits,
         IReadOnlyList<GradeBaseline> siblingGrades,
         IReadOnlyList<StudentBaseline> students,
         TeacherBaseline targetTeacherBaseline,
@@ -209,9 +197,7 @@ internal sealed class GradeTeacherCorrectionPlan : IDisposable, ICorrectionPlan
             .ToListAsync(ct).ConfigureAwait(false);
 
         var priorAuditsList = priorAuditEntities
-            .Select(a => new SavedAuditState(
-                a.Id, a.UtcAt, a.ActorUserId, a.Action, a.EntityType, a.EntityId,
-                a.CycleCode, a.Reason, a.BeforeJson, a.AfterJson))
+            .Select(SavedAuditSnapshot.From)
             .ToList();
 
         // Bounded relevant identity/full-state sets. Deleted rows are included via
@@ -418,9 +404,7 @@ internal sealed class GradeTeacherCorrectionPlan : IDisposable, ICorrectionPlan
             stamped,
             (DateTime?)storedGrade[nameof(GradeRecord.DeletedAt)]);
 
-        savedAudit = new SavedAuditState(
-            audit.Id, audit.UtcAt, audit.ActorUserId, audit.Action, audit.EntityType,
-            audit.EntityId, audit.CycleCode, audit.Reason, audit.BeforeJson, audit.AfterJson);
+        savedAudit = SavedAuditSnapshot.From(audit);
 
         completed = true;
         RequireManagerAndDestination();
@@ -440,10 +424,10 @@ internal sealed class GradeTeacherCorrectionPlan : IDisposable, ICorrectionPlan
             throw new InvalidOperationException("Extraneous or missing audit rows detected.");
         }
 
-        foreach (SavedAuditState prior in priorAudits)
+        foreach (SavedAuditSnapshot prior in priorAudits)
         {
             AuditLogEntry? current = currentAudits.SingleOrDefault(a => a.Id == prior.Id);
-            if (current is null || !MatchesSavedAudit(current, prior))
+            if (current is null || !prior.Matches(current))
             {
                 throw new InvalidOperationException("A prior audit record was modified or replaced.");
             }
@@ -596,7 +580,7 @@ internal sealed class GradeTeacherCorrectionPlan : IDisposable, ICorrectionPlan
 
         AuditLogEntry? storedAudit = context.AuditLog.AsNoTracking()
             .SingleOrDefault(a => a.Id == savedAudit.Id);
-        if (storedAudit is null || !MatchesSavedAudit(storedAudit, savedAudit)
+        if (storedAudit is null || !savedAudit.Matches(storedAudit)
             || !MatchesAudit(storedAudit) || storedAudit.UtcAt != frozenAuditUtcAt)
         {
             throw new InvalidOperationException("The committed audit log entry differs from expectations.");
@@ -692,18 +676,6 @@ internal sealed class GradeTeacherCorrectionPlan : IDisposable, ICorrectionPlan
             request.ProposedTeacherId,
             request.ProposedTeacherName,
             GradeTeacherCorrection.ResolvedResolution);
-
-    private static bool MatchesSavedAudit(AuditLogEntry actual, SavedAuditState saved) =>
-        actual.Id == saved.Id
-        && actual.UtcAt == saved.UtcAt
-        && actual.ActorUserId == saved.ActorUserId
-        && actual.Action == saved.Action
-        && actual.EntityType == saved.EntityType
-        && actual.EntityId == saved.EntityId
-        && actual.CycleCode == saved.CycleCode
-        && actual.Reason == saved.Reason
-        && actual.BeforeJson == saved.BeforeJson
-        && actual.AfterJson == saved.AfterJson;
 
     private static GradeBaseline BaselineOf(GradeRecord g) => new(
         g.Id, g.SchoolYear, g.CycleCode, g.StudentId, g.StudentCode, g.Section, g.Subject, g.Grade,

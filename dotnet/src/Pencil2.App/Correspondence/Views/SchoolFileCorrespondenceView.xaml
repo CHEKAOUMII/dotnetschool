@@ -1,0 +1,905 @@
+<UserControl x:Class="Pencil2.App.Correspondence.Views.SchoolFileCorrespondenceView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:corr="clr-namespace:Pencil2.App.Correspondence"
+             xmlns:ui="urn:pencil2-ui"
+             FlowDirection="RightToLeft"
+             Language="fr-MA"
+             FontFamily="{DynamicResource Pencil.FontMain}">
+  <ui:PageScaffold Title="{Binding Title}"
+                   Subtitle="{Binding Subtitle}"
+                   Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
+    <ui:PageScaffold.Actions>
+      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <Button Style="{StaticResource Ui.Button.Icon}"
+                Command="{Binding ReloadCommand}"
+                Margin="0,0,8,0"
+                ToolTip="تحديث اللائحة"
+                AutomationProperties.Name="تحديث">
+          <TextBlock Text="{x:Static ui:Icons.Refresh}" Style="{StaticResource Ui.Icon}" />
+        </Button>
+        <Button Style="{StaticResource Ui.Button.Toolbar}"
+                Command="{Binding TransfersCommand}"
+                Margin="0,0,8,0"
+                ToolTip="{Binding TransfersLabel}"
+                AutomationProperties.Name="{Binding TransfersLabel}">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBlock Text="{x:Static ui:Icons.People}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+            <TextBlock Text="{Binding TransfersLabel}" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Style="{StaticResource Ui.Button.PreviewPdf}" Command="{Binding PreviewCommand}"
+                AutomationProperties.Name="معاينة المراسلة المحددة" Margin="0">
+          <Button.ContextMenu>
+            <ContextMenu FlowDirection="RightToLeft"
+                         DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+              <MenuItem Header="طباعة المراسلة المحددة" Command="{Binding PrintCommand}" />
+            </ContextMenu>
+          </Button.ContextMenu>
+        </Button>
+      </StackPanel>
+    </ui:PageScaffold.Actions>
+
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+
+      <!-- Feedback banner (collapsed when empty) -->
+      <ui:InfoBar Grid.Row="0"
+                  Severity="Info"
+                  Message="{Binding Message}"
+                  IsClosable="False"
+                  Visibility="{Binding Message, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
+                  Margin="0,0,0,8">
+        <Button Style="{StaticResource Ui.Button.Icon.Inline}"
+                Command="{Binding DismissMessageCommand}"
+                ToolTip="إخفاء التنبيه"
+                AutomationProperties.Name="إخفاء التنبيه">
+          <TextBlock Text="{x:Static ui:Icons.Close}" Style="{StaticResource Ui.Icon}"
+                     FontSize="{DynamicResource Pencil.IconSize.Small}" />
+        </Button>
+      </ui:InfoBar>
+
+      <!-- Main Tabs: الملفات | سجل المراسلات -->
+      <TabControl Grid.Row="1" SelectedIndex="{Binding ActiveTab}">
+        <!-- ===== Tab 1: الملفات ===== -->
+        <TabItem Header="الملفات">
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Compact single-row search & filters bar -->
+            <Grid Grid.Row="0" Margin="0,0,0,8">
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="2.5*" />
+                <ColumnDefinition Width="1.5*" />
+                <ColumnDefinition Width="1.0*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+
+              <ui:SearchBox Grid.Column="0"
+                            Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}"
+                            DelayMs="150"
+                            Placeholder="الاسم أو رمز مسار أو المؤسسة أو الرقم"
+                            AutomationProperties.Name="البحث في الملفات والمراسلات">
+                <ui:SearchBox.Style>
+                  <Style TargetType="ui:SearchBox" BasedOn="{StaticResource {x:Type ui:SearchBox}}">
+                    <Setter Property="Margin" Value="0,0,8,0" />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=ui:PageScaffold}}" Value="True">
+                        <Setter Property="Grid.ColumnSpan" Value="4" />
+                        <Setter Property="Margin" Value="0,0,0,8" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </ui:SearchBox.Style>
+              </ui:SearchBox>
+
+              <ComboBox ItemsSource="{Binding Institutions}"
+                        SelectedItem="{Binding InstitutionFilter}"
+                        ToolTip="{Binding RecipientLabel}"
+                        AutomationProperties.Name="{Binding RecipientLabel}">
+                <ComboBox.Style>
+                  <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+                    <Setter Property="Grid.Column" Value="1" />
+                    <Setter Property="Margin" Value="0,0,8,0" />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=ui:PageScaffold}}" Value="True">
+                        <Setter Property="Grid.Row" Value="1" />
+                        <Setter Property="Grid.Column" Value="0" />
+                        <Setter Property="Grid.ColumnSpan" Value="2" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </ComboBox.Style>
+                <ComboBox.ItemTemplate>
+                  <DataTemplate>
+                    <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Label}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+
+              <ComboBox ItemsSource="{Binding StateOptions}"
+                        DisplayMemberPath="Label"
+                        SelectedValuePath="Value"
+                        SelectedValue="{Binding State}"
+                        ToolTip="تصفية حسب حالة الملف"
+                        AutomationProperties.Name="حالة الملف">
+                <ComboBox.Style>
+                  <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+                    <Setter Property="Grid.Column" Value="2" />
+                    <Setter Property="Margin" Value="0,0,8,0" />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=ui:PageScaffold}}" Value="True">
+                        <Setter Property="Grid.Row" Value="1" />
+                        <Setter Property="Grid.Column" Value="2" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </ComboBox.Style>
+              </ComboBox>
+
+              <Button Command="{Binding ResetFiltersCommand}"
+                      IsEnabled="{Binding HasActiveFilters}"
+                      ToolTip="مسح عوامل التصفية"
+                      AutomationProperties.Name="مسح عوامل التصفية">
+                <Button.Style>
+                  <Style TargetType="Button" BasedOn="{StaticResource Ui.Button.Icon}">
+                    <Setter Property="Grid.Column" Value="3" />
+                    <Style.Triggers>
+                      <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=ui:PageScaffold}}" Value="True">
+                        <Setter Property="Grid.Row" Value="1" />
+                        <Setter Property="Grid.Column" Value="3" />
+                      </DataTrigger>
+                    </Style.Triggers>
+                  </Style>
+                </Button.Style>
+                <TextBlock Text="{x:Static ui:Icons.Filter}" Style="{StaticResource Ui.Icon}" />
+              </Button>
+            </Grid>
+
+            <!-- Metric pills on the right + quick select/print actions on the left -->
+            <Grid Grid.Row="1" Margin="0,0,0,8">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+
+              <WrapPanel Grid.Column="0" VerticalAlignment="Center">
+                <Border Style="{StaticResource Ui.Chip.Neutral}" Margin="0,0,8,4">
+                  <TextBlock Style="{StaticResource Ui.Chip.Text}" Typography.NumeralAlignment="Tabular"
+                             AutomationProperties.LiveSetting="Polite">
+                    <Run Text="المعروض:" />
+                    <Run Text="{Binding ShownCount, Mode=OneWay}" FontWeight="Bold" />
+                    <Run Text="من" />
+                    <Run Text="{Binding TotalCount, Mode=OneWay}" FontWeight="Bold" />
+                  </TextBlock>
+                </Border>
+
+                <Button Command="{Binding FilterStateCommand}"
+                        CommandParameter="{x:Static corr:SchoolFileCorrespondenceViewModel+QueueState.Unprepared}"
+                        Margin="0,0,8,4"
+                        ToolTip="تصفية الملفات دون مراسلة"
+                        AutomationProperties.Name="تصفية الملفات دون مراسلة">
+                  <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource Ui.Button.MetricChip}">
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding State}" Value="{x:Static corr:SchoolFileCorrespondenceViewModel+QueueState.Unprepared}">
+                          <Setter Property="ui:Selection.IsSelected" Value="True" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </Button.Style>
+                  <TextBlock Typography.NumeralAlignment="Tabular">
+                    <Run Text="دون مراسلة:" />
+                    <Run Text="{Binding UnpreparedCount, Mode=OneWay}" FontWeight="Bold" />
+                  </TextBlock>
+                </Button>
+
+                <Button Command="{Binding FilterStateCommand}"
+                        CommandParameter="{x:Static corr:SchoolFileCorrespondenceViewModel+QueueState.Prepared}"
+                        Margin="0,0,8,4"
+                        ToolTip="تصفية المراسلات الجاهزة للإرسال"
+                        AutomationProperties.Name="تصفية المراسلات الجاهزة للإرسال">
+                  <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource Ui.Button.MetricChip}">
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding State}" Value="{x:Static corr:SchoolFileCorrespondenceViewModel+QueueState.Prepared}">
+                          <Setter Property="ui:Selection.IsSelected" Value="True" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </Button.Style>
+                  <TextBlock Typography.NumeralAlignment="Tabular">
+                    <Run Text="جاهزة للإرسال:" />
+                    <Run Text="{Binding PreparedCount, Mode=OneWay}" FontWeight="Bold" />
+                  </TextBlock>
+                </Button>
+
+                <Button Command="{Binding FilterStateCommand}"
+                        CommandParameter="{x:Static corr:SchoolFileCorrespondenceViewModel+QueueState.Sent}"
+                        Margin="0,0,8,4"
+                        ToolTip="تصفية الملفات التي سُجل إرسالها"
+                        AutomationProperties.Name="تصفية الملفات المسجل إرسالها">
+                  <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource Ui.Button.MetricChip}">
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding State}" Value="{x:Static corr:SchoolFileCorrespondenceViewModel+QueueState.Sent}">
+                          <Setter Property="ui:Selection.IsSelected" Value="True" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </Button.Style>
+                  <TextBlock Typography.NumeralAlignment="Tabular">
+                    <Run Text="الإرسال مسجل:" />
+                    <Run Text="{Binding SentCount, Mode=OneWay}" FontWeight="Bold" />
+                  </TextBlock>
+                </Button>
+
+                <Button Command="{Binding FilterStateCommand}"
+                        CommandParameter="{x:Static corr:SchoolFileCorrespondenceViewModel+QueueState.Received}"
+                        Visibility="{Binding IsRequest, Converter={StaticResource Ui.BoolToVisibility}}"
+                        Margin="0,0,8,4"
+                        ToolTip="تصفية الملفات المتوصل بها"
+                        AutomationProperties.Name="تصفية الملفات المتوصل بها">
+                  <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource Ui.Button.MetricChip}">
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding State}" Value="{x:Static corr:SchoolFileCorrespondenceViewModel+QueueState.Received}">
+                          <Setter Property="ui:Selection.IsSelected" Value="True" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </Button.Style>
+                  <TextBlock Typography.NumeralAlignment="Tabular">
+                    <Run Text="متوصل بها:" />
+                    <Run Text="{Binding ReceivedCount, Mode=OneWay}" FontWeight="Bold" />
+                  </TextBlock>
+                </Button>
+
+                <Border Style="{StaticResource Ui.Chip.Primary}"
+                        Margin="0,0,8,4"
+                        Visibility="{Binding HasSelection, Converter={StaticResource Ui.BoolToVisibility}}">
+                  <TextBlock Style="{StaticResource Ui.Chip.Text}" Typography.NumeralAlignment="Tabular"
+                             AutomationProperties.LiveSetting="Polite">
+                    <Run Text="المحدد:" />
+                    <Run Text="{Binding SelectedCount, Mode=OneWay}" FontWeight="Bold" />
+                  </TextBlock>
+                </Border>
+              </WrapPanel>
+
+              <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,4">
+                <Button Style="{StaticResource Ui.Button.Toolbar}"
+                        Command="{Binding SelectInstitutionFilesCommand}"
+                        Margin="0,0,8,0"
+                        ToolTip="تحديد الملفات التي لم تُحرر لها مراسلة بعد"
+                        AutomationProperties.Name="تحديد الملفات دون مراسلة">
+                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="{x:Static ui:Icons.CheckMark}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+                    <TextBlock Text="تحديد الملفات دون مراسلة" VerticalAlignment="Center" />
+                  </StackPanel>
+                </Button>
+              </StackPanel>
+            </Grid>
+
+            <!-- Contextual inline selection & composer bar (appears directly above the table when rows are checked) -->
+            <Border x:Name="SelectionActionBar"
+                    Grid.Row="2"
+                    Background="{DynamicResource Pencil.Surface}"
+                    BorderBrush="{DynamicResource Pencil.Primary}"
+                    BorderThickness="1"
+                    CornerRadius="{DynamicResource Pencil.RadiusMd}"
+                    Padding="12,8"
+                    Margin="0,0,0,8"
+                    Visibility="{Binding HasSelection, Converter={StaticResource Ui.BoolToVisibility}}">
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <WrapPanel Grid.Column="0" VerticalAlignment="Center">
+                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <Button Style="{StaticResource Ui.Button.Icon.Inline}"
+                            Command="{Binding ClearSelectionCommand}"
+                            Margin="0,0,8,0"
+                            ToolTip="إلغاء التحديد"
+                            AutomationProperties.Name="إلغاء التحديد">
+                      <TextBlock Text="{x:Static ui:Icons.Close}" Style="{StaticResource Ui.Icon}"
+                                 FontSize="{DynamicResource Pencil.IconSize.Small}" />
+                    </Button>
+                    <TextBlock Text="{Binding ShortSelectionLabel}"
+                               Style="{StaticResource Ui.Text.BodyStrong}"
+                               Foreground="{DynamicResource Pencil.Primary}"
+                               Typography.NumeralAlignment="Tabular"
+                               VerticalAlignment="Center"
+                               AutomationProperties.LiveSetting="Polite" />
+                  </StackPanel>
+
+                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0"
+                              IsEnabled="{Binding CanEdit}"
+                              Visibility="{Binding ShowComposer, Converter={StaticResource Ui.BoolToVisibility}}">
+                    <TextBlock Text="رقم المراسلة" Style="{StaticResource Ui.Text.Label}"
+                               VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBox Text="{Binding Reference, UpdateSourceTrigger=PropertyChanged}"
+                             Width="112"
+                             MaxLength="80"
+                             FlowDirection="LeftToRight"
+                             ui:Placeholder.Text="الرقم"
+                             ToolTip="أدخل رقم المراسلة قبل الحفظ."
+                             AutomationProperties.Name="رقم المراسلة" />
+                  </StackPanel>
+
+                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0"
+                              IsEnabled="{Binding CanEdit}"
+                              Visibility="{Binding ShowComposer, Converter={StaticResource Ui.BoolToVisibility}}">
+                    <TextBlock Text="التاريخ" Style="{StaticResource Ui.Text.Label}"
+                               VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <DatePicker SelectedDate="{Binding LetterDate}"
+                                Width="136"
+                                AutomationProperties.Name="تاريخ المراسلة" />
+                  </StackPanel>
+
+                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0"
+                              IsEnabled="{Binding CanEdit}"
+                              Visibility="{Binding ShowIncomingRequestFields, Converter={StaticResource Ui.BoolToVisibility}}">
+                    <TextBlock Text="رقم الطلب الوارد" Style="{StaticResource Ui.Text.Label}"
+                               VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <TextBox Text="{Binding IncomingReference, UpdateSourceTrigger=PropertyChanged}"
+                             Width="112"
+                             MaxLength="80"
+                             FlowDirection="LeftToRight"
+                             AutomationProperties.Name="رقم الطلب الوارد" />
+                  </StackPanel>
+
+                  <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0"
+                              IsEnabled="{Binding CanEdit}"
+                              Visibility="{Binding ShowIncomingRequestFields, Converter={StaticResource Ui.BoolToVisibility}}">
+                    <TextBlock Text="تاريخ الطلب الوارد" Style="{StaticResource Ui.Text.Label}"
+                               VerticalAlignment="Center" Margin="0,0,8,0" />
+                    <DatePicker SelectedDate="{Binding IncomingDate}"
+                                Width="136"
+                                AutomationProperties.Name="تاريخ الطلب الوارد" />
+                  </StackPanel>
+                </WrapPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                  <Button Content="تجديد الطلب"
+                          Command="{Binding RenewCommand}"
+                          Style="{StaticResource Ui.Button.Toolbar}"
+                          Visibility="{Binding CanRenew, Converter={StaticResource Ui.BoolToVisibility}}"
+                          Margin="0,0,8,0"
+                          AutomationProperties.Name="تجديد الطلب" />
+                  <Button Command="{Binding PrepareCommand}"
+                          Style="{StaticResource Ui.Button.Primary}"
+                          Visibility="{Binding CanPrepare, Converter={StaticResource Ui.BoolToVisibility}}"
+                          ToolTip="حفظ المراسلة للملفات المحددة"
+                          AutomationProperties.Name="{Binding FirstIssueLabel}">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                      <TextBlock Text="{x:Static ui:Icons.Save}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+                      <TextBlock Text="{Binding FirstIssueLabel}" VerticalAlignment="Center" />
+                    </StackPanel>
+                  </Button>
+                </StackPanel>
+              </Grid>
+            </Border>
+
+            <!-- 6-column checkable queue DataGrid -->
+            <ui:StateView Grid.Row="3"
+                          IsBusy="{Binding IsBusy}"
+                          BusyText="جارٍ تحميل الملفات…"
+                          IsEmpty="{Binding IsEmpty}"
+                          EmptyTitle="لا توجد ملفات مطابقة"
+                          EmptyText="{Binding QueueEmptyText}"
+                          EmptyIcon="{x:Static ui:Icons.Document}">
+              <ui:StateView.EmptyAction>
+                <Button Style="{StaticResource Ui.Button.Ghost}"
+                        Content="مسح عوامل التصفية"
+                        Command="{Binding ResetFiltersCommand}"
+                        Visibility="{Binding HasActiveFilters, Converter={StaticResource Ui.BoolToVisibility}}"
+                        HorizontalAlignment="Center" />
+              </ui:StateView.EmptyAction>
+
+              <DataGrid x:Name="QueueGrid"
+                        Style="{StaticResource Ui.DataGrid.Comfortable}"
+                        ItemsSource="{Binding Rows}"
+                        SelectedItem="{Binding ActiveQueueRow, Mode=TwoWay}"
+                        SelectionMode="Single"
+                        SelectionUnit="FullRow"
+                        AutoGenerateColumns="False"
+                        IsReadOnly="True"
+                        CanUserAddRows="False"
+                        EnableRowVirtualization="True"
+                        ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                        AutomationProperties.Name="لائحة الملفات المدرسية">
+                <DataGrid.Columns>
+                  <!-- 1. Checkbox selection -->
+                  <DataGridTemplateColumn Width="48" CanUserResize="False" CanUserSort="False"
+                                          HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}">
+                    <DataGridTemplateColumn.HeaderTemplate>
+                      <DataTemplate>
+                        <CheckBox IsChecked="{Binding DataContext.AreAllRowsSelected, RelativeSource={RelativeSource AncestorType=UserControl}, Mode=TwoWay}"
+                                  HorizontalAlignment="Center"
+                                  VerticalAlignment="Center"
+                                  ToolTip="تحديد أو إلغاء تحديد الكل"
+                                  AutomationProperties.Name="تحديد جميع الملفات" />
+                      </DataTemplate>
+                    </DataGridTemplateColumn.HeaderTemplate>
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                  HorizontalAlignment="Center"
+                                  VerticalAlignment="Center"
+                                  AutomationProperties.Name="{Binding Candidate.FullName}" />
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+
+                  <!-- 2. Student: Name + Massar code -->
+                  <DataGridTemplateColumn Header="التلميذ" Width="1.55*" MinWidth="170" SortMemberPath="Candidate.FullName">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <StackPanel Margin="0,8" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Candidate.FullName}"
+                                     Style="{StaticResource Ui.Text.BodyStrong}"
+                                     TextTrimming="CharacterEllipsis"
+                                     ToolTip="{Binding Candidate.FullName}" />
+                          <TextBlock Text="{Binding Candidate.Transfer.StudentCode}"
+                                     Style="{StaticResource Ui.Text.Caption}"
+                                     FlowDirection="LeftToRight"
+                                     HorizontalAlignment="Left"
+                                     Typography.NumeralAlignment="Tabular"
+                                     Margin="0,4,0,0" />
+                        </StackPanel>
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+
+                  <!-- 3. Section badge or quiet dash -->
+                  <DataGridTemplateColumn Header="القسم" Width="0.75*" MinWidth="100"
+                                          HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
+                                          SortMemberPath="Candidate.Section">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <Grid Margin="0,8" HorizontalAlignment="Center" VerticalAlignment="Center"
+                              ToolTip="{Binding Candidate.Transfer.Level}">
+                          <Border Padding="8,4"
+                                  Background="{DynamicResource Pencil.SurfaceAlt}"
+                                  BorderBrush="{DynamicResource Pencil.Border}"
+                                  BorderThickness="1"
+                                  CornerRadius="{DynamicResource Pencil.RadiusPill}"
+                                  Visibility="{Binding Candidate.HasSection, Converter={StaticResource Ui.BoolToVisibility}}">
+                            <TextBlock Text="{Binding Candidate.Section}"
+                                       Style="{StaticResource Ui.Chip.Text}"
+                                       Foreground="{DynamicResource Pencil.TextMain}"
+                                       FlowDirection="LeftToRight"
+                                       Typography.NumeralAlignment="Tabular" />
+                          </Border>
+                          <TextBlock Text="—"
+                                     Style="{StaticResource Ui.Text.Muted}"
+                                     HorizontalAlignment="Center"
+                                     Visibility="{Binding Candidate.HasSection, Converter={StaticResource Ui.InverseBoolToVisibility}}" />
+                        </Grid>
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+
+                  <!-- 4. Institution -->
+                  <DataGridTemplateColumn Header="المؤسسة" Width="1.8*" MinWidth="195" SortMemberPath="Candidate.OtherSchool">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <StackPanel Margin="0,8" VerticalAlignment="Center" ToolTip="{Binding Candidate.SchoolLocation}">
+                          <TextBlock Text="{Binding Candidate.OtherSchool}"
+                                     Style="{StaticResource Ui.Text.BodyStrong}"
+                                     TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+
+                  <!-- 5. Status pill with semantic dot -->
+                  <DataGridTemplateColumn Header="الحالة" Width="1.2*" MinWidth="150"
+                                          HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
+                                          SortMemberPath="Status">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <Border Margin="0,8" HorizontalAlignment="Center" VerticalAlignment="Center">
+                          <Border.Style>
+                            <Style TargetType="Border" BasedOn="{StaticResource Ui.Chip.Neutral}">
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding Status}" Value="{x:Static corr:SchoolFileCorrespondenceViewModel+QueueState.Prepared}">
+                                  <Setter Property="Background" Value="{DynamicResource Pencil.InfoSoft}" />
+                                  <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Info}" />
+                                  <Setter Property="TextElement.Foreground" Value="{DynamicResource Pencil.Info}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Status}" Value="{x:Static corr:SchoolFileCorrespondenceViewModel+QueueState.Sent}">
+                                  <Setter Property="Background" Value="{DynamicResource Pencil.WarningSoft}" />
+                                  <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Warning}" />
+                                  <Setter Property="TextElement.Foreground" Value="{DynamicResource Pencil.Warning}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Status}" Value="{x:Static corr:SchoolFileCorrespondenceViewModel+QueueState.Received}">
+                                  <Setter Property="Background" Value="{DynamicResource Pencil.SuccessSoft}" />
+                                  <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Success}" />
+                                  <Setter Property="TextElement.Foreground" Value="{DynamicResource Pencil.Success}" />
+                                </DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </Border.Style>
+                          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Ellipse Width="6" Height="6" Margin="0,0,8,0" VerticalAlignment="Center">
+                              <Ellipse.Style>
+                                <Style TargetType="Ellipse">
+                                  <Setter Property="Fill" Value="{DynamicResource Pencil.Neutral}" />
+                                  <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Status}" Value="{x:Static corr:SchoolFileCorrespondenceViewModel+QueueState.Prepared}">
+                                      <Setter Property="Fill" Value="{DynamicResource Pencil.Info}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Status}" Value="{x:Static corr:SchoolFileCorrespondenceViewModel+QueueState.Sent}">
+                                      <Setter Property="Fill" Value="{DynamicResource Pencil.Warning}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Status}" Value="{x:Static corr:SchoolFileCorrespondenceViewModel+QueueState.Received}">
+                                      <Setter Property="Fill" Value="{DynamicResource Pencil.Success}" />
+                                    </DataTrigger>
+                                  </Style.Triggers>
+                                </Style>
+                              </Ellipse.Style>
+                            </Ellipse>
+                            <TextBlock Text="{Binding StatusLabel}" Style="{StaticResource Ui.Chip.Text}" />
+                          </StackPanel>
+                        </Border>
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+
+                  <!-- 6. Authoritative letter reference & date -->
+                  <DataGridTemplateColumn Header="المراسلة" Width="1.05*" MinWidth="130"
+                                          HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
+                                          SortMemberPath="Authoritative.LetterDate">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <StackPanel Margin="0,8" HorizontalAlignment="Center" VerticalAlignment="Center"
+                              ToolTip="{Binding TrackingTooltip}">
+                          <StackPanel Visibility="{Binding HasAuthoritative, Converter={StaticResource Ui.BoolToVisibility}}"
+                                      HorizontalAlignment="Center">
+                            <TextBlock Style="{StaticResource Ui.Text.BodyStrong}"
+                                       FlowDirection="LeftToRight"
+                                       HorizontalAlignment="Center"
+                                       Typography.NumeralAlignment="Tabular"
+                                       Text="{Binding Authoritative.Reference}" />
+                            <TextBlock Text="{Binding AuthoritativeDateText}"
+                                       Style="{StaticResource Ui.Text.Caption}"
+                                       FlowDirection="LeftToRight"
+                                       HorizontalAlignment="Center"
+                                       Typography.NumeralAlignment="Tabular"
+                                       Margin="0,4,0,0" />
+                          </StackPanel>
+                          <TextBlock Text="—"
+                                     Style="{StaticResource Ui.Text.Muted}"
+                                     HorizontalAlignment="Center"
+                                     Visibility="{Binding HasHistory, Converter={StaticResource Ui.InverseBoolToVisibility}}" />
+                          <Button Style="{StaticResource Ui.Button.Ghost}"
+                                  Visibility="{Binding HasHistory, Converter={StaticResource Ui.BoolToVisibility}}"
+                                  Content="{Binding DataContext.OpenTransferHistoryLabel, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                  AutomationProperties.Name="{Binding Content, RelativeSource={RelativeSource Self}}"
+                                  Command="{Binding DataContext.OpenTransferHistoryCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                  CommandParameter="{Binding}" />
+                        </StackPanel>
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                </DataGrid.Columns>
+              </DataGrid>
+            </ui:StateView>
+          </Grid>
+        </TabItem>
+
+        <!-- ===== Tab 2: سجل المراسلات ===== -->
+        <TabItem Header="سجل المراسلات">
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <!-- Compact register search & actions bar -->
+            <Grid Grid.Row="0" Margin="0,0,0,8">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+
+              <ui:SearchBox Grid.Column="0"
+                            Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}"
+                            DelayMs="150"
+                            Margin="0,0,8,0"
+                            Placeholder="الاسم أو رمز مسار أو المؤسسة أو الرقم"
+                            AutomationProperties.Name="البحث في سجل المراسلات" />
+
+              <Button Grid.Column="1"
+                      Style="{StaticResource Ui.Button.Icon}"
+                      Command="{Binding ResetFiltersCommand}"
+                      IsEnabled="{Binding HasActiveFilters}"
+                      Margin="0,0,8,0"
+                      ToolTip="مسح عوامل التصفية"
+                      AutomationProperties.Name="مسح عوامل التصفية">
+                <TextBlock Text="{x:Static ui:Icons.Filter}" Style="{StaticResource Ui.Icon}" />
+              </Button>
+
+
+              <Button Grid.Column="2" Style="{StaticResource Ui.Button.PreviewPdf}"
+                      Content="معاينة السجل" Command="{Binding RegisterCommand}"
+                      AutomationProperties.Name="معاينة سجل المراسلات بصيغة PDF" />
+            </Grid>
+
+            <!-- 5-column consolidated register table -->
+            <ui:StateView Grid.Row="1"
+                          IsBusy="{Binding IsBusy}"
+                          BusyText="جارٍ تحميل السجل…"
+                          IsEmpty="{Binding IsHistoryEmpty}"
+                          EmptyTitle="لا توجد مراسلات مطابقة"
+                          EmptyText="اختر تلميذاً في تبويب الملفات لإعداد مراسلة."
+                          EmptyIcon="{x:Static ui:Icons.Document}">
+              <DataGrid x:Name="HistoryGrid"
+                        Style="{StaticResource Ui.DataGrid.Comfortable}"
+                        ItemsSource="{Binding HistoryRows}"
+                        SelectedItem="{Binding SelectedHistoryRow, Mode=TwoWay}"
+                        SelectionMode="Single"
+                        AutoGenerateColumns="False"
+                        IsReadOnly="True"
+                        CanUserAddRows="False"
+                        EnableRowVirtualization="True"
+                        ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                        AutomationProperties.Name="سجل مراسلات الملفات المدرسية">
+                <DataGrid.Columns>
+                  <!-- 1. Letter Reference -->
+                  <DataGridTemplateColumn Header="رقم المراسلة" Width="1.15*" MinWidth="135" SortMemberPath="Letter.Reference">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <StackPanel Margin="0,8" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Letter.Reference}"
+                                     Style="{StaticResource Ui.Text.BodyStrong}"
+                                     FlowDirection="LeftToRight"
+                                     HorizontalAlignment="Left"
+                                     Typography.NumeralAlignment="Tabular" />
+                          <TextBlock Text="{Binding ReferenceDetail}"
+                                     Style="{StaticResource Ui.Text.Caption}"
+                                     TextTrimming="CharacterEllipsis"
+                                     Margin="0,4,0,0"
+                                     Visibility="{Binding ReferenceDetail, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
+                          <TextBlock Text="{Binding VersionLabel}" Style="{StaticResource Ui.Text.Caption}"
+                                     TextWrapping="Wrap" Margin="0,4,0,0" />
+                          <TextBlock Text="{Binding PredecessorLabel}" Style="{StaticResource Ui.Text.Caption}"
+                                     TextWrapping="Wrap" Margin="0,4,0,0"
+                                     Visibility="{Binding PredecessorLabel, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
+                        </StackPanel>
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+
+                  <!-- 2. Institution + Student -->
+                  <DataGridTemplateColumn Header="المؤسسة" Width="1.95*" MinWidth="210" SortMemberPath="Letter.RecipientSchool">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <StackPanel Margin="0,8" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding Letter.RecipientSchool}"
+                                     Style="{StaticResource Ui.Text.BodyStrong}"
+                                     TextTrimming="CharacterEllipsis"
+                                     ToolTip="{Binding Letter.RecipientSchool}" />
+                          <TextBlock Text="{Binding StudentSummary}"
+                                     Style="{StaticResource Ui.Text.Caption}"
+                                     TextTrimming="CharacterEllipsis"
+                                     ToolTip="{Binding StudentSummary}"
+                                     Margin="0,4,0,0" />
+                        </StackPanel>
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+
+                  <!-- 3. File count in batch -->
+                  <DataGridTemplateColumn Header="عدد الملفات" Width="0.8*" MinWidth="105"
+                                          HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
+                                          SortMemberPath="BatchFileCount">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <Border Margin="0,8"
+                                Padding="8,4"
+                                HorizontalAlignment="Center"
+                                VerticalAlignment="Center"
+                                Background="{DynamicResource Pencil.SurfaceAlt}"
+                                BorderBrush="{DynamicResource Pencil.Border}"
+                                BorderThickness="1"
+                                CornerRadius="{DynamicResource Pencil.RadiusPill}">
+                          <TextBlock Text="{Binding BatchFileCount}"
+                                     Style="{StaticResource Ui.Chip.Text}"
+                                     Foreground="{DynamicResource Pencil.TextMain}"
+                                     Typography.NumeralAlignment="Tabular" />
+                        </Border>
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+
+                  <!-- 4. Issue, dispatch and receipt dates -->
+                  <DataGridTemplateColumn Header="التاريخ" Width="1.05*" MinWidth="125"
+                                          HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
+                                          SortMemberPath="Letter.LetterDate">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <StackPanel Margin="0,8" HorizontalAlignment="Center" VerticalAlignment="Center">
+                          <TextBlock Text="{Binding LetterDateText}"
+                                     Style="{StaticResource Ui.Text.BodyStrong}"
+                                     FlowDirection="LeftToRight"
+                                     HorizontalAlignment="Center"
+                                     Typography.NumeralAlignment="Tabular" />
+                          <TextBlock Text="{Binding DispatchDateText}"
+                                     Style="{StaticResource Ui.Text.Caption}"
+                                     HorizontalAlignment="Center"
+                                     Margin="0,4,0,0"
+                                     Visibility="{Binding DispatchDateText, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
+                          <TextBlock Text="{Binding ReceiptDateText}"
+                                     Style="{StaticResource Ui.Text.Caption}"
+                                     HorizontalAlignment="Center"
+                                     Margin="0,4,0,0"
+                                     Visibility="{Binding ReceiptDateText, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
+                        </StackPanel>
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+
+                  <!-- 5. Status pill -->
+                  <DataGridTemplateColumn Header="الحالة" Width="1.2*" MinWidth="150"
+                                          HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}"
+                                          SortMemberPath="Status">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <Border Margin="0,8" HorizontalAlignment="Center" VerticalAlignment="Center">
+                          <Border.Style>
+                            <Style TargetType="Border" BasedOn="{StaticResource Ui.Chip.Info}">
+                              <Style.Triggers>
+                                <DataTrigger Binding="{Binding Status}" Value="{x:Static corr:SchoolFileCorrespondenceViewModel+QueueState.Sent}">
+                                  <Setter Property="Background" Value="{DynamicResource Pencil.WarningSoft}" />
+                                  <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Warning}" />
+                                  <Setter Property="TextElement.Foreground" Value="{DynamicResource Pencil.Warning}" />
+                                </DataTrigger>
+                                <DataTrigger Binding="{Binding Status}" Value="{x:Static corr:SchoolFileCorrespondenceViewModel+QueueState.Received}">
+                                  <Setter Property="Background" Value="{DynamicResource Pencil.SuccessSoft}" />
+                                  <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Success}" />
+                                  <Setter Property="TextElement.Foreground" Value="{DynamicResource Pencil.Success}" />
+                                </DataTrigger>
+                              </Style.Triggers>
+                            </Style>
+                          </Border.Style>
+                          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Ellipse Width="6" Height="6" Margin="0,0,8,0" VerticalAlignment="Center">
+                              <Ellipse.Style>
+                                <Style TargetType="Ellipse">
+                                  <Setter Property="Fill" Value="{DynamicResource Pencil.Info}" />
+                                  <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Status}" Value="{x:Static corr:SchoolFileCorrespondenceViewModel+QueueState.Sent}">
+                                      <Setter Property="Fill" Value="{DynamicResource Pencil.Warning}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding Status}" Value="{x:Static corr:SchoolFileCorrespondenceViewModel+QueueState.Received}">
+                                      <Setter Property="Fill" Value="{DynamicResource Pencil.Success}" />
+                                    </DataTrigger>
+                                  </Style.Triggers>
+                                </Style>
+                              </Ellipse.Style>
+                            </Ellipse>
+                            <TextBlock Text="{Binding StatusLabel}" Style="{StaticResource Ui.Chip.Text}" />
+                          </StackPanel>
+                        </Border>
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                </DataGrid.Columns>
+              </DataGrid>
+            </ui:StateView>
+          </Grid>
+        </TabItem>
+      </TabControl>
+
+      <!-- Contextual bottom card for tracking dispatch and receipt of a selected letter -->
+      <Border Grid.Row="2"
+              Style="{StaticResource Ui.Card.Subtle}"
+              Margin="0,12,0,0"
+              IsEnabled="{Binding CanEdit}"
+              Visibility="{Binding HasLetter, Converter={StaticResource Ui.BoolToVisibility}}">
+        <StackPanel>
+          <Grid Margin="0,0,0,8">
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <WrapPanel Grid.Column="0" VerticalAlignment="Center">
+              <TextBlock Text="تتبع المراسلة" Style="{StaticResource Ui.Text.BodyStrong}"
+                         VerticalAlignment="Center" Margin="0,0,12,0" />
+              <TextBlock Text="{Binding TrackingLabel}" Style="{StaticResource Ui.Text.Caption}"
+                         TextWrapping="Wrap" VerticalAlignment="Center" />
+            </WrapPanel>
+            <Button Grid.Column="1"
+                    Style="{StaticResource Ui.Button.Icon.Inline}"
+                    Command="{Binding ClearSelectionCommand}"
+                    ToolTip="إغلاق لوحة التتبع"
+                    AutomationProperties.Name="إغلاق لوحة التتبع">
+              <TextBlock Text="{x:Static ui:Icons.Close}" Style="{StaticResource Ui.Icon}"
+                         FontSize="{DynamicResource Pencil.IconSize.Small}" />
+            </Button>
+          </Grid>
+          <Button Content="{Binding AdoptVersionLabel}" AutomationProperties.Name="{Binding AdoptVersionLabel}"
+                  Command="{Binding AdoptVersionCommand}" Style="{StaticResource Ui.Button.Toolbar}"
+                  Visibility="{Binding CanAdoptVersion, Converter={StaticResource Ui.BoolToVisibility}}" />
+          <Button Content="{Binding CorrectionActionLabel}" AutomationProperties.Name="{Binding CorrectionActionLabel}"
+                  Command="{Binding BeginCorrectionCommand}" Style="{StaticResource Ui.Button.Toolbar}"
+                  HorizontalAlignment="Right" Margin="0,0,0,8"
+                  Visibility="{Binding CanBeginCorrection, Converter={StaticResource Ui.BoolToVisibility}}" />
+          <StackPanel Margin="0,0,0,8" Visibility="{Binding IsCorrecting, Converter={StaticResource Ui.BoolToVisibility}}">
+            <TextBlock Text="{Binding CorrectionTitle}" Style="{StaticResource Ui.Text.BodyStrong}"
+                       AutomationProperties.LiveSetting="Polite" Margin="0,0,0,4" />
+            <WrapPanel>
+              <ui:FormField Label="{Binding CorrectionReferenceLabel}" Width="144" Margin="0,0,8,0">
+                <TextBox Text="{Binding CorrectionReference, UpdateSourceTrigger=PropertyChanged}" MaxLength="80"
+                         FlowDirection="LeftToRight" AutomationProperties.Name="{Binding CorrectionReferenceLabel}" />
+              </ui:FormField>
+              <ui:FormField Label="{Binding CorrectionDateLabel}" Width="152" Margin="0,0,8,0">
+                <DatePicker SelectedDate="{Binding CorrectionDate}" AutomationProperties.Name="{Binding CorrectionDateLabel}" />
+              </ui:FormField>
+              <ui:FormField Label="رقم الطلب الوارد" Width="144" Margin="0,0,8,0"
+                            Visibility="{Binding IsSend, Converter={StaticResource Ui.BoolToVisibility}}">
+                <TextBox Text="{Binding CorrectionIncomingReference, UpdateSourceTrigger=PropertyChanged}" MaxLength="80"
+                         FlowDirection="LeftToRight" AutomationProperties.Name="رقم الطلب الوارد" />
+              </ui:FormField>
+              <ui:FormField Label="تاريخ الطلب الوارد" Width="152" Margin="0,0,8,0"
+                            Visibility="{Binding IsSend, Converter={StaticResource Ui.BoolToVisibility}}">
+                <DatePicker SelectedDate="{Binding CorrectionIncomingDate}" AutomationProperties.Name="تاريخ الطلب الوارد" />
+              </ui:FormField>
+              <Button Content="{Binding CorrectionSaveLabel}" AutomationProperties.Name="{Binding CorrectionSaveLabel}"
+                      Command="{Binding SaveCorrectionCommand}" Style="{StaticResource Ui.Button.Primary}" VerticalAlignment="Bottom" />
+              <Button Content="{Binding CorrectionCancelLabel}" AutomationProperties.Name="{Binding CorrectionCancelLabel}"
+                      Command="{Binding CancelCorrectionCommand}" Style="{StaticResource Ui.Button.Ghost}" VerticalAlignment="Bottom" />
+            </WrapPanel>
+          </StackPanel>
+          <WrapPanel>
+            <ui:FormField Label="رقم الإرسال" Width="144" Margin="0,0,8,0">
+              <TextBox Text="{Binding DispatchReference, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanDispatch}"
+                       MaxLength="80" AutomationProperties.Name="رقم الإرسال" />
+            </ui:FormField>
+            <ui:FormField Label="تاريخ الإرسال" Width="152" Margin="0,0,8,0">
+              <DatePicker SelectedDate="{Binding DispatchDate}" IsEnabled="{Binding CanDispatch}" AutomationProperties.Name="تاريخ الإرسال" />
+            </ui:FormField>
+            <Button Content="تسجيل الإرسال"
+                    Command="{Binding SaveDispatchCommand}"
+                    Style="{StaticResource Ui.Button.Toolbar}"
+                    VerticalAlignment="Bottom"
+                    Margin="0,0,16,0" />
+            <ui:FormField Label="مرجع التوصل" Width="144" Margin="0,0,8,0"
+                          Visibility="{Binding IsRequest, Converter={StaticResource Ui.BoolToVisibility}}">
+              <TextBox Text="{Binding ReceiptReference, UpdateSourceTrigger=PropertyChanged}" IsEnabled="{Binding CanReceive}"
+                       MaxLength="80" AutomationProperties.Name="مرجع التوصل" />
+            </ui:FormField>
+            <ui:FormField Label="تاريخ التوصل" Width="152" Margin="0,0,8,0"
+                          Visibility="{Binding IsRequest, Converter={StaticResource Ui.BoolToVisibility}}">
+              <DatePicker SelectedDate="{Binding ReceiptDate}" IsEnabled="{Binding CanReceive}" AutomationProperties.Name="تاريخ التوصل" />
+            </ui:FormField>
+            <Button Content="تسجيل التوصل"
+                    Command="{Binding SaveReceiptCommand}"
+                    Style="{StaticResource Ui.Button.Toolbar}"
+                    Visibility="{Binding IsRequest, Converter={StaticResource Ui.BoolToVisibility}}"
+                    VerticalAlignment="Bottom" />
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+    </Grid>
+  </ui:PageScaffold>
+</UserControl>

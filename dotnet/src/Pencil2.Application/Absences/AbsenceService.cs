@@ -210,20 +210,68 @@ public sealed class AbsenceService
             .ConfigureAwait(false);
     }
 
-    public async Task<int> DeleteByIdAsync(long id, CancellationToken ct = default)
+    public async Task<AbsenceAnalyticsDto> GetAnalyticsAsync(
+        string schoolYear, CancellationToken ct = default)
+    {
+        string cycle = AccessPolicy.RequireCycle(_actor.Current);
+        return await _repo.GetAnalyticsAsync(RequireSchoolYear(schoolYear), cycle, ct)
+            .ConfigureAwait(false);
+    }
+
+    public Task<int> DeleteByIdAsync(long id, CancellationToken ct = default)
     {
         ActorContext actor = _actor.Current;
         AccessPolicy.Require(actor, Capability.AbsencesWrite);
-        string cycle = AccessPolicy.RequireCycle(actor);
+        return DeleteByIdCoreAsync(id, selectedSchoolYear: null, AccessPolicy.RequireCycle(actor), ct);
+    }
 
-        AbsenceDto? row = await _repo.FindByIdAsync(id, ct).ConfigureAwait(false);
-        if (row is not null)
+    public Task<int> DeleteByIdAsync(
+        long id, string schoolYear, CancellationToken ct = default)
+    {
+        string year = RequireSchoolYear(schoolYear);
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Capability.AbsencesWrite);
+        return DeleteByIdCoreAsync(id, year, AccessPolicy.RequireCycle(actor), ct);
+    }
+
+    private async Task<int> DeleteByIdCoreAsync(
+        long id, string? selectedSchoolYear, string cycle, CancellationToken ct)
+    {
+        if (id <= 0)
         {
-            _guard.Require(AcademicWriteIntent.ForYear(Capability.AbsencesWrite, row.SchoolYear));
+            return 0;
         }
 
-        return await _unit.ExecuteAsync(
-            unitCt => _repo.DeleteByIdAsync(id, cycle, unitCt), ct).ConfigureAwait(false);
+        if (selectedSchoolYear is not null)
+        {
+            _guard.Require(AcademicWriteIntent.ForYear(
+                Capability.AbsencesWrite, selectedSchoolYear));
+        }
+
+        return await _unit.ExecuteAsync(async unitCt =>
+        {
+            AbsenceDto? row = await _repo.FindByIdAsync(id, unitCt).ConfigureAwait(false);
+            if (row is null || !string.Equals(row.CycleCode, cycle, StringComparison.Ordinal))
+            {
+                return 0;
+            }
+
+            if (string.IsNullOrWhiteSpace(row.SchoolYear))
+            {
+                throw new BusinessRuleException("السنة الدراسية غير صالحة.", AcademicWriteGuardErrorCodes.InvalidSchoolYear);
+            }
+
+            if (selectedSchoolYear is not null
+                && !string.Equals(row.SchoolYear, selectedSchoolYear, StringComparison.Ordinal))
+            {
+                throw new BusinessRuleException(
+                    "لا يمكن حذف سجل غياب خارج سنة الجلسة المحددة.",
+                    "SESSION_SCHOOL_YEAR_MISMATCH");
+            }
+
+            _guard.Require(AcademicWriteIntent.ForYear(Capability.AbsencesWrite, row.SchoolYear));
+            return await _repo.DeleteByIdAsync(id, cycle, unitCt).ConfigureAwait(false);
+        }, ct).ConfigureAwait(false);
     }
 
     public async Task<int> DeleteByYearAsync(string schoolYear, CancellationToken ct = default)
@@ -352,6 +400,11 @@ public sealed class AbsenceService
 
             List<string> affectedList = affectedCodes.ToList();
             string canonicalMonth = absenceDate.Month.ToString(System.Globalization.CultureInfo.InvariantCulture);
+
+            // Acquire deterministic per-(student, year, month) transaction locks BEFORE reading
+            // baseline oldDays so concurrent daily saves or monthly imports on PostgreSQL cannot
+            // compute stale deltas and double-count hours/days.
+            await _repo.AcquireMonthLocksAsync(year, canonicalMonth, affectedList, unitCt).ConfigureAwait(false);
 
             IReadOnlyList<AbsenceDay> oldDays = await _repo.GetDaysByStudentCodesAsync(
                 affectedList, year, cycle, unitCt).ConfigureAwait(false);

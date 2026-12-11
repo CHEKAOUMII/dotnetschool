@@ -1,0 +1,60 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/Auth/RoleCapabilities.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "rolecapabilities-rs",
+  "exports": [
+    {
+      "name": "CanViewPage",
+      "file": "src/Pencil2.Application/Auth/RoleCapabilities.cs",
+      "line": 250,
+      "params": [
+        {
+          "name": "role",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        },
+        {
+          "name": "pageId",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "bool",
+      "prototype": "Pencil2.Application.Auth.RoleCapabilities.CanViewPage(string? role, string? pageId)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "RolesForPage",
+      "file": "src/Pencil2.Application/Auth/RoleCapabilities.cs",
+      "line": 244,
+      "reason": "uses the type `IReadOnlySet`"
+    },
+    {
+      "name": "CapabilitiesFor",
+      "file": "src/Pencil2.Application/Auth/RoleCapabilities.cs",
+      "line": 265,
+      "reason": "uses the type `IReadOnlySet`"
+    },
+    {
+      "name": "HasCapability",
+      "file": "src/Pencil2.Application/Auth/RoleCapabilities.cs",
+      "line": 278,
+      "reason": "uses the type `Capability`, which is not a plain record or class (generic, inherited, with constructor arguments, public fields, or declared twice)"
+    }
+  ],
+  "end_state": "scaffold"
+}

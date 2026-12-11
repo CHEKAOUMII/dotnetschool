@@ -3,7 +3,9 @@ using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
+using Pencil2.App.Services;
 using Pencil2.Application.Absences;
+using Pencil2.Application.ImportCenter;
 using Pencil2.Domain.Absences;
 
 namespace Pencil2.App.Absences;
@@ -24,17 +26,23 @@ public sealed class AbsencesViewModel : PageViewModel, IPageActivation
     private string? _statusMessage;
 
     public AbsencesViewModel(
-        AbsenceService service, ICommandErrorSink errors, ISchoolYearProvider? schoolYears = null)
+        AbsenceService service, ICommandErrorSink errors, ISchoolYearProvider? schoolYears = null,
+        INavigationService? navigation = null, IModuleAvailability? availability = null)
         : base(errors)
     {
         _service = service;
         _schoolYears = schoolYears;
         RefreshCommand = GuardedCommand(ct => RefreshAsync(ct));
+        OpenImportCommand = GuardedCommand(
+            ct => navigation?.NavigateAsync("settings-imports", ImportKind.Absences, ct) ?? Task.CompletedTask,
+            () => navigation is not null && availability?.IsPageAvailable("settings-imports") != false);
         SaveSingleCommand = GuardedCommand<Absence>((row, ct) => SaveSingleAsync(row!, ct));
         DeleteCommand = GuardedCommand<long>((id, ct) => DeleteAsync(id, ct));
     }
 
     public ICommand RefreshCommand { get; }
+
+    public ICommand OpenImportCommand { get; }
 
     public ICommand SaveSingleCommand { get; }
 

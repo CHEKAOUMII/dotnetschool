@@ -40,7 +40,7 @@ public static class TeacherDocumentLabels
         MinistryFunctionClassification classification =
             MinistryFunctionClassifier.Classify(teacher.FunctionCode);
         bool institutionWide =
-            string.Equals(teacher.ScopeType, "institution_wide", StringComparison.Ordinal)
+            string.Equals(teacher.ScopeType, MinistryFunctionClassifier.ScopeTypes.InstitutionWide, StringComparison.Ordinal)
             || classification.ScopeType == TeacherScopeType.InstitutionWide;
         return institutionWide ? "مشترك على مستوى المؤسسة" : "مكلّف";
     }

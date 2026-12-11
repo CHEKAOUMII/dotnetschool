@@ -1,0 +1,90 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/Profile/GuidanceAnalysis.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "guidanceanalysis-rs",
+  "exports": [
+    {
+      "name": "StreamForSection",
+      "file": "src/Pencil2.Application/Profile/GuidanceAnalysis.cs",
+      "line": 39,
+      "params": [
+        {
+          "name": "section",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string?",
+      "prototype": "Pencil2.Application.Profile.GuidanceAnalysis.StreamForSection(string? section)"
+    },
+    {
+      "name": "MatchSubjects",
+      "file": "src/Pencil2.Application/Profile/GuidanceAnalysis.cs",
+      "line": 45,
+      "params": [
+        {
+          "name": "subjectAverages",
+          "ts_type": "Record<string, number>",
+          "optional": false,
+          "rest": false,
+          "native_type": "IReadOnlyDictionary<string, double>"
+        }
+      ],
+      "returns": "Record<string, { Subject: string; Average: number }>",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "IReadOnlyDictionary<string, GuidanceSubjectMatch>",
+      "prototype": "Pencil2.Application.Profile.GuidanceAnalysis.MatchSubjects(IReadOnlyDictionary<string, double> subjectAverages)"
+    },
+    {
+      "name": "Analyze",
+      "file": "src/Pencil2.Application/Profile/GuidanceAnalysis.cs",
+      "line": 67,
+      "params": [
+        {
+          "name": "cycle",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        },
+        {
+          "name": "stream",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        },
+        {
+          "name": "values",
+          "ts_type": "Record<string, number | undefined>",
+          "optional": false,
+          "rest": false,
+          "native_type": "IReadOnlyDictionary<string, double?>"
+        }
+      ],
+      "returns": "{ Applicable: boolean; AlignmentScore: number | undefined; Stream: string | undefined; LiteraryAverage: number | undefined; ScienceAverage: number | undefined; Tone: string; Title: string; Body: string }",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "GuidanceResult",
+      "prototype": "Pencil2.Application.Profile.GuidanceAnalysis.Analyze(string? cycle, string? stream, IReadOnlyDictionary<string, double?> values)"
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}

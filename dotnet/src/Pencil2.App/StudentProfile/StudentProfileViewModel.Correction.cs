@@ -59,7 +59,7 @@ public sealed partial class StudentProfileViewModel
     {
         get
         {
-            if (_correctionDisposed || _corrections is null || _correctionSession is null || _messages is null
+            if (_correctionDisposed || _remoteProfile?.IsRemote == true || _corrections is null || _correctionSession is null || _messages is null
                 || !HasProfile || Profile?.Student is null || Profile.Student.Id <= 0 || Profile.Student.Id > int.MaxValue || _invalidTabs.Count > 0)
             {
                 return false;

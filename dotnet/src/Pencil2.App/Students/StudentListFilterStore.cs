@@ -71,3 +71,17 @@ public sealed class JsonStudentListFilterStore : IStudentListFilterStore
         }
     }
 }
+
+/// <summary>In-memory filter store used in Server Pilot mode so local school filters never leak across sessions.</summary>
+public sealed class InMemoryStudentListFilterStore : IStudentListFilterStore
+{
+    private StudentListFilterState _state = new();
+
+    public StudentListFilterState Load() => _state;
+
+    public void Save(StudentListFilterState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        _state = state;
+    }
+}

@@ -25,9 +25,9 @@ public sealed class RuleProvisionerTests
 {
     private const string Year = "2025/2026";
     private const string PreviousYear = "2024/2025";
-    private const int ExpectedCoefficientCount = 112;
-    private const int ExpectedExamCountRows = 15;
-    private const int ExpectedWeightCount = 29;
+    private const int ExpectedCoefficientCount = 245;
+    private const int ExpectedExamCountRows = 132;
+    private const int ExpectedWeightCount = 135;
 
     [Fact]
     public async Task FreshYearIsProvisionedWithEveryOfficialRow()
@@ -44,7 +44,7 @@ public sealed class RuleProvisionerTests
             }
 
             Assert.True(result.CreatedSet);
-            Assert.Equal(2, result.SeedVersion);
+            Assert.Equal(3, result.SeedVersion);
             Assert.Equal(
                 ExpectedCoefficientCount + ExpectedExamCountRows + ExpectedWeightCount,
                 result.Inserted);
@@ -58,8 +58,8 @@ public sealed class RuleProvisionerTests
                 Assert.Equal(1, set.Revision);
                 Assert.Equal(RuleSetStatuses.Active, set.Status);
                 Assert.Equal("system", set.CreatedBy);
-                Assert.Equal("بذور رسمية v2", set.Reason);
-                Assert.Equal(2, set.SeedVersion ?? 0);
+                Assert.Equal("بذور رسمية v3", set.Reason);
+                Assert.Equal(3, set.SeedVersion ?? 0);
 
                 Assert.Equal(
                     ExpectedCoefficientCount,
@@ -80,7 +80,7 @@ public sealed class RuleProvisionerTests
                 Assert.Equal("stage_rule_sets", log.TableName);
                 Assert.Equal(set.Id, log.RuleSetId ?? 0);
                 Assert.Equal("system", log.ChangedBy);
-                Assert.Equal("بذور رسمية v2", log.Reason);
+                Assert.Equal("بذور رسمية v3", log.Reason);
 
                 using JsonDocument key = JsonDocument.Parse(log.EntityKey);
                 Assert.Equal(Year, key.RootElement.GetProperty("school_year").GetString());
@@ -91,7 +91,7 @@ public sealed class RuleProvisionerTests
                 Assert.Equal(ExpectedCoefficientCount, value.RootElement.GetProperty("coefficients").GetInt32());
                 Assert.Equal(ExpectedExamCountRows, value.RootElement.GetProperty("exam_counts").GetInt32());
                 Assert.Equal(ExpectedWeightCount, value.RootElement.GetProperty("weights").GetInt32());
-                Assert.Equal(2, value.RootElement.GetProperty("seed_version").GetInt32());
+                Assert.Equal(3, value.RootElement.GetProperty("seed_version").GetInt32());
             }
         }
         finally
@@ -186,20 +186,20 @@ public sealed class RuleProvisionerTests
             RuleProvisionResult result;
             await using (Pencil2DbContext db = factory.CreateDbContext())
             {
-                result = await RuleProvisioner.EnsureYearAsync(db, Year, BumpedSnapshot(5, 3));
+                result = await RuleProvisioner.EnsureYearAsync(db, Year, BumpedSnapshot(5, 4));
             }
 
             Assert.False(result.CreatedSet);
             Assert.Equal(0, result.Inserted);
             Assert.Equal(1, result.Updated);
             Assert.Equal(0, result.Deleted);
-            Assert.Equal(3, result.SeedVersion);
+            Assert.Equal(4, result.SeedVersion);
 
             await using (Pencil2DbContext db = factory.CreateDbContext())
             {
                 RuleSet set = await db.RuleSets.AsNoTracking().SingleAsync(row => row.Status == RuleSetStatuses.Active);
-                Assert.Equal(3, set.SeedVersion ?? 0);
-                Assert.Equal("بذور رسمية v3", set.Reason);
+                Assert.Equal(4, set.SeedVersion ?? 0);
+                Assert.Equal("بذور رسمية v4", set.Reason);
                 RuleSet previous = await db.RuleSets.AsNoTracking().SingleAsync(row => row.Revision == set.Revision - 1);
                 Assert.Equal(RuleSetStatuses.Closed, previous.Status);
                 Assert.Equal(4, await db.CoefficientRules.Where(row => row.RuleSetId == previous.Id
@@ -227,7 +227,7 @@ public sealed class RuleProvisionerTests
                     .ToListAsync();
                 RuleChangeLog update = Assert.Single(logs);
                 Assert.Equal(RuleChangeActions.SeedUpdate, update.Action);
-                Assert.Equal("تحديث البذور v2→v3", update.Reason);
+                Assert.Equal("تحديث البذور v3→v4", update.Reason);
                 Assert.Equal(set.Id, update.RuleSetId ?? 0);
 
                 using JsonDocument key = JsonDocument.Parse(update.EntityKey);
@@ -271,7 +271,7 @@ public sealed class RuleProvisionerTests
 
             await using (Pencil2DbContext db = factory.CreateDbContext())
             {
-                await RuleProvisioner.EnsureYearAsync(db, Year, BumpedSnapshot(5, 3));
+                await RuleProvisioner.EnsureYearAsync(db, Year, BumpedSnapshot(5, 4));
             }
 
             await using (Pencil2DbContext db = factory.CreateDbContext())
@@ -279,7 +279,7 @@ public sealed class RuleProvisionerTests
                 RuleSet previous = await db.RuleSets.AsNoTracking()
                     .SingleAsync(row => row.SchoolYear == PreviousYear);
                 Assert.Equal(previousSetId, previous.Id);
-                Assert.Equal(2, previous.SeedVersion ?? 0);
+                Assert.Equal(3, previous.SeedVersion ?? 0);
 
                 CoefficientRule previousMath = await db.CoefficientRules.AsNoTracking().SingleAsync(row =>
                     row.RuleSetId == previous.Id
@@ -293,7 +293,7 @@ public sealed class RuleProvisionerTests
 
                 RuleSet current = await db.RuleSets.AsNoTracking()
                     .SingleAsync(row => row.SchoolYear == Year);
-                Assert.Equal(3, current.SeedVersion ?? 0);
+                Assert.Equal(4, current.SeedVersion ?? 0);
                 Assert.Equal(1, await db.RuleSets.CountAsync(row => row.SchoolYear == PreviousYear));
             }
         }
@@ -319,7 +319,7 @@ public sealed class RuleProvisionerTests
             RuleProvisionResult bump;
             await using (Pencil2DbContext db = factory.CreateDbContext())
             {
-                bump = await RuleProvisioner.EnsureYearAsync(db, Year, SnapshotWithTechnologyMoved(3));
+                bump = await RuleProvisioner.EnsureYearAsync(db, Year, SnapshotWithTechnologyMoved(4));
             }
 
             Assert.Equal(1, bump.Inserted);
@@ -367,7 +367,7 @@ public sealed class RuleProvisionerTests
                 restore = await RuleProvisioner.EnsureYearAsync(
                     db,
                     Year,
-                    ReferenceDataLoader.Load() with { SeedVersion = 4 });
+                    ReferenceDataLoader.Load() with { SeedVersion = 5 });
             }
 
             Assert.Equal(0, restore.Inserted);
@@ -432,7 +432,7 @@ public sealed class RuleProvisionerTests
             await using (Pencil2DbContext db = factory.CreateDbContext())
             {
                 result = await RuleProvisioner.EnsureYearAsync(
-                    db, PreviousYear, BumpedSnapshot(5, 3), RuleProvisionMode.CreateOnly);
+                    db, PreviousYear, BumpedSnapshot(5, 4), RuleProvisionMode.CreateOnly);
             }
 
             Assert.False(result.CreatedSet);
@@ -442,7 +442,7 @@ public sealed class RuleProvisionerTests
             await using (Pencil2DbContext db = factory.CreateDbContext())
             {
                 RuleSet set = await db.RuleSets.AsNoTracking().SingleAsync();
-                Assert.Equal(2, set.SeedVersion ?? 0);
+                Assert.Equal(3, set.SeedVersion ?? 0);
                 Assert.Equal(4, await MathTcsAsync(db));
                 Assert.Equal(1, await db.RuleChangeLogs.CountAsync());
             }
@@ -469,6 +469,45 @@ public sealed class RuleProvisionerTests
             Assert.True(result.CreatedSet);
             Assert.Null(result.SkipReason);
             Assert.Equal(ExpectedCoefficientCount + ExpectedExamCountRows + ExpectedWeightCount, result.Inserted);
+        }
+        finally
+        {
+            DeleteDatabase(dbPath);
+        }
+    }
+
+    [Fact]
+    public async Task CreateOnlyModeDoesNotCreateWhenClosedSetAlreadyExists()
+    {
+        (Pencil2DbContextFactory factory, string dbPath) = CreateFactory();
+        try
+        {
+            await SeedAsync(factory);
+            await using (Pencil2DbContext db = factory.CreateDbContext())
+            {
+                db.RuleSets.Add(new RuleSet
+                {
+                    SchoolYear = PreviousYear,
+                    Revision = 1,
+                    Status = RuleSetStatuses.Closed,
+                    SeedVersion = 2,
+                    CreatedBy = "system",
+                    Reason = "archived closed set",
+                });
+                await db.SaveChangesAsync();
+            }
+
+            RuleProvisionResult result;
+            await using (Pencil2DbContext db = factory.CreateDbContext())
+            {
+                result = await RuleProvisioner.EnsureYearAsync(db, PreviousYear, RuleProvisionMode.CreateOnly);
+            }
+
+            Assert.False(result.CreatedSet);
+            Assert.Equal(RuleProvisionSkips.CreateOnly, result.SkipReason);
+            Assert.Equal(0, result.Inserted + result.Updated + result.Deleted);
+            await using Pencil2DbContext check = factory.CreateDbContext();
+            Assert.Equal(1, await check.RuleSets.CountAsync());
         }
         finally
         {
@@ -603,11 +642,11 @@ public sealed class RuleProvisionerTests
             RuleProvisionResult result;
             await using (Pencil2DbContext db = factory.CreateDbContext())
             {
-                result = await RuleProvisioner.EnsureYearAsync(db, Year, BumpedSnapshot(5, 3));
+                result = await RuleProvisioner.EnsureYearAsync(db, Year, BumpedSnapshot(5, 4));
             }
 
             Assert.Equal(0, result.Inserted + result.Updated + result.Deleted);
-            Assert.Equal(3, result.SeedVersion);
+            Assert.Equal(4, result.SeedVersion);
             await using (Pencil2DbContext db = factory.CreateDbContext())
             {
                 CoefficientRule math = await db.CoefficientRules.IgnoreQueryFilters().AsNoTracking()
@@ -702,7 +741,7 @@ public sealed class RuleProvisionerTests
             db.RuleChangeLogs.Add(pending);
             failing.Enabled = true;
             DbUpdateException error = await Assert.ThrowsAsync<DbUpdateException>(
-                () => RuleProvisioner.EnsureYearAsync(db, Year, BumpedSnapshot(5, 3)));
+                () => RuleProvisioner.EnsureYearAsync(db, Year, BumpedSnapshot(5, 4)));
             Assert.IsType<InvalidOperationException>(error.InnerException);
             failing.Enabled = false;
             Assert.True(failing.Triggered);
@@ -714,7 +753,7 @@ public sealed class RuleProvisionerTests
             Assert.Equal(EntityState.Added, db.Entry(pending).State);
             Assert.True(db.Entry(pending).Property(row => row.Id).IsTemporary);
 
-            RuleProvisionResult retried = await RuleProvisioner.EnsureYearAsync(db, Year, BumpedSnapshot(5, 3));
+            RuleProvisionResult retried = await RuleProvisioner.EnsureYearAsync(db, Year, BumpedSnapshot(5, 4));
             Assert.NotEqual(initial.RuleSetId, retried.RuleSetId);
             Assert.Equal(2, await db.RuleSets.CountAsync());
             Assert.Equal(1, await db.RuleChangeLogs.CountAsync(row => row.ChangedBy == "pending"));
@@ -769,9 +808,9 @@ public sealed class RuleProvisionerTests
             await db.Database.MigrateAsync();
             await LookupSeeder.SeedAsync(db);
             await RuleProvisioner.EnsureYearAsync(db, Year);
-            RuleProvisionResult retired = await RuleProvisioner.EnsureYearAsync(db, Year, SnapshotWithTechnologyMoved(3));
+            RuleProvisionResult retired = await RuleProvisioner.EnsureYearAsync(db, Year, SnapshotWithTechnologyMoved(4));
             RuleProvisionResult restored = await RuleProvisioner.EnsureYearAsync(
-                db, Year, ReferenceDataLoader.Load() with { SeedVersion = 4 });
+                db, Year, ReferenceDataLoader.Load() with { SeedVersion = 5 });
 
             Assert.NotNull((await db.CoefficientRules.IgnoreQueryFilters().SingleAsync(row =>
                 row.RuleSetId == retired.RuleSetId && row.CycleCode == CycleCodes.Collegial

@@ -28,7 +28,7 @@ public static class StageRuleResolver
         string normalized = SubjectAveraging.NormalizeSubjectName(subjectName);
         var details = GradingContextBuilder.Build(subjectName, normalized, branch, input);
         var payload = input?.RuleSet;
-        if (details.CycleCode is null || payload is not { HasActiveSet: true })
+        if (details.CycleCode is null || payload is not { HasGradingRules: true })
         {
             return FailCoefficient(details);
         }
@@ -58,7 +58,8 @@ public static class StageRuleResolver
                 && Eq(row.SubjectCode, key.Subject, ignoreCase: true)), row => row.Source);
             if (hit is not null)
             {
-                return new CoefficientResolution(true, null, hit.Coefficient, hit.Source.ToResultLabel(), details);
+                return new CoefficientResolution(true, null, hit.Coefficient,
+                    payload.ReferencePreviewLabel ?? hit.Source.ToResultLabel(), details);
             }
         }
 
@@ -71,7 +72,7 @@ public static class StageRuleResolver
         string normalized = SubjectAveraging.NormalizeSubjectName(subjectName);
         var details = GradingContextBuilder.Build(subjectName, normalized, branch, input);
         var payload = input?.RuleSet;
-        if (details.CycleCode is null || payload is not { HasActiveSet: true })
+        if (details.CycleCode is null || payload is not { HasGradingRules: true })
         {
             var error = Unavailable(details);
             return new ExamCountResolution(false, error.Code, 0, null, details, error);
@@ -93,7 +94,8 @@ public static class StageRuleResolver
                 && Eq(row.SubjectCode, subjectCode, ignoreCase: true)), row => row.Source);
             if (hit is not null)
             {
-                return new ExamCountResolution(true, null, hit.ExamCount, hit.Source.ToResultLabel(), details);
+                return new ExamCountResolution(true, null, hit.ExamCount,
+                    payload.ReferencePreviewLabel ?? hit.Source.ToResultLabel(), details);
             }
         }
 
@@ -101,38 +103,59 @@ public static class StageRuleResolver
         return new ExamCountResolution(false, error2.Code, 0, null, details, error2);
     }
 
-    public static WeightsResolution ResolveWeights(string? subjectName, GradingContextInput? input)
+    public static WeightsResolution ResolveWeights(string? subjectName, GradingContextInput? input) =>
+        ResolveWeights(subjectName, branch: null, input);
+
+    public static WeightsResolution ResolveWeights(string? subjectName, string? branch, GradingContextInput? input)
     {
         var payload = input?.RuleSet;
-        if (payload is not { HasActiveSet: true })
+        if (payload is not { HasGradingRules: true })
         {
             return new WeightsResolution(false, StageRuleErrorCodes.RulesUnavailable, 0, 0, null);
         }
 
         string normalized = SubjectAveraging.NormalizeSubjectName(subjectName);
-        string? cycleCode = input?.CycleCode?.Trim();
+        var details = GradingContextBuilder.Build(
+            subjectName,
+            normalized,
+            branch ?? input?.StreamCode ?? input?.Stream,
+            input);
+        string? cycleCode = details.CycleCode;
         if (string.IsNullOrEmpty(cycleCode))
         {
             return new WeightsResolution(false, StageRuleErrorCodes.RulesUnavailable, 0, 0, null);
         }
 
-        string? subjectCode = !string.IsNullOrWhiteSpace(input?.SubjectCode)
-            ? input!.SubjectCode!.Trim().ToUpperInvariant()
-            : SubjectCatalog.ResolveCode(normalized);
+        string? subjectCode = details.SubjectCode ?? SubjectCatalog.ResolveCode(normalized);
         if (subjectCode is null)
         {
             return new WeightsResolution(false, StageRuleErrorCodes.MissingRule, 0, 0, null);
         }
 
-        var hit = Best(payload.Weights.Where(row =>
-            string.Equals(row.SubjectCode, subjectCode, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(row.CycleCode, cycleCode, StringComparison.Ordinal)), row => row.Source);
+        IEnumerable<string> steps = string.IsNullOrWhiteSpace(details.LevelCode)
+            ? ["*"]
+            : [details.LevelCode.Trim(), "*"];
+
+        SubjectWeightRuleRow? hit = null;
+        foreach (string level in steps)
+        {
+            hit = Best(payload.Weights.Where(row =>
+                string.Equals(row.SubjectCode, subjectCode, StringComparison.OrdinalIgnoreCase)
+                && string.Equals(row.CycleCode, cycleCode, StringComparison.Ordinal)
+                && Eq(string.IsNullOrWhiteSpace(row.LevelCode) ? "*" : row.LevelCode, level, ignoreCase: false)),
+                row => row.Source);
+            if (hit is not null)
+            {
+                break;
+            }
+        }
+
         if (hit is null)
         {
             return new WeightsResolution(false, StageRuleErrorCodes.MissingRule, 0, 0, null);
         }
 
-        string source = hit.Source.ToResultLabel();
+        string source = payload.ReferencePreviewLabel ?? hit.Source.ToResultLabel();
         return new WeightsResolution(true, null, hit.ExamWeightBps / 10000.0, hit.ActivityWeightBps / 10000.0, source);
     }
 

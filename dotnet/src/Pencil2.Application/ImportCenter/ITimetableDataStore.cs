@@ -12,6 +12,14 @@ public interface ITimetableDataStore
         string schoolYear, CancellationToken ct = default) =>
         Task.FromResult<IReadOnlyList<TimetableDataRow>>(Array.Empty<TimetableDataRow>());
 
+    async Task<IReadOnlyList<TimetableDataRow>> ListByYearAndCycleAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default) =>
+        (await ListByYearAsync(schoolYear, ct).ConfigureAwait(false))
+            .Where(row =>
+                string.Equals(row.SchoolYear, schoolYear, StringComparison.Ordinal)
+                && string.Equals(row.CycleCode, cycleCode, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
     Task UpsertAsync(
         string schoolYear,
         string cycleCode,

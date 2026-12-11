@@ -1,0 +1,55 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/Grading/",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "grading-rs",
+  "exports": [
+    {
+      "name": "Parse",
+      "file": "src/Pencil2.Application/Grading/LegacyAssessmentSuffix.cs",
+      "line": 28,
+      "params": [
+        {
+          "name": "subject",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string?",
+      "prototype": "Pencil2.Application.Grading.LegacyAssessmentSuffix.Parse(string? subject)"
+    },
+    {
+      "name": "ResolveCode",
+      "file": "src/Pencil2.Application/Grading/MassarSubjectAliases.cs",
+      "line": 19,
+      "params": [
+        {
+          "name": "rawSubject",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string?",
+      "prototype": "Pencil2.Application.Grading.MassarSubjectAliases.ResolveCode(string? rawSubject)"
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}

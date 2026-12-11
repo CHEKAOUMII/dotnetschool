@@ -1,0 +1,37 @@
+{"fn":"ResolveMarker","args":["#1#"]}
+{"fn":"ResolveMarker","args":["#2#"]}
+{"fn":"ResolveMarker","args":["#3#"]}
+{"fn":"ResolveMarker","args":["#4#"]}
+{"fn":"ResolveMarker","args":["#5#"]}
+{"fn":"ResolveMarker","args":["#6#"]}
+{"fn":"ResolveMarker","args":["#100#"]}
+{"fn":"ResolveMarker","args":["  #1#  "]}
+{"fn":"ResolveMarker","args":["#1# "]}
+{"fn":"ResolveMarker","args":["#7#"]}
+{"fn":"ResolveMarker","args":["#01#"]}
+{"fn":"ResolveMarker","args":[null]}
+{"fn":"ResolveMarker","args":[""]}
+{"fn":"ResolveMarker","args":[" #100#"]}
+{"fn":"ResolveCode","args":["EXAM_1"]}
+{"fn":"ResolveCode","args":["EXAM_2"]}
+{"fn":"ResolveCode","args":["EXAM_3"]}
+{"fn":"ResolveCode","args":["EXAM_4"]}
+{"fn":"ResolveCode","args":["ORAL"]}
+{"fn":"ResolveCode","args":["ACTIVITIES"]}
+{"fn":"ResolveCode","args":["exam_1"]}
+{"fn":"ResolveCode","args":[""]}
+{"fn":"ResolveCode","args":[null]}
+{"fn":"HeaderMatches","args":["#1#","الفرض الأول"]}
+{"fn":"HeaderMatches","args":["#2#","الفرض الثاني"]}
+{"fn":"HeaderMatches","args":["#5#","الفرض الرابع"]}
+{"fn":"HeaderMatches","args":["#6#","الفرض الشفهي"]}
+{"fn":"HeaderMatches","args":["#4#","الأنشطة المندمجة"]}
+{"fn":"HeaderMatches","args":["#100#","ملاحظات الأستاذ"]}
+{"fn":"HeaderMatches","args":["#100#","أي شيء"]}
+{"fn":"HeaderMatches","args":["#100#",null]}
+{"fn":"HeaderMatches","args":["#1#","الفرض الاول"]}
+{"fn":"HeaderMatches","args":["#1#","  الفرض   الأول  "]}
+{"fn":"HeaderMatches","args":["#1#","فرض 1"]}
+{"fn":"HeaderMatches","args":["#7#","الفرض الأول"]}
+{"fn":"HeaderMatches","args":["#1#",""]}
+{"fn":"HeaderMatches","args":[null,"الفرض الأول"]}

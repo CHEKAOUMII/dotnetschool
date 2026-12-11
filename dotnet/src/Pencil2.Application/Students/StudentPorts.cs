@@ -7,6 +7,7 @@
 // Role policy lives in Pencil2.Application.Auth.AccessPolicy; repositories trust the
 // cycle already authorized and resolved by the calling service.
 
+using Pencil2.Application.Levels;
 using Pencil2.Domain.Students;
 
 namespace Pencil2.Application.Students;
@@ -30,6 +31,17 @@ public interface IStudentRepository
     Task<IReadOnlyList<Student>> ListByYearAsync(
         string schoolYear, string cycleCode, CancellationToken ct = default);
 
+    /// <summary>Display names for requested codes in the live, unarchived roster.</summary>
+    async Task<IReadOnlyList<(string Code, string Name)>> ListDisplayNamesAsync(
+        IReadOnlyCollection<string> codes, string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        var requested = new HashSet<string>(codes, StringComparer.OrdinalIgnoreCase);
+        IReadOnlyList<Student> roster = await ListByYearAsync(schoolYear, cycleCode, ct).ConfigureAwait(false);
+        return roster.Where(student => student.ArchivedAt is null && requested.Contains(student.Code))
+            .Select(student => (student.Code, student.FullName))
+            .ToArray();
+    }
+
     Task<IReadOnlyList<Student>> GetActiveCodesAsync(
         string schoolYear, string cycleCode, CancellationToken ct = default);
 
@@ -40,6 +52,30 @@ public interface IStudentRepository
         string code, string cycleCode, CancellationToken ct = default) => throw new NotSupportedException();
 
     Task<Student?> GetByIdAsync(long id, string cycleCode, CancellationToken ct = default);
+
+    /// <summary>
+    /// Data school years for student record ids in one education cycle.
+    /// Ids outside 1..int.MaxValue are ignored. Missing ids are omitted.
+    /// Archived records are included so the year guard still sees them;
+    /// soft-deleted records stay excluded by the store's live filter.
+    /// </summary>
+    async Task<IReadOnlyList<StudentRecordYear>> ListRecordYearsByIdsAsync(
+        IReadOnlyCollection<long> studentIds, string cycleCode, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(studentIds);
+        ArgumentException.ThrowIfNullOrWhiteSpace(cycleCode);
+        List<StudentRecordYear> years = [];
+        foreach (long id in studentIds.Where(id => id > 0 && id <= int.MaxValue).Distinct())
+        {
+            Student? student = await GetByIdAsync(id, cycleCode, ct).ConfigureAwait(false);
+            if (student is not null)
+            {
+                years.Add(new StudentRecordYear(id, student.SchoolYear));
+            }
+        }
+
+        return years;
+    }
 
     Task<IReadOnlyList<Student>> SearchAsync(
         string schoolYear, string cycleCode, string name, string className, string code,
@@ -103,6 +139,31 @@ public interface IStudentRepository
     /// </summary>
     Task<IReadOnlyDictionary<string, string>> ListCodeCyclesAsync(
         string schoolYear, CancellationToken ct = default);
+
+    /// <summary>
+    /// Live cycle ownership for only the requested student codes. Normal callers should
+    /// prefer this overload so Massar duplicate checks do not load the year's full index.
+    /// </summary>
+    async Task<IReadOnlyDictionary<string, string>> ListCodeCyclesAsync(
+        string schoolYear, IReadOnlyCollection<string> studentCodes, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(studentCodes);
+        IReadOnlyDictionary<string, string> all = await ListCodeCyclesAsync(schoolYear, ct).ConfigureAwait(false);
+        var requested = new HashSet<string>(studentCodes.Where(code => !string.IsNullOrWhiteSpace(code)),
+            StringComparer.OrdinalIgnoreCase);
+        return all.Where(pair => requested.Contains(pair.Key))
+            .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase);
+    }
+
+    async Task<IReadOnlySet<string>> FindCodesInOtherCyclesAsync(
+        string schoolYear, string cycleCode, IReadOnlyCollection<string> studentCodes, CancellationToken ct = default)
+    {
+        IReadOnlyDictionary<string, string> matches = await ListCodeCyclesAsync(schoolYear, studentCodes, ct)
+            .ConfigureAwait(false);
+        return matches.Where(pair => !EducationCycles.CyclesMatch(pair.Value, cycleCode))
+            .Select(pair => pair.Key)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+    }
 
     /// <summary>
     /// True when the code exists in the year under any cycle. Used to distinguish
@@ -170,6 +231,9 @@ public interface IStudentRepository
     /// </summary>
     Task<IReadOnlyList<string>> ListSchoolYearsAsync(CancellationToken ct = default);
 }
+
+/// <summary>Data school year of one student record in the queried education cycle.</summary>
+public sealed record StudentRecordYear(long StudentId, string SchoolYear);
 
 public sealed record StudentHistoricalEnrollment(
     string Code,

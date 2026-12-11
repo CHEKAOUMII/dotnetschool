@@ -39,6 +39,16 @@ public sealed class Teacher : AuditableEntity, IAudited
     public string? ScopeType { get; set; }
     public bool IsAssigned { get; set; }
     public bool Active { get; set; } = true;
+
+    /// <summary>
+    /// UTC timestamp when this annual teacher record was archived. Independent
+    /// of <see cref="AuditableEntity.DeletedAt"/>: archived rows stay out of active
+    /// rosters/assignments while keeping historical assignments readable and
+    /// preserving the annual non-empty (ppr, school_year) unique identity reservation.
+    /// </summary>
+    public DateTime? ArchivedAt { get; set; }
+
+    public bool IsArchived => ArchivedAt.HasValue;
 }
 
 /// <summary>Affiliation row source: ministry-owned (replaced on re-import) vs manual (director-owned).</summary>

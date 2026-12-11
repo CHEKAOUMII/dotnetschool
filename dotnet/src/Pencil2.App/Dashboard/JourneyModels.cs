@@ -111,7 +111,10 @@ public sealed record LevelBreakdown(
     public required int NotEnrolledStudents { get; init; }
 }
 
-public sealed record JourneySummary(int Total, int Active, int Sections, int Levels, int AveragePerSection);
+public sealed record JourneySummary(int Total, int Active, int Sections, int Levels, int AveragePerSection)
+{
+    public int NotEnrolled { get; init; }
+}
 
 public sealed record DashboardSnapshot(
     JourneySummary Summary,

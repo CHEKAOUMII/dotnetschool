@@ -15,6 +15,8 @@ using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Staff;
+using Pencil2.App.Services.Pilot;
+using Pencil2.Contracts;
 using Pencil2.Domain.Staff;
 using Pencil2.Domain.Teachers;
 using ISchoolYearProvider = Pencil2.App.Common.Session.ISchoolYearProvider;
@@ -112,6 +114,15 @@ public sealed partial class StaffAttendanceViewModel : PageViewModel, IPageActiv
     private bool _hasTimetableData = true;
     private int _impactRequestId;
     private int _queryRequestId;
+    private readonly PilotSessionState? _pilotSession;
+    private readonly ITeachersStaffAttendanceScreenGateway? _teachersStaffScreen;
+    private StaffAttendanceScreenResponse? _cachedServerAttendance;
+
+    internal const string ServerReadOnlyReason =
+        "عرض الحضور من الخادم للقراءة فقط في تاريخ واحد. التسجيل والتعديل والحذف غير متاحة.";
+
+    /// <summary>Central-server read-only fallback when <see cref="IStaffAttendanceService"/> is not server-backed.</summary>
+    public bool IsServerReadOnly => _pilotSession is { IsPilotMode: true } && _service is not PilotStaffAttendanceService;
 
     public StaffAttendanceViewModel(
         IStaffAttendanceService service,
@@ -122,7 +133,9 @@ public sealed partial class StaffAttendanceViewModel : PageViewModel, IPageActiv
         ISchoolYearProvider? schoolYears = null,
         TimeProvider? timeProvider = null,
         IMessageService? messages = null,
-        IAcademicWriteGuard? writeGuard = null)
+        IAcademicWriteGuard? writeGuard = null,
+        PilotSessionState? pilotSession = null,
+        ITeachersStaffAttendanceScreenGateway? teachersStaffScreen = null)
         : base(errors)
     {
         ArgumentNullException.ThrowIfNull(service);
@@ -137,6 +150,8 @@ public sealed partial class StaffAttendanceViewModel : PageViewModel, IPageActiv
         _actor = actor;
         _schoolYears = schoolYears;
         _writeGuard = writeGuard;
+        _pilotSession = pilotSession;
+        _teachersStaffScreen = teachersStaffScreen;
         _clock = timeProvider ?? TimeProvider.System;
         _subjectDebouncer = new Debouncer(TimeSpan.FromMilliseconds(DebounceMs), errors.Report, timeProvider);
         _filterDebouncer = new Debouncer(TimeSpan.FromMilliseconds(DebounceMs), errors.Report, timeProvider);
@@ -223,6 +238,7 @@ public sealed partial class StaffAttendanceViewModel : PageViewModel, IPageActiv
             string normalized = value ?? string.Empty;
             if (SetProperty(ref _schoolYear, normalized))
             {
+                _cachedServerAttendance = null;
                 UpdateReadOnlyState();
                 NotifyStatLabelsChanged();
                 if (_isActivated && normalized.Length > 0)
@@ -264,7 +280,9 @@ public sealed partial class StaffAttendanceViewModel : PageViewModel, IPageActiv
     public bool HasReadOnlyReason => IsReadOnlyYear && !string.IsNullOrWhiteSpace(ReadOnlyReason);
 
     public bool CanWrite =>
-        AccessPolicy.IsAllowed(_actor.Current, Capability.StaffWrite) && !IsReadOnlyYear;
+        !IsServerReadOnly
+        && AccessPolicy.IsAllowed(_actor.Current, Capability.StaffWrite)
+        && !IsReadOnlyYear;
 
     public bool IsLoadingList => _listLoadingCount > 0;
 
@@ -382,12 +400,20 @@ public sealed partial class StaffAttendanceViewModel : PageViewModel, IPageActiv
         ClearImpactData();
         AcknowledgeNoTimetable = false;
         ErrorMessage = null;
+        _cachedServerAttendance = null;
 
         try
         {
-            await LoadOptionsAsync(ct).ConfigureAwait(true);
+            if (!IsServerReadOnly)
+            {
+                await LoadOptionsAsync(ct).ConfigureAwait(true);
+            }
+
             await LoadAsync(ct).ConfigureAwait(true);
-            TriggerImpactReload();
+            if (!IsServerReadOnly)
+            {
+                TriggerImpactReload();
+            }
         }
         catch (OperationCanceledException)
         {
@@ -523,6 +549,18 @@ public sealed partial class StaffAttendanceViewModel : PageViewModel, IPageActiv
 
     private void UpdateReadOnlyState()
     {
+        if (IsServerReadOnly)
+        {
+            IsReadOnlyYear = true;
+            ReadOnlyReason = ServerReadOnlyReason;
+            if (!IsEditing)
+            {
+                IsFormExpanded = false;
+            }
+
+            return;
+        }
+
         if (_writeGuard is null || string.IsNullOrWhiteSpace(SchoolYear))
         {
             IsReadOnlyYear = false;

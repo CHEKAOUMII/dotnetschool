@@ -468,7 +468,7 @@ public sealed class TimetableGradeSyncIntegrationTests
         Assert.Equal(failAudit ? 1 : 2, grades[0].TeacherId);
         Assert.Equal(failAudit ? "Old" : "New", grades[0].TeacherName);
         Assert.Equal("resolved", grades[0].TeacherResolution);
-        Assert.All(grades, grade => { Assert.Equal(14, grade.Grade); Assert.Equal(GradeValues.JustifiedAbsence, grade.Absence); Assert.Equal("S1", grade.StudentCode); });
+        Assert.All(grades, grade => { Assert.Equal(14, grade.Grade); Assert.Null(grade.Absence); Assert.Equal("S1", grade.StudentCode); });
         Assert.Equal(1, grades[1].TeacherId);
         Assert.Equal("Old", grades[1].TeacherName);
         if (failAudit)
@@ -481,7 +481,7 @@ public sealed class TimetableGradeSyncIntegrationTests
     {
         SchoolYear = Year, CycleCode = Cycle, StudentCode = studentCode, Section = section,
         Subject = "MATH", SubjectCode = "MATH", Assessment = "EXAM_1", Semester = semester,
-        Grade = 14, Absence = GradeValues.JustifiedAbsence, TeacherId = 1, TeacherName = "Old", TeacherResolution = "resolved",
+        Grade = 14, TeacherId = 1, TeacherName = "Old", TeacherResolution = "resolved",
     };
 
     private sealed class ThrowingAuditSink : ITimetableAuditSink

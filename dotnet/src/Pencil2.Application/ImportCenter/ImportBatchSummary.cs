@@ -39,4 +39,10 @@ public sealed record ImportBatchSummary(
     /// </summary>
     public bool HasKnownContext =>
         !string.IsNullOrWhiteSpace(SchoolYear) && !string.IsNullOrWhiteSpace(CycleCode);
+
+    /// <summary>
+    /// False while the attempt is still <see cref="ImportBatchStatus.Started"/>.
+    /// A started attempt is an unconfirmed outcome until a terminal status is recorded.
+    /// </summary>
+    public bool OutcomeConfirmed => Status != ImportBatchStatus.Started;
 }

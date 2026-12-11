@@ -1,0 +1,229 @@
+{"fn":"IsHalfDaySlotKey","args":["tab\tseparated"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["{name} has {count} items"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":[{"$undefined":true}],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["asrc/a/b.ts"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["ΣΊΣΥΦΟΣ"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["\uFEFFbom"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["é./x/**/*.json"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["abab"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":[".leading"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a:b:c"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["src/a/b.tsİstanbul"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["ab"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["HELLO"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["  padded  "],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["日本語のテキスト"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["abc"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["key_name-1ns:key.path"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["trailing."],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["line1\nline2"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["./x/**/*.json"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["\uD83D\uDE00"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["ns:key.path"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["ünïcödé"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":[":"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["abcsrc/a/b.ts"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a\uD83D\uDE00b\uD83D\uDE00c"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["\uD83D\uDE00./x/**/*.json"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["hello worlda\uD83D\uDE00b\uD83D\uDE00c"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["\uFEFFboma..b"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":[""],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["tab\tseparated:"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a.b.c"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a:b:cé"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["Hello World"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a..b"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["éHello World"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":[":ΣΊΣΥΦΟΣ"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["HELLOemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["hello"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["line1\nline2src/a/b.ts"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["straße"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["src/a/b.tskey_name-1"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["\uFEFFbom./x/**/*.json"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["key_name-1"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["src/a/b.ts"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["trailing.trailing."],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["é"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a.b.c.leading"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a.b.ca..b"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a..bhello world"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["ΣΊΣΥΦΟΣtab\tseparated"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a..b\uD83D\uDE00"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a.b.cab"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["İstanbul"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["key_name-1hello"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["İstanbulemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["ab日本語のテキスト"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a..ba..b"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["İstanbulΣΊΣΥΦΟΣ"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["src/a/b.tsa..b"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["ünïcödéa\uD83D\uDE00b\uD83D\uDE00c"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["Hello Worldns:key.path"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["abc./x/**/*.json"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["line1\nline2./x/**/*.json"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a.b.cabc"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["İstanbul日本語のテキスト"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["hello world"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["src/a/b.tshello"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["ΣΊΣΥΦΟΣhello world"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["straßeΣΊΣΥΦΟΣ"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["\uFEFFbomHello World"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["trailing.a:b:c"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":[":a:b:c"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a..bhello"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a:b:cab"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["日本語のテキストline1\nline2"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["\uD83D\uDE00日本語のテキスト"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["\uFEFFboma.b.c"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":[".leadingstraße"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":[".leading:"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["key_name-1line1\nline2"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["ΣΊΣΥΦΟΣ{name} has {count} items"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["abline1\nline2"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["İstanbula\uD83D\uDE00b\uD83D\uDE00c"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["  padded  straße"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["日本語のテキストstraße"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["tab\tseparateda\uD83D\uDE00b\uD83D\uDE00c"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix./x/**/*.json"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["日本語のテキストabc"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["key_name-1a"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["Hello World./x/**/*.json"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["éabc"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["abcab"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":[".leading\uFEFFbom"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["tab\tseparatedhello"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":[":  padded  "],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a..bHELLO"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["ünïcödéa.b.c"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a..b  padded  "],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":[".leadingabc"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["\uD83D\uDE00é"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["ns:key.pathkey_name-1"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a:b:cünïcödé"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["key_name-1ab"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a\uD83D\uDE00b\uD83D\uDE00cünïcödé"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["\uD83D\uDE00a.b.c"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["\uD83D\uDE00tab\tseparated"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["abHELLO"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["hello\uD83D\uDE00"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a..ba"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["ahello"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["  padded  İstanbul"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["hello.leading"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["  padded  日本語のテキスト"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":[":\uFEFFbom"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a\uD83D\uDE00b\uD83D\uDE00c\uD83D\uDE00"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["trailing.  padded  "],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a.b.cns:key.path"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["ünïcödéé"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a:b:c.leading"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["hello./x/**/*.json"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["abcline1\nline2"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["\uD83D\uDE00ünïcödé"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["aba:b:c"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["\uD83D\uDE00a:b:c"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["\uD83D\uDE00trailing."],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["HELLO  padded  "],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["ünïcödéns:key.path"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["HELLOünïcödé"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":[".leadingab"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["./x/**/*.jsonHELLO"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix:"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["HELLOabc"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a:b:ctrailing."],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["hello:"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a日本語のテキスト"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["hellohello"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["straßekey_name-1"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a:b:cemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["tab\tseparatedstraße"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["src/a/b.tsa:b:c"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["hellotrailing."],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":[":emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["src/a/b.tsünïcödé"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["HELLOé"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["hellokey_name-1"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["Hello Worldabc"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["\uFEFFbomünïcödé"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["İstanbulhello world"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["éHELLO"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["{name} has {count} itemsé"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["\uD83D\uDE00İstanbul"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["key_name-1\uFEFFbom"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["日本語のテキストa"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["Hello Worldkey_name-1"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a.b.cstraße"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":[".leadingünïcödé"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a.b.ca\uD83D\uDE00b\uD83D\uDE00c"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["\uFEFFbomsrc/a/b.ts"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["hello world\uD83D\uDE00"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a\uD83D\uDE00b\uD83D\uDE00c  padded  "],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":[":Hello World"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixtab\tseparated"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a..babc"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["line1\nline2a"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["  padded    padded  "],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a\uD83D\uDE00b\uD83D\uDE00cİstanbul"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["HELLOkey_name-1"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":[":ünïcödé"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["straßeemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":[".leadinga.b.c"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["{name} has {count} itemsns:key.path"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["abİstanbul"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["\uFEFFbomkey_name-1"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["Hello Worldünïcödé"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["straßeab"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["ünïcödéHello World"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["日本語のテキストtrailing."],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["hellosrc/a/b.ts"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["abca..b"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["aa.b.c"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["İstanbulé"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["helloünïcödé"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["\uD83D\uDE00line1\nline2"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["éa..b"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["İstanbulHELLO"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":[".leadingline1\nline2"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["src/a/b.tshello world"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixhello"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["\uFEFFbomab"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a\uD83D\uDE00b\uD83D\uDE00ca"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["trailing.ab"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["日本語のテキストHello World"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["src/a/b.ts  padded  "],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["straßeabc"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["日本語のテキストsrc/a/b.ts"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["HELLO日本語のテキスト"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["日本語のテキストHELLO"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["héllo wörld"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["\uD83D\uDC4D\uD83C\uDFFD thumbs"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["日本語"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["ılık ırmak"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["\uD83D\uDC68‍\uD83D\uDC69‍\uD83D\uDC67 family"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a\u00A0b"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a\uD83D\uDE00b"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a²b x½ y①"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["aⅠb Ⅻ"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["a\uD801\uDC00b \uD835\uDC00bc"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["कि ٣٤"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["H1"],"ok":true,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["h2"],"ok":true,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["H4"],"ok":true,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["H5"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["h6"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["H8"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["H0"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["H9"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["h١"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["Ｈ１"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":[" H1"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["H1 "],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["\tH1"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["HH"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["H11"],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":[""],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":["   "],"ok":false,"post":true}
+{"fn":"IsHalfDaySlotKey","args":[null],"ok":false,"post":true}

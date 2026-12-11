@@ -5,9 +5,22 @@ namespace Pencil2.App.Teachers;
 public sealed partial class TeacherWorkspaceViewModel
 {
     private ProfileFormState? _savedProfileForm;
+    private bool _lastReportedDirty;
+
+    public override bool IsDirty => HasPendingChanges;
 
     public bool HasPendingChanges => _editor?.IsDirty == true
         || (_savedProfileForm is not null && !_savedProfileForm.Matches(CaptureProfileForm()));
+
+    private void NotifyDirtyChanged()
+    {
+        bool current = IsDirty;
+        if (_lastReportedDirty != current)
+        {
+            _lastReportedDirty = current;
+            OnPropertyChanged(nameof(IsDirty));
+        }
+    }
 
     private bool EnsureProfileSaved()
     {
@@ -15,7 +28,7 @@ public sealed partial class TeacherWorkspaceViewModel
         {
             return true;
         }
-        Feedback("توجد تعديلات غير محفوظة في الورقة الشخصية. اضغط «حفظ الورقة» قبل المعاينة أو الطباعة أو تحديث البيانات أو الرجوع إلى اللائحة.", true);
+        ReportFailure("توجد تعديلات غير محفوظة في الورقة الشخصية. اضغط «حفظ الورقة» قبل المعاينة أو الطباعة أو تحديث البيانات أو الرجوع إلى اللائحة.");
         return false;
     }
 

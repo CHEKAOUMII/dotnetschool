@@ -236,8 +236,9 @@ public sealed class EfStaffAttendanceRepository : IStaffAttendanceRepository
     {
         ArgumentNullException.ThrowIfNull(filter);
         using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         IQueryable<StaffAttendanceRecord> rows = ApplyFilter(
-            lease.Context.StaffAttendanceRecords.AsNoTracking(), filter);
+            context.StaffAttendanceRecords.AsNoTracking(), filter, context.Database.IsNpgsql());
 
         List<StaffAttendanceRecord> list = await rows
             .OrderByDescending(r => r.AttendanceDate).ThenByDescending(r => r.Id)
@@ -250,8 +251,9 @@ public sealed class EfStaffAttendanceRepository : IStaffAttendanceRepository
     {
         ArgumentNullException.ThrowIfNull(filter);
         using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
         IQueryable<StaffAttendanceRecord> rows = ApplyFilter(
-            lease.Context.StaffAttendanceRecords.AsNoTracking(), filter);
+            context.StaffAttendanceRecords.AsNoTracking(), filter, context.Database.IsNpgsql());
 
         int total = await rows.CountAsync(ct).ConfigureAwait(false);
         if (total == 0)
@@ -313,7 +315,8 @@ public sealed class EfStaffAttendanceRepository : IStaffAttendanceRepository
 
     private static IQueryable<StaffAttendanceRecord> ApplyFilter(
         IQueryable<StaffAttendanceRecord> query,
-        StaffAttendanceEntryFilter filter)
+        StaffAttendanceEntryFilter filter,
+        bool isNpgsql)
     {
         query = query.Where(r => r.SchoolYear == filter.SchoolYear);
         if (filter.From.HasValue)
@@ -335,17 +338,29 @@ public sealed class EfStaffAttendanceRepository : IStaffAttendanceRepository
         {
             string folded = FoldArabicForLike(filter.TeacherQuery.Trim());
             string pattern = "%" + EscapeLike(folded) + "%";
-            query = query.Where(r => r.TeacherName != null
-                && EF.Functions.Like(
-                    r.TeacherName
-                        .Replace("أ", "ا")
-                        .Replace("إ", "ا")
-                        .Replace("آ", "ا")
-                        .Replace("ٱ", "ا")
-                        .Replace("ة", "ه")
-                        .Replace("ى", "ي"),
-                    pattern,
-                    "\\"));
+            query = isNpgsql
+                ? query.Where(r => r.TeacherName != null
+                    && EF.Functions.ILike(
+                        r.TeacherName
+                            .Replace("أ", "ا")
+                            .Replace("إ", "ا")
+                            .Replace("آ", "ا")
+                            .Replace("ٱ", "ا")
+                            .Replace("ة", "ه")
+                            .Replace("ى", "ي"),
+                        pattern,
+                        "\\"))
+                : query.Where(r => r.TeacherName != null
+                    && EF.Functions.Like(
+                        r.TeacherName
+                            .Replace("أ", "ا")
+                            .Replace("إ", "ا")
+                            .Replace("آ", "ا")
+                            .Replace("ٱ", "ا")
+                            .Replace("ة", "ه")
+                            .Replace("ى", "ي"),
+                        pattern,
+                        "\\"));
         }
 
         return query;

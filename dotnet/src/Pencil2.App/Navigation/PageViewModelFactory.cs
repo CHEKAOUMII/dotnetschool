@@ -18,6 +18,12 @@ public static class PageViewModelFactory
         ArgumentNullException.ThrowIfNull(services);
         ArgumentNullException.ThrowIfNull(viewModelType);
 
+        if (services is IKeyedServiceProvider keyed
+            && keyed.GetKeyedService(typeof(Func<object>), viewModelType) is Func<object> create)
+        {
+            return create();
+        }
+
         if (RequiresCycleCode(viewModelType))
         {
             string cycle = services.GetRequiredService<AppSession>().ActiveCycle ?? string.Empty;

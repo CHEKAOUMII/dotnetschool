@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Pencil2.Application.StageRules;
 using Pencil2.Application.StageRules.Packages;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Lookups;
@@ -17,12 +18,16 @@ public sealed partial class EfRulePackageService
             throw new InvalidOperationException("The destination cycle is unavailable.");
         }
 
-        List<string> levels = await db.EducationLevels.AsNoTracking()
-            .Where(row => row.CycleCode == cycle && row.IsActive && !row.IsWildcard)
-            .Select(row => row.LevelCode).ToListAsync(ct);
-        List<string> streams = await db.StreamMasters.AsNoTracking()
-            .Where(row => row.CycleCode == cycle && row.IsActive && !row.IsWildcard)
-            .Select(row => row.StreamCode).ToListAsync(ct);
+        List<string> levels = (await db.EducationLevels.AsNoTracking()
+                .Where(row => row.CycleCode == cycle && row.IsActive && !row.IsWildcard)
+                .Select(row => row.LevelCode).ToListAsync(ct))
+            .Where(level => EfReferenceDataService.IsCycleReferenceLevel(cycle, level))
+            .ToList();
+        List<string> streams = (await db.StreamMasters.AsNoTracking()
+                .Where(row => row.CycleCode == cycle && row.IsActive && !row.IsWildcard)
+                .Select(row => row.StreamCode).ToListAsync(ct))
+            .Where(stream => ReferenceDataCycleLevels.StreamBelongsToLevel(cycle, null, stream))
+            .ToList();
         List<string> subjects = await db.EducationSubjects.AsNoTracking()
             .Where(row => row.IsActive).Select(row => row.SubjectCode).ToListAsync(ct);
         List<(string LevelCode, string StreamCode)> contexts =
@@ -76,7 +81,7 @@ public sealed partial class EfRulePackageService
                 row.StreamCode, row.SubjectCode, row.Coefficient, SourceName(row.Source))).ToArray(),
             ExamCounts = counts.Select(row => new RulePackageExamCount(row.LevelCode,
                 row.SubjectCode, row.ExamCount, SourceName(row.Source))).ToArray(),
-            Weights = weights.Select(row => new RulePackageSubjectWeight(row.SubjectCode,
+            Weights = weights.Select(row => new RulePackageSubjectWeight(row.LevelCode, row.SubjectCode,
                 row.ExamWeightBps, row.ActivityWeightBps, SourceName(row.Source))).ToArray(),
         };
     }
@@ -103,7 +108,7 @@ public sealed partial class EfRulePackageService
         }));
         db.SubjectWeightRules.AddRange(package.Weights.Select(row => new SubjectWeightRule
         {
-            RuleSetId = draft.Id, CycleCode = package.CycleCode, SubjectCode = row.SubjectCode,
+            RuleSetId = draft.Id, CycleCode = package.CycleCode, LevelCode = row.LevelCode, SubjectCode = row.SubjectCode,
             ExamWeightBps = row.ExamWeightBps, ActivityWeightBps = row.ActivityWeightBps,
             Source = RuleSourceExtensions.Parse(row.Source), UpdatedBy = actor, Reason = reason,
         }));

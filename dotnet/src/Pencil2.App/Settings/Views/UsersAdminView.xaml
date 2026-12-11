@@ -50,7 +50,8 @@
           </DataGrid>
         </ui:StateView>
 
-        <Border Style="{StaticResource Ui.Card}" Margin="0,16,0,0">
+        <Border Style="{StaticResource Ui.Card}" Margin="0,16,0,0"
+                Visibility="{Binding CanEdit, Converter={StaticResource Ui.BoolToVisibility}}">
           <StackPanel>
             <TextBlock Text="مستخدم جديد"
                        Style="{StaticResource Ui.Text.Subtitle}"

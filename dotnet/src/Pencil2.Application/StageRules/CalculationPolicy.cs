@@ -13,7 +13,7 @@ public sealed record CalculationPolicy(
     string? MemoRef, bool IsLegacy, RulePackageGrading Grading, DateOnly? ReferenceDate = null)
 {
     public bool IsPassing(double average) =>
-        StageThresholds.IsValidAverage(average) && average >= Grading.PassMark;
+        GradeValues.IsInRange(average, CycleCode) && average >= Grading.PassMark;
 
     public ThresholdBandResult Mention(double average) =>
         IsLegacy ? StageThresholds.ResolveMentionBand(average, CycleCode) : Match(Grading.MentionBands, average);
@@ -39,7 +39,7 @@ public sealed record CalculationPolicy(
 
     public static CalculationPolicy Legacy(int id, int revision, string cycle) =>
         new(id, revision, cycle, RulePackageFormat.SupportedAlgorithm, null, null, null, null, true,
-            RulePackageDefaults.Grading());
+            RulePackageDefaults.Grading().ForCycle(cycle));
 }
 
 public sealed record CalculationReferenceDateSelection(

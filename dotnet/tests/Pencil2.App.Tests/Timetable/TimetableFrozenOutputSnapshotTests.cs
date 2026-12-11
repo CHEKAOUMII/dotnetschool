@@ -8,6 +8,7 @@ using Pencil2.App.Timetable.Output;
 using Pencil2.Application.Auth;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Timetable;
+using Pencil2.Contracts;
 using Pencil2.Domain.Grading;
 using Xunit;
 
@@ -58,6 +59,32 @@ public sealed class TimetableFrozenOutputSnapshotTests
 
         Assert.Empty(harness.Errors.Reported);
         Assert.False(viewModel.IsBusy);
+    }
+
+    [Fact]
+    public async Task RemoteRoomPrintAndPdfUseTheSameScopedSnapshot()
+    {
+        var harness = new OutputHarness();
+        var source = new RoomReadSource();
+        using var viewModel = new TimetableViewModel(
+            new TestWorkspaceSession(harness.Workspace), harness.Context, harness.Context, harness.Errors,
+            output: harness.Output, documentOutput: harness.Documents, identityStore: harness.IdentityStore, remoteSource: source);
+        viewModel.SetNavigationParameter("rooms");
+        await viewModel.ActivateAsync();
+
+        Assert.Null(viewModel.Workspace);
+        Assert.Equal("Lab 1", viewModel.SelectedRoom);
+        Assert.True(viewModel.PrintCommand.CanExecute(null));
+        Assert.True(viewModel.PdfPreviewCommand.CanExecute(null));
+        await ExecuteAsync(viewModel.PrintCommand);
+        await ExecuteAsync(viewModel.PdfPreviewCommand);
+
+        TimetablePdfSnapshot print = Assert.Single(harness.Printer.Snapshots);
+        TimetablePdfSnapshot pdf = ExtractSnapshot(Assert.Single(harness.Documents.Requests));
+        AssertFrozenParity(print, pdf, TimetableOutputKind.Room);
+        Assert.Single(print.RoomBookings);
+        Assert.Equal(1, source.RequestCount);
+        Assert.Empty(harness.Errors.Reported);
     }
 
     [Fact]
@@ -563,6 +590,28 @@ public sealed class TimetableFrozenOutputSnapshotTests
                     request,
                     request.CapturedAt ?? TimeProvider.System.GetLocalNow()),
                 ct);
+    }
+
+    private sealed class RoomReadSource : ITimetableReadSliceSource
+    {
+        public bool IsRemote => true;
+        public bool CanReadRoomScope => true;
+        public int RequestCount { get; private set; }
+
+        public Task<TimetableReadScreenResponse> LoadScreenAsync(string schoolYear, string cycleCode, string viewKind,
+            string? key, bool autoSelectDefault = false, CancellationToken ct = default)
+        {
+            RequestCount++;
+            Assert.Equal(TimetableReadScopeKinds.Room, viewKind);
+            var group = new ScopedStudentGroupDto("C1", null, "C1", "C1");
+            return Task.FromResult(new TimetableReadScreenResponse(cycleCode, schoolYear, viewKind, key, "lab 1",
+                true, 1, "generation", 1, 1, 1, ["Math"], [], [],
+                [new ScopedTimetableActivityDto("remote-activity", "T1", 1, "Alice", "MATH", "Math", "C1",
+                    [group], [group], null, "Lab 1", "Monday", 0, "morning", "H1", 1, 1, null)])
+            {
+                AvailableRooms = [new TimetableRoomOptionDto("lab 1", "Lab 1")],
+            });
+        }
     }
 
     private sealed class RecordingDocuments : IDocumentOutputService

@@ -1,0 +1,15 @@
+{
+  "unit": "src/Pencil2.Application/ImportCenter/NotesCc/NotesCcCycleExports.cs",
+  "files": 1,
+  "fingerprint": "a946911c554abbab",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 464,
+  "cases_hash": "17ffea4da3921799",
+  "generated": 464,
+  "dropped": 0,
+  "inapplicable": 0
+}

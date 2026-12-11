@@ -4,7 +4,6 @@
 // the deleted count. This is the one allowlisted bulk delete
 // (BulkWriteAllowlistTests); App starts it under the database lifecycle gate.
 using System.Text.Json;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Pencil2.Application.SettingsMin;
@@ -48,13 +47,13 @@ public sealed class AuditRetentionService(
         int deleted = 0;
         while (true)
         {
-            int chunk = await context.Database.ExecuteSqlRawAsync(
-                """
+            int chunk = await context.Database.ExecuteSqlInterpolatedAsync(
+                $"""
                 DELETE FROM audit_log WHERE id IN (
-                  SELECT id FROM audit_log WHERE utc_at < {0} LIMIT 500
+                  SELECT id FROM audit_log WHERE utc_at < {cutoffText} ORDER BY id LIMIT 500
                 )
                 """,
-                [P(cutoffText, SqliteType.Text)], ct).ConfigureAwait(false);
+                ct).ConfigureAwait(false);
             if (chunk == 0)
             {
                 break;
@@ -106,7 +105,4 @@ public sealed class AuditRetentionService(
 
         return days;
     }
-
-    private static SqliteParameter P(object? value, SqliteType type) =>
-        new() { Value = value ?? DBNull.Value, SqliteType = type };
 }

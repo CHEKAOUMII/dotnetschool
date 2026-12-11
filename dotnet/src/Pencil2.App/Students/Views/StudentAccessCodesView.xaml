@@ -1,0 +1,446 @@
+<UserControl x:Class="Pencil2.App.Students.Views.StudentAccessCodesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:docs="clr-namespace:Pencil2.App.Students.Documents"
+             xmlns:ui="urn:pencil2-ui"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}">
+  <ui:PageScaffold Title="القنّ السري للتلاميذ"
+                   Subtitle="لوائح وبطاقات الولوج إلى متمدرس من ملف مسار.">
+    <ui:PageScaffold.Actions>
+      <WrapPanel VerticalAlignment="Center">
+        <Button Style="{StaticResource Ui.Button.PreviewPdf}" Command="{Binding PreviewCommand}"
+                AutomationProperties.Name="معاينة لوائح وبطاقات الولوج" Margin="0,0,8,0">
+          <Button.ContextMenu>
+            <ContextMenu FlowDirection="RightToLeft"
+                         DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+              <MenuItem Header="طباعة لوائح وبطاقات الولوج" Command="{Binding PrintCommand}" />
+            </ContextMenu>
+          </Button.ContextMenu>
+        </Button>
+        <Button Style="{StaticResource Ui.Button.ImportData}" Command="{Binding LoadCommand}"
+                AutomationProperties.Name="استيراد ملف القن السري من مسار" Margin="0,0,8,0">
+          <Button.ContextMenu>
+            <ContextMenu FlowDirection="RightToLeft"
+                         DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+              <MenuItem Header="استيراد مجلد" Command="{Binding LoadFolderCommand}" />
+            </ContextMenu>
+          </Button.ContextMenu>
+        </Button>
+        <Button Content="إفراغ الصفحة" Command="{Binding ClearCommand}"
+                Style="{StaticResource Ui.Button.DangerOutline.Compact}" />
+      </WrapPanel>
+    </ui:PageScaffold.Actions>
+
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+      </Grid.RowDefinitions>
+
+      <!-- Compact inline filter bar -->
+      <Grid Grid.Row="0" Margin="0,0,0,12" IsEnabled="{Binding HasWorkbook}">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="Auto" />
+          <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="*" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+          <ColumnDefinition Width="Auto" />
+        </Grid.ColumnDefinitions>
+
+        <ui:SearchBox Grid.Column="0"
+                      Text="{Binding Search, UpdateSourceTrigger=PropertyChanged}" DelayMs="150"
+                      Placeholder="الاسم أو رمز مسار أو تاريخ الازدياد"
+                      AutomationProperties.Name="البحث عن تلميذ">
+          <ui:SearchBox.Style>
+            <Style TargetType="ui:SearchBox" BasedOn="{StaticResource Ui.SearchBox.Compact}">
+              <Setter Property="MinWidth" Value="220" />
+              <Setter Property="Margin" Value="0,0,8,0" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=ui:PageScaffold}}" Value="True">
+                  <Setter Property="Grid.ColumnSpan" Value="4" />
+                  <Setter Property="Margin" Value="0,0,0,8" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </ui:SearchBox.Style>
+        </ui:SearchBox>
+
+        <ComboBox Grid.Column="1"
+                  ItemsSource="{Binding Sections}" SelectedItem="{Binding SelectedSection}"
+                  ToolTip="القسم"
+                  AutomationProperties.Name="تصفية حسب القسم">
+          <ComboBox.ItemTemplate>
+            <DataTemplate>
+              <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"
+                         ToolTip="{Binding Label}" />
+            </DataTemplate>
+          </ComboBox.ItemTemplate>
+          <ComboBox.Style>
+            <Style TargetType="ComboBox" BasedOn="{StaticResource Ui.ComboBox.Compact}">
+              <Setter Property="MinWidth" Value="220" />
+              <Setter Property="MaxWidth" Value="320" />
+              <Setter Property="Margin" Value="0,0,8,0" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=ui:PageScaffold}}" Value="True">
+                  <Setter Property="Grid.Row" Value="1" />
+                  <Setter Property="Grid.Column" Value="0" />
+                  <Setter Property="MinWidth" Value="160" />
+                  <Setter Property="MaxWidth" Value="600" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </ComboBox.Style>
+        </ComboBox>
+
+        <TextBox Grid.Column="2"
+                 Text="{Binding StudentNumber, UpdateSourceTrigger=PropertyChanged}"
+                 ui:Placeholder.Text="رقم في اللائحة"
+                 ToolTip="رقم التلميذ في اللائحة"
+                 AutomationProperties.Name="رقم التلميذ في اللائحة">
+          <TextBox.Style>
+            <Style TargetType="TextBox" BasedOn="{StaticResource Ui.TextBox.Compact}">
+              <Setter Property="Width" Value="124" />
+              <Setter Property="Margin" Value="0,0,8,0" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=ui:PageScaffold}}" Value="True">
+                  <Setter Property="Grid.Row" Value="1" />
+                  <Setter Property="Grid.Column" Value="1" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </TextBox.Style>
+        </TextBox>
+
+        <ListBox Grid.Column="3"
+                 ItemsSource="{Binding CodeFilters}" SelectedItem="{Binding SelectedCodeFilter}"
+                 DisplayMemberPath="Label"
+                 AutomationProperties.Name="حالة الرمز">
+          <ListBox.Style>
+            <Style TargetType="ListBox" BasedOn="{StaticResource Ui.Segmented.List}">
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=ui:PageScaffold}}" Value="True">
+                  <Setter Property="Grid.Row" Value="1" />
+                  <Setter Property="Grid.Column" Value="2" />
+                  <Setter Property="Grid.ColumnSpan" Value="2" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </ListBox.Style>
+        </ListBox>
+      </Grid>
+
+      <!-- Unified output options and actions bar -->
+      <Border Grid.Row="1" Style="{StaticResource Ui.ToolbarBar}" Margin="0,0,0,12" IsEnabled="{Binding HasWorkbook}">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+          </Grid.RowDefinitions>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+
+          <WrapPanel Grid.Column="0" VerticalAlignment="Center">
+            <WrapPanel.Style>
+              <Style TargetType="WrapPanel">
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=ui:PageScaffold}}" Value="True">
+                    <Setter Property="Grid.ColumnSpan" Value="2" />
+                    <Setter Property="Margin" Value="0,0,0,8" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </WrapPanel.Style>
+
+            <Border Style="{StaticResource Ui.Segmented.Track}" Margin="0,4,8,4">
+              <StackPanel Orientation="Horizontal">
+                <RadioButton GroupName="AccessReportLayout" Content="لائحة"
+                             Style="{StaticResource Ui.Segmented.Radio}"
+                             IsChecked="{Binding IsListLayout, Mode=TwoWay}" />
+                <RadioButton GroupName="AccessReportLayout" Content="بطاقات فردية"
+                             Style="{StaticResource Ui.Segmented.Radio}"
+                             IsChecked="{Binding CardLayout, Mode=TwoWay}" />
+              </StackPanel>
+            </Border>
+
+            <CheckBox Content="تاريخ الطباعة" IsChecked="{Binding PrintDate}"
+                      Style="{StaticResource Ui.CheckBox.Chip}" Margin="0,4,8,4" />
+            <CheckBox Content="ترقيم الصفحات" IsChecked="{Binding PageNumbers}"
+                      Style="{StaticResource Ui.CheckBox.Chip}" Margin="0,4,8,4" />
+            <CheckBox Content="عرض الكلمات في الجدول" IsChecked="{Binding ShowPasswords}"
+                      Style="{StaticResource Ui.CheckBox.Chip}" Margin="0,4,8,4" />
+            <CheckBox Content="تضمين الكلمات في الوثائق" IsChecked="{Binding IncludePasswords}"
+                      Style="{StaticResource Ui.CheckBox.Chip}" Margin="0,4,8,4" />
+            <CheckBox Content="البطاقات بالصور" IsChecked="{Binding IncludePhotos}"
+                      IsEnabled="{Binding HasPhotos}"
+                      Style="{StaticResource Ui.CheckBox.Chip}" Margin="0,4,8,4" />
+            <Button Content="اختيار مجلد الصور" Command="{Binding LoadPhotosCommand}"
+                    Style="{StaticResource Ui.Button.Toolbar}" Margin="0,4,8,4"
+                    ToolTip="تُطابق صور PNG وJPEG حسب رمز مسار في اسم الملف." />
+          </WrapPanel>
+
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+            <StackPanel.Style>
+              <Style TargetType="StackPanel">
+                <Setter Property="Margin" Value="8,4,0,4" />
+                <Style.Triggers>
+                  <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=ui:PageScaffold}}" Value="True">
+                    <Setter Property="Grid.Row" Value="1" />
+                    <Setter Property="Grid.Column" Value="0" />
+                    <Setter Property="Grid.ColumnSpan" Value="2" />
+                    <Setter Property="HorizontalAlignment" Value="Right" />
+                    <Setter Property="Margin" Value="0,4,0,4" />
+                  </DataTrigger>
+                </Style.Triggers>
+              </Style>
+            </StackPanel.Style>
+
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Button Content="{Binding ExportButtonLabel}" Command="{Binding ExportCommand}"
+                      Style="{StaticResource Ui.Button.Primary.SplitMain}"
+                      AutomationProperties.Name="{Binding ExportButtonLabel}" />
+              <Button Style="{StaticResource Ui.Button.Primary.SplitDrop}"
+                      Click="OpenExportFormats"
+                      IsEnabled="{Binding IsEmpty, Converter={StaticResource Ui.InverseBoolean}}"
+                      ToolTip="اختيار صيغة التصدير"
+                      AutomationProperties.Name="اختيار صيغة التصدير">
+                <TextBlock Text="{x:Static ui:Icons.ChevronDown}" Style="{StaticResource Ui.Icon}"
+                           FontSize="{DynamicResource Pencil.IconSize.Sort}"
+                           Foreground="{DynamicResource Pencil.OnPrimary}" />
+                <Button.ContextMenu>
+                  <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
+                               Placement="Bottom"
+                               FlowDirection="RightToLeft"
+                               Background="{DynamicResource Pencil.Surface}"
+                               Foreground="{DynamicResource Pencil.TextMain}">
+                    <MenuItem Header="تصدير Excel (.xlsx)"
+                              Command="{Binding ExportAsCommand}"
+                              CommandParameter="{x:Static docs:StudentAccessExportFormat.Excel}" />
+                    <MenuItem Header="تصدير Word (.docx)"
+                              Command="{Binding ExportAsCommand}"
+                              CommandParameter="{x:Static docs:StudentAccessExportFormat.Word}" />
+                    <MenuItem Header="تصدير نص (.txt)"
+                              Command="{Binding ExportAsCommand}"
+                              CommandParameter="{x:Static docs:StudentAccessExportFormat.Text}" />
+                  </ContextMenu>
+                </Button.ContextMenu>
+              </Button>
+            </StackPanel>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- Error notice -->
+      <ui:InfoBar Grid.Row="2" Severity="Danger" Message="{Binding Error}" IsOpen="True"
+                  Margin="0,0,0,12"
+                  Visibility="{Binding Error, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
+
+      <!-- Unified table card with integrated metadata strip -->
+      <Border Grid.Row="3" Style="{StaticResource Ui.TableCard}">
+        <Grid>
+          <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+          </Grid.RowDefinitions>
+
+          <Border Grid.Row="0" Style="{StaticResource Ui.TableCard.Header}"
+                  Visibility="{Binding HasWorkbook, Converter={StaticResource Ui.BoolToVisibility}}">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+
+              <WrapPanel Grid.Column="0" VerticalAlignment="Center">
+                <TextBlock Style="{StaticResource Ui.Text.Caption}" VerticalAlignment="Center"
+                           AutomationProperties.LiveSetting="Polite">
+                  <Run Text="المعروض: " />
+                  <Run Text="{Binding DisplayedCount, Mode=OneWay}" FontWeight="SemiBold"
+                       Foreground="{DynamicResource Pencil.TextMain}" />
+                  <Run Text=" من " />
+                  <Run Text="{Binding TotalCount, Mode=OneWay}" />
+                  <Run Text="   ·   بلا رمز: " />
+                </TextBlock>
+                <TextBlock Text="{Binding MissingCount, Mode=OneWay}" VerticalAlignment="Center"
+                           FontWeight="SemiBold">
+                  <TextBlock.Style>
+                    <Style TargetType="TextBlock" BasedOn="{StaticResource Ui.Text.Caption}">
+                      <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding HasMissingCodes}" Value="True">
+                          <Setter Property="Foreground" Value="{DynamicResource Pencil.Warning}" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </TextBlock.Style>
+                </TextBlock>
+                <Border Style="{StaticResource Ui.Chip.Info}" Margin="12,0,0,0"
+                        Visibility="{Binding PhotoStatus, Converter={StaticResource Ui.NullOrEmptyToVisibility}}">
+                  <TextBlock Text="{Binding PhotoStatus}" Style="{StaticResource Ui.Chip.Text}" />
+                </Border>
+              </WrapPanel>
+
+              <TextBlock Grid.Column="1" Text="{Binding FileName}"
+                         Style="{StaticResource Ui.Text.Caption}"
+                         FlowDirection="LeftToRight" TextTrimming="CharacterEllipsis"
+                         MaxWidth="360" VerticalAlignment="Center" Margin="12,0,0,0"
+                         ToolTip="{Binding FileName}" />
+            </Grid>
+          </Border>
+
+          <ui:StateView Grid.Row="1"
+                        IsBusy="{Binding IsBusy}" BusyText="جارٍ تجهيز البيانات…"
+                        IsEmpty="{Binding IsEmpty}"
+                        EmptyTitle="{Binding EmptyTitle}" EmptyText="{Binding EmptyText}"
+                        EmptyIcon="{x:Static ui:Icons.Document}">
+            <ui:StateView.EmptyAction>
+              <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                <Button Content="مسح التصفية" Command="{Binding ClearFiltersCommand}"
+                        Style="{StaticResource Ui.Button.Ghost}"
+                        Visibility="{Binding HasWorkbook, Converter={StaticResource Ui.BoolToVisibility}}" />
+              </StackPanel>
+            </ui:StateView.EmptyAction>
+
+            <DataGrid Style="{StaticResource Ui.DataGrid.Embedded}"
+                      ItemsSource="{Binding Rows}" AutoGenerateColumns="False" IsReadOnly="True"
+                      CanUserAddRows="False" EnableRowVirtualization="True"
+                      SelectionMode="Single"
+                      ScrollViewer.HorizontalScrollBarVisibility="Auto"
+                      AutomationProperties.Name="لائحة القن السري للتلاميذ">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="الرقم" Width="56" Binding="{Binding Number}"
+                                    ElementStyle="{StaticResource Ui.Cell.NumberMuted}"
+                                    HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}" />
+
+                <DataGridTemplateColumn Header="الاسم الكامل" Width="2*" MinWidth="176" SortMemberPath="Name">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate>
+                      <TextBlock Text="{Binding Name}" Style="{StaticResource Ui.Text.BodyStrong}"
+                                 TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"
+                                 VerticalAlignment="Center" />
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+                <DataGridTextColumn Header="رمز مسار" Width="124" Binding="{Binding Code}"
+                                    ElementStyle="{StaticResource Ui.Cell.Number}"
+                                    HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}" />
+
+                <DataGridTemplateColumn Header="الجنس" Width="76" SortMemberPath="Gender"
+                                        HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate>
+                      <Border>
+                        <Border.Style>
+                          <Style TargetType="Border" BasedOn="{StaticResource Ui.Chip.Neutral}">
+                            <Setter Property="HorizontalAlignment" Value="Center" />
+                            <Style.Triggers>
+                              <DataTrigger Binding="{Binding IsMale}" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource Pencil.Timetable.Blue.Background}" />
+                                <Setter Property="BorderThickness" Value="0" />
+                                <Setter Property="TextElement.Foreground" Value="{DynamicResource Pencil.Timetable.Blue.Text}" />
+                              </DataTrigger>
+                              <DataTrigger Binding="{Binding IsFemale}" Value="True">
+                                <Setter Property="Background" Value="{DynamicResource Pencil.Timetable.Pink.Background}" />
+                                <Setter Property="BorderThickness" Value="0" />
+                                <Setter Property="TextElement.Foreground" Value="{DynamicResource Pencil.Timetable.Pink.Text}" />
+                              </DataTrigger>
+                            </Style.Triggers>
+                          </Style>
+                        </Border.Style>
+                        <TextBlock Text="{Binding GenderLabel}" Style="{StaticResource Ui.Chip.Text}" />
+                      </Border>
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+                <DataGridTextColumn Header="تاريخ الازدياد" Width="112" Binding="{Binding BirthDate}"
+                                    ElementStyle="{StaticResource Ui.Cell.NumberMuted}"
+                                    HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}" />
+
+                <DataGridTextColumn Header="القسم" Width="96" Binding="{Binding Section}"
+                                    ElementStyle="{StaticResource Ui.Cell.NumberMuted}"
+                                    HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}" />
+
+                <DataGridTemplateColumn Header="اسم المستخدم" Width="1.7*" MinWidth="196" SortMemberPath="Username">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate>
+                      <TextBlock Text="{Binding Username}" Style="{StaticResource Ui.Cell.Ellipsis}"
+                                 FlowDirection="LeftToRight" TextAlignment="Right"
+                                 Typography.NumeralAlignment="Tabular"
+                                 VerticalAlignment="Center" />
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+
+                <DataGridTemplateColumn Header="كلمة المرور" Width="156" SortMemberPath="HasPassword"
+                                        HeaderStyle="{StaticResource Ui.DataGrid.CenteredHeader}">
+                  <DataGridTemplateColumn.CellTemplate>
+                    <DataTemplate>
+                      <Grid HorizontalAlignment="Center" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center"
+                                    Visibility="{Binding HasPassword, Converter={StaticResource Ui.BoolToVisibility}}">
+                          <TextBlock Text="{Binding Password}"
+                                     FlowDirection="LeftToRight"
+                                     Typography.NumeralAlignment="Tabular"
+                                     VerticalAlignment="Center"
+                                     TextTrimming="CharacterEllipsis"
+                                     ToolTip="{Binding Password}"
+                                     Margin="0,0,8,0">
+                            <TextBlock.Style>
+                              <Style TargetType="TextBlock" BasedOn="{StaticResource Ui.Text.Body}">
+                                <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMuted}" />
+                                <Style.Triggers>
+                                  <DataTrigger Binding="{Binding IsPasswordVisible}" Value="True">
+                                    <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMain}" />
+                                    <Setter Property="FontWeight" Value="SemiBold" />
+                                  </DataTrigger>
+                                </Style.Triggers>
+                              </Style>
+                            </TextBlock.Style>
+                          </TextBlock>
+                          <Button Style="{StaticResource Ui.Button.Icon.Inline}"
+                                  Command="{Binding DataContext.ToggleRowPasswordCommand, RelativeSource={RelativeSource AncestorType=DataGrid}}"
+                                  CommandParameter="{Binding}"
+                                  ToolTip="{Binding TogglePasswordTooltip}"
+                                  AutomationProperties.Name="{Binding TogglePasswordTooltip}">
+                            <TextBlock>
+                              <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource Ui.Icon}">
+                                  <Setter Property="Text" Value="{x:Static ui:Icons.Preview}" />
+                                  <Setter Property="FontSize" Value="{DynamicResource Pencil.IconSize.Small}" />
+                                  <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMuted}" />
+                                  <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsPasswordVisible}" Value="True">
+                                      <Setter Property="Text" Value="{x:Static ui:Icons.Hide}" />
+                                      <Setter Property="Foreground" Value="{DynamicResource Pencil.Primary}" />
+                                    </DataTrigger>
+                                  </Style.Triggers>
+                                </Style>
+                              </TextBlock.Style>
+                            </TextBlock>
+                          </Button>
+                        </StackPanel>
+
+                        <ContentControl Style="{StaticResource Ui.Badge.Dashed}"
+                                        Content="{Binding Password}"
+                                        Visibility="{Binding HasPassword, Converter={StaticResource Ui.InverseBoolToVisibility}}" />
+                      </Grid>
+                    </DataTemplate>
+                  </DataGridTemplateColumn.CellTemplate>
+                </DataGridTemplateColumn>
+              </DataGrid.Columns>
+            </DataGrid>
+          </ui:StateView>
+        </Grid>
+      </Border>
+    </Grid>
+  </ui:PageScaffold>
+</UserControl>

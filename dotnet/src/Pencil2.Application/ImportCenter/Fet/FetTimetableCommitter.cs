@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
-using System.Text.Encodings.Web;
 using System.Text.Json;
 
 using Pencil2.Application.Data;
@@ -17,23 +16,6 @@ namespace Pencil2.Application.ImportCenter.Fet;
 public sealed class FetTimetableCommitter : IKindImportCommitter
 {
     private const int MaxJsonBytes = 5 * 1024 * 1024;
-    private static readonly string[] DayOrder =
-    [
-        "الأحد",
-        "الاثنين",
-        "الثلاثاء",
-        "الأربعاء",
-        "الخميس",
-        "الجمعة",
-        "السبت",
-    ];
-
-    private static readonly JsonSerializerOptions JsonOptions = new()
-    {
-        Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        WriteIndented = false,
-    };
 
     private static readonly IReadOnlyDictionary<string, string?> EmptyMetadata =
         new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
@@ -124,9 +106,7 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
         CommitParameters parameters,
         CancellationToken ct)
     {
-        List<ImportRow> sessionRows = validRows
-            .Where(row => FetTimetableRowRules.IsInSessionCycle(row, parameters.Context.CycleCode))
-            .ToList();
+        List<ImportRow> sessionRows = SelectSessionRows(validRows, parameters.Context.CycleCode);
         if (sessionRows.Count == 0)
         {
             return CreateEmptyResult(validRows.Count, parameters);
@@ -163,17 +143,59 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
         return CreateSavedResult(sessionRows.Count, validRows.Count, parameters);
     }
 
+    // Defensive session filter, mirroring the validator (which the pipeline
+    // re-runs before commit): conflicting and unresolved-in-mixed rows are
+    // never written, pure foreign rows are skipped, and wholly unknown rows
+    // of a non-mixed selection keep the legacy keep-with-warning behaviour.
+    private static List<ImportRow> SelectSessionRows(
+        IReadOnlyList<ImportRow> validRows,
+        string sessionCycle)
+    {
+        FetRowCycleClassification[] classifications = validRows
+            .Select(FetTimetableRowRules.ClassifyRow)
+            .ToArray();
+        bool outsideCycleEvidence = FetTimetableRowRules.FileHasOutsideCycleEvidence(classifications, sessionCycle);
+
+        var sessionRows = new List<ImportRow>(validRows.Count);
+        for (int index = 0; index < validRows.Count; index++)
+        {
+            FetRowCycleClassification classification = classifications[index];
+            if (classification.HasConflict
+                || FetTimetableRowRules.ShouldRejectUnresolved(classification, outsideCycleEvidence)
+                || !FetTimetableRowRules.IsInSessionCycle(classification, sessionCycle))
+            {
+                continue;
+            }
+
+            sessionRows.Add(validRows[index]);
+        }
+
+        return sessionRows;
+    }
+
     private async Task<string> CreateDocumentJsonAsync(
         IReadOnlyList<ImportRow> rows,
         CommitParameters parameters,
         TimetableDataRow? existing,
         CancellationToken ct)
     {
-        (IReadOnlyList<Teacher> teachers, IReadOnlyList<TeacherAlias> aliases) =
-            await LoadTeacherDirectoryAsync(parameters.Context.SchoolYear, ct).ConfigureAwait(false);
-        IReadOnlyList<SubjectAlias> subjectAliases = _subjectAliasStore is not null
-            ? await _subjectAliasStore.ListByCycleAsync(parameters.Context.CycleCode, ct).ConfigureAwait(false)
-            : [];
+        var validation = parameters.Review.ValidationPayload as FetValidationPayload;
+        Func<string, FetTeacherResolution> resolveTeacher;
+        if (validation is not null)
+        {
+            resolveTeacher = validation.ResolveTeacher;
+        }
+        else
+        {
+            (IReadOnlyList<Teacher> teachers, IReadOnlyList<TeacherAlias> aliases) =
+                await LoadTeacherDirectoryAsync(parameters.Context.SchoolYear, ct).ConfigureAwait(false);
+            resolveTeacher = FetTeacherResolver.CreateDirectory(teachers, aliases).Resolve;
+        }
+
+        IReadOnlyList<SubjectAlias> subjectAliases = validation?.SubjectAliases
+            ?? (_subjectAliasStore is not null
+                ? await _subjectAliasStore.ListByCycleAsync(parameters.Context.CycleCode, ct).ConfigureAwait(false)
+                : []);
         IReadOnlyList<Section> sections = _sectionStore is not null
             ? await _sectionStore.ListActiveByYearAndCycleAsync(parameters.Context.SchoolYear, parameters.Context.CycleCode, ct).ConfigureAwait(false)
             : [];
@@ -184,7 +206,7 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
             ? await _sectionMappingStore.ListByYearAndCycleAsync(parameters.Context.SchoolYear, parameters.Context.CycleCode, ct).ConfigureAwait(false)
             : [];
 
-        Dictionary<string, FetTeacherMetadata> teacherMetadata = BuildTeacherMetadata(rows, teachers, aliases);
+        Dictionary<string, FetTeacherMetadata> teacherMetadata = BuildTeacherMetadata(rows, resolveTeacher);
         Dictionary<string, FetSubjectMetadata> subjectMetadata = BuildSubjectMetadata(rows, subjectAliases);
         Dictionary<string, TimetableSectionMeta> sectionMetadata = BuildSectionMetadata(rows, sections, sectionAliases, confirmedMappings, existing);
 
@@ -208,17 +230,21 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
 
     private static Dictionary<string, FetTeacherMetadata> BuildTeacherMetadata(
         IReadOnlyList<ImportRow> rows,
-        IReadOnlyList<Teacher> teachers,
-        IReadOnlyList<TeacherAlias> aliases)
+        Func<string, FetTeacherResolution> resolveTeacher)
     {
         string[] sourceNames = rows
             .Select(row => FetTimetableRowRules.ReadText(row, "teacher_raw"))
             .Where(name => name.Length > 0)
             .Distinct(StringComparer.Ordinal)
             .ToArray();
+        if (sourceNames.Length == 0)
+        {
+            return [];
+        }
+
         return sourceNames.ToDictionary(
             name => $"tafwij:{name}",
-            name => CreateTeacherMetadata(name, teachers, aliases),
+            name => CreateTeacherMetadata(name, resolveTeacher(name)),
             StringComparer.Ordinal);
     }
 
@@ -274,10 +300,8 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
 
     private static FetTeacherMetadata CreateTeacherMetadata(
         string sourceName,
-        IReadOnlyList<Teacher> teachers,
-        IReadOnlyList<TeacherAlias> aliases)
+        FetTeacherResolution resolution)
     {
-        FetTeacherResolution resolution = FetTeacherResolver.Resolve(sourceName, teachers, aliases);
         string key = $"tafwij:{sourceName}";
         string sourceDisplayName = sourceName.Replace('_', ' ');
         string displayName = resolution.IsMatched ? resolution.TeacherName ?? sourceDisplayName : sourceDisplayName;
@@ -428,12 +452,7 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
         var sourceClassNames = new HashSet<string>(StringComparer.Ordinal);
         foreach (ImportRow row in rows)
         {
-            string students = FetTimetableRowRules.ReadText(row, "students_all");
-            if (students.Length == 0)
-            {
-                students = FetTimetableRowRules.ReadText(row, "students");
-            }
-            foreach (var g in StudentGroupReference.ParseAll(students))
+            foreach (var g in FetTimetableRowRules.ExtractStudentGroups(row))
             {
                 string baseName = ExtractBaseClassName(g);
                 if (baseName.Length > 0)
@@ -491,6 +510,12 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
         IReadOnlyDictionary<string, TimetableSectionMeta> sectionMetadata)
     {
         var activities = new List<TimetableActivity>();
+        // Merge candidates indexed by the former linear-scan predicate minus
+        // contiguity, then by end slot: mergeKey -> endSlot -> activity indices.
+        // The greatest index wins, matching the old LastOrDefault scan, and a
+        // disjoint interval simply registers under its own end slot.
+        var mergeIndex = new Dictionary<string, Dictionary<int, SortedSet<int>>>(StringComparer.Ordinal);
+
         foreach (ImportRow row in rows.OrderBy(r => FetTimetableRowRules.ReadText(r, "slot_key"), StringComparer.Ordinal))
         {
             string teacherKey = $"tafwij:{FetTimetableRowRules.ReadText(row, "teacher_raw")}";
@@ -499,31 +524,41 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
             subjects.TryGetValue(subject, out FetSubjectMetadata? metadata);
             string students = FetTimetableRowRules.ReadText(row, "students_all");
             if (students.Length == 0) { students = FetTimetableRowRules.ReadText(row, "students"); }
+            string groupKey = row.Values.GetValueOrDefault("student_sets") ?? students;
             string period = FetTimetableRowRules.ReadText(row, "period");
             var span = new TimetableSpan(FetTimetableRowRules.ReadText(row, "day_ar"),
                 period.Equals("morning", StringComparison.OrdinalIgnoreCase) ? DayPeriod.Morning : DayPeriod.Afternoon,
                 FetTimetableRowRules.ReadText(row, "slot_key"), 1);
             string sourceId = FetTimetableRowRules.ReadText(row, "activity_id");
             string tag = FetTimetableRowRules.ReadText(row, "tag");
+            RoomIdentity room = RoomIdentity.Create(FetTimetableRowRules.ReadText(row, "room"));
             teachers.TryGetValue(teacherKey, out FetTeacherMetadata? teacherMetadata);
             TeacherIdentity? teacher = teacherMetadata is null ? null : new TeacherIdentity(
                 teacherKey, teacherMetadata.TeacherId, teacherMetadata.DisplayName, teacherMetadata.TeacherName,
                 teacherMetadata.SourceName, teacherMetadata.SourceDisplayName, teacherMetadata.MatchStatus,
                 teacherMetadata.CandidateTeacherIds);
-            TimetableActivity? previous = activities.LastOrDefault(a =>
-                sourceId.Length > 0 && a.SourceMetadata.SourceActivityId == sourceId
-                && a.TeacherKey == teacherKey && a.Subject.SubjectName == subject
-                && a.StudentsLabel == students && a.Room == RoomIdentity.Create(FetTimetableRowRules.ReadText(row, "room"))
-                && a.SourceMetadata.SourceTag == (tag.Length == 0 ? null : tag)
-                && a.Span.Day == span.Day && a.Span.Period == span.Period
-                && SlotNumber(a.Span.StartSlot) + a.Span.Duration == SlotNumber(span.StartSlot));
-            if (previous is not null)
+
+            string? mergeKey = sourceId.Length > 0
+                ? MergeActivityKey(sourceId, teacherKey, subject, groupKey, room, tag, span)
+                : null;
+            if (mergeKey is not null
+                && TryFindMergeCandidate(
+                    mergeIndex, mergeKey, SlotNumber(span.StartSlot), activities,
+                    out int mergePosition, out TimetableActivity previous))
             {
-                int index = activities.IndexOf(previous);
-                activities[index] = previous.WithSpan(new TimetableSpan(span.Day, span.Period, previous.Span.StartSlot, previous.Span.Duration + 1));
+                RemoveMergeRegistration(
+                    mergeIndex, mergeKey,
+                    SlotNumber(previous.Span.StartSlot) + previous.Span.Duration, mergePosition);
+                TimetableActivity merged = previous.WithSpan(new TimetableSpan(
+                    span.Day, span.Period, previous.Span.StartSlot, previous.Span.Duration + 1));
+                activities[mergePosition] = merged;
+                AddMergeRegistration(
+                    mergeIndex, mergeKey,
+                    SlotNumber(merged.Span.StartSlot) + merged.Span.Duration, mergePosition);
                 continue;
             }
-            var parsedGroups = StudentGroupReference.ParseAll(students);
+
+            var parsedGroups = FetTimetableRowRules.ExtractStudentGroups(row);
             var resolvedGroups = new List<StudentGroupReference>(parsedGroups.Count);
             foreach (var g in parsedGroups)
             {
@@ -540,12 +575,95 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
 
             string identity = string.Join("\u001f", teacherKey, subject, students, span.Day, span.Period, span.StartSlot, sourceId, tag, FetTimetableRowRules.ReadText(row, "room"), activities.Count);
             string id = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity))).ToLowerInvariant();
-            activities.Add(new TimetableActivity(id, teacherKey,
+            var activity = new TimetableActivity(id, teacherKey,
                 new SubjectIdentity(metadata?.SubjectCode, subject, subject, metadata?.MatchStatus ?? "unmatched", metadata?.SuggestedCode),
-                students, RoomIdentity.Create(FetTimetableRowRules.ReadText(row, "room")), span,
-                teacher: teacher, studentGroups: resolvedGroups, sourceMetadata: ActivitySourceMetadata.FromFet(sourceId, tag)));
+                students, room, span,
+                teacher: teacher, studentGroups: resolvedGroups, sourceMetadata: ActivitySourceMetadata.FromFet(sourceId, tag));
+            int activityIndex = activities.Count;
+            activities.Add(activity);
+            if (mergeKey is not null)
+            {
+                AddMergeRegistration(
+                    mergeIndex, mergeKey, SlotNumber(span.StartSlot) + span.Duration, activityIndex);
+            }
         }
         return activities;
+    }
+
+    private static string MergeActivityKey(
+        string sourceId,
+        string teacherKey,
+        string subject,
+        string students,
+        RoomIdentity room,
+        string tag,
+        TimetableSpan span) =>
+        string.Join(
+            "\u001f",
+            sourceId,
+            teacherKey,
+            subject,
+            students,
+            room.OriginalLabel,
+            room.NormalizedKey,
+            tag,
+            span.Day,
+            span.Period.ToString());
+
+    private static bool TryFindMergeCandidate(
+        Dictionary<string, Dictionary<int, SortedSet<int>>> mergeIndex,
+        string mergeKey,
+        int endSlot,
+        List<TimetableActivity> activities,
+        out int activityIndex,
+        out TimetableActivity previous)
+    {
+        activityIndex = -1;
+        previous = null!;
+        if (!mergeIndex.TryGetValue(mergeKey, out Dictionary<int, SortedSet<int>>? byEndSlot)
+            || !byEndSlot.TryGetValue(endSlot, out SortedSet<int>? candidates)
+            || candidates.Count == 0)
+        {
+            return false;
+        }
+
+        activityIndex = candidates.Max;
+        previous = activities[activityIndex];
+        return true;
+    }
+
+    private static void AddMergeRegistration(
+        Dictionary<string, Dictionary<int, SortedSet<int>>> mergeIndex,
+        string mergeKey,
+        int endSlot,
+        int activityIndex)
+    {
+        if (!mergeIndex.TryGetValue(mergeKey, out Dictionary<int, SortedSet<int>>? byEndSlot))
+        {
+            byEndSlot = [];
+            mergeIndex[mergeKey] = byEndSlot;
+        }
+
+        if (!byEndSlot.TryGetValue(endSlot, out SortedSet<int>? candidates))
+        {
+            candidates = [];
+            byEndSlot[endSlot] = candidates;
+        }
+
+        candidates.Add(activityIndex);
+    }
+
+    private static void RemoveMergeRegistration(
+        Dictionary<string, Dictionary<int, SortedSet<int>>> mergeIndex,
+        string mergeKey,
+        int endSlot,
+        int activityIndex)
+    {
+        if (mergeIndex.TryGetValue(mergeKey, out Dictionary<int, SortedSet<int>>? byEndSlot)
+            && byEndSlot.TryGetValue(endSlot, out SortedSet<int>? candidates))
+        {
+            candidates.Remove(activityIndex);
+        }
     }
     private static int SlotNumber(string slot) =>
         int.TryParse(slot.AsSpan(1), out int number) ? number : 0;
@@ -578,102 +696,6 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
             .Order(StringComparer.Ordinal)
             .ToArray();
 
-    private static Dictionary<string, Dictionary<string, DaySchedule>> BuildTimetables(
-        IReadOnlyList<ImportRow> rows,
-        IReadOnlyDictionary<string, FetTeacherMetadata> teacherMetadata,
-        IReadOnlyDictionary<string, FetSubjectMetadata> subjectMetadata)
-    {
-        var timetablesByTeacher = new Dictionary<string, Dictionary<string, DaySchedule>>(StringComparer.Ordinal);
-        foreach (string teacherKey in teacherMetadata.Keys.Order(StringComparer.Ordinal))
-        {
-            string sourceName = teacherMetadata[teacherKey].SourceName;
-            timetablesByTeacher[teacherKey] = BuildTeacherTimetable(rows, sourceName, subjectMetadata);
-        }
-
-        return timetablesByTeacher;
-    }
-
-    private static Dictionary<string, DaySchedule> BuildTeacherTimetable(
-        IReadOnlyList<ImportRow> rows,
-        string sourceName,
-        IReadOnlyDictionary<string, FetSubjectMetadata> subjectMetadata)
-    {
-        List<ImportRow> teacherRows = rows
-            .Where(row => string.Equals(
-                FetTimetableRowRules.ReadText(row, "teacher_raw"),
-                sourceName,
-                StringComparison.Ordinal))
-            .ToList();
-        var days = new Dictionary<string, DaySchedule>(StringComparer.Ordinal);
-        foreach (string dayName in DayOrder)
-        {
-            List<ImportRow> dayRows = teacherRows
-                .Where(row => string.Equals(
-                    FetTimetableRowRules.ReadText(row, "day_ar"),
-                    dayName,
-                    StringComparison.Ordinal))
-                .ToList();
-            if (dayRows.Count > 0)
-            {
-                days[dayName] = BuildDaySchedule(dayRows, subjectMetadata);
-            }
-        }
-
-        return days;
-    }
-
-    private static DaySchedule BuildDaySchedule(
-        IReadOnlyList<ImportRow> dayRows,
-        IReadOnlyDictionary<string, FetSubjectMetadata> subjectMetadata)
-    {
-        var morningSlots = new SortedDictionary<string, FetTimetableLesson>(StringComparer.Ordinal);
-        var afternoonSlots = new SortedDictionary<string, FetTimetableLesson>(StringComparer.Ordinal);
-        foreach (ImportRow row in dayRows)
-        {
-            AddLessonSlot(row, morningSlots, afternoonSlots, subjectMetadata);
-        }
-
-        return new DaySchedule(morningSlots, afternoonSlots);
-    }
-
-    private static void AddLessonSlot(
-        ImportRow row,
-        SortedDictionary<string, FetTimetableLesson> morningSlots,
-        SortedDictionary<string, FetTimetableLesson> afternoonSlots,
-        IReadOnlyDictionary<string, FetSubjectMetadata> subjectMetadata)
-    {
-        string period = FetTimetableRowRules.ReadText(row, "period").ToLowerInvariant();
-        string slot = FetTimetableRowRules.ReadText(row, "slot_key").ToUpperInvariant();
-        if (!FetTimetableRowRules.IsSupportedPosition(period, slot))
-        {
-            return;
-        }
-
-        string students = FetTimetableRowRules.ReadText(row, "students_all");
-        if (students.Length == 0)
-        {
-            students = FetTimetableRowRules.ReadText(row, "students");
-        }
-
-        string subject = FetTimetableRowRules.ReadText(row, "subject");
-        if (subject.Length == 0)
-        {
-            subject = FetTimetableRowRules.ReadText(row, "subject_raw");
-        }
-        string? subjectCode = subjectMetadata.TryGetValue(subject, out FetSubjectMetadata? meta)
-            ? meta.SubjectCode
-            : null;
-
-        var lesson = new FetTimetableLesson(
-            subject,
-            students,
-            FetTimetableRowRules.ReadText(row, "room"),
-            subjectCode);
-        SortedDictionary<string, FetTimetableLesson> periodSlots =
-            period == "morning" ? morningSlots : afternoonSlots;
-        periodSlots.TryAdd(slot, lesson);
-    }
-
     private static void EnsureWithinSizeLimit(string json)
     {
         if (Encoding.UTF8.GetByteCount(json) > MaxJsonBytes)
@@ -702,7 +724,9 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
             SkippedRows: parameters.Review.Rejects.Count
                 + (acceptedRows - committedRows),
             Rejects: parameters.Review.Rejects,
-            SaveState: ImportSaveState.FullySaved);
+            SaveState: parameters.Review.Rejects.Count > 0
+                ? ImportSaveState.PartiallySaved
+                : ImportSaveState.FullySaved);
 
     private FetTimetableSource CreateSource(CommitParameters parameters) =>
         new(
@@ -741,18 +765,6 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
         int LessonCount,
         IReadOnlyList<string> TeacherKeys);
 
-    private sealed record FetTimetableDocument(
-        int Version,
-        IReadOnlyList<FetTeacherMetadata> Teachers,
-        IReadOnlyDictionary<string, FetTeacherMetadata> TeacherMetaByKey,
-        IReadOnlyList<string> Subjects,
-        IReadOnlyList<string> Classes,
-        IReadOnlyDictionary<string, Dictionary<string, DaySchedule>> Timetables,
-        IReadOnlyList<string> UnresolvedTeacherKeys,
-        FetTimetableSource Source,
-        IReadOnlyDictionary<string, FetSubjectMetadata>? SubjectMetaBySource = null,
-        IReadOnlyList<string>? UnresolvedSubjectSources = null);
-
     private sealed record FetTeacherMetadata(
         string Key,
         string Name,
@@ -763,12 +775,6 @@ public sealed class FetTimetableCommitter : IKindImportCommitter
         string? TeacherName,
         string MatchStatus,
         IReadOnlyList<int> CandidateTeacherIds);
-
-    private sealed record DaySchedule(
-        SortedDictionary<string, FetTimetableLesson> Morning,
-        SortedDictionary<string, FetTimetableLesson> Afternoon);
-
-    private sealed record FetTimetableLesson(string Subject, string Students, string Room, string? SubjectCode = null);
 
     private sealed record FetTimetableSource(
         string Format,

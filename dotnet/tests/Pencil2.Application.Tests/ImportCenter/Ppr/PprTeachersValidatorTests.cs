@@ -93,11 +93,10 @@ public sealed class PprTeachersValidatorTests
         ImportReviewReport second = await validator.ValidateAsync(
             rows, "teachers.xml", Context(), metadata);
 
-        GradeDiff diff = Assert.IsType<GradeDiff>(first.Diff);
+        PprTeacherSummary diff = Assert.IsType<PprTeacherSummary>(first.PprSummary);
         Assert.Equal(1, diff.New);
         Assert.Equal(1, diff.Changed);
         Assert.Equal(1, diff.Unchanged);
-        Assert.Equal(0, diff.Kept);
         Assert.Contains(first.Warnings, warning =>
             warning.RowNumber == 0
             && warning.Code == "PPR_NOT_IN_FILE"
@@ -107,8 +106,134 @@ public sealed class PprTeachersValidatorTests
             && warning.Detail!.Contains("44444", StringComparison.Ordinal));
         Assert.Equal(first.Warnings, second.Warnings);
         Assert.Equal(first.ValidRows, second.ValidRows);
-        Assert.Equal(first.Diff, second.Diff);
+        Assert.Equal(first.PprSummary, second.PprSummary);
         Assert.Equal(2, teachers.ListCalls);
+    }
+
+    [Fact]
+    public async Task NormalizesStoredAndIncomingPprAcrossWhitespaceDigitsAndCase()
+    {
+        Assert.Equal("AB12345", PprNormalizer.Normalize(" ab١٢٣٤٥ "));
+        Assert.Null(PprNormalizer.NormalizeOptional("   "));
+
+        var teachers = new FakeTeacherRepository(
+            StoredTeacher(1, " ١٢٣٤٥ ", "Stored Teacher"));
+        var validator = Validator(teachers);
+        ImportRow[] rows =
+        [
+            Row(1, "12345", "Updated Stored Teacher"),
+            Row(2, "99999", "New Teacher"),
+            Row(3, " ٩٩٩٩٩ ", "Duplicate Arabic Digits"),
+        ];
+
+        ImportReviewReport review = await validator.ValidateAsync(rows, "teachers.xml", Context());
+
+        PprTeacherSummary diff = Assert.IsType<PprTeacherSummary>(review.PprSummary);
+        Assert.Equal(1, diff.New);
+        Assert.Equal(1, diff.Changed);
+        Assert.Equal(0, diff.Unchanged);
+        Assert.Contains(review.Rejects, reject => reject.RowNumber == 3 && reject.Code == "PPR_DUPLICATE");
+    }
+
+    [Fact]
+    public async Task RejectsPprThatMatchesMultipleStoredTeachersAndKeepsUnambiguousRows()
+    {
+        var teachers = new FakeTeacherRepository(
+            StoredTeacher(1, "١٢٣٤٥", "First Teacher"),
+            StoredTeacher(2, "12345", "Second Teacher"),
+            StoredTeacher(3, "99999", "Unrelated Teacher"));
+        ImportRow[] rows = [Row(1, "12345", "Ambiguous"), Row(2, "99999", "Updated")];
+
+        ImportReviewReport review = await Validator(teachers).ValidateAsync(rows, "teachers.xml", Context());
+
+        Assert.Equal(1, review.ValidRows);
+        Assert.True(review.CanCommit);
+        RowReject reject = Assert.Single(review.Rejects);
+        Assert.Equal(1, reject.RowNumber);
+        Assert.Equal("PPR_STORED_CONFLICT", reject.Code);
+        Assert.Equal(1, Assert.IsType<PprTeacherSummary>(review.PprSummary).Changed);
+    }
+
+    [Fact]
+    public async Task FrenchOnlyNameIsAcceptedAndAbsentArabicNameIsNotAChange()
+    {
+        Teacher stored = StoredTeacher(1, "12345", "الاسم العربي الموثوق");
+        stored.FullNameFr = "Old French";
+        var validator = Validator(new FakeTeacherRepository(stored));
+
+        ImportReviewReport sameFrench = await validator.ValidateAsync(
+            new[] { Row(1, "12345", fullName: null, fullNameFr: "Old French") },
+            "teachers.xml",
+            Context());
+        Assert.Equal(1, sameFrench.ValidRows);
+        Assert.DoesNotContain(sameFrench.Rejects, reject => reject.Code == "TEACHER_NAME_MISSING");
+        PprTeacherSummary unchangedDiff = Assert.IsType<PprTeacherSummary>(sameFrench.PprSummary);
+        Assert.Equal(0, unchangedDiff.Changed);
+        Assert.Equal(1, unchangedDiff.Unchanged);
+
+        ImportReviewReport newFrench = await validator.ValidateAsync(
+            new[] { Row(1, "12345", fullName: null, fullNameFr: "New French") },
+            "teachers.xml",
+            Context());
+        PprTeacherSummary changedDiff = Assert.IsType<PprTeacherSummary>(newFrench.PprSummary);
+        Assert.Equal(1, changedDiff.Changed);
+        Assert.Equal(0, changedDiff.Unchanged);
+    }
+
+    [Fact]
+    public async Task CycleAliasesAndConfiguredCustomCodesAreRecognized()
+    {
+        var affiliations = new FakeAffiliationRepository(CycleCodes.Collegial, "C");
+        var validator = new PprTeachersValidator(new FakeTeacherRepository(), affiliations);
+        ImportRow row = new(
+            1,
+            Values(
+                ("ppr", "12345"),
+                ("full_name", "Teacher"),
+                ("cycle_codes", "2A,C,3A"),
+                ("function_code", "A001")));
+
+        ImportReviewReport review = await validator.ValidateAsync(
+            new[] { row }, "teachers.xml", Context());
+
+        Assert.DoesNotContain(review.Warnings, warning => warning.Code == "PPR_CYCLE_UNKNOWN");
+        Assert.DoesNotContain(review.Warnings, warning => warning.Code == "PPR_CYCLE_EMPTY");
+        Assert.Single(review.Warnings, warning => warning.Code == "PPR_CYCLE_NOT_IN_INSTITUTION");
+        Assert.Contains(CycleCodes.Qualifiant, affiliations.CheckedCycles);
+        Assert.Contains("C", affiliations.CheckedCycles);
+    }
+
+    [Fact]
+    public async Task InstitutionCycleChecksRunOncePerDistinctCodePerValidation()
+    {
+        var affiliations = new FakeAffiliationRepository(CycleCodes.Collegial, CycleCodes.Qualifiant);
+        var validator = new PprTeachersValidator(new FakeTeacherRepository(), affiliations);
+        ImportRow[] rows =
+        [
+            Row(1, "11111", "One") with
+            {
+                Values = Values(
+                    ("ppr", "11111"), ("full_name", "One"),
+                    ("cycle_codes", "2A,3A"), ("function_code", "A001")),
+            },
+            Row(2, "22222", "Two") with
+            {
+                Values = Values(
+                    ("ppr", "22222"), ("full_name", "Two"),
+                    ("cycle_codes", "secondary_collegial,secondary_qualifiant"), ("function_code", "A001")),
+            },
+            Row(3, "33333", "Three") with
+            {
+                Values = Values(
+                    ("ppr", "33333"), ("full_name", "Three"),
+                    ("cycle_codes", "2a,3a"), ("function_code", "A001")),
+            },
+        ];
+
+        await validator.ValidateAsync(rows, "teachers.xml", Context());
+
+        Assert.Equal(1, affiliations.CheckedCycles.Count(cycle => cycle == CycleCodes.Collegial));
+        Assert.Equal(1, affiliations.CheckedCycles.Count(cycle => cycle == CycleCodes.Qualifiant));
     }
 
     private static PprTeachersValidator Validator(FakeTeacherRepository? teachers = null) =>
@@ -179,6 +304,8 @@ public sealed class PprTeachersValidatorTests
 
         public int SoftDeleteByYear(string schoolYear, CancellationToken ct = default) =>
             throw new NotSupportedException();
+        public IReadOnlyList<Teacher> ListActiveForCycle(string schoolYear, string cycleCode, CancellationToken ct = default) => [];
+        public void Update(Teacher teacher, DateTime? expectedUpdatedAt, CancellationToken ct = default) => Update(teacher, ct);
     }
 
     private sealed class FakeAffiliationRepository(params string[] institutionCycles) : IAffiliationRepository

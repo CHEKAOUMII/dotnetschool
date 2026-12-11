@@ -342,4 +342,78 @@ public sealed class StageRuleResolverPrecedenceTests
         Assert.Equal(0.25, resOffOnly.ActivityWeight);
         Assert.Equal("rule", resOffOnly.Source);
     }
+
+    [Fact]
+    public void SubjectWeightRuleFallsBackFromExactLevelToWildcardAndResolvesPrimary()
+    {
+        var input = new GradingContextInput
+        {
+            CycleCode = Qualifiant,
+            LevelCode = "2BAC",
+            SubjectCode = "ENGLISH",
+            RuleSet = new RuleSetPayload
+            {
+                RuleSet = new StageRuleSet { Id = 1, Status = RuleSetStatuses.Active },
+                Weights =
+                [
+                    new SubjectWeightRuleRow
+                    {
+                        RuleSetId = 1,
+                        CycleCode = Qualifiant,
+                        LevelCode = "*",
+                        SubjectCode = "ENGLISH",
+                        ExamWeightBps = 6000,
+                        ActivityWeightBps = 4000,
+                        Source = RuleSource.Official,
+                    },
+                    new SubjectWeightRuleRow
+                    {
+                        RuleSetId = 1,
+                        CycleCode = Qualifiant,
+                        LevelCode = "2BAC",
+                        SubjectCode = "ENGLISH",
+                        ExamWeightBps = 7500,
+                        ActivityWeightBps = 2500,
+                        Source = RuleSource.Official,
+                    },
+                    new SubjectWeightRuleRow
+                    {
+                        RuleSetId = 1,
+                        CycleCode = CycleCodes.Primary,
+                        LevelCode = "3AP",
+                        SubjectCode = "MATH",
+                        ExamWeightBps = 10000,
+                        ActivityWeightBps = 0,
+                        Source = RuleSource.Official,
+                    },
+                ],
+            },
+        };
+
+        var exact = StageRuleResolver.ResolveWeights("ENGLISH", input);
+        Assert.True(exact.Ok);
+        Assert.Equal(0.75, exact.ExamWeight);
+        Assert.Equal(0.25, exact.ActivityWeight);
+
+        input.LevelCode = "TC";
+        var fallback = StageRuleResolver.ResolveWeights("ENGLISH", input);
+        Assert.True(fallback.Ok);
+        Assert.Equal(0.60, fallback.ExamWeight);
+        Assert.Equal(0.40, fallback.ActivityWeight);
+
+        input.CycleCode = CycleCodes.Primary;
+        input.LevelCode = null;
+        input.Section = "3AP-1";
+        input.SubjectCode = "MATH";
+        var primary = StageRuleResolver.ResolveWeights("الرياضيات", input);
+        Assert.True(primary.Ok);
+        Assert.Equal(1.0, primary.ExamWeight);
+        Assert.Equal(0.0, primary.ActivityWeight);
+
+        // 1APIC must never match primary 1AP.
+        input.Section = "1APIC-1";
+        var wrongCyclePrefix = StageRuleResolver.ResolveWeights("الرياضيات", input);
+        Assert.False(wrongCyclePrefix.Ok);
+        Assert.Equal(StageRuleErrorCodes.MissingRule, wrongCyclePrefix.Code);
+    }
 }

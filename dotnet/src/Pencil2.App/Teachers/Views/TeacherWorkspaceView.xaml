@@ -25,8 +25,11 @@
       <RowDefinition Height="Auto" />
       <RowDefinition Height="*" />
       <RowDefinition Height="Auto" />
-    </Grid.RowDefinitions>    <Border Grid.Row="0" Background="{DynamicResource Pencil.Surface}"
+    </Grid.RowDefinitions>
+    <Border x:Name="WorkspaceHeader" Grid.Row="0" Background="{DynamicResource Pencil.Surface}"
             BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="0,0,0,1"
+            IsEnabled="{Binding IsEditorOpen, Converter={StaticResource Ui.InverseBoolean}}"
+            Focusable="True" KeyboardNavigation.IsTabStop="False"
             Padding="16,12">
       <Grid>
         <Grid.ColumnDefinitions>
@@ -59,12 +62,17 @@
                     Visibility="{Binding ShowReadOnlyNotice, Converter={StaticResource Ui.BoolToVisibility}}">
               <TextBlock Text="سنة تاريخية — للقراءة فقط" Style="{StaticResource Ui.Chip.Text}" />
             </Border>
+            <Border Style="{StaticResource Ui.Chip.Warning}" Margin="8,0,0,0"
+                    Visibility="{Binding IsArchived, Converter={StaticResource Ui.BoolToVisibility}}">
+              <TextBlock Text="{Binding ArchiveDateLabel}" Style="{StaticResource Ui.Chip.Text}" />
+            </Border>
           </WrapPanel>
-        </StackPanel>        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+        </StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
           <Button Style="{StaticResource Ui.Button.Primary}" Content="حفظ الورقة"
                   Command="{Binding SaveProfileCommand}" Margin="0,0,8,0"
                   AutomationProperties.Name="حفظ بيانات الورقة الشخصية" />
-          <Button Style="{StaticResource Ui.Button.Toolbar}" Content="تعديل الأساس"
+          <Button x:Name="EditTeacherButton" Style="{StaticResource Ui.Button.Toolbar}" Content="تعديل الأساس"
                   Command="{Binding OpenEditorCommand}" Margin="0,0,8,0"
                   AutomationProperties.Name="تعديل البيانات الأساسية للأستاذ" />
           <Button Style="{StaticResource Ui.Button.Toolbar}" Content="تحديث"
@@ -75,10 +83,10 @@
                   AutomationProperties.Name="الرجوع إلى لائحة الأساتذة" />
         </StackPanel>
       </Grid>
-    </Border>    <ui:DetailDrawer Grid.Row="1" IsOpen="{Binding IsEditorOpen}"
-                     Title="تعديل بيانات الأستاذ" DrawerWidth="760">
-      <ui:DetailDrawer.Content>
-        <ui:StateView IsBusy="{Binding IsBusy, Mode=OneWay}" BusyText="جارٍ تحميل بيانات الأستاذ…"
+    </Border>
+    <ui:StateView Grid.Row="1"
+                  IsEnabled="{Binding IsEditorOpen, Converter={StaticResource Ui.InverseBoolean}}"
+                  IsBusy="{Binding IsBusy, Mode=OneWay}" BusyText="جارٍ تحميل بيانات الأستاذ…"
                       IsEmpty="{Binding HasTeacher, Mode=OneWay, Converter={StaticResource Ui.InverseBoolean}}"
                       EmptyIcon="{x:Static ui:Icons.People}"
                       EmptyTitle="لم يتم فتح ملف أستاذ"
@@ -580,12 +588,15 @@
                       <TextBlock Text="بطاقة معلومات شاملة أو مختصرة، بتوقيع المؤسسة والطابع عند تفعيله."
                                  Style="{StaticResource Ui.Text.Body}" TextWrapping="Wrap" Margin="0,4,0,8" />
                       <StackPanel Orientation="Horizontal">
-                        <Button Style="{StaticResource Ui.Button.Primary}" Content="معاينة PDF"
-                                Command="{Binding PreviewCardCommand}" Margin="0,0,8,0"
-                                AutomationProperties.Name="معاينة بطاقة الأستاذ وحفظ PDF" />
-                        <Button Style="{StaticResource Ui.Button.Toolbar}" Content="طباعة"
-                                Command="{Binding PrintCardCommand}"
-                                AutomationProperties.Name="طباعة بطاقة الأستاذ" />
+                        <Button Style="{StaticResource Ui.Button.PreviewPdf}" Command="{Binding PreviewCardCommand}"
+                                AutomationProperties.Name="معاينة بطاقة الأستاذ" Margin="0,0,8,0">
+                          <Button.ContextMenu>
+                            <ContextMenu FlowDirection="RightToLeft"
+                                         DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                              <MenuItem Header="طباعة بطاقة الأستاذ" Command="{Binding PrintCardCommand}" />
+                            </ContextMenu>
+                          </Button.ContextMenu>
+                        </Button>
                       </StackPanel>
                     </StackPanel>
                   </Border>                  <Border Style="{StaticResource Ui.Card}">
@@ -597,12 +608,15 @@
                                   Message="{Binding TimetableProblemMessage}"
                                   IsOpen="{Binding HasLessons, Mode=OneWay, Converter={StaticResource Ui.InverseBoolean}}" />
                       <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                        <Button Style="{StaticResource Ui.Button.Primary}" Content="معاينة PDF"
-                                Command="{Binding PreviewPersonalFormCommand}" Margin="0,0,8,0"
-                                AutomationProperties.Name="معاينة الورقة الشخصية وحفظ PDF" />
-                        <Button Style="{StaticResource Ui.Button.Toolbar}" Content="طباعة"
-                                Command="{Binding PrintPersonalFormCommand}"
-                                AutomationProperties.Name="طباعة الورقة الشخصية" />
+                        <Button Style="{StaticResource Ui.Button.PreviewPdf}" Command="{Binding PreviewPersonalFormCommand}"
+                                AutomationProperties.Name="معاينة الورقة الشخصية" Margin="0,0,8,0">
+                          <Button.ContextMenu>
+                            <ContextMenu FlowDirection="RightToLeft"
+                                         DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                              <MenuItem Header="طباعة الورقة الشخصية" Command="{Binding PrintPersonalFormCommand}" />
+                            </ContextMenu>
+                          </Button.ContextMenu>
+                        </Button>
                       </StackPanel>
                     </StackPanel>
                   </Border>
@@ -611,14 +625,17 @@
             </TabItem>
           </TabControl>
         </ui:StateView>
-      </ui:DetailDrawer.Content>
-      <ui:DetailDrawer.DrawerContent>
-        <teachers:TeacherEditorView DataContext="{Binding Editor}" />
-      </ui:DetailDrawer.DrawerContent>
-    </ui:DetailDrawer>    <Border Grid.Row="2" Background="{DynamicResource Pencil.SurfaceAlt}"
+    <Border Grid.Row="2" Background="{DynamicResource Pencil.SurfaceAlt}"
             BorderBrush="{DynamicResource Pencil.Border}" BorderThickness="0,1,0,0"
             Padding="16,8" Visibility="{Binding HasStatus, Converter={StaticResource Ui.BoolToVisibility}}">
       <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource Ui.Text.Body}" TextWrapping="Wrap" />
     </Border>
+    <teachers:TeacherEditorModal x:Name="EditorModalOverlay"
+                                 Grid.RowSpan="3" Panel.ZIndex="10"
+                                 Visibility="{Binding DataContext.IsEditorOpen, RelativeSource={RelativeSource AncestorType={x:Type teachers:TeacherWorkspaceView}}, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"
+                                 DataContext="{Binding Editor}"
+                                 Opener="{Binding ElementName=EditTeacherButton}"
+                                 FallbackFocus="{Binding ElementName=WorkspaceHeader}"
+                                 AutomationProperties.Name="نافذة تعديل بيانات الأستاذ" />
   </Grid>
 </UserControl>

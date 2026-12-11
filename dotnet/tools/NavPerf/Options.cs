@@ -44,6 +44,16 @@ internal static class Program
         log.Info("out=" + options.OutputDir + " data=" + options.DataDir + " label=" + options.Label);
         log.Info($"students={options.Students} iterations={options.Iterations} e2e={options.RunE2e}");
 
+        if (options.SelfCheck)
+        {
+            return PublishedSelfCheck.Run(log);
+        }
+
+        if (options.Published)
+        {
+            return PublishedColdRunner.Run(options, log);
+        }
+
         if (options.Combine.Count > 0)
         {
             try
@@ -195,6 +205,27 @@ internal sealed class Options
     /// <summary>When non-empty, skip measurement and combine these labels from results-&lt;label&gt;.json.</summary>
     public IReadOnlyList<string> Combine { get; init; } = [];
 
+    /// <summary>Fresh published-process route measurement. Does not run the in-process warmup phases.</summary>
+    public bool Published { get; init; }
+
+    public bool SkipTraceHook { get; init; }
+
+    /// <summary>Run the pure checks and exit. No database and no UI.</summary>
+    public bool SelfCheck { get; init; }
+
+    /// <summary>Directory of a win-x64 published Pencil2.App.exe. Null uses the repository publish output.</summary>
+    public string? PublishDir { get; init; }
+
+    /// <summary>Student-count fixtures to provision, in order. Empty means <see cref="Students"/>.</summary>
+    public IReadOnlyList<int> Sizes { get; init; } = [];
+
+    /// <summary>After the cold first route, open home and measure one return visit in the same process.</summary>
+    public bool MeasureReturn { get; init; } = true;
+
+    public bool PagesSpecified { get; init; }
+
+    public bool IterationsSpecified { get; init; }
+
     public static readonly string[] DefaultPages =
     [
         "index",
@@ -227,6 +258,15 @@ internal sealed class Options
         string[] pages = DefaultPages;
         string label = "run";
         string[] combine = [];
+        bool published = false;
+        bool selfCheck = false;
+        bool skipTraceHook = false;
+        bool outputSpecified = false;
+        bool pagesSpecified = false;
+        bool iterationsSpecified = false;
+        bool measureReturn = true;
+        string? publishDir = null;
+        int[] sizes = [];
 
         for (int i = 0; i < args.Length; i++)
         {
@@ -237,6 +277,7 @@ internal sealed class Options
                 case "--out":
                     output = Path.GetFullPath(Next());
                     data = Path.Combine(output, "data");
+                    outputSpecified = true;
                     break;
                 case "--data":
                     data = Path.GetFullPath(Next());
@@ -246,6 +287,7 @@ internal sealed class Options
                     break;
                 case "--iterations":
                     iterations = int.Parse(Next(), System.Globalization.CultureInfo.InvariantCulture);
+                    iterationsSpecified = true;
                     break;
                 case "--no-fresh":
                     fresh = false;
@@ -265,6 +307,7 @@ internal sealed class Options
                     break;
                 case "--pages":
                     pages = Next().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+                    pagesSpecified = true;
                     break;
                 case "--label":
                     label = Next();
@@ -272,9 +315,40 @@ internal sealed class Options
                 case "--combine":
                     combine = Next().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
                     break;
+                case "--published":
+                    published = true;
+                    break;
+                case "--no-hook":
+                    skipTraceHook = true;
+                    break;
+                case "--self-check":
+                    selfCheck = true;
+                    break;
+                case "--publish-dir":
+                    publishDir = Path.GetFullPath(Next());
+                    break;
+                case "--sizes":
+                    sizes = Next().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                        .Select(value => int.Parse(value, System.Globalization.CultureInfo.InvariantCulture))
+                        .ToArray();
+                    break;
+                case "--no-return":
+                    measureReturn = false;
+                    break;
                 default:
                     throw new ArgumentException("unknown argument " + arg);
             }
+        }
+
+        if (published && !outputSpecified)
+        {
+            output = Path.Combine(workspace, ".scratch", "navperf", "published");
+            data = Path.Combine(output, "data");
+        }
+
+        if (published && !iterationsSpecified)
+        {
+            iterations = 1;
         }
 
         return new Options
@@ -292,8 +366,36 @@ internal sealed class Options
             Pages = pages,
             Label = label,
             Combine = combine,
+            Published = published,
+            SkipTraceHook = skipTraceHook,
+            SelfCheck = selfCheck,
+            PublishDir = publishDir,
+            Sizes = sizes.Select(value => Math.Max(0, value)).ToArray(),
+            MeasureReturn = measureReturn,
+            PagesSpecified = pagesSpecified,
+            IterationsSpecified = iterationsSpecified,
         };
     }
+
+    internal Options ForFixture(string dataDir, int students, string label) => new()
+    {
+        WorkspaceRoot = WorkspaceRoot,
+        OutputDir = OutputDir,
+        DataDir = dataDir,
+        Students = students,
+        Iterations = 1,
+        FreshDb = true,
+        SkipSeed = false,
+        RunE2e = false,
+        RunReconcile = false,
+        TimeoutMinutes = TimeoutMinutes,
+        Pages = Pages,
+        Label = label,
+        Combine = [],
+        Published = false,
+        SelfCheck = false,
+        MeasureReturn = false,
+    };
 }
 
 internal sealed class HarnessLog : IDisposable

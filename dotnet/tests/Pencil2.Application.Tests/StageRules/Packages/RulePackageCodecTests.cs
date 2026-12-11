@@ -58,8 +58,8 @@ public sealed class RulePackageCodecTests
             ["*|*|MATH|custom", "*|*|MATH|official", "2BAC|*|PHILOSOPHY|official", "2BAC|2BACSP|PHYSICS_CHEMISTRY|official"],
             package.Coefficients.Select(row => $"{row.LevelCode}|{row.StreamCode}|{row.SubjectCode}|{row.Source}"));
         Assert.Equal(
-            ["MATH|official", "PHYSICS_CHEMISTRY|custom", "PHYSICS_CHEMISTRY|official"],
-            package.Weights.Select(row => $"{row.SubjectCode}|{row.Source}"));
+            ["*|MATH|official", "*|PHYSICS_CHEMISTRY|custom", "*|PHYSICS_CHEMISTRY|official"],
+            package.Weights.Select(row => $"{row.LevelCode}|{row.SubjectCode}|{row.Source}"));
     }
 
     [Fact]
@@ -249,6 +249,28 @@ public sealed class RulePackageCodecTests
         Assert.True(result.Ok);
         Assert.Contains(result.Package!.Coefficients, row => row.LevelCode == "*" && row.StreamCode == "*");
         Assert.Contains(result.Package.ExamCounts, row => row.LevelCode == "*");
+        Assert.Contains(result.Package.Weights, row => row.LevelCode == "*");
+    }
+
+    [Fact]
+    public void ParseExplicitPerLevelWeightsRoundTripAndNormalize()
+    {
+        RulePackageResult parsed = RulePackageCodec.Parse(
+            PackageTestData.ValidPackage(
+                weights: """[{"levelCode":"2bac","subjectCode":"math","examWeightBps":8000,"activityWeightBps":2000,"source":"OFFICIAL"}]"""),
+            PackageTestData.QualifiantContext());
+
+        Assert.True(parsed.Ok);
+        RulePackageSubjectWeight weight = Assert.Single(parsed.Package!.Weights);
+        Assert.Equal("2BAC", weight.LevelCode);
+        Assert.Equal("MATH", weight.SubjectCode);
+        Assert.Equal("official", weight.Source);
+
+        string exported = RulePackageCodec.Serialize(parsed.Package, indented: true);
+        Assert.Contains("\"levelCode\": \"2BAC\"", exported, StringComparison.Ordinal);
+        RulePackageResult reparsed = RulePackageCodec.Parse(exported, PackageTestData.QualifiantContext());
+        Assert.True(reparsed.Ok);
+        Assert.Equal(parsed.ContentHash, reparsed.ContentHash);
     }
 
     [Fact]

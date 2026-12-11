@@ -1,0 +1,184 @@
+{"fn":"FingerprintAbsent","args":[0,"İstanbul","a\uD83D\uDE00b\uD83D\uDE00c","A"],"ok":"C71EF8C711AC3BEADFC0D643E776335A0E9423E9E6F692A3D31C99D418848303","post":true}
+{"fn":"FingerprintAbsent","args":[2,"  padded  tab\tseparated","hello","é"],"ok":"79AB04AE25570922B7F2002258E0848B34BAF2A95CFC03CADF791A7BF009F9ED","post":true}
+{"fn":"FingerprintAbsent","args":[1,"a..b","straße","HELLOns:key.path"],"ok":"12625C3B2F3E97E727BA3AB675C943CB7B409AB51DB876EA0D5AC73C97AC6C18","post":true}
+{"fn":"FingerprintAbsent","args":[1,"\uFEFFbomHello World","  padded  ","trailing."],"ok":"7D8B6DAA5C1ECF4DEE94441773EF59C21B978C6CE3A7FBCAB7373855103F4756","post":true}
+{"fn":"FingerprintAbsent","args":[42,"Hello Worldemoji \uD83D\uDC4D\uD83C\uDFFD mix","hello","Hello World"],"ok":"5EFC6FAF303D57FB5DAA31AE304250B10926FF8CFC6F7CA0399D7D7A7BC5848E","post":true}
+{"fn":"FingerprintAbsent","args":[-100,"ns:key.path","ns:key.path","T"],"ok":"654D4B5D066844A4A4482FF5A3F90A5E64E87F6CE50C5637C456BF97D9134000","post":true}
+{"fn":"FingerprintAbsent","args":[42,"","trailing.","HELLO"],"error":"The value cannot be an empty string or composed entirely of whitespace. (Parameter 'schoolYear')","error_type":"System.ArgumentException","post":true}
+{"fn":"FingerprintAbsent","args":[1,"a\uD83D\uDE00b\uD83D\uDE00csrc/a/b.ts","line1\nline2","line1\nline2:"],"ok":"F3CBA749C7284F06667838DF1B66A5C9BFD361757CB879E77479442AFD5DFE73","post":true}
+{"fn":"FingerprintAbsent","args":[2,"key_name-1","Hello World","y"],"ok":"591E28480311397797CB894FFEB13C10B267EF5091FF707AEB5F052399CABC0E","post":true}
+{"fn":"FingerprintAbsent","args":[2147483647,"bo","ΣΊΣΥΦΟΣ","a..b\uFEFFbom"],"ok":"5FBFBE1B07342FD21FEA856CB8D68DA7FB2CBA094C81A328B83E07836B09996C","post":true}
+{"fn":"FingerprintAbsent","args":[2147483647,"  padded  ","straße","Hello World"],"ok":"C6F38C3CF54CDCB8EAED310B5BC67F46E2AD9A508B683CA5441B000E486F1873","post":true}
+{"fn":"FingerprintAbsent","args":[255,"src/a/b.ts","HELLO","HEL"],"ok":"58495A7038D8BEC67E39D2853F5DD6EB9F422F8323C437EE16D085FFB485B912","post":true}
+{"fn":"FingerprintAbsent","args":[2,"ns:key.path\uFEFFbom","hello world","key_name-1trailing."],"ok":"70D48058DCD55ED32145219F7FB4573901AC45DB09802329CD15D9434E8F4EBA","post":true}
+{"fn":"FingerprintAbsent","args":[-1,"\uFEFFbom",".leading","é"],"ok":"2ABC65C0CC963EC09A13D2D2D9B8ECE6E735C3546AFB0E8C07247915D07B8E28","post":true}
+{"fn":"FingerprintAbsent","args":[255,"ns:key.pathtab\tseparated","ab","ab"],"ok":"DF7FE48E2A0D3C0D20606B22FF1700D624250FAB60AEED45326FA3AC331ED545","post":true}
+{"fn":"FingerprintAbsent","args":[255,"abc","İstanbul",""],"error":"The value cannot be an empty string or composed entirely of whitespace. (Parameter 'docKey')","error_type":"System.ArgumentException","post":true}
+{"fn":"FingerprintAbsent","args":[-1,"Υ","ΣΊΣΥΦΟΣ",".leading"],"ok":"EFE9234F1A7473D41FA4BE93AD16288C8E21B764E173D54B64933180532EB0C1","post":true}
+{"fn":"FingerprintAbsent","args":[0,"\uFEFFbom","ns:key.path  padded  ","hello"],"ok":"42EDF4BA7EB34660FA1D4D10E48B54BB3B783FB8842E71E3452A5126726B1C38","post":true}
+{"fn":"FingerprintAbsent","args":[0,"a:b:cns:key.path",".leading","trailing."],"ok":"F19F94DDFC85D5D946AFBF5ACBEB3C17D34738D370219EBBC2580E7B0C86126C","post":true}
+{"fn":"FingerprintAbsent","args":[100,"ünïcödéa","hello world","{name} has {count} items"],"ok":"4A04A430C4D5EA6A4DDB58930F96F763FCC05417033AAB844F4129E714F21332","post":true}
+{"fn":"FingerprintAbsent","args":[-100,"ns:key.path","a:b:c","ΣΊΣΥΦΟΣ"],"ok":"0F2DE22C171EAE94442B760C0BAAAD01090440E3A38B6EAF4AA680A959903BA7","post":true}
+{"fn":"FingerprintAbsent","args":[7,"Ο","ΣΊΣΥΦΟΣ","ΣΊΣΥΦΟΣ"],"ok":"3166CD4BDCD065469C1D78EBE565C7DCE37EE355E0093253F65355BC05438BD6","post":true}
+{"fn":"FingerprintAbsent","args":[100,"ΣΊΣΥΦΟΣ","a.b.c","a"],"ok":"174DD666C7999606A1328239886729272A5AE93C0B064F180F7C8C260CDD995D","post":true}
+{"fn":"FingerprintAbsent","args":[-1,"éabc","hello","tab\tseparated"],"ok":"3298FBEC6ABB02085881576208ED5B095C49BD6DB88AC57407D24E5ACFB3E334","post":true}
+{"fn":"FingerprintAbsent","args":[2,"","é",".leading"],"error":"The value cannot be an empty string or composed entirely of whitespace. (Parameter 'schoolYear')","error_type":"System.ArgumentException","post":true}
+{"fn":"FingerprintAbsent","args":[2,":line1\nline2","a:b:c","c"],"ok":"BF37FFBCA7C98C026616876CCF12C66CBAC6B2D376B4B694AAEA87D9B27469CF","post":true}
+{"fn":"FingerprintAbsent","args":[100,"İstanbul","日本語のテキスト","src/a/b.ts"],"ok":"FFB64ADA9EFDA00CA42FD3024342551F02469D87D265501A28F1A852C45E8298","post":true}
+{"fn":"FingerprintAbsent","args":[0,"hello worldns:key.path","日本語のテキスト","  padded  "],"ok":"17C42D3E9C96011DB5CAA553AE6B321C856F93EC34432219C77E43B93C05760D","post":true}
+{"fn":"FingerprintAbsent","args":[-2147483648,"./x/**/*.json","\uFEFFbom:","ünïcödé"],"ok":"61A31D1067F072A73F0AFE86915B0AE99A59D709E04CF7FE777C2A7B994A2B1B","post":true}
+{"fn":"FingerprintAbsent","args":[1,"abc","ΣΊΣΥΦΟΣhello",":"],"ok":"5A44C6F34431422E7DC75AFD097D520792F42E34F6745E2E589CC367E60A44F8","post":true}
+{"fn":"FingerprintAbsent","args":[-100,"HELLO","日本語のテキストhello","tab\tseparatedemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":"D03184F8381EEC8AD902580DA8851EB8171223B655D4F1002D7EF3B005DB03A8","post":true}
+{"fn":"FingerprintAbsent","args":[255,"İstanbul","line1\nline2","Hello World"],"ok":"A2656495FC537C78A42760CB134F6B5E6819D6A462756B97757F82701CD95862","post":true}
+{"fn":"FingerprintAbsent","args":[255,"Hello World","\uD83D\uDE00","ns:key.path"],"ok":"1B7292FEDFE60721A4DA12062D574EA6D0097CD7D3463847F40BC7503BEEF176","post":true}
+{"fn":"FingerprintAbsent","args":[0,".leading",".leading",""],"error":"The value cannot be an empty string or composed entirely of whitespace. (Parameter 'docKey')","error_type":"System.ArgumentException","post":true}
+{"fn":"FingerprintAbsent","args":[255,"hello world","HELLO","EL"],"ok":"A4975E67A25699E5446AC94D6154D03B424EF33E5D6C8C52B962DFE39C3360A9","post":true}
+{"fn":"FingerprintAbsent","args":[42,"key_name-1é",".leading","ns:key.patha"],"ok":"4AA39D832E283263DB73DED8134DEBD861A1A6310D4D85883EF49F86786D2CC9","post":true}
+{"fn":"FingerprintAbsent","args":[100,"","  padded  ","Hello World"],"error":"The value cannot be an empty string or composed entirely of whitespace. (Parameter 'schoolYear')","error_type":"System.ArgumentException","post":true}
+{"fn":"FingerprintAbsent","args":[7,"a\uD83D\uDE00b\uD83D\uDE00c","a..b","emoji \uD83D\uDC4D\uD83C\uDFFD mix日本語のテキスト"],"ok":"9A61C81D4C64ED1FEFE1414EA6679F55F0E316A9194B05147A4253618B8C7983","post":true}
+{"fn":"FingerprintAbsent","args":[2147483647,"\uD83D\uDE00","emoji \uD83D\uDC4D\uD83C\uDFFD mix","\uD83D\uDE00"],"ok":"44856EF8463125EF7ED295EAD5AFD9FBD1D2C9D9592F65B6DE3C21C8B8C267F3","post":true}
+{"fn":"FingerprintAbsent","args":[1,".leadingHello World","a.b.c","o World"],"ok":"3AB1AB4B479F20A4353FAA36215B455D6779BF1B07EDAF65F1519A9F12464C97","post":true}
+{"fn":"FingerprintAbsent","args":[7,"Hello World","tab\tseparated","日本語のテキスト"],"ok":"843D2D54D3BF49C535470B2400D25B9B9918DAB1F517181FB8869A63CD9DAAB9","post":true}
+{"fn":"FingerprintAbsent","args":[1,"line1\nline2src/a/b.ts","日本語のテキスト","src/a/b.ts"],"ok":"86181A4857E714BF2321EAEB6CE577AEA972DCABE654FCB77B4F16A2941ACEEC","post":true}
+{"fn":"FingerprintAbsent","args":[-100,"日本語のテキスト","key_name-1","a\uD83D\uDE00b\uD83D\uDE00c./x/**/*.json"],"ok":"AE5C9C28F487742779B72F94FCFA89212864396EEC47ABA8819BA16EDA34620C","post":true}
+{"fn":"FingerprintAbsent","args":[2147483647,"ünïcödé","a:b:c","abc"],"ok":"F88CFCEDD08A9B4D78CA188775F8849F36B738B9B2358CEEF2B2B36A682F4A8E","post":true}
+{"fn":"FingerprintAbsent","args":[7,"ünïcödé","ünïcödé","é"],"ok":"74D1305B2722C58EF5338227342AABD9DDB340000FCA845950F6A963180BDEAD","post":true}
+{"fn":"FingerprintAbsent","args":[-1,"éa.b.c","emoji \uD83D\uDC4D\uD83C\uDFFD mixemoji \uD83D\uDC4D\uD83C\uDFFD mix","trailing."],"ok":"B7739F59E99655CB08013DC64A1CD3283D9C010AE468B64299C8D7E43712D54F","post":true}
+{"fn":"FingerprintAbsent","args":[42,"a\uD83D\uDE00b\uD83D\uDE00c","テキスト","日本語のテキスト"],"ok":"1748122FD2064D84BCE2CF1351428A7F05EA5975C1A5846A1A96B9AACBDAE1AB","post":true}
+{"fn":"FingerprintAbsent","args":[7,"src/a/b.tsa:b:c","trailing..leading","İstanbul"],"ok":"BEDE3459A4026276873D8AD0D73A4285860C734190506CA36CFC23C26B8DC19B","post":true}
+{"fn":"FingerprintAbsent","args":[1,"ab","hello world","ello "],"ok":"9E33B4C11F0A4EF7E20D650B135E67560F64422CF9D828C492621B190C044899","post":true}
+{"fn":"FingerprintAbsent","args":[100,"{name} has {count} items","straße","{name} has {count} items"],"ok":"F820082C0B06BFB73C91EEE0F4EFA3D699A9AC5160277A1770CBE6E8D71B1850","post":true}
+{"fn":"FingerprintAbsent","args":[-2147483648,"trailing.","g.","./x/**/*.json"],"ok":"3C0E439180231CDD8655F5E7202DDEDBFB665C78EBE57409CDAE4957667CD4FA","post":true}
+{"fn":"FingerprintAbsent","args":[42,"\nli","line1\nline2","emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":"8D1D2619F3338AE42A2AC33748FB26DA3A33619AC0D5AA9F5340815413446CA7","post":true}
+{"fn":"FingerprintAbsent","args":[1,"./x/**/*.json","HELLO{name} has {count} item","HELLO{name} has {count} items"],"ok":"B8885641B62CECC40B58B9383A9E57B33CB526C50B107DF0513EA83885A82878","post":true}
+{"fn":"FingerprintAbsent","args":[255,"b","\uFEFFbom",".leadingHello World"],"ok":"024590C6F25F4EEE1B0270B0B28DCA7E12750E2BBF75BD8D91075385ADA46DE0","post":true}
+{"fn":"FingerprintAbsent","args":[2147483647,"trailing.a..b","hello world./x/**/*.json","tab\tseparated"],"ok":"F2F0203ED11333593EF8C63FC332D3660C90B21D22EFEE38CDE2C842B377B807","post":true}
+{"fn":"FingerprintAbsent","args":[0,"a\uD83D\uDE00b\uD83D\uDE00c","line1\nline2","hello world"],"ok":"0F463CDB00ACE17B58D57093A46D78E6DE0C1A5B7404568BE58227FABF65F900","post":true}
+{"fn":"FingerprintAbsent","args":[100,"\uFEFFbom","abc",":.leading"],"ok":"264B32E6926B8AC33810B9ECC731FA652A4ADB3374849236B7ED16576F7E7685","post":true}
+{"fn":"FingerprintAbsent","args":[0,"trailing.","g.","HELLO"],"ok":"F9F72E3C4CCB32B4649564D3C9337BBC02C38F8333BCB8D38442131F2C0B3874","post":true}
+{"fn":"FingerprintAbsent","args":[0,"{name} has {count} items","ab","hello world"],"ok":"EF9F688F9A77F60383400962BCA0E5582BF1D655396AA083E6FE6153F673A3D1","post":true}
+{"fn":"FingerprintAbsent","args":[-100,".leading","g","İstanbul"],"ok":"D97628BAD38A17734A8536EDAE7BA9875CD0E088A4616A148FD2AC2E5160AF14","post":true}
+{"fn":"FingerprintAbsent","args":[-1,"E","é","line1\nline2"],"ok":"FDFE53695FDD56DF3122F5342F8C31034D6B88C72CEF938CD5AE9C0D450B0FD9","post":true}
+{"fn":"FingerprintAbsent","args":[42,"a\uD83D\uDE00b\uD83D\uDE00c","tab\tseparated","./x/**/*.json"],"ok":"C33BFF48AD074870706E4EB2044D483D8E79D53967A285D051F7EF300EDA4632","post":true}
+{"fn":"FingerprintAbsent","args":[2,"İstanbulstraße","./x/**/*.json","{name} has {count} items  padded  "],"ok":"AECF2CC7BE3BD6750A7B5096F84F5AAB7D37ECE42D2FD29DEBFCCB9BA4732C08","post":true}
+{"fn":"FingerprintAbsent","args":[0,":","ab","Hello Worldkey_name-1"],"ok":"F68148C50E623D4927FC23C50555AAFAEB4EAF1D7A19B696247012EC9A4E1CC3","post":true}
+{"fn":"FingerprintAbsent","args":[-2147483648,"ΣΊΣΥΦΟΣ","a:b:c","straße"],"ok":"B92E1FBFA8D323B9E2AB988EA5EAF1278F665CF13925A02696644FF18D2E2406","post":true}
+{"fn":"FingerprintAbsent","args":[2,"trailing.","src/a/b.ts",""],"error":"The value cannot be an empty string or composed entirely of whitespace. (Parameter 'docKey')","error_type":"System.ArgumentException","post":true}
+{"fn":"FingerprintAbsent","args":[-100,"a:b:c","\uD83D\uDE00","hello world"],"ok":"81319BA9DFE96F0E8C2EE6E28BF31EC7E58A3D7E7D68CDE71CDA5939C2111E1D","post":true}
+{"fn":"FingerprintAbsent","args":[-100,"trailing.","a\uD83D\uDE00b\uD83D\uDE00c","hello world"],"ok":"8618161010F98DE399CE958C92A08630F0D8149B1839C29AD890A68E486F00D6","post":true}
+{"fn":"FingerprintAbsent","args":[255,"{name} has {count} items","ab","ΣΊΣΥΦΟΣ"],"ok":"A25CAE72D02853C683FE3607C62F079D504A43A42227D55D888C2D6A5A2255C3","post":true}
+{"fn":"FingerprintAbsent","args":[-100,"{name} has {count} items","éünïcödé",":a.b.c"],"ok":"D3800A04B8E007DBA037A68740ECBEB2E801E1E0FAA649CA7E6C361974D984C9","post":true}
+{"fn":"FingerprintAbsent","args":[100,"a..b","é","\uFEFFbom"],"ok":"BDCF1600F9BE0124D435A220EFF30E7822CF08FC4ECB5A8849F721D587CC4DFB","post":true}
+{"fn":"FingerprintAbsent","args":[42,"日本語のテキスト","./x/**/*.json","\uFEFFboma..b"],"ok":"4E72A808AEFEB9724E5B0A3A0641FA338D0E456F0305EBF037FF41332094557F","post":true}
+{"fn":"FingerprintAbsent","args":[42,"{name} has {count} itemshello","tab\tseparated","./x/**/*.json"],"ok":"BB9381F830E6C21924899D242B31B4093108F707373B1EC3DB8690C1000943AC","post":true}
+{"fn":"FingerprintAbsent","args":[0,"ns:key.path","hello  padded  ","padd"],"ok":"CEF80B6F62D9AA7757B52F490FE4E519E835DD8249D00758FE4C81055FC6D7B4","post":true}
+{"fn":"FingerprintAbsent","args":[255,"é","İstanbul","hello worldab"],"ok":"2A3FC51565D24B6D46C6FDE5CED9E7E0BC705ADA511C1F089FCAF464A1D8FAF8","post":true}
+{"fn":"FingerprintAbsent","args":[-100,"\uFEFFbomé","abc","hello"],"ok":"53E731E15714927929958C93A011F285E26F51056A427F9FF50982790874930F","post":true}
+{"fn":"FingerprintAbsent","args":[2,"RL","abtab\tseparated","Hello World"],"ok":"C3C88AD6F44A88F3E4F83CD69F0548A4EC01BBB69CF940CD48A863060C5551C7","post":true}
+{"fn":"FingerprintAbsent","args":[7,"\uD83D\uDE00\uD83D\uDE00","hello","hello world"],"ok":"3F2B0ABF6EC487DE518D5B08335D44EFC5FB5265AC501852C3D1BC99559E8185","post":true}
+{"fn":"FingerprintAbsent","args":[0,"{name} has {count} items","Hello World","lo"],"ok":"C9DF8336568E19779B088539A9DEB68C91EFFB7C840672771FE919A569D80E4F","post":true}
+{"fn":"FingerprintAbsent","args":[7,"İstanbul","anbu","abc"],"ok":"AE8BB20B10461CBF38531E32A898A60782C280C3AA5737BE6F9E6AF41F240274","post":true}
+{"fn":"FingerprintAbsent","args":[1,"HELLO","",":"],"error":"The value cannot be an empty string or composed entirely of whitespace. (Parameter 'cycleCode')","error_type":"System.ArgumentException","post":true}
+{"fn":"FingerprintAbsent","args":[2,"ünïcödé","emoji \uD83D\uDC4D\uD83C\uDFFD mix","ΣΊΣΥΦΟΣ"],"ok":"3669CC509109CDEDB838671D531E3760010BE4FFAE7C3C3F437407EA38D4DC9F","post":true}
+{"fn":"FingerprintAbsent","args":[0,"hello world","","{name} has {count} items"],"error":"The value cannot be an empty string or composed entirely of whitespace. (Parameter 'cycleCode')","error_type":"System.ArgumentException","post":true}
+{"fn":"FingerprintAbsent","args":[0,"a\uD83D\uDE00b\uD83D\uDE00c","ünïcödékey_name-1","a"],"ok":"E22930467A1608DDDEF5DED1994388BFC7D321A346C29C8BC610DD35E5C37E4D","post":true}
+{"fn":"FingerprintAbsent","args":[2,"straße","\uFEFFbom","e"],"ok":"7C44390F04834F6B95F9C4CB91172E6C987BA5EC95BBDFEFA0D1AB44AD918C9B","post":true}
+{"fn":"FingerprintAbsent","args":[2147483647,"Hello World日本語のテキスト","src/a/b.ts","\uD83D\uDE00"],"ok":"52A8E0B85A231D84791FEFCB506724A049A5DB241CB96AD74BBBE8B516E8637C","post":true}
+{"fn":"FingerprintAbsent","args":[2147483647,"line1\nline2","./x/**/*.json","Hello World"],"ok":"FC5BA5C609B29E1CD9CD35AB9EBE9B0FD24DDAE1AF939070409CE87E3C187CED","post":true}
+{"fn":"FingerprintAbsent","args":[1,"a","abc","a\uD83D\uDE00b\uD83D\uDE00c"],"ok":"104F2113F2D876FB70485BE68548F877D6B01B830CFE8CFE0227382DEF92F169","post":true}
+{"fn":"FingerprintAbsent","args":[2,"line1\nline2","ns:key.path","\nlin"],"ok":"4F7E25FDA4504E330812D1DE796CC7BC40B60A6C981F8815300CE524AC866F78","post":true}
+{"fn":"FingerprintAbsent","args":[1,".leading","a","a"],"ok":"95466A832C14EB58116B55E7BD6DD8583A67701C7D380B1982BBE58CBFA51641","post":true}
+{"fn":"FingerprintAbsent","args":[42,"日本語のテキスト","a..bé","ünïcödé"],"ok":"EFFFA57B0CE0C1E5E8D54E7AA8312AE60F32F05D1074B0CE3A709A84C0257B7D","post":true}
+{"fn":"FingerprintAbsent","args":[0,"ey","ns:key.pathhello","{name} has {count} items"],"ok":"3D5C69764049C8FB85BF3BD6A44B3AC7BAF21FE4B0EDA1B2D9DCE2F26F1047C4","post":true}
+{"fn":"FingerprintAbsent","args":[2,"a","emoji \uD83D\uDC4D\uD83C\uDFFD mixa\uD83D\uDE00b\uD83D\uDE00c","a\uD83D\uDE00b\uD83D\uDE00c"],"ok":"C5A0509D2A15B8A0A155B176928CE19AC99764EC17722ACD7FF10156C26DF05E","post":true}
+{"fn":"FingerprintAbsent","args":[0,"./x/**/*.json:","\uD83D\uDE00","İstanbul"],"ok":"BAE9A77D5241F62D178496C5EEEB4E7ADE0FBD50343C108A9E8FC5DA4AFA8F69","post":true}
+{"fn":"FingerprintAbsent","args":[0,"hello./x/**/*.json","emoji \uD83D\uDC4D\uD83C\uDFFD mix","e"],"ok":"E344046D0BCF552E6EB9C2C1DD6ABBD5ADB4F0532276930A389F8A42E36EDA80","post":true}
+{"fn":"FingerprintAbsent","args":[0,"emoji \uD83D\uDC4D\uD83C\uDFFD mix","hello world",":日本語のテキスト"],"ok":"0D0E518DD50A7CE30A7E9DF7A3E71192985DF28F41E7D2CFA40AFC31C0C4C81F","post":true}
+{"fn":"FingerprintAbsent","args":[-1,"ΣΊΣΥΦΟΣ","trailing.",""],"error":"The value cannot be an empty string or composed entirely of whitespace. (Parameter 'docKey')","error_type":"System.ArgumentException","post":true}
+{"fn":"FingerprintAbsent","args":[-100,"İstanbula.b.c","key_name-1hello world","a:b:c"],"ok":"5A285E3B97A127FD4B830B519DAF24A9F637134D3C9D276652A3C1682F1A221F","post":true}
+{"fn":"FingerprintAbsent","args":[-2147483648,"a\uD83D\uDE00b","a\uD83D\uDE00b\uD83D\uDE00c","key_name-1日本語のテキスト"],"ok":"4BC297F39BFC1D0DCE6FA7F0257344D1E66C1B1019887122037E0460B0B2085A","post":true}
+{"fn":"FingerprintAbsent","args":[2,"  padded  ","  padded  ","ünïcödé"],"ok":"A375FB81292B84345FFF88A77A45CC56A176ACFF47C14A1D0D73DC50E7951989","post":true}
+{"fn":"FingerprintAbsent","args":[255,"BOM","a:b:ca..b","\uFEFFbom"],"ok":"968F474B551AF500482F4E60AC524E4252A4E68DC36A69309A68C52D9136DD3D","post":true}
+{"fn":"FingerprintAbsent","args":[2147483647,"HELLO","key_name-1a.b.c","line1\nline2"],"ok":"D857FEDF7B9354D67351B13A9B62042EC764AA3FDF53B0413F3AD076DCA7A5B0","post":true}
+{"fn":"FingerprintAbsent","args":[2147483647,"a","a.b.ca.b.c","a"],"ok":"ADF9B95903D335889768318EBF15DA6FF9591F46213BF2844053AF9C968D3299","post":true}
+{"fn":"FingerprintAbsent","args":[1,"本語のテキス","a..b","日本語のテキスト"],"ok":"28DFB42A33E83112F42E65BB77E3975A578CB404D6F39BC65ADD6FAC021967E4","post":true}
+{"fn":"FingerprintAbsent","args":[2,"日本語のテキスト\uD83D\uDE00","\uFEFFbom","\uD83D\uDE00"],"ok":"BFA435C378F3826DBD769CAF0D3E656CB0ABFAE70BE5047574AE3CAE8CBD39BB","post":true}
+{"fn":"FingerprintAbsent","args":[2,"{name} has {count} itemsHello World","abcΣΊΣΥΦΟΣ","abcé"],"ok":"275C11042B2D7EA536E1FD5995EB5D17D6703713C98D117AF2D4593329382C34","post":true}
+{"fn":"FingerprintAbsent","args":[100,"\uFEFFbom","ns:key.path",".pa"],"ok":"410CA79592098A9A2E69BB174B1CB9426BB496A47BB787F9C6CDC7BF1611402C","post":true}
+{"fn":"FingerprintAbsent","args":[255,"MIX",".leadingemoji \uD83D\uDC4D\uD83C\uDFFD mix","İstanbulns:key.path"],"ok":"A74FF2910DB7D2D2BADB1F780DF0718827D7DFCCA84C0041893BB580E11FC05C","post":true}
+{"fn":"FingerprintAbsent","args":[-1,"emoji \uD83D\uDC4D\uD83C\uDFFD mix","hello","日本語のテキスト"],"ok":"58D4C8ED3FAEF0037E81F75CFE5875CDEEBE89F6EB2E71E164C61F4D3EC9B9B1","post":true}
+{"fn":"FingerprintAbsent","args":[1,"  padded  ","ts","hellosrc/a/b.ts"],"ok":"5BFAB69A4666F434F97A5BC3C4A088E0FFCF7D7496CB0FE7B99A92B82E0422F2","post":true}
+{"fn":"FingerprintAbsent","args":[255,"om","\uFEFFbom","ab\uFEFFbom"],"ok":"8420647046F26E6E2B2ED0BDDD55D941AF1FB994AB6C1A3E773C4D57744F9B3A","post":true}
+{"fn":"FingerprintAbsent","args":[1,"a..bline1\nline2","a..b","é\uD83D\uDE00"],"ok":"3AA85126DF5AFC9A0A7F816966B3F7BFF17FE14A85FA4F3CB415056D933ECDD2","post":true}
+{"fn":"FingerprintAbsent","args":[-100,".leadinghello","trailing.","tab\tseparated"],"ok":"DAD54B8A3D202CB4B5A5E094DD92EF97AAAA8F3D5B7E604E61154035B9D35781","post":true}
+{"fn":"FingerprintAbsent","args":[42,"{name} has {count} items","tab\tseparated","ab\tsepar"],"ok":"731F8CBD24D41206C9A591935221A802822A93CC3FA6DD62A46429F1DF537247","post":true}
+{"fn":"FingerprintAbsent","args":[-1,"HELLO","ab","./x/**/*.json"],"ok":"55BF99B5D81A65AE6321105C61B1D0822C7AD17CC9BDEC69FF6637F51A46A237","post":true}
+{"fn":"FingerprintAbsent","args":[-100,":","İstanbul","Hello World"],"ok":"7DF0FB2958010AE691C5F125A8B1495246AB5F7224E3F0AAD40EA451D0904E93","post":true}
+{"fn":"FingerprintAbsent","args":[7,"ΣΊΣΥΦΟΣ\uD83D\uDE00","ΣΥΦΟΣ","hello"],"ok":"EAA996B7E0A3085DCF97B899DDA2543CFB8D8EDDED363F0953E8EE699850E2E0","post":true}
+{"fn":"FingerprintAbsent","args":[0,"a..b","hello world","trailing."],"ok":"E884E9F2AD6F16C7E498B1D310039AA2496E8B05D4B0DAF7F8A5D822EF4AD66C","post":true}
+{"fn":"FingerprintAbsent","args":[0,"hello","İstanbul","src/a/b.ts"],"ok":"5F8A65C5A35B91CE838445A8A00756A68DECD7A5DE77F9234051004785FBDFE3","post":true}
+{"fn":"FingerprintAbsent","args":[7,"ünïcödésrc/a/b.ts","é","straßekey_name-1"],"ok":"5292D98B127968F4BE409DB7DA93ADCD5EF3687A3EA2970B151723F64D2757E0","post":true}
+{"fn":"FingerprintAbsent","args":[2147483647,"éünïcödé","ünïcödé","İstanbul"],"ok":"964BBD4F5F1632F8C012955F69126F0B0D5BDEAFBA7605009BE073386D1316D8","post":true}
+{"fn":"FingerprintAbsent","args":[0,"tab\tseparateda:b:c","a.b.c","./x/**/*.json"],"ok":"F363B7EC9B07CDCE1DFE9054EDF5706876BB4C5D31B834368BEE7544446F1789","post":true}
+{"fn":"FingerprintAbsent","args":[-1,"line1\nline2日本語のテキスト","İstanbul",".leading"],"ok":"EF5E05408AF1217C2ABCBFED11BB8C7E799B6047179067118257C2010039E42A","post":true}
+{"fn":"FingerprintAbsent","args":[7,"line1\nline2{name} has {count} items","hello worldHELLO","日本語のテキスト"],"ok":"C6358D833A28484D5534500B31740E8E1C280FCEE457BFB48FA75E278D204A4C","post":true}
+{"fn":"FingerprintAbsent","args":[0,"İstanbul","tab\tseparated","src/a/b.tsemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":"547834C94025283C4A794B70983BF3BBA6C7C1060B55265B0569540A615FD23E","post":true}
+{"fn":"FingerprintAbsent","args":[-1,"é","ünïcödé","a.b.c"],"ok":"08F25565D0F93923D8872103ED37964EE80E3DAA845848ACD76992B531E161A4","post":true}
+{"fn":"FingerprintAbsent","args":[-100,"é","ΣΊΣΥΦΟΣ","trailing.{name} has {count} items"],"ok":"EE9C82CA62F5D480B81BF1D53B72C6BF5888FF2912390B93298C06F8E4FC39F6","post":true}
+{"fn":"FingerprintAbsent","args":[7,"line1\nline2","key_name-1","trailing."],"ok":"89511600E2914E476EEA9B98FF31EC8321D3DA69F6F00C00ACF53A7DF8EAA5AB","post":true}
+{"fn":"FingerprintAbsent","args":[-100,"İstanbul",".leading","日本語のテキスト"],"ok":"F1646E97AD5F60B19F3C52FCFADB0F19B4D97AD3B887D63D3C7BD76D1B0CC784","post":true}
+{"fn":"FingerprintAbsent","args":[-100,"hello","日本語のテキスト","é"],"ok":"AA21CB88C15F1F0F568C2BE81A5853C8B0B23107B784BAFBD11BF7A2533A00C6","post":true}
+{"fn":"FingerprintAbsent","args":[2147483647,"ns:key.path","  padded  ","HELLOstraße"],"ok":"DF83EB3508BE61DDD2B2A554CC041CC6B383FC5E49343736E7DF5E04D84C03DC","post":true}
+{"fn":"FingerprintAbsent","args":[-100,"emoj",".leading","emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":"63E9EB0D7655B3C4762671D0ADE260FEB7FB87590A0EEEB7BA330E273A1A9186","post":true}
+{"fn":"FingerprintAbsent","args":[2,"trailing.",":","trailing."],"ok":"8ADA7925B6197183CC89D1D2D461FD7A6B9A70FB8EE582F17F2FF86378CDD442","post":true}
+{"fn":"FingerprintAbsent","args":[7,"Σ","\uD83D\uDE00","ΣΊΣΥΦΟΣ"],"ok":"424C7158ABA905B4F759E55B6099077688AA7AA3150918C6A61F3040C961BFDC","post":true}
+{"fn":"FingerprintAbsent","args":[42,"日本語のテキスト","line1\nline2\uFEFFbom","a"],"ok":"780776C5C1B728B708457C2AA4AD10CFEFE263462DAA19E2CD777A428C80CA2A","post":true}
+{"fn":"FingerprintAbsent","args":[100,":","hello world",":"],"ok":"1E88F6599806C31B0F3AAE57E2A2ABF89D27F20B7C2160F2143131E181121127","post":true}
+{"fn":"FingerprintAbsent","args":[100,"hello world","src/a/b.ts","emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":"4D7805B9C5DE453B5813C45B9C05FF20C20E3AAB912ACC35663CEA46DB1E9361","post":true}
+{"fn":"FingerprintAbsent","args":[100,"İstanbul","HELLOsrc/a/b.ts","abc"],"ok":"769F706F5F8E4281D71A327524C212C8C75E09D214182C751ACFFDBE7A228C77","post":true}
+{"fn":"FingerprintAbsent","args":[7,"abc","İstanbulemoji \uD83D\uDC4D\uD83C\uDFFD mix","straße"],"ok":"7B7DFB7236780F82A65E5A0EC723FC223F00098F55AD9145C691DF8E60B6B103","post":true}
+{"fn":"FingerprintAbsent","args":[0,"  padded  ","hello","İstanbul"],"ok":"1A5598203B5460B1AFE35149CDC550239591AC66F79529985F86697C0B1A82B0","post":true}
+{"fn":"FingerprintAbsent","args":[2,"n",".leading","İstanbul"],"ok":"CA61B5A1BE9EB4EE5EA4D2DEB30A590E00BE8F4A4EA1422197BF691D81976281","post":true}
+{"fn":"FingerprintAbsent","args":[2,"hello","src/a/b.ts","İstanbul"],"ok":"744AD78C430831112E9C23D1A228E8E2F580178F1085FF33B51983C6AB7ECA65","post":true}
+{"fn":"FingerprintAbsent","args":[-100,"日本語のテキスト","ΣΊΣΥΦΟΣ","./x/**/*.json"],"ok":"B4FFF2212602722B3F1B694EBF74386816E335DDAF94DC90EEC91F5AAA2B5C21","post":true}
+{"fn":"FingerprintAbsent","args":[-2147483648,"a\uD83D\uDE00b\uD83D\uDE00c",":","B"],"ok":"09F6E19C0F23A47C66368A16C2E3ED115FB15667E1BDA9CDED3853A03B6BE46D","post":true}
+{"fn":"FingerprintAbsent","args":[100,"  padded  ",":",":"],"ok":"BA5EA8B78AE1B6E071BE8E89035BE77C3C62720C2EA8678B854A2EA4A5B051B1","post":true}
+{"fn":"FingerprintAbsent","args":[-1,"r","Hello World","straße"],"ok":"44FE786E8BA478F246D7EF8B8EF865C7222124A3EFA6812CAA157522178B93CE","post":true}
+{"fn":"FingerprintAbsent","args":[-2147483648,"{name} has {count} items","Hello World","ünïcödéa:b:c"],"ok":"5EF08E22612595022870BA041860A42368F583EA641D67A47994B7DDACCEA720","post":true}
+{"fn":"FingerprintAbsent","args":[0,"M","{name} has {count} items",".leading"],"ok":"0D75E8DA8B7DF68C742BD4266B95048810B039E6B99F4377EFE1264D8F15FD5E","post":true}
+{"fn":"FingerprintAbsent","args":[100,"ΣΊΣΥΦΟΣ","ΣΊΣΥΦΟΣ","\uD83D\uDE00"],"ok":"67D89D7061122C587C9BD43B191545E7C62E9952E3A6CBE295AB961639E0BF1B","post":true}
+{"fn":"FingerprintAbsent","args":[42,"src/a/b.ts","src/a/b.ts","src/a/"],"ok":"A6CC651E46AA985D7C0FF4FC617B7A3214304DF8B6E364F6487A40CE6BA7A090","post":true}
+{"fn":"FingerprintAbsent","args":[2147483647,"ünïcödéhello ","ünïcödéhello world","{name} has {count} items日本語のテキスト"],"ok":"08A0635B2550CBAC4170828DAE6DB2F131F67ABA6BCA480DDFD993CFA93A72F6","post":true}
+{"fn":"FingerprintAbsent","args":[100,"a","./x/**/*.json","a"],"ok":"1E11705F1239584CAE1A179380EF297CF2409CEEA64EF6FFD3A788179C9606E4","post":true}
+{"fn":"FingerprintAbsent","args":[-1,"  padded  ./x/**/*.json","ns:key.path","trailing."],"ok":"6400479C2164132BA8F252786812EFF030FF8E4BF0C8D8461325D4E67B02B9EC","post":true}
+{"fn":"FingerprintAbsent","args":[-1,"HELLO","a","ΣΊΣΥΦΟΣ"],"ok":"D8F46AB7A7E8D11B7437C165AC21C7B1DAEEB8E9CFDC26C05AE19532D9FAA87A","post":true}
+{"fn":"FingerprintAbsent","args":[100,"key_name-1:","emoji \uD83D\uDC4D\uD83C\uDFFD mix","trailing."],"ok":"DD4630251F3BBE8DA24092BE84F5AD4300634A2D14C59A2C496DE8434D6829DF","post":true}
+{"fn":"FingerprintAbsent","args":[2,"İstanbula\uD83D\uDE00b\uD83D\uDE00c","./x/**/*.json","é"],"ok":"8E9080DBC51A17486D8665614A44BC80CB9DA647423FDD077492A4AD13EBC5E8","post":true}
+{"fn":"FingerprintAbsent","args":[-100,"\uD83D\uDE00",".leading","Hello World\uD83D\uDE00"],"ok":"CE101A42E6A2CCB8E6F2AC64DA3921915A80A60170977D3F0D2CC2707BA302C6","post":true}
+{"fn":"FingerprintAbsent","args":[2,".leading","\uD83D\uDE00",""],"error":"The value cannot be an empty string or composed entirely of whitespace. (Parameter 'docKey')","error_type":"System.ArgumentException","post":true}
+{"fn":"FingerprintAbsent","args":[255,"hello",".leading","./x/**/*.json"],"ok":"41311A22D8E7D7C19877CAA1D93953BE32144AE1B2E746E6FFBDF3C686EF6184","post":true}
+{"fn":"FingerprintAbsent","args":[7,"é","İstanbul","İstanbulΣΊΣΥΦΟΣ"],"ok":"533F97B1B96A0F09E0DEF4208DBD249336F91AAA082E32F8CA147951E508E9E9","post":true}
+{"fn":"FingerprintAbsent","args":[0,"tab\tseparateda","hello world","İstanbul"],"ok":"58ECE626177DCA2AEB3FB3C68D7FAB704CB7781ED4D3D89EF0DAB6B43148038E","post":true}
+{"fn":"FingerprintAbsent","args":[-2147483648,"line1\nline2","HELLO","a.b.ctrailing."],"ok":"40F0C04F766BF69371F3C96C3ECA89A90061D816C4CFCD7CB5506C15D81A4A3C","post":true}
+{"fn":"FingerprintAbsent","args":[-2147483648,"ab.leading","ΣΊΣΥΦΟΣ","a\uD83D\uDE00b\uD83D\uDE00c"],"ok":"0DB37B5170A010CCB22D3AB0182DCD20A8210B4B1E469155F7428EA5DC2BE95B","post":true}
+{"fn":"FingerprintAbsent","args":[-100,"E-1","ns:key.path","key_name-1"],"ok":"91D7A1BA6FCE6AC2579D3A7D514334FD69C23A278A6584F44499D40E8BCDA584","post":true}
+{"fn":"FingerprintAbsent","args":[7,".leading","g","ünïcödé"],"ok":"FE14FF00CC54912FE5669400C50D6C9FA6EB872E6027C1E4CBB5E7F8605C7718","post":true}
+{"fn":"FingerprintAbsent","args":[-100,":trailing.","a","trailing."],"ok":"05616BE84B44F8297EC687EA15E40CA32130E27663C36F13973A5E587F8939D0","post":true}
+{"fn":"FingerprintAbsent","args":[2147483647,"é","İstanbul","İstanbulé"],"ok":"D49326B053D61E39C3B452DCCF234413C13A444EC64EC744FFF240F05EB497ED","post":true}
+{"fn":"FingerprintAbsent","args":[100,"{name} has {count} items","İstanbul","a\uD83D\uDE00b\uD83D\uDE00c"],"ok":"B0F9F93BEA3B8513977E5748D84754DDE65E85559C3083EDC3C721A483FBA147","post":true}
+{"fn":"FingerprintAbsent","args":[-1,"straße","é","./x/**/*.json"],"ok":"CB8A980632102129C8626B1886DAC1FA1BFF4CA43ABE31AA115D4C3512189F49","post":true}
+{"fn":"FingerprintAbsent","args":[-1,"ns:key.patha..b","src/a/b.ts","日本語のテキスト"],"ok":"97AB6B78A6C7B7C3D174BC790C60E04A3A67352E87EE17A44B4ABC65310FC485","post":true}
+{"fn":"FingerprintAbsent","args":[1,"日本語のテキスト","HELLO","emoji \uD83D\uDC4D\uD83C\uDFFD mixHello World"],"ok":"D7404AB0BF568EE8102C96F14310E4972D043D97A7F23D2208576E3CDA005302","post":true}
+{"fn":"FingerprintAbsent","args":[2,"hello","hello world","e"],"ok":"EC65966E48D057B52081E85B047B72369AFB7DAE5955D9FD6E9693AE4C0521B3","post":true}
+{"fn":"FingerprintAbsent","args":[7,"ab","ΣΊΣΥΦΟΣHello World","emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":"DF0969D0F61AD9034DE95D83758AD27BC358F9A080F28E2132C89E5D5D52E1A1","post":true}
+{"fn":"FingerprintAbsent","args":[2,"ld","Hello World","hello"],"ok":"2D317FD710214434A0D10735892B6421BBCE7EA175443B539BEC412337FA5AFD","post":true}
+{"fn":"FingerprintAbsent","args":[2,"\uFEFFbomabc","straßehello","ehel"],"ok":"162A0E65C7201CF31E49DC6104FE364BA3D22EC533F19589A1F48E45BF788ACE","post":true}
+{"fn":"FingerprintAbsent","args":[2147483647,"a..b","  padded  ",".B"],"ok":"12F3465168A08DB900DAE646454B4A7DF7A439133B04988C63BD221FE7A82B62","post":true}
+{"fn":"FingerprintAbsent","args":[0,"trailing.","{name} has {count} items","a\uD83D\uDE00b\uD83D\uDE00c"],"ok":"79A7AA2F5E1A640A2D5E88CFC81B1F6479F5D805677607E3984EAF7116A86A36","post":true}
+{"fn":"FingerprintAbsent","args":[-7,"trailing.","line1\nline2straße","a\uD83D\uDE00b\uD83D\uDE00c"],"ok":"DF2EDDF713C0C62BEDEB97F7695105D6B3DDF33B876F531BA2805FC939367D7F","post":true}
+{"fn":"FingerprintAbsent","args":[-1,"trailing.","line1\nline2straße","a\uD83D\uDE00b\uD83D\uDE00c"],"ok":"C13087D48F40ED9789A4DD75E1C66E2D0AA57C7DCD3024B06A15FC1470C2245D","post":true}
+{"fn":"FingerprintAbsent","args":[0,"trailing.","line1\nline2straße","a\uD83D\uDE00b\uD83D\uDE00c"],"ok":"EE98E15000F8DAF4638C23379AD7B619C22CD0B33C8614D6E6116CB6B79DEAEA","post":true}
+{"fn":"FingerprintAbsent","args":[10,"2024/2025","primary"," birth_cert "],"ok":"FF119B508405BD46C09F9DBC9203C015E213D340A3F2B682DDACAE7F6ADAE76B","post":true}
+{"fn":"FingerprintAbsent","args":[10," ","primary","doc"],"error":"The value cannot be an empty string or composed entirely of whitespace. (Parameter 'schoolYear')","error_type":"System.ArgumentException","post":true}
+{"fn":"FingerprintAbsent","args":[10,"2024/2025","","doc"],"error":"The value cannot be an empty string or composed entirely of whitespace. (Parameter 'cycleCode')","error_type":"System.ArgumentException","post":true}
+{"fn":"FingerprintAbsent","args":[10,"2024/2025","primary","  "],"error":"The value cannot be an empty string or composed entirely of whitespace. (Parameter 'docKey')","error_type":"System.ArgumentException","post":true}

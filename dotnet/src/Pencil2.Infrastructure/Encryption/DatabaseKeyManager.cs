@@ -1113,11 +1113,25 @@ public sealed class DatabaseKeyManager
     private static byte[] DeriveKek(byte[] password, byte[] salt, int iterations) =>
         Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashAlgorithmName.SHA256, MasterKeyBytes);
 
-    private static byte[] ProtectDpapi(byte[] key) =>
-        ProtectedData.Protect(key, null, DataProtectionScope.CurrentUser);
+    private static byte[] ProtectDpapi(byte[] key)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            throw new PlatformNotSupportedException("Windows DPAPI key wrapping is only supported on Windows.");
+        }
 
-    private static byte[] UnprotectDpapi(byte[] wrapped) =>
-        ProtectedData.Unprotect(wrapped, null, DataProtectionScope.CurrentUser);
+        return ProtectedData.Protect(key, null, DataProtectionScope.CurrentUser);
+    }
+
+    private static byte[] UnprotectDpapi(byte[] wrapped)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            throw new PlatformNotSupportedException("Windows DPAPI key wrapping is only supported on Windows.");
+        }
+
+        return ProtectedData.Unprotect(wrapped, null, DataProtectionScope.CurrentUser);
+    }
 
     private static void Zero(byte[]? buffer)
     {

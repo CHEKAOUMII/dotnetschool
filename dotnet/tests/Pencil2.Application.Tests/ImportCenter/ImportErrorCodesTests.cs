@@ -14,6 +14,7 @@ public sealed class ImportErrorCodesTests
             "PPR_MISSING",
             "PPR_INVALID",
             "PPR_DUPLICATE",
+            "PPR_STORED_CONFLICT",
             "TEACHER_NAME_MISSING",
             "PPR_NOT_MINISTRY_FILE",
             "PPR_CYCLE_EMPTY",

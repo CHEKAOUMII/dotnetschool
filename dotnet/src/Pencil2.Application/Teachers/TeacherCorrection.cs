@@ -7,12 +7,20 @@ using Pencil2.Domain.Teachers;
 
 namespace Pencil2.Application.Teachers;
 
+public sealed record TeacherFunctionMetadata(string? FunctionTitle, string ScopeType);
+
 public sealed record TeacherCorrectionRequest(
     int TeacherId, TeacherUpsert Fields, DateTime ExpectedUpdatedAt,
-    string CycleScope, string Reason);
+    string CycleScope, string Reason)
+{
+    public TeacherFunctionMetadata? FunctionMetadata { get; init; }
+}
 
 public sealed record TeacherCorrectionSnapshot(
-    int TeacherId, string SchoolYear, DateTime UpdatedAt, ImmutableArray<string> Cycles);
+    int TeacherId, string SchoolYear, DateTime UpdatedAt, ImmutableArray<string> Cycles)
+{
+    public string? FunctionCode { get; init; }
+}
 
 public interface ITeacherCorrectionStore
 {
@@ -34,6 +42,7 @@ public static class TeacherCorrection
             request.Fields,
             request.ExpectedUpdatedAt,
             request.CycleScope,
+            request.FunctionMetadata,
         });
         return new CorrectionOperation(Operation, request.Fields.SchoolYear, cycle, Capability.TeachersWrite,
             new CorrectionTarget(nameof(Teacher), request.TeacherId.ToString(CultureInfo.InvariantCulture),

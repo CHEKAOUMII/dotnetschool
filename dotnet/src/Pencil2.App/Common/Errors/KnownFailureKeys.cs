@@ -17,6 +17,9 @@ public static class KnownFailureKeys
     public const string FileAccessDenied = "Error.FileAccessDenied";
     public const string FileNotFound = "Error.FileNotFound";
     public const string PrintFailed = "Error.PrintFailed";
+    public const string ServerConnectionFailed = "Error.ServerConnectionFailed";
+    public const string ServerTimeout = "Error.ServerTimeout";
+    public const string ServerUnavailable = "Error.ServerUnavailable";
     public const string DialogErrorTitle = "Dialog.ErrorTitle";
     public const string DialogWarningTitle = "Dialog.WarningTitle";
 }

@@ -241,7 +241,7 @@ public sealed class DailyReportService : IDailyReportService
         // Explicit persistence contract. The capability check happens here; the academic
         // write guard is evaluated against the same captured scope inside the helper.
         bool writer = AccessPolicy.IsAllowed(_actor.Current, Capability.StaffWrite);
-        (DailyReportCompensationPersistence persistence, HashSet<string> persisted) =
+        (DailyReportCompensationPersistence persistence, HashSet<string> persisted, IReadOnlyList<CompensationSession> dayRows) =
             await PersistAndReadCompensationAsync(
                 day, year, cycle, administrative, writer, candidates, ct).ConfigureAwait(false);
 
@@ -265,7 +265,7 @@ public sealed class DailyReportService : IDailyReportService
 
         (int compensatedDone, int compensatedTotal, IReadOnlyList<DailyReportCompensatedSessionRow> compensatedToday) = administrative
             ? (0, 0, [])
-            : await CountAndListCompensationAsync(day, year, ct).ConfigureAwait(false);
+            : await CountAndListCompensationAsync(day, year, dayRows, ct).ConfigureAwait(false);
 
         List<DailyReportSectionHours> hoursBySection = hours
             .Select(pair => new DailyReportSectionHours(
@@ -365,7 +365,7 @@ public sealed class DailyReportService : IDailyReportService
     /// seed failures are reported as failed and the report still renders; cancellation
     /// propagates.
     /// </summary>
-    private async Task<(DailyReportCompensationPersistence Persistence, HashSet<string> Persisted)> PersistAndReadCompensationAsync(
+    private async Task<(DailyReportCompensationPersistence Persistence, HashSet<string> Persisted, IReadOnlyList<CompensationSession> DayRows)> PersistAndReadCompensationAsync(
         DateOnly day,
         string year,
         string cycle,
@@ -377,7 +377,8 @@ public sealed class DailyReportService : IDailyReportService
         if (administrative)
         {
             return (DailyReportCompensationPersistence.Skipped(AdministrativeSkipCode),
-                new HashSet<string>(StringComparer.Ordinal));
+                new HashSet<string>(StringComparer.Ordinal),
+                []);
         }
 
         AcademicWriteDecision seedDecision = writer
@@ -433,22 +434,18 @@ public sealed class DailyReportService : IDailyReportService
             }
         }
 
-        return (persistence, persisted);
+        return (persistence, persisted, stored);
     }
 
     private async Task<(int Done, int Total, IReadOnlyList<DailyReportCompensatedSessionRow> CompensatedToday)> CountAndListCompensationAsync(
-        DateOnly day, string year, CancellationToken ct)
+        DateOnly day, string year, IReadOnlyList<CompensationSession> dayRows, CancellationToken ct)
     {
-        IReadOnlyList<CompensationSession> rows = await _compensation.QueryAsync(
-            new CompensationFilter(
-                year, day, day, Section: null, Subject: null, TeacherName: null, Done: null,
-                Page: 1, PageSize: int.MaxValue), ct).ConfigureAwait(false);
-        List<CompensationSession> forDay = rows.Where(row => row.AbsenceDate == day).ToList();
-
-        IReadOnlyList<CompensationSession> yearRows = await _compensation.ListByYearAsync(year, ct).ConfigureAwait(false);
-        IEnumerable<CompensationSession> sourceRows = yearRows.Count > 0 ? yearRows : rows;
-        List<DailyReportCompensatedSessionRow> compensatedToday = sourceRows
-            .Where(row => row.Compensated && (row.CompensatedDate == day || (row.CompensatedDate is null && row.AbsenceDate == day)))
+        // Occurrence counts retain the absence-date read's 60-day cap.
+        List<CompensationSession> forDay = dayRows.Where(row => row.AbsenceDate == day).ToList();
+        IReadOnlyList<CompensationSession> completed = await _compensation
+            .ListCompletedOnDateAsync(year, day, ct)
+            .ConfigureAwait(false);
+        List<DailyReportCompensatedSessionRow> compensatedToday = completed
             .OrderBy(row => row.PeriodSlot, StringComparer.Ordinal)
             .ThenBy(row => row.Section, StringComparer.Ordinal)
             .Select(row => new DailyReportCompensatedSessionRow(

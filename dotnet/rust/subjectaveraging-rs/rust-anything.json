@@ -1,0 +1,116 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/Grades/SubjectAveraging.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "subjectaveraging-rs",
+  "exports": [
+    {
+      "name": "BaseSubject",
+      "file": "src/Pencil2.Application/Grades/SubjectAveraging.cs",
+      "line": 19,
+      "params": [
+        {
+          "name": "subject",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.Grades.SubjectAveraging.BaseSubject(string? subject)"
+    },
+    {
+      "name": "IsActivity",
+      "file": "src/Pencil2.Application/Grades/SubjectAveraging.cs",
+      "line": 35,
+      "params": [
+        {
+          "name": "subject",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "bool",
+      "prototype": "Pencil2.Application.Grades.SubjectAveraging.IsActivity(string? subject)"
+    },
+    {
+      "name": "NormalizeSubjectName",
+      "file": "src/Pencil2.Application/Grades/SubjectAveraging.cs",
+      "line": 42,
+      "params": [
+        {
+          "name": "subject",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.Grades.SubjectAveraging.NormalizeSubjectName(string? subject)"
+    },
+    {
+      "name": "Lookup",
+      "file": "src/Pencil2.Application/Grades/SubjectAveraging.cs",
+      "line": 212,
+      "params": [
+        {
+          "name": "baseSubjectName",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(double ExamWeight, double ActivityWeight)",
+      "prototype": "Pencil2.Application.Grades.LegacyWeights.Lookup(string? baseSubjectName)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "GetWeights",
+      "file": "src/Pencil2.Application/Grades/SubjectAveraging.cs",
+      "line": 44,
+      "reason": "`GradingContextInput.RuleSet` `RuleSetPayload.Coefficients` `CoefficientRuleRow.Source` uses the type `RuleSource`"
+    },
+    {
+      "name": "ComputeSubjectAverage",
+      "file": "src/Pencil2.Application/Grades/SubjectAveraging.cs",
+      "line": 63,
+      "reason": "`object? Grade` takes or returns `object`: values of any type"
+    },
+    {
+      "name": "ComputeOfficialSubjectAverage",
+      "file": "src/Pencil2.Application/Grades/SubjectAveraging.cs",
+      "line": 93,
+      "reason": "`object? Grade` takes or returns `object`: values of any type"
+    }
+  ],
+  "end_state": "scaffold"
+}

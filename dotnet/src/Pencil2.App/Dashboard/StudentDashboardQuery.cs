@@ -73,7 +73,7 @@ public sealed class StudentDashboardQuery : IDashboardQuery
             {
                 aliases = await _subjectAliases.ListByCycleAsync(cycleCode, ct).ConfigureAwait(false);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException)
+            catch (Exception ex) when (ex is System.Data.Common.DbException or IOException or InvalidOperationException or TimeoutException)
             {
                 Serilog.Log.Warning(ex, "Failed to load subject aliases for dashboard cycle {CycleCode}", cycleCode);
                 aliases = null;
@@ -84,19 +84,26 @@ public sealed class StudentDashboardQuery : IDashboardQuery
         int dropouts = rows.Count(s => s.Status == StudentStatus.Dropout);
         int notEnrolled = rows.Count(s => s.Status == StudentStatus.NotEnrolled);
 
-        int sections = rows.Select(s => s.Section?.Trim()).Where(s => !string.IsNullOrEmpty(s)).Distinct().Count();
-        int active = rows.Count(s => s.Status == StudentStatus.Active);
+        int sections = rows.Select(s => s.Section?.Trim())
+            .Where(s => !string.IsNullOrEmpty(s))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Count();
+        int active = rows.Count(IsActiveStudent);
         int average = sections > 0 ? (int)Math.Round(total / (double)sections, MidpointRounding.AwayFromZero) : 0;
 
-        int males = rows.Count(s => IsMale(s.Gender));
-        int females = Math.Max(total - males, 0);
+        int males = rows.Count(s => StudentGender.IsMale(s.Gender));
+        int females = rows.Count(s => StudentGender.IsFemale(s.Gender));
 
-        List<SubjectRatio> ratios = BuildSubjectRatios(rows, timetableDoc, aliases);
-        List<LevelBreakdown> levelBreakdowns =
-            BuildLevelBreakdowns(rows, total, timetableDoc, aliases, ageRisk, cycleCode);
+        IReadOnlyList<IndexedTimetableActivity> indexedActivities = IndexTimetableActivities(timetableDoc, aliases);
+        List<SubjectRatio> ratios = BuildSubjectRatios(rows, indexedActivities);
+        List<LevelBreakdown> levelBreakdowns = BuildLevelBreakdowns(
+            new LevelBreakdownContext(rows, total, indexedActivities, ageRisk, cycleCode));
 
         return new DashboardSnapshot(
-            new JourneySummary(total, active, sections, levelBreakdowns.Count, average),
+            new JourneySummary(total, active, sections, levelBreakdowns.Count, average)
+            {
+                NotEnrolled = notEnrolled,
+            },
             ageRisk is null ? BuildAges(rows) : ToAgeBuckets(ageRisk.AllLevelsAgeBuckets),
             ratios,
             BuildRisks(total, dropouts, notEnrolled, movements, ageRisk),
@@ -109,110 +116,204 @@ public sealed class StudentDashboardQuery : IDashboardQuery
         };
     }
 
-    private List<LevelBreakdown> BuildLevelBreakdowns(
-        IReadOnlyList<Student> rows,
-        int total,
-        TimetableDocument? timetableDoc,
-        IReadOnlyCollection<SubjectAlias>? aliases,
-        AgeRiskCohortSnapshot? ageRisk,
-        string cycleCode)
+    private sealed record IndexedTimetableActivity(
+        string Subject,
+        IReadOnlyList<string> Sections,
+        string TeacherKey);
+
+    private sealed record LevelBreakdownContext(
+        IReadOnlyList<Student> Rows,
+        int TotalStudents,
+        IReadOnlyList<IndexedTimetableActivity> IndexedActivities,
+        AgeRiskCohortSnapshot? AgeRisk,
+        string CycleCode);
+
+    private List<LevelBreakdown> BuildLevelBreakdowns(LevelBreakdownContext context)
     {
-        string? ResolveLevel(Student student) => ageRisk is null
+        return context.Rows
+            .Select(student => (
+                Student: student,
+                Level: ResolveStudentLevel(student, context.AgeRisk, context.CycleCode) ?? student.Level?.Trim()))
+            .Where(row => !string.IsNullOrEmpty(row.Level))
+            .GroupBy(row => row.Level!, row => row.Student, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(g => g.Key)
+            .Select(group => BuildLevelBreakdown(group.Key, group.ToList(), context))
+            .ToList();
+    }
+
+    private LevelBreakdown BuildLevelBreakdown(
+        string key,
+        List<Student> levelRows,
+        LevelBreakdownContext context)
+    {
+        string normalizedKey = key.ToUpperInvariant();
+        string name = ResolveLevelDisplayName(normalizedKey, key);
+        string levelCode = normalizedKey is "1AC" or "2AC" or "3AC"
+            && levelRows.Any(student => string.Equals(student.Level?.Trim(), normalizedKey[..1], StringComparison.OrdinalIgnoreCase))
+                ? normalizedKey[..1]
+                : key;
+        int classes = levelRows.Select(s => s.Section?.Trim())
+            .Where(s => !string.IsNullOrEmpty(s))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Count();
+        int totalStudents = levelRows.Count;
+        int levelMales = levelRows.Count(s => StudentGender.IsMale(s.Gender));
+        int levelFemales = levelRows.Count(s => StudentGender.IsFemale(s.Gender));
+        double avgPerClass = classes > 0
+            ? Math.Round(totalStudents / (double)classes, 1, MidpointRounding.AwayFromZero)
+            : 0;
+        int sharePercent = context.TotalStudents > 0
+            ? (int)Math.Round(totalStudents * 100d / context.TotalStudents, MidpointRounding.AwayFromZero)
+            : 0;
+
+        string? canonical = context.AgeRisk is not null
+            ? levelRows
+                .Select(student => ResolveStudentLevel(student, context.AgeRisk, context.CycleCode))
+                .FirstOrDefault(resolved => resolved is not null)
+                ?? EducationLevelStageResolver.Canonicalize(key, context.CycleCode)
+            : EducationLevelStageResolver.Canonicalize(key, context.CycleCode);
+        LevelAgeSummary? ageSummary = context.AgeRisk?.ByLevel.FirstOrDefault(summary =>
+            string.Equals(summary.CanonicalLevelKey, canonical, StringComparison.OrdinalIgnoreCase));
+        IReadOnlyList<AgeBucket> ages = context.AgeRisk is null
+            ? BuildAges(levelRows)
+            : canonical is not null
+                && context.AgeRisk.AgeBucketsByLevel.TryGetValue(canonical, out IReadOnlyList<AgeRiskBucket>? riskBuckets)
+                    ? ToAgeBuckets(riskBuckets)
+                    : [];
+
+        return new LevelBreakdown(
+            levelCode,
+            name,
+            classes,
+            totalStudents,
+            levelMales,
+            levelFemales,
+            avgPerClass,
+            sharePercent,
+            ages,
+            BuildSubjectRatios(levelRows, context.IndexedActivities),
+            canonical,
+            ageSummary?.AverageAge,
+            ageSummary?.ExpectedAge,
+            ageSummary?.RiskCount ?? 0,
+            ageSummary?.CriticalCount ?? 0,
+            ageSummary?.AtRiskWithinCompulsoryAgeCount ?? 0,
+            ageSummary?.InvalidOrMissingBirthDateCount ?? 0,
+            ageSummary?.RiskRatePercent ?? 0)
+        {
+            ActiveStudents = levelRows.Count(IsActiveStudent),
+            NotEnrolledStudents = levelRows.Count(s => s.Status == StudentStatus.NotEnrolled),
+        };
+    }
+
+    private static string? ResolveStudentLevel(
+        Student student,
+        AgeRiskCohortSnapshot? ageRisk,
+        string cycleCode) =>
+        ageRisk is null
             ? null
             : EducationLevelStageResolver.ResolveFromSections(
                 cycleCode, ageRisk.SectionLevels, student.Section, student.Level);
 
-        return rows.Select(student => (
-                Student: student,
-                Level: ResolveLevel(student) ?? student.Level?.Trim()))
-            .Where(row => !string.IsNullOrEmpty(row.Level))
-            .GroupBy(row => row.Level!, row => row.Student, StringComparer.OrdinalIgnoreCase)
-            .OrderBy(g => g.Key)
-            .Select(g =>
-            {
-                string key = g.Key;
-                string name = key switch
-                {
-                    "1" or "1AC" => "الأولى ثانوي إعدادي",
-                    "2" or "2AC" => "الثانية ثانوي إعدادي",
-                    "3" or "3AC" => "الثالثة ثانوي إعدادي",
-                    "1AP" => "الأولى ابتدائي",
-                    "2AP" => "الثانية ابتدائي",
-                    "3AP" => "الثالثة ابتدائي",
-                    "4AP" => "الرابعة ابتدائي",
-                    "5AP" => "الخامسة ابتدائي",
-                    "6AP" => "السادسة ابتدائي",
-                    "TC" or "tc" => "الجذع المشترك",
-                    "1BAC" or "1bac" => "الأولى بكالوريا",
-                    "2BAC" or "2bac" => "الثانية بكالوريا",
-                    _ => "المستوى " + key,
-                };
+    private static string ResolveLevelDisplayName(string normalizedKey, string fallbackKey) =>
+        StudentDashboardSummaryBuilder.LevelDisplayName(normalizedKey, fallbackKey);
 
-                List<Student> levelRows = g.ToList();
-                string levelCode = key is "1AC" or "2AC" or "3AC"
-                    && levelRows.Any(student => student.Level?.Trim() == key[..1])
-                        ? key[..1]
-                        : key;
-                int classes = levelRows.Select(s => s.Section?.Trim()).Where(s => !string.IsNullOrEmpty(s)).Distinct().Count();
-                int totalStudents = levelRows.Count;
-                int levelMales = levelRows.Count(s => IsMale(s.Gender));
-                int levelFemales = Math.Max(totalStudents - levelMales, 0);
-                double avgPerClass = classes > 0
-                    ? Math.Round(totalStudents / (double)classes, 1, MidpointRounding.AwayFromZero)
-                    : 0;
-                int sharePercent = total > 0
-                    ? (int)Math.Round(totalStudents * 100d / total, MidpointRounding.AwayFromZero)
-                    : 0;
+    /// <summary>
+    /// Counts only canonical active roster entries as enrolled. Status-evidence cohorts such as
+    /// TransferredIn and legacy Inactive rows are not active; an arrival normalizes the student to Active.
+    /// </summary>
+    private static bool IsActiveStudent(Student student) =>
+        student.Status == StudentStatus.Active;
 
-                string? canonical = ageRisk is not null
-                    ? ResolveLevel(levelRows[0])
-                    : EducationLevelStageResolver.Canonicalize(key, cycleCode);
-                LevelAgeSummary? ageSummary = ageRisk?.ByLevel.FirstOrDefault(summary =>
-                    string.Equals(summary.CanonicalLevelKey, canonical, StringComparison.OrdinalIgnoreCase));
-                IReadOnlyList<AgeBucket> ages = ageRisk is null
-                    ? BuildAges(levelRows)
-                    : canonical is not null
-                        && ageRisk.AgeBucketsByLevel.TryGetValue(canonical, out IReadOnlyList<AgeRiskBucket>? riskBuckets)
-                            ? ToAgeBuckets(riskBuckets)
-                            : [];
-
-                return new LevelBreakdown(
-                    levelCode,
-                    name,
-                    classes,
-                    totalStudents,
-                    levelMales,
-                    levelFemales,
-                    avgPerClass,
-                    sharePercent,
-                    ages,
-                    BuildSubjectRatios(levelRows, timetableDoc, aliases),
-                    canonical,
-                    ageSummary?.AverageAge,
-                    ageSummary?.ExpectedAge,
-                    ageSummary?.RiskCount ?? 0,
-                    ageSummary?.CriticalCount ?? 0,
-                    ageSummary?.AtRiskWithinCompulsoryAgeCount ?? 0,
-                    ageSummary?.InvalidOrMissingBirthDateCount ?? 0,
-                    ageSummary?.RiskRatePercent ?? 0)
-                {
-                    ActiveStudents = levelRows.Count(s => s.Status == StudentStatus.Active),
-                    NotEnrolledStudents = levelRows.Count(s => s.Status == StudentStatus.NotEnrolled),
-                };
-            })
-            .ToList();
-    }
-
-    private static List<SubjectRatio> BuildSubjectRatios(
-        IReadOnlyList<Student> scopeStudents,
+    private static List<IndexedTimetableActivity> IndexTimetableActivities(
         TimetableDocument? doc,
         IReadOnlyCollection<SubjectAlias>? aliases)
     {
-        if (doc is null || doc.Activities.Count == 0 || scopeStudents.Count == 0)
+        if (doc is null || doc.Activities.Count == 0)
         {
             return [];
         }
 
+        var indexed = new List<IndexedTimetableActivity>(doc.Activities.Count);
+        foreach (TimetableActivity activity in doc.Activities)
+        {
+            string subject = ResolveCanonicalSubjectName(activity.Subject, aliases);
+            if (string.IsNullOrWhiteSpace(subject) || ExcludedSubjects.Contains(subject))
+            {
+                continue;
+            }
+
+            List<string> sections = ExtractResolvedSections(activity, doc);
+            if (sections.Count == 0)
+            {
+                continue;
+            }
+
+            indexed.Add(new IndexedTimetableActivity(
+                subject,
+                sections,
+                ResolveCanonicalTeacherKey(activity, doc)));
+        }
+
+        return indexed;
+    }
+
+    private static List<string> ExtractResolvedSections(TimetableActivity activity, TimetableDocument doc)
+    {
+        var sections = new List<string>();
+        if (activity.Classes.Count > 0)
+        {
+            foreach (string cls in activity.Classes)
+            {
+                string candidate = doc.ResolveSectionCode(cls) ?? cls.Trim();
+                if (!string.IsNullOrEmpty(candidate))
+                {
+                    sections.Add(candidate);
+                }
+            }
+
+            return sections;
+        }
+
+        if (!string.IsNullOrWhiteSpace(activity.StudentsLabel))
+        {
+            foreach (StudentGroupReference group in StudentGroupReference.ParseAll(activity.StudentsLabel))
+            {
+                string candidate = doc.ResolveSectionCode(group.ClassName) ?? group.ClassName.Trim();
+                if (!string.IsNullOrEmpty(candidate))
+                {
+                    sections.Add(candidate);
+                }
+            }
+        }
+
+        return sections;
+    }
+
+    private static List<SubjectRatio> BuildSubjectRatios(
+        IReadOnlyList<Student> scopeStudents,
+        IReadOnlyList<IndexedTimetableActivity> indexedActivities)
+    {
+        if (indexedActivities.Count == 0 || scopeStudents.Count == 0)
+        {
+            return [];
+        }
+
+        Dictionary<string, (int Total, int Males, int Females)> sectionCounts = CountStudentsBySection(scopeStudents);
+        if (sectionCounts.Count == 0)
+        {
+            return [];
+        }
+
+        Dictionary<string, (HashSet<string> Sections, HashSet<string> Teachers)> assignments =
+            AggregateSubjectAssignments(indexedActivities, sectionCounts);
+
+        return BuildSubjectRatioList(assignments, sectionCounts, scopeStudents.Count);
+    }
+
+    private static Dictionary<string, (int Total, int Males, int Females)> CountStudentsBySection(
+        IReadOnlyList<Student> scopeStudents)
+    {
         var sectionCounts = new Dictionary<string, (int Total, int Males, int Females)>(StringComparer.OrdinalIgnoreCase);
         foreach (Student student in scopeStudents)
         {
@@ -223,49 +324,28 @@ public sealed class StudentDashboardQuery : IDashboardQuery
             }
 
             sectionCounts.TryGetValue(section, out (int Total, int Males, int Females) current);
-            bool isMale = IsMale(student.Gender);
             sectionCounts[section] = (
                 current.Total + 1,
-                current.Males + (isMale ? 1 : 0),
-                current.Females + (isMale ? 0 : 1));
+                current.Males + (StudentGender.IsMale(student.Gender) ? 1 : 0),
+                current.Females + (StudentGender.IsFemale(student.Gender) ? 1 : 0));
         }
 
-        if (sectionCounts.Count == 0)
-        {
-            return [];
-        }
+        return sectionCounts;
+    }
 
+    private static Dictionary<string, (HashSet<string> Sections, HashSet<string> Teachers)> AggregateSubjectAssignments(
+        IReadOnlyList<IndexedTimetableActivity> indexedActivities,
+        Dictionary<string, (int Total, int Males, int Females)> sectionCounts)
+    {
         var assignments = new Dictionary<string, (HashSet<string> Sections, HashSet<string> Teachers)>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (TimetableActivity activity in doc.Activities)
+        foreach (IndexedTimetableActivity activity in indexedActivities)
         {
-            string subject = ResolveCanonicalSubjectName(activity.Subject, aliases);
-            if (string.IsNullOrWhiteSpace(subject) || ExcludedSubjects.Contains(subject))
-            {
-                continue;
-            }
-
             List<string> matchedSections = [];
-            if (activity.Classes.Count > 0)
+            foreach (string section in activity.Sections)
             {
-                foreach (string cls in activity.Classes)
+                if (sectionCounts.ContainsKey(section))
                 {
-                    string candidate = doc.ResolveSectionCode(cls) ?? cls.Trim();
-                    if (!string.IsNullOrEmpty(candidate) && sectionCounts.ContainsKey(candidate))
-                    {
-                        matchedSections.Add(candidate);
-                    }
-                }
-            }
-            else if (!string.IsNullOrWhiteSpace(activity.StudentsLabel))
-            {
-                foreach (StudentGroupReference group in StudentGroupReference.ParseAll(activity.StudentsLabel))
-                {
-                    string candidate = doc.ResolveSectionCode(group.ClassName) ?? group.ClassName.Trim();
-                    if (!string.IsNullOrEmpty(candidate) && sectionCounts.ContainsKey(candidate))
-                    {
-                        matchedSections.Add(candidate);
-                    }
+                    matchedSections.Add(section);
                 }
             }
 
@@ -274,12 +354,12 @@ public sealed class StudentDashboardQuery : IDashboardQuery
                 continue;
             }
 
-            if (!assignments.TryGetValue(subject, out (HashSet<string> Sections, HashSet<string> Teachers) entry))
+            if (!assignments.TryGetValue(activity.Subject, out (HashSet<string> Sections, HashSet<string> Teachers) entry))
             {
                 entry = (
                     new HashSet<string>(StringComparer.OrdinalIgnoreCase),
                     new HashSet<string>(StringComparer.OrdinalIgnoreCase));
-                assignments[subject] = entry;
+                assignments[activity.Subject] = entry;
             }
 
             foreach (string section in matchedSections)
@@ -287,14 +367,20 @@ public sealed class StudentDashboardQuery : IDashboardQuery
                 entry.Sections.Add(section);
             }
 
-            string teacherKey = ResolveCanonicalTeacherKey(activity, doc);
-            if (!string.IsNullOrEmpty(teacherKey))
+            if (!string.IsNullOrEmpty(activity.TeacherKey))
             {
-                entry.Teachers.Add(teacherKey);
+                entry.Teachers.Add(activity.TeacherKey);
             }
         }
 
-        int scopeTotal = scopeStudents.Count;
+        return assignments;
+    }
+
+    private static List<SubjectRatio> BuildSubjectRatioList(
+        Dictionary<string, (HashSet<string> Sections, HashSet<string> Teachers)> assignments,
+        Dictionary<string, (int Total, int Males, int Females)> sectionCounts,
+        int scopeTotal)
+    {
         var results = new List<SubjectRatio>(assignments.Count);
 
         foreach ((string subject, (HashSet<string> sections, HashSet<string> teachers)) in assignments)
@@ -403,18 +489,11 @@ public sealed class StudentDashboardQuery : IDashboardQuery
             .OrderBy(g => g.Key)
             .Select(g =>
             {
-                int males = g.Count(s => IsMale(s.Gender));
-                return new AgeBucket(g.Key, males, g.Count() - males);
+                int males = g.Count(s => StudentGender.IsMale(s.Gender));
+                int females = g.Count(s => StudentGender.IsFemale(s.Gender));
+                return new AgeBucket(g.Key, males, females);
             })
             .ToList();
-    }
-
-    private static bool IsMale(string? gender)
-    {
-        string value = gender?.Trim() ?? string.Empty;
-        return value == "ذكر"
-            || value.Equals("M", StringComparison.OrdinalIgnoreCase)
-            || value.Equals("male", StringComparison.OrdinalIgnoreCase);
     }
 
     private static List<RiskCohort> BuildRisks(
@@ -462,26 +541,36 @@ public sealed class StudentDashboardQuery : IDashboardQuery
 
     private List<Milestone> BuildMilestones(string schoolYear, int total = 0, int sections = 0)
     {
-        int start = _clock.GetUtcNow().Year;
+        DateOnly today = DateOnly.FromDateTime(_clock.GetLocalNow().DateTime);
+        int start = today.Year;
         string head = schoolYear.Split('/', 2)[0].Trim();
         if (int.TryParse(head, out int parsed) && parsed is > 1900 and < 3000)
         {
             start = parsed;
         }
 
+        var dec1 = new DateOnly(start, 12, 1);
+        var feb1 = new DateOnly(start + 1, 2, 1);
+        var aug1 = new DateOnly(start + 1, 8, 1);
+        MilestoneKind septKind = today >= dec1 ? MilestoneKind.Success : MilestoneKind.Primary;
+        MilestoneKind decKind = today >= feb1 ? MilestoneKind.Success : MilestoneKind.Primary;
+        MilestoneKind febKind = today >= aug1
+            ? MilestoneKind.Success
+            : today >= feb1 ? MilestoneKind.Danger : MilestoneKind.Primary;
+
         return
         [
-            new(MilestoneKind.Success, "بداية الموسم الدراسي", $"سبتمبر {start}",
+            new(septKind, "بداية الموسم الدراسي", $"سبتمبر {start}",
                 "انطلاق التسجيلات وتوزيع التلاميذ على الأقسام وفق رغباتهم ومساراتهم.")
             {
                 MetricsText = total > 0 ? $"تم تسكين {total} تلميذ في {sections} أقسام" : "تنظيم وتوزيع الأقسام التربوية",
             },
-            new(MilestoneKind.Primary, "التقييم النصفي", $"ديسمبر {start}",
+            new(decKind, "التقييم النصفي", $"ديسمبر {start}",
                 "إنجاز الفروض النصفية وتقييم المستوى العام للتمدرس.")
             {
                 MetricsText = "تتبع الفروض المحروسة ومسك النقط الأولية",
             },
-            new(MilestoneKind.Danger, "مراجعة التلاميذ المعرضين للخطر", $"فبراير {start + 1}",
+            new(febKind, "مراجعة التلاميذ المعرضين للخطر", $"فبراير {start + 1}",
                 "تحديد التلاميذ الذين يحتاجون لتدخل أو متابعة ميدانية لضمان استمراريتهم الدراسية.")
             {
                 MetricsText = "برمجة اجتماعات خلايا اليقظة التربوية والدعم المدرسي",

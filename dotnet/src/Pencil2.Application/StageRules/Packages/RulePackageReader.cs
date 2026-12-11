@@ -24,7 +24,8 @@ internal static class RulePackageReader
     private static readonly HashSet<string> BandProps = Props("key", "label", "min", "max");
     private static readonly HashSet<string> CoefficientProps = Props("levelCode", "streamCode", "subjectCode", "coefficient", "source");
     private static readonly HashSet<string> ExamCountProps = Props("levelCode", "subjectCode", "examCount", "source");
-    private static readonly HashSet<string> WeightProps = Props("subjectCode", "examWeightBps", "activityWeightBps", "source");
+    private static readonly HashSet<string> WeightProps =
+        Props("levelCode", "subjectCode", "examWeightBps", "activityWeightBps", "source");
     private static readonly HashSet<string> AbsenceRiskProps = Props(
         "riskHours", "criticalHours", "saturationHours", "rateGain",
         "absenceWeight", "disciplineWeight", "disciplineGain");
@@ -84,7 +85,7 @@ internal static class RulePackageReader
             ReadScopeAndFormat(root, context, diagnostics, out string? schoolYear, out string? cycleCode);
             RulePackageApplicability? applicability = ReadApplicability(root, schoolYear, diagnostics);
             RulePackageSource? source = ReadSource(root, diagnostics);
-            RulePackageGrading? grading = ReadGrading(root, diagnostics);
+            RulePackageGrading? grading = ReadGrading(root, cycleCode, diagnostics);
             List<RulePackageCoefficient>? coefficients = ReadCoefficients(root, context, diagnostics);
             List<RulePackageExamCount>? examCounts = ReadExamCounts(root, context, diagnostics);
             List<RulePackageSubjectWeight>? weights = ReadWeights(root, context, diagnostics);
@@ -251,7 +252,7 @@ internal static class RulePackageReader
     }
 
     private static RulePackageGrading? ReadGrading(
-        Dictionary<string, JsonElement> root, List<RulePackageDiagnostic> diagnostics)
+        Dictionary<string, JsonElement> root, string? cycleCode, List<RulePackageDiagnostic> diagnostics)
     {
         if (!TryGetObject(root, "grading", "$.grading", GradingProps, diagnostics, out var grading))
         {
@@ -276,7 +277,7 @@ internal static class RulePackageReader
                 RulePackageDiagnosticCodes.InvalidPassScale, "$.grading.scaleMax",
                 "scaleMax must be a finite number greater than zero."));
         }
-        else if (scaleMax is not null && scaleMax.Value != StageThresholds.ScaleMax)
+        else if (scaleMax is not null && scaleMax.Value != GradeValues.MaximumForCycle(cycleCode) && scaleMax.Value != StageThresholds.ScaleMax)
         {
             Add(diagnostics, new RulePackageDiagnostic(
                 RulePackageDiagnosticCodes.InvalidPassScale, "$.grading.scaleMax",
@@ -296,7 +297,7 @@ internal static class RulePackageReader
             return null;
         }
 
-        return new RulePackageGrading(passMark.Value, scaleMax.Value, mention.AsReadOnly(), comment.AsReadOnly());
+        return new RulePackageGrading(passMark.Value, scaleMax.Value, mention.AsReadOnly(), comment.AsReadOnly()).ForCycle(cycleCode);
     }
 
     private static List<RulePackageBand>? ReadBandList(
@@ -570,6 +571,9 @@ internal static class RulePackageReader
                 continue;
             }
 
+            string? level = row.ContainsKey("levelCode")
+                ? ReadCatalogCode(row, "levelCode", itemPath, diagnostics, context, wildcardAllowed: true, CatalogKind.Level)
+                : RulePackageFormat.Wildcard;
             string? subject = ReadCatalogCode(row, "subjectCode", itemPath, diagnostics, context, wildcardAllowed: false, CatalogKind.Subject);
             int? examWeightBps = ReadInteger(row, "examWeightBps", itemPath, 0, StageRuleEditing.WeightTotalBps, diagnostics);
             int? activityWeightBps = ReadInteger(row, "activityWeightBps", itemPath, 0, StageRuleEditing.WeightTotalBps, diagnostics);
@@ -583,22 +587,23 @@ internal static class RulePackageReader
                     $"examWeightBps + activityWeightBps must equal {StageRuleEditing.WeightTotalBps} basis points (got {examWeightBps.Value + activityWeightBps.Value})."));
             }
 
-            if (subject is null || examWeightBps is null || activityWeightBps is null || source is null
+            if (level is null || subject is null || examWeightBps is null || activityWeightBps is null || source is null
                 || examWeightBps.Value + activityWeightBps.Value != StageRuleEditing.WeightTotalBps)
             {
                 continue;
             }
 
-            if (Duplicate(seen, [subject, source], itemPath, "subject weight", diagnostics))
+            if (Duplicate(seen, [level, subject, source], itemPath, "subject weight", diagnostics))
             {
                 continue;
             }
 
-            rows.Add(new RulePackageSubjectWeight(subject, examWeightBps.Value, activityWeightBps.Value, source));
+            rows.Add(new RulePackageSubjectWeight(level, subject, examWeightBps.Value, activityWeightBps.Value, source));
         }
 
         return rows
-            .OrderBy(r => r.SubjectCode, StringComparer.Ordinal)
+            .OrderBy(r => r.LevelCode, StringComparer.Ordinal)
+            .ThenBy(r => r.SubjectCode, StringComparer.Ordinal)
             .ThenBy(r => r.Source, StringComparer.Ordinal)
             .ToList();
     }

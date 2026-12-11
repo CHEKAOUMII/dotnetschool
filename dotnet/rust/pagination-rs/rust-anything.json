@@ -1,0 +1,112 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/Staff/Pagination.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "pagination-rs",
+  "exports": [
+    {
+      "name": "TotalPages",
+      "file": "src/Pencil2.Application/Staff/Pagination.cs",
+      "line": 16,
+      "params": [
+        {
+          "name": "total",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        },
+        {
+          "name": "pageSize",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        }
+      ],
+      "returns": "int",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "int",
+      "prototype": "Pencil2.Application.Staff.Pagination.TotalPages(int total, int pageSize)"
+    },
+    {
+      "name": "ClampPage",
+      "file": "src/Pencil2.Application/Staff/Pagination.cs",
+      "line": 32,
+      "params": [
+        {
+          "name": "page",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        },
+        {
+          "name": "totalPages",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        }
+      ],
+      "returns": "int",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "int",
+      "prototype": "Pencil2.Application.Staff.Pagination.ClampPage(int page, int totalPages)"
+    },
+    {
+      "name": "PageWindow",
+      "file": "src/Pencil2.Application/Staff/Pagination.cs",
+      "line": 60,
+      "params": [
+        {
+          "name": "page",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        },
+        {
+          "name": "totalPages",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        },
+        {
+          "name": "maxVisible",
+          "ts_type": "int",
+          "optional": true,
+          "rest": false,
+          "default": "5",
+          "native_type": "int"
+        }
+      ],
+      "returns": "(int | undefined)[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "IReadOnlyList<int?>",
+      "prototype": "Pencil2.Application.Staff.Pagination.PageWindow(int page, int totalPages, int maxVisible)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "ItemRange",
+      "file": "src/Pencil2.Application/Staff/Pagination.cs",
+      "line": 43,
+      "reason": "uses the type `PageRange`, which is not a plain record or class (generic, inherited, with constructor arguments, public fields, or declared twice)"
+    }
+  ],
+  "end_state": "scaffold"
+}

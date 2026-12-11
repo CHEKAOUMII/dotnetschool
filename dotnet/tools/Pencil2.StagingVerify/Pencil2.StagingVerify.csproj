@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Pencil2.StagingVerify</RootNamespace>
+    <AssemblyName>Pencil2.StagingVerify</AssemblyName>
+    <Description>Synthetic staging helpers: apply the PostgreSQL baseline and create a plaintext SQLite fixture. No production data.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Pencil2.Infrastructure.PostgreSql\Pencil2.Infrastructure.PostgreSql.csproj" />
+  </ItemGroup>
+</Project>

@@ -163,13 +163,27 @@ public sealed record CorrectExamPaperReceiptRequest(
     string Reason,
     DateTime ExpectedUpdatedAt);
 
+public interface IExamPaperTracking
+{
+    AcademicWriteDecision EvaluateWriteAccess(string schoolYear);
+
+    Task<ExamPaperTrackingViewResult> LoadAsync(ExamPaperTrackingFilter filter, CancellationToken ct = default);
+
+    Task<ExamPaperReceiptMutationResult> RecordReceiptAsync(
+        RecordExamPaperReceiptRequest request, CancellationToken ct = default);
+
+    Task<ExamPaperReceiptMutationResult> CorrectReceiptAsync(
+        CorrectExamPaperReceiptRequest request, CancellationToken ct = default);
+}
+
 /// <summary>
 /// Coordinates exam paper receipt tracking (تتبع أوراق التحرير) for periodic exams (فرض 1..N).
 /// Enforces capability + academic write guard, prevents duplicates/stale overwrites,
 /// preserves historical traceability, and keeps receipt state completely independent of grades.
 /// </summary>
-public sealed class ExamPaperTrackingService
+public sealed class ExamPaperTrackingService : IExamPaperTracking
 {
+    public const string PageId = "exam-paper-tracking";
     public const int MinDisplayExamColumns = 4;
     public const string StatusPendingLabel = "في الانتظار";
     public const string StatusReceivedLabel = "تم التسلم";
@@ -213,7 +227,7 @@ public sealed class ExamPaperTrackingService
     {
         ArgumentNullException.ThrowIfNull(filter);
 
-        AccessPolicy.Require(_actor.Current, Capability.PageView("exam-paper-tracking"));
+        AccessPolicy.Require(_actor.Current, Capability.PageView(PageId));
         string actorCycle = AccessPolicy.RequireCycle(_actor.Current);
         string year = ValidateYear(filter.SchoolYear);
         string cycle = RequireCycle(filter.CycleCode);

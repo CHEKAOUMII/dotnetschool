@@ -105,16 +105,16 @@ public sealed partial class TeacherDetailViewModel : PageViewModel
         _assignmentReview = assignmentReview;
         InitializeCorrection(actorProvider, schoolYears, corrections, timeProvider);
         CloseCommand = GuardedSyncCommand(Close);
-        EditCommand = GuardedSyncCommand(RequestEdit);
-        _deleteCommand = GuardedCommand(ct => DeleteTeacherAsync(ct), () => !IsBusy && HasTeacher);
+        EditCommand = GuardedSyncCommand(RequestEdit, () => !IsBusy && CanMutateTeacher);
+        _deleteCommand = GuardedCommand(ct => DeleteTeacherAsync(ct), () => !IsBusy && CanMutateTeacher);
         DeleteCommand = _deleteCommand;
         _addAffiliationCommand = GuardedCommand(
             ct => AddAffiliationAsync(ct),
-            () => !IsBusy && HasTeacher && !string.IsNullOrWhiteSpace(AffiliationCycleCode));
+            () => !IsBusy && CanMutateTeacher && !string.IsNullOrWhiteSpace(AffiliationCycleCode));
         AddAffiliationCommand = _addAffiliationCommand;
         _removeAffiliationCommand = GuardedCommand<object?>(
             (parameter, ct) => RemoveAffiliationAsync(parameter as string ?? string.Empty, ct),
-            parameter => !IsBusy && HasTeacher && !string.IsNullOrWhiteSpace(parameter as string));
+            parameter => !IsBusy && CanMutateTeacher && !string.IsNullOrWhiteSpace(parameter as string));
         RemoveAffiliationCommand = _removeAffiliationCommand;
         _confirmAssignmentCommand = GuardedCommand<TeacherAssignmentRow>(
             (row, ct) => ReviewAssignmentAsync(row, "confirmed", ct),
@@ -137,7 +137,7 @@ public sealed partial class TeacherDetailViewModel : PageViewModel
     public event EventHandler<int>? EditRequested;
 
     public ICommand CloseCommand { get; }
-    public ICommand EditCommand { get; }
+    public IRelayCommand EditCommand { get; }
 
     public ICommand DeleteCommand { get; }
 
@@ -152,7 +152,10 @@ public sealed partial class TeacherDetailViewModel : PageViewModel
     public ICommand MoveAssignmentCommand { get; }
 
     /// <summary>Managers can see/act on review_required assignments.</summary>
-    public bool CanReviewAssignments => _assignmentReview?.CanReview == true;
+    public bool CanReviewAssignments => !_isArchived && _assignmentReview?.CanReview == true;
+
+    private bool _isArchived;
+    private bool CanMutateTeacher => HasTeacher && !_isArchived;
 
     public IReadOnlyList<TeacherAssignmentRow> AssignmentRows
     {
@@ -179,6 +182,7 @@ public sealed partial class TeacherDetailViewModel : PageViewModel
         if (e.PropertyName is null or nameof(IsBusy) or nameof(HasTeacher) or nameof(AffiliationCycleCode)
             or nameof(CanReviewAssignments) or nameof(MoveCycleCode))
         {
+            EditCommand.NotifyCanExecuteChanged();
             _deleteCommand.NotifyCanExecuteChanged();
             _addAffiliationCommand.NotifyCanExecuteChanged();
             _removeAffiliationCommand.NotifyCanExecuteChanged();
@@ -320,6 +324,7 @@ public sealed partial class TeacherDetailViewModel : PageViewModel
         {
             HasTeacher = false;
             IsOpen = false;
+            RaiseCorrectionState();
             StatusMessage = "الأستاذ غير موجود";
             return false;
         }
@@ -329,6 +334,8 @@ public sealed partial class TeacherDetailViewModel : PageViewModel
 
         var scope = MinistryFunctionClassifier.Classify(teacher.FunctionCode);
         TeacherId = teacher.Id;
+        _isArchived = teacher.IsArchived;
+        OnPropertyChanged(nameof(CanReviewAssignments));
         SchoolYear = teacher.SchoolYear;
         FullName = teacher.FullName;
         Ppr = teacher.Ppr;
@@ -381,6 +388,7 @@ public sealed partial class TeacherDetailViewModel : PageViewModel
         await LoadAssignmentRowsAsync(teacher.Id, teacher.SchoolYear, ct).ConfigureAwait(true);
         HasTeacher = true;
         IsOpen = true;
+        RaiseCorrectionState();
         return true;
     }
 
@@ -423,7 +431,7 @@ public sealed partial class TeacherDetailViewModel : PageViewModel
     private async Task ReviewAssignmentAsync(
         TeacherAssignmentRow? row, string confidence, CancellationToken ct, string? targetCycle = null)
     {
-        if (_assignmentReview is null || row is null)
+        if (_assignmentReview is null || row is null || _isArchived)
         {
             return;
         }
@@ -476,7 +484,7 @@ public sealed partial class TeacherDetailViewModel : PageViewModel
 
     public void RequestEdit()
     {
-        if (HasTeacher)
+        if (CanMutateTeacher)
         {
             EditRequested?.Invoke(this, TeacherId);
         }
@@ -485,7 +493,7 @@ public sealed partial class TeacherDetailViewModel : PageViewModel
     /// <summary>Deletes the loaded teacher after a danger confirm.</summary>
     public async Task<bool> DeleteTeacherAsync(CancellationToken ct = default)
     {
-        if (!HasTeacher)
+        if (!CanMutateTeacher)
         {
             return false;
         }
@@ -518,7 +526,7 @@ public sealed partial class TeacherDetailViewModel : PageViewModel
     /// <summary>Adds a manual affiliation for the loaded teacher.</summary>
     public async Task<bool> AddAffiliationAsync(CancellationToken ct = default)
     {
-        if (!HasTeacher || string.IsNullOrWhiteSpace(AffiliationCycleCode))
+        if (!CanMutateTeacher || string.IsNullOrWhiteSpace(AffiliationCycleCode))
         {
             return false;
         }
@@ -548,7 +556,7 @@ public sealed partial class TeacherDetailViewModel : PageViewModel
     /// </summary>
     public async Task<bool> RemoveAffiliationAsync(string cycleCode, CancellationToken ct = default)
     {
-        if (!HasTeacher || string.IsNullOrWhiteSpace(cycleCode))
+        if (!CanMutateTeacher || string.IsNullOrWhiteSpace(cycleCode))
         {
             return false;
         }

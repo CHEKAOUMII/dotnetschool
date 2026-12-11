@@ -1,12 +1,14 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-  <!-- Aggregator for everything except the color dictionary (App.xaml merges Colors.Light first; ThemeManager swaps it). -->
+  <!-- Application theme with the default light palette. -->
   <ResourceDictionary.MergedDictionaries>
+    <ResourceDictionary Source="Colors.Light.xaml" />
     <ResourceDictionary Source="Tokens.xaml" />
     <ResourceDictionary Source="Typography.xaml" />
     <ResourceDictionary Source="Controls.xaml" />
     <ResourceDictionary Source="Templates.Layout.xaml" />
     <ResourceDictionary Source="Components.xaml" />
+    <ResourceDictionary Source="Results.xaml" />
     <ResourceDictionary Source="Converters.xaml" />
   </ResourceDictionary.MergedDictionaries>
 </ResourceDictionary>

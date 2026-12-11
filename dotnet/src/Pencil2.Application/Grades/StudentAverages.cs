@@ -1,6 +1,7 @@
 // Pencil2 — M3/M4 stage rules + grades (package rules-grades-core).
 // Term/student averaging mirrors js/student-averages.js:
-// dedup by subject||semester → group by base subject → per-subject averages →
+// dedup by canonical subject + assessment + normalized semester → group by
+// canonical subject (legacy display fallback) → per-subject averages →
 // weighted general average Σ(avg×coef)/Σ(coef). Partition rule: semester == 1
 // → term 1, semester == 2 → term 2, everything else excluded from both.
 // General rule: both terms → mean, one term → that term, none → null; then
@@ -33,8 +34,10 @@ public static class StudentAverages
         {
             throw new ArgumentOutOfRangeException(nameof(semester));
         }
-        List<GradeRecord> entered = grades.Where(g => TrySemester(g.Semester) == semester && GradeValues.IsGradeEntered(g.Grade)).ToList();
-        var (averages, _, code) = BuildSubjectAverages(entered, branch, context);
+        List<GradeRecord> candidates = grades
+            .Where(g => StudentGradeIdentity.TrySemester(g.Semester) == semester && IsEnteredOrJustified(g))
+            .ToList();
+        var (averages, _, code, _) = BuildSubjectAverages(candidates, branch, context);
         return new TermSubjectAverages(averages.ToDictionary(x => x.Subject, x => x.Avg, StringComparer.Ordinal),
             code is not null, code);
     }
@@ -79,44 +82,68 @@ public static class StudentAverages
     }
 
     public static TermAverageResult ComputeTermAverage(
-        IEnumerable<GradeRecord> termGrades, string? branch, GradingContextInput? context)
-    {
-        var entered = (termGrades ?? Enumerable.Empty<GradeRecord>())
-            .Where(g => GradeValues.IsGradeEntered(g.Grade))
-            .ToList();
-        if (entered.Count == 0)
-        {
-            return new TermAverageResult(true, null, false);
-        }
-
-        var (subjectAverages, weightGaps, gapCode) = BuildSubjectAverages(entered, branch, context);
-        if (gapCode is not null)
-        {
-            // A subject with exams AND activities but no official weight split: the
-            // term average is incomplete (fail closed), never computed from 75/25.
-            return new TermAverageResult(false, null, true, gapCode, weightGaps,
-                new ResultMetadata("incomplete", true, weightGaps, gapCode));
-        }
-
-        if (subjectAverages.Count == 0)
-        {
-            return new TermAverageResult(true, null, false);
-        }
-
-        var result = ComputeWeightedGeneralAverage(subjectAverages, branch, context);
-        return result is { Ok: true, Value: { } value }
-            ? result with { Value = GradeValues.Round2(value) }
-            : result;
-    }
+        IEnumerable<GradeRecord> termGrades, string? branch, GradingContextInput? context) =>
+        ComputeTerm(termGrades, branch, context, includeDetails: false).Result;
 
     public static StudentAveragesResult ComputeStudentAverages(
         IEnumerable<GradeRecord> grades, string? branch, GradingContextInput? context)
+    {
+        var (term1, term2) = PartitionBySemester(grades);
+
+        var result1 = ComputeTermAverage(term1, branch, context);
+        var result2 = ComputeTermAverage(term2, branch, context);
+
+        return ComposeStudentAverages(result1, result2, context);
+    }
+
+    /// <summary>
+    /// Reuses the subject averages from the term calculation for the results grid.
+    /// Detailed assessment and rule information is resolved only when requested.
+    /// </summary>
+    internal static (StudentAveragesResult Averages, IReadOnlyList<AnnualSubjectAverage> AnnualSubjects,
+        ClassResultAssessmentDetails? Details) ComputeStudentAveragesForResults(
+        IEnumerable<GradeRecord> grades,
+        string? branch,
+        GradingContextInput context,
+        bool includeDetails)
+    {
+        var (term1, term2) = PartitionBySemester(grades);
+
+        var first = ComputeTerm(term1, branch, context, includeDetails);
+        var second = ComputeTerm(term2, branch, context, includeDetails);
+
+        ClassResultAssessmentDetails? details = includeDetails
+            ? new ClassResultAssessmentDetails(context,
+                new ClassResultTermDetails(first.Result, first.SubjectDetails!),
+                new ClassResultTermDetails(second.Result, second.SubjectDetails!))
+            : null;
+
+        return (ComposeStudentAverages(first.Result, second.Result, context),
+            CombineAnnualSubjects(first.Subjects, second.Subjects), details);
+    }
+
+    private static AnnualSubjectAverage[] CombineAnnualSubjects(
+        IReadOnlyList<SubjectAverageBuild> first, IReadOnlyList<SubjectAverageBuild> second)
+    {
+        var firstBySubject = first.ToDictionary(subject => subject.Key, StringComparer.Ordinal);
+        var secondBySubject = second.ToDictionary(subject => subject.Key, StringComparer.Ordinal);
+        return first.Concat(second).DistinctBy(subject => subject.Key, StringComparer.Ordinal)
+            .Select(subject => new AnnualSubjectAverage(
+                subject.Key, subject.Subject, subject.SubjectCode,
+                ComputeSemesterFirstAnnualAverage(
+                    firstBySubject.GetValueOrDefault(subject.Key)?.Average,
+                    secondBySubject.GetValueOrDefault(subject.Key)?.Average)))
+            .ToArray();
+    }
+
+    private static (List<GradeRecord> Term1, List<GradeRecord> Term2) PartitionBySemester(
+        IEnumerable<GradeRecord>? grades)
     {
         var term1 = new List<GradeRecord>();
         var term2 = new List<GradeRecord>();
         foreach (var grade in grades ?? Enumerable.Empty<GradeRecord>())
         {
-            if (TrySemester(grade.Semester) is { } semester)
+            if (StudentGradeIdentity.TrySemester(grade.Semester) is { } semester)
             {
                 if (semester == 1)
                 {
@@ -129,11 +156,65 @@ public static class StudentAverages
             }
         }
 
-        var result1 = ComputeTermAverage(term1, branch, context);
-        var result2 = ComputeTermAverage(term2, branch, context);
+        return (term1, term2);
+    }
 
+    private static (TermAverageResult Result, IReadOnlyList<SubjectAverageBuild> Subjects,
+        IReadOnlyList<ClassResultSubjectDetails>? SubjectDetails) ComputeTerm(
+        IEnumerable<GradeRecord>? termGrades,
+        string? branch,
+        GradingContextInput? context,
+        bool includeDetails)
+    {
+        // Choose the winning entered-or-justified record per canonical
+        // assessment first; a winning justified absence (no mark) then
+        // contributes nothing numeric instead of falling back to a stale
+        // legacy mark for the same assessment.
+        var candidates = (termGrades ?? Enumerable.Empty<GradeRecord>())
+            .Where(IsEnteredOrJustified)
+            .ToList();
+        if (candidates.Count == 0)
+        {
+            return (new TermAverageResult(true, null, false), [],
+                includeDetails ? [] : null);
+        }
+
+        var (subjectAverages, weightGaps, gapCode, builds) =
+            BuildSubjectAverages(candidates, branch, context);
+        IReadOnlyList<ClassResultSubjectDetails>? subjectDetails = includeDetails
+            ? BuildSubjectDetails(builds, branch, context)
+            : null;
+        if (gapCode is not null)
+        {
+            // A subject with exams AND activities but no official weight split: the
+            // term average is incomplete (fail closed), never computed from 75/25.
+            return (new TermAverageResult(false, null, true, gapCode, weightGaps,
+                new ResultMetadata("incomplete", true, weightGaps, gapCode)), builds, subjectDetails);
+        }
+
+        if (subjectAverages.Count == 0)
+        {
+            return (new TermAverageResult(true, null, false), builds, subjectDetails);
+        }
+
+        var result = ComputeWeightedGeneralAverage(subjectAverages, branch, context);
+        TermAverageResult termResult = result is { Ok: true, Value: { } value }
+            ? result with { Value = GradeValues.Round2(value) }
+            : result;
+        return (termResult, builds, subjectDetails);
+    }
+
+    internal static bool IsEnteredOrJustified(GradeRecord grade) =>
+        GradeValues.IsGradeEntered(grade.Grade) || IsJustifiedAbsence(grade);
+
+    internal static bool IsJustifiedAbsence(GradeRecord grade) =>
+        string.Equals(grade.Absence?.Trim(), GradeValues.JustifiedAbsence, StringComparison.OrdinalIgnoreCase);
+
+    internal static StudentAveragesResult ComposeStudentAverages(
+        TermAverageResult result1, TermAverageResult result2, GradingContextInput? context)
+    {
         double? general = ComputeSemesterFirstAnnualAverage(result1.Value, result2.Value);
-        if (general is { } g && (double.IsNaN(g) || double.IsInfinity(g) || !GradeValues.IsInRange(g)))
+        if (general is { } g && !GradeValues.IsInRange(g, context?.CycleCode))
         {
             general = null;
         }
@@ -167,7 +248,7 @@ public static class StudentAverages
 
         var details = GradingContextBuilder.Build(null, null, branch, context);
         var payload = context?.RuleSet;
-        if (details.CycleCode is null || payload is not { HasActiveSet: true })
+        if (details.CycleCode is null || payload is not { HasGradingRules: true })
         {
             return new TermAverageResult(false, null, true, StageRuleErrorCodes.RulesUnavailable,
                 Array.Empty<GradingContext>(),
@@ -207,45 +288,43 @@ public static class StudentAverages
     /// RULES_UNAVAILABLE wins over MISSING_RULE and carries no per-subject gap list,
     /// matching <see cref="ComputeWeightedGeneralAverage"/>.
     /// </summary>
-    private static (List<(string Subject, double Avg)> Averages, List<GradingContext> Gaps, string? Code)
-        BuildSubjectAverages(IReadOnlyList<GradeRecord> entered, string? branch, GradingContextInput? context)
+    private static (List<(string Subject, double Avg)> Averages, List<GradingContext> Gaps, string? Code,
+            List<SubjectAverageBuild> Builds)
+        BuildSubjectAverages(IReadOnlyList<GradeRecord> candidates, string? branch, GradingContextInput? context)
     {
-        var dedup = new Dictionary<string, GradeRecord>(StringComparer.Ordinal);
-        foreach (var grade in entered)
-        {
-            dedup[$"{(grade.Subject ?? string.Empty).Trim()}||{grade.Semester ?? string.Empty}"] = grade;
-        }
-
-        var groups = new Dictionary<string, List<GradeRecord>>(StringComparer.Ordinal);
-        foreach (var grade in dedup.Values)
-        {
-            string subject = SubjectAveraging.NormalizeSubjectName(grade.Subject);
-            if (string.IsNullOrEmpty(subject))
-            {
-                subject = "غير محدد";
-            }
-
-            if (!groups.TryGetValue(subject, out var list))
-            {
-                list = new List<GradeRecord>();
-                groups[subject] = list;
-            }
-
-            list.Add(grade);
-        }
+        List<GradeRecord> dedup = StudentGradeIdentity.Deduplicate(candidates);
+        IReadOnlyList<StudentGradeSubjectGroup> groups = StudentGradeIdentity.GroupBySubject(dedup);
 
         var averages = new List<(string Subject, double Avg)>(groups.Count);
+        var builds = new List<SubjectAverageBuild>(groups.Count);
         var gaps = new List<GradingContext>();
         string? code = null;
-        foreach (var (subject, list) in groups)
+        foreach (StudentGradeSubjectGroup group in groups)
         {
-            SubjectAverageResult result = SubjectAveraging.ComputeOfficialSubjectAverage(
-                subject, list.Select(g => ((string?)g.Subject, (object?)g.Grade)), context);
-            if (result is { Ok: true, Value: { } value })
+            if (!group.Grades.Any(g => GradeValues.IsGradeEntered(g.Grade)))
             {
-                averages.Add((subject, value));
+                // Only justified absences survived dedup for this subject:
+                // no subject average (never a spurious zero).
+                builds.Add(new SubjectAverageBuild(
+                    group.Subject, group.SubjectCode, null, null, group.Grades));
                 continue;
             }
+
+            SubjectAverageResult result = SubjectAveraging.ComputeOfficialSubjectAverage(
+                group.Subject,
+                group.Grades.Select(g => ((string?)g.Subject, (string?)g.Assessment, (object?)g.Grade)),
+                context,
+                branch);
+            if (result is { Ok: true, Value: { } value })
+            {
+                averages.Add((group.Subject, value));
+                builds.Add(new SubjectAverageBuild(
+                    group.Subject, group.SubjectCode, value, null, group.Grades));
+                continue;
+            }
+
+            builds.Add(new SubjectAverageBuild(
+                group.Subject, group.SubjectCode, null, result.Code, group.Grades));
 
             if (result.Code == StageRuleErrorCodes.RulesUnavailable)
             {
@@ -258,23 +337,53 @@ public static class StudentAverages
             {
                 code = StageRuleErrorCodes.MissingRule;
                 gaps.Add(GradingContextBuilder.Build(
-                    subject, SubjectAveraging.NormalizeSubjectName(subject), branch, context));
+                    group.Subject, SubjectAveraging.NormalizeSubjectName(group.Subject), branch, context));
             }
         }
 
-        return (averages, gaps, code);
+        return (averages, gaps, code, builds);
     }
 
-    private static int? TrySemester(string? semester)
+    private static List<ClassResultSubjectDetails> BuildSubjectDetails(
+        IReadOnlyList<SubjectAverageBuild> builds, string? branch, GradingContextInput? context)
     {
-        if (double.TryParse((semester ?? string.Empty).Trim(),
-                System.Globalization.NumberStyles.Float,
-                System.Globalization.CultureInfo.InvariantCulture, out double value)
-            && value is 1 or 2)
+        var details = new List<ClassResultSubjectDetails>(builds.Count);
+        foreach (SubjectAverageBuild build in builds)
         {
-            return (int)value;
+            CoefficientResolution coefficient =
+                StageRuleResolver.ResolveCoefficient(build.Subject, branch, context);
+            SubjectWeights weights = SubjectAveraging.GetWeights(build.Subject, context, branch);
+            ExamCountResolution examCount =
+                StageRuleResolver.ResolveExamCount(build.Subject, branch, context);
+
+            var assessments = build.Winners
+                .Select(g => new ClassResultAssessmentMark(
+                    StudentGradeIdentity.ResolveAssessment(g) ?? (g.Subject ?? string.Empty).Trim(),
+                    GradeValues.CoerceEntered(g.Grade),
+                    IsJustifiedAbsence(g)))
+                .ToList();
+
+            details.Add(new ClassResultSubjectDetails(
+                build.SubjectCode,
+                build.Subject,
+                build.Average,
+                build.RuleError,
+                assessments,
+                examCount.Ok ? examCount.ExamCount : null,
+                weights,
+                coefficient));
         }
 
-        return null;
+        return details;
+    }
+
+    private sealed record SubjectAverageBuild(
+        string Subject,
+        string? SubjectCode,
+        double? Average,
+        string? RuleError,
+        IReadOnlyList<GradeRecord> Winners)
+    {
+        public string Key => SubjectCode is null ? "LEGACY:" + Subject : "CODE:" + SubjectCode;
     }
 }

@@ -1,0 +1,7 @@
+<Activities_Timetable>
+  <Activity><Id>201</Id><Day>lundi_m</Day><Hour>H1</Hour><Room>Room A</Room></Activity>
+  <Activity><Id>202</Id><Day>lundi_m</Day><Hour>H2</Hour><Room>Room A</Room></Activity>
+  <Activity><Id>203</Id><Day>lundi_m</Day><Hour>H3</Hour><Room>Room A</Room></Activity>
+  <Activity><Id>204</Id><Day>lundi_m</Day><Hour>H4</Hour><Room>Room A</Room></Activity>
+  <Activity><Id>205</Id><Day>mardi_m</Day><Hour>H1</Hour><Room>Room A</Room></Activity>
+</Activities_Timetable>

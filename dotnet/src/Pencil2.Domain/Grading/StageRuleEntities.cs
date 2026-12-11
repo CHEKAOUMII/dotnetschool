@@ -54,12 +54,13 @@ public sealed class ExamCountRuleRow
     public string? Reason { get; set; }
 }
 
-/// <summary>Subject weights in basis points, exam + activity = 10000 (subject_weight_rules).</summary>
+/// <summary>Subject weights in basis points, exam + activity = 10000 (subject_weight_rules). Wildcard '*' allowed for level.</summary>
 public sealed class SubjectWeightRuleRow
 {
     public int Id { get; set; }
     public int RuleSetId { get; set; }
     public string CycleCode { get; set; } = string.Empty;
+    public string? LevelCode { get; set; } = "*";
     public string? SubjectCode { get; set; }
     public int ExamWeightBps { get; set; }
     public int ActivityWeightBps { get; set; }
@@ -85,7 +86,7 @@ public sealed class CycleProfileAssignment
     public int? RuleSetId { get; set; }
 }
 
-/// <summary>Grade record (grades). 0–20 scale; soft-delete + audit per P0.18 policy.
+/// <summary>Grade record (grades). Native cycle scale (0–10 primary, 0–20 secondary); soft-delete + audit per P0.18 policy.
 /// Teacher identity (Q6 decision, plan §5.7 step 0): teacher_id/teacher_name columns on
 /// `grades`, populated from the Electron import; NULL for rows whose source DB predates
 /// the columns. The performance page reads the teacher from grade rows, legacy-faithful.</summary>
@@ -133,6 +134,23 @@ public sealed class GradeRecord : IAudited, ISoftDeletable, ICycleScoped
     /// </summary>
     [NotMapped]
     public bool HasCellValue { get; set; }
+
+    /// <summary>
+    /// Optimistic-concurrency expectation for a sheet save: the <see cref="UpdatedAt"/>
+    /// stamp the caller saw when this grade record (سجل النقطة) was loaded. Null with
+    /// <see cref="ExpectAbsent"/> false means the caller supplied no expectation and the
+    /// store keeps its legacy upsert behaviour (imports). Never persisted.
+    /// </summary>
+    [NotMapped]
+    public DateTime? ExpectedUpdatedAt { get; set; }
+
+    /// <summary>
+    /// Sheet-save expectation that no grade record existed for this cell at load time:
+    /// a record created by another session in the meantime must conflict instead of
+    /// being overwritten. Never persisted.
+    /// </summary>
+    [NotMapped]
+    public bool ExpectAbsent { get; set; }
 
     /// <summary>
     /// Legacy grades.teacher_resolution: NULL for rows never reviewed, 'resolved' once a

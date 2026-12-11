@@ -189,7 +189,7 @@ public sealed class FetTimetableValidatorTests
         };
 
     [Fact]
-    public async Task FiltersOtherCyclesAndAggregatesTheirSkippedSlotsIntoOneWarning()
+    public async Task MixedFileSkipsPureForeignSlotsAndRejectsUnresolvedSlots()
     {
         FetTimetableValidator validator = Validator();
         ImportRow[] rows =
@@ -201,15 +201,22 @@ public sealed class FetTimetableValidatorTests
 
         ImportReviewReport review = await validator.ValidateAsync(rows, "sample.fet", Context());
 
-        Assert.Equal(2, review.ValidRows);
+        Assert.Equal(1, review.ValidRows);
         Assert.True(review.CanCommit);
-        Assert.Empty(review.Rejects);
+        RowReject reject = Assert.Single(review.Rejects);
+        Assert.Equal(3, reject.RowNumber);
+        Assert.Equal(FetTimetableErrorCodes.ClassCycleUnknown, reject.Code);
+        FetTimetableSummary summary = Assert.IsType<FetTimetableSummary>(review.FetSummary);
+        Assert.Equal(1, summary.SkippedOtherCycleSlots);
+        Assert.Equal([CycleCodes.Collegial], summary.SkippedOtherCycleCodes);
         Assert.Empty(review.UnmappableCodes);
         RowReject skipped = Assert.Single(
             review.Warnings,
             warning => warning.Code == FetTimetableErrorCodes.OtherCycleSkipped);
         Assert.Contains("1 حصة", skipped.Detail, StringComparison.Ordinal);
-        Assert.Contains(review.Warnings, warning => warning.Code == FetTimetableErrorCodes.ClassCycleUnknown);
+        Assert.DoesNotContain(
+            review.Warnings,
+            warning => warning.Code == FetTimetableErrorCodes.ClassCycleUnknown);
     }
 
     [Fact]
@@ -472,5 +479,160 @@ public sealed class FetTimetableValidatorTests
         Assert.Contains("TC1", warnings[0].Detail, StringComparison.Ordinal);
         Assert.Equal(3, warnings[1].RowNumber);
         Assert.Contains("TC2", warnings[1].Detail, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("TC1 + 1AC-1", CycleCodes.Qualifiant)]
+    [InlineData("1AC-1 + TC1", CycleCodes.Collegial)]
+    public async Task JointActivityWithCrossCycleSetsIsRejectedWhateverTheSetOrder(
+        string studentsAll,
+        string firstSetCycle)
+    {
+        FetTimetableValidator validator = Validator();
+        ImportRow[] rows =
+        [
+            Row(1),
+            Row(new FetRowSpec(2)
+            {
+                Teacher = "أستاذ مشترك",
+                Cycle = firstSetCycle,
+                StudentsAll = studentsAll,
+                Slot = "H2",
+            }),
+        ];
+
+        ImportReviewReport review = await validator.ValidateAsync(rows, "sample.fet", Context());
+
+        Assert.Equal(1, review.ValidRows);
+        RowReject reject = Assert.Single(review.Rejects);
+        Assert.Equal(2, reject.RowNumber);
+        Assert.Equal(FetTimetableErrorCodes.ClassCycleConflict, reject.Code);
+        FetTimetableSummary summary = Assert.IsType<FetTimetableSummary>(review.FetSummary);
+        Assert.Equal(0, summary.SkippedOtherCycleSlots);
+        Assert.DoesNotContain(
+            review.Warnings,
+            warning => warning.Code == FetTimetableErrorCodes.OtherCycleSkipped);
+    }
+
+    [Fact]
+    public async Task PartiallyKnownJointActivityIsRejected()
+    {
+        FetTimetableValidator validator = Validator();
+        ImportReviewReport review = await validator.ValidateAsync(
+            [
+                Row(new FetRowSpec(1)
+                {
+                    StudentsAll = "TC1 + XYZ-9",
+                }),
+            ],
+            "sample.fet",
+            Context());
+
+        Assert.Equal(0, review.ValidRows);
+        Assert.False(review.CanCommit);
+        RowReject reject = Assert.Single(review.Rejects);
+        Assert.Equal(FetTimetableErrorCodes.ClassCycleUnknown, reject.Code);
+        Assert.Contains("XYZ-9", reject.Detail, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PureForeignJointActivityIsStillSkippedNotRejected()
+    {
+        FetTimetableValidator validator = Validator();
+        ImportRow[] rows =
+        [
+            Row(1),
+            Row(new FetRowSpec(2)
+            {
+                Teacher = "أستاذ إعدادي",
+                Cycle = CycleCodes.Collegial,
+                StudentsAll = "1AC-1 + 2AC-1",
+                Slot = "H2",
+            }),
+        ];
+
+        ImportReviewReport review = await validator.ValidateAsync(rows, "sample.fet", Context());
+
+        Assert.Equal(1, review.ValidRows);
+        Assert.Empty(review.Rejects);
+        FetTimetableSummary summary = Assert.IsType<FetTimetableSummary>(review.FetSummary);
+        Assert.Equal(1, summary.SkippedOtherCycleSlots);
+        Assert.Equal([CycleCodes.Collegial], summary.SkippedOtherCycleCodes);
+    }
+
+    [Fact]
+    public async Task ReaderConflictIsMixedCycleEvidenceForOtherUnknownSlots()
+    {
+        var conflictingValues = new Dictionary<string, string?>(Row(1).Values, StringComparer.Ordinal)
+        {
+            ["class_cycles"] = "conflict",
+        };
+        ImportRow[] rows =
+        [
+            new(1, conflictingValues),
+            Row(new FetRowSpec(2) { Teacher = "منير", Cycle = "", Slot = "H2" }),
+        ];
+
+        ImportReviewReport review = await Validator().ValidateAsync(rows, "sample.fet", Context());
+
+        Assert.False(review.CanCommit);
+        Assert.Collection(
+            review.Rejects,
+            reject => Assert.Equal(FetTimetableErrorCodes.ClassCycleConflict, reject.Code),
+            reject => Assert.Equal(FetTimetableErrorCodes.ClassCycleUnknown, reject.Code));
+    }
+
+    [Fact]
+    public async Task UnknownSlotKeepsLegacyWarningWhenOtherSlotsBelongToTheSessionCycle()
+    {
+        FetTimetableValidator validator = Validator();
+        ImportRow[] rows =
+        [
+            Row(new FetRowSpec(1) { Teacher = "أستاذ تأهيلي", Cycle = CycleCodes.Qualifiant }),
+            Row(new FetRowSpec(2) { Teacher = "منير", Cycle = "", Slot = "H2" }),
+        ];
+
+        ImportReviewReport review = await validator.ValidateAsync(rows, "sample.fet", Context());
+
+        Assert.Equal(2, review.ValidRows);
+        Assert.True(review.CanCommit);
+        Assert.Empty(review.Rejects);
+        Assert.Contains(
+            review.Warnings,
+            warning => warning.Code == FetTimetableErrorCodes.ClassCycleUnknown);
+    }
+
+    [Theory]
+    [InlineData("Unrecognized")]
+    [InlineData("")]
+    public async Task ForeignEvidenceBlocksUnresolvedSlotsEvenWithoutKnownSessionRows(string students)
+    {
+        ImportRow[] rows =
+        [
+            Row(new FetRowSpec(1) { Cycle = CycleCodes.Collegial }),
+            Row(new FetRowSpec(2) { Teacher = "منير", Cycle = "", Slot = "H2", ClassName = students }),
+        ];
+
+        ImportReviewReport review = await Validator().ValidateAsync(rows, "sample.fet", Context());
+
+        Assert.False(review.CanCommit);
+        Assert.Equal(0, review.ValidRows);
+        Assert.Equal(FetTimetableErrorCodes.ClassCycleUnknown, Assert.Single(review.Rejects).Code);
+    }
+
+    [Fact]
+    public async Task StructuredGroupNameWithPlusKeepsItsReaderClassification()
+    {
+        var values = new Dictionary<string, string?>(Row(1).Values, StringComparer.Ordinal)
+        {
+            ["students_all"] = "2BAC-SVT+PC",
+            ["student_sets"] = "2BAC-SVT+PC",
+            ["class_cycles"] = CycleCodes.Qualifiant,
+        };
+        ImportRow row = new(1, values);
+
+        ImportReviewReport review = await Validator().ValidateAsync([row], "sample.fet", Context());
+        Assert.True(review.CanCommit);
+        Assert.Equal("2BAC-SVT+PC", Assert.Single(FetTimetableRowRules.ExtractStudentGroups(row)).ClassName);
     }
 }

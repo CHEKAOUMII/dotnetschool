@@ -1,0 +1,15 @@
+{
+  "unit": "src/Pencil2.Application/Auth/RoleCapabilities.cs",
+  "files": 1,
+  "fingerprint": "dac6353639254736",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 236,
+  "cases_hash": "d08aa4553a134d86",
+  "generated": 236,
+  "dropped": 0,
+  "inapplicable": 0
+}

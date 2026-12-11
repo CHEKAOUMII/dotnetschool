@@ -91,6 +91,8 @@ public sealed class GradePage
 /// <see cref="GradeImportChangeActions.Insert"/> or <see cref="GradeImportChangeActions.Update"/>;
 /// the old values are the stored values before the write and the new values are the
 /// values actually persisted (so an absent cell that was not written keeps its value).
+/// <see cref="UpdatedAt"/> is the persisted revision stamp after the write, so a sheet
+/// caller can carry it into the next edit instead of conflicting with its own save.
 /// </summary>
 public sealed record GradeWriteResult(
     int GradeId,
@@ -98,7 +100,8 @@ public sealed record GradeWriteResult(
     double? OldGrade,
     string? OldAbsence,
     double? NewGrade,
-    string? NewAbsence);
+    string? NewAbsence,
+    DateTime? UpdatedAt = null);
 
 /// <summary>One manager resolution of unresolved grade teacher identities.</summary>
 public sealed record ResolveGradeTeacherRequest(
@@ -323,7 +326,7 @@ public sealed class GradeService
     public Task SaveAsync(GradeRecord record, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(record);
-        string cycle = _guard.Require(AcademicWriteIntent.ForGrade(
+        string cycle = _guard.Require(AcademicWriteIntent.ForGradeEntry(
             record.SchoolYear,
             section: record.Section,
             subjectCode: record.Subject,
@@ -602,7 +605,7 @@ public sealed class GradeService
         ArgumentNullException.ThrowIfNull(records);
         foreach (GradeRecord record in records)
         {
-            string cycle = _guard.Require(AcademicWriteIntent.ForGrade(
+            string cycle = _guard.Require(AcademicWriteIntent.ForGradeEntry(
                 record.SchoolYear,
                 section: record.Section,
                 subjectCode: record.Subject,
@@ -621,6 +624,10 @@ public sealed class GradeService
         }
 
         record.CycleCode = cycle;
+        if (!GradeValues.IsValidEntry(record.Grade, record.Absence, cycle))
+        {
+            throw new BusinessRuleException($"أدخل نقطة بين 0 و{GradeValues.MaximumForCycle(cycle)} أو غياباً مبرراً.", StageRuleErrorCodes.InvalidAverage);
+        }
     }
 
     private static string ActorId(ActorContext actor) =>
@@ -634,7 +641,7 @@ file sealed class PermissiveCalendarSnapshot : Pencil2.Application.Calendar.ISch
 
 public static class GradeEntryValidation
 {
-    /// <summary>Grade entry must be entered and within 0–20; null when valid.</summary>
+    /// <summary>Validates a mark or justified absence against the selected cycle.</summary>
     public static string? Validate(GradeRecord record)
     {
         if (record is null
@@ -651,13 +658,12 @@ public static class GradeEntryValidation
             return StageRuleErrorCodes.RulesInputInvalid;
         }
 
-        if (!GradeValues.IsGradeEntered(record.Grade))
+        if (record.Grade is null && record.Absence is null)
         {
             return StageRuleErrorCodes.RulesInputInvalid;
         }
 
-        double? value = GradeValues.CoerceEntered(record.Grade);
-        return value is { } v && GradeValues.IsInRange(v)
+        return GradeValues.IsValidEntry(record.Grade, record.Absence, record.CycleCode.Trim())
             ? null
             : StageRuleErrorCodes.InvalidAverage;
     }

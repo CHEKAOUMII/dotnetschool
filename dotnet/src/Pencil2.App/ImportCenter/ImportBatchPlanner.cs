@@ -234,23 +234,13 @@ public static class ImportBatchPlanner
     {
         ArgumentNullException.ThrowIfNull(items);
 
-        IEnumerable<IGrouping<string, BatchFileItem>> groups = items
-            .Where(item => item.Identity is not null)
-            .GroupBy(item => DuplicateKey(item.Identity!), StringComparer.Ordinal);
-
-        foreach (IGrouping<string, BatchFileItem> group in groups)
+        foreach (var (newest, duplicates) in ImportBatchCoordinator.FindDuplicates(
+            items,
+            item => item.Identity is { } identity ? DuplicateKey(identity) : null,
+            item => item.Timestamp,
+            item => item.Path))
         {
-            List<BatchFileItem> ordered = group
-                .OrderByDescending(item => item.Timestamp)
-                .ThenBy(item => item.Path, StringComparer.OrdinalIgnoreCase)
-                .ToList();
-            if (ordered.Count < 2)
-            {
-                continue;
-            }
-
-            BatchFileItem newest = ordered[0];
-            foreach (BatchFileItem duplicate in ordered.Skip(1))
+            foreach (BatchFileItem duplicate in duplicates)
             {
                 duplicate.MarkDuplicate(newest, describe?.Invoke(duplicate, newest));
             }

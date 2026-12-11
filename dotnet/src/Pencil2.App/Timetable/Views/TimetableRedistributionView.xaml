@@ -16,11 +16,20 @@
     <!-- Actions / Toolbar Buttons -->
     <ui:PageScaffold.Actions>
       <WrapPanel VerticalAlignment="Center">
-        <Button Style="{StaticResource Ui.Button.Toolbar}" Command="{Binding PdfPreviewCommand}" Content="معاينة PDF" />
-        <Button Style="{StaticResource Ui.Button.Toolbar}" Command="{Binding PrintCommand}" Content="طباعة" />
-        <Button Style="{StaticResource Ui.Button.Toolbar}" Command="{Binding ExportXmlCommand}" Content="XML" />
-        <Button Style="{StaticResource Ui.Button.Toolbar}" Command="{Binding ExportCsvCommand}" Content="CSV" />
-        <Button Style="{StaticResource Ui.Button.Toolbar}" Command="{Binding ExportJsonCommand}" Content="JSON" />
+        <Button Style="{StaticResource Ui.Button.PreviewPdf}" Command="{Binding PdfPreviewCommand}"
+                AutomationProperties.Name="معاينة إعادة توزيع الأقسام" Margin="0,0,8,0">
+          <Button.ContextMenu>
+            <ContextMenu FlowDirection="RightToLeft"
+                         DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+              <MenuItem Header="طباعة إعادة توزيع الأقسام" Command="{Binding PrintCommand}" />
+              <MenuItem Header="تصدير جدول الأساتذة إلى XML" Command="{Binding ExportXmlCommand}" />
+              <MenuItem Header="تصدير تقرير التغييرات إلى CSV" Command="{Binding ExportCsvCommand}" />
+              <MenuItem Header="تصدير تقرير التغييرات إلى JSON" Command="{Binding ExportJsonCommand}" />
+            </ContextMenu>
+          </Button.ContextMenu>
+        </Button>
+        <Button Style="{StaticResource Ui.Button.ImportData}" Command="{Binding OpenImportCommand}"
+                Margin="0,0,8,0" AutomationProperties.Name="استيراد استعمال الزمن من FET" />
         <Button Style="{StaticResource Ui.Button.Toolbar}"
                 Command="{Binding UndoCommand}"
                 IsEnabled="{Binding CanUndo}"
@@ -97,18 +106,21 @@
           <ui:FormField Label="المستوى" Width="180" Margin="0,0,12,0">
             <ComboBox ItemsSource="{Binding LevelOptions}"
                       SelectedItem="{Binding SelectedLevel, Mode=TwoWay}"
+                      IsTextSearchEnabled="True"
                       AutomationProperties.Name="فلتر المستوى" />
           </ui:FormField>
 
           <ui:FormField Label="المادة" Width="180" Margin="0,0,12,0">
             <ComboBox ItemsSource="{Binding SubjectOptions}"
                       SelectedItem="{Binding SelectedSubject, Mode=TwoWay}"
+                      IsTextSearchEnabled="True"
                       AutomationProperties.Name="فلتر المادة" />
           </ui:FormField>
 
           <ui:FormField Label="الأستاذ الحالي" Width="200" Margin="0,0,12,0">
             <ComboBox ItemsSource="{Binding TeacherOptions}"
                       SelectedItem="{Binding SelectedTeacher, Mode=TwoWay}"
+                      IsTextSearchEnabled="True"
                       AutomationProperties.Name="فلتر الأستاذ" />
           </ui:FormField>
 

@@ -1,5 +1,7 @@
 using System.Windows;
 using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Services;
+using Pencil2.App.Services.Pilot;
 using Pencil2.Application.Auth;
 
 namespace Pencil2.App.Startup;
@@ -11,18 +13,34 @@ public partial class LoginWindow : Window, IDisposable
     private readonly LoginViewModel _viewModel;
     private bool _disposed;
 
-    public LoginWindow(LoginService login, ICommandErrorSink errors, RememberedLogin? remembered = null)
+    public LoginWindow(
+        LoginService? login,
+        ICommandErrorSink errors,
+        RememberedLogin? remembered = null,
+        PilotSessionState? pilotSession = null,
+        RememberedPilotLogin? rememberedPilot = null,
+        ILocalizer? localizer = null)
     {
         InitializeComponent();
-        _viewModel = new LoginViewModel(login, remembered, errors);
+        _viewModel = new LoginViewModel(login, remembered, errors, pilotSession, rememberedPilot, localizer);
+        DataContext = _viewModel;
         _viewModel.LoginSucceeded += () => DialogResult = true;
         _viewModel.LoginFailed += OnLoginFailed;
         _viewModel.PasswordChangeRequired += OnPasswordChangeRequired;
         _viewModel.PasswordChangeFailed += OnPasswordChangeFailed;
+        ServerUrlBox.Text = _viewModel.ServerUrl;
+        // Locked production builds: the authorized origin cannot be edited in the field.
+        ServerUrlBox.IsReadOnly = _viewModel.IsServerUrlLocked;
         UserBox.Text = _viewModel.Username;
         RememberCheck.IsChecked = _viewModel.RememberMe;
         Loaded += (_, _) =>
         {
+            if (_viewModel.IsPilotMode && string.IsNullOrWhiteSpace(ServerUrlBox.Text))
+            {
+                ServerUrlBox.Focus();
+                return;
+            }
+
             UserBox.Focus();
             if (UserBox.Text.Length > 0)
             {
@@ -41,21 +59,30 @@ public partial class LoginWindow : Window, IDisposable
         }
 
         _disposed = true;
+        PasswordBox?.Clear();
+        CurrentPasswordBox?.Clear();
+        NewPasswordBox?.Clear();
+        ConfirmPasswordBox?.Clear();
         _viewModel.Dispose();
         GC.SuppressFinalize(this);
     }
 
     private async void Login_Click(object sender, RoutedEventArgs e)
     {
+        _viewModel.ServerUrl = ServerUrlBox.Text;
         _viewModel.Username = UserBox.Text;
         LoginButton.IsEnabled = false;
+        // Clear the password control immediately after reading it, not only on failure.
+        string password = PasswordBox.Password;
+        PasswordBox.Clear();
         try
         {
             await _viewModel.LoginCommand.ExecuteAsync(
-                new LoginRequest(PasswordBox.Password, RememberCheck.IsChecked == true));
+                new LoginRequest(password, RememberCheck.IsChecked == true));
         }
         finally
         {
+            PasswordBox.Clear();
             LoginButton.IsEnabled = true;
         }
     }
@@ -63,13 +90,23 @@ public partial class LoginWindow : Window, IDisposable
     private async void ChangePassword_Click(object sender, RoutedEventArgs e)
     {
         ChangePasswordButton.IsEnabled = false;
+        // Clear all three password controls immediately after reading them.
+        string currentPassword = CurrentPasswordBox.Password;
+        string newPassword = NewPasswordBox.Password;
+        string confirmPassword = ConfirmPasswordBox.Password;
+        CurrentPasswordBox.Clear();
+        NewPasswordBox.Clear();
+        ConfirmPasswordBox.Clear();
         try
         {
             await _viewModel.ChangePasswordCommand.ExecuteAsync(new PasswordChangeRequest(
-                CurrentPasswordBox.Password, NewPasswordBox.Password, ConfirmPasswordBox.Password));
+                currentPassword, newPassword, confirmPassword));
         }
         finally
         {
+            CurrentPasswordBox.Clear();
+            NewPasswordBox.Clear();
+            ConfirmPasswordBox.Clear();
             ChangePasswordButton.IsEnabled = true;
         }
     }
@@ -83,6 +120,7 @@ public partial class LoginWindow : Window, IDisposable
 
     private void OnPasswordChangeRequired()
     {
+        PasswordBox.Clear();
         HeadingText.Text = "تغيير كلمة المرور";
         LoginPanel.Visibility = Visibility.Collapsed;
         ChangePanel.Visibility = Visibility.Visible;

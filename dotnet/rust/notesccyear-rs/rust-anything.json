@@ -1,0 +1,62 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/ImportCenter/NotesCc/NotesCcYearExports.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "notesccyear-rs",
+  "exports": [
+    {
+      "name": "Resolve",
+      "file": "src/Pencil2.Application/ImportCenter/NotesCc/NotesCcYearExports.cs",
+      "line": 6,
+      "params": [
+        {
+          "name": "yearLabel",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        },
+        {
+          "name": "yearId",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "{ SchoolYear: string | undefined; StartYear: int | undefined; YearId: int | undefined; YearIdMatches: boolean | undefined }",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "NotesCcYearResolution",
+      "prototype": "Pencil2.Application.ImportCenter.NotesCc.NotesCcYearExports.Resolve(string? yearLabel, string? yearId)"
+    },
+    {
+      "name": "ParseYearId",
+      "file": "src/Pencil2.Application/ImportCenter/NotesCc/NotesCcYearExports.cs",
+      "line": 9,
+      "params": [
+        {
+          "name": "yearId",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "int | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "int?",
+      "prototype": "Pencil2.Application.ImportCenter.NotesCc.NotesCcYearExports.ParseYearId(string? yearId)"
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}

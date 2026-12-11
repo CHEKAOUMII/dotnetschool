@@ -12,6 +12,7 @@ using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Common.Session;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
+using Pencil2.App.Services.Pilot;
 using Pencil2.Application.Auth;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Staff;
@@ -534,6 +535,29 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
 
         try
         {
+            if (_service is ICompensationScreenLoader screenLoader)
+            {
+                CompensationFilter filter = BuildFilter(from, to);
+                CompensationScreenSnapshot snapshot = await screenLoader
+                    .LoadScreenAsync(filter, StatusFilterCode, seed, ct).ConfigureAwait(true);
+                if (seed)
+                {
+                    SeedNotice = snapshot.SeedOutcome.Inserted > 0
+                        ? _localizer.GetString("Compensation.Seeded", snapshot.SeedOutcome.Inserted)
+                        : null;
+                }
+
+                Sections = snapshot.FilterOptions.Sections;
+                Subjects = snapshot.FilterOptions.Subjects;
+                Teachers = snapshot.FilterOptions.Teachers;
+                Stats = snapshot.Stats;
+                TopTeachers = snapshot.TopTeachers;
+                TopSections = snapshot.TopSections;
+                ApplyCompensationPage(snapshot.Page, filter.SchoolYear);
+                ErrorMessage = null;
+                return;
+            }
+
             if (seed)
             {
                 CompensationSeedOutcome outcome = await _service
@@ -564,7 +588,7 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
         }
     }
 
-    private async Task QueryPageAsync(DateOnly from, DateOnly to, CancellationToken ct)
+    private CompensationFilter BuildFilter(DateOnly from, DateOnly to)
     {
         bool? done = StatusFilterCode switch
         {
@@ -573,7 +597,7 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
             _ => false,
         };
 
-        var filter = new CompensationFilter(
+        return new CompensationFilter(
             SchoolYear: SchoolYear,
             From: from,
             To: to,
@@ -583,9 +607,17 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
             Done: done,
             Page: Page,
             PageSize: PageSize);
+    }
 
+    private async Task QueryPageAsync(DateOnly from, DateOnly to, CancellationToken ct)
+    {
+        CompensationFilter filter = BuildFilter(from, to);
         CompensationPage result = await _service.QueryAsync(filter, ct).ConfigureAwait(true);
+        ApplyCompensationPage(result, filter.SchoolYear);
+    }
 
+    private void ApplyCompensationPage(CompensationPage result, string schoolYear)
+    {
         int offset = (Math.Max(1, Page) - 1) * PageSize;
         List<CompensationGridRow> rows = new(result.Groups.Count);
         for (int i = 0; i < result.Groups.Count; i++)
@@ -594,7 +626,7 @@ public sealed class CompensationViewModel : PageViewModel, IPageActivation, IDis
         }
 
         Rows = rows;
-        _loadedSchoolYear = filter.SchoolYear;
+        _loadedSchoolYear = schoolYear;
         Total = result.Total;
         TotalPages = Math.Max(1, (int)Math.Ceiling((double)Total / PageSize));
         if (Page > TotalPages)

@@ -139,6 +139,40 @@ public sealed class PageViewModelTests
         Assert.False(vm.IsBusy);
     }
 
+    [Fact]
+    public async Task CreateGuardedAsyncCommandRoutesErrorsToSinkIgnoresCancellationAndPropagatesWithoutSink()
+    {
+        RecordingErrorSink sink = new();
+        IAsyncRelayCommand guarded = PageViewModel.CreateGuardedAsyncCommand(
+            sink,
+            async _ =>
+            {
+                await Task.Yield();
+                throw new InvalidOperationException("child boom");
+            });
+
+        await guarded.ExecuteAsync(null);
+        Assert.Single(sink.Reported);
+        Assert.IsType<InvalidOperationException>(sink.Reported[0]);
+
+        IAsyncRelayCommand canceled = PageViewModel.CreateGuardedAsyncCommand(
+            sink,
+            _ => Task.FromCanceled(new CancellationToken(canceled: true)));
+
+        await canceled.ExecuteAsync(null);
+        Assert.Single(sink.Reported);
+
+        IAsyncRelayCommand unguarded = PageViewModel.CreateGuardedAsyncCommand(
+            null,
+            async _ =>
+            {
+                await Task.Yield();
+                throw new InvalidOperationException("raw boom");
+            });
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => unguarded.ExecuteAsync(null));
+    }
+
     private sealed class TestPageViewModel(ICommandErrorSink sink) : PageViewModel(sink), IDisposable
     {
         public CancellationToken TestPageToken => PageToken;

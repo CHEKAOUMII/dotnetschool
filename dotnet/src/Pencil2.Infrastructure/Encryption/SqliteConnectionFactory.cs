@@ -60,6 +60,7 @@ public static class SqliteConnectionFactory
         "PRAGMA foreign_keys = ON; " +
         "PRAGMA busy_timeout = 5000; " +
         "PRAGMA synchronous = NORMAL; " +
+        "PRAGMA temp_store = MEMORY; " +
         "PRAGMA wal_autocheckpoint = 1000;";
 
     public static string BuildConnectionString(string dbPath)

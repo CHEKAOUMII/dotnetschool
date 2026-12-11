@@ -32,6 +32,14 @@ public static class MovementTypeCodes
     public static readonly IReadOnlySet<string> StatusEvidence =
         new HashSet<string> { Dropout, Expulsion, NotEnrolled, TransferredIn };
 
+    public static StudentStatus? ResultingStatus(MovementType movement) => movement switch
+    {
+        MovementType.Arrival => StudentStatus.Active,
+        MovementType.Departure => StudentStatus.Inactive,
+        MovementType.Dropout => StudentStatus.Dropout,
+        _ => null,
+    };
+
     public static string ToCode(MovementType type) => type switch
     {
         MovementType.Arrival => Arrival,

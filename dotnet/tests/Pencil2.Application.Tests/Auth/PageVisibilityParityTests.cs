@@ -13,9 +13,9 @@ public sealed class PageVisibilityParityTests
     private static readonly string[] PageIds =
     [
         "index", "students-list", "students-files", "students-register", "students-movement",
-        "students-status", "students-orientation", "student-profile-prototype", "student-support",
+        "students-arrivals", "students-departures", "students-status", "students-access-codes", "students-orientation", "student-profile-prototype", "student-support",
         "absence-daily", "absence-students", "absence-weekly", "absence-analytics", "absence-correspondence",
-        "grades-sheets", "exam-papers", "grades-results", "results-hub", "exams-schedule",
+        "school-file-request", "school-file-send", "grades-sheets", "exam-papers", "grades-results", "results-hub", "exams-schedule",
         "exams-rooms", "exams-proctors", "exams-tests", "teachers-list", "inspectors",
         "teachers-schedule", "teachers-performance", "teachers-absence", "staff-attendance",
         "staff-daily-report", "timetable", "timetable-teachers", "timetable-students",
@@ -38,8 +38,8 @@ public sealed class PageVisibilityParityTests
     [Fact]
     public void PageVisibilityMatchesTheLegacyMatrixExceptSettingsUsers()
     {
-        Assert.Equal(48, PageIds.Length);
-        Assert.Equal(51, RoleCapabilities.PageIds.Count);
+        Assert.Equal(53, PageIds.Length);
+        Assert.Equal(59, RoleCapabilities.PageIds.Count);
 
         foreach (string role in RolesUnderTest)
         {
@@ -88,6 +88,10 @@ public sealed class PageVisibilityParityTests
 
         Assert.True(RoleCapabilities.CanViewPage(Roles.EducationalSpecialist, "class-council"));
         Assert.False(RoleCapabilities.CanViewPage(Roles.Teacher, "class-council"));
+
+        Assert.True(RoleCapabilities.CanViewPage(Roles.Teacher, "grades-continuous-assessment-marks"));
+        Assert.True(RoleCapabilities.CanViewPage(Roles.Viewer, "grades-continuous-assessment-marks"));
+        Assert.False(RoleCapabilities.CanViewPage(Roles.AdminAssistant, "grades-continuous-assessment-marks"));
     }
 
     private static bool IsAdminOrDeveloper(string role) =>

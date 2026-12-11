@@ -91,7 +91,21 @@ public interface IDatabaseKeyPasswordSlot
 /// <summary>D3 outcome of a password reset, for the warning the UI shows.</summary>
 public sealed record PasswordResetResult(bool KeySlotRewrapped, bool KeySlotOwnerMismatch);
 
-public sealed class UserAdminService
+public interface IUserAdminDirectory
+{
+    Task<IReadOnlyList<UserAdminDto>> ListAsync(CancellationToken ct = default);
+}
+
+public interface IUserAdminOperations : IUserAdminDirectory
+{
+    Task<long> CreateAsync(CreateUserRequest request, CancellationToken ct = default);
+    Task SetRoleAsync(long id, string role, CancellationToken ct = default);
+    Task SetDisabledAsync(long id, bool disabled, CancellationToken ct = default);
+    Task SetCycleAccessAsync(long id, IReadOnlyList<string> cycleCodes, CancellationToken ct = default);
+    Task<PasswordResetResult> ResetPasswordAsync(long id, string newPassword, CancellationToken ct = default);
+}
+
+public sealed class UserAdminService : IUserAdminOperations
 {
     private static readonly SemaphoreSlim LastAdminGate = new(1, 1);
 

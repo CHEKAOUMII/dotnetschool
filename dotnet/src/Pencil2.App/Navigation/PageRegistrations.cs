@@ -9,6 +9,7 @@ using Pencil2.Application.Profile;
 using Pencil2.Application.Teachers;
 using Pencil2.App.Services;
 using Pencil2.App.Timetable;
+using Pencil2.Contracts.Client;
 using Pencil2.Infrastructure.Reporting;
 
 namespace Pencil2.App.Navigation;
@@ -37,10 +38,16 @@ public static class PageRegistrations
     [
         new("index", typeof(Dashboard.DashboardViewModel), typeof(Dashboard.Views.DashboardView)),
         new("students-list", typeof(Students.StudentsListViewModel), typeof(Students.Views.StudentsListView)),
-        new("students-register", typeof(Students.StudentEditorViewModel), typeof(Students.Views.StudentEditorView)),
+        new("students-roster-preview",
+            typeof(ImportCenter.PilotMassarRosterPreviewViewModel),
+            typeof(ImportCenter.Views.PilotMassarRosterPreviewView),
+            [typeof(IPilotMassarRosterPreviewClient)]),
         new("students-movement", typeof(Students.StudentMovementsViewModel), typeof(Students.Views.StudentMovementsView)),
-        new("students-status", typeof(Students.StudentsStatusViewModel), typeof(Students.Views.StudentsStatusView)),
-        new("students-files", typeof(Students.StudentFilesViewModel), typeof(Students.Views.StudentFilesView)),
+        new("school-file-request", typeof(Correspondence.RequestSchoolFileViewModel), typeof(Correspondence.Views.SchoolFileCorrespondenceView)),
+        new("school-file-send", typeof(Correspondence.SendSchoolFileViewModel), typeof(Correspondence.Views.SchoolFileCorrespondenceView)),
+        new("students-arrivals", typeof(Students.StudentArrivalsViewModel), typeof(Students.Views.StudentTransfersView)),
+        new("students-departures", typeof(Students.StudentDeparturesViewModel), typeof(Students.Views.StudentTransfersView)),
+        new("students-access-codes", typeof(Students.StudentAccessCodesViewModel), typeof(Students.Views.StudentAccessCodesView)),
         new("student-profile-prototype", typeof(StudentProfile.StudentProfileViewModel), typeof(StudentProfile.Views.StudentProfileView)),
         new("absence-daily", typeof(Absences.DailyAbsencesViewModel), typeof(Absences.Views.DailyAbsencesView)),
         new("absence-students", typeof(Absences.AbsencesViewModel), typeof(Absences.Views.AbsencesView)),
@@ -51,6 +58,7 @@ public static class PageRegistrations
         new("periodic-grade-sheets", typeof(Grades.PeriodicGradeSheetsViewModel), typeof(Grades.Views.PeriodicGradeSheetsView)),
         new("exam-paper-tracking", typeof(Grades.ExamPaperTrackingViewModel), typeof(Grades.Views.ExamPaperTrackingView)),
         new("grades-results", typeof(Grades.GradesResultsViewModel), typeof(Grades.Views.GradesResultsView)),
+        new("grades-continuous-assessment-marks", typeof(Grades.ContinuousAssessmentMarksViewModel), typeof(Grades.Views.ContinuousAssessmentMarksView)),
         new("class-council", typeof(Councils.ClassCouncilViewModel), typeof(Councils.Views.ClassCouncilView)),
         new("students-orientation", typeof(Orientation.OrientationViewModel), typeof(Orientation.Views.OrientationView)),
         new("exams-schedule", typeof(Exams.ExamsScheduleViewModel), typeof(Exams.Views.ExamsScheduleView),
@@ -63,6 +71,8 @@ public static class PageRegistrations
         new("staff-attendance", typeof(Staff.StaffAttendanceViewModel), typeof(Staff.Views.StaffAttendanceView)),
         new("compensation-tracking", typeof(Staff.CompensationViewModel), typeof(Staff.Views.CompensationView)),
         new("staff-daily-report", typeof(Staff.DailyReportViewModel), typeof(Staff.Views.DailyReportView)),
+        new("staff-work-certificates", typeof(Staff.WorkCertificatesViewModel), typeof(Staff.Views.WorkCertificatesView)),
+        new("staff-minutes", typeof(Staff.StaffMinutesViewModel), typeof(Staff.Views.StaffMinutesView)),
         new("tracking-teachers-performance", typeof(Staff.PerformanceViewModel),
             typeof(Staff.Views.PerformanceView)),
         new("timetable", typeof(Timetable.TimetableViewModel), typeof(Timetable.Views.TimetableView)),

@@ -1,0 +1,53 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/Staff/CsvExporter.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "csvexporter-rs",
+  "exports": [
+    {
+      "name": "ToBytes",
+      "file": "src/Pencil2.Application/Staff/CsvExporter.cs",
+      "line": 54,
+      "params": [
+        {
+          "name": "csv",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "int[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "byte[]",
+      "prototype": "Pencil2.Application.Staff.CsvExporter.ToBytes(string csv)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "EscapeCell",
+      "file": "src/Pencil2.Application/Staff/CsvExporter.cs",
+      "line": 13,
+      "reason": "takes or returns `object`: values of any type"
+    },
+    {
+      "name": "BuildRow",
+      "file": "src/Pencil2.Application/Staff/CsvExporter.cs",
+      "line": 25,
+      "reason": "takes or returns `object`: values of any type"
+    },
+    {
+      "name": "BuildFile",
+      "file": "src/Pencil2.Application/Staff/CsvExporter.cs",
+      "line": 36,
+      "reason": "takes or returns `object`: values of any type"
+    }
+  ],
+  "end_state": "scaffold"
+}

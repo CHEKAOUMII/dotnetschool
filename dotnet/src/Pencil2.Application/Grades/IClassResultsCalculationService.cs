@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using Pencil2.Application.StageRules;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Students;
@@ -9,7 +10,14 @@ public sealed record ClassResultsQuery(
     string CycleCode,
     string? ClassName = null,
     DateOnly? ReferenceDate = null,
-    string? ReferenceDateText = null);
+    string? ReferenceDateText = null)
+{
+    public bool IncludeAssessmentDetails { get; init; }
+}
+
+public sealed record ZeroAssessment(string Subject, string Semester);
+
+public sealed record AnnualSubjectAverage(string Key, string Subject, string? SubjectCode, double? Average);
 
 public sealed record ComputedStudentResult(
     long? StudentId,
@@ -31,7 +39,13 @@ public sealed record ComputedStudentResult(
     bool IsIncomplete,
     bool HasGrades,
     IReadOnlyList<string> MissingReasons,
-    string InputSnapshotHash);
+    string InputSnapshotHash)
+{
+    public IReadOnlyList<ZeroAssessment> ZeroAssessments { get; init; } = [];
+
+    public ClassResultAssessmentDetails? AssessmentDetails { get; init; }
+    public IReadOnlyList<AnnualSubjectAverage> AnnualSubjectAverages { get; init; } = [];
+}
 
 public sealed record ClassResultsOutput(
     IReadOnlyList<ComputedStudentResult> Rows,
@@ -43,7 +57,14 @@ public sealed record ClassResultsOutput(
     bool OfficialExportBlocked,
     RuleSetPayload? RuleSet,
     Exception? StudentLookupException,
-    Exception? GradeReadException = null);
+    Exception? GradeReadException = null)
+{
+    public IReadOnlyDictionary<string, string> SectionLevels { get; init; } =
+        ReadOnlyDictionary<string, string>.Empty;
+
+    public IReadOnlyList<MassarComparisonRosterStudent> ComparisonRoster { get; init; } = [];
+    public Exception? SectionLevelReadException { get; init; }
+}
 
 public sealed record ClassCohortResultsQuery(
     string SchoolYear,
@@ -86,12 +107,15 @@ public sealed record ClassCohortResultsOutput(
 /// GradesResults and ClassCouncil consume the exact same averaging, policy,
 /// reference-date, export-gate, and unified-exam exclusion rules.
 /// </summary>
-public interface IClassResultsCalculationService
+public interface IGradeGroupedResultsQuery
 {
     Task<ClassResultsOutput> ComputeGradeGroupedResultsAsync(
         ClassResultsQuery query,
         CancellationToken ct = default);
+}
 
+public interface IClassResultsCalculationService : IGradeGroupedResultsQuery
+{
     Task<ClassCohortResultsOutput> ComputeCohortCouncilResultsAsync(
         ClassCohortResultsQuery query,
         CancellationToken ct = default);

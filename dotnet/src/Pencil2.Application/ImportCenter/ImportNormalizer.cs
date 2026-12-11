@@ -6,12 +6,24 @@ using System.Text.RegularExpressions;
 
 namespace Pencil2.Application.ImportCenter;
 
-public static class ImportNormalizer
+public static partial class ImportNormalizer
 {
     private static readonly Regex ArabicIndicDigitsRegex = new(@"[\u0660-\u0669\u06F0-\u06F9]", RegexOptions.Compiled);
     private static readonly Regex SchoolYearRegex = new(@"\b(20\d{2})\s*[\/\-_]\s*(20\d{2})\b", RegexOptions.Compiled);
     private static readonly Regex DateYmdRegex = new(@"^(\d{4})[\/\.\-](\d{1,2})[\/\.\-](\d{1,2})$", RegexOptions.Compiled);
     private static readonly Regex DateDmyRegex = new(@"^(\d{1,2})[\/\.\-](\d{1,2})[\/\.\-](\d{4})$", RegexOptions.Compiled);
+
+    [GeneratedRegex(@"[\u064B-\u065F\u0670\u0640]")]
+    private static partial Regex ArabicDiacriticOrTatweelRegex();
+
+    [GeneratedRegex(@"[\u0623\u0625\u0622\u0671]")]
+    private static partial Regex AlefVariantRegex();
+
+    [GeneratedRegex(@"[\u0626\u0649]")]
+    private static partial Regex YehVariantRegex();
+
+    [GeneratedRegex(@"[^a-z0-9\u0600-\u06FF]+")]
+    private static partial Regex NormalizeKeyDisallowedRunRegex();
 
     public static string Text(object? value)
     {
@@ -56,27 +68,9 @@ public static class ImportNormalizer
             return string.Empty;
         }
 
-        string normalized = raw.Normalize(NormalizationForm.FormD);
-        var sb = new StringBuilder(normalized.Length);
-        foreach (char ch in normalized)
-        {
-            var category = CharUnicodeInfo.GetUnicodeCategory(ch);
-            if (category != UnicodeCategory.NonSpacingMark)
-            {
-                sb.Append(ch);
-            }
-        }
-        string stripped = sb.ToString();
-
-        // Arabic diacritics / tatweel removal
-        stripped = Regex.Replace(stripped, @"[\u064B-\u065F\u0670\u0640]", string.Empty);
-        // Letter unification
-        stripped = Regex.Replace(stripped, @"[\u0623\u0625\u0622\u0671]", "\u0627"); // أ إ آ ٱ -> ا
-        stripped = stripped.Replace('\u0624', '\u0648'); // ؤ -> و
-        stripped = Regex.Replace(stripped, @"[\u0626\u0649]", "\u064A"); // ئ ى -> ي
-        stripped = stripped.Replace('\u0629', '\u0647'); // ة -> ه
+        string stripped = FoldArabicLetters(raw);
         stripped = stripped.ToLowerInvariant();
-        stripped = Regex.Replace(stripped, @"[^a-z0-9\u0600-\u06FF]+", string.Empty);
+        stripped = NormalizeKeyDisallowedRunRegex().Replace(stripped, string.Empty);
 
         return stripped;
     }
@@ -91,6 +85,12 @@ public static class ImportNormalizer
 
         raw = raw.Replace('\u00A0', ' ').Replace('\u202F', ' ');
         raw = Regex.Replace(raw, @"\s+", " ").Trim();
+        return FoldArabicLetters(raw);
+    }
+
+    // Keep caller-specific digit and punctuation policies outside the shared fold.
+    private static string FoldArabicLetters(string raw)
+    {
         string normalized = raw.Normalize(NormalizationForm.FormD);
         var sb = new StringBuilder(normalized.Length);
         foreach (char ch in normalized)
@@ -101,11 +101,14 @@ public static class ImportNormalizer
             }
         }
         string stripped = sb.ToString();
-        stripped = Regex.Replace(stripped, @"[\u064B-\u065F\u0670\u0640]", string.Empty);
-        stripped = Regex.Replace(stripped, @"[\u0623\u0625\u0622\u0671]", "\u0627");
-        stripped = stripped.Replace('\u0624', '\u0648');
-        stripped = Regex.Replace(stripped, @"[\u0626\u0649]", "\u064A");
-        stripped = stripped.Replace('\u0629', '\u0647');
+
+        // Arabic diacritics / tatweel removal
+        stripped = ArabicDiacriticOrTatweelRegex().Replace(stripped, string.Empty);
+        // Letter unification
+        stripped = AlefVariantRegex().Replace(stripped, "\u0627"); // أ إ آ ٱ -> ا
+        stripped = stripped.Replace('\u0624', '\u0648'); // ؤ -> و
+        stripped = YehVariantRegex().Replace(stripped, "\u064A"); // ئ ى -> ي
+        stripped = stripped.Replace('\u0629', '\u0647'); // ة -> ه
         return stripped;
     }
 
@@ -116,6 +119,35 @@ public static class ImportNormalizer
         raw = Regex.Replace(raw, @"[()\[\]{}.,،:؛;|/\\_\-]+", " ");
         raw = Regex.Replace(raw, @"\s+", " ");
         return raw.Trim();
+    }
+
+    // Massar can place the institution type before or after its name. Keep the
+    // name tokens in order and compare the type separately, with or without ال.
+    internal static bool MatchesMassarTransferSchoolName(string source, string destination)
+    {
+        var file = SplitSchoolType(source);
+        var local = SplitSchoolType(destination);
+        return file.Types.Length > 0 && file.Name.Length > 0 && file == local;
+    }
+
+    private static (string Types, string Name) SplitSchoolType(string normalizedName)
+    {
+        var types = new List<string>();
+        var name = new List<string>();
+        foreach (string word in normalizedName.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            string type = word.StartsWith("ال", StringComparison.Ordinal) ? word[2..] : word;
+            if (type is "ثانويه" or "اعداديه" or "تاهيليه" or "ابتداييه" or "مدرسه")
+            {
+                types.Add(type);
+            }
+            else
+            {
+                name.Add(word);
+            }
+        }
+        types.Sort(StringComparer.Ordinal);
+        return (string.Join(' ', types), string.Join(' ', name));
     }
 
     public static string NormalizeStudentCode(object? value)
@@ -135,6 +167,9 @@ public static class ImportNormalizer
 
         return raw.ToUpperInvariant();
     }
+
+    public static string NormalizeSectionCode(string? value) =>
+        Regex.Replace(ToLatinDigits(value), @"\s+", string.Empty).ToUpperInvariant();
 
     public static string? NormalizeSchoolYear(string? value)
     {

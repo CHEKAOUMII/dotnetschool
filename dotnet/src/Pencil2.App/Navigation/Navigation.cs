@@ -24,7 +24,8 @@ public sealed record PageDescriptor(
     string Id,
     string TitleKey,
     IReadOnlySet<string> Roles,
-    PageCycleScope CycleScope = PageCycleScope.ActiveCycle)
+    PageCycleScope CycleScope = PageCycleScope.ActiveCycle,
+    bool IsContextual = false)
 {
     /// <summary>True for pages split per stage (carve-out flag from P0.1).</summary>
     public bool IsCarveOut => CycleScope == PageCycleScope.CarveOut;
@@ -57,7 +58,8 @@ public sealed class PageRegistry
     private static readonly HashSet<string> AllScopePages = new(StringComparer.OrdinalIgnoreCase)
     {
         "index", "settings-school", "settings-imports", "settings-users",
-        "settings-defaults", "settings-sync",
+        "settings-sync",
+        "staff-work-certificates", "staff-minutes",
     };
 
     private readonly Dictionary<string, PageDescriptor> _pages;
@@ -129,10 +131,10 @@ public sealed class PageRegistry
         if (string.Equals(r, DeveloperRole, StringComparison.OrdinalIgnoreCase)
             || string.Equals(r, AdminRole, StringComparison.OrdinalIgnoreCase))
         {
-            return [.. _pages.Keys];
+            return _pages.Values.Where(p => !p.IsContextual).Select(p => p.Id).ToList();
         }
 
-        return _pages.Values.Where(p => CanAccess(r, p.Id)).Select(p => p.Id).ToList();
+        return _pages.Values.Where(p => !p.IsContextual && CanAccess(r, p.Id)).Select(p => p.Id).ToList();
     }
 
     public void InvalidateOverrideCache() => _overrideCache.Clear();
@@ -188,7 +190,10 @@ public sealed class PageRegistry
             id,
             $"Nav.{id}",
             RoleCapabilities.RolesForPage(id),
-            AllScopePages.Contains(id) ? PageCycleScope.All : PageCycleScope.ActiveCycle)),
+            AllScopePages.Contains(id) ? PageCycleScope.All : PageCycleScope.ActiveCycle,
+            IsContextual: id == "student-profile-prototype")),
+        new("students-roster-preview", "Nav.students-roster-preview",
+            RoleCapabilities.RolesForPage("settings-imports"), IsContextual: true),
     ];
 }
 
@@ -272,6 +277,7 @@ public interface INavigationService
     Task<bool> RefreshAsync(CancellationToken ct = default) =>
         CurrentPageId is null ? Task.FromResult(false) : NavigateAsync(CurrentPageId, (CurrentViewModel as INavigationTarget)?.NavigationParameter, ct);
     Task<bool> GoBackAsync(CancellationToken ct = default) => Task.FromResult(false);
+    void ResetSession() { }
 }
 
 /// <summary>One row in the top-bar stage switcher.</summary>
@@ -302,6 +308,7 @@ public sealed class NavigationService : INavigationService
     private readonly Dictionary<string, (string TargetId, object? Parameter)> _aliases = new(StringComparer.OrdinalIgnoreCase);
     private string? _currentRequestedPageId;
     private (string PageId, object? Parameter)? _previous;
+    private int _sessionGeneration;
 
     public NavigationService(
         Services.IMessageService messages,
@@ -327,6 +334,17 @@ public sealed class NavigationService : INavigationService
     public IReadOnlyCollection<string> RegisteredPageIds => _factories.Keys;
 
     public event EventHandler<string>? Navigated;
+
+    public void ResetSession()
+    {
+        _sessionGeneration++;
+        IDisposable? previous = CurrentViewModel as IDisposable;
+        CurrentViewModel = null;
+        CurrentPageId = null;
+        _currentRequestedPageId = null;
+        _previous = null;
+        previous?.Dispose();
+    }
 
     public void RegisterFactory(string pageId, Func<object> viewModelFactory) =>
         _factories[PageRegistry.NormalizePageId(pageId)] = viewModelFactory;
@@ -449,6 +467,8 @@ public sealed class NavigationService : INavigationService
         }
 
         if (!PageRegistrations.IsPageAvailable(targetId, _availability)
+            || !_availability.IsPageAvailable(targetId)
+            || !_availability.IsPageAvailable(requestedId)
             || !_factories.TryGetValue(targetId, out var factory))
         {
             _messages.Toast(
@@ -467,8 +487,14 @@ public sealed class NavigationService : INavigationService
             return true;
         }
 
+        int sessionGeneration = _sessionGeneration;
         if (checkLeave
             && !await CanLeaveCoreAsync(requestedId, targetId, ct).ConfigureAwait(true))
+        {
+            return false;
+        }
+
+        if (sessionGeneration != _sessionGeneration || ct.IsCancellationRequested)
         {
             return false;
         }

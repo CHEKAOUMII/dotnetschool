@@ -26,7 +26,7 @@ public sealed class CsvReader : IImportReader
 
     public async Task<IReadOnlyList<ImportRow>> ReadAsync(string path, ImportKind kind, CancellationToken ct = default)
     {
-        var rawRows = await ParseCsvFileAsync(path, ct).ConfigureAwait(false);
+        var (rawRows, sourceRows) = await ParseCsvFileAsync(path, ct).ConfigureAwait(false);
         if (rawRows.Count == 0)
         {
             return Array.Empty<ImportRow>();
@@ -65,15 +65,7 @@ public sealed class CsvReader : IImportReader
                 }
             }
 
-            if (!values.TryGetValue("section", out string? sectionVal) || string.IsNullOrWhiteSpace(sectionVal))
-            {
-                values["section"] = !string.IsNullOrWhiteSpace(metadata.Section) ? metadata.Section : sheetName;
-            }
-
-            if (!values.TryGetValue("level", out string? levelVal) || string.IsNullOrWhiteSpace(levelVal))
-            {
-                values["level"] = !string.IsNullOrWhiteSpace(metadata.Level) ? metadata.Level : values["section"];
-            }
+            var fallbacks = ReaderProvenance.ApplyPlacementFallbacks(values, metadata, sheetName, kind);
 
             if (!values.TryGetValue("schoolName", out string? schoolVal) || string.IsNullOrWhiteSpace(schoolVal))
             {
@@ -86,6 +78,10 @@ public sealed class CsvReader : IImportReader
             }
 
             MapCanonicalKeys(values);
+            if (kind == ImportKind.MassarStudents)
+            {
+                ReaderProvenance.AddMassarStudentValues(values, sourceRows[r], metadata, fallbacks);
+            }
 
             result.Add(new ImportRow(overallRowIndex++, values));
         }
@@ -93,14 +89,16 @@ public sealed class CsvReader : IImportReader
         return result;
     }
 
-    private static async Task<List<IReadOnlyList<string?>>> ParseCsvFileAsync(string path, CancellationToken ct)
+    private static async Task<(List<IReadOnlyList<string?>> Rows, List<int> SourceRows)> ParseCsvFileAsync(
+        string path,
+        CancellationToken ct)
     {
         Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 
         byte[] bytes = await File.ReadAllBytesAsync(path, ct).ConfigureAwait(false);
         if (bytes.Length == 0)
         {
-            return new List<IReadOnlyList<string?>>();
+            return (new List<IReadOnlyList<string?>>(), new List<int>());
         }
 
         string text = Encoding.UTF8.GetString(bytes);
@@ -124,7 +122,7 @@ public sealed class CsvReader : IImportReader
 
         if (string.IsNullOrWhiteSpace(text))
         {
-            return new List<IReadOnlyList<string?>>();
+            return (new List<IReadOnlyList<string?>>(), new List<int>());
         }
 
         // Delimiter detection from first non-empty line
@@ -142,9 +140,11 @@ public sealed class CsvReader : IImportReader
         }
 
         var result = new List<IReadOnlyList<string?>>();
+        var sourceRows = new List<int>();
         var currentRow = new List<string?>();
         var currentCell = new StringBuilder();
         bool inQuotes = false;
+        int logicalRecord = 1;
 
         for (int i = 0; i < text.Length; i++)
         {
@@ -180,8 +180,10 @@ public sealed class CsvReader : IImportReader
                 if (currentRow.Any(cell => !string.IsNullOrEmpty(cell)))
                 {
                     result.Add(currentRow);
+                    sourceRows.Add(logicalRecord);
                 }
                 currentRow = new List<string?>();
+                logicalRecord++;
             }
             else
             {
@@ -195,10 +197,11 @@ public sealed class CsvReader : IImportReader
             if (currentRow.Any(cell => !string.IsNullOrEmpty(cell)))
             {
                 result.Add(currentRow);
+                sourceRows.Add(logicalRecord);
             }
         }
 
-        return result;
+        return (result, sourceRows);
     }
 
     private static void MapCanonicalKeys(Dictionary<string, string?> values)

@@ -96,7 +96,7 @@ public sealed class AbsenceServiceAuthorizationTests
             LetterType = "convocation",
             SchoolYear = Year,
         }));
-        await AssertForbidden(() => service.MarkPrintedAsync(1));
+        await AssertForbidden(() => service.MarkPrintedAsync(1, Year));
 
         Assert.Empty(repo.Inserted);
         Assert.Equal(0, repo.MarkPrintedCalls);
@@ -112,7 +112,7 @@ public sealed class AbsenceServiceAuthorizationTests
         AuthorizationException absenceError = await Assert.ThrowsAsync<AuthorizationException>(
             () => service.SaveOneAsync(Row()));
         AuthorizationException correspondenceError = await Assert.ThrowsAsync<AuthorizationException>(
-            () => correspondence.MarkPrintedAsync(1));
+            () => correspondence.MarkPrintedAsync(1, Year));
 
         Assert.Equal(AuthorizationErrorCodes.CycleRequired, absenceError.Code);
         Assert.Equal(AuthorizationErrorCodes.CycleRequired, correspondenceError.Code);
@@ -329,6 +329,10 @@ public sealed class AbsenceServiceAuthorizationTests
         public Task<IReadOnlyList<CorrespondenceLetterDto>> ListByStudentAsync(
             long studentId, string cycleCode, CancellationToken ct = default) =>
             throw new NotImplementedException();
+        public Task<IReadOnlyList<CorrespondenceRecordYear>> ListRecordYearsByIdsAsync(
+            IReadOnlyCollection<long> letterIds, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<CorrespondenceRecordYear>>(
+                letterIds.Select(id => new CorrespondenceRecordYear(id, Year)).ToList());
 
         public Task<long> InsertAsync(
             CorrespondenceLetter letter, CancellationToken ct = default)
@@ -337,7 +341,8 @@ public sealed class AbsenceServiceAuthorizationTests
             return Task.FromResult(100L);
         }
 
-        public Task MarkPrintedAsync(long id, string cycleCode, CancellationToken ct = default)
+        public Task MarkPrintedAsync(
+            long id, string schoolYear, string cycleCode, CancellationToken ct = default)
         {
             MarkPrintedCalls++;
             return Task.CompletedTask;

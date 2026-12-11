@@ -1,7 +1,8 @@
 // M6 teachers view model: list/add/edit/delete + affiliations + review queue.
 // Staff-list slice (§5.2): client-side search (debounced 150 ms), filters,
 // stat cards, pager (20/page) — ported from teachers-list.js. Filtering runs
-// over the scoped set loaded by RefreshAsync; there is no server sort/paging.
+// over the scoped set loaded by RefreshAsync. Server mode pages and searches
+// through GET /teachers/list and does not read SQLite.
 
 using System.ComponentModel;
 using Pencil2.App.Common.Documents;
@@ -12,9 +13,15 @@ using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
+using Pencil2.App.Students;
 using Pencil2.Application.Auth;
+using Pencil2.Application.ImportCenter;
 using Pencil2.Application.SettingsMin;
+using Pencil2.Application.Students;
+using Pencil2.App.Services.Pilot;
 using Pencil2.Application.Teachers;
+using Pencil2.Contracts;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Teachers;
 
 namespace Pencil2.App.Teachers;
@@ -25,8 +32,27 @@ public sealed record TeacherGridRow(int RowNumber, TeacherListItem Teacher);
 /// <summary>One filter dropdown entry: stored value plus Arabic label.</summary>
 public sealed record TeacherFilterOption(string Value, string Label);
 
-public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navigation.IPageActivation, IDirtyAware, IDisposable
+public sealed partial class TeachersViewModel : PageViewModel, IPageActivation, INavigationTarget, IDirtyAware, IDisposable
 {
+    private sealed record DirectoryFilters(
+        string Search, string Gender, string Subject, string Cadre, string Source, string Function, bool SurplusOnly);
+
+    public object? NavigationParameter { get; private set; }
+
+    public void SetNavigationParameter(object? parameter)
+    {
+        NavigationParameter = parameter;
+        if (parameter is DirectoryFilters filters)
+        {
+            SearchText = filters.Search;
+            GenderFilter = filters.Gender;
+            SubjectFilter = filters.Subject;
+            CadreFilter = filters.Cadre;
+            SourceFilter = filters.Source;
+            FunctionFilter = filters.Function;
+            SurplusOnly = filters.SurplusOnly;
+        }
+    }
     internal const int SearchDebounceMs = 150;
     private const string LoadErrorMessage = "تعذر تحميل قائمة الأساتذة. حاول مرة أخرى.";
 
@@ -77,9 +103,11 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
     private bool _showReviewQueueOnly;
     private TeacherListItem? _selectedTeacher;
     private TeacherGridRow? _selectedRow;
+    private CancellationTokenSource? _editorLoadCancellation;
     private string _affiliationCycleCode = string.Empty;
     private string? _affiliationNote;
     private string? _loadedSchoolYear;
+    private long _refreshGeneration;
     private List<TeacherListItem> _allItems = [];
     private IReadOnlyList<TeacherListItem> _filteredItems = [];
     private string _searchText = string.Empty;
@@ -95,6 +123,16 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
     private int _page = 1;
     private int _totalPages = 1;
     private int _pageSize = TeacherQuery.DefaultPageSize;
+    private int _serverTotalCount;
+    private readonly PilotSessionState? _pilotSession;
+    private readonly ITeachersStaffAttendanceScreenGateway? _teachersStaffScreen;
+
+    /// <summary>Uses the read-only teachers list facade until the server advertises teacher management.</summary>
+    public bool IsServerReadOnly => _pilotSession is { IsPilotMode: true }
+        && (!_teachers.IsRemote || _pilotSession.Bootstrap?.SupportsTeacherManagement != true);
+
+    /// <summary>Detailed filters require the full teacher roster.</summary>
+    public bool SupportsDetailedTeacherFilters => !IsServerReadOnly;
 
     public TeachersViewModel(
         TeacherService teachers, AffiliationService affiliations,
@@ -109,7 +147,11 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
         Pencil2.Application.Auth.IActorProvider? actorProvider = null,
         CorrectionExecution? corrections = null,
         IDocumentOutputService? documentOutput = null,
-        ISchoolIdentityStore? identityStore = null)
+        ISchoolIdentityStore? identityStore = null,
+        RosterArchiveService? archive = null,
+        ILocalizer? localizer = null,
+        PilotSessionState? pilotSession = null,
+        ITeachersStaffAttendanceScreenGateway? teachersStaffScreen = null)
         : base(errors)
     {
         _teachers = teachers;
@@ -123,8 +165,24 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
         _documentActor = actorProvider;
         _workspace = workspace;
         _editor = editor;
+        _archive = archive;
+        _pilotSession = pilotSession;
+        _teachersStaffScreen = teachersStaffScreen;
+        _archiveLocalizer = localizer ?? new ResxLocalizer();
+        if (archive is not null && actorProvider is not null && !IsServerReadOnly)
+        {
+            ArchiveBrowser = new RosterArchiveViewModel(
+                ct => archive.ListTeachersAsync(SchoolYear, AccessPolicy.RequireCycle(actorProvider.Current), RosterListScope.Archived, ct),
+                OpenArchivedTeacherAsync, _archiveLocalizer, errors);
+        }
+        ArchiveSelectedCommand = GuardedCommand<TeacherGridRow>(
+            ArchiveTeacherAsync, _ => !IsServerReadOnly && ArchiveBrowser is not null);
         InitializeCorrection(actorProvider, schoolYears, corrections, timeProvider);
-        if (_editor is not null) { _editor.Saved += OnEditorSaved; }
+        if (_editor is not null)
+        {
+            _editor.Saved += OnEditorSaved;
+            _editor.CloseRequested += OnEditorCloseRequested;
+        }
         if (_schoolYears is not null) { _schoolYears.ActiveYearChanged += OnSchoolYearChanged; }
         _assignmentReview = assignmentReview;
         _clock = timeProvider ?? TimeProvider.System;
@@ -132,7 +190,7 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
         _refreshCommand = GuardedCommand(ct => RefreshAsync(ct), () => !IsBusy);
         RefreshCommand = _refreshCommand;
         _deleteSelectedCommand = GuardedCommand(
-            ct => DeleteSelectedAsync(ct), () => !IsBusy && SelectedTeacher is not null);
+            ct => DeleteSelectedAsync(ct), () => !IsServerReadOnly && !IsBusy && SelectedTeacher is not null);
         DeleteSelectedCommand = _deleteSelectedCommand;
         _addAffiliationCommand = GuardedCommand(
             ct => AddSelectedAffiliationAsync(ct), HasSelectionAndCycle);
@@ -140,7 +198,7 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
         _removeAffiliationCommand = GuardedCommand(
             ct => RemoveSelectedAffiliationAsync(ct), HasSelectionAndCycle);
         RemoveAffiliationCommand = _removeAffiliationCommand;
-        _toggleSurplusOnlyCommand = GuardedSyncCommand(ToggleSurplusOnly, () => !IsBusy);
+        _toggleSurplusOnlyCommand = GuardedSyncCommand(ToggleSurplusOnly, () => !IsServerReadOnly && !IsBusy);
         ToggleSurplusOnlyCommand = _toggleSurplusOnlyCommand;
         _nextPageCommand = GuardedSyncCommand(() => SetPage(_page + 1), () => !IsBusy && _page < _totalPages);
         NextPageCommand = _nextPageCommand;
@@ -152,23 +210,24 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
         GoToPageCommand = _goToPageCommand;
         _deleteRowCommand = GuardedCommand<object?>(
             (p, ct) => p is TeacherGridRow row ? DeleteRowAsync(row, ct) : Task.CompletedTask,
-            _ => !IsBusy);
+            _ => !IsServerReadOnly && !IsBusy);
         DeleteRowCommand = _deleteRowCommand;
-        _openImportCommand = GuardedCommand(ct => OpenImportCenterAsync(ct));
+        _openImportCommand = GuardedCommand(OpenImportCenterAsync, () => CanAccessTeacherImport);
         OpenImportCommand = _openImportCommand;
         _printCommand = GuardedCommand(
-            ct => PrintAsync(ct), () => !IsBusy && _filteredItems.Count > 0);
+            ct => PrintAsync(ct), () => !IsServerReadOnly && !IsBusy && _filteredItems.Count > 0);
         PrintCommand = _printCommand;
-        _pdfPreviewCommand = GuardedCommand(PreviewPdfAsync, () => _documents is not null && !IsBusy && _filteredItems.Count > 0);
+        _pdfPreviewCommand = GuardedCommand(
+            PreviewPdfAsync,
+            () => !IsServerReadOnly && _documents is not null && !IsBusy && _filteredItems.Count > 0);
         PdfPreviewCommand = _pdfPreviewCommand;
         _resolveGradeCommand = GuardedCommand<UnresolvedGradeGroup>(
             (row, ct) => ResolveGradeAsync(row, ct),
-            row => !IsBusy && CanReviewGrades && row is not null && SelectedResolveTeacher is not null);
+            row => !IsServerReadOnly && !IsBusy && CanReviewGrades && row is not null && SelectedResolveTeacher is not null);
         ResolveGradeCommand = _resolveGradeCommand;
         ClearFiltersCommand = GuardedSyncCommand(ClearFilters);
-        AddTeacherCommand = GuardedSyncCommand(() => { _editor?.BeginNew(SchoolYear); IsEditorOpen = _editor is not null; });
-        OpenRowCommand = GuardedCommand<object?>((p, ct) => OpenTeacherAsync(p, ct), _ => !IsBusy);
-        EditTeacherCommand = GuardedCommand<int>((id, ct) => OpenEditorAsync(id, ct));
+        AddTeacherCommand = GuardedCommand(ct => OpenEditorAsync(ct), CanOpenEditor);
+        OpenRowCommand = GuardedCommand<object?>((p, ct) => OpenTeacherAsync(p, ct), _ => !IsServerReadOnly && !IsBusy);
         _returnToListCommand = GuardedCommand(ReturnToListAsync);
         if (_workspace is not null) { _workspace.CloseRequested += OnWorkspaceCloseRequested; }
     }
@@ -205,37 +264,75 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
 
     public bool HasUnresolvedGroups => UnresolvedGroups.Count > 0;
 
-    /// <summary>Detail drawer view-model (null when the host did not supply one).</summary>
-
-
-
-
-    public string SchoolYear { get => _schoolYear; set => SetProperty(ref _schoolYear, value); }
+    public string SchoolYear
+    {
+        get => _schoolYear;
+        set
+        {
+            if (SetProperty(ref _schoolYear, value))
+            {
+                _editorLoadCancellation?.Cancel();
+            }
+        }
+    }
     public TeacherEditorViewModel? Editor => _editor;
     public TeacherWorkspaceViewModel? Workspace => _workspace;
-    bool IDirtyAware.IsDirty => base.IsDirty || (IsWorkspaceOpen && _workspace?.HasPendingChanges == true);
+    bool IDirtyAware.IsDirty => base.IsDirty
+        || (IsEditorOpen && _editor?.IsDirty == true)
+        || (IsWorkspaceOpen && _workspace?.HasPendingChanges == true);
     public bool IsWorkspaceOpen
     {
         get => _isWorkspaceOpen;
-        private set => SetProperty(ref _isWorkspaceOpen, value);
+        private set
+        {
+            if (SetProperty(ref _isWorkspaceOpen, value))
+            {
+                _editorLoadCancellation?.Cancel();
+            }
+        }
     }
     internal Task ReturnToListPending => _returnToListCommand.ExecutionTask ?? Task.CompletedTask;
-    public bool IsEditorOpen { get => _isEditorOpen; set => SetProperty(ref _isEditorOpen, value); }
-    public ICommand AddTeacherCommand { get; }
-    public ICommand OpenRowCommand { get; }
-    public ICommand EditTeacherCommand { get; }
-
-    private async Task OpenEditorAsync(int id, CancellationToken ct)
+    public bool IsEditorOpen
     {
-        if (_editor is not null && await _editor.BeginEditAsync(id, ct).ConfigureAwait(true))
-        {
+        get => _isEditorOpen;
+        private set => SetProperty(ref _isEditorOpen, value);
+    }
+    public IAsyncRelayCommand AddTeacherCommand { get; }
+    public ICommand OpenRowCommand { get; }
+    private readonly RosterArchiveService? _archive;
+    private readonly ILocalizer _archiveLocalizer;
+    public RosterArchiveViewModel? ArchiveBrowser { get; }
+    public ICommand ArchiveSelectedCommand { get; }
+    public string ArchiveActionLabel => _archiveLocalizer.GetString("RosterArchive_Action");
 
+    private bool CanOpenEditor() =>
+        !IsServerReadOnly && _editor is not null && !IsBusy && !IsWorkspaceOpen && !IsEditorOpen;
+
+    private async Task OpenEditorAsync(CancellationToken ct)
+    {
+        if (_editor is null || IsWorkspaceOpen || IsEditorOpen || _editorLoadCancellation is not null)
+        {
+            return;
+        }
+
+        string year = string.IsNullOrWhiteSpace(SchoolYear) ? _loadedSchoolYear ?? string.Empty : SchoolYear;
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, PageToken);
+        _editorLoadCancellation = cancellation;
+        try
+        {
+            await _editor.BeginNewAsync(year, cancellation.Token).ConfigureAwait(true);
+
+            cancellation.Token.ThrowIfCancellationRequested();
             IsEditorOpen = true;
+        }
+        finally
+        {
+            _editorLoadCancellation = null;
         }
     }
     private async Task OpenTeacherAsync(object? parameter, CancellationToken ct)
     {
-        if (parameter is not TeacherGridRow row)
+        if (IsServerReadOnly || parameter is not TeacherGridRow row)
         {
             return;
         }
@@ -251,6 +348,42 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
         await _workspace.LoadAsync(row.Teacher.Id, year, cycle, ct).ConfigureAwait(true);
     }
 
+    private async Task OpenArchivedTeacherAsync(RosterArchiveCandidate row, CancellationToken ct)
+    {
+        if (_workspace is null)
+        {
+            return;
+        }
+
+        IsWorkspaceOpen = true;
+        await _workspace.LoadAsync(checked((int)row.Id), row.SchoolYear, row.CycleCode, ct).ConfigureAwait(true);
+    }
+
+    private async Task ArchiveTeacherAsync(TeacherGridRow row, CancellationToken ct)
+    {
+        if (_archive is null || _messages is null || _loadedSchoolYear is not { } year)
+        {
+            return;
+        }
+
+        var request = new RosterArchiveRequest(row.Teacher.Id, year, _loadedCycle, null);
+        string message = _archiveLocalizer.GetString("RosterArchive_Confirm", row.Teacher.FullName, year);
+        ConfirmResult confirmation = await _messages.ConfirmAsync(new ConfirmRequest(ArchiveActionLabel, message, ConfirmType.Warning), ct);
+        if (!confirmation.Confirmed)
+        {
+            return;
+        }
+
+        RosterArchiveResult archived = await _archive.ArchiveTeacherAsync(request, ct);
+        bool success = archived.Status is RosterArchiveStatus.Archived or RosterArchiveStatus.AlreadyArchived;
+        StatusMessage = archived.Message;
+        _messages.Toast(archived.Message, success ? MessageSeverity.Success : MessageSeverity.Error);
+        if (success)
+        {
+            await RefreshAsync(ct);
+        }
+    }
+
     private void OnWorkspaceCloseRequested(object? sender, EventArgs e) =>
         _returnToListCommand.Execute(null);
 
@@ -262,23 +395,42 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
         SelectedRow = PagedRows.FirstOrDefault(row => row.Teacher.Id == teacherId);
     }
 
-    private void OnEditorSaved(object? sender, TeacherSavedEventArgs e) { IsEditorOpen = false; SelectedRow = null; _refreshCommand.Execute(null); }
+    private void OnEditorSaved(object? sender, TeacherSavedEventArgs e)
+    {
+        IsEditorOpen = false;
+        SelectedRow = null;
+        _refreshCommand.Execute(null);
+    }
+
+    private void OnEditorCloseRequested(object? sender, EventArgs e) => IsEditorOpen = false;
     private void OnSchoolYearChanged(string year)
     {
         SchoolYear = year;
         SelectedRow = null;
 
-        _editor?.Cancel();
-        IsEditorOpen = false;
+        if (IsEditorOpen)
+        {
+            _editor?.Cancel();
+            IsEditorOpen = false;
+        }
         _refreshCommand.Execute(null);
     }
 
+    private bool IsCurrentRefresh(long generation, string year, CancellationToken ct) =>
+        !ct.IsCancellationRequested
+        && generation == Volatile.Read(ref _refreshGeneration)
+        && string.Equals(year, SchoolYear, StringComparison.Ordinal);
+
     private bool HasSelectionAndCycle() =>
-        !IsBusy && SelectedTeacher is not null && !string.IsNullOrWhiteSpace(AffiliationCycleCode);
+        !IsServerReadOnly && !IsBusy && SelectedTeacher is not null && !string.IsNullOrWhiteSpace(AffiliationCycleCode);
 
     protected override void OnPropertyChanged(PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
+        if (e.PropertyName is nameof(IsBusy) or nameof(IsEditorOpen) or nameof(IsWorkspaceOpen))
+        {
+            AddTeacherCommand.NotifyCanExecuteChanged();
+        }
         if (e.PropertyName == nameof(IsBusy))
         {
             _pdfPreviewCommand?.NotifyCanExecuteChanged();
@@ -320,9 +472,15 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
             _workspace.CloseRequested -= OnWorkspaceCloseRequested;
             _workspace.Dispose();
         }
-        if (_editor is not null) { _editor.Saved -= OnEditorSaved; }
+        if (_editor is not null)
+        {
+            _editor.Saved -= OnEditorSaved;
+            _editor.CloseRequested -= OnEditorCloseRequested;
+            _editor.Dispose();
+        }
         if (_schoolYears is not null) { _schoolYears.ActiveYearChanged -= OnSchoolYearChanged; }
         _searchDebouncer.Dispose();
+        ArchiveBrowser?.Dispose();
         DisposeCorrection();
         base.Dispose();
     }
@@ -429,15 +587,31 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
 
     public async Task RefreshAsync(CancellationToken ct = default)
     {
+        if (IsServerReadOnly)
+        {
+            await RefreshFromServerAsync(ct).ConfigureAwait(true);
+            return;
+        }
+
+        long generation = Interlocked.Increment(ref _refreshGeneration);
+        string year = SchoolYear;
         using IDisposable busy = BeginBusy();
         StatusMessage = null;
         ErrorMessage = null;
         try
         {
-            string year = SchoolYear;
+            if (ArchiveBrowser?.IsShowingArchived == true)
+            {
+                await ArchiveBrowser.RefreshAsync(ct);
+            }
             string cycle = _documentActor?.Current.CycleCode ?? string.Empty;
             bool reviewOnly = _showReviewQueueOnly;
             var items = await Task.Run(() => _teachers.List(year, ct), ct).ConfigureAwait(true);
+            ct.ThrowIfCancellationRequested();
+            if (!IsCurrentRefresh(generation, year, ct))
+            {
+                return;
+            }
             _loadedSchoolYear = year;
             _loadedCycle = cycle;
             _loadedReviewOnly = reviewOnly;
@@ -449,7 +623,7 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
             OnPropertyChanged(nameof(Stats));
             OnPropertyChanged(nameof(ResolveTeacherOptions));
             ApplyFilters();
-            await LoadUnresolvedAsync(ct).ConfigureAwait(true);
+            await LoadUnresolvedAsync(generation, year, ct).ConfigureAwait(true);
         }
         catch (OperationCanceledException)
         {
@@ -457,6 +631,10 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
+            if (!IsCurrentRefresh(generation, year, ct))
+            {
+                return;
+            }
             // Keep the page usable and show friendly copy instead of the raw store error.
             var error = DescribeError(ex);
             if (error.Kind == ErrorKind.Cancelled)
@@ -467,12 +645,138 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
             _stats = new TeacherStats(0, 0, 0, 0, 0);
             OnPropertyChanged(nameof(Stats));
             ApplyFilters();
-            ErrorMessage = error.Kind == ErrorKind.Cancelled
-                ? ErrorMessage
-                : error.Kind is ErrorKind.Expected or ErrorKind.Known
-                    ? error.Message
-                    : LoadErrorMessage + error.ReferenceSuffix;
+            ErrorMessage = error.Kind is ErrorKind.Expected or ErrorKind.Known
+                ? error.Message
+                : LoadErrorMessage + error.ReferenceSuffix;
         }
+    }
+
+    private async Task RefreshFromServerAsync(CancellationToken ct)
+    {
+        long generation = Interlocked.Increment(ref _refreshGeneration);
+        string year = SchoolYear;
+        using IDisposable busy = BeginBusy();
+        StatusMessage = null;
+        ErrorMessage = null;
+        try
+        {
+            if (_teachersStaffScreen is null)
+            {
+                throw new BusinessRuleException(
+                    "عميل شاشة الأساتذة غير مسجّل في وضع الخادم.",
+                    "PILOT_SCREEN_NOT_REGISTERED");
+            }
+
+            string cycle = _documentActor?.Current.CycleCode ?? string.Empty;
+            _pilotSession?.SyncDestination(cycle, year);
+            int pageSize = Math.Clamp(_pageSize, 1, TeachersStaffAttendanceScreenClient.MaxPageSize);
+            string? search = string.IsNullOrWhiteSpace(_searchText) ? null : _searchText.Trim();
+            TeachersListPageResponse response = await _teachersStaffScreen
+                .ListTeachersAsync(year, search, Math.Max(1, _page), pageSize, ct)
+                .ConfigureAwait(true);
+            ct.ThrowIfCancellationRequested();
+            if (!IsCurrentRefresh(generation, year, ct))
+            {
+                return;
+            }
+
+            PublishServerTeacherPage(response, cycle);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            if (!IsCurrentRefresh(generation, year, ct))
+            {
+                return;
+            }
+
+            UserError error = DescribeError(ex);
+            if (error.Kind == ErrorKind.Cancelled)
+            {
+                return;
+            }
+
+            PublishServerTeacherPage(null, string.Empty);
+            ErrorMessage = error.Kind is ErrorKind.Expected or ErrorKind.Known
+                ? error.Message
+                : LoadErrorMessage + error.ReferenceSuffix;
+        }
+    }
+
+    private void PublishServerTeacherPage(TeachersListPageResponse? response, string cycle)
+    {
+        List<TeacherListItem> mapped = response is null
+            ? []
+            : response.Items.Select(MapServerTeacher).ToList();
+        _loadedSchoolYear = response?.SchoolYear ?? SchoolYear;
+        _loadedCycle = response is null || string.IsNullOrWhiteSpace(response.CycleCode)
+            ? cycle
+            : response.CycleCode;
+        _loadedReviewOnly = false;
+        _allItems = mapped;
+        _filteredItems = mapped;
+        _resolveTeacherOptions = mapped;
+        SelectedResolveTeacher = null;
+        UnresolvedGroups = [];
+        _serverTotalCount = Math.Max(0, response?.TotalCount ?? 0);
+        int pageSize = Math.Max(1, response?.PageSize ?? _pageSize);
+        _pageSize = pageSize;
+        _page = response is null ? 1 : Math.Max(1, response.Page);
+        _totalPages = _serverTotalCount == 0
+            ? 1
+            : Math.Max(1, (int)Math.Ceiling(_serverTotalCount / (double)pageSize));
+        _stats = new TeacherStats(_serverTotalCount, 0, 0, 0, 0);
+        int start = (_page - 1) * pageSize;
+        PagedRows = mapped.Select((teacher, index) => new TeacherGridRow(start + index + 1, teacher)).ToList();
+        Items = mapped;
+        if (_selectedRow is not null && PagedRows.All(row => row.Teacher.Id != _selectedRow.Teacher.Id))
+        {
+            SelectedRow = null;
+        }
+
+        _hasPendingSearch = false;
+        if (response is not null)
+        {
+            StatusMessage = "عرض للقراءة فقط من الخادم. البحث والترقيم يعملان؛ التصفية التفصيلية والطباعة والتعديل غير متاحة.";
+        }
+
+        OnPropertyChanged(nameof(Stats));
+        OnPropertyChanged(nameof(ResolveTeacherOptions));
+        OnPropertyChanged(nameof(Items));
+        OnPropertyChanged(nameof(PagedRows));
+        OnPropertyChanged(nameof(Page));
+        OnPropertyChanged(nameof(PageSize));
+        OnPropertyChanged(nameof(TotalPages));
+        OnPropertyChanged(nameof(FilteredCount));
+        OnPropertyChanged(nameof(TotalCount));
+        OnPropertyChanged(nameof(CounterText));
+        OnPropertyChanged(nameof(RangeText));
+        OnPropertyChanged(nameof(PageText));
+        OnPropertyChanged(nameof(HasResults));
+        OnPropertyChanged(nameof(HasNoResults));
+        OnPropertyChanged(nameof(ShowPager));
+        _printCommand.NotifyCanExecuteChanged();
+        _pdfPreviewCommand.NotifyCanExecuteChanged();
+        _nextPageCommand.NotifyCanExecuteChanged();
+        _prevPageCommand.NotifyCanExecuteChanged();
+        _goToPageCommand.NotifyCanExecuteChanged();
+    }
+
+    private static TeacherListItem MapServerTeacher(TeacherListItemDto dto)
+    {
+        int id = dto.Id is > 0 and <= int.MaxValue ? (int)dto.Id : 0;
+        return new TeacherListItem(
+            id,
+            dto.FullName,
+            dto.Ppr,
+            Subject: dto.SubjectName,
+            Scope: TeacherScopeType.TeachingAssignment,
+            NeedsReview: false,
+            FunctionTitle: dto.FunctionName,
+            SpecialtySubject: dto.SubjectName);
     }
 
     /// <summary>H17: the page opened with an empty year and never loaded; seed it, then refresh.</summary>
@@ -492,9 +796,9 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
 
     public TeacherStats Stats => _stats;
 
-    public int FilteredCount => _filteredItems.Count;
+    public int FilteredCount => IsServerReadOnly ? _serverTotalCount : _filteredItems.Count;
 
-    public int TotalCount => _allItems.Count;
+    public int TotalCount => IsServerReadOnly ? _serverTotalCount : _allItems.Count;
 
     public string CounterText => _surplusOnly
         ? $"{FilteredCount} / {TotalCount} أستاذ (فائضون)"
@@ -504,13 +808,16 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
     {
         get
         {
-            if (_filteredItems.Count == 0)
+            int count = IsServerReadOnly ? _serverTotalCount : _filteredItems.Count;
+            if (count == 0 || (IsServerReadOnly && PagedRows.Count == 0))
             {
                 return string.Empty;
             }
 
             int from = ((_page - 1) * _pageSize) + 1;
-            int to = Math.Min(_page * _pageSize, _filteredItems.Count);
+            int to = IsServerReadOnly
+                ? Math.Min(from + PagedRows.Count - 1, count)
+                : Math.Min(_page * _pageSize, _filteredItems.Count);
             return $"{from}–{to} من {FilteredCount}";
         }
     }
@@ -536,6 +843,17 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
         {
             if (SetProperty(ref _pageSize, Math.Max(1, value)))
             {
+                if (IsServerReadOnly)
+                {
+                    _page = 1;
+                    if (_refreshCommand.CanExecute(null))
+                    {
+                        _refreshCommand.Execute(null);
+                    }
+
+                    return;
+                }
+
                 ResetAndApply();
             }
         }
@@ -636,6 +954,11 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
     /// </summary>
     public void ApplyFilters()
     {
+        if (IsServerReadOnly)
+        {
+            return;
+        }
+
         _hasPendingSearch = false;
         var query = new TeacherQuery(
             Text: _searchText,
@@ -674,13 +997,21 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
     /// <summary>Opens the Import Center (legacy agent-xml import shortcut).</summary>
     public async Task OpenImportCenterAsync(CancellationToken ct = default)
     {
-        if (_navigation is null)
+        if (_navigation is null || !CanAccessTeacherImport)
         {
             return;
         }
 
-        await _navigation.NavigateAsync("settings-imports", ct).ConfigureAwait(true);
+        NavigationParameter = new DirectoryFilters(
+            SearchText, GenderFilter, SubjectFilter, CadreFilter, SourceFilter, FunctionFilter, SurplusOnly);
+        await _navigation.NavigateAsync("settings-imports", ImportKind.PprTeachers, ct).ConfigureAwait(true);
     }
+
+    private bool CanAccessTeacherImport => _pilotSession is not { IsPilotMode: true }
+        || (_pilotSession?.Bootstrap is { } bootstrap
+            && bootstrap.SupportedPages.Contains("settings-imports", StringComparer.OrdinalIgnoreCase)
+            && bootstrap.AllowedPages.Contains("settings-imports", StringComparer.OrdinalIgnoreCase)
+            && bootstrap.GrantedCapabilities.Contains(Capability.ImportWrite.Name, StringComparer.OrdinalIgnoreCase));
 
     public bool ShowSeal
     {
@@ -691,7 +1022,7 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
     /// <summary>Prints every filtered teacher grouped by specialty (legacy full-list print).</summary>
     public async Task PrintAsync(CancellationToken ct = default)
     {
-        if (_printer is null)
+        if (IsServerReadOnly || _printer is null)
         {
             return;
         }
@@ -708,7 +1039,7 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
 
     public async Task PreviewPdfAsync(CancellationToken ct = default)
     {
-        if (_documents is null)
+        if (IsServerReadOnly || _documents is null)
         {
             return;
         }
@@ -795,11 +1126,40 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
             OnPropertyChanged(nameof(SurplusOnly));
         }
 
+        if (IsServerReadOnly)
+        {
+            _page = 1;
+            if (_refreshCommand.CanExecute(null))
+            {
+                _refreshCommand.Execute(null);
+            }
+
+            return;
+        }
+
         ResetAndApply();
     }
 
     public void SetPage(int page)
     {
+        if (IsServerReadOnly)
+        {
+            int clampedServerPage = Math.Clamp(page, 1, Math.Max(1, _totalPages));
+            if (clampedServerPage == _page)
+            {
+                return;
+            }
+
+            _page = clampedServerPage;
+            OnPropertyChanged(nameof(Page));
+            if (_refreshCommand.CanExecute(null))
+            {
+                _refreshCommand.Execute(null);
+            }
+
+            return;
+        }
+
         int clamped = TeacherListPaging.ClampPage(page, _totalPages);
         if (clamped == _page && PagedRows.Count > 0)
         {
@@ -839,6 +1199,16 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
     private void DebouncedApply()
     {
         _hasPendingSearch = true;
+        if (IsServerReadOnly)
+        {
+            _searchDebouncer.Debounce(async ct =>
+            {
+                _page = 1;
+                await RefreshAsync(ct).ConfigureAwait(true);
+            });
+            return;
+        }
+
         _searchDebouncer.Debounce(_ =>
         {
             ResetAndApply();
@@ -875,8 +1245,13 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
         return options;
     }
 
-    private async Task LoadUnresolvedAsync(CancellationToken ct)
+    private async Task LoadUnresolvedAsync(long generation, string year, CancellationToken ct)
     {
+        if (!IsCurrentRefresh(generation, year, ct))
+        {
+            return;
+        }
+
         if (_assignmentReview is null || !_assignmentReview.CanReview)
         {
             UnresolvedGroups = [];
@@ -885,16 +1260,23 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
 
         try
         {
-            UnresolvedGroups = await _assignmentReview.GetUnresolvedGradesAsync(ct)
+            IReadOnlyList<UnresolvedGradeGroup> groups = await _assignmentReview.GetUnresolvedGradesAsync(ct)
                 .ConfigureAwait(true);
+            if (IsCurrentRefresh(generation, year, ct))
+            {
+                UnresolvedGroups = groups;
+            }
         }
         catch (OperationCanceledException)
         {
         }
         catch (Exception ex)
         {
-            ReportError(ex);
-            UnresolvedGroups = [];
+            if (IsCurrentRefresh(generation, year, ct))
+            {
+                ReportError(ex);
+                UnresolvedGroups = [];
+            }
         }
     }
 
@@ -905,6 +1287,8 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
             return;
         }
 
+        long generation = Volatile.Read(ref _refreshGeneration);
+        string year = SchoolYear;
         using IDisposable busy = BeginBusy();
         ResolveGradeResult result = await _assignmentReview.ResolveGradesAsync(
             new ResolveGradeRequest(
@@ -922,7 +1306,7 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
 
         StatusMessage = $"تم حسم {result.Updated} سجل نقط وتوليد {result.SuggestionsCreated} اقتراح تعيين";
         _messages?.Toast(StatusMessage, MessageSeverity.Success);
-        await LoadUnresolvedAsync(ct).ConfigureAwait(true);
+        await LoadUnresolvedAsync(generation, year, ct).ConfigureAwait(true);
     }
 
     public async Task<bool> AddAsync(TeacherUpsert upsert, CancellationToken ct = default) =>
@@ -933,8 +1317,15 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
         await MutateAsync(token => _teachers.UpdateAsync(id, upsert with { SchoolYear = SchoolYear }, token), ct)
             .ConfigureAwait(true);
 
-    public async Task<bool> DeleteAsync(int id, CancellationToken ct = default) =>
-        await MutateAsync(token => _teachers.DeleteAsync(id, token), ct).ConfigureAwait(true);
+    public async Task<bool> DeleteAsync(int id, CancellationToken ct = default)
+    {
+        if (IsServerReadOnly)
+        {
+            return false;
+        }
+
+        return await MutateAsync(token => _teachers.DeleteAsync(id, token), ct).ConfigureAwait(true);
+    }
 
     /// <summary>
     /// Deletes the grid selection after a danger Confirm (Electron shows a
@@ -942,7 +1333,7 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
     /// </summary>
     public async Task<bool> DeleteSelectedAsync(CancellationToken ct = default)
     {
-        if (SelectedTeacher is null)
+        if (IsServerReadOnly || SelectedTeacher is null)
         {
             return false;
         }
@@ -958,6 +1349,11 @@ public sealed partial class TeachersViewModel : PageViewModel, Pencil2.App.Navig
     public async Task<bool> DeleteRowAsync(TeacherGridRow row, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(row);
+        if (IsServerReadOnly)
+        {
+            return false;
+        }
+
         if (!await ConfirmDeleteAsync(row.Teacher, ct).ConfigureAwait(true))
         {
             return false;

@@ -48,6 +48,9 @@ public sealed class TimetableTeacherEditViewModel : ObservableObject
     private string _selectedRoom = string.Empty;
     private bool _isNewRoom;
     private string _newRoomLabel = string.Empty;
+    private bool _isDeleteInProgress;
+    private bool _isClosed;
+    private CancellationTokenSource? _deleteConfirmCts;
 
     public string TeacherKey { get; }
     public string TeacherDisplayName { get; }
@@ -71,7 +74,7 @@ public sealed class TimetableTeacherEditViewModel : ObservableObject
     public event Action<bool>? RequestClose;
 
     public IRelayCommand SaveCommand { get; }
-    public IRelayCommand DeleteCommand { get; }
+    public IAsyncRelayCommand DeleteCommand { get; }
     public IRelayCommand CancelCommand { get; }
 
     public TimetableTeacherEditViewModel(
@@ -98,8 +101,8 @@ public sealed class TimetableTeacherEditViewModel : ObservableObject
         _messages = messages;
         _confirmDelete = confirmDelete;
 
-        SaveCommand = PageViewModel.CreateGuardedSyncCommand(_errorSink, Save);
-        DeleteCommand = PageViewModel.CreateGuardedSyncCommand(_errorSink, Delete, () => CanDelete);
+        SaveCommand = PageViewModel.CreateGuardedSyncCommand(_errorSink, Save, CanExecuteSave);
+        DeleteCommand = PageViewModel.CreateGuardedAsyncCommand(_errorSink, DeleteAsync, CanExecuteDelete);
         CancelCommand = PageViewModel.CreateGuardedSyncCommand(_errorSink, Cancel);
 
         // Populate Subjects
@@ -358,8 +361,17 @@ public sealed class TimetableTeacherEditViewModel : ObservableObject
         }
     }
 
+    private bool CanExecuteSave() => !_isClosed && !_isDeleteInProgress;
+
+    private bool CanExecuteDelete() => CanDelete && !_isClosed && !_isDeleteInProgress;
+
     private void Save()
     {
+        if (!CanExecuteSave())
+        {
+            return;
+        }
+
         ValidationErrors.Clear();
 
         // 1. Validate Subject
@@ -444,6 +456,8 @@ public sealed class TimetableTeacherEditViewModel : ObservableObject
 
         if (result.Success)
         {
+            _isClosed = true;
+            NotifyActionCommandsCanExecuteChanged();
             RequestClose?.Invoke(true);
         }
         else
@@ -465,50 +479,106 @@ public sealed class TimetableTeacherEditViewModel : ObservableObject
         }
     }
 
-    private void Delete()
+    private async Task DeleteAsync(CancellationToken _)
     {
-        if (_existingActivity is null)
+        if (_existingActivity is null || _isClosed || _isDeleteInProgress)
         {
             return;
         }
 
-        if (_confirmDelete is not null)
+        _isDeleteInProgress = true;
+        CancellationTokenSource? confirmCts = null;
+        NotifyActionCommandsCanExecuteChanged();
+        try
         {
-            if (!_confirmDelete())
+            if (_confirmDelete is not null)
             {
-                return;
+                if (!_confirmDelete())
+                {
+                    return;
+                }
             }
-        }
-        else if (_messages is not null)
-        {
-            ConfirmRequest request = new(
-                Title: "حذف الحصة",
-                Message: "هل تريد حذف هذه الحصة من جدول الحصص؟",
-                Type: ConfirmType.Danger,
-                ConfirmText: "حذف الحصة",
-                CancelText: "إلغاء");
-            ConfirmResult confirmation = _messages.ConfirmAsync(request).GetAwaiter().GetResult();
-            if (!confirmation.Confirmed)
+            else if (_messages is not null)
             {
-                return;
-            }
-        }
+                // A repeated command invocation must not cancel the open editor's confirmation.
+                confirmCts = new CancellationTokenSource();
+                _deleteConfirmCts = confirmCts;
+                CancellationToken confirmToken = confirmCts.Token;
 
-        TimetableApplyResult result = _workspace.DeleteLesson(_existingActivity);
-        if (result.Success)
-        {
-            RequestClose?.Invoke(true);
+                ConfirmRequest request = new(
+                    Title: "حذف الحصة",
+                    Message: "هل تريد حذف هذه الحصة من جدول الحصص؟",
+                    Type: ConfirmType.Danger,
+                    ConfirmText: "حذف الحصة",
+                    CancelText: "إلغاء");
+                ConfirmResult confirmation = await _messages.ConfirmAsync(request, confirmToken).ConfigureAwait(true);
+                if (!confirmation.Confirmed || confirmToken.IsCancellationRequested || _isClosed)
+                {
+                    return;
+                }
+            }
+
+            if (_isClosed)
+            {
+                return;
+            }
+
+            TimetableApplyResult result = _workspace.DeleteLesson(_existingActivity);
+            if (result.Success)
+            {
+                _isClosed = true;
+                RequestClose?.Invoke(true);
+            }
+            else
+            {
+                ValidationErrors.Clear();
+                ValidationErrors.Add(result.ErrorMessage ?? "فشل حذف الحصة.");
+                OnPropertyChanged(nameof(HasValidationErrors));
+            }
         }
-        else
+        finally
         {
-            ValidationErrors.Clear();
-            ValidationErrors.Add(result.ErrorMessage ?? "فشل حذف الحصة.");
-            OnPropertyChanged(nameof(HasValidationErrors));
+            _deleteConfirmCts = null;
+            confirmCts?.Dispose();
+            _isDeleteInProgress = false;
+            NotifyActionCommandsCanExecuteChanged();
         }
     }
 
     private void Cancel()
     {
+        if (_isClosed)
+        {
+            return;
+        }
+
+        _isClosed = true;
+        CancelPendingDeleteConfirmation();
+        NotifyActionCommandsCanExecuteChanged();
         RequestClose?.Invoke(false);
+    }
+
+    internal void OnDialogClosed()
+    {
+        bool wasClosed = _isClosed;
+        _isClosed = true;
+        CancelPendingDeleteConfirmation();
+        if (!wasClosed)
+        {
+            NotifyActionCommandsCanExecuteChanged();
+        }
+    }
+
+    private void CancelPendingDeleteConfirmation()
+    {
+        CancellationTokenSource? cts = _deleteConfirmCts;
+        _deleteConfirmCts = null;
+        cts?.Cancel();
+    }
+
+    private void NotifyActionCommandsCanExecuteChanged()
+    {
+        SaveCommand.NotifyCanExecuteChanged();
+        DeleteCommand.NotifyCanExecuteChanged();
     }
 }

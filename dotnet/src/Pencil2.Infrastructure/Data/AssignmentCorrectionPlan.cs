@@ -29,7 +29,7 @@ internal sealed class AssignmentCorrectionPlan : IDisposable, ICorrectionPlan
     private readonly int initialAssignmentCount;
     private readonly IReadOnlyList<SavedOtherAssignmentState> otherAssignmentsBaseline;
     private readonly HashSet<int> priorAuditIds;
-    private readonly IReadOnlyList<SavedAuditState> priorAuditsBaseline;
+    private readonly IReadOnlyList<SavedAuditSnapshot> priorAuditsBaseline;
     private readonly SavedTeacherState? teacherBaseline;
     private readonly IReadOnlyList<SavedGradeFingerprint> initialGradesBaseline;
 
@@ -38,7 +38,7 @@ internal sealed class AssignmentCorrectionPlan : IDisposable, ICorrectionPlan
     private bool auditRegistered;
     private bool completed;
     private SavedAssignmentRowState? savedRow;
-    private SavedAuditState? savedAudit;
+    private SavedAuditSnapshot? savedAudit;
 
     private AssignmentCorrectionPlan(
         Pencil2DbContext context,
@@ -52,7 +52,7 @@ internal sealed class AssignmentCorrectionPlan : IDisposable, ICorrectionPlan
         int initialAssignmentCount,
         IReadOnlyList<SavedOtherAssignmentState> otherAssignmentsBaseline,
         HashSet<int> priorAuditIds,
-        IReadOnlyList<SavedAuditState> priorAuditsBaseline,
+        IReadOnlyList<SavedAuditSnapshot> priorAuditsBaseline,
         SavedTeacherState? teacherBaseline,
         IReadOnlyList<SavedGradeFingerprint> initialGradesBaseline)
     {
@@ -150,8 +150,7 @@ internal sealed class AssignmentCorrectionPlan : IDisposable, ICorrectionPlan
             .Where(a => a.EntityType == "TeacherTeachingAssignment" && a.EntityId == targetEntityId)
             .ToListAsync(ct).ConfigureAwait(false);
         var priorAuditIds = priorAudits.Select(a => a.Id).ToHashSet();
-        var priorAuditsBaseline = priorAudits.Select(a => new SavedAuditState(
-            a.Id, a.UtcAt, a.ActorUserId, a.Action, a.EntityType, a.EntityId, a.CycleCode, a.Reason, a.BeforeJson, a.AfterJson)).ToList();
+        var priorAuditsBaseline = priorAudits.Select(SavedAuditSnapshot.From).ToList();
 
         // Freeze other assignments for this teacher and year
         List<TeacherTeachingAssignment> teacherAssignments = await context.Set<TeacherTeachingAssignment>().AsNoTracking()
@@ -310,10 +309,10 @@ internal sealed class AssignmentCorrectionPlan : IDisposable, ICorrectionPlan
             .ToListAsync(ct)
             .ConfigureAwait(false);
 
-        foreach (SavedAuditState baseline in priorAuditsBaseline)
+        foreach (SavedAuditSnapshot baseline in priorAuditsBaseline)
         {
             AuditLogEntry? existing = currentAudits.SingleOrDefault(a => a.Id == baseline.Id);
-            if (existing is null || !MatchesSavedAudit(existing, baseline))
+            if (existing is null || !baseline.Matches(existing))
             {
                 throw new InvalidOperationException("Prior assignment audit evidence was altered or removed.");
             }
@@ -410,17 +409,7 @@ internal sealed class AssignmentCorrectionPlan : IDisposable, ICorrectionPlan
             request.Confidence,
             expectedIsActive);
 
-        savedAudit = new SavedAuditState(
-            audit.Id,
-            audit.UtcAt,
-            audit.ActorUserId,
-            audit.Action,
-            audit.EntityType,
-            audit.EntityId,
-            audit.CycleCode,
-            audit.Reason,
-            audit.BeforeJson,
-            audit.AfterJson);
+        savedAudit = SavedAuditSnapshot.From(audit);
 
         completed = true;
         confirmation.RequireValid();
@@ -523,17 +512,17 @@ internal sealed class AssignmentCorrectionPlan : IDisposable, ICorrectionPlan
             .Where(a => a.EntityType == "TeacherTeachingAssignment" && a.EntityId == entityId)
             .ToList();
 
-        foreach (SavedAuditState baseline in priorAuditsBaseline)
+        foreach (SavedAuditSnapshot baseline in priorAuditsBaseline)
         {
             AuditLogEntry? existing = actualAudits.SingleOrDefault(a => a.Id == baseline.Id);
-            if (existing is null || !MatchesSavedAudit(existing, baseline))
+            if (existing is null || !baseline.Matches(existing))
             {
                 throw new InvalidOperationException("Prior assignment audit evidence changed before final commit.");
             }
         }
 
         List<AuditLogEntry> newAudits = actualAudits.Where(a => !priorAuditIds.Contains(a.Id)).ToList();
-        if (newAudits.Count != 1 || newAudits[0].Id != savedAudit.Id || !MatchesSavedAudit(newAudits[0], savedAudit))
+        if (newAudits.Count != 1 || newAudits[0].Id != savedAudit.Id || !savedAudit.Matches(newAudits[0]))
         {
             throw new InvalidOperationException("The persisted assignment audit changed before final commit.");
         }
@@ -628,18 +617,6 @@ internal sealed class AssignmentCorrectionPlan : IDisposable, ICorrectionPlan
         && string.Equals(actual.DecidedAt, saved.DecidedAt, StringComparison.Ordinal)
         && string.Equals(actual.Confidence, saved.Confidence, StringComparison.Ordinal)
         && actual.IsActive == saved.IsActive;
-
-    private static bool MatchesSavedAudit(AuditLogEntry actual, SavedAuditState saved) =>
-        actual.Id == saved.Id
-        && actual.UtcAt == saved.UtcAt
-        && actual.ActorUserId == saved.ActorUserId
-        && actual.Action == saved.Action
-        && actual.EntityType == saved.EntityType
-        && actual.EntityId == saved.EntityId
-        && actual.CycleCode == saved.CycleCode
-        && actual.Reason == saved.Reason
-        && actual.BeforeJson == saved.BeforeJson
-        && actual.AfterJson == saved.AfterJson;
 
     private static SavedTeacherState FromTeacher(Teacher t) =>
         new(
@@ -784,18 +761,6 @@ internal sealed class AssignmentCorrectionPlan : IDisposable, ICorrectionPlan
         string? DecidedAt,
         string Confidence,
         bool IsActive);
-
-    private sealed record SavedAuditState(
-        int Id,
-        DateTime UtcAt,
-        long? ActorUserId,
-        AuditAction Action,
-        string EntityType,
-        string EntityId,
-        string? CycleCode,
-        string? Reason,
-        string? BeforeJson,
-        string? AfterJson);
 
     private sealed record SavedOtherAssignmentState(
         int Id,

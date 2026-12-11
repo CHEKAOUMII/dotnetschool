@@ -1141,7 +1141,7 @@ public sealed class RepositoryRoundTripTests
 
 
 
-            await letters.MarkPrintedAsync(letterId, "C");
+            await letters.MarkPrintedAsync(letterId, "2025-2026", "C");
 
             CorrespondenceLetterDto printed = (await letters.ListByYearAsync("2025-2026", "C"))
 
@@ -1149,7 +1149,7 @@ public sealed class RepositoryRoundTripTests
 
             Assert.True(printed.Printed);
 
-            await letters.MarkPrintedAsync(0, "C");
+            await letters.MarkPrintedAsync(0, "2025-2026", "C");
 
 
 

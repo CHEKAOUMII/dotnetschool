@@ -1,0 +1,337 @@
+using System.Globalization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Microsoft.Extensions.Primitives;
+using Pencil2.Application.Auth;
+using Pencil2.Contracts;
+using Pencil2.Domain.Identity;
+using Pencil2.Infrastructure.Data;
+using Pencil2.Server.Reliability;
+
+namespace Pencil2.Server.Security;
+
+/// <summary>
+/// Stamps client/config version headers on every response, enforces minimum client version,
+/// authenticates opaque session tokens, validates requested cycle access, and binds ambient request identity.
+/// </summary>
+public sealed class ServerContextMiddleware(RequestDelegate next)
+{
+    private readonly RequestDelegate _next = next ?? throw new ArgumentNullException(nameof(next));
+
+    public async Task InvokeAsync(
+        HttpContext context,
+        IOpaqueSessionStore sessionStore,
+        IDbContextFactory<Pencil2DbContext> dbContextFactory,
+        ServerRequestContextAccessor requestContextAccessor,
+        AmbientCurrentUser ambientCurrentUser,
+        IConfigVersionService configVersion,
+        IOptions<ServerOptions> options)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(sessionStore);
+        ArgumentNullException.ThrowIfNull(dbContextFactory);
+        ArgumentNullException.ThrowIfNull(requestContextAccessor);
+        ArgumentNullException.ThrowIfNull(ambientCurrentUser);
+        ArgumentNullException.ThrowIfNull(configVersion);
+        ArgumentNullException.ThrowIfNull(options);
+
+        ServerOptions serverOptions = options.Value;
+        bool isExempt = IsExemptRoute(context.Request.Path);
+        bool hideConfigVersion = IsHealthRoute(context.Request.Path)
+            && context.RequestServices.GetRequiredService<IHostEnvironment>().IsProduction();
+        TryStampVersionHeaders(context.Response, serverOptions, configVersion, isExempt, hideConfigVersion);
+
+        context.Response.OnStarting(() =>
+        {
+            TryStampVersionHeaders(context.Response, serverOptions, configVersion, isExempt, hideConfigVersion);
+            return Task.CompletedTask;
+        });
+
+        List<string> appVersions = ReadHeaderValues(context.Request.Headers, Pencil2HttpHeaders.AppVersion);
+        foreach (string rawAppVersion in appVersions)
+        {
+            if (!Version.TryParse(rawAppVersion, out Version? clientVersion))
+            {
+                await WriteErrorAsync(
+                    context,
+                    StatusCodes.Status400BadRequest,
+                    "APP_VERSION_INVALID",
+                    $"Header '{Pencil2HttpHeaders.AppVersion}' value '{rawAppVersion}' is not a valid version.")
+                    .ConfigureAwait(false);
+                return;
+            }
+
+            if (Version.TryParse(serverOptions.MinClientVersion, out Version? minVersion)
+                && clientVersion < minVersion)
+            {
+                await WriteErrorAsync(
+                    context,
+                    StatusCodes.Status426UpgradeRequired,
+                    "APP_VERSION_OUTDATED",
+                    $"Client version '{clientVersion}' is below the minimum supported version '{serverOptions.MinClientVersion}'.")
+                    .ConfigureAwait(false);
+                return;
+            }
+        }
+
+        if (isExempt)
+        {
+            await _next(context).ConfigureAwait(false);
+            return;
+        }
+
+        string? rawToken = ReadOptionalHeader(context.Request.Headers, Pencil2HttpHeaders.SessionToken);
+        if (rawToken is null)
+        {
+            await WriteErrorAsync(
+                context,
+                StatusCodes.Status401Unauthorized,
+                "UNAUTHENTICATED",
+                "Authentication session token is required.")
+                .ConfigureAwait(false);
+            return;
+        }
+
+        OpaqueSessionRecord? session = await sessionStore
+            .ValidateAndTouchAsync(rawToken, context.RequestAborted)
+            .ConfigureAwait(false);
+        if (session is null)
+        {
+            await WriteErrorAsync(
+                context,
+                StatusCodes.Status401Unauthorized,
+                "UNAUTHENTICATED",
+                "Session token is invalid or expired.")
+                .ConfigureAwait(false);
+            return;
+        }
+
+        if (appVersions.Count == 0)
+        {
+            await WriteErrorAsync(
+                context,
+                StatusCodes.Status400BadRequest,
+                "APP_VERSION_REQUIRED",
+                $"Header '{Pencil2HttpHeaders.AppVersion}' is required.")
+                .ConfigureAwait(false);
+            return;
+        }
+
+        // Validate live account state (disabled, password-change required, role, and cycle grants)
+        // on every request so a direct account change takes effect on active tokens.
+        LiveAuthorization live = await RefreshLiveAuthorizationAsync(
+            dbContextFactory, session, context.RequestAborted).ConfigureAwait(false);
+        if (live.Session is null)
+        {
+            await sessionStore.RevokeAsync(rawToken, context.RequestAborted).ConfigureAwait(false);
+            if (live.PasswordChangeRequired)
+            {
+                await WriteErrorAsync(
+                    context,
+                    StatusCodes.Status403Forbidden,
+                    LoginService.PasswordChangeRequiredCode,
+                    "Password change is required before this session can continue.")
+                    .ConfigureAwait(false);
+            }
+            else
+            {
+                await WriteErrorAsync(
+                    context,
+                    StatusCodes.Status401Unauthorized,
+                    "ACCOUNT_DISABLED",
+                    "User account is disabled or no longer active.")
+                    .ConfigureAwait(false);
+            }
+
+            return;
+        }
+
+        session = live.Session;
+
+        string? requestedCycle = ReadOptionalHeader(context.Request.Headers, Pencil2HttpHeaders.CycleCode);
+        string? activeCycleCode;
+        if (requestedCycle is not null)
+        {
+            if (!IsCycleAuthorized(session, requestedCycle))
+            {
+                await WriteErrorAsync(
+                    context,
+                    StatusCodes.Status403Forbidden,
+                    "CYCLE_FORBIDDEN",
+                    "The active session is not authorized for the requested education cycle.")
+                    .ConfigureAwait(false);
+                return;
+            }
+
+            activeCycleCode = requestedCycle;
+        }
+        else if (session.AllowedCycles.Count == 1)
+        {
+            activeCycleCode = session.AllowedCycles[0];
+        }
+        else
+        {
+            activeCycleCode = null;
+        }
+
+        string? selectedSchoolYear = ReadOptionalHeader(context.Request.Headers, Pencil2HttpHeaders.SchoolYear);
+        string? operationId = ReadOptionalHeader(context.Request.Headers, Pencil2HttpHeaders.OperationId);
+
+        ServerRequestContext requestContext = new(session, activeCycleCode, selectedSchoolYear, operationId);
+        using IDisposable userScope = ambientCurrentUser.BeginScope(new RequestCurrentUser(session.UserId, session.UserName));
+        using IDisposable requestScope = requestContextAccessor.BeginScope(requestContext);
+
+        await _next(context).ConfigureAwait(false);
+    }
+
+    private readonly record struct LiveAuthorization(OpaqueSessionRecord? Session, bool PasswordChangeRequired);
+
+    private static async Task<LiveAuthorization> RefreshLiveAuthorizationAsync(
+        IDbContextFactory<Pencil2DbContext> dbContextFactory,
+        OpaqueSessionRecord session,
+        CancellationToken ct)
+    {
+        await using Pencil2DbContext db = await dbContextFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        UserAccount? user = await db.Users.AsNoTracking()
+            .FirstOrDefaultAsync(u => u.Id == session.UserId, ct)
+            .ConfigureAwait(false);
+        if (user is null || user.Disabled)
+        {
+            return new LiveAuthorization(null, PasswordChangeRequired: false);
+        }
+
+        if (user.MustChangePassword)
+        {
+            return new LiveAuthorization(null, PasswordChangeRequired: true);
+        }
+
+        string liveRole = Roles.ResolveRole(user.Role);
+        IReadOnlyList<string> liveCycles;
+        if (CycleAccess.HasFullCycleAccess(liveRole))
+        {
+            liveCycles =
+            [
+                Pencil2.Domain.Grading.CycleCodes.Primary,
+                Pencil2.Domain.Grading.CycleCodes.Collegial,
+                Pencil2.Domain.Grading.CycleCodes.Qualifiant,
+            ];
+        }
+        else
+        {
+            List<string> granted = await db.UserCycleAccess.AsNoTracking()
+                .Where(a => a.UserId == user.Id)
+                .Select(a => a.CycleCode)
+                .ToListAsync(ct)
+                .ConfigureAwait(false);
+            liveCycles = granted
+                .Where(static c => !string.IsNullOrWhiteSpace(c))
+                .Select(static c => c.Trim())
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(static c => c, StringComparer.Ordinal)
+                .ToArray();
+        }
+
+        return new LiveAuthorization(session with
+        {
+            UserName = user.Name,
+            Email = user.Email,
+            Role = liveRole,
+            AllowedCycles = liveCycles,
+        }, PasswordChangeRequired: false);
+    }
+
+    private static bool IsExemptRoute(PathString path) =>
+        IsHealthRoute(path)
+        || path.Equals("/api/v1/auth/login", StringComparison.OrdinalIgnoreCase)
+        || path.Equals("/api/v1/auth/change-password", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsHealthRoute(PathString path) =>
+        path.Equals("/healthz", StringComparison.OrdinalIgnoreCase)
+        || path.Equals("/readyz", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsCycleAuthorized(OpaqueSessionRecord session, string cycleCode) =>
+        CycleAccess.HasFullCycleAccess(session.Role)
+        || session.AllowedCycles.Contains(cycleCode, StringComparer.Ordinal);
+
+    private static List<string> ReadHeaderValues(IHeaderDictionary headers, string headerName)
+    {
+        if (!headers.TryGetValue(headerName, out StringValues values) || values.Count == 0)
+        {
+            return [];
+        }
+
+        List<string> parsed = new(values.Count);
+        for (int i = 0; i < values.Count; i++)
+        {
+            string? value = values[i];
+            if (string.IsNullOrWhiteSpace(value))
+            {
+                continue;
+            }
+
+            foreach (string part in value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                parsed.Add(part);
+            }
+        }
+
+        return parsed;
+    }
+
+    private static string? ReadOptionalHeader(IHeaderDictionary headers, string headerName)
+    {
+        if (!headers.TryGetValue(headerName, out StringValues values))
+        {
+            return null;
+        }
+
+        for (int i = 0; i < values.Count; i++)
+        {
+            string? value = values[i];
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                return value.Trim();
+            }
+        }
+
+        return null;
+    }
+
+    private static void TryStampVersionHeaders(
+        HttpResponse response,
+        ServerOptions serverOptions,
+        IConfigVersionService configVersion,
+        bool tolerateDbFailure,
+        bool hideConfigVersion)
+    {
+        response.Headers[Pencil2HttpHeaders.AppMinVersion] = serverOptions.MinClientVersion;
+        if (hideConfigVersion)
+        {
+            return;
+        }
+
+        try
+        {
+            response.Headers[Pencil2HttpHeaders.ConfigVersion] =
+                configVersion.CurrentVersion.ToString(CultureInfo.InvariantCulture);
+        }
+        catch (Exception) when (tolerateDbFailure)
+        {
+            // Keep liveness/exempt probes independent of database availability or unprovisioned schema.
+        }
+    }
+
+    private static async Task WriteErrorAsync(
+        HttpContext context,
+        int statusCode,
+        string code,
+        string message)
+    {
+        context.Response.StatusCode = statusCode;
+        ApiErrorResponse error = new(code, message, TraceId: context.TraceIdentifier);
+        await context.Response
+            .WriteAsJsonAsync(error, cancellationToken: context.RequestAborted)
+            .ConfigureAwait(false);
+    }
+}

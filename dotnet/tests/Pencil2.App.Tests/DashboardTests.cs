@@ -31,7 +31,7 @@ public sealed class DashboardTests
         public Task<DashboardSnapshot> GetSnapshotAsync(
             string schoolYear, string cycleCode, CancellationToken ct = default) =>
             Task.FromResult(new DashboardSnapshot(
-                new JourneySummary(2, 2, 2, 2, 1),
+                new JourneySummary(3, 3, 2, 2, 1),
                 [new AgeBucket(15, 1, 0, CriticalCount: 1)],
                 [],
                 [new RiskCohort(
@@ -39,7 +39,7 @@ public sealed class DashboardTests
                     "المتجاوزون للسن / الأكثر تكراراً",
                     "ملاحظة",
                     2,
-                    100) { IsAgeRisk = true, WithinCompulsoryAgeCount = 2 }],
+                    67) { IsAgeRisk = true, WithinCompulsoryAgeCount = 2 }],
                 [])
             {
                 LevelBreakdowns =
@@ -144,7 +144,7 @@ public sealed class DashboardTests
             DashboardSnapshot snapshot = await host.Services.GetRequiredService<IDashboardQuery>()
                 .GetSnapshotAsync(year, cycle);
 
-            Assert.Equal(new JourneySummary(4, 2, 2, 2, 2), snapshot.Summary);
+            Assert.Equal(new JourneySummary(4, 2, 2, 2, 2) { NotEnrolled = 1 }, snapshot.Summary);
             Assert.Equal([new AgeBucket(15, 1, 1, CriticalCount: 2)], snapshot.Ages);
             Assert.Empty(snapshot.Ratios);
             Assert.Equal(
@@ -156,6 +156,36 @@ public sealed class DashboardTests
             Assert.Equal(25, snapshot.Risks[1].WidthPercent);
             Assert.Equal(1, snapshot.Risks[2].Value);
             Assert.Equal(3, snapshot.Milestones.Count);
+        }
+    }
+
+    [Fact]
+    public async Task DashboardCountsOnlyCanonicalActiveStudentsAsEnrolled()
+    {
+        (TestHost host, string year, string cycle) = await SignedInHostAsync();
+        using (host)
+        {
+            IStudentRepository repo = host.Services.GetRequiredService<IStudentRepository>();
+            int now = DateTime.UtcNow.Year;
+            await repo.InsertAsync(NewStudent("STATUS-A1", year, cycle, "ذكر", now - 15, "1A"));
+            await repo.InsertAsync(NewStudent("STATUS-I1", year, cycle, "أنثى", now - 15, "1A", StudentStatus.Inactive));
+            await repo.InsertAsync(NewStudent("STATUS-T1", year, cycle, "ذكر", now - 16, "2B", StudentStatus.TransferredIn));
+            await repo.InsertAsync(NewStudent("STATUS-N1", year, cycle, "أنثى", now - 16, "2B", StudentStatus.NotEnrolled));
+
+            DashboardSnapshot snapshot = await host.Services.GetRequiredService<IDashboardQuery>()
+                .GetSnapshotAsync(year, cycle);
+
+            Assert.Equal(4, snapshot.Summary.Total);
+            Assert.Equal(1, snapshot.Summary.Active);
+            Assert.Equal(1, snapshot.Risks.Single(r => r.Level == RiskLevel.Warning).Value);
+
+            LevelBreakdown levelOne = Assert.Single(snapshot.LevelBreakdowns, level => level.LevelCode == "1");
+            Assert.Equal(1, levelOne.ActiveStudents);
+            Assert.Equal(0, levelOne.NotEnrolledStudents);
+
+            LevelBreakdown levelTwo = Assert.Single(snapshot.LevelBreakdowns, level => level.LevelCode == "2");
+            Assert.Equal(0, levelTwo.ActiveStudents);
+            Assert.Equal(1, levelTwo.NotEnrolledStudents);
         }
     }
 
@@ -229,8 +259,12 @@ public sealed class DashboardTests
                 navigation);
             await ((IAsyncRelayCommand)vm.RefreshCommand).ExecuteAsync(null);
             Assert.Equal(2, Assert.Single(vm.Risks).Value);
+            Assert.Same(Assert.Single(vm.Risks), vm.AgeRisk);
+            Assert.Equal($"{2 * 100d / 3:0.#}% من التلاميذ المسجلين", vm.AgeRiskRateText);
             vm.SelectLevelCommand.Execute("1");
             RiskCohort cohort = Assert.Single(vm.Risks);
+            Assert.Same(cohort, vm.AgeRisk);
+            Assert.Equal("100% من التلاميذ المسجلين", vm.AgeRiskRateText);
             Assert.Equal(1, cohort.Value);
             Assert.Equal(1, cohort.WithinCompulsoryAgeCount);
             await vm.OpenAgeRiskStudentsCommand.ExecuteAsync(cohort);
@@ -334,6 +368,47 @@ public sealed class DashboardTests
     }
 
     [Fact]
+    public async Task SelectedEducationLevelShowsItsEnrollmentAndEmptySubjectRatios()
+    {
+        (TestHost host, string year, string cycle) = await SignedInHostAsync();
+        using (host)
+        {
+            IStudentRepository students = host.Services.GetRequiredService<IStudentRepository>();
+            int now = DateTime.UtcNow.Year;
+            await students.InsertAsync(NewStudent("SCOPE-1", year, cycle, "ذكر", now - 13, "1A"));
+            await students.InsertAsync(NewStudent("SCOPE-2", year, cycle, "أنثى", now - 13, "2B"));
+            await students.InsertAsync(NewStudent("SCOPE-3", year, cycle, "ذكر", now - 24, "2B", StudentStatus.NotEnrolled));
+            await students.InsertAsync(NewStudent("SCOPE-4", year, cycle, "أنثى", now - 24, "2B", StudentStatus.Dropout));
+            await host.Services.GetRequiredService<Pencil2.Application.ImportCenter.ITimetableDataStore>()
+                .UpsertAsync(year, cycle, """
+                    {"version":4,"activities":[{
+                      "id":"math-1","teacherKey":"tafwij:math","subject":"الرياضيات","subjectCode":"MATH",
+                      "students":"1A","classes":["1A"],"day":"الاثنين","period":"morning","startSlot":"H1","duration":1
+                    }]}
+                    """);
+
+            var dashboard = (DashboardViewModel)PageViewModelFactory.Create(host.Services, typeof(DashboardViewModel));
+            await ((IAsyncRelayCommand)dashboard.RefreshCommand).ExecuteAsync(null);
+
+            Assert.True(dashboard.HasRatioData);
+            dashboard.SelectLevelCommand.Execute("2");
+
+            Assert.Equal("1", dashboard.ActiveText);
+            Assert.Equal("التحاق 33%", dashboard.EnrollmentRateBadge);
+            Assert.Equal("1 غير ملتحقين", dashboard.UnjoinedSummary);
+            Assert.False(dashboard.HasRatioData);
+            Assert.Empty(dashboard.SubjectRatios);
+            Assert.Equal(0, dashboard.OverAgeCount);
+            Assert.Equal(1, Assert.Single(dashboard.AgeBars).Females);
+
+            dashboard.SelectLevelCommand.Execute("1");
+            Assert.Equal("0 غير ملتحقين", dashboard.UnjoinedSummary);
+            Assert.Single(dashboard.SubjectRatios);
+            Assert.Equal(0, dashboard.OverAgeCount);
+        }
+    }
+
+    [Fact]
     public async Task HomePageComputesSubjectRatiosFromTimetableAndCrossFiltersByLevel()
     {
         (TestHost host, string year, string cycle) = await SignedInHostAsync();
@@ -399,19 +474,15 @@ public sealed class DashboardTests
 
             Assert.True(vm.HasRatioData);
             Assert.Equal(2, vm.SubjectRatios.Count);
-            Assert.Equal("نسبة الطلاب حسب المادة", vm.SubjectCardTitle);
+            Assert.Equal("نسبة الطلاب لكل معلم", vm.SubjectCardTitle);
 
             SubjectRatioItem math = Assert.Single(vm.SubjectRatios, r => r.Subject == "الرياضيات");
-            Assert.Equal("100% (4 تلميذ)", math.PrimaryMetricText);
-            Assert.Equal("4 تلميذ/أستاذ", math.SecondaryMetricText);
+            Assert.Equal("4 تلميذ/أستاذ", math.PrimaryMetricText);
+            Assert.Equal("100% (4 تلميذ)", math.SecondaryMetricText);
 
             SubjectRatioItem physics = Assert.Single(vm.SubjectRatios, r => r.Subject == "الفيزياء والكيمياء");
-            Assert.Equal("50% (2 تلميذ)", physics.PrimaryMetricText);
-
-            // Switch to per-teacher view mode
-            vm.SetSubjectViewModeCommand.Execute("teachers");
-            Assert.Equal("نسبة الطلاب لكل معلم حسب المادة", vm.SubjectCardTitle);
-            Assert.Equal("4 تلميذ/أستاذ", vm.SubjectRatios.First(r => r.Subject == "الرياضيات").PrimaryMetricText);
+            Assert.Equal("2 تلميذ/أستاذ", physics.PrimaryMetricText);
+            Assert.Equal("50% (2 تلميذ)", physics.SecondaryMetricText);
 
             // Cross-filter by Level 1 ("1A" only has Math, not Physics)
             vm.SelectLevelCommand.Execute("1");
@@ -419,14 +490,14 @@ public sealed class DashboardTests
             Assert.Equal("الرياضيات", vm.SubjectRatios[0].Subject);
 
             Assert.True(vm.AreAllRisksZero);
-            Assert.True(vm.ShowCompactZeroRisksBar);
+            Assert.Equal(4, vm.MobilityRisks.Count());
+            Assert.False(vm.ShowZeroRiskDetails);
+            vm.ToggleExpandZeroRiskCardsCommand.Execute(null);
+            Assert.True(vm.ShowZeroRiskDetails);
 
             vm.ResetLevelFilterCommand.Execute(null);
             Assert.False(vm.AreAllRisksZero);
-            Assert.False(vm.ShowCompactZeroRisksBar);
-            vm.ToggleExpandZeroRiskCardsCommand.Execute(null);
-            Assert.False(vm.ShowCompactZeroRisksBar);
-            Assert.True(vm.ShowFullRiskCards);
+            Assert.False(vm.ShowZeroRiskDetails);
         }
     }
 
@@ -447,7 +518,6 @@ public sealed class DashboardTests
             Assert.True(vm.ClearSelectedAgeBarCommand.CanExecute(null));
             Assert.True(vm.SelectLevelCommand.CanExecute(null));
             Assert.True(vm.ResetLevelFilterCommand.CanExecute(null));
-            Assert.True(vm.SetSubjectViewModeCommand.CanExecute(null));
             Assert.True(vm.ToggleExpandZeroRiskCardsCommand.CanExecute(null));
 
             vm.SetAgeGenderFilterCommand.Execute("males");
@@ -476,11 +546,6 @@ public sealed class DashboardTests
             Assert.True(vm.IsLevelFiltered);
             vm.ResetLevelFilterCommand.Execute(null);
             Assert.False(vm.IsLevelFiltered);
-
-            vm.SetSubjectViewModeCommand.Execute("teachers");
-            Assert.Equal("نسبة الطلاب لكل معلم حسب المادة", vm.SubjectCardTitle);
-            vm.SetSubjectViewModeCommand.Execute(null);
-            Assert.Equal("نسبة الطلاب حسب المادة", vm.SubjectCardTitle);
 
             bool initialExpanded = vm.ExpandZeroRiskCards;
             vm.ToggleExpandZeroRiskCardsCommand.Execute(null);

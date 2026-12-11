@@ -1,0 +1,9 @@
+<Project>
+  <PropertyGroup>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\..\src\Pencil2.Domain\Pencil2.Domain.csproj" />
+    <Compile Include="$(MSBuildThisFileDirectory)..\..\src\Pencil2.Application\Auth\Roles.cs" />
+  </ItemGroup>
+</Project>

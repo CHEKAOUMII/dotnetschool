@@ -1,0 +1,603 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/ImportCenter/",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "importcenter-rs",
+  "exports": [
+    {
+      "name": "ExtractCoverage",
+      "file": "src/Pencil2.Application/ImportCenter/DepartedStudentsDetector.cs",
+      "line": 13,
+      "params": [
+        {
+          "name": "fileRows",
+          "ts_type": "({ RowNumber: int; Values: Record<string, string | undefined> })[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "IEnumerable<ImportRow>"
+        }
+      ],
+      "returns": "{ FileCodes: string[]; CoveredSections: string[] }",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "StudentRosterCoverage",
+      "prototype": "Pencil2.Application.ImportCenter.DepartedStudentsDetector.ExtractCoverage(IEnumerable<ImportRow> fileRows)"
+    },
+    {
+      "name": "MessageKey",
+      "file": "src/Pencil2.Application/ImportCenter/ImportErrorCodes.cs",
+      "line": 105,
+      "params": [
+        {
+          "name": "code",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.ImportCenter.ImportErrorCodes.MessageKey(string code)"
+    },
+    {
+      "name": "ToLatinDigits",
+      "file": "src/Pencil2.Application/ImportCenter/ImportNormalizer.cs",
+      "line": 30,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.ImportCenter.ImportNormalizer.ToLatinDigits(string? value)"
+    },
+    {
+      "name": "NormalizeKey",
+      "file": "src/Pencil2.Application/ImportCenter/ImportNormalizer.cs",
+      "line": 51,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.ImportCenter.ImportNormalizer.NormalizeKey(string? value)"
+    },
+    {
+      "name": "FoldArabic",
+      "file": "src/Pencil2.Application/ImportCenter/ImportNormalizer.cs",
+      "line": 84,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.ImportCenter.ImportNormalizer.FoldArabic(string? value)"
+    },
+    {
+      "name": "NormalizeSchoolName",
+      "file": "src/Pencil2.Application/ImportCenter/ImportNormalizer.cs",
+      "line": 112,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.ImportCenter.ImportNormalizer.NormalizeSchoolName(string? value)"
+    },
+    {
+      "name": "NormalizeSchoolYear",
+      "file": "src/Pencil2.Application/ImportCenter/ImportNormalizer.cs",
+      "line": 139,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string?",
+      "prototype": "Pencil2.Application.ImportCenter.ImportNormalizer.NormalizeSchoolYear(string? value)"
+    },
+    {
+      "name": "CycleLabelAr",
+      "file": "src/Pencil2.Application/ImportCenter/ImportPreflight.cs",
+      "line": 683,
+      "params": [
+        {
+          "name": "cycleCode",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.ImportCenter.ImportPreflight.CycleLabelAr(string? cycleCode)"
+    },
+    {
+      "name": "DetectCycleFromLevelLabel",
+      "file": "src/Pencil2.Application/ImportCenter/ImportPreflight.cs",
+      "line": 712,
+      "params": [
+        {
+          "name": "levelLabel",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string?",
+      "prototype": "Pencil2.Application.ImportCenter.ImportPreflight.DetectCycleFromLevelLabel(string? levelLabel)"
+    },
+    {
+      "name": "GetStudentTemplate",
+      "file": "src/Pencil2.Application/ImportCenter/MassarTemplateMatcher.cs",
+      "line": 129,
+      "params": [],
+      "returns": "{ Id: string; Kind: string; Description: string; SheetPatterns: string[]; MaxHeaderScanRows: int; Metadata: Record<string, string[]>; Columns: Record<string, string[]>; RequiredColumns: string[] }",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "TemplateDefinition",
+      "prototype": "Pencil2.Application.ImportCenter.MassarTemplateMatcher.GetStudentTemplate()"
+    },
+    {
+      "name": "AliasScore",
+      "file": "src/Pencil2.Application/ImportCenter/MassarTemplateMatcher.cs",
+      "line": 153,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        },
+        {
+          "name": "aliases",
+          "ts_type": "string[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "IEnumerable<string>"
+        }
+      ],
+      "returns": "int",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "int",
+      "prototype": "Pencil2.Application.ImportCenter.MassarTemplateMatcher.AliasScore(string? value, IEnumerable<string> aliases)"
+    },
+    {
+      "name": "MatchesAlias",
+      "file": "src/Pencil2.Application/ImportCenter/MassarTemplateMatcher.cs",
+      "line": 183,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        },
+        {
+          "name": "aliases",
+          "ts_type": "string[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "IEnumerable<string>"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "bool",
+      "prototype": "Pencil2.Application.ImportCenter.MassarTemplateMatcher.MatchesAlias(string? value, IEnumerable<string> aliases)"
+    },
+    {
+      "name": "IsOnlyAlias",
+      "file": "src/Pencil2.Application/ImportCenter/MassarTemplateMatcher.cs",
+      "line": 186,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        },
+        {
+          "name": "aliases",
+          "ts_type": "string[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "IEnumerable<string>"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "bool",
+      "prototype": "Pencil2.Application.ImportCenter.MassarTemplateMatcher.IsOnlyAlias(string? value, IEnumerable<string> aliases)"
+    },
+    {
+      "name": "FindHeaderIndex",
+      "file": "src/Pencil2.Application/ImportCenter/MassarTemplateMatcher.cs",
+      "line": 192,
+      "params": [
+        {
+          "name": "row",
+          "ts_type": "(string | undefined)[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "IReadOnlyList<string?>"
+        },
+        {
+          "name": "aliases",
+          "ts_type": "string[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "IEnumerable<string>"
+        }
+      ],
+      "returns": "int",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "int",
+      "prototype": "Pencil2.Application.ImportCenter.MassarTemplateMatcher.FindHeaderIndex(IReadOnlyList<string?> row, IEnumerable<string> aliases)"
+    },
+    {
+      "name": "FindHeaderRow",
+      "file": "src/Pencil2.Application/ImportCenter/MassarTemplateMatcher.cs",
+      "line": 208,
+      "params": [
+        {
+          "name": "rows",
+          "ts_type": "((string | undefined)[])[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "IReadOnlyList<IReadOnlyList<string?>>"
+        },
+        {
+          "name": "maxScanRows",
+          "ts_type": "int",
+          "optional": true,
+          "rest": false,
+          "default": "MaxHeaderScanRowsDefault",
+          "native_type": "int"
+        }
+      ],
+      "returns": "unknown",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "(int RowIndex, IReadOnlyList<string?> Headers)",
+      "prototype": "Pencil2.Application.ImportCenter.MassarTemplateMatcher.FindHeaderRow(IReadOnlyList<IReadOnlyList<string?>> rows, int maxScanRows)"
+    },
+    {
+      "name": "MapHeaderPositions",
+      "file": "src/Pencil2.Application/ImportCenter/MassarTemplateMatcher.cs",
+      "line": 244,
+      "params": [
+        {
+          "name": "headers",
+          "ts_type": "(string | undefined)[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "IReadOnlyList<string?>"
+        },
+        {
+          "name": "template",
+          "ts_type": "{ Id: string; Kind: string; Description: string; SheetPatterns: string[]; MaxHeaderScanRows: int; Metadata: Record<string, string[]>; Columns: Record<string, string[]>; RequiredColumns: string[] }",
+          "optional": false,
+          "rest": false,
+          "native_type": "TemplateDefinition"
+        }
+      ],
+      "returns": "{ HeaderRowIndex: int; ColumnPositions: Record<string, int>; MissingRequiredColumns: string[]; Collisions: unknown[] }",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "HeaderBinding",
+      "prototype": "Pencil2.Application.ImportCenter.MassarTemplateMatcher.MapHeaderPositions(IReadOnlyList<string?> headers, TemplateDefinition template)"
+    },
+    {
+      "name": "ReadInlineValue",
+      "file": "src/Pencil2.Application/ImportCenter/MassarTemplateMatcher.cs",
+      "line": 326,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        },
+        {
+          "name": "aliases",
+          "ts_type": "string[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "IEnumerable<string>"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.ImportCenter.MassarTemplateMatcher.ReadInlineValue(string? value, IEnumerable<string> aliases)"
+    },
+    {
+      "name": "ReadLabeledValue",
+      "file": "src/Pencil2.Application/ImportCenter/MassarTemplateMatcher.cs",
+      "line": 344,
+      "params": [
+        {
+          "name": "rows",
+          "ts_type": "((string | undefined)[])[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "IReadOnlyList<IReadOnlyList<string?>>"
+        },
+        {
+          "name": "aliases",
+          "ts_type": "string[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "IEnumerable<string>"
+        },
+        {
+          "name": "rowLimit",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.ImportCenter.MassarTemplateMatcher.ReadLabeledValue(IReadOnlyList<IReadOnlyList<string?>> rows, IEnumerable<string> aliases, int rowLimit)"
+    },
+    {
+      "name": "ExtractMetadata",
+      "file": "src/Pencil2.Application/ImportCenter/MassarTemplateMatcher.cs",
+      "line": 412,
+      "params": [
+        {
+          "name": "rows",
+          "ts_type": "((string | undefined)[])[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "IReadOnlyList<IReadOnlyList<string?>>"
+        },
+        {
+          "name": "headerIndex",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        },
+        {
+          "name": "template",
+          "ts_type": "{ Id: string; Kind: string; Description: string; SheetPatterns: string[]; MaxHeaderScanRows: int; Metadata: Record<string, string[]>; Columns: Record<string, string[]>; RequiredColumns: string[] }",
+          "optional": false,
+          "rest": false,
+          "native_type": "TemplateDefinition"
+        }
+      ],
+      "returns": "{ SchoolName: string; Level: string; Section: string; SchoolYear: string; Extra: Record<string, string | undefined> }",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "SheetMetadata",
+      "prototype": "Pencil2.Application.ImportCenter.MassarTemplateMatcher.ExtractMetadata(IReadOnlyList<IReadOnlyList<string?>> rows, int headerIndex, TemplateDefinition template)"
+    },
+    {
+      "name": "NormalizeLevel",
+      "file": "src/Pencil2.Application/ImportCenter/MassarTemplateMatcher.cs",
+      "line": 428,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.ImportCenter.MassarTemplateMatcher.NormalizeLevel(string? value)"
+    },
+    {
+      "name": "NormalizeStatus",
+      "file": "src/Pencil2.Application/ImportCenter/StudentStatusValidator.cs",
+      "line": 10,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string?",
+      "prototype": "Pencil2.Application.ImportCenter.StudentStatusMapping.NormalizeStatus(string? value)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "Find",
+      "file": "src/Pencil2.Application/ImportCenter/DepartedStudentsDetector.cs",
+      "line": 44,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "FromResult",
+      "file": "src/Pencil2.Application/ImportCenter/ImportBatchOutcomes.cs",
+      "line": 51,
+      "reason": "`ImportCommitResult.Kind` uses the type `ImportKind`"
+    },
+    {
+      "name": "Text",
+      "file": "src/Pencil2.Application/ImportCenter/ImportNormalizer.cs",
+      "line": 16,
+      "reason": "takes or returns `object`: values of any type"
+    },
+    {
+      "name": "NormalizeStudentCode",
+      "file": "src/Pencil2.Application/ImportCenter/ImportNormalizer.cs",
+      "line": 121,
+      "reason": "takes or returns `object`: values of any type"
+    },
+    {
+      "name": "ParseDateOnly",
+      "file": "src/Pencil2.Application/ImportCenter/ImportNormalizer.cs",
+      "line": 161,
+      "reason": "takes or returns `object`: values of any type"
+    },
+    {
+      "name": "ExcelDateToIso",
+      "file": "src/Pencil2.Application/ImportCenter/ImportNormalizer.cs",
+      "line": 251,
+      "reason": "takes or returns `object`: values of any type"
+    },
+    {
+      "name": "ParseStrictNumber",
+      "file": "src/Pencil2.Application/ImportCenter/ImportNormalizer.cs",
+      "line": 257,
+      "reason": "takes or returns `object`: values of any type"
+    },
+    {
+      "name": "DestinationUnavailableReasonCode",
+      "file": "src/Pencil2.Application/ImportCenter/ImportPipeline.cs",
+      "line": 324,
+      "reason": "`ImportContext.LastImportUtc` uses the type `DateTime`"
+    },
+    {
+      "name": "DestinationUnavailableMessageKey",
+      "file": "src/Pencil2.Application/ImportCenter/ImportPipeline.cs",
+      "line": 347,
+      "reason": "`ImportContext.LastImportUtc` uses the type `DateTime`"
+    },
+    {
+      "name": "DestinationUnavailableDetails",
+      "file": "src/Pencil2.Application/ImportCenter/ImportPipeline.cs",
+      "line": 353,
+      "reason": "`ImportContext.LastImportUtc` uses the type `DateTime`"
+    },
+    {
+      "name": "Decide",
+      "file": "src/Pencil2.Application/ImportCenter/ImportPreflight.cs",
+      "line": 55,
+      "reason": "uses the type `PreflightDecision`"
+    },
+    {
+      "name": "Evaluate",
+      "file": "src/Pencil2.Application/ImportCenter/ImportPreflight.cs",
+      "line": 118,
+      "reason": "uses the type `ImportKind`"
+    },
+    {
+      "name": "GetTemplate",
+      "file": "src/Pencil2.Application/ImportCenter/MassarTemplateMatcher.cs",
+      "line": 147,
+      "reason": "uses the type `ImportKind`"
+    }
+  ],
+  "end_state": "scaffold"
+}

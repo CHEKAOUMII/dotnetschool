@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Pencil2.Migrator</RootNamespace>
+    <AssemblyName>Pencil2.Migrator</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="SQLitePCLRaw.bundle_e_sqlcipher" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Pencil2.Domain\Pencil2.Domain.csproj" />
+    <ProjectReference Include="..\Pencil2.Application\Pencil2.Application.csproj" />
+    <ProjectReference Include="..\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj" />
+    <ProjectReference Include="..\Pencil2.Infrastructure.PostgreSql\Pencil2.Infrastructure.PostgreSql.csproj" />
+  </ItemGroup>
+</Project>

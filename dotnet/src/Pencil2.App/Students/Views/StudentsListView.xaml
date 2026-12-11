@@ -27,198 +27,147 @@
                      Visibility="{Binding OpenedProfile, Converter={StaticResource Ui.NullOrEmptyToCollapsed}}"
                      Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
       <ui:PageScaffold.Actions>
-        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <StackPanel.Style>
-              <Style TargetType="StackPanel">
-                <Style.Triggers>
-                  <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=ui:PageScaffold}}" Value="True">
-                    <Setter Property="Visibility" Value="Collapsed" />
-                  </DataTrigger>
-                </Style.Triggers>
-              </Style>
-            </StackPanel.Style>
-            <CheckBox Content="طابع المؤسسة"
-                      IsChecked="{Binding ShowSeal, Mode=TwoWay}"
-                      VerticalAlignment="Center" Margin="0,0,8,0"
-                      AutomationProperties.Name="إظهار طابع المؤسسة عند الطباعة"
-                      ToolTip="إظهار طابع المؤسسة عند الطباعة (بمعاينة PDF يمكن التحكم فيه داخل المعاينة)" />
-            <Button Style="{StaticResource Ui.Button.Toolbar}" Content="معاينة PDF"
-                    Command="{Binding PdfPreviewCommand}" Margin="0,0,8,0"
-                    AutomationProperties.Name="معاينة قائمة التلاميذ وحفظ PDF" />
-            <Button Style="{StaticResource Ui.Button.Toolbar}" Content="خطر السن PDF"
-                    Command="{Binding AgeRiskPdfPreviewCommand}" Margin="0,0,8,0"
-                    AutomationProperties.Name="معاينة تقرير خطر السن والتكرار وحفظ PDF" />
-            <Button Style="{StaticResource Ui.Button.Toolbar}" Content="تصدير Excel"
-                    Command="{Binding ExportAgeRiskExcelCommand}" Margin="0,0,8,0"
-                    AutomationProperties.Name="تصدير لائحة مؤشرات السن والتكرار إلى Excel" />
-            <Button Style="{StaticResource Ui.Button.Toolbar}" Margin="0,0,8,0"
-                    Command="{Binding PrintCommand}"
-                    AutomationProperties.Name="طباعة" ToolTip="طباعة كل الصفوف المصفاة">
-              <StackPanel Orientation="Horizontal">
-                <TextBlock Text="{x:Static ui:Icons.Print}" Style="{StaticResource Ui.Icon}"
-                           Margin="0,0,8,0" />
-                <TextBlock Text="طباعة" VerticalAlignment="Center" />
-              </StackPanel>
-            </Button>
-          </StackPanel>
-          <Button Content="خيارات الطباعة" Click="OpenPrintOptions" Margin="0,0,8,0">
-            <Button.Style>
-              <Style TargetType="Button" BasedOn="{StaticResource Ui.Button.Toolbar}">
-                <Setter Property="Visibility" Value="Collapsed" />
-                <Style.Triggers>
-                  <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=ui:PageScaffold}}" Value="True">
-                    <Setter Property="Visibility" Value="Visible" />
-                  </DataTrigger>
-                </Style.Triggers>
-              </Style>
-            </Button.Style>
-            <Button.ContextMenu>
-              <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}"
-                           Placement="Bottom"
-                           FlowDirection="RightToLeft"
-                           Background="{DynamicResource Pencil.Surface}"
-                           Foreground="{DynamicResource Pencil.TextMain}">
-                <MenuItem Header="طباعة" Command="{Binding PrintCommand}" />
-                <MenuItem Header="معاينة PDF" Command="{Binding PdfPreviewCommand}" />
-                <MenuItem Header="خطر السن PDF" Command="{Binding AgeRiskPdfPreviewCommand}" />
-                <MenuItem Header="تصدير Excel" Command="{Binding ExportAgeRiskExcelCommand}" />
-                <MenuItem Header="طابع المؤسسة" IsCheckable="True" IsChecked="{Binding ShowSeal, Mode=TwoWay}" />
-              </ContextMenu>
-            </Button.ContextMenu>
-          </Button>
-          <Button Style="{StaticResource Ui.Button.Primary}"
-                  Command="{Binding OpenImportCommand}"
-                  AutomationProperties.Name="فتح مركز الاستيراد للتلاميذ"
-                  ToolTip="استيراد التلاميذ — مراجعة قبل الحفظ">
-            <StackPanel Orientation="Horizontal">
-              <TextBlock Text="{x:Static ui:Icons.Import}" Style="{StaticResource Ui.Icon}"
-                         Margin="0,0,8,0" />
-              <TextBlock Text="استيراد" VerticalAlignment="Center" />
-            </StackPanel>
-          </Button>
-        </StackPanel>
+        <WrapPanel VerticalAlignment="Center"
+                   Visibility="{Binding ArchiveBrowser.IsShowingArchived, Converter={StaticResource Ui.InverseBoolToVisibility}, FallbackValue=Visible}">
+          <Button Style="{StaticResource Ui.Button.PreviewPdf}" Command="{Binding PdfPreviewCommand}"
+                  Margin="0,0,8,0" AutomationProperties.Name="معاينة لائحة التلاميذ بصيغة PDF" />
+          <Button Style="{StaticResource Ui.Button.ImportData}" Command="{Binding OpenImportCommand}"
+                  AutomationProperties.Name="استيراد لائحة التلاميذ" ToolTip="استيراد لائحة التلاميذ" />
+        </WrapPanel>
       </ui:PageScaffold.Actions>
 
       <ui:PageScaffold.Filters>
-        <Grid>
-          <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-          </Grid.RowDefinitions>
-          <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="2*" />
-            <ColumnDefinition Width="1.5*" />
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="*" />
-            <ColumnDefinition Width="1.5*" />
-            <ColumnDefinition Width="Auto" />
-          </Grid.ColumnDefinitions>
+        <StackPanel>
+          <WrapPanel VerticalAlignment="Center" Margin="0,0,0,8">
+          <CheckBox Content="{Binding ArchiveBrowser.FilterLabel}" IsChecked="{Binding ArchiveBrowser.IsShowingArchived}"
+                    AutomationProperties.Name="{Binding ArchiveBrowser.FilterLabel}" VerticalAlignment="Center" Margin="0,0,8,0"
+                    Visibility="{Binding ArchiveBrowser, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
+          <Button Content="{Binding ArchiveActionLabel}" AutomationProperties.Name="{Binding ArchiveActionLabel}"
+                  Style="{StaticResource Ui.Button.Toolbar}" Command="{Binding ArchiveSelectedCommand}" CommandParameter="{Binding Selected}"
+                  Visibility="{Binding ArchiveBrowser.IsShowingArchived, Converter={StaticResource Ui.InverseBoolToVisibility}, FallbackValue=Collapsed}" />
+          </WrapPanel>
+          <Grid Visibility="{Binding ArchiveBrowser.IsShowingArchived, Converter={StaticResource Ui.InverseBoolToVisibility}, FallbackValue=Visible}">
+            <Grid.RowDefinitions>
+              <RowDefinition Height="Auto" />
+              <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <Grid.ColumnDefinitions>
+              <ColumnDefinition Width="2*" />
+              <ColumnDefinition Width="1.5*" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="*" />
+              <ColumnDefinition Width="1.5*" />
+              <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
 
-          <ui:FormField Grid.Column="0" Label="البحث">
-            <ui:FormField.Style>
-              <Style TargetType="ui:FormField" BasedOn="{StaticResource {x:Type ui:FormField}}">
-                <Setter Property="Margin" Value="0,0,12,0" />
-                <Style.Triggers>
-                  <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=ui:PageScaffold}}" Value="True">
-                    <Setter Property="Grid.ColumnSpan" Value="6" />
-                    <Setter Property="Margin" Value="0,0,0,8" />
-                  </DataTrigger>
-                </Style.Triggers>
-              </Style>
-            </ui:FormField.Style>
-            <ui:SearchBox x:Name="SearchBox"
-                          Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
-                          Placeholder="الاسم، رمز مسار، أو تاريخ الازدياد…  (Ctrl+F)"
-                          DelayMs="0"
-                          AutomationProperties.Name="البحث بالاسم أو رمز مسار أو تاريخ الازدياد" />
-          </ui:FormField>
+            <ui:FormField Grid.Column="0" Label="البحث">
+              <ui:FormField.Style>
+                <Style TargetType="ui:FormField" BasedOn="{StaticResource {x:Type ui:FormField}}">
+                  <Setter Property="Margin" Value="0,0,12,0" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=ui:PageScaffold}}" Value="True">
+                      <Setter Property="Grid.ColumnSpan" Value="6" />
+                      <Setter Property="Margin" Value="0,0,0,8" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </ui:FormField.Style>
+              <ui:SearchBox x:Name="SearchBox"
+                            Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                            Placeholder="الاسم، رمز مسار، أو تاريخ الازدياد…  (Ctrl+F)"
+                            DelayMs="0"
+                            AutomationProperties.Name="البحث بالاسم أو رمز مسار أو تاريخ الازدياد" />
+            </ui:FormField>
 
-          <ui:FormField Label="المستوى" Margin="0,0,12,0">
-            <ui:FormField.Style>
-              <Style TargetType="ui:FormField" BasedOn="{StaticResource {x:Type ui:FormField}}">
-                <Setter Property="Grid.Column" Value="1" />
-                <Style.Triggers>
-                  <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=ui:PageScaffold}}" Value="True">
-                    <Setter Property="Grid.Row" Value="1" />
-                    <Setter Property="Grid.Column" Value="0" />
-                    <Setter Property="Grid.ColumnSpan" Value="2" />
-                  </DataTrigger>
-                </Style.Triggers>
-              </Style>
-            </ui:FormField.Style>
-            <ComboBox ItemsSource="{Binding Levels}" SelectedItem="{Binding SelectedLevel}"
-                      AutomationProperties.Name="المستوى">
-              <ComboBox.ItemTemplate>
-                <DataTemplate>
-                  <TextBlock Text="{Binding Converter={StaticResource LevelName}, ConverterParameter='كل المستويات'}"
-                             TextTrimming="CharacterEllipsis"
-                             ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
-                </DataTemplate>
-              </ComboBox.ItemTemplate>
-            </ComboBox>
-          </ui:FormField>
+            <ui:FormField Label="المستوى" Margin="0,0,12,0">
+              <ui:FormField.Style>
+                <Style TargetType="ui:FormField" BasedOn="{StaticResource {x:Type ui:FormField}}">
+                  <Setter Property="Grid.Column" Value="1" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=ui:PageScaffold}}" Value="True">
+                      <Setter Property="Grid.Row" Value="1" />
+                      <Setter Property="Grid.Column" Value="0" />
+                      <Setter Property="Grid.ColumnSpan" Value="2" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </ui:FormField.Style>
+              <ComboBox ItemsSource="{Binding Levels}" SelectedItem="{Binding SelectedLevel}"
+                        AutomationProperties.Name="المستوى">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate>
+                    <TextBlock Text="{Binding Converter={StaticResource LevelName}, ConverterParameter='كل المستويات'}"
+                               TextTrimming="CharacterEllipsis"
+                               ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </ui:FormField>
 
-          <ui:FormField Grid.Column="2" Label="القسم" Margin="0,0,12,0">
-            <ui:FormField.Style>
-              <Style TargetType="ui:FormField" BasedOn="{StaticResource {x:Type ui:FormField}}">
-                <Style.Triggers>
-                  <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=ui:PageScaffold}}" Value="True">
-                    <Setter Property="Grid.Row" Value="1" />
-                  </DataTrigger>
-                </Style.Triggers>
-              </Style>
-            </ui:FormField.Style>
-            <ComboBox ItemsSource="{Binding Classes}" SelectedItem="{Binding SelectedClass}"
-                      AutomationProperties.Name="القسم">
-              <ComboBox.ItemTemplate>
-                <DataTemplate>
-                  <TextBlock Text="{Binding Converter={StaticResource EmptyOption}, ConverterParameter='كل الأقسام'}" />
-                </DataTemplate>
-              </ComboBox.ItemTemplate>
-            </ComboBox>
-          </ui:FormField>
+            <ui:FormField Grid.Column="2" Label="القسم" Margin="0,0,12,0">
+              <ui:FormField.Style>
+                <Style TargetType="ui:FormField" BasedOn="{StaticResource {x:Type ui:FormField}}">
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=ui:PageScaffold}}" Value="True">
+                      <Setter Property="Grid.Row" Value="1" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </ui:FormField.Style>
+              <ComboBox ItemsSource="{Binding Classes}" SelectedItem="{Binding SelectedClass}"
+                        AutomationProperties.Name="القسم">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate>
+                    <TextBlock Text="{Binding Converter={StaticResource EmptyOption}, ConverterParameter='كل الأقسام'}" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+            </ui:FormField>
 
-          <ui:FormField Grid.Column="3" Label="الجنس" Margin="0,0,12,0">
-            <ui:FormField.Style>
-              <Style TargetType="ui:FormField" BasedOn="{StaticResource {x:Type ui:FormField}}">
-                <Style.Triggers>
-                  <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=ui:PageScaffold}}" Value="True">
-                    <Setter Property="Grid.Row" Value="1" />
-                  </DataTrigger>
-                </Style.Triggers>
-              </Style>
-            </ui:FormField.Style>
-            <ComboBox ItemsSource="{Binding GenderOptions}" DisplayMemberPath="Label"
-                      SelectedValuePath="Value" SelectedValue="{Binding SelectedGender}"
-                      AutomationProperties.Name="الجنس" />
-          </ui:FormField>
+            <ui:FormField Grid.Column="3" Label="الجنس" Margin="0,0,12,0">
+              <ui:FormField.Style>
+                <Style TargetType="ui:FormField" BasedOn="{StaticResource {x:Type ui:FormField}}">
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=ui:PageScaffold}}" Value="True">
+                      <Setter Property="Grid.Row" Value="1" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </ui:FormField.Style>
+              <ComboBox ItemsSource="{Binding GenderOptions}" DisplayMemberPath="Label"
+                        SelectedValuePath="Value" SelectedValue="{Binding SelectedGender}"
+                        IsEnabled="{Binding SupportsDetailedFilters}"
+                        AutomationProperties.Name="الجنس" />
+            </ui:FormField>
 
-          <ui:FormField Grid.Column="4" Label="خطر السن / التكرار" Margin="0,0,12,0">
-            <ComboBox ItemsSource="{Binding AgeRiskOptions}" DisplayMemberPath="Label"
-                      SelectedValuePath="Value" SelectedValue="{Binding SelectedAgeRisk}"
-                      AutomationProperties.Name="فلتر خطر السن والتكرار" />
-          </ui:FormField>
+            <ui:FormField Grid.Column="4" Label="خطر السن / التكرار" Margin="0,0,12,0">
+              <ComboBox ItemsSource="{Binding AgeRiskOptions}" DisplayMemberPath="Label"
+                        SelectedValuePath="Value" SelectedValue="{Binding SelectedAgeRisk}"
+                        IsEnabled="{Binding SupportsDetailedFilters}"
+                        AutomationProperties.Name="فلتر خطر السن والتكرار" />
+            </ui:FormField>
 
-          <Button Grid.Column="5" VerticalAlignment="Bottom"
-                  Content="مسح التصفية" Command="{Binding ClearFiltersCommand}"
-                  AutomationProperties.Name="إعادة تعيين الفلاتر"
-                  ToolTip="مسح البحث وكل الفلاتر">
-            <Button.Style>
-              <Style TargetType="Button" BasedOn="{StaticResource Ui.Button.Ghost}">
-                <Style.Triggers>
-                  <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=ui:PageScaffold}}" Value="True">
-                    <Setter Property="Grid.Row" Value="1" />
-                  </DataTrigger>
-                </Style.Triggers>
-              </Style>
-            </Button.Style>
-          </Button>
-        </Grid>
+            <Button Grid.Column="5" VerticalAlignment="Bottom"
+                    Content="مسح التصفية" Command="{Binding ClearFiltersCommand}"
+                    AutomationProperties.Name="إعادة تعيين الفلاتر"
+                    ToolTip="مسح البحث وكل الفلاتر">
+              <Button.Style>
+                <Style TargetType="Button" BasedOn="{StaticResource Ui.Button.Ghost}">
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding IsCompact, RelativeSource={RelativeSource AncestorType=ui:PageScaffold}}" Value="True">
+                      <Setter Property="Grid.Row" Value="1" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Button.Style>
+            </Button>
+          </Grid>
+        </StackPanel>
       </ui:PageScaffold.Filters>
 
       <ui:PageScaffold.Footer>
         <ui:PagerControl Page="{Binding Page}"
+                         Visibility="{Binding ArchiveBrowser.IsShowingArchived, Converter={StaticResource Ui.InverseBoolToVisibility}, FallbackValue=Visible}"
                          TotalPages="{Binding TotalPages}"
                          Total="{Binding Total}"
                          PageSize="{Binding PageSize}"
@@ -234,7 +183,8 @@
           <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <Grid Grid.Row="0" Margin="0,0,0,8">
+        <Grid Grid.Row="0" Margin="0,0,0,8"
+              Visibility="{Binding ArchiveBrowser.IsShowingArchived, Converter={StaticResource Ui.InverseBoolToVisibility}, FallbackValue=Visible}">
           <Grid.ColumnDefinitions>
             <ColumnDefinition Width="Auto" />
             <ColumnDefinition Width="*" />
@@ -253,6 +203,7 @@
         </Grid>
 
         <ui:StateView Grid.Row="1"
+                      Visibility="{Binding ArchiveBrowser.IsShowingArchived, Converter={StaticResource Ui.InverseBoolToVisibility}, FallbackValue=Visible}"
                       IsBusy="{Binding IsBusy}"
                       BusyText="جارٍ تحميل البيانات…"
                       IsEmpty="{Binding IsEmpty}"
@@ -281,6 +232,18 @@
                     ScrollViewer.HorizontalScrollBarVisibility="Auto"
                     ColumnHeaderStyle="{StaticResource Ui.DataGrid.StretchHeader}"
                     AutomationProperties.Name="جدول لوائح التلاميذ">
+            <DataGrid.InputBindings>
+              <KeyBinding Key="Enter" Command="{Binding OpenProfileCommand}" CommandParameter="{Binding Selected}" />
+            </DataGrid.InputBindings>
+            <DataGrid.ContextMenu>
+              <ContextMenu FlowDirection="RightToLeft"
+                           DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                <MenuItem Header="طباعة لائحة التلاميذ" Command="{Binding PrintCommand}" />
+                <MenuItem Header="طابع المؤسسة عند الطباعة" IsCheckable="True" IsChecked="{Binding ShowSeal, Mode=TwoWay}" />
+                <MenuItem Header="معاينة تقرير خطر السن والتكرار" Command="{Binding AgeRiskPdfPreviewCommand}" />
+                <MenuItem Header="تصدير تقرير خطر السن والتكرار إلى Excel" Command="{Binding ExportAgeRiskExcelCommand}" />
+              </ContextMenu>
+            </DataGrid.ContextMenu>
             <DataGrid.Columns>
               <DataGridTextColumn Binding="{Binding Index}"
                                   ElementStyle="{StaticResource Ui.Cell.NumberMuted}"
@@ -414,6 +377,9 @@
             </DataGrid.Columns>
           </DataGrid>
         </ui:StateView>
+        <ContentControl Grid.Row="1" Visibility="{Binding ArchiveBrowser.IsShowingArchived, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
+          <views:RosterArchiveView DataContext="{Binding ArchiveBrowser}" />
+        </ContentControl>
       </Grid>
     </ui:PageScaffold>
 

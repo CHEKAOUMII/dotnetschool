@@ -1,8 +1,13 @@
 using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Services;
 using Pencil2.App.StudentProfile;
 using Pencil2.App.Tests.TestDoubles;
 using Pencil2.Application.Profile;
+using Pencil2.Application.Students;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Issuance;
+using Pencil2.Contracts;
+using Pencil2.Domain.Students;
 using CommunityToolkit.Mvvm.Input;
 using Xunit;
 
@@ -88,6 +93,39 @@ public sealed class StudentProfileViewModelTests
         Assert.Equal("M42", printer.Requests[1].Profile!.Student!.Code);
     }
 
+    [Fact]
+    public async Task ServerProfileDisablesLocalIssuanceAndAllowsBlankTemplate()
+    {
+        var actor = TestActorProvider.Admin(Pencil2.Domain.Grading.CycleCodes.Qualifiant);
+        RecordingPrinter printer = new();
+        using var vm = new StudentProfileViewModel(CreateTabs(new EmptyProfileRepository(), actor), actor,
+            new RecordingErrorSink(), printer: printer, issuanceStore: UnavailablePort.Create<ICalculationIssuanceStore>(),
+            remoteProfile: new StubProfileOverview()) { SchoolYear = "2025/2026" };
+        vm.SetNavigationParameter(new StudentProfileRequest("M42"));
+        await vm.ActivateAsync();
+
+        Assert.Equal("M42", vm.Profile?.Student?.Code);
+        Assert.False(vm.PrintPreviewCommand.CanExecute(null));
+        Assert.False(vm.IssuanceHistoryCommand.CanExecute(null));
+        await ((IAsyncRelayCommand)vm.PrintPreviewCommand).ExecuteAsync(null);
+        Assert.Empty(printer.Requests);
+
+        Assert.True(vm.BlankTrackingCommand.CanExecute(null));
+        await ((IAsyncRelayCommand)vm.BlankTrackingCommand).ExecuteAsync(null);
+        Assert.True(Assert.Single(printer.Requests).Blank);
+    }
+
+    private sealed class StubProfileOverview : IStudentProfileRemoteSource
+    {
+        public bool IsRemote => true;
+
+        public Task<StudentProfileOverviewResponse> GetOverviewAsync(
+            string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult(new StudentProfileOverviewResponse(cycleCode, schoolYear, studentCode,
+                Found: true, IdentityAvailable: true,
+                new StudentProfileHeaderDto(1, studentCode, "A", "2BACSP1", "1", "active", null, null, "", "new"), []));
+    }
+
     private sealed class ChangingActor : IActorProvider
     {
         public ActorContext Current { get; set; } = new(1, "secondary_qualifiant", new HashSet<string> { "admin" });
@@ -125,6 +163,102 @@ public sealed class StudentProfileViewModelTests
         await vm.ActivateAsync();
         Assert.True(vm.ShowPicker);
         Assert.Equal("التلميذ غير مسجل في السلك أو السنة المحددين", vm.PickerMessage);
+    }
+
+    private sealed class CountingStudentRepository : IStudentRepository
+    {
+        public List<Student> Students { get; } = [];
+        public int ListByYearCalls { get; private set; }
+
+        public Task<IReadOnlyList<Student>> ListByYearAsync(
+            string schoolYear, string cycleCode, CancellationToken ct = default)
+        {
+            ListByYearCalls++;
+            return Task.FromResult<IReadOnlyList<Student>>(Students);
+        }
+
+        public Task<(IReadOnlyList<Student> Rows, int Total)> ListPagedAsync(string schoolYear, string cycleCode, int pageSize, int offset, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<Student>> GetActiveCodesAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<Student?> GetByCodeAsync(string code, string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<Student?> GetByIdAsync(long id, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<Student>> SearchAsync(string schoolYear, string cycleCode, string name, string className, string code, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<long> InsertAsync(Student student, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<BulkUpsertResult> UpsertBulkAsync(IReadOnlyList<StudentBulkUpsert> items, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> UpdateFieldsAsync(long id, string cycleCode, IReadOnlyDictionary<string, object?> fields, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> SoftDeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> SoftDeleteByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<StudentsByStatusResult> GetByStatusAsync(string schoolYear, string cycleCode, string status, string section, string searchTerm, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> UpdateStatusBulkAsync(IReadOnlyList<(long StudentId, string Status)> items, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<CodeIndexEntry>> ListCodeIndexAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyDictionary<string, string>> ListCodeCyclesAsync(string schoolYear, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<StudentMovementRow>> ListMovementsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<MovementStats> GetMovementStatsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<bool> ExistsInAnyCycleAsync(string studentCode, string schoolYear, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task InsertMovementAsync(StudentMovement movement, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> UpdateSectionAsync(long id, string cycleCode, string section, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> UpdateStatusAsync(long id, string cycleCode, StudentStatus status, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<StudentFileRow>> ListFilesByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task SetDocumentStatusAsync(string studentCode, string schoolYear, string cycleCode, string docKey, bool isPresent, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<FilesBulkResult> UpsertFilesBulkAsync(IReadOnlyList<FileUpsertItem> items, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<int> CountTotalAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<(string? Gender, int Count)>> CountByGenderAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<(string? Section, int Count)>> CountBySectionAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<(string Section, string? Level)>> ListSectionLevelsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<string>> ListSchoolYearsAsync(CancellationToken ct = default) => throw new NotImplementedException();
+    }
+
+    private static CountingStudentRepository RosterWith(string code)
+    {
+        var repo = new CountingStudentRepository();
+        repo.Students.Add(new Student
+        {
+            Code = code,
+            FullName = "تلميذ القائمة",
+            SchoolYear = "2025/2026",
+            CycleCode = Pencil2.Domain.Grading.CycleCodes.Qualifiant,
+            Section = "1",
+        });
+        return repo;
+    }
+
+    [Fact]
+    public async Task DirectRequestLoadsProfileWithoutLoadingPickerRoster()
+    {
+        // Phase 3 (page-data-loading-plan): opening a student's file directly
+        // (students list → full profile) must not read the whole year roster
+        // for a picker that stays hidden while the profile is shown.
+        var actor = TestActorProvider.Admin(Pencil2.Domain.Grading.CycleCodes.Qualifiant);
+        CountingStudentRepository repo = RosterWith("M42");
+        var vm = new StudentProfileViewModel(CreateTabs(new EmptyProfileRepository(), actor), actor,
+            new RecordingErrorSink(), new GuidanceProfileQuery(), students: new StudentQueryService(repo, actor))
+        { SchoolYear = "2025/2026" };
+        vm.SetNavigationParameter(new StudentProfileRequest("M42"));
+
+        await vm.ActivateAsync();
+
+        Assert.Equal("M42", vm.Profile!.Student!.Code);
+        Assert.False(vm.ShowPicker);
+        Assert.Equal(0, repo.ListByYearCalls);
+    }
+
+    [Fact]
+    public async Task MissingStudentLoadsPickerRosterOnlyForFallback()
+    {
+        // The picker roster is still loaded when the direct request cannot be
+        // served and the picker becomes the user's next action.
+        var actor = TestActorProvider.Admin(Pencil2.Domain.Grading.CycleCodes.Qualifiant);
+        CountingStudentRepository repo = RosterWith("M42");
+        var vm = new StudentProfileViewModel(CreateTabs(new EmptyProfileRepository(), actor), actor,
+            new RecordingErrorSink(), new MissingProfileQuery(), students: new StudentQueryService(repo, actor))
+        { SchoolYear = "2025/2026" };
+        vm.SetNavigationParameter(new StudentProfileRequest("M42"));
+
+        await vm.ActivateAsync();
+
+        Assert.True(vm.ShowPicker);
+        Assert.Equal("التلميذ غير مسجل في السلك أو السنة المحددين", vm.PickerMessage);
+        Assert.Equal(1, repo.ListByYearCalls);
+        Assert.Contains(vm.FilteredStudents, student => student.Code == "M42");
     }
 
     [Fact]

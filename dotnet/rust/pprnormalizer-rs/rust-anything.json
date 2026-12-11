@@ -1,0 +1,55 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/Teachers/PprNormalizer.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "pprnormalizer-rs",
+  "exports": [
+    {
+      "name": "NormalizeOptional",
+      "file": "src/Pencil2.Application/Teachers/PprNormalizer.cs",
+      "line": 12,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string?",
+      "prototype": "Pencil2.Application.Teachers.PprNormalizer.NormalizeOptional(string? raw)"
+    },
+    {
+      "name": "Normalize",
+      "file": "src/Pencil2.Application/Teachers/PprNormalizer.cs",
+      "line": 23,
+      "params": [
+        {
+          "name": "raw",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.Teachers.PprNormalizer.Normalize(string? raw)"
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}

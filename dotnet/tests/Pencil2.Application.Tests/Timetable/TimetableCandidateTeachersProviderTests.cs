@@ -191,6 +191,7 @@ public sealed class TimetableCandidateTeachersProviderTests
         public void Update(Teacher teacher, CancellationToken ct = default) => throw new NotSupportedException();
         public void SoftDelete(int id, CancellationToken ct = default) => throw new NotSupportedException();
         public int SoftDeleteByYear(string schoolYear, CancellationToken ct = default) => throw new NotSupportedException();
+        public void Update(Teacher teacher, DateTime? expectedUpdatedAt, CancellationToken ct = default) => Update(teacher, ct);
     }
 
     private sealed class StaticActorProvider(ActorContext actor) : IActorProvider

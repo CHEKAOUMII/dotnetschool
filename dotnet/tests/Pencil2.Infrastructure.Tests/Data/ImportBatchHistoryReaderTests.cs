@@ -50,7 +50,6 @@ public sealed class ImportBatchHistoryReaderTests
             SkippedCount = 0,
             RejectedCount = 0,
             CountUnit = "student",
-            GradeBatchId = status == ImportBatchStatus.Succeeded ? 42 : null,
             RawCoverage = "not_captured",
         };
 
@@ -134,6 +133,7 @@ public sealed class ImportBatchHistoryReaderTests
     {
         await using TestDatabase db = await TestDatabase.CreateAsync();
         ImportBatch attempt = OwnAttempt(StartedAt);
+        attempt.GradeBatchId = 42;
         attempt.CommittedCount = 12;
         attempt.SkippedCount = 1;
         await db.SeedAsync(attempt);

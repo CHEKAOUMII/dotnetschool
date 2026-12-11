@@ -18,12 +18,113 @@ public sealed record FetTeacherResolution(
         && MatchStatus is "cin" or "matched" or "manual";
 }
 
+/// <summary>
+/// Indexes one freshly loaded teacher directory (CIN, saved alias, and name
+/// lookups) so resolving many FET source names in one validation or commit
+/// operation does not rebuild the directory per name. A directory is scoped
+/// to the operation that loaded its teachers; it is never cached across
+/// operations, so preview and commit still resolve against fresh data.
+/// </summary>
+internal sealed class FetTeacherDirectory
+{
+    private readonly Dictionary<string, IReadOnlyList<Teacher>> _byCin;
+    private readonly Dictionary<string, IReadOnlyList<Teacher>> _byAliasName;
+    private readonly Dictionary<string, IReadOnlyList<Teacher>> _byName;
+
+    internal FetTeacherDirectory(
+        IReadOnlyCollection<Teacher> teachers,
+        IReadOnlyCollection<TeacherAlias> aliases)
+    {
+        ArgumentNullException.ThrowIfNull(teachers);
+        ArgumentNullException.ThrowIfNull(aliases);
+
+        Dictionary<int, Teacher> teacherById = teachers.ToDictionary(teacher => teacher.Id);
+
+        var byCin = NewBuckets();
+        foreach (Teacher teacher in teachers)
+        {
+            string? cinKey = TeacherCode.TryNormalizeCin(teacher.Cin);
+            if (cinKey is not null)
+            {
+                AddDistinct(byCin, cinKey, teacher);
+            }
+        }
+
+        var byName = NewBuckets();
+        foreach (Teacher teacher in teachers)
+        {
+            AddDistinct(byName, TeacherNameKey.NormalizeIdentityKey(teacher.FullName), teacher);
+            AddDistinct(byName, TeacherNameKey.NormalizeIdentityKey(teacher.FullNameFr), teacher);
+        }
+
+        var byAliasName = NewBuckets();
+        foreach (TeacherAlias alias in aliases)
+        {
+            if (teacherById.TryGetValue(alias.TeacherId, out Teacher? teacher))
+            {
+                AddDistinct(
+                    byAliasName,
+                    TeacherNameKey.NormalizeIdentityKey(alias.AliasName),
+                    teacher);
+            }
+        }
+
+        _byCin = Freeze(byCin);
+        _byAliasName = Freeze(byAliasName);
+        _byName = Freeze(byName);
+    }
+
+    public FetTeacherResolution Resolve(string? teacherRaw) =>
+        FetTeacherResolver.Resolve(teacherRaw, this);
+
+    internal IReadOnlyList<Teacher> CandidatesByCin(string cinKey) =>
+        _byCin.GetValueOrDefault(cinKey) ?? [];
+
+    internal IReadOnlyList<Teacher> CandidatesByAliasName(string nameKey) =>
+        _byAliasName.GetValueOrDefault(nameKey) ?? [];
+
+    internal IReadOnlyList<Teacher> CandidatesByName(string nameKey) =>
+        _byName.GetValueOrDefault(nameKey) ?? [];
+
+    private static Dictionary<string, Dictionary<int, Teacher>> NewBuckets() => new(StringComparer.Ordinal);
+
+    private static void AddDistinct(
+        Dictionary<string, Dictionary<int, Teacher>> buckets,
+        string key,
+        Teacher teacher)
+    {
+        if (!buckets.TryGetValue(key, out Dictionary<int, Teacher>? bucket))
+        {
+            bucket = [];
+            buckets[key] = bucket;
+        }
+
+        bucket.TryAdd(teacher.Id, teacher);
+    }
+
+    private static Dictionary<string, IReadOnlyList<Teacher>> Freeze(
+        Dictionary<string, Dictionary<int, Teacher>> buckets)
+    {
+        var frozen = new Dictionary<string, IReadOnlyList<Teacher>>(StringComparer.Ordinal);
+        foreach ((string key, Dictionary<int, Teacher> bucket) in buckets)
+        {
+            frozen[key] = bucket.Values.OrderBy(teacher => teacher.Id).ToList();
+        }
+
+        return frozen;
+    }
+}
+
 /// <summary>Deterministic FET teacher matching; suggestions never become automatic matches.</summary>
 public static class FetTeacherResolver
 {
     private static readonly Regex PlaceholderPattern = new(
         @"^[A-Z]{2,}\d{2}$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    internal static FetTeacherDirectory CreateDirectory(
+        IReadOnlyCollection<Teacher> teachers,
+        IReadOnlyCollection<TeacherAlias> aliases) => new(teachers, aliases);
 
     public static FetTeacherResolution Resolve(
         string? teacherRaw,
@@ -33,11 +134,17 @@ public static class FetTeacherResolver
         ArgumentNullException.ThrowIfNull(teachers);
         ArgumentNullException.ThrowIfNull(aliases);
 
+        return Resolve(teacherRaw, new FetTeacherDirectory(teachers, aliases));
+    }
+
+    internal static FetTeacherResolution Resolve(string? teacherRaw, FetTeacherDirectory directory)
+    {
+        ArgumentNullException.ThrowIfNull(directory);
+
         string raw = teacherRaw?.Trim() ?? string.Empty;
         string nameKey = TeacherNameKey.NormalizeIdentityKey(raw);
         string identityKey = nameKey.Length > 0 ? $"name:{nameKey}" : $"source:{raw}";
 
-        var directory = new TeacherDirectory(teachers, aliases);
         FetTeacherResolution resolution =
             ResolveFromDirectory(raw, nameKey, identityKey, directory);
 
@@ -54,12 +161,13 @@ public static class FetTeacherResolver
         string raw,
         string nameKey,
         string identityKey,
-        TeacherDirectory directory)
+        FetTeacherDirectory directory)
     {
         string? cinKey = TeacherCode.TryNormalizeCin(raw);
         if (cinKey is not null)
         {
-            FetTeacherResolution? cinMatch = ResolveCin(raw, cinKey, identityKey, directory);
+            FetTeacherResolution? cinMatch = ResolveCandidates(
+                raw, "cin", identityKey, directory.CandidatesByCin(cinKey));
             if (cinMatch is not null)
             {
                 return cinMatch;
@@ -68,78 +176,22 @@ public static class FetTeacherResolver
             identityKey = $"cin:{cinKey}";
         }
 
-        FetTeacherResolution? aliasMatch = ResolveAlias(raw, nameKey, identityKey, directory);
+        FetTeacherResolution? aliasMatch = ResolveCandidates(
+            raw, "alias", identityKey, directory.CandidatesByAliasName(nameKey));
         if (aliasMatch is not null)
         {
             return aliasMatch;
         }
 
-        return ResolveName(raw, nameKey, identityKey, directory)
+        return ResolveCandidates(raw, "name", identityKey, directory.CandidatesByName(nameKey))
             ?? Unmatched(raw, "unmatched", "none", identityKey);
-    }
-
-    private static FetTeacherResolution? ResolveCin(
-        string raw,
-        string cinKey,
-        string identityKey,
-        TeacherDirectory directory)
-    {
-        List<Teacher> candidates = directory.Teachers
-            .Where(teacher => TeacherCode.TryNormalizeCin(teacher.Cin) == cinKey)
-            .GroupBy(teacher => teacher.Id)
-            .Select(group => group.First())
-            .OrderBy(teacher => teacher.Id)
-            .ToList();
-        return ResolveCandidates(raw, "cin", identityKey, candidates);
-    }
-
-    private static FetTeacherResolution? ResolveAlias(
-        string raw,
-        string nameKey,
-        string identityKey,
-        TeacherDirectory directory)
-    {
-        if (nameKey.Length == 0)
-        {
-            return null;
-        }
-
-        List<Teacher> candidates = directory.Aliases
-            .Where(alias => directory.TeacherById.ContainsKey(alias.TeacherId)
-                && TeacherNameKey.NormalizeIdentityKey(alias.AliasName) == nameKey)
-            .Select(alias => directory.TeacherById[alias.TeacherId])
-            .DistinctBy(teacher => teacher.Id)
-            .OrderBy(teacher => teacher.Id)
-            .ToList();
-        return ResolveCandidates(raw, "alias", identityKey, candidates);
-    }
-
-    private static FetTeacherResolution? ResolveName(
-        string raw,
-        string nameKey,
-        string identityKey,
-        TeacherDirectory directory)
-    {
-        if (nameKey.Length == 0)
-        {
-            return null;
-        }
-
-        List<Teacher> candidates = directory.Teachers
-            .Where(teacher => TeacherNameKey.NormalizeIdentityKey(teacher.FullName) == nameKey
-                || TeacherNameKey.NormalizeIdentityKey(teacher.FullNameFr) == nameKey)
-            .GroupBy(teacher => teacher.Id)
-            .Select(group => group.First())
-            .OrderBy(teacher => teacher.Id)
-            .ToList();
-        return ResolveCandidates(raw, "name", identityKey, candidates);
     }
 
     private static FetTeacherResolution? ResolveCandidates(
         string raw,
         string method,
         string identityKey,
-        List<Teacher> candidates)
+        IReadOnlyList<Teacher> candidates)
     {
         if (candidates.Count == 0)
         {
@@ -180,14 +232,4 @@ public static class FetTeacherResolver
         string method,
         string identityKey) =>
         new(raw, null, null, status, method, [], identityKey);
-
-    private sealed class TeacherDirectory(
-        IReadOnlyCollection<Teacher> teachers,
-        IReadOnlyCollection<TeacherAlias> aliases)
-    {
-        public IReadOnlyCollection<Teacher> Teachers { get; } = teachers;
-        public IReadOnlyCollection<TeacherAlias> Aliases { get; } = aliases;
-        public Dictionary<int, Teacher> TeacherById { get; } =
-            teachers.ToDictionary(teacher => teacher.Id);
-    }
 }

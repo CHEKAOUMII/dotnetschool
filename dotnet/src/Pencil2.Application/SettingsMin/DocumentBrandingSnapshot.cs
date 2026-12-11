@@ -41,32 +41,24 @@ public sealed record DocumentBrandingSnapshot
     public string DocumentSchoolYear { get; init; } = string.Empty;
     public string DocumentRef { get; init; } = string.Empty;
 
-    public bool HasMinistryLogo => !MinistryLogoBytes.IsDefaultOrEmpty && MinistryLogoBytes.Length > 0;
-    public bool HasInstitutionLogo => !InstitutionLogoBytes.IsDefaultOrEmpty && InstitutionLogoBytes.Length > 0;
-    public bool HasSeal => !SealBytes.IsDefaultOrEmpty && SealBytes.Length > 0;
-    public bool HasSignature => !SignatureBytes.IsDefaultOrEmpty && SignatureBytes.Length > 0;
+    public bool HasMinistryLogo => !MinistryLogoBytes.IsDefaultOrEmpty;
+    public bool HasInstitutionLogo => !InstitutionLogoBytes.IsDefaultOrEmpty;
+    public bool HasLetterheadLogos => HasMinistryLogo || HasInstitutionLogo;
+    public bool HasSeal => !SealBytes.IsDefaultOrEmpty;
+    public bool HasSignature => !SignatureBytes.IsDefaultOrEmpty;
 
-    public static int ResolvePixelSize(int basePx, int scalePercent)
-    {
-        int clamped = SchoolIdentity.ClampScale(scalePercent);
-        return Math.Max(1, (int)Math.Round(basePx * clamped / 100.0, MidpointRounding.AwayFromZero));
-    }
+    public static int ResolvePixelSize(int basePx, int scalePercent) =>
+        ScalePixels(basePx, SchoolIdentity.ClampScale(scalePercent));
+
+    public static int ResolveMinistryLogoPixelSize(int scalePercent) =>
+        ScalePixels(DefaultLogoBasePx, SchoolIdentity.ClampMinistryLogoScale(scalePercent));
+
+    private static int ScalePixels(int basePx, int scale) =>
+        Math.Max(1, (int)Math.Round(basePx * scale / 100.0, MidpointRounding.AwayFromZero));
 
     [ReadOnlyOperation]
     public DocumentBrandingSnapshot WithSeal(bool showSeal) =>
         this with { ShowSeal = showSeal };
-
-    [ReadOnlyOperation]
-    public DocumentBrandingSnapshot WithDocumentContext(
-        string? documentSchoolYear,
-        string? documentRef = null,
-        bool? showSeal = null) =>
-        this with
-        {
-            DocumentSchoolYear = documentSchoolYear ?? string.Empty,
-            DocumentRef = documentRef ?? DocumentRef,
-            ShowSeal = showSeal ?? ShowSeal,
-        };
 
     public static DocumentBrandingSnapshot FromIdentity(
         SchoolIdentity identity,
@@ -93,7 +85,7 @@ public sealed record DocumentBrandingSnapshot
             InstitutionLogoBytes = DecodeImmutable(identity.LogoBase64),
             SealBytes = DecodeImmutable(identity.SealBase64),
             SignatureBytes = DecodeImmutable(identity.SignatureBase64),
-            MinistryLogoScale = SchoolIdentity.ClampScale(identity.MinistryLogoScale),
+            MinistryLogoScale = SchoolIdentity.ClampMinistryLogoScale(identity.MinistryLogoScale),
             InstitutionLogoScale = SchoolIdentity.ClampScale(identity.LogoScale),
             SealScale = SchoolIdentity.ClampScale(identity.SealScale),
             SignatureScale = SchoolIdentity.ClampScale(identity.SignatureScale),

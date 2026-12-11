@@ -49,7 +49,7 @@ public sealed class AbsencesValidator : IKindImportValidator
         ArgumentNullException.ThrowIfNull(context);
         metadata ??= EmptyMetadata;
 
-        ValidationLookupState lookup = await LoadLookupStateAsync(context, metadata, ct).ConfigureAwait(false);
+        ValidationLookupState lookup = await LoadLookupStateAsync(rows, context, metadata, ct).ConfigureAwait(false);
         ValidationAccumulator acc = new();
 
         foreach (ImportRow row in rows)
@@ -66,7 +66,7 @@ public sealed class AbsencesValidator : IKindImportValidator
     private sealed record ValidationLookupState(
         IReadOnlyList<Student> ActiveStudents,
         Dictionary<string, Student> StudentByCode,
-        IReadOnlyDictionary<string, string> CodeCycles,
+        IReadOnlySet<string> ForeignCodes,
         Dictionary<string, AbsenceDto> StoredByKey,
         HashSet<string> StoredDatedByStudentMonth,
         Dictionary<string, (double Days, double Hours)> DayTotalsByKey,
@@ -95,6 +95,7 @@ public sealed class AbsencesValidator : IKindImportValidator
     }
 
     private async Task<ValidationLookupState> LoadLookupStateAsync(
+        IReadOnlyList<ImportRow> rows,
         ImportContext context,
         IReadOnlyDictionary<string, string?> metadata,
         CancellationToken ct)
@@ -109,8 +110,17 @@ public sealed class AbsencesValidator : IKindImportValidator
             studentByCode.TryAdd(ImportNormalizer.NormalizeStudentCode(student.Code), student);
         }
 
-        IReadOnlyDictionary<string, string> codeCycles = await _students
-            .ListCodeCyclesAsync(context.SchoolYear, ct)
+        IReadOnlySet<string> foreignCodes = await _students
+            .FindCodesInOtherCyclesAsync(
+                context.SchoolYear,
+                context.CycleCode,
+                rows.Select(row => Value(row.Values, "code"))
+                    .Where(code => !string.IsNullOrWhiteSpace(code))
+                    .Select(code => ImportNormalizer.NormalizeStudentCode(code))
+                    .Where(code => code.Length > 0)
+                    .Distinct(StringComparer.OrdinalIgnoreCase)
+                    .ToArray(),
+                ct)
             .ConfigureAwait(false);
 
         IReadOnlyList<AbsenceDto> storedAbsences = await _absences
@@ -122,12 +132,12 @@ public sealed class AbsencesValidator : IKindImportValidator
         foreach (AbsenceDto stored in storedAbsences)
         {
             string canonicalMonth = AbsenceMonth.Canonicalize(stored.Month);
-            string key = StoredKey(stored.StudentCode, canonicalMonth, stored.AbsenceType);
+            string key = AbsenceRowParser.StoredKey(stored.StudentCode, canonicalMonth, stored.AbsenceType);
             storedByKey.TryAdd(key, stored);
 
             if (stored.AbsenceDate.HasValue)
             {
-                string smKey = StudentMonthKey(stored.StudentCode, canonicalMonth);
+                string smKey = AbsenceRowParser.StudentMonthKey(stored.StudentCode, canonicalMonth);
                 storedDatedByStudentMonth.Add(smKey);
             }
         }
@@ -140,7 +150,7 @@ public sealed class AbsencesValidator : IKindImportValidator
         foreach (AbsenceDay day in storedDays)
         {
             string m = AbsenceMonth.Canonicalize(day.AbsenceDate.Month.ToString(CultureInfo.InvariantCulture));
-            string key = StoredKey(day.StudentCode, m, day.AbsenceType);
+            string key = AbsenceRowParser.StoredKey(day.StudentCode, m, day.AbsenceType);
             double dayDays = day.IsFullDay ? 1.0 : 0.0;
             double dayHours = day.Hours;
 
@@ -161,7 +171,7 @@ public sealed class AbsencesValidator : IKindImportValidator
                 if (stored.AbsenceDate.HasValue)
                 {
                     string m = AbsenceMonth.Canonicalize(stored.AbsenceDate.Value.Month.ToString(CultureInfo.InvariantCulture));
-                    string key = StoredKey(stored.StudentCode, m, stored.AbsenceType);
+                    string key = AbsenceRowParser.StoredKey(stored.StudentCode, m, stored.AbsenceType);
                     if (dayTotalsByKey.TryGetValue(key, out (double Days, double Hours) current))
                     {
                         dayTotalsByKey[key] = (current.Days + stored.Days, current.Hours + stored.Hours);
@@ -188,7 +198,7 @@ public sealed class AbsencesValidator : IKindImportValidator
         return new ValidationLookupState(
             activeStudents,
             studentByCode,
-            codeCycles,
+            foreignCodes,
             storedByKey,
             storedDatedByStudentMonth,
             dayTotalsByKey,
@@ -242,15 +252,14 @@ public sealed class AbsencesValidator : IKindImportValidator
 
         if (!lookup.StudentByCode.TryGetValue(code, out Student? student))
         {
-            if (lookup.CodeCycles.TryGetValue(code, out string? owningCycle)
-                && !string.Equals(owningCycle, context.CycleCode, StringComparison.OrdinalIgnoreCase))
+            if (lookup.ForeignCodes.Contains(code))
             {
                 if (acc.SeenUnknownStudentCodes.Add(code))
                 {
                     acc.Rejects.Add(new RowReject(
                         rowNum,
                         ImportErrorCodes.ForeignCycle,
-                        $"التلميذ «{code}» مسجل في سلك تعليمي آخر ({owningCycle}) لهذا الموسم."));
+                        $"التلميذ «{code}» مسجل في سلك تعليمي آخر لهذا الموسم."));
                 }
             }
             else
@@ -298,7 +307,7 @@ public sealed class AbsencesValidator : IKindImportValidator
                 $"قسم التلميذ في الملف «{rowSection}» يختلف عن قسمه المحفوظ «{student.Section}»."));
         }
 
-        IReadOnlyList<AbsenceEntryParsed> entries = ExtractEntries(row.Values);
+        IReadOnlyList<AbsenceEntryParsed> entries = AbsenceRowParser.ExtractEntries(row.Values);
         bool rowHasError = false;
 
         foreach (AbsenceEntryParsed entry in entries)
@@ -308,7 +317,7 @@ public sealed class AbsencesValidator : IKindImportValidator
                 continue;
             }
 
-            string key = StoredKey(code, month, entry.Type);
+            string key = AbsenceRowParser.StoredKey(code, month, entry.Type);
             if (!acc.SeenKeys.Add(key))
             {
                 acc.Rejects.Add(new RowReject(
@@ -356,7 +365,7 @@ public sealed class AbsencesValidator : IKindImportValidator
 
         acc.ValidRowCount++;
 
-        if (lookup.StoredDatedByStudentMonth.Contains(StudentMonthKey(code, month)))
+        if (lookup.StoredDatedByStudentMonth.Contains(AbsenceRowParser.StudentMonthKey(code, month)))
         {
             acc.Warnings.Add(new RowReject(
                 rowNum,
@@ -366,7 +375,7 @@ public sealed class AbsencesValidator : IKindImportValidator
 
         foreach (AbsenceEntryParsed entry in entries)
         {
-            string key = StoredKey(code, month, entry.Type);
+            string key = AbsenceRowParser.StoredKey(code, month, entry.Type);
             lookup.StoredByKey.TryGetValue(key, out AbsenceDto? stored);
 
             if (entry.IsBlank)
@@ -379,8 +388,8 @@ public sealed class AbsencesValidator : IKindImportValidator
                 continue;
             }
 
-            double newDays = entry.DaysBlank ? (stored?.Days ?? 0) : entry.Days;
-            double newHours = entry.HoursBlank ? (stored?.Hours ?? 0) : entry.Hours;
+            double newDays = entry.ResolveDays(stored);
+            double newHours = entry.ResolveHours(stored);
 
             if (lookup.DayTotalsByKey.TryGetValue(key, out (double Days, double Hours) dayTotal))
             {
@@ -533,108 +542,8 @@ public sealed class AbsencesValidator : IKindImportValidator
             : "Massar";
     }
 
-    private static string StoredKey(string code, string month, AbsenceType type) =>
-        $"{code.Trim().ToUpperInvariant()}|{month.Trim()}|{(int)type}";
-
-    private static string StudentMonthKey(string code, string month) =>
-        $"{code.Trim().ToUpperInvariant()}|{month.Trim()}";
-
+    // Entry parsing (blank vs zero, 0.5 steps, range) lives in AbsenceRowParser,
+    // shared with AbsencesCommitter so preview and commit cannot disagree (F08).
     private static string? Value(IReadOnlyDictionary<string, string?> values, string key) =>
-        values.TryGetValue(key, out string? val) && !string.IsNullOrWhiteSpace(val) ? val.Trim() : null;
-
-    private static IReadOnlyList<AbsenceEntryParsed> ExtractEntries(
-        IReadOnlyDictionary<string, string?> values)
-    {
-        if (values.TryGetValue("absence_type", out string? rawType) || values.TryGetValue("type", out rawType))
-        {
-            AbsenceType type = ParseAbsenceType(rawType);
-            string? rawDays = Value(values, "days");
-            string? rawHours = Value(values, "hours");
-            return [ParseEntry(type, rawDays, rawHours)];
-        }
-
-        string? jDays = Value(values, "justified_days");
-        string? jHours = Value(values, "justified_hours");
-        string? uDays = Value(values, "unjustified_days");
-        string? uHours = Value(values, "unjustified_hours");
-
-        return [
-            ParseEntry(AbsenceType.Justified, jDays, jHours),
-            ParseEntry(AbsenceType.Unjustified, uDays, uHours)
-        ];
-    }
-
-    private static AbsenceEntryParsed ParseEntry(AbsenceType type, string? rawDays, string? rawHours)
-    {
-        bool daysBlank = string.IsNullOrWhiteSpace(rawDays);
-        bool hoursBlank = string.IsNullOrWhiteSpace(rawHours);
-
-        if (daysBlank && hoursBlank)
-        {
-            return new AbsenceEntryParsed(type, 0, 0, IsBlank: true, IsValidNumber: true, IsOutOfRange: false, DaysBlank: true, HoursBlank: true);
-        }
-
-        double days = 0;
-        double hours = 0;
-        bool valid = true;
-
-        if (!daysBlank)
-        {
-            string dText = ImportNormalizer.ToLatinDigits(rawDays).Replace(',', '.');
-            if (!double.TryParse(dText, NumberStyles.Float, CultureInfo.InvariantCulture, out days)
-                || !double.IsFinite(days)
-                || days < 0
-                || Math.Abs((days * 2) - Math.Round(days * 2)) > 1e-6)
-            {
-                valid = false;
-            }
-        }
-
-        if (!hoursBlank)
-        {
-            string hText = ImportNormalizer.ToLatinDigits(rawHours).Replace(',', '.');
-            if (!double.TryParse(hText, NumberStyles.Float, CultureInfo.InvariantCulture, out hours)
-                || !double.IsFinite(hours)
-                || hours < 0)
-            {
-                valid = false;
-            }
-        }
-
-        if (!valid)
-        {
-            return new AbsenceEntryParsed(type, days, hours, IsBlank: false, IsValidNumber: false, IsOutOfRange: false, DaysBlank: daysBlank, HoursBlank: hoursBlank);
-        }
-
-        bool outOfRange = (!daysBlank && (days is < 0 or > 31)) || (!hoursBlank && (hours is < 0 or > 300));
-        return new AbsenceEntryParsed(type, days, hours, IsBlank: false, IsValidNumber: true, IsOutOfRange: outOfRange, DaysBlank: daysBlank, HoursBlank: hoursBlank);
-    }
-
-    private static AbsenceType ParseAbsenceType(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return AbsenceType.Unjustified;
-        }
-
-        string normalized = text.Trim();
-        if (normalized.Equals("justified", StringComparison.OrdinalIgnoreCase)
-            || normalized.Equals("مبرر", StringComparison.OrdinalIgnoreCase)
-            || normalized == "1")
-        {
-            return AbsenceType.Justified;
-        }
-
-        return AbsenceType.Unjustified;
-    }
-
-    private sealed record AbsenceEntryParsed(
-        AbsenceType Type,
-        double Days,
-        double Hours,
-        bool IsBlank,
-        bool IsValidNumber,
-        bool IsOutOfRange,
-        bool DaysBlank = false,
-        bool HoursBlank = false);
+        AbsenceRowParser.Value(values, key);
 }

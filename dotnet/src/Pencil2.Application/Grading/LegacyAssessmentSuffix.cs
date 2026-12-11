@@ -50,8 +50,8 @@ public static class LegacyAssessmentSuffix
         }
 
         string digits = new(exam.Groups[1].Value.Select(ToAsciiDigit).ToArray());
-        int number = int.Parse(digits, NumberStyles.None, CultureInfo.InvariantCulture);
-        return number is >= 1 and <= 4 ? $"EXAM_{number}" : null;
+        return int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out int number)
+            && number is >= 1 and <= 4 ? $"EXAM_{number}" : null;
     }
 
     private static char ToAsciiDigit(char value) =>

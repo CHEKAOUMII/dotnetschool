@@ -1,0 +1,96 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/StageRules/Packages/",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "packages-rs",
+  "exports": [
+    {
+      "name": "MentionBands",
+      "file": "src/Pencil2.Application/StageRules/Packages/RulePackageDefaults.cs",
+      "line": 24,
+      "params": [],
+      "returns": "({ Key: string; Label: string; Min: number; Max: number })[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "IReadOnlyList<RulePackageBand>",
+      "prototype": "Pencil2.Application.StageRules.Packages.RulePackageDefaults.MentionBands()"
+    },
+    {
+      "name": "CommentBands",
+      "file": "src/Pencil2.Application/StageRules/Packages/RulePackageDefaults.cs",
+      "line": 30,
+      "params": [],
+      "returns": "({ Key: string; Label: string; Min: number; Max: number })[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "IReadOnlyList<RulePackageBand>",
+      "prototype": "Pencil2.Application.StageRules.Packages.RulePackageDefaults.CommentBands()"
+    },
+    {
+      "name": "Grading",
+      "file": "src/Pencil2.Application/StageRules/Packages/RulePackageDefaults.cs",
+      "line": 36,
+      "params": [],
+      "returns": "{ PassMark: number; ScaleMax: number; MentionBands: ({ Key: string; Label: string; Min: number; Max: number })[]; CommentBands: ({ Key: string; Label: string; Min: number; Max: number })[] }",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "RulePackageGrading",
+      "prototype": "Pencil2.Application.StageRules.Packages.RulePackageDefaults.Grading()"
+    },
+    {
+      "name": "AbsenceRisk",
+      "file": "src/Pencil2.Application/StageRules/Packages/RulePackageDefaults.cs",
+      "line": 44,
+      "params": [],
+      "returns": "{ RiskHours: number; CriticalHours: number; SaturationHours: number; RateGain: number; AbsenceWeight: number; DisciplineWeight: number; DisciplineGain: number }",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "RulePackageAbsenceRisk",
+      "prototype": "Pencil2.Application.StageRules.Packages.RulePackageDefaults.AbsenceRisk()"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "Parse",
+      "file": "src/Pencil2.Application/StageRules/Packages/RulePackageCodec.cs",
+      "line": 17,
+      "reason": "`RulePackageResult.Package` `RulePackage.Applicability` `RulePackageApplicability.EffectiveFrom` uses the type `DateOnly`"
+    },
+    {
+      "name": "Serialize",
+      "file": "src/Pencil2.Application/StageRules/Packages/RulePackageCodec.cs",
+      "line": 21,
+      "reason": "`RulePackage.Applicability` `RulePackageApplicability.EffectiveFrom` uses the type `DateOnly`"
+    },
+    {
+      "name": "ContentHash",
+      "file": "src/Pencil2.Application/StageRules/Packages/RulePackageCodec.cs",
+      "line": 25,
+      "reason": "`RulePackage.Applicability` `RulePackageApplicability.EffectiveFrom` uses the type `DateOnly`"
+    },
+    {
+      "name": "For",
+      "file": "src/Pencil2.Application/StageRules/Packages/RulePackageCorrection.cs",
+      "line": 23,
+      "reason": "`CorrectionOperation.Capability` uses the type `Capability`, which is not a plain record or class (generic, inherited, with constructor arguments, public fields, or declared twice)"
+    },
+    {
+      "name": "Build",
+      "file": "src/Pencil2.Application/StageRules/Packages/RulePackagePreview.cs",
+      "line": 65,
+      "reason": "`RulePackage.Applicability` `RulePackageApplicability.EffectiveFrom` uses the type `DateOnly`"
+    }
+  ],
+  "end_state": "scaffold"
+}

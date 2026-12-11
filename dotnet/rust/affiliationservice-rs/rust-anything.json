@@ -1,0 +1,41 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/Teachers/AffiliationService.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "affiliationservice-rs",
+  "exports": [
+    {
+      "name": "ToStoredScopeType",
+      "file": "src/Pencil2.Application/Teachers/AffiliationService.cs",
+      "line": 41,
+      "params": [
+        {
+          "name": "code",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.Teachers.MinistryFunctionClassifier.ToStoredScopeType(string? code)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "Classify",
+      "file": "src/Pencil2.Application/Teachers/AffiliationService.cs",
+      "line": 27,
+      "reason": "`MinistryFunctionClassification.ScopeType` uses the type `TeacherScopeType`"
+    }
+  ],
+  "end_state": "scaffold"
+}

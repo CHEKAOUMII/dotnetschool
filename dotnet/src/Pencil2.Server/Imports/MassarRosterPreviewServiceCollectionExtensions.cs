@@ -1,0 +1,45 @@
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Pencil2.Application.Auth;
+using Pencil2.Application.ImportCenter;
+using Pencil2.Application.Students;
+using Pencil2.Infrastructure.ImportCenter.Readers;
+
+namespace Pencil2.Server.ImportCenter;
+
+/// <summary>Registers the Massar roster staged import preview without a commit path.</summary>
+public static class MassarRosterPreviewServiceCollectionExtensions
+{
+    /// <summary>
+    /// Registers <see cref="MassarRosterStagedPreviewService"/> and, when absent, the shared
+    /// <see cref="ImportStageStore"/>. Readers are the existing Massar roster file readers only.
+    /// </summary>
+    public static IServiceCollection AddMassarRosterStagedPreview(this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.TryAddSingleton<ImportStageStore>();
+        services.AddSingleton(static serviceProvider =>
+        {
+            IActorProvider actor = serviceProvider.GetRequiredService<IActorProvider>();
+            ImportPipeline pipeline = new(
+                readers:
+                [
+                    new XlsxReader(),
+                    new XlsReader(),
+                    new CsvReader(),
+                ],
+                validators: [new StudentsValidator(serviceProvider.GetRequiredService<IStudentRepository>())],
+                committers: [],
+                actor: actor,
+                guard: serviceProvider.GetRequiredService<IAcademicWriteGuard>(),
+                stages: serviceProvider.GetRequiredService<ImportStageStore>(),
+                clock: serviceProvider.GetService<TimeProvider>());
+            return new MassarRosterStagedPreviewService(
+                serviceProvider.GetRequiredService<IServerStagedUploadStore>(),
+                pipeline,
+                actor);
+        });
+
+        return services;
+    }
+}

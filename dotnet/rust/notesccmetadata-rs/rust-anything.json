@@ -1,0 +1,76 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/ImportCenter/NotesCc/NotesCcMetadata.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "notesccmetadata-rs",
+  "exports": [
+    {
+      "name": "IsNotesCc",
+      "file": "src/Pencil2.Application/ImportCenter/NotesCc/NotesCcMetadata.cs",
+      "line": 13,
+      "params": [
+        {
+          "name": "metadata",
+          "ts_type": "Record<string, string | undefined> | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "IReadOnlyDictionary<string, string?>?"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "bool",
+      "prototype": "Pencil2.Application.ImportCenter.NotesCc.NotesCcMetadata.IsNotesCc(IReadOnlyDictionary<string, string?>? metadata)"
+    },
+    {
+      "name": "ReadAssessmentColumns",
+      "file": "src/Pencil2.Application/ImportCenter/NotesCc/NotesCcMetadata.cs",
+      "line": 21,
+      "params": [
+        {
+          "name": "metadata",
+          "ts_type": "Record<string, string | undefined>",
+          "optional": false,
+          "rest": false,
+          "native_type": "IReadOnlyDictionary<string, string?>"
+        }
+      ],
+      "returns": "({ Column: string; Marker: string; Header: string | undefined })[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "IReadOnlyList<NotesCcAssessmentColumn>",
+      "prototype": "Pencil2.Application.ImportCenter.NotesCc.NotesCcMetadata.ReadAssessmentColumns(IReadOnlyDictionary<string, string?> metadata)"
+    },
+    {
+      "name": "ParsePairs",
+      "file": "src/Pencil2.Application/ImportCenter/NotesCc/NotesCcMetadata.cs",
+      "line": 59,
+      "params": [
+        {
+          "name": "text",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "unknown[]",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "IReadOnlyList<(string Column, string Value)>",
+      "prototype": "Pencil2.Application.ImportCenter.NotesCc.NotesCcMetadata.ParsePairs(string? text)"
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}

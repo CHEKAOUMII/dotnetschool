@@ -3,6 +3,7 @@ namespace Pencil2.App.Absences;
 internal static class AbsenceSectionOptions
 {
     internal const string AllLevels = "جميع المستويات";
+    internal const string AllSections = "كل الأقسام";
 
     internal static IEnumerable<string> Levels(IEnumerable<(string Section, string? Level)> sections) =>
         sections.Select(entry => entry.Level?.Trim())

@@ -1,0 +1,554 @@
+{"fn":"RequireSchoolYear","args":[{"$undefined":true}],"error":"السنة الدراسية مطلوبة","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["key_name-1"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["HELLO"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["src/a/b.tsstraße"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":[".leading  padded  "],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":[".leading"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["é"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["a..b"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["tab\tseparated"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["helloΣΊΣΥΦΟΣ"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["a.b.c"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":[":ns:key.path"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["HELLOHELLO"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["./x/**/*.json日本語のテキスト"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["abc"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["a"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["日本語のテキスト"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":[":"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["trailing."],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["hello"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["line1\nline2"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["hello world"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["İstanbul"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["hello worlda"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["a:b:c"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["a\uD83D\uDE00b\uD83D\uDE00c"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["Hello World"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["trailing.src/a/b.ts"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["Hello Worldab"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["é日本語のテキスト"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["日本語のテキストa"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["trailing.Hello World"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":[".leadingé"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["  padded  "],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["ΣΊΣΥΦΟΣ"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["\uD83D\uDE00"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["{name} has {count} items"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["éhello world"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["ünïcödé"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["\uFEFFbom"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["tab\tseparateda..b"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["abc\uD83D\uDE00"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["src/a/b.ts"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["İstanbul日本語のテキスト"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["key_name-1key_name-1"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["ab"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["straße"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["./x/**/*.json"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixΣΊΣΥΦΟΣ"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["hellotab\tseparated"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["a.b.cHello World"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["hellostraße"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixa:b:c"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["ab\uD83D\uDE00"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":[".leadingab"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["straßea.b.c"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":[""],"error":"السنة الدراسية مطلوبة","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["tab\tseparateda:b:c"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["abcünïcödé"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["line1\nline2a.b.c"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["straßetrailing."],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":[".leadinga\uD83D\uDE00b\uD83D\uDE00c"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["ΣΊΣΥΦΟΣ./x/**/*.json"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["abhello"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["abchello"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["  padded  hello world"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":[":Hello World"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["ΣΊΣΥΦΟΣa\uD83D\uDE00b\uD83D\uDE00c"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["éline1\nline2"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":[":key_name-1"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["src/a/b.tsab"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixkey_name-1"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["ns:key.path"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["ünïcödéabc"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["line1\nline2\uFEFFbom"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["a..btrailing."],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["./x/**/*.jsonhello world"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["hello world{name} has {count} items"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["\uD83D\uDE00Hello World"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["aa\uD83D\uDE00b\uD83D\uDE00c"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["tab\tseparated\uFEFFbom"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["\uD83D\uDE00  padded  "],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["Hello Worldabc"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["helloé"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["ΣΊΣΥΦΟΣtab\tseparated"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["Hello Worlda"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["abckey_name-1"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixsrc/a/b.ts"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":[":\uD83D\uDE00"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["src/a/b.tsünïcödé"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["./x/**/*.jsonstraße"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["trailing.a"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["a:b:chello world"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["ns:key.path.leading"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["hellons:key.path"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["İstanbula..b"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["日本語のテキスト\uD83D\uDE00"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["./x/**/*.json.leading"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["line1\nline2trailing."],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["\uD83D\uDE00ünïcödé"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["key_name-1\uFEFFbom"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["abc\uFEFFbom"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["./x/**/*.jsonΣΊΣΥΦΟΣ"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":[":emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["hello\uD83D\uDE00"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["tab\tseparatedé"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["a\uD83D\uDE00b\uD83D\uDE00c\uD83D\uDE00"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["a:b:cns:key.path"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["helloİstanbul"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["abcemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["ns:key.path./x/**/*.json"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["  padded  straße"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["a  padded  "],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["HELLO日本語のテキスト"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["hello worldİstanbul"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["aΣΊΣΥΦΟΣ"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["Hello Worldhello"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["日本語のテキストns:key.path"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["  padded    padded  "],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["日本語のテキストHELLO"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["a:b:ctab\tseparated"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["ns:key.pathemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["aline1\nline2"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["abca"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["key_name-1HELLO"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["a..ba:b:c"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["a..bHello World"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["Hello World./x/**/*.json"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["  padded  tab\tseparated"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["Hello World\uD83D\uDE00"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["İstanbulline1\nline2"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["asrc/a/b.ts"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["src/a/b.tsemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["abkey_name-1"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["éhello"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["a\uD83D\uDE00b\uD83D\uDE00cab"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":[".leadingtrailing."],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["a.b.cline1\nline2"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["a\uD83D\uDE00b\uD83D\uDE00csrc/a/b.ts"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["a\uD83D\uDE00b\uD83D\uDE00cΣΊΣΥΦΟΣ"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["a.b.cabc"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["hellokey_name-1"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["line1\nline2.leading"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["{name} has {count} itemsHELLO"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["  padded  src/a/b.ts"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["ΣΊΣΥΦΟΣhello"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["src/a/b.ts{name} has {count} items"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["key_name-1emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["日本語のテキストstraße"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["İstanbulé"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["\uD83D\uDE00ΣΊΣΥΦΟΣ"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["Hello WorldHello World"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["\uFEFFbomline1\nline2"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["a\uD83D\uDE00b\uD83D\uDE00cİstanbul"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":[".leading\uFEFFbom"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["a..ba"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["hello worldHello World"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["ns:key.pathhello"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["HELLOkey_name-1"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["ΣΊΣΥΦΟΣ日本語のテキスト"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["aİstanbul"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["{name} has {count} itemsa..b"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["\uD83D\uDE00ab"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["{name} has {count} items  padded  "],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["ΣΊΣΥΦΟΣa:b:c"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["src/a/b.tstab\tseparated"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["HELLOtrailing."],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["a..bkey_name-1"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["\uD83D\uDE00İstanbul"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["straße{name} has {count} items"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["İstanbulhello world"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["hello.leading"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["ΣΊΣΥΦΟΣHello World"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["{name} has {count} itemsstraße"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["aba..b"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["./x/**/*.json\uD83D\uDE00"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["İstanbultab\tseparated"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["hello worldkey_name-1"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["Hello WorldΣΊΣΥΦΟΣ"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["tab\tseparated./x/**/*.json"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["ns:key.patha"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["helloa:b:c"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["ékey_name-1"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["{name} has {count} itemshello world"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["ab  padded  "],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["tab\tseparatedHELLO"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["a.b.cemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["line1\nline2ΣΊΣΥΦΟΣ"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixab"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["line1\nline2é"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["ΣΊΣΥΦΟΣns:key.path"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["éHello World"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixhello"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["./x/**/*.json{name} has {count} items"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["ab./x/**/*.json"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["aa"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["  padded  :"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["日本語のテキストab"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["src/a/b.ts\uFEFFbom"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["héllo wörld"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["\uD83D\uDC4D\uD83C\uDFFD thumbs"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["日本語"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["ılık ırmak"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["\uD83D\uDC68‍\uD83D\uDC69‍\uD83D\uDC67 family"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["a\u00A0b"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["a\uD83D\uDE00b"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["a²b x½ y①"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["aⅠb Ⅻ"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["a\uD801\uDC00b \uD835\uDC00bc"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["कि ٣٤"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"NormalizeYear","args":[{"$undefined":true}],"ok":"","post":true}
+{"fn":"NormalizeYear","args":["HELLO"],"ok":"HELLO","post":true}
+{"fn":"NormalizeYear","args":["src/a/b.tshello world"],"ok":"src/a/b.tshello world","post":true}
+{"fn":"NormalizeYear","args":["straße"],"ok":"straße","post":true}
+{"fn":"NormalizeYear","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":"emoji \uD83D\uDC4D\uD83C\uDFFD mix","post":true}
+{"fn":"NormalizeYear","args":["src/a/b.ts"],"ok":"src/a/b.ts","post":true}
+{"fn":"NormalizeYear","args":["a\uD83D\uDE00b\uD83D\uDE00c"],"ok":"a\uD83D\uDE00b\uD83D\uDE00c","post":true}
+{"fn":"NormalizeYear","args":["a\uD83D\uDE00b\uD83D\uDE00ctrailing."],"ok":"a\uD83D\uDE00b\uD83D\uDE00ctrailing.","post":true}
+{"fn":"NormalizeYear","args":["İstanbul\uD83D\uDE00"],"ok":"İstanbul\uD83D\uDE00","post":true}
+{"fn":"NormalizeYear","args":["{name} has {count} items"],"ok":"{name} has {count} items","post":true}
+{"fn":"NormalizeYear","args":["key_name-1"],"ok":"key_name-1","post":true}
+{"fn":"NormalizeYear","args":["ns:key.patha..b"],"ok":"ns:key.patha..b","post":true}
+{"fn":"NormalizeYear","args":["ünïcödé"],"ok":"ünïcödé","post":true}
+{"fn":"NormalizeYear","args":["日本語のテキスト"],"ok":"日本語のテキスト","post":true}
+{"fn":"NormalizeYear","args":[":"],"ok":":","post":true}
+{"fn":"NormalizeYear","args":["hello world"],"ok":"hello world","post":true}
+{"fn":"NormalizeYear","args":["abc.leading"],"ok":"abc.leading","post":true}
+{"fn":"NormalizeYear","args":["ab"],"ok":"ab","post":true}
+{"fn":"NormalizeYear","args":["\uD83D\uDE00"],"ok":"\uD83D\uDE00","post":true}
+{"fn":"NormalizeYear","args":["a"],"ok":"a","post":true}
+{"fn":"NormalizeYear","args":[""],"ok":"","post":true}
+{"fn":"NormalizeYear","args":["ab{name} has {count} items"],"ok":"ab{name} has {count} items","post":true}
+{"fn":"NormalizeYear","args":["./x/**/*.json"],"ok":"./x/**/*.json","post":true}
+{"fn":"NormalizeYear","args":["trailing."],"ok":"trailing.","post":true}
+{"fn":"NormalizeYear","args":["a..b"],"ok":"a..b","post":true}
+{"fn":"NormalizeYear","args":["Hello Worldé"],"ok":"Hello Worldé","post":true}
+{"fn":"NormalizeYear","args":["a\uD83D\uDE00b\uD83D\uDE00c./x/**/*.json"],"ok":"a\uD83D\uDE00b\uD83D\uDE00c./x/**/*.json","post":true}
+{"fn":"NormalizeYear","args":["\uFEFFbom"],"ok":"\uFEFFbom","post":true}
+{"fn":"NormalizeYear","args":["ΣΊΣΥΦΟΣ"],"ok":"ΣΊΣΥΦΟΣ","post":true}
+{"fn":"NormalizeYear","args":["a:b:cHello World"],"ok":"a:b:cHello World","post":true}
+{"fn":"NormalizeYear","args":["a..ba.b.c"],"ok":"a..ba.b.c","post":true}
+{"fn":"NormalizeYear","args":[".leadingé"],"ok":".leadingé","post":true}
+{"fn":"NormalizeYear","args":["ünïcödé{name} has {count} items"],"ok":"ünïcödé{name} has {count} items","post":true}
+{"fn":"NormalizeYear","args":["a:b:c"],"ok":"a:b:c","post":true}
+{"fn":"NormalizeYear","args":["hello"],"ok":"hello","post":true}
+{"fn":"NormalizeYear","args":["ab\uD83D\uDE00"],"ok":"ab\uD83D\uDE00","post":true}
+{"fn":"NormalizeYear","args":["ns:key.path"],"ok":"ns:key.path","post":true}
+{"fn":"NormalizeYear","args":["key_name-1HELLO"],"ok":"key_name-1HELLO","post":true}
+{"fn":"NormalizeYear","args":["line1\nline2"],"ok":"line1\nline2","post":true}
+{"fn":"NormalizeYear","args":["Hello World"],"ok":"Hello World","post":true}
+{"fn":"NormalizeYear","args":["日本語のテキスト\uFEFFbom"],"ok":"日本語のテキスト\uFEFFbom","post":true}
+{"fn":"NormalizeYear","args":["a.b.c"],"ok":"a.b.c","post":true}
+{"fn":"NormalizeYear","args":["HELLOHELLO"],"ok":"HELLOHELLO","post":true}
+{"fn":"NormalizeYear","args":["é"],"ok":"é","post":true}
+{"fn":"NormalizeYear","args":["é.leading"],"ok":"é.leading","post":true}
+{"fn":"NormalizeYear","args":["  padded  "],"ok":"padded","post":true}
+{"fn":"NormalizeYear","args":["Hello Worlda\uD83D\uDE00b\uD83D\uDE00c"],"ok":"Hello Worlda\uD83D\uDE00b\uD83D\uDE00c","post":true}
+{"fn":"NormalizeYear","args":["日本語のテキストa"],"ok":"日本語のテキストa","post":true}
+{"fn":"NormalizeYear","args":["{name} has {count} itemsa:b:c"],"ok":"{name} has {count} itemsa:b:c","post":true}
+{"fn":"NormalizeYear","args":[".leading"],"ok":".leading","post":true}
+{"fn":"NormalizeYear","args":["ns:key.pathünïcödé"],"ok":"ns:key.pathünïcödé","post":true}
+{"fn":"NormalizeYear","args":["İstanbul"],"ok":"İstanbul","post":true}
+{"fn":"NormalizeYear","args":["abc"],"ok":"abc","post":true}
+{"fn":"NormalizeYear","args":["hello worldİstanbul"],"ok":"hello worldİstanbul","post":true}
+{"fn":"NormalizeYear","args":["tab\tseparated"],"ok":"tab\tseparated","post":true}
+{"fn":"NormalizeYear","args":["ΣΊΣΥΦΟΣline1\nline2"],"ok":"ΣΊΣΥΦΟΣline1\nline2","post":true}
+{"fn":"NormalizeYear","args":["  padded  ns:key.path"],"ok":"padded  ns:key.path","post":true}
+{"fn":"NormalizeYear","args":["straße:"],"ok":"straße:","post":true}
+{"fn":"NormalizeYear","args":["key_name-1\uFEFFbom"],"ok":"key_name-1\uFEFFbom","post":true}
+{"fn":"NormalizeYear","args":["\uD83D\uDE00hello"],"ok":"\uD83D\uDE00hello","post":true}
+{"fn":"NormalizeYear","args":["a.b.ctab\tseparated"],"ok":"a.b.ctab\tseparated","post":true}
+{"fn":"NormalizeYear","args":["{name} has {count} items.leading"],"ok":"{name} has {count} items.leading","post":true}
+{"fn":"NormalizeYear","args":["ab日本語のテキスト"],"ok":"ab日本語のテキスト","post":true}
+{"fn":"NormalizeYear","args":["\uFEFFbomHELLO"],"ok":"\uFEFFbomHELLO","post":true}
+{"fn":"NormalizeYear","args":["ünïcödéΣΊΣΥΦΟΣ"],"ok":"ünïcödéΣΊΣΥΦΟΣ","post":true}
+{"fn":"NormalizeYear","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixhello"],"ok":"emoji \uD83D\uDC4D\uD83C\uDFFD mixhello","post":true}
+{"fn":"NormalizeYear","args":["line1\nline2line1\nline2"],"ok":"line1\nline2line1\nline2","post":true}
+{"fn":"NormalizeYear","args":["Hello Worldhello world"],"ok":"Hello Worldhello world","post":true}
+{"fn":"NormalizeYear","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixa.b.c"],"ok":"emoji \uD83D\uDC4D\uD83C\uDFFD mixa.b.c","post":true}
+{"fn":"NormalizeYear","args":["straßea..b"],"ok":"straßea..b","post":true}
+{"fn":"NormalizeYear","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixé"],"ok":"emoji \uD83D\uDC4D\uD83C\uDFFD mixé","post":true}
+{"fn":"NormalizeYear","args":["key_name-1{name} has {count} items"],"ok":"key_name-1{name} has {count} items","post":true}
+{"fn":"NormalizeYear","args":["ns:key.pathns:key.path"],"ok":"ns:key.pathns:key.path","post":true}
+{"fn":"NormalizeYear","args":["  padded  key_name-1"],"ok":"padded  key_name-1","post":true}
+{"fn":"NormalizeYear","args":["\uFEFFbomsrc/a/b.ts"],"ok":"\uFEFFbomsrc/a/b.ts","post":true}
+{"fn":"NormalizeYear","args":["a\uD83D\uDE00b\uD83D\uDE00cemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":"a\uD83D\uDE00b\uD83D\uDE00cemoji \uD83D\uDC4D\uD83C\uDFFD mix","post":true}
+{"fn":"NormalizeYear","args":["éa:b:c"],"ok":"éa:b:c","post":true}
+{"fn":"NormalizeYear","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixtrailing."],"ok":"emoji \uD83D\uDC4D\uD83C\uDFFD mixtrailing.","post":true}
+{"fn":"NormalizeYear","args":["{name} has {count} itemsns:key.path"],"ok":"{name} has {count} itemsns:key.path","post":true}
+{"fn":"NormalizeYear","args":["a..bemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":"a..bemoji \uD83D\uDC4D\uD83C\uDFFD mix","post":true}
+{"fn":"NormalizeYear","args":["./x/**/*.jsona"],"ok":"./x/**/*.jsona","post":true}
+{"fn":"NormalizeYear","args":["tab\tseparatedİstanbul"],"ok":"tab\tseparatedİstanbul","post":true}
+{"fn":"NormalizeYear","args":["ünïcödéemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":"ünïcödéemoji \uD83D\uDC4D\uD83C\uDFFD mix","post":true}
+{"fn":"NormalizeYear","args":[":a..b"],"ok":":a..b","post":true}
+{"fn":"NormalizeYear","args":[":.leading"],"ok":":.leading","post":true}
+{"fn":"NormalizeYear","args":["{name} has {count} items{name} has {count} items"],"ok":"{name} has {count} items{name} has {count} items","post":true}
+{"fn":"NormalizeYear","args":[":ünïcödé"],"ok":":ünïcödé","post":true}
+{"fn":"NormalizeYear","args":["éa"],"ok":"éa","post":true}
+{"fn":"NormalizeYear","args":["helloa\uD83D\uDE00b\uD83D\uDE00c"],"ok":"helloa\uD83D\uDE00b\uD83D\uDE00c","post":true}
+{"fn":"NormalizeYear","args":["hellokey_name-1"],"ok":"hellokey_name-1","post":true}
+{"fn":"NormalizeYear","args":["straßekey_name-1"],"ok":"straßekey_name-1","post":true}
+{"fn":"NormalizeYear","args":["a:b:cab"],"ok":"a:b:cab","post":true}
+{"fn":"NormalizeYear","args":["abkey_name-1"],"ok":"abkey_name-1","post":true}
+{"fn":"NormalizeYear","args":["\uFEFFbom.leading"],"ok":"\uFEFFbom.leading","post":true}
+{"fn":"NormalizeYear","args":["a.b.ca:b:c"],"ok":"a.b.ca:b:c","post":true}
+{"fn":"NormalizeYear","args":["tab\tseparated\uD83D\uDE00"],"ok":"tab\tseparated\uD83D\uDE00","post":true}
+{"fn":"NormalizeYear","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix.leading"],"ok":"emoji \uD83D\uDC4D\uD83C\uDFFD mix.leading","post":true}
+{"fn":"NormalizeYear","args":["abckey_name-1"],"ok":"abckey_name-1","post":true}
+{"fn":"NormalizeYear","args":["HELLO  padded  "],"ok":"HELLO  padded","post":true}
+{"fn":"NormalizeYear","args":["a:b:csrc/a/b.ts"],"ok":"a:b:csrc/a/b.ts","post":true}
+{"fn":"NormalizeYear","args":["a\uD83D\uDE00"],"ok":"a\uD83D\uDE00","post":true}
+{"fn":"NormalizeYear","args":["hello worldtab\tseparated"],"ok":"hello worldtab\tseparated","post":true}
+{"fn":"NormalizeYear","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixHello World"],"ok":"emoji \uD83D\uDC4D\uD83C\uDFFD mixHello World","post":true}
+{"fn":"NormalizeYear","args":["HELLO日本語のテキスト"],"ok":"HELLO日本語のテキスト","post":true}
+{"fn":"NormalizeYear","args":["line1\nline2  padded  "],"ok":"line1\nline2  padded","post":true}
+{"fn":"NormalizeYear","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixΣΊΣΥΦΟΣ"],"ok":"emoji \uD83D\uDC4D\uD83C\uDFFD mixΣΊΣΥΦΟΣ","post":true}
+{"fn":"NormalizeYear","args":["straßeHELLO"],"ok":"straßeHELLO","post":true}
+{"fn":"NormalizeYear","args":["key_name-1a\uD83D\uDE00b\uD83D\uDE00c"],"ok":"key_name-1a\uD83D\uDE00b\uD83D\uDE00c","post":true}
+{"fn":"NormalizeYear","args":["İstanbulé"],"ok":"İstanbulé","post":true}
+{"fn":"NormalizeYear","args":["éa.b.c"],"ok":"éa.b.c","post":true}
+{"fn":"NormalizeYear","args":["\uD83D\uDE00日本語のテキスト"],"ok":"\uD83D\uDE00日本語のテキスト","post":true}
+{"fn":"NormalizeYear","args":["ΣΊΣΥΦΟΣab"],"ok":"ΣΊΣΥΦΟΣab","post":true}
+{"fn":"NormalizeYear","args":["hello world.leading"],"ok":"hello world.leading","post":true}
+{"fn":"NormalizeYear","args":["İstanbula.b.c"],"ok":"İstanbula.b.c","post":true}
+{"fn":"NormalizeYear","args":["trailing.line1\nline2"],"ok":"trailing.line1\nline2","post":true}
+{"fn":"NormalizeYear","args":["line1\nline2ΣΊΣΥΦΟΣ"],"ok":"line1\nline2ΣΊΣΥΦΟΣ","post":true}
+{"fn":"NormalizeYear","args":["a..b{name} has {count} items"],"ok":"a..b{name} has {count} items","post":true}
+{"fn":"NormalizeYear","args":["aba"],"ok":"aba","post":true}
+{"fn":"NormalizeYear","args":["./x/**/*.jsonab"],"ok":"./x/**/*.jsonab","post":true}
+{"fn":"NormalizeYear","args":["hello:"],"ok":"hello:","post":true}
+{"fn":"NormalizeYear","args":["hellotab\tseparated"],"ok":"hellotab\tseparated","post":true}
+{"fn":"NormalizeYear","args":[".leadingsrc/a/b.ts"],"ok":".leadingsrc/a/b.ts","post":true}
+{"fn":"NormalizeYear","args":["{name} has {count} items./x/**/*.json"],"ok":"{name} has {count} items./x/**/*.json","post":true}
+{"fn":"NormalizeYear","args":["trailing.key_name-1"],"ok":"trailing.key_name-1","post":true}
+{"fn":"NormalizeYear","args":["tab\tseparatedabc"],"ok":"tab\tseparatedabc","post":true}
+{"fn":"NormalizeYear","args":["hello worldhello world"],"ok":"hello worldhello world","post":true}
+{"fn":"NormalizeYear","args":["tab\tseparated日本語のテキスト"],"ok":"tab\tseparated日本語のテキスト","post":true}
+{"fn":"NormalizeYear","args":[".leadingstraße"],"ok":".leadingstraße","post":true}
+{"fn":"NormalizeYear","args":["\uD83D\uDE00hello world"],"ok":"\uD83D\uDE00hello world","post":true}
+{"fn":"NormalizeYear","args":["atrailing."],"ok":"atrailing.","post":true}
+{"fn":"NormalizeYear","args":["hello\uFEFFbom"],"ok":"hello\uFEFFbom","post":true}
+{"fn":"NormalizeYear","args":[":é"],"ok":":é","post":true}
+{"fn":"NormalizeYear","args":["ahello"],"ok":"ahello","post":true}
+{"fn":"NormalizeYear","args":["key_name-1line1\nline2"],"ok":"key_name-1line1\nline2","post":true}
+{"fn":"NormalizeYear","args":["ns:key.path  padded  "],"ok":"ns:key.path  padded","post":true}
+{"fn":"NormalizeYear","args":["trailing.straße"],"ok":"trailing.straße","post":true}
+{"fn":"NormalizeYear","args":["./x/**/*.jsontab\tseparated"],"ok":"./x/**/*.jsontab\tseparated","post":true}
+{"fn":"NormalizeYear","args":["abc{name} has {count} items"],"ok":"abc{name} has {count} items","post":true}
+{"fn":"NormalizeYear","args":["trailing.trailing."],"ok":"trailing.trailing.","post":true}
+{"fn":"NormalizeYear","args":["a:b:c\uFEFFbom"],"ok":"a:b:c\uFEFFbom","post":true}
+{"fn":"NormalizeYear","args":["é{name} has {count} items"],"ok":"é{name} has {count} items","post":true}
+{"fn":"NormalizeYear","args":["\uD83D\uDE00HELLO"],"ok":"\uD83D\uDE00HELLO","post":true}
+{"fn":"NormalizeYear","args":["hello world./x/**/*.json"],"ok":"hello world./x/**/*.json","post":true}
+{"fn":"NormalizeYear","args":["abchello world"],"ok":"abchello world","post":true}
+{"fn":"NormalizeYear","args":["line1\nline2a"],"ok":"line1\nline2a","post":true}
+{"fn":"NormalizeYear","args":["é:"],"ok":"é:","post":true}
+{"fn":"NormalizeYear","args":["tab\tseparatedtab\tseparated"],"ok":"tab\tseparatedtab\tseparated","post":true}
+{"fn":"NormalizeYear","args":["./x/**/*.jsona:b:c"],"ok":"./x/**/*.jsona:b:c","post":true}
+{"fn":"NormalizeYear","args":["\uFEFFboma.b.c"],"ok":"\uFEFFboma.b.c","post":true}
+{"fn":"NormalizeYear","args":["line1\nline2trailing."],"ok":"line1\nline2trailing.","post":true}
+{"fn":"NormalizeYear","args":["{name} has {count} itemsé"],"ok":"{name} has {count} itemsé","post":true}
+{"fn":"NormalizeYear","args":["ünïcödé.leading"],"ok":"ünïcödé.leading","post":true}
+{"fn":"NormalizeYear","args":["İstanbul:"],"ok":"İstanbul:","post":true}
+{"fn":"NormalizeYear","args":["./x/**/*.jsona.b.c"],"ok":"./x/**/*.jsona.b.c","post":true}
+{"fn":"NormalizeYear","args":["a  padded  "],"ok":"a  padded","post":true}
+{"fn":"NormalizeYear","args":["hello.leading"],"ok":"hello.leading","post":true}
+{"fn":"NormalizeYear","args":["hello worlda.b.c"],"ok":"hello worlda.b.c","post":true}
+{"fn":"NormalizeYear","args":["tab\tseparatedkey_name-1"],"ok":"tab\tseparatedkey_name-1","post":true}
+{"fn":"NormalizeYear","args":["ünïcödéa\uD83D\uDE00b\uD83D\uDE00c"],"ok":"ünïcödéa\uD83D\uDE00b\uD83D\uDE00c","post":true}
+{"fn":"NormalizeYear","args":["./x/**/*.jsonİstanbul"],"ok":"./x/**/*.jsonİstanbul","post":true}
+{"fn":"NormalizeYear","args":["straßea.b.c"],"ok":"straßea.b.c","post":true}
+{"fn":"NormalizeYear","args":["a..bkey_name-1"],"ok":"a..bkey_name-1","post":true}
+{"fn":"NormalizeYear","args":[".leadingkey_name-1"],"ok":".leadingkey_name-1","post":true}
+{"fn":"NormalizeYear","args":["{name} has {count} items日本語のテキスト"],"ok":"{name} has {count} items日本語のテキスト","post":true}
+{"fn":"NormalizeYear","args":["\uFEFFboma\uD83D\uDE00b\uD83D\uDE00c"],"ok":"\uFEFFboma\uD83D\uDE00b\uD83D\uDE00c","post":true}
+{"fn":"NormalizeYear","args":["  padded  İstanbul"],"ok":"padded  İstanbul","post":true}
+{"fn":"NormalizeYear","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix\uD83D\uDE00"],"ok":"emoji \uD83D\uDC4D\uD83C\uDFFD mix\uD83D\uDE00","post":true}
+{"fn":"NormalizeYear","args":["trailing.:"],"ok":"trailing.:","post":true}
+{"fn":"NormalizeYear","args":["hello{name} has {count} items"],"ok":"hello{name} has {count} items","post":true}
+{"fn":"NormalizeYear","args":["abchello"],"ok":"abchello","post":true}
+{"fn":"NormalizeYear","args":["{name} has {count} itemshello world"],"ok":"{name} has {count} itemshello world","post":true}
+{"fn":"NormalizeYear","args":[".leadingline1\nline2"],"ok":".leadingline1\nline2","post":true}
+{"fn":"NormalizeYear","args":["a:b:cé"],"ok":"a:b:cé","post":true}
+{"fn":"NormalizeYear","args":["tab\tseparatedns:key.path"],"ok":"tab\tseparatedns:key.path","post":true}
+{"fn":"NormalizeYear","args":["  padded  :"],"ok":"padded  :","post":true}
+{"fn":"NormalizeYear","args":["a.b.ca..b"],"ok":"a.b.ca..b","post":true}
+{"fn":"NormalizeYear","args":["hello worldé"],"ok":"hello worldé","post":true}
+{"fn":"NormalizeYear","args":["HELLOsrc/a/b.ts"],"ok":"HELLOsrc/a/b.ts","post":true}
+{"fn":"NormalizeYear","args":["HELLO:"],"ok":"HELLO:","post":true}
+{"fn":"NormalizeYear","args":["abİstanbul"],"ok":"abİstanbul","post":true}
+{"fn":"NormalizeYear","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix:"],"ok":"emoji \uD83D\uDC4D\uD83C\uDFFD mix:","post":true}
+{"fn":"NormalizeYear","args":["a.b.cab"],"ok":"a.b.cab","post":true}
+{"fn":"NormalizeYear","args":[".leading./x/**/*.json"],"ok":".leading./x/**/*.json","post":true}
+{"fn":"NormalizeYear","args":["tab\tseparatedsrc/a/b.ts"],"ok":"tab\tseparatedsrc/a/b.ts","post":true}
+{"fn":"NormalizeYear","args":["src/a/b.tsstraße"],"ok":"src/a/b.tsstraße","post":true}
+{"fn":"NormalizeYear","args":["helloHELLO"],"ok":"helloHELLO","post":true}
+{"fn":"NormalizeYear","args":["  padded    padded  "],"ok":"padded    padded","post":true}
+{"fn":"NormalizeYear","args":["key_name-1Hello World"],"ok":"key_name-1Hello World","post":true}
+{"fn":"NormalizeYear","args":["ΣΊΣΥΦΟΣHELLO"],"ok":"ΣΊΣΥΦΟΣHELLO","post":true}
+{"fn":"NormalizeYear","args":["\uFEFFbomns:key.path"],"ok":"\uFEFFbomns:key.path","post":true}
+{"fn":"NormalizeYear","args":["aline1\nline2"],"ok":"aline1\nline2","post":true}
+{"fn":"NormalizeYear","args":["日本語のテキストsrc/a/b.ts"],"ok":"日本語のテキストsrc/a/b.ts","post":true}
+{"fn":"NormalizeYear","args":["İstanbulHELLO"],"ok":"İstanbulHELLO","post":true}
+{"fn":"NormalizeYear","args":["a:b:ca:b:c"],"ok":"a:b:ca:b:c","post":true}
+{"fn":"NormalizeYear","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixHELLO"],"ok":"emoji \uD83D\uDC4D\uD83C\uDFFD mixHELLO","post":true}
+{"fn":"NormalizeYear","args":["key_name-1\uD83D\uDE00"],"ok":"key_name-1\uD83D\uDE00","post":true}
+{"fn":"NormalizeYear","args":["{name} has {count} itemsa"],"ok":"{name} has {count} itemsa","post":true}
+{"fn":"NormalizeYear","args":["HELLOhello"],"ok":"HELLOhello","post":true}
+{"fn":"NormalizeYear","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixa\uD83D\uDE00b\uD83D\uDE00c"],"ok":"emoji \uD83D\uDC4D\uD83C\uDFFD mixa\uD83D\uDE00b\uD83D\uDE00c","post":true}
+{"fn":"NormalizeYear","args":["{name} has {count} itemsemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":"{name} has {count} itemsemoji \uD83D\uDC4D\uD83C\uDFFD mix","post":true}
+{"fn":"NormalizeYear","args":["héllo wörld"],"ok":"héllo wörld","post":true}
+{"fn":"NormalizeYear","args":["\uD83D\uDC4D\uD83C\uDFFD thumbs"],"ok":"\uD83D\uDC4D\uD83C\uDFFD thumbs","post":true}
+{"fn":"NormalizeYear","args":["日本語"],"ok":"日本語","post":true}
+{"fn":"NormalizeYear","args":["ılık ırmak"],"ok":"ılık ırmak","post":true}
+{"fn":"NormalizeYear","args":["\uD83D\uDC68‍\uD83D\uDC69‍\uD83D\uDC67 family"],"ok":"\uD83D\uDC68‍\uD83D\uDC69‍\uD83D\uDC67 family","post":true}
+{"fn":"NormalizeYear","args":["a\u00A0b"],"ok":"a\u00A0b","post":true}
+{"fn":"NormalizeYear","args":["a\uD83D\uDE00b"],"ok":"a\uD83D\uDE00b","post":true}
+{"fn":"NormalizeYear","args":["a²b x½ y①"],"ok":"a²b x½ y①","post":true}
+{"fn":"NormalizeYear","args":["aⅠb Ⅻ"],"ok":"aⅠb Ⅻ","post":true}
+{"fn":"NormalizeYear","args":["a\uD801\uDC00b \uD835\uDC00bc"],"ok":"a\uD801\uDC00b \uD835\uDC00bc","post":true}
+{"fn":"NormalizeYear","args":["कि ٣٤"],"ok":"कि ٣٤","post":true}
+{"fn":"NormalizePagination","args":[2147483647,2147483647],"ok":[2147483647,500,-1000],"post":true}
+{"fn":"NormalizePagination","args":[42,42],"ok":[42,42,1722],"post":true}
+{"fn":"NormalizePagination","args":[7,-1],"ok":[7,20,120],"post":true}
+{"fn":"NormalizePagination","args":[255,-100],"ok":[255,20,5080],"post":true}
+{"fn":"NormalizePagination","args":[-1,1],"ok":[1,1,0],"post":true}
+{"fn":"NormalizePagination","args":[42,7],"ok":[42,7,287],"post":true}
+{"fn":"NormalizePagination","args":[255,100],"ok":[255,100,25400],"post":true}
+{"fn":"NormalizePagination","args":[2,-100],"ok":[2,20,20],"post":true}
+{"fn":"NormalizePagination","args":[42,0],"ok":[42,20,820],"post":true}
+{"fn":"NormalizePagination","args":[2147483647,2],"ok":[2147483647,2,-4],"post":true}
+{"fn":"NormalizePagination","args":[2,-2147483648],"ok":[2,20,20],"post":true}
+{"fn":"NormalizePagination","args":[-100,-2147483648],"ok":[1,20,0],"post":true}
+{"fn":"NormalizePagination","args":[100,-1],"ok":[100,20,1980],"post":true}
+{"fn":"NormalizePagination","args":[-1,255],"ok":[1,255,0],"post":true}
+{"fn":"NormalizePagination","args":[100,7],"ok":[100,7,693],"post":true}
+{"fn":"NormalizePagination","args":[2,2],"ok":[2,2,2],"post":true}
+{"fn":"NormalizePagination","args":[1,-2147483648],"ok":[1,20,0],"post":true}
+{"fn":"NormalizePagination","args":[2,255],"ok":[2,255,255],"post":true}
+{"fn":"NormalizePagination","args":[7,-2147483648],"ok":[7,20,120],"post":true}
+{"fn":"NormalizePagination","args":[42,-2147483648],"ok":[42,20,820],"post":true}
+{"fn":"NormalizePagination","args":[-1,-2147483648],"ok":[1,20,0],"post":true}
+{"fn":"NormalizePagination","args":[7,2],"ok":[7,2,12],"post":true}
+{"fn":"NormalizePagination","args":[7,255],"ok":[7,255,1530],"post":true}
+{"fn":"NormalizePagination","args":[0,0],"ok":[1,20,0],"post":true}
+{"fn":"NormalizePagination","args":[7,42],"ok":[7,42,252],"post":true}
+{"fn":"NormalizePagination","args":[100,42],"ok":[100,42,4158],"post":true}
+{"fn":"NormalizePagination","args":[-100,2],"ok":[1,2,0],"post":true}
+{"fn":"NormalizePagination","args":[0,-100],"ok":[1,20,0],"post":true}
+{"fn":"NormalizePagination","args":[7,7],"ok":[7,7,42],"post":true}
+{"fn":"NormalizePagination","args":[-100,0],"ok":[1,20,0],"post":true}
+{"fn":"NormalizePagination","args":[42,1],"ok":[42,1,41],"post":true}
+{"fn":"NormalizePagination","args":[1,-100],"ok":[1,20,0],"post":true}
+{"fn":"NormalizePagination","args":[100,-2147483648],"ok":[100,20,1980],"post":true}
+{"fn":"NormalizePagination","args":[-2147483648,100],"ok":[1,100,0],"post":true}
+{"fn":"NormalizePagination","args":[100,2147483647],"ok":[100,500,49500],"post":true}
+{"fn":"NormalizePagination","args":[100,1],"ok":[100,1,99],"post":true}
+{"fn":"NormalizePagination","args":[255,-1],"ok":[255,20,5080],"post":true}
+{"fn":"NormalizePagination","args":[2147483647,-1],"ok":[2147483647,20,-40],"post":true}
+{"fn":"NormalizePagination","args":[7,-100],"ok":[7,20,120],"post":true}
+{"fn":"NormalizePagination","args":[42,2],"ok":[42,2,82],"post":true}
+{"fn":"NormalizePagination","args":[42,-1],"ok":[42,20,820],"post":true}
+{"fn":"NormalizePagination","args":[-100,-1],"ok":[1,20,0],"post":true}
+{"fn":"NormalizePagination","args":[2147483647,0],"ok":[2147483647,20,-40],"post":true}
+{"fn":"NormalizePagination","args":[255,2],"ok":[255,2,508],"post":true}
+{"fn":"NormalizePagination","args":[7,0],"ok":[7,20,120],"post":true}
+{"fn":"NormalizePagination","args":[-2147483648,7],"ok":[1,7,0],"post":true}
+{"fn":"NormalizePagination","args":[2,42],"ok":[2,42,42],"post":true}
+{"fn":"NormalizePagination","args":[100,0],"ok":[100,20,1980],"post":true}
+{"fn":"NormalizePagination","args":[-2147483648,0],"ok":[1,20,0],"post":true}
+{"fn":"NormalizePagination","args":[-1,0],"ok":[1,20,0],"post":true}
+{"fn":"NormalizePagination","args":[1,2],"ok":[1,2,0],"post":true}
+{"fn":"NormalizePagination","args":[-1,-1],"ok":[1,20,0],"post":true}
+{"fn":"NormalizePagination","args":[-1,2147483647],"ok":[1,500,0],"post":true}
+{"fn":"NormalizePagination","args":[1,2147483647],"ok":[1,500,0],"post":true}
+{"fn":"NormalizePagination","args":[255,1],"ok":[255,1,254],"post":true}
+{"fn":"NormalizePagination","args":[42,2147483647],"ok":[42,500,20500],"post":true}
+{"fn":"NormalizePagination","args":[-1,2],"ok":[1,2,0],"post":true}
+{"fn":"NormalizePagination","args":[100,100],"ok":[100,100,9900],"post":true}
+{"fn":"NormalizePagination","args":[0,1],"ok":[1,1,0],"post":true}
+{"fn":"NormalizePagination","args":[100,255],"ok":[100,255,25245],"post":true}
+{"fn":"NormalizePagination","args":[0,-2147483648],"ok":[1,20,0],"post":true}
+{"fn":"NormalizePagination","args":[2147483647,100],"ok":[2147483647,100,-200],"post":true}
+{"fn":"NormalizePagination","args":[-1,42],"ok":[1,42,0],"post":true}
+{"fn":"NormalizePagination","args":[255,-2147483648],"ok":[255,20,5080],"post":true}
+{"fn":"NormalizePagination","args":[2,0],"ok":[2,20,20],"post":true}
+{"fn":"NormalizePagination","args":[-1,-100],"ok":[1,20,0],"post":true}
+{"fn":"NormalizePagination","args":[1,7],"ok":[1,7,0],"post":true}
+{"fn":"NormalizePagination","args":[-2147483648,42],"ok":[1,42,0],"post":true}
+{"fn":"NormalizePagination","args":[2,1],"ok":[2,1,1],"post":true}
+{"fn":"NormalizePagination","args":[1,-1],"ok":[1,20,0],"post":true}
+{"fn":"NormalizePagination","args":[0,2],"ok":[1,2,0],"post":true}
+{"fn":"NormalizePagination","args":[-2147483648,2],"ok":[1,2,0],"post":true}
+{"fn":"NormalizePagination","args":[2147483647,-2147483648],"ok":[2147483647,20,-40],"post":true}
+{"fn":"NormalizePagination","args":[-1,7],"ok":[1,7,0],"post":true}
+{"fn":"NormalizePagination","args":[255,0],"ok":[255,20,5080],"post":true}
+{"fn":"NormalizePagination","args":[0,7],"ok":[1,7,0],"post":true}
+{"fn":"NormalizePagination","args":[1,0],"ok":[1,20,0],"post":true}
+{"fn":"NormalizePagination","args":[1,42],"ok":[1,42,0],"post":true}
+{"fn":"NormalizePagination","args":[-2147483648,255],"ok":[1,255,0],"post":true}
+{"fn":"NormalizePagination","args":[-100,100],"ok":[1,100,0],"post":true}
+{"fn":"NormalizePagination","args":[2147483647,255],"ok":[2147483647,255,2147483138],"post":true}
+{"fn":"NormalizePagination","args":[255,255],"ok":[255,255,64770],"post":true}
+{"fn":"NormalizePagination","args":[2,-1],"ok":[2,20,20],"post":true}
+{"fn":"NormalizePagination","args":[255,7],"ok":[255,7,1778],"post":true}
+{"fn":"NormalizePagination","args":[-100,7],"ok":[1,7,0],"post":true}
+{"fn":"NormalizePagination","args":[-2147483648,1],"ok":[1,1,0],"post":true}
+{"fn":"NormalizePagination","args":[0,255],"ok":[1,255,0],"post":true}
+{"fn":"NormalizePagination","args":[2,100],"ok":[2,100,100],"post":true}
+{"fn":"NormalizePagination","args":[-2147483648,-100],"ok":[1,20,0],"post":true}
+{"fn":"NormalizePagination","args":[-100,-100],"ok":[1,20,0],"post":true}
+{"fn":"NormalizePagination","args":[0,42],"ok":[1,42,0],"post":true}
+{"fn":"NormalizePagination","args":[1,1],"ok":[1,1,0],"post":true}
+{"fn":"NormalizePagination","args":[0,-1],"ok":[1,20,0],"post":true}
+{"fn":"NormalizePagination","args":[2,2147483647],"ok":[2,500,500],"post":true}
+{"fn":"NormalizePagination","args":[0,100],"ok":[1,100,0],"post":true}
+{"fn":"NormalizePagination","args":[1,100],"ok":[1,100,0],"post":true}
+{"fn":"NormalizePagination","args":[2147483647,42],"ok":[2147483647,42,-84],"post":true}
+{"fn":"NormalizePagination","args":[7,1],"ok":[7,1,6],"post":true}
+{"fn":"NormalizePagination","args":[-100,255],"ok":[1,255,0],"post":true}
+{"fn":"NormalizePagination","args":[255,2147483647],"ok":[255,500,127000],"post":true}
+{"fn":"NormalizePagination","args":[-1,100],"ok":[1,100,0],"post":true}
+{"fn":"NormalizePagination","args":[42,255],"ok":[42,255,10455],"post":true}
+{"fn":"NormalizePagination","args":[2,7],"ok":[2,7,7],"post":true}
+{"fn":"NormalizePagination","args":[2147483647,1],"ok":[2147483647,1,2147483646],"post":true}
+{"fn":"NormalizePagination","args":[2147483647,-100],"ok":[2147483647,20,-40],"post":true}
+{"fn":"NormalizePagination","args":[1,255],"ok":[1,255,0],"post":true}
+{"fn":"NormalizePagination","args":[0,2147483647],"ok":[1,500,0],"post":true}
+{"fn":"NormalizePagination","args":[7,2147483647],"ok":[7,500,3000],"post":true}
+{"fn":"NormalizePagination","args":[100,2],"ok":[100,2,198],"post":true}
+{"fn":"NormalizePagination","args":[42,-100],"ok":[42,20,820],"post":true}
+{"fn":"NormalizePagination","args":[-2147483648,-1],"ok":[1,20,0],"post":true}
+{"fn":"NormalizePagination","args":[2147483647,7],"ok":[2147483647,7,2147483634],"post":true}
+{"fn":"NormalizePagination","args":[-2147483648,-2147483648],"ok":[1,20,0],"post":true}
+{"fn":"NormalizePagination","args":[-2147483648,2147483647],"ok":[1,500,0],"post":true}
+{"fn":"NormalizePagination","args":[-100,1],"ok":[1,1,0],"post":true}
+{"fn":"NormalizePagination","args":[255,42],"ok":[255,42,10668],"post":true}
+{"fn":"NormalizePagination","args":[7,100],"ok":[7,100,600],"post":true}
+{"fn":"NormalizePagination","args":[-100,2147483647],"ok":[1,500,0],"post":true}
+{"fn":"NormalizePagination","args":[100,-100],"ok":[100,20,1980],"post":true}
+{"fn":"NormalizePagination","args":[42,100],"ok":[42,100,4100],"post":true}
+{"fn":"NormalizePagination","args":[-100,42],"ok":[1,42,0],"post":true}
+{"fn":"NormalizePagination","args":[-7,2147483647],"ok":[1,500,0],"post":true}
+{"fn":"NormalizePagination","args":[2147483647,-7],"ok":[2147483647,20,-40],"post":true}
+{"fn":"RequireSchoolYear","args":[null],"error":"السنة الدراسية مطلوبة","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["   "],"error":"السنة الدراسية مطلوبة","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":["2025-2026"],"error":"السنة الدراسية يجب أن تكون بصيغة YYYY/YYYY (مثال: 2024/2025)","error_type":"Pencil2.Domain.Students.StudentValidationException","post":true}
+{"fn":"RequireSchoolYear","args":[" 2024/2025 "],"ok":"2024/2025","post":true}
+{"fn":"NormalizeYear","args":[null],"ok":"","post":true}
+{"fn":"NormalizeYear","args":[" 2024/2025 "],"ok":"2024/2025","post":true}
+{"fn":"NormalizePagination","args":[0,0],"ok":[1,20,0],"post":true}
+{"fn":"NormalizePagination","args":[3,501],"ok":[3,500,1000],"post":true}
+{"fn":"NormalizePagination","args":[-2,25],"ok":[1,25,0],"post":true}

@@ -10,6 +10,7 @@ using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Common.Session;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
+using Pencil2.App.Services.Pilot;
 using Pencil2.Application.Auth;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Staff;
@@ -939,6 +940,19 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
         {
             try
             {
+                if (_mentions is IDailyReportMentionBatchSearcher batchSearcher)
+                {
+                    IReadOnlyList<MentionCandidate> candidates = await batchSearcher
+                        .SearchAllAsync(token, ct).ConfigureAwait(true);
+                    MentionSuggestions = candidates
+                        .Select(candidate => new MentionSuggestion(
+                            candidate,
+                            string.Concat("@", candidate.Name),
+                            MentionTypeLabel(candidate.Type)))
+                        .ToList();
+                    return;
+                }
+
                 List<MentionSuggestion> suggestions = [];
                 suggestions.AddRange(ToSuggestions(
                     await _mentions.SearchAsync(token, MentionIndex.Teacher, MentionLimits.Teachers, ct)
@@ -976,6 +990,16 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
         IReadOnlyList<MentionCandidate> candidates, string typeLabel) =>
         candidates.Select(candidate => new MentionSuggestion(
             candidate, string.Concat("@", candidate.Name), typeLabel));
+
+    private string MentionTypeLabel(string type) => type switch
+    {
+        MentionIndex.Teacher => _localizer.GetString("DailyReport.TeacherEntity"),
+        MentionIndex.Inspector => _localizer.GetString("DailyReport.InspectorEntity"),
+        MentionIndex.Student => _localizer.GetString("DailyReport.StudentEntity"),
+        MentionIndex.Subject => _localizer.GetString("DailyReport.SubjectEntity"),
+        MentionIndex.Section => _localizer.GetString("DailyReport.SectionEntity"),
+        _ => type,
+    };
 
     private static string? ActiveMentionToken(string text)
     {

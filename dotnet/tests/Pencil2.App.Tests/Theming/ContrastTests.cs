@@ -12,16 +12,24 @@ public sealed class ContrastTests
 
     private readonly record struct Rgba(double R, double G, double B, double A);
 
-    public static TheoryData<string> Themes => new() { "Light", "Dark" };
+    public static TheoryData<string> Themes => new() { "Light", "Dark", "Standard" };
 
-    private static Dictionary<string, Rgba> Load(string theme) =>
-        XDocument.Load(Path.Combine(SolutionPaths.UiThemes, $"Colors.{theme}.xaml"))
-            .Descendants()
-            .Where(e => e.Attribute(X + "Key") is not null && e.Attribute("Color") is not null)
-            .ToDictionary(
-                e => ((string)e.Attribute(X + "Key")!).Replace("Pencil.", string.Empty, StringComparison.Ordinal),
-                e => Parse((string)e.Attribute("Color")!),
-                StringComparer.Ordinal);
+    private static Dictionary<string, Rgba> Load(string theme) => LoadPalette($"Colors.{theme}.xaml");
+
+    private static Dictionary<string, Rgba> LoadPalette(string file)
+    {
+        XDocument palette = XDocument.Load(Path.Combine(SolutionPaths.UiThemes, file));
+        string? fallback = (string?)palette.Descendants().SingleOrDefault(e => e.Attribute("Source") is not null)
+            ?.Attribute("Source");
+        Dictionary<string, Rgba> colors = fallback is null ? new(StringComparer.Ordinal) : LoadPalette(fallback);
+        foreach (XElement brush in palette.Descendants().Where(e => e.Attribute(X + "Key") is not null && e.Attribute("Color") is not null))
+        {
+            string key = ((string)brush.Attribute(X + "Key")!).Replace("Pencil.", string.Empty, StringComparison.Ordinal);
+            colors[key] = Parse((string)brush.Attribute("Color")!);
+        }
+
+        return colors;
+    }
 
     private static Rgba Parse(string hex)
     {

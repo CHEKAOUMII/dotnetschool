@@ -3,9 +3,12 @@
 // ONLY while still pending — accepted/rejected/withdrawn rows are frozen, so
 // re-runs never duplicate rows or resurrect reviewed rejections. Withdraw flips
 // pending rows when the owner is soft-deleted (reviewed rows stay as audit).
+using System.Data.Common;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using Npgsql;
+using NpgsqlTypes;
 using Pencil2.Domain.Lookups;
 using Pencil2.Infrastructure.Data;
 
@@ -113,13 +116,13 @@ public sealed class EfUnresolvedReferenceStore : IUnresolvedReferenceSink
         string now = UtcTextValueConverter.ToText(_clock.GetUtcNow().UtcDateTime);
         object[] parameters =
         [
-            P(row.EntityType, SqliteType.Text),
-            P(row.EntityRowId, SqliteType.Integer),
-            P(row.ColumnName, SqliteType.Text),
-            P(row.RawText, SqliteType.Text),
-            P(row.SuggestedCanonical, SqliteType.Text),
-            P(row.Score, SqliteType.Real),
-            P(now, SqliteType.Text),
+            P(db, row.EntityType, SqliteType.Text, NpgsqlDbType.Text),
+            P(db, row.EntityRowId, SqliteType.Integer, NpgsqlDbType.Bigint),
+            P(db, row.ColumnName, SqliteType.Text, NpgsqlDbType.Text),
+            P(db, row.RawText, SqliteType.Text, NpgsqlDbType.Text),
+            P(db, row.SuggestedCanonical, SqliteType.Text, NpgsqlDbType.Text),
+            P(db, row.Score, SqliteType.Real, NpgsqlDbType.Double),
+            P(db, now, SqliteType.Text, NpgsqlDbType.Text),
         ];
         await db.Database.ExecuteSqlRawAsync(
             """
@@ -155,11 +158,11 @@ public sealed class EfUnresolvedReferenceStore : IUnresolvedReferenceSink
         foreach (long[] chunk in ids.Distinct().Chunk(500))
         {
             object[] parameters = new object[chunk.Length + 2];
-            parameters[0] = P(entityType, SqliteType.Text);
-            parameters[1] = P(now, SqliteType.Text);
+            parameters[0] = P(db, entityType, SqliteType.Text, NpgsqlDbType.Text);
+            parameters[1] = P(db, now, SqliteType.Text, NpgsqlDbType.Text);
             for (int index = 0; index < chunk.Length; index++)
             {
-                parameters[index + 2] = P(chunk[index], SqliteType.Integer);
+                parameters[index + 2] = P(db, chunk[index], SqliteType.Integer, NpgsqlDbType.Bigint);
             }
 
             string idList = string.Join(
@@ -220,13 +223,13 @@ public sealed class EfUnresolvedReferenceStore : IUnresolvedReferenceSink
         string now = UtcTextValueConverter.ToText(_clock.GetUtcNow().UtcDateTime);
         object[] parameters =
         [
-            P(entityType, SqliteType.Text),
-            P(entityRowId, SqliteType.Integer),
-            P(columnName, SqliteType.Text),
-            P(status, SqliteType.Text),
-            P(reviewedBy, SqliteType.Text),
-            P(UtcTextValueConverter.ToText(reviewedAt), SqliteType.Text),
-            P(now, SqliteType.Text),
+            P(db, entityType, SqliteType.Text, NpgsqlDbType.Text),
+            P(db, entityRowId, SqliteType.Integer, NpgsqlDbType.Bigint),
+            P(db, columnName, SqliteType.Text, NpgsqlDbType.Text),
+            P(db, status, SqliteType.Text, NpgsqlDbType.Text),
+            P(db, reviewedBy, SqliteType.Text, NpgsqlDbType.Text),
+            P(db, UtcTextValueConverter.ToText(reviewedAt), SqliteType.Text, NpgsqlDbType.Text),
+            P(db, now, SqliteType.Text, NpgsqlDbType.Text),
         ];
         await db.Database.ExecuteSqlRawAsync(
             """
@@ -241,8 +244,11 @@ public sealed class EfUnresolvedReferenceStore : IUnresolvedReferenceSink
     /// Typed parameter (explicit store type): the provider has no mapping for
     /// bare DBNull, so nulls travel as typed parameters with a DBNull value.
     /// </summary>
-    private static SqliteParameter P(object? value, SqliteType type) =>
-        new() { Value = value ?? DBNull.Value, SqliteType = type };
+    private static DbParameter P(
+        Pencil2DbContext db, object? value, SqliteType sqliteType, NpgsqlDbType npgsqlType) =>
+        db.Database.IsNpgsql()
+            ? new NpgsqlParameter { Value = value ?? DBNull.Value, NpgsqlDbType = npgsqlType }
+            : new SqliteParameter { Value = value ?? DBNull.Value, SqliteType = sqliteType };
 
     private static UnresolvedReferenceRow ToRow(UnresolvedReference entity) => new(
         entity.EntityType, entity.EntityRowId, entity.ColumnName, entity.RawText,

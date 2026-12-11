@@ -1,13 +1,12 @@
 // F3: Smart 3-mode theme manager:
 // - AppTheme.Light (default: مريح للعين — Low-glare Muted Pastel & Warm Off-White, Colors.Light.xaml)
 // - AppTheme.Dark (ليلي دافئ — Warm Dark Slate, Colors.Dark.xaml)
-// - AppTheme.Standard (قياسي — Standard Cool-White Light)
+// - AppTheme.Standard (قياسي — Standard Cool-White Light, Colors.Standard.xaml)
 // Choice is persisted to %LOCALAPPDATA%\Pencil2\settings.json.
 using System.IO;
 using System.IO.Packaging;
 using System.Text.Json;
 using System.Windows;
-using System.Windows.Media;
 
 namespace Pencil2.UI.Theming;
 
@@ -22,29 +21,15 @@ public sealed class ThemeManager
 {
     private const string LightFile = "Colors.Light.xaml";
     private const string DarkFile = "Colors.Dark.xaml";
+    private const string StandardFile = "Colors.Standard.xaml";
+    private const string ThemeFile = "Pencil.xaml";
     private const string ThemesBase = "pack://application:,,,/Pencil2.UI;component/Themes/";
 
-    private static readonly (string Key, Color Color)[] StandardOverrides =
-    [
-        ("Pencil.Background", Color.FromRgb(0xF1, 0xF5, 0xF9)),
-        ("Pencil.Surface", Color.FromRgb(0xFA, 0xFB, 0xFD)),
-        ("Pencil.SurfaceAlt", Color.FromRgb(0xF1, 0xF5, 0xF9)),
-        ("Pencil.Sidebar", Color.FromRgb(0xF8, 0xFA, 0xFC)),
-        ("Pencil.Secondary", Color.FromRgb(0xF4, 0xF7, 0xFB)),
-        ("Pencil.Border", Color.FromRgb(0xE2, 0xE8, 0xF0)),
-        ("Pencil.BorderStrong", Color.FromRgb(0x64, 0x74, 0x8B)),
-        ("Pencil.TextMain", Color.FromRgb(0x1E, 0x29, 0x3B)),
-        ("Pencil.TextMuted", Color.FromRgb(0x47, 0x55, 0x69)),
-        ("Pencil.TextLight", Color.FromRgb(0x52, 0x60, 0x77)),
-        ("Pencil.Primary", Color.FromRgb(0x43, 0x53, 0xB5)),
-        ("Pencil.PrimaryDark", Color.FromRgb(0x37, 0x44, 0x99)),
-        ("Pencil.PrimaryLight", Color.FromRgb(0x63, 0x71, 0xC9)),
-    ];
-
     private readonly string _settingsPath;
+    private readonly Action<string, Exception>? _logFailure;
     private bool _reducedMotion;
 
-    public static ThemeManager Shared { get; private set; } = new();
+    public static ThemeManager Shared { get; } = new();
 
     public event EventHandler? ThemeChanged;
 
@@ -55,11 +40,11 @@ public sealed class ThemeManager
     {
     }
 
-    public ThemeManager(string settingsPath)
+    public ThemeManager(string settingsPath, Action<string, Exception>? logFailure = null)
     {
         _settingsPath = settingsPath;
+        _logFailure = logFailure;
         (Current, _reducedMotion) = Load();
-        Shared = this;
     }
 
     public AppTheme Current { get; private set; }
@@ -81,13 +66,13 @@ public sealed class ThemeManager
         {
             _reducedMotion = value;
             ApplyMotion(System.Windows.Application.Current?.Resources);
+            Save();
         }
     }
 
     public void SetTheme(AppTheme theme)
     {
         Current = theme;
-        Shared = this;
         Apply(System.Windows.Application.Current?.Resources);
         Save();
         ThemeChanged?.Invoke(this, EventArgs.Empty);
@@ -103,8 +88,7 @@ public sealed class ThemeManager
     });
 
     /// <summary>
-    /// Applies the current theme to a resource dictionary by swapping its color
-    /// dictionary. When none is merged yet, the right one is inserted at index 0.
+    /// Applies the active palette to the supplied resource dictionary.
     /// </summary>
     public void Apply(ResourceDictionary? resources)
     {
@@ -117,50 +101,56 @@ public sealed class ThemeManager
 
         // Registers the pack:// scheme when no Application exists yet (tests, startup).
         _ = PackUriHelper.UriSchemePack;
-        string wanted = Current == AppTheme.Dark ? DarkFile : LightFile;
+        string wanted = Current switch
+        {
+            AppTheme.Dark => DarkFile,
+            AppTheme.Standard => StandardFile,
+            _ => LightFile,
+        };
         var merged = resources.MergedDictionaries;
-        int index = -1;
-        for (int i = 0; i < merged.Count; i++)
-        {
-            string? source = merged[i].Source?.OriginalString;
-            if (source is not null
-                && (source.EndsWith(LightFile, StringComparison.OrdinalIgnoreCase)
-                    || source.EndsWith(DarkFile, StringComparison.OrdinalIgnoreCase)))
-            {
-                index = i;
-                break;
-            }
-        }
+        var theme = merged.FirstOrDefault(dictionary => HasSource(dictionary, ThemeFile));
+        var activePalette = merged.FirstOrDefault(dictionary =>
+            HasSource(dictionary, LightFile) || HasSource(dictionary, DarkFile) || HasSource(dictionary, StandardFile));
 
-        if (Current != AppTheme.Standard
-            && index >= 0
-            && merged[index].Source!.OriginalString.EndsWith(wanted, StringComparison.OrdinalIgnoreCase)
-            && merged[index]["Pencil.StandardModeMarker"] is null)
+        // WPF refreshes open windows when the application's own merged dictionaries change.
+        // Pencil.xaml supplies the default light palette, and other modes override it here.
+        if (theme is not null && wanted == LightFile)
         {
+            if (activePalette is not null)
+            {
+                merged.Remove(activePalette);
+            }
+
             return;
         }
 
-        var replacement = new ResourceDictionary { Source = new Uri(ThemesBase + wanted, UriKind.Absolute) };
-        if (Current == AppTheme.Standard)
+        int paletteIndex = activePalette is null ? -1 : merged.IndexOf(activePalette);
+        int themeIndex = theme is null ? -1 : merged.IndexOf(theme);
+        if (activePalette is not null && paletteIndex > themeIndex)
         {
-            replacement["Pencil.StandardModeMarker"] = true;
-            foreach (var (key, color) in StandardOverrides)
+            if (!HasSource(activePalette, wanted))
             {
-                var brush = new SolidColorBrush(color);
-                brush.Freeze();
-                replacement[key] = brush;
+                merged[paletteIndex] = LoadPalette(wanted);
             }
+
+            return;
         }
 
-        if (index >= 0)
+        var replacement = LoadPalette(wanted);
+        if (activePalette is not null)
         {
-            merged[index] = replacement;
+            merged.RemoveAt(paletteIndex);
+            themeIndex--;
         }
-        else
-        {
-            merged.Insert(0, replacement);
-        }
+
+        merged.Insert(themeIndex + 1, replacement);
     }
+
+    private static ResourceDictionary LoadPalette(string fileName) =>
+        new() { Source = new Uri(ThemesBase + fileName, UriKind.Absolute) };
+
+    private static bool HasSource(ResourceDictionary dictionary, string fileName) =>
+        string.Equals(Path.GetFileName(dictionary.Source?.OriginalString), fileName, StringComparison.OrdinalIgnoreCase);
 
     // Styles bind Motion.IsReduced to this resource (e.g. static indeterminate ProgressBar).
     private void ApplyMotion(ResourceDictionary? resources)
@@ -179,20 +169,30 @@ public sealed class ThemeManager
             {
                 using var doc = JsonDocument.Parse(File.ReadAllText(_settingsPath));
                 var root = doc.RootElement;
-                string? rawTheme = root.TryGetProperty("theme", out var t) ? t.GetString() : null;
+                if (root.ValueKind != JsonValueKind.Object)
+                {
+                    throw new JsonException("Theme settings must be a JSON object.");
+                }
+
+                string? rawTheme = root.TryGetProperty("theme", out var t) && t.ValueKind == JsonValueKind.String
+                    ? t.GetString()
+                    : null;
                 AppTheme theme = rawTheme switch
                 {
                     "dark" => AppTheme.Dark,
                     "standard" => AppTheme.Standard,
                     _ => AppTheme.Light,
                 };
-                bool reduced = root.TryGetProperty("reducedMotion", out var r) && r.GetBoolean();
+                bool reduced = root.TryGetProperty("reducedMotion", out var r)
+                    && r.ValueKind is JsonValueKind.True or JsonValueKind.False
+                    && r.GetBoolean();
                 return (theme, reduced);
             }
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            // Corrupt settings fall back to default eye-care light theme; never crash startup.
+            // Corrupt or unreadable settings fall back to default eye-care light theme; never crash startup.
+            _logFailure?.Invoke("Failed to load theme settings", ex);
         }
 
         return (AppTheme.Light, false);
@@ -202,7 +202,11 @@ public sealed class ThemeManager
     {
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(_settingsPath)!);
+            string? dir = Path.GetDirectoryName(_settingsPath);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
             string themeValue = Current switch
             {
                 AppTheme.Dark => "dark",
@@ -216,9 +220,10 @@ public sealed class ThemeManager
             });
             File.WriteAllText(_settingsPath, json);
         }
-        catch (Exception)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             // Persistence is best-effort; the in-memory theme still applies.
+            _logFailure?.Invoke("Failed to save theme settings", ex);
         }
     }
 }

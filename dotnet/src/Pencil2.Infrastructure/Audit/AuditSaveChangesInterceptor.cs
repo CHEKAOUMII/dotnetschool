@@ -28,15 +28,30 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
     private static readonly AsyncLocal<bool> SavingWithAudit = new();
 
     private static readonly AsyncLocal<string?> AmbientReason = new();
+    private static readonly AsyncLocal<string?> AmbientCycle = new();
+    private static readonly AsyncLocal<PassOneAuditScope?> ActivePassOneAudit = new();
     private static readonly AsyncLocal<PassTwoAuditScope?> ActivePassTwoAudit = new();
 
     private readonly TimeProvider _clock;
-    private readonly ICurrentUser _currentUser;
+    private readonly Func<ICurrentUser> _currentUserAccessor;
 
     public AuditSaveChangesInterceptor(TimeProvider clock, ICurrentUser currentUser)
+        : this(clock, WrapCurrentUser(currentUser))
     {
+    }
+
+    public AuditSaveChangesInterceptor(TimeProvider clock, Func<ICurrentUser> currentUserAccessor)
+    {
+        ArgumentNullException.ThrowIfNull(clock);
+        ArgumentNullException.ThrowIfNull(currentUserAccessor);
         _clock = clock;
-        _currentUser = currentUser;
+        _currentUserAccessor = currentUserAccessor;
+    }
+
+    private static Func<ICurrentUser> WrapCurrentUser(ICurrentUser currentUser)
+    {
+        ArgumentNullException.ThrowIfNull(currentUser);
+        return () => currentUser;
     }
 
     public static IDisposable WithReason(string? reason)
@@ -46,8 +61,32 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
         return new RestoreOnDispose(previous);
     }
 
+    /// <summary>Stamps the archive (or other explicit) cycle onto audit rows written inside the scope.</summary>
+    public static IDisposable WithCycle(string? cycleCode)
+    {
+        string? previous = AmbientCycle.Value;
+        AmbientCycle.Value = cycleCode;
+        return new RestoreCycle(previous);
+    }
+
     private static string ConfirmedCorrectionReason(ConfirmedCorrection correction) =>
         $"تصحيح تاريخي {correction.Operation.SchoolYear} ({correction.Operation.Name}): {correction.Reason}";
+
+    private static RestorePassOneScope EnterPassOneAuditScope(
+        DbContext context,
+        DateTime stampedAtUtc)
+    {
+        PassOneAuditScope? previous = ActivePassOneAudit.Value;
+        ActivePassOneAudit.Value = new PassOneAuditScope(context, stampedAtUtc);
+        return new RestorePassOneScope(previous);
+    }
+
+    internal static bool IsOwnedPassOneTimestamp(
+        DbContext context,
+        object? currentValue) =>
+        ActivePassOneAudit.Value is { } scope
+        && ReferenceEquals(scope.Context, context)
+        && Equals(currentValue, scope.StampedAtUtc);
 
     private static RestorePassTwoScope EnterPassTwoAuditScope(
         DbContext context,
@@ -96,13 +135,13 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
             return base.SavingChanges(eventData, result);
         }
 
-        List<AuditPlan> plans = Capture(eventData.Context);
+        (List<AuditPlan> plans, DateTime stampedAtUtc) = Capture(eventData.Context);
         if (plans.Count == 0)
         {
             return base.SavingChanges(eventData, result);
         }
 
-        int written = SaveWithAudit(eventData.Context, plans);
+        int written = SaveWithAudit(eventData.Context, plans, stampedAtUtc);
         return InterceptionResult<int>.SuppressWithResult(written);
     }
 
@@ -116,18 +155,18 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
             return await base.SavingChangesAsync(eventData, result, cancellationToken).ConfigureAwait(false);
         }
 
-        List<AuditPlan> plans = Capture(eventData.Context);
+        (List<AuditPlan> plans, DateTime stampedAtUtc) = Capture(eventData.Context);
         if (plans.Count == 0)
         {
             return await base.SavingChangesAsync(eventData, result, cancellationToken).ConfigureAwait(false);
         }
 
-        int written = await SaveWithAuditAsync(eventData.Context, plans, cancellationToken)
+        int written = await SaveWithAuditAsync(eventData.Context, plans, stampedAtUtc, cancellationToken)
             .ConfigureAwait(false);
         return InterceptionResult<int>.SuppressWithResult(written);
     }
 
-    private static int SaveWithAudit(DbContext context, List<AuditPlan> plans)
+    private static int SaveWithAudit(DbContext context, List<AuditPlan> plans, DateTime stampedAtUtc)
     {
         SavingWithAudit.Value = true;
         try
@@ -137,7 +176,11 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
                 : null;
             try
             {
-                int entityCount = context.SaveChanges();
+                int entityCount;
+                using (EnterPassOneAuditScope(context, stampedAtUtc))
+                {
+                    entityCount = context.SaveChanges();
+                }
                 List<AuditLogEntry> auditRows = AddAuditRows(context, plans);
                 int auditCount;
                 using (EnterPassTwoAuditScope(context, ConfirmedCorrection.Current, auditRows))
@@ -167,6 +210,7 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
     private static async Task<int> SaveWithAuditAsync(
         DbContext context,
         List<AuditPlan> plans,
+        DateTime stampedAtUtc,
         CancellationToken cancellationToken)
     {
         SavingWithAudit.Value = true;
@@ -177,7 +221,11 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
                 : null;
             try
             {
-                int entityCount = await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                int entityCount;
+                using (EnterPassOneAuditScope(context, stampedAtUtc))
+                {
+                    entityCount = await context.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+                }
                 List<AuditLogEntry> auditRows = AddAuditRows(context, plans);
                 int auditCount;
                 using (EnterPassTwoAuditScope(context, ConfirmedCorrection.Current, auditRows))
@@ -247,11 +295,12 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
         }
     }
 
-    private List<AuditPlan> Capture(DbContext context)
+    private (List<AuditPlan> Plans, DateTime StampedAtUtc) Capture(DbContext context)
     {
         var rawNow = _clock.GetUtcNow().UtcDateTime;
         var now = new DateTime(rawNow.Ticks - (rawNow.Ticks % TimeSpan.TicksPerMillisecond), DateTimeKind.Utc);
-        long? actor = _currentUser.UserId;
+        ICurrentUser currentUser = _currentUserAccessor() ?? SystemCurrentUser.Instance;
+        long? actor = currentUser.UserId;
         ConfirmedCorrection? correction = ConfirmedCorrection.Current;
         correction?.RequireValid();
         RuleCorrectionPlan.Current?.BindAuditStamp(context, now);
@@ -330,7 +379,10 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
                 action.Value,
                 entry.Entity.GetType().Name,
                 EntityIdOf(entry),
-                correction?.Operation.CycleCode ?? (entry.Entity as ICycleScoped)?.CycleCode,
+                AmbientCycle.Value ?? correction?.Operation.CycleCode ?? (entry.Entity is SchoolFileLetter
+                    ? DependentAcademicScope.LetterCycle(context, entry)
+                    : entry.Entity is Student student ? student.CycleCode
+                    : (entry.Entity as ICycleScoped)?.CycleCode),
                 Snapshot(entry, original: true, action.Value),
                 Snapshot(entry, original: false, action.Value),
                 actor,
@@ -338,7 +390,7 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
                 now));
         }
 
-        return plans;
+        return (plans, now);
     }
 
     private static List<AuditLogEntry> AddAuditRows(DbContext context, List<AuditPlan> plans)
@@ -395,7 +447,7 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
         }
         else if (entry.State == EntityState.Modified)
         {
-            SetIfPresent(entry, nameof(AuditableEntity.UpdatedAt), now);
+            SetIfPresent(entry, nameof(AuditableEntity.UpdatedAt), Pencil2DbContext.ResolveUpdateStamp(entry, now));
         }
     }
 
@@ -426,6 +478,15 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
             case EntityState.Deleted:
                 return AuditAction.Deleted; // transient (non-soft-deletable) audited entity
             case EntityState.Modified:
+                if (entry.Metadata.FindProperty(nameof(Student.ArchivedAt)) is not null)
+                {
+                    PropertyEntry archived = entry.Property(nameof(Student.ArchivedAt));
+                    if (archived.OriginalValue is null && archived.CurrentValue is DateTime)
+                    {
+                        return AuditAction.Archived;
+                    }
+                }
+
                 if (entry.Entity is ISoftDeletable)
                 {
                     var prop = entry.Property(nameof(AuditableEntity.DeletedAt));
@@ -532,6 +593,24 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
         string? Reason,
         DateTime UtcAt);
 
+    private sealed record PassOneAuditScope(
+        DbContext Context,
+        DateTime StampedAtUtc);
+
+    private sealed class RestorePassOneScope(PassOneAuditScope? previous) : IDisposable
+    {
+        private bool _disposed;
+
+        public void Dispose()
+        {
+            if (!_disposed)
+            {
+                ActivePassOneAudit.Value = previous;
+                _disposed = true;
+            }
+        }
+    }
+
     private sealed record PassTwoAuditScope(
         DbContext Context,
         ConfirmedCorrection? Correction,
@@ -546,6 +625,20 @@ public sealed class AuditSaveChangesInterceptor : SaveChangesInterceptor
             if (!_disposed)
             {
                 ActivePassTwoAudit.Value = previous;
+                _disposed = true;
+            }
+        }
+    }
+
+    private sealed class RestoreCycle(string? previous) : IDisposable
+    {
+        private bool _disposed;
+
+        public void Dispose()
+        {
+            if (!_disposed)
+            {
+                AmbientCycle.Value = previous;
                 _disposed = true;
             }
         }

@@ -1,0 +1,47 @@
+{"fn":"Normalize","args":[null]}
+{"fn":"Normalize","args":[""]}
+{"fn":"Normalize","args":["   "]}
+{"fn":"Normalize","args":["الأستاذ محمد الدمسيري"]}
+{"fn":"Normalize","args":["الْأُسْتَاذُ مُحَمَّدْ الدِّمْسِيرِي"]}
+{"fn":"Normalize","args":["أحمــــد"]}
+{"fn":"Normalize","args":["فاطمة"]}
+{"fn":"Normalize","args":["علي"]}
+{"fn":"Normalize","args":["على"]}
+{"fn":"Normalize","args":["Élève Jean-Pierre"]}
+{"fn":"Normalize","args":["الإثنين"]}
+{"fn":"Normalize","args":["ال"]}
+{"fn":"Normalize","args":["٢ محمد"]}
+{"fn":"Normalize","args":["İstanbul"]}
+{"fn":"Normalize","args":["K\u212aelvin"]}
+{"fn":"Normalize","args":["اسم\u200dمشترك"]}
+{"fn":"Normalize","args":["أحمد \ud83d\ude00"]}
+{"fn":"Score","args":[null,null]}
+{"fn":"Score","args":["دمسيري أحمد","أحمد دمسيري"]}
+{"fn":"Score","args":["الأستاذ محمد الدمسيري","محمد الاستاذ الدمسيري"]}
+{"fn":"Score","args":["فاطمة الزهراء","فاطمه الزهرا"]}
+{"fn":"Score","args":["على","علي"]}
+{"fn":"Score","args":["Élève","eleve"]}
+{"fn":"Score","args":["Jean-Pierre Dupont","jean pierre dupont"]}
+{"fn":"Score","args":["أحمد","احمد"]}
+{"fn":"Score","args":["أَحْمَد","احمد"]}
+{"fn":"Score","args":["محمد","فاطمة"]}
+{"fn":"Score","args":["",""]}
+{"fn":"Score","args":["محمد",null]}
+{"fn":"Score","args":["  ","\t"]}
+{"fn":"Score","args":["الرياضيات","رياضيات"]}
+{"fn":"Score","args":["اللغة الفرنسية","الفرنسية لغة"]}
+{"fn":"Compute","args":["دمسيري أحمد","أحمد دمسيري"]}
+{"fn":"Compute","args":["الأستاذة فاطمة بناني","فاطمه بناني الاستاذه"]}
+{"fn":"Compute","args":["عبد الله","عبدالله"]}
+{"fn":"Compute","args":["Lundi","lundi"]}
+{"fn":"Compute","args":["1APIC","1apic"]}
+{"fn":"JaroWinkler","args":["احمد","احمد"]}
+{"fn":"JaroWinkler","args":["",""]}
+{"fn":"JaroWinkler","args":["a",""]}
+{"fn":"JaroWinkler","args":["MARTHA","MARHTA"]}
+{"fn":"JaroWinkler","args":["دمسيري","دمسيري"]}
+{"fn":"JaroWinkler","args":["الإثنين","الاثنين"]}
+{"fn":"JaroWinkler","args":[null,null]}
+{"fn":"JaroWinkler","args":[null,""]}
+{"fn":"JaroWinkler","args":["",null]}
+{"fn":"JaroWinkler","args":[null,"أحمد"]}

@@ -380,6 +380,7 @@ public sealed class SubjectWeightRuleEntityConfiguration : IEntityTypeConfigurat
         builder.Property(e => e.Id).HasColumnName("id").ValueGeneratedOnAdd();
         builder.Property(e => e.RuleSetId).HasColumnName("rule_set_id");
         builder.Property(e => e.CycleCode).HasColumnName("cycle_code").IsRequired();
+        builder.Property(e => e.LevelCode).HasColumnName("level_code").IsRequired().HasDefaultValue("*");
         builder.Property(e => e.SubjectCode).HasColumnName("subject_code").IsRequired();
         builder.Property(e => e.ExamWeightBps).HasColumnName("exam_weight_bps");
         builder.Property(e => e.ActivityWeightBps).HasColumnName("activity_weight_bps");
@@ -391,7 +392,7 @@ public sealed class SubjectWeightRuleEntityConfiguration : IEntityTypeConfigurat
         builder.Property(e => e.CreatedAt).HasColumnName("created_at");
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at");
         builder.Property(e => e.DeletedAt).HasColumnName("deleted_at");
-        builder.HasIndex(e => new { e.RuleSetId, e.CycleCode, e.SubjectCode, e.Source })
+        builder.HasIndex(e => new { e.RuleSetId, e.CycleCode, e.LevelCode, e.SubjectCode, e.Source })
             .IsUnique()
             .HasFilter("deleted_at IS NULL");
     }

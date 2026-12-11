@@ -3,6 +3,7 @@
 // (QualifiantLevels, consumed as-is, validated against the catalog) → level-label
 // matcher. Coarse matcher fallbacks (tc/1bac/2bac/other) only apply when they
 // literally exist in the catalog; the '*' sentinel is always rejected.
+using System.Data;
 using System.Data.Common;
 using System.Globalization;
 using Pencil2.Application.Levels;
@@ -89,13 +90,15 @@ public sealed class SqliteSectionLevelWriter : ISectionLevelWriter
         foreach (SectionLevelUpdate update in plan.Updates)
         {
             await using DbCommand cmd = _target.CreateCommand();
-            cmd.CommandText = "UPDATE sections SET level_code = $level WHERE id = $id AND level_code IS NULL;";
+            cmd.CommandText = "UPDATE sections SET level_code = @level WHERE id = @id AND level_code IS NULL;";
             DbParameter level = cmd.CreateParameter();
-            level.ParameterName = "$level";
+            level.ParameterName = "@level";
+            level.DbType = DbType.String;
             level.Value = update.LevelCode;
             cmd.Parameters.Add(level);
             DbParameter id = cmd.CreateParameter();
-            id.ParameterName = "$id";
+            id.ParameterName = "@id";
+            id.DbType = DbType.Int64;
             id.Value = update.SectionId;
             cmd.Parameters.Add(id);
             await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);

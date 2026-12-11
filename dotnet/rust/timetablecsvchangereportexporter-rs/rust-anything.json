@@ -1,0 +1,88 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/Timetable/TimetableCsvChangeReportExporter.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "timetablecsvchangereportexporter-rs",
+  "exports": [
+    {
+      "name": "EscapeCsvCell",
+      "file": "src/Pencil2.Application/Timetable/TimetableCsvChangeReportExporter.cs",
+      "line": 171,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        },
+        {
+          "name": "delimiter",
+          "ts_type": "string",
+          "optional": true,
+          "rest": false,
+          "default": "\",\"",
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.Timetable.TimetableCsvChangeReportExporter.EscapeCsvCell(string? value, string delimiter)"
+    },
+    {
+      "name": "StartsWithFormulaTrigger",
+      "file": "src/Pencil2.Application/Timetable/TimetableCsvChangeReportExporter.cs",
+      "line": 203,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "bool",
+      "prototype": "Pencil2.Application.Timetable.TimetableCsvChangeReportExporter.StartsWithFormulaTrigger(string value)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "Export",
+      "file": "src/Pencil2.Application/Timetable/TimetableCsvChangeReportExporter.cs",
+      "line": 52,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "ExportBytes",
+      "file": "src/Pencil2.Application/Timetable/TimetableCsvChangeReportExporter.cs",
+      "line": 111,
+      "reason": "overloaded: one name, several signatures"
+    },
+    {
+      "name": "ExportAsync",
+      "file": "src/Pencil2.Application/Timetable/TimetableCsvChangeReportExporter.cs",
+      "line": 136,
+      "reason": "uses the type `ITimetableWorkspace`"
+    },
+    {
+      "name": "ExportToFileAsync",
+      "file": "src/Pencil2.Application/Timetable/TimetableCsvChangeReportExporter.cs",
+      "line": 151,
+      "reason": "uses the type `ITimetableWorkspace`"
+    }
+  ],
+  "end_state": "scaffold"
+}

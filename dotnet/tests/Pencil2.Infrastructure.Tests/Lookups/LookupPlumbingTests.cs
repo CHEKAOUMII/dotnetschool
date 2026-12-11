@@ -120,8 +120,8 @@ public sealed class LookupPlumbingTests
     public async Task SeedUpsertIsIdempotent()
     {
         Assert.Equal(3, LookupSeedData.Cycles.Count);
-        Assert.Equal(9, LookupSeedData.Levels.Count); // 6 national levels + '*' sentinel per cycle
-        Assert.Equal(6, LookupSeedData.Levels.Count(level => !level.IsWildcard));
+        Assert.Equal(15, LookupSeedData.Levels.Count); // 12 national levels + '*' sentinel per cycle
+        Assert.Equal(12, LookupSeedData.Levels.Count(level => !level.IsWildcard));
         Assert.Equal(3, LookupSeedData.Levels.Count(level => level.IsWildcard));
         Assert.Equal(Pencil2.Domain.Grading.SubjectCatalog.CodeToLabel.Count, LookupSeedData.Subjects.Count);
         Assert.Equal(18, LookupSeedData.Streams.Count); // 3 '*' sentinels + 15 qualifiant streams

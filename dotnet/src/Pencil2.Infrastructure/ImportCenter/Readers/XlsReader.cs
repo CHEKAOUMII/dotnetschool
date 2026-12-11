@@ -53,11 +53,21 @@ public sealed class XlsReader : IImportReader
         do
         {
             ct.ThrowIfCancellationRequested();
+            if (kind == ImportKind.MassarStudents &&
+                !string.IsNullOrEmpty(reader.VisibleState) &&
+                !string.Equals(reader.VisibleState, "visible", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
             string sheetName = reader.Name ?? "Sheet";
             var rawRows = new List<IReadOnlyList<string?>>();
+            var sourceRows = new List<int>();
+            int sourceRow = 0;
 
             while (reader.Read())
             {
+                sourceRow++;
                 var rowCells = new List<string?>(reader.FieldCount);
                 for (int i = 0; i < reader.FieldCount; i++)
                 {
@@ -76,6 +86,7 @@ public sealed class XlsReader : IImportReader
                     }
                 }
                 rawRows.Add(rowCells);
+                sourceRows.Add(sourceRow);
             }
 
             if (rawRows.Count == 0)
@@ -111,15 +122,7 @@ public sealed class XlsReader : IImportReader
                     }
                 }
 
-                if (!values.TryGetValue("section", out string? sectionVal) || string.IsNullOrWhiteSpace(sectionVal))
-                {
-                    values["section"] = !string.IsNullOrWhiteSpace(metadata.Section) ? metadata.Section : sheetName;
-                }
-
-                if (!values.TryGetValue("level", out string? levelVal) || string.IsNullOrWhiteSpace(levelVal))
-                {
-                    values["level"] = !string.IsNullOrWhiteSpace(metadata.Level) ? metadata.Level : values["section"];
-                }
+                var fallbacks = ReaderProvenance.ApplyPlacementFallbacks(values, metadata, sheetName, kind);
 
                 if (!values.TryGetValue("schoolName", out string? schoolVal) || string.IsNullOrWhiteSpace(schoolVal))
                 {
@@ -132,6 +135,10 @@ public sealed class XlsReader : IImportReader
                 }
 
                 MapCanonicalKeys(values);
+                if (kind == ImportKind.MassarStudents)
+                {
+                    ReaderProvenance.AddMassarStudentValues(values, sourceRows[r], metadata, fallbacks);
+                }
 
                 result.Add(new ImportRow(overallRowIndex++, values));
             }

@@ -1,0 +1,15 @@
+{
+  "unit": "src/Pencil2.Application/StageRules/",
+  "files": 22,
+  "fingerprint": "e809026a8c9adebf",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 928,
+  "cases_hash": "26aa1803c9259fec",
+  "generated": 1100,
+  "dropped": 0,
+  "inapplicable": 172
+}

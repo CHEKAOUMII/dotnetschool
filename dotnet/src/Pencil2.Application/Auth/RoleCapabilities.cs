@@ -71,7 +71,10 @@ public static class RoleCapabilities
             ["students-files"] = AllStaff,
             ["students-register"] = Register,
             ["students-movement"] = Register,
+            ["students-arrivals"] = Register,
+            ["students-departures"] = Register,
             ["students-status"] = Register,
+            ["students-access-codes"] = [Roles.Principal],
             ["students-orientation"] = Orientation,
             ["student-profile-prototype"] = AllStaff,
             ["student-support"] =
@@ -85,6 +88,8 @@ public static class RoleCapabilities
             ["absence-weekly"] = AllStaff,
             ["absence-analytics"] = AllStaff,
             ["absence-correspondence"] = Correspond,
+            ["school-file-request"] = Correspond,
+            ["school-file-send"] = Correspond,
             ["grades-sheets"] = Grades,
             ["periodic-grade-sheets"] = Grades,
             ["exam-paper-tracking"] =
@@ -99,6 +104,7 @@ public static class RoleCapabilities
             ],
             ["exam-papers"] = [],
             ["grades-results"] = Grades,
+            ["grades-continuous-assessment-marks"] = Grades,
             ["results-hub"] = Grades,
             ["exams-schedule"] = [],
             ["exams-rooms"] = [],
@@ -127,6 +133,8 @@ public static class RoleCapabilities
             ],
             ["staff-attendance"] = StaffAttendance,
             ["staff-daily-report"] = StaffAttendance,
+            ["staff-work-certificates"] = TeachersList,
+            ["staff-minutes"] = TeachersList,
             ["timetable"] = AllStaff,
             ["timetable-teachers"] =
             [

@@ -32,10 +32,10 @@ public class PagerControl : Control
         nameof(PageSize), typeof(int), typeof(PagerControl), new PropertyMetadata(20, OnPagingChanged));
 
     public static readonly DependencyProperty PrevCommandProperty = DependencyProperty.Register(
-        nameof(PrevCommand), typeof(ICommand), typeof(PagerControl), new PropertyMetadata(null));
+        nameof(PrevCommand), typeof(ICommand), typeof(PagerControl), new PropertyMetadata(null, OnPagingChanged));
 
     public static readonly DependencyProperty NextCommandProperty = DependencyProperty.Register(
-        nameof(NextCommand), typeof(ICommand), typeof(PagerControl), new PropertyMetadata(null));
+        nameof(NextCommand), typeof(ICommand), typeof(PagerControl), new PropertyMetadata(null, OnPagingChanged));
 
     public static readonly DependencyProperty GoToPageCommandProperty = DependencyProperty.Register(
         nameof(GoToPageCommand), typeof(ICommand), typeof(PagerControl), new PropertyMetadata(null, OnPagingChanged));
@@ -113,7 +113,7 @@ public class PagerControl : Control
 
         CultureInfo culture = CultureInfo.CurrentCulture;
         PagerMath.PageRange range = PagerMath.ItemRange(Page, PageSize, Total);
-        _range.Text = Total == 0
+        _range.Text = Total <= 0
             ? UiText.NoResults
             : string.Format(culture, RangeFormat, range.Start, range.End, range.Total);
 
@@ -150,14 +150,12 @@ public class PagerControl : Control
             var button = new Button
             {
                 Content = target.ToString(culture),
-                MinWidth = 32,
-                Padding = new Thickness(8, 0, 8, 0),
                 Margin = new Thickness(0, 0, 4, 0),
                 Command = GoToPageCommand,
                 CommandParameter = target,
             };
-            button.SetResourceReference(StyleProperty, target == current ? "Ui.Button.Primary" : "Ui.Button.Toolbar");
-            button.SetResourceReference(MinHeightProperty, "Pencil.ControlHeightCompact");
+            button.SetResourceReference(StyleProperty, target == current ? "Ui.Button.Primary.Compact" : "Ui.Button.Toolbar");
+            button.SetResourceReference(MinWidthProperty, "Pencil.ControlHeightCompact");
             if (target == current)
             {
                 button.IsHitTestVisible = false;

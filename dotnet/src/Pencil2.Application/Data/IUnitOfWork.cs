@@ -16,4 +16,22 @@ public interface IUnitOfWork
 
     /// <summary>Result-returning overload of <see cref="ExecuteAsync(Func{CancellationToken, Task}, CancellationToken)"/>.</summary>
     Task<T> ExecuteAsync<T>(Func<CancellationToken, Task<T>> work, CancellationToken ct = default);
+
+    /// <summary>
+    /// Reserves a SQLite write transaction (<c>BEGIN IMMEDIATE</c>) before <paramref name="work"/> runs.
+    /// A nested call joins the transaction already open. Other implementations may run the ordinary unit.
+    /// </summary>
+    Task<T> ExecuteImmediateAsync<T>(Func<CancellationToken, Task<T>> work, CancellationToken ct = default)
+        => ExecuteAsync(work, ct);
+}
+
+/// <summary>
+/// Reports whether the latest top-level <see cref="IUnitOfWork.ExecuteAsync"/> rolled
+/// its data transaction back. A unit that does not implement this leaves a save
+/// failure unverified: the attempt stays <c>Started</c> and its outcome is unconfirmed.
+/// The flag is meaningful only after <c>ExecuteAsync</c> has thrown and returned.
+/// </summary>
+public interface IDataTransactionObservation
+{
+    bool LastDataTransactionRolledBack { get; }
 }

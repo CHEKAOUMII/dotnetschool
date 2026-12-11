@@ -33,7 +33,7 @@ internal sealed class StudentMovementCorrectionPlan : IDisposable, ICorrectionPl
     private readonly int initialMovementCount;
     private readonly int initialStudentCount;
     private readonly int initialAuditCount;
-    private readonly IReadOnlyList<SavedAuditState> priorAudits;
+    private readonly IReadOnlyList<SavedAuditSnapshot> priorAudits;
     private readonly IReadOnlyList<SavedMovementState> savedOtherMovements;
     private readonly SavedMovementState savedTargetMovement;
     private readonly SavedStudentState savedStudent;
@@ -47,7 +47,7 @@ internal sealed class StudentMovementCorrectionPlan : IDisposable, ICorrectionPl
     private bool studentValidated;
     private bool auditValidated;
     private bool completed;
-    private SavedAuditState? savedAudit;
+    private SavedAuditSnapshot? savedAudit;
     private DateTime? savedMovementUpdatedAt;
     private DateTime? savedStudentUpdatedAt;
     private DateTime? frozenAuditUtcAt;
@@ -55,18 +55,6 @@ internal sealed class StudentMovementCorrectionPlan : IDisposable, ICorrectionPl
     private string? expectedAuditAfterJson;
     private string? expectedAuditReason;
     private string? expectedAuditEntityId;
-
-    internal sealed record SavedAuditState(
-        int Id,
-        DateTime UtcAt,
-        long? ActorUserId,
-        AuditAction Action,
-        string EntityType,
-        string EntityId,
-        string? CycleCode,
-        string? Reason,
-        string? BeforeJson,
-        string? AfterJson);
 
     private sealed record SavedMovementState(
         int Id,
@@ -116,7 +104,7 @@ internal sealed class StudentMovementCorrectionPlan : IDisposable, ICorrectionPl
         int initialMovementCount,
         int initialStudentCount,
         int initialAuditCount,
-        IReadOnlyList<SavedAuditState> priorAudits,
+        IReadOnlyList<SavedAuditSnapshot> priorAudits,
         IReadOnlyList<SavedMovementState> savedOtherMovements,
         SavedMovementState savedTargetMovement,
         SavedStudentState savedStudent)
@@ -223,9 +211,7 @@ internal sealed class StudentMovementCorrectionPlan : IDisposable, ICorrectionPl
             .ToListAsync(ct).ConfigureAwait(false);
 
         var priorAuditsList = priorAuditEntities
-            .Select(a => new SavedAuditState(
-                a.Id, a.UtcAt, a.ActorUserId, a.Action, a.EntityType, a.EntityId,
-                a.CycleCode, a.Reason, a.BeforeJson, a.AfterJson))
+            .Select(SavedAuditSnapshot.From)
             .ToList();
 
         int initialMovementCount = await context.StudentMovements.IgnoreQueryFilters().CountAsync(ct).ConfigureAwait(false);
@@ -612,9 +598,7 @@ internal sealed class StudentMovementCorrectionPlan : IDisposable, ICorrectionPl
             throw new InvalidOperationException("Unsaved pending tracker entries exist after completion.");
         }
 
-        savedAudit = new SavedAuditState(
-            audit.Id, audit.UtcAt, audit.ActorUserId, audit.Action, audit.EntityType,
-            audit.EntityId, audit.CycleCode, audit.Reason, audit.BeforeJson, audit.AfterJson);
+        savedAudit = SavedAuditSnapshot.From(audit);
 
         completed = true;
         phase = StudentMovementCorrectionPhase.Completed;
@@ -800,27 +784,17 @@ internal sealed class StudentMovementCorrectionPlan : IDisposable, ICorrectionPl
             throw new InvalidOperationException("Extraneous or missing audit rows detected.");
         }
 
-        foreach (SavedAuditState prior in priorAudits)
+        foreach (SavedAuditSnapshot prior in priorAudits)
         {
             AuditLogEntry? current = currentAudits.FirstOrDefault(a => a.Id == prior.Id);
-            if (current is null
-                || current.Id != prior.Id
-                || current.UtcAt != prior.UtcAt
-                || current.ActorUserId != prior.ActorUserId
-                || current.Action != prior.Action
-                || current.EntityType != prior.EntityType
-                || current.EntityId != prior.EntityId
-                || current.CycleCode != prior.CycleCode
-                || current.Reason != prior.Reason
-                || current.BeforeJson != prior.BeforeJson
-                || current.AfterJson != prior.AfterJson)
+            if (current is null || !prior.Matches(current))
             {
                 throw new InvalidOperationException("A prior audit record was modified or replaced.");
             }
         }
 
         AuditLogEntry currentCorrectionAudit = currentAudits.Single(a => priorAudits.All(p => p.Id != a.Id));
-        if (savedAudit is not null && !MatchesSavedAudit(currentCorrectionAudit, savedAudit))
+        if (savedAudit is not null && !savedAudit.Matches(currentCorrectionAudit))
         {
             throw new InvalidOperationException("The correction audit log entry differs from saved audit state.");
         }
@@ -855,7 +829,7 @@ internal sealed class StudentMovementCorrectionPlan : IDisposable, ICorrectionPl
         AuditLogEntry? storedAudit = context.AuditLog.AsNoTracking()
             .SingleOrDefault(a => a.Id == savedAudit.Id);
         if (storedAudit is null
-            || !MatchesSavedAudit(storedAudit, savedAudit)
+            || !savedAudit.Matches(storedAudit)
             || !MatchesExpectedAudit(storedAudit))
         {
             throw new InvalidOperationException("The committed audit log entry differs from expectations.");
@@ -895,18 +869,6 @@ internal sealed class StudentMovementCorrectionPlan : IDisposable, ICorrectionPl
         && audit.Reason == expectedAuditReason
         && audit.BeforeJson == expectedAuditBeforeJson
         && audit.AfterJson == expectedAuditAfterJson;
-
-    private static bool MatchesSavedAudit(AuditLogEntry actual, SavedAuditState saved) =>
-        actual.Id == saved.Id
-        && actual.UtcAt == saved.UtcAt
-        && actual.ActorUserId == saved.ActorUserId
-        && actual.Action == saved.Action
-        && actual.EntityType == saved.EntityType
-        && actual.EntityId == saved.EntityId
-        && actual.CycleCode == saved.CycleCode
-        && actual.Reason == saved.Reason
-        && actual.BeforeJson == saved.BeforeJson
-        && actual.AfterJson == saved.AfterJson;
 
     public void Dispose()
     {

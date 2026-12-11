@@ -68,10 +68,10 @@ public sealed partial class EfReferenceDataService
             (RuleCorrectionKind.ExamCount, true) => ResetExamCountToOfficialAsync(change.SchoolYear,
                 change.CycleCode, change.LevelCode, change.SubjectCode, change.Reason, change.MemoRef, ct),
             (RuleCorrectionKind.Weight, false) => UpsertCustomWeightAsync(change.SchoolYear,
-                new SubjectWeightEdit { CycleCode = change.CycleCode, SubjectCode = change.SubjectCode,
+                new SubjectWeightEdit { CycleCode = change.CycleCode, LevelCode = change.LevelCode, SubjectCode = change.SubjectCode,
                     ExamWeightBps = change.Value, ActivityWeightBps = change.ActivityValue }, change.Reason, change.MemoRef, ct),
             (RuleCorrectionKind.Weight, true) => ResetWeightToOfficialAsync(change.SchoolYear,
-                change.CycleCode, change.SubjectCode, change.Reason, change.MemoRef, ct),
+                change.CycleCode, change.LevelCode, change.SubjectCode, change.Reason, change.MemoRef, ct),
             _ => throw new InvalidOperationException("Unknown rule correction kind."),
         };
 }

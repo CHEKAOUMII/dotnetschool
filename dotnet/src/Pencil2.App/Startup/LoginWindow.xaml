@@ -7,12 +7,26 @@
         FlowDirection="RightToLeft"
         Background="{DynamicResource Pencil.Surface}" Foreground="{DynamicResource Pencil.TextMain}">
   <StackPanel Margin="24">
-    <TextBlock x:Name="HeadingText" Text="تسجيل الدخول"
-               Style="{StaticResource Ui.Text.Display}" Margin="0,0,0,24" />
+    <TextBlock x:Name="HeadingText" Text="{Binding HeadingLabel, FallbackValue='تسجيل الدخول'}"
+               Style="{StaticResource Ui.Text.Display}" Margin="0,0,0,8" />
+    <TextBlock Text="{Binding SubtitleLabel}"
+               Style="{StaticResource Ui.Text.Caption}"
+               Foreground="{DynamicResource Pencil.TextMuted}"
+               TextWrapping="Wrap"
+               Visibility="{Binding IsPilotMode, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"
+               Margin="0,0,0,16" />
     <TextBlock x:Name="ErrorText" Style="{StaticResource Ui.Text.Body}"
                Foreground="{DynamicResource Pencil.Danger}" TextWrapping="Wrap"
                Visibility="Collapsed" Margin="0,0,0,12" />
     <StackPanel x:Name="LoginPanel">
+      <StackPanel x:Name="ServerUrlPanel"
+                  Visibility="{Binding IsPilotMode, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
+        <TextBlock Text="{Binding ServerUrlLabel, FallbackValue='عنوان الخادم (HTTPS)'}"
+                   Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+        <TextBox x:Name="ServerUrlBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                 FlowDirection="LeftToRight"
+                 Margin="0,0,0,12" AutomationProperties.Name="عنوان الخادم المركزي" />
+      </StackPanel>
       <TextBlock Text="اسم المستخدم أو البريد" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
       <TextBox x:Name="UserBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
                Margin="0,0,0,12" AutomationProperties.Name="اسم المستخدم" />
@@ -23,12 +37,10 @@
                 AutomationProperties.Name="تذكرني (حفظ اسم المستخدم فقط)" />
       <StackPanel Orientation="Horizontal">
         <Button x:Name="LoginButton" Content="دخول" IsDefault="True"
-                Style="{StaticResource Ui.Button.Primary}"
-                Height="{DynamicResource Pencil.ControlHeightLarge}"
-                Padding="24,0" Margin="0,0,8,0" Click="Login_Click" />
+                Style="{StaticResource Ui.Button.Primary.Large}"
+                Margin="0,0,8,0" Click="Login_Click" />
         <Button Content="خروج" IsCancel="True"
-                Height="{DynamicResource Pencil.ControlHeightLarge}"
-                Padding="24,0" />
+                Style="{StaticResource Ui.Button.Secondary.Large}" />
       </StackPanel>
     </StackPanel>
     <StackPanel x:Name="ChangePanel" Visibility="Collapsed">
@@ -45,12 +57,10 @@
                    Margin="0,0,0,16" AutomationProperties.Name="تأكيد كلمة المرور الجديدة" />
       <StackPanel Orientation="Horizontal">
         <Button x:Name="ChangePasswordButton" Content="تغيير كلمة المرور" IsDefault="True"
-                Style="{StaticResource Ui.Button.Primary}"
-                Height="{DynamicResource Pencil.ControlHeightLarge}"
-                Padding="24,0" Margin="0,0,8,0" Click="ChangePassword_Click" />
+                Style="{StaticResource Ui.Button.Primary.Large}"
+                Margin="0,0,8,0" Click="ChangePassword_Click" />
         <Button Content="خروج" IsCancel="True"
-                Height="{DynamicResource Pencil.ControlHeightLarge}"
-                Padding="24,0" />
+                Style="{StaticResource Ui.Button.Secondary.Large}" />
       </StackPanel>
     </StackPanel>
   </StackPanel>

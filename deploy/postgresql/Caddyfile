@@ -1,0 +1,75 @@
+# Pencil2 Reverse Proxy Configuration (Caddy 2)
+# Proxies HTTPS traffic to `pencil2-server:8080` over the `pencil2_edge` network.
+#
+# For on-premises school LAN hosts without public DNS / ACME reachability,
+# add `tls internal` inside the site block below.
+{
+	admin off
+	skip_install_trust
+	# IP clients can omit SNI, including when the public IP is NATed into Docker.
+	default_sni {$PENCIL2_DOMAIN}
+}
+
+http://127.0.0.1:2018 {
+	bind 127.0.0.1
+	respond /healthz 200
+}
+
+(pencil2_tls_default) {
+	tls {
+		reuse_private_keys
+	}
+}
+
+(pencil2_tls_public_ip) {
+	tls {
+		reuse_private_keys
+		issuer acme {
+			profile shortlived
+		}
+	}
+}
+
+(pencil2_tls_private_ip) {
+	tls {
+		reuse_private_keys
+		issuer internal
+	}
+}
+
+{$PENCIL2_DOMAIN} {
+	import pencil2_tls_{$PENCIL2_CADDY_TLS_MODE:default}
+
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
+		-Server
+	}
+
+	@import_stage {
+		method POST
+		path /api/v1/imports/stage
+	}
+	handle @import_stage {
+		request_body {
+			max_size 53477376
+		}
+		reverse_proxy pencil2-server:8080 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	handle {
+		request_body {
+			max_size 30000000
+		}
+		reverse_proxy pencil2-server:8080 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+}

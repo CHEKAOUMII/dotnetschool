@@ -16,6 +16,12 @@ namespace Pencil2.Application.Teachers;
 /// </summary>
 public static class MinistryFunctionClassifier
 {
+    public static class ScopeTypes
+    {
+        public const string InstitutionWide = "institution_wide";
+        public const string TeachingAssignment = "teaching_assignment";
+    }
+
     public static readonly IReadOnlyList<string> TeachingFunctionCodes = ["E001", "E002"];
 
     public static MinistryFunctionClassification Classify(string? code)
@@ -31,6 +37,11 @@ public static class MinistryFunctionClassifier
             ? new MinistryFunctionClassification(TeacherScopeType.TeachingAssignment, NeedsReview: false)
             : new MinistryFunctionClassification(TeacherScopeType.InstitutionWide, NeedsReview: false);
     }
+
+    public static string ToStoredScopeType(string? code) =>
+        Classify(code).ScopeType == TeacherScopeType.InstitutionWide
+            ? ScopeTypes.InstitutionWide
+            : ScopeTypes.TeachingAssignment;
 }
 
 public sealed record AffiliationFailure(string Code, string Message);
@@ -85,7 +96,7 @@ public sealed class AffiliationService
         _guard = guard ?? new AcademicWriteGuard(actor, () => null, _clock);
     }
 
-    public bool SupportsHistoricalCorrection => _correctionStore is not null && _unitOfWork is not null;
+    public bool SupportsHistoricalCorrection => _correctionStore is not null;
 
     public async Task<AffiliationCorrectionSnapshot?> CaptureCorrectionAsync(
         int teacherId, string schoolYear, string cycleCode, CancellationToken ct = default)
@@ -96,13 +107,14 @@ public sealed class AffiliationService
         }
 
         string year = SchoolYearCalendar.ValidateSchoolYear(schoolYear);
-        ActorContext actor = RequireCorrectionActor(year);
+        ActorContext actor = CorrectionEligibility.RequireHistoricalCorrectionActor(
+            _actor.Current, AcademicWriteIntent.ForYear(Capability.TeachersWrite, year), _clock);
         CycleAccess.RequireActorCycle(actor, cycleCode);
 
         return await _correctionStore.ReadSnapshotAsync(teacherId, year, cycleCode, ct).ConfigureAwait(false);
     }
 
-    public async Task<AffiliationFailure?> CorrectHistoricalAffiliationAsync(
+    public async Task CorrectHistoricalAffiliationAsync(
         AffiliationCorrectionRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -116,7 +128,8 @@ public sealed class AffiliationService
         }
 
         AffiliationCorrection.Validate(request);
-        ActorContext actor = RequireCorrectionActor(request.SchoolYear);
+        ActorContext actor = CorrectionEligibility.RequireHistoricalCorrectionActor(
+            _actor.Current, AcademicWriteIntent.ForYear(Capability.TeachersWrite, request.SchoolYear), _clock);
         CycleAccess.RequireActorCycle(actor, request.CycleCode);
 
         if (_correctionStore is null)
@@ -130,24 +143,6 @@ public sealed class AffiliationService
             TargetDigest: AffiliationCorrection.For(request, correction.Operation.CycleCode).Target.InputDigest));
 
         await _correctionStore.CorrectAsync(request, ct).ConfigureAwait(false);
-        return null;
-    }
-
-    private ActorContext RequireCorrectionActor(string year)
-    {
-        string validatedYear = SchoolYearCalendar.ValidateSchoolYear(year);
-        if (string.CompareOrdinal(validatedYear, SchoolYearCalendar.FromTimeProvider(_clock)) >= 0)
-        {
-            throw new BusinessRuleException(
-                "التصحيح مخصص للسنوات السابقة فقط.",
-                AcademicWriteGuardErrorCodes.NonCurrentYear);
-        }
-
-        ActorContext actor = _actor.Current;
-        AccessPolicy.Require(actor, Capability.YearReopen);
-        AccessPolicy.Require(actor, Capability.TeachersWrite);
-        AccessPolicy.RequireCycle(actor);
-        return actor;
     }
 
     /// <summary>
@@ -242,69 +237,108 @@ public sealed class AffiliationService
     {
         ArgumentNullException.ThrowIfNull(import);
         AccessPolicy.Require(_actor.Current, Capability.TeachersWrite);
+        return (await ApplyMinistryImportCoreAsync(import, auditUnchanged: true, ct).ConfigureAwait(false)).Failure;
+    }
+
+    internal Task<(AffiliationFailure? Failure, bool Changed)> ApplyMinistryImportAsync(
+        MinistryAffiliationImport import, bool auditUnchanged, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(import);
+        AccessPolicy.Require(_actor.Current, Capability.TeachersWrite);
+        return ApplyMinistryImportCoreAsync(import, auditUnchanged, ct);
+    }
+
+    private async Task<(AffiliationFailure? Failure, bool Changed)> ApplyMinistryImportCoreAsync(
+        MinistryAffiliationImport import, bool auditUnchanged, CancellationToken ct)
+    {
         string year = (import.SchoolYear ?? string.Empty).Trim();
-        _guard.Require(AcademicWriteIntent.ForYear(Capability.TeachersWrite, year));
-        return await _unitOfWork.ExecuteAsync(async token =>
+        RequireMinistryWriteYear(year);
+        return await _unitOfWork.ExecuteAsync<(AffiliationFailure? Failure, bool Changed)>(async token =>
         {
             var failure = await RequireTeacherInYearAsync(import.TeacherId, year, token)
-                .ConfigureAwait(false);
+                .ConfigureAwait(false)
+                ?? await ValidateMinistryImportCyclesAsync(import.CycleCodes, token).ConfigureAwait(false);
             if (failure is not null)
             {
-                return failure;
+                return (failure, false);
             }
 
-            foreach (string requested in import.CycleCodes)
+            bool changed = await SyncMinistryAffiliationsAsync(import, year, token).ConfigureAwait(false);
+            if (changed || auditUnchanged)
             {
-                string cycle = (requested ?? string.Empty).Trim();
-                CycleAccess.RequireActorCycle(_actor.Current, cycle);
-                var cycleFailure = await RequireInstitutionCycleAsync(cycle, token).ConfigureAwait(false);
-                if (cycleFailure is not null)
-                {
-                    return cycleFailure;
-                }
+                await _repo.AuditAsync("ministry_import", import.TeacherId, year, "ministry",
+                    import.CycleCodes, token).ConfigureAwait(false);
             }
 
-            var current = await _repo.ListForTeacherAsync(import.TeacherId, year, token)
-                .ConfigureAwait(false);
-            var wanted = new HashSet<string>(
-                import.CycleCodes.Select(c => (c ?? string.Empty).Trim()), StringComparer.Ordinal);
-            foreach (var row in current.Where(a =>
-                         a.Source == AffiliationSource.Ministry && a.IsActive && !wanted.Contains(a.CycleCode)))
-            {
-                CycleAccess.RequireActorCycle(_actor.Current, row.CycleCode);
-            }
-
-            foreach (string cycle in wanted)
-            {
-                var existing = current.FirstOrDefault(a => a.CycleCode == cycle);
-                if (existing?.Source == AffiliationSource.Manual)
-                {
-                    continue; // manual wins
-                }
-
-                await _repo.UpsertAsync(new TeacherCycleAffiliation
-                {
-                    Id = existing?.Id ?? 0,
-                    TeacherId = import.TeacherId,
-                    SchoolYear = year,
-                    CycleCode = cycle,
-                    Source = AffiliationSource.Ministry,
-                    IsActive = true,
-                    Reason = import.Reason
-                }, token).ConfigureAwait(false);
-            }
-
-            foreach (var row in current.Where(a =>
-                         a.Source == AffiliationSource.Ministry && a.IsActive && !wanted.Contains(a.CycleCode)))
-            {
-                row.IsActive = false;
-                await _repo.UpsertAsync(row, token).ConfigureAwait(false);
-            }
-
-            await _repo.AuditAsync("ministry_import", import.TeacherId, year, "ministry",
-                import.CycleCodes, token).ConfigureAwait(false);
-            return null;
+            return (null, changed);
         }, ct).ConfigureAwait(false);
+    }
+
+    internal void RequireMinistryWriteYear(string schoolYear) =>
+        _guard.Require(AcademicWriteIntent.ForYear(Capability.TeachersWrite, schoolYear));
+
+    private async Task<AffiliationFailure?> ValidateMinistryImportCyclesAsync(
+        IEnumerable<string> cycleCodes, CancellationToken ct)
+    {
+        foreach (string requested in cycleCodes)
+        {
+            string cycle = (requested ?? string.Empty).Trim();
+            CycleAccess.RequireActorCycle(_actor.Current, cycle);
+            AffiliationFailure? cycleFailure = await RequireInstitutionCycleAsync(cycle, ct).ConfigureAwait(false);
+            if (cycleFailure is not null)
+            {
+                return cycleFailure;
+            }
+        }
+
+        return null;
+    }
+
+    private async Task<bool> SyncMinistryAffiliationsAsync(
+        MinistryAffiliationImport import, string year, CancellationToken ct)
+    {
+        var current = await _repo.ListForTeacherAsync(import.TeacherId, year, ct).ConfigureAwait(false);
+        var wanted = new HashSet<string>(
+            import.CycleCodes.Select(c => (c ?? string.Empty).Trim()), StringComparer.Ordinal);
+        var vanishedMinistry = current
+            .Where(a => a.Source == AffiliationSource.Ministry && a.IsActive && !wanted.Contains(a.CycleCode))
+            .ToList();
+
+        foreach (var row in vanishedMinistry)
+        {
+            CycleAccess.RequireActorCycle(_actor.Current, row.CycleCode);
+        }
+
+        bool changed = vanishedMinistry.Count > 0;
+        foreach (string cycle in wanted)
+        {
+            var existing = current.FirstOrDefault(a => a.CycleCode == cycle);
+            if (existing?.Source == AffiliationSource.Manual
+                || existing is { IsActive: true, Note: null } && existing.Reason == import.Reason)
+            {
+                continue;
+            }
+
+            await _repo.UpsertAsync(new TeacherCycleAffiliation
+            {
+                Id = existing?.Id ?? 0,
+                TeacherId = import.TeacherId,
+                SchoolYear = year,
+                CycleCode = cycle,
+                Source = AffiliationSource.Ministry,
+                IsActive = true,
+                Reason = import.Reason
+            }, ct).ConfigureAwait(false);
+            changed = true;
+        }
+
+        foreach (var row in vanishedMinistry)
+        {
+            row.IsActive = false;
+            await _repo.UpsertAsync(row, ct).ConfigureAwait(false);
+        }
+
+        return changed;
     }
 
     private async Task<AffiliationFailure?> RequireTeacherInYearAsync(int teacherId, string schoolYear,

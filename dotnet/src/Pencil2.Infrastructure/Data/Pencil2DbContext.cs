@@ -5,12 +5,15 @@
 // - CreatedAt/UpdatedAt stamped here via TimeProvider; audit rows via AuditSaveChangesInterceptor.
 // - Connection pragmas (WAL, FK, busy_timeout) applied by SqlitePragmaInterceptor on every open.
 
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Metadata;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Calendar;
 using Pencil2.Domain.Absences;
 using Pencil2.Domain.Common;
+using Pencil2.Domain.Grading;
 using Pencil2.Infrastructure.Audit;
 using Pencil2.Infrastructure.Data.StageRules;
 
@@ -21,6 +24,7 @@ public partial class Pencil2DbContext : DbContext
     private readonly TimeProvider _clock;
     private readonly Func<ISchoolYearCalendarSnapshot?>? _snapshotAccessor;
     internal HashSet<AuditableEntity> RuleCloneRows { get; } = new();
+    internal string? SeedProvisioningYear { get; set; }
     internal HashSet<ConfirmedCorrection> ConfirmedWrites { get; } = new();
     internal List<ICorrectionPlan> CorrectionPlans { get; } = new();
     internal PlanSublist<ProfileCorrectionPlan> ProfileCorrectionPlans => new(CorrectionPlans);
@@ -106,10 +110,170 @@ public partial class Pencil2DbContext : DbContext
         ConfigureModuleEntities(modelBuilder);
         modelBuilder.ApplySoftDeleteFilters();
         modelBuilder.ApplyRestrictDeleteBehavior();
+        if (Database.IsNpgsql())
+        {
+            NormalizeModelForPostgreSql(modelBuilder);
+        }
     }
 
     /// <summary>Module packages implement this in their own partial to register entities.</summary>
     static partial void ConfigureModuleEntities(ModelBuilder modelBuilder);
+
+    private const string PostgresCaseInsensitiveCollation = "pencil2_nocase";
+
+    /// <summary>
+    /// Translates SQLite-specific model metadata (NOCASE collation, typeof() check guards,
+    /// and 0/1 boolean literals) into PostgreSQL-compatible DDL without altering SQLite behavior.
+    /// </summary>
+    private static void NormalizeModelForPostgreSql(ModelBuilder modelBuilder)
+    {
+        if (string.Equals(modelBuilder.Model.GetCollation(), "NOCASE", StringComparison.OrdinalIgnoreCase))
+        {
+            modelBuilder.Model.SetCollation(null);
+        }
+
+        bool usedCaseInsensitiveCollation = false;
+        foreach (IMutableEntityType entityType in modelBuilder.Model.GetEntityTypes())
+        {
+            HashSet<string> boolColumns = CollectBooleanColumnsAndNormalizeNoCaseCollation(
+                entityType, ref usedCaseInsensitiveCollation);
+            NormalizeFilteredIndexesForPostgreSql(entityType, boolColumns);
+            NormalizeCheckConstraintsForPostgreSql(entityType, boolColumns);
+        }
+
+        if (usedCaseInsensitiveCollation)
+        {
+            modelBuilder.HasCollation(
+                PostgresCaseInsensitiveCollation,
+                locale: "und-u-ks-level2",
+                provider: "icu",
+                deterministic: false);
+        }
+    }
+
+    private static HashSet<string> CollectBooleanColumnsAndNormalizeNoCaseCollation(
+        IMutableEntityType entityType,
+        ref bool usedCaseInsensitiveCollation)
+    {
+        HashSet<string> boolColumns = new(StringComparer.OrdinalIgnoreCase);
+
+        foreach (IMutableProperty property in entityType.GetProperties())
+        {
+            if (string.Equals(property.GetCollation(), "NOCASE", StringComparison.OrdinalIgnoreCase))
+            {
+                property.SetCollation(PostgresCaseInsensitiveCollation);
+                usedCaseInsensitiveCollation = true;
+            }
+
+            if (property.ClrType == typeof(bool) || property.ClrType == typeof(bool?))
+            {
+                string columnName = property.GetColumnName();
+                if (!string.IsNullOrEmpty(columnName))
+                {
+                    boolColumns.Add(columnName);
+                }
+            }
+        }
+
+        return boolColumns;
+    }
+
+    private static void NormalizeFilteredIndexesForPostgreSql(
+        IMutableEntityType entityType,
+        HashSet<string> boolColumns)
+    {
+        if (boolColumns.Count == 0)
+        {
+            return;
+        }
+
+        foreach (IMutableIndex index in entityType.GetIndexes())
+        {
+            string? filter = index.GetFilter();
+            if (string.IsNullOrWhiteSpace(filter))
+            {
+                continue;
+            }
+
+            string normalizedFilter = RewriteBooleanSqlComparisons(filter, boolColumns);
+            if (!string.Equals(normalizedFilter, filter, StringComparison.Ordinal))
+            {
+                index.SetFilter(normalizedFilter);
+            }
+        }
+    }
+
+    private static void NormalizeCheckConstraintsForPostgreSql(
+        IMutableEntityType entityType,
+        HashSet<string> boolColumns)
+    {
+        foreach (IMutableCheckConstraint constraint in entityType.GetCheckConstraints().ToArray())
+        {
+            string sql = constraint.Sql;
+            if (IsRedundantBooleanDomainConstraint(sql, boolColumns))
+            {
+                entityType.RemoveCheckConstraint(constraint.ModelName);
+                continue;
+            }
+
+            string normalizedSql = SqliteTypeofGuardRegex().Replace(sql, string.Empty);
+            normalizedSql = RewriteBooleanSqlComparisons(normalizedSql, boolColumns);
+
+            if (!string.Equals(normalizedSql, sql, StringComparison.Ordinal))
+            {
+                string modelName = constraint.ModelName;
+                string? storeName = constraint.Name;
+                entityType.RemoveCheckConstraint(modelName);
+                IMutableCheckConstraint updated = entityType.AddCheckConstraint(modelName, normalizedSql);
+                if (!string.IsNullOrEmpty(storeName) && !string.Equals(storeName, modelName, StringComparison.Ordinal))
+                {
+                    updated.Name = storeName;
+                }
+            }
+        }
+    }
+
+    private static bool IsRedundantBooleanDomainConstraint(string sql, HashSet<string> boolColumns)
+    {
+        if (boolColumns.Count == 0)
+        {
+            return false;
+        }
+
+        Match match = BooleanInZeroOneConstraintRegex().Match(sql);
+        return match.Success && boolColumns.Contains(match.Groups[1].Value);
+    }
+
+    private static string RewriteBooleanSqlComparisons(string sql, HashSet<string> boolColumns)
+    {
+        if (boolColumns.Count == 0)
+        {
+            return sql;
+        }
+
+        return BooleanComparisonRegex().Replace(sql, match =>
+        {
+            string column = match.Groups["col"].Value;
+            if (!boolColumns.Contains(column))
+            {
+                return match.Value;
+            }
+
+            string quote = match.Groups["quote"].Value;
+            string op = match.Groups["op"].Value;
+            string literal = match.Groups["val"].Value == "1" ? "TRUE" : "FALSE";
+            return $"{quote}{column}{quote} {op} {literal}";
+        });
+    }
+
+    [GeneratedRegex(@"^\s*""?([A-Za-z_][A-Za-z0-9_]*)""?\s+IN\s*\(\s*0\s*,\s*1\s*\)\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex BooleanInZeroOneConstraintRegex();
+
+    [GeneratedRegex(@"\btypeof\s*\(\s*[A-Za-z_][A-Za-z0-9_]*\s*\)\s*(?:IN\s*\([^)]+\)|=\s*'[^']+')\s+AND\s+", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SqliteTypeofGuardRegex();
+
+    [GeneratedRegex(@"(?<![A-Za-z0-9_])(?<quote>""?)(?<col>[A-Za-z_][A-Za-z0-9_]*)\k<quote>\s*(?<op>=|<>|!=)\s*(?<val>[01])(?![A-Za-z0-9_])", RegexOptions.CultureInvariant)]
+    private static partial Regex BooleanComparisonRegex();
 
     public override int SaveChanges() => SaveChanges(acceptAllChangesOnSuccess: true);
 
@@ -132,8 +296,31 @@ public partial class Pencil2DbContext : DbContext
 
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {
-        ClosedYearBackstop.ThrowIfBlocked(this, _snapshotAccessor, _clock);
-        RulePolicyWriteGuard.ThrowIfBlocked(this, _snapshotAccessor, _clock);
+        if (Database.IsNpgsql() && _snapshotAccessor is not null)
+        {
+            if (Database.CurrentTransaction is not null)
+            {
+                await ClosedYearBackstop.ThrowIfBlockedWithAdvisoryLockAsync(
+                    this, _snapshotAccessor, _clock, cancellationToken).ConfigureAwait(false);
+                return await CompleteSaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken).ConfigureAwait(false);
+            }
+
+            await using Microsoft.EntityFrameworkCore.Storage.IDbContextTransaction tx =
+                await Database.BeginTransactionAsync(cancellationToken).ConfigureAwait(false);
+            await ClosedYearBackstop.ThrowIfBlockedWithAdvisoryLockAsync(
+                this, _snapshotAccessor, _clock, cancellationToken).ConfigureAwait(false);
+            int written = await CompleteSaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken).ConfigureAwait(false);
+            await tx.CommitAsync(cancellationToken).ConfigureAwait(false);
+            return written;
+        }
+
+        await ClosedYearBackstop.ThrowIfBlockedAsync(this, _snapshotAccessor, _clock, cancellationToken).ConfigureAwait(false);
+        return await CompleteSaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<int> CompleteSaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken)
+    {
+        await RulePolicyWriteGuard.ThrowIfBlockedAsync(this, _snapshotAccessor, _clock, cancellationToken).ConfigureAwait(false);
         PublishedRuleRowGuard.ThrowIfBlocked(this);
         Issuance.CalculationIssuanceGuard.ThrowIfBlocked(this);
         Councils.ClassCouncilDecisionGuard.ThrowIfBlocked(this);
@@ -258,7 +445,7 @@ public partial class Pencil2DbContext : DbContext
                     SetTimestampIfDefault(entry, nameof(AuditableEntity.UpdatedAt), now);
                     break;
                 case EntityState.Modified:
-                    SetTimestampIfPresent(entry, nameof(AuditableEntity.UpdatedAt), now);
+                    SetTimestampIfPresent(entry, nameof(AuditableEntity.UpdatedAt), ResolveUpdateStamp(entry, now));
                     break;
                 case EntityState.Unchanged:
                 case EntityState.Detached:
@@ -285,5 +472,19 @@ public partial class Pencil2DbContext : DbContext
         {
             entry.Property(name).CurrentValue = now;
         }
+    }
+
+    internal static DateTime ResolveUpdateStamp(EntityEntry entry, DateTime now)
+    {
+        // Grade revisions must advance even when two writes share a millisecond or
+        // the clock moves backwards. Both the context and audit interceptor stamp updates.
+        if (entry.Entity is GradeRecord
+            && entry.Property(nameof(GradeRecord.UpdatedAt)).OriginalValue is DateTime previous
+            && previous >= now)
+        {
+            return previous.AddMilliseconds(1);
+        }
+
+        return now;
     }
 }

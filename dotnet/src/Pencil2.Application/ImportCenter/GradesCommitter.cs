@@ -83,11 +83,31 @@ public sealed class GradesCommitter : IKindImportCommitter
             throw new ImportCommitException(ImportErrorCodes.GradeChangesUnconfirmed);
         }
 
-        NotesCcSubjectResolution subject = NotesCcSubjectResolver.Resolve(metadata);
-        string? semester = NotesCcSemester.Resolve(MetadataValue(metadata, NotesCcMetadataKeys.Session));
-        if (!subject.IsResolved || subject.Code is null || subject.Label is null)
+        // Reuse the fresh validator's pure metadata resolutions when present;
+        // otherwise resolve here (direct calls). The undo ledger below is
+        // unchanged: batch/changes still derive from the stored-write results.
+        string? subjectCode;
+        string? subjectLabel;
+        string? semester;
+        if (review.ValidationPayload is GradesValidationPayload payload
+            && !string.IsNullOrWhiteSpace(payload.SubjectCode)
+            && !string.IsNullOrWhiteSpace(payload.SubjectLabel)
+            && payload.Semester is NotesCcSemester.First or NotesCcSemester.Second)
         {
-            throw new ImportCommitException(ImportErrorCodes.SubjectUnresolved);
+            subjectCode = payload.SubjectCode;
+            subjectLabel = payload.SubjectLabel;
+            semester = payload.Semester;
+        }
+        else
+        {
+            NotesCcSubjectResolution subject = NotesCcSubjectResolver.Resolve(metadata);
+            subjectCode = subject.Code;
+            subjectLabel = subject.Label;
+            semester = NotesCcSemester.Resolve(MetadataValue(metadata, NotesCcMetadataKeys.Session));
+            if (!subject.IsResolved || subjectCode is null || subjectLabel is null)
+            {
+                throw new ImportCommitException(ImportErrorCodes.SubjectUnresolved);
+            }
         }
 
         if (semester is null)
@@ -125,8 +145,8 @@ public sealed class GradesCommitter : IKindImportCommitter
                 Section = section,
                 // R9.4: dual-write the legacy suffix so existing consumers keep
                 // reading the same shape (design §6.3).
-                Subject = subject.Label + assessment.LegacySuffix,
-                SubjectCode = subject.Code,
+                Subject = subjectLabel! + assessment.LegacySuffix,
+                SubjectCode = subjectCode,
                 Assessment = assessment.Code,
                 Grade = change.NewGrade,
                 Absence = change.NewAbsence,
@@ -163,7 +183,7 @@ public sealed class GradesCommitter : IKindImportCommitter
             SchoolYear = context.SchoolYear,
             CycleCode = context.CycleCode,
             Section = section,
-            SubjectCode = subject.Code,
+            SubjectCode = subjectCode!,
             Semester = semester,
             FileName = review.FileName,
             SourceSha256 = sourceSha256,

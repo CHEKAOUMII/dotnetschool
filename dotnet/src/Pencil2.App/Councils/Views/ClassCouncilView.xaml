@@ -5,6 +5,7 @@
              FlowDirection="RightToLeft"
              FontFamily="{DynamicResource Pencil.FontMain}">
   <ui:DetailDrawer IsOpen="{Binding IsReviewDrawerOpen}"
+                   CloseCommand="{Binding CloseReviewCommand}"
                    Title="مراجعة قرار مجلس القسم"
                    DrawerWidth="480">
     <ui:DetailDrawer.Content>
@@ -13,25 +14,16 @@
                        Badge="{Binding SchoolYearBadge}">
         <ui:PageScaffold.Actions>
           <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <Button Style="{StaticResource Ui.Button.Toolbar}"
-                    Command="{Binding PreviewCollectivePdfCommand}"
-                    Margin="0,0,8,0"
-                    AutomationProperties.Name="معاينة وحفظ محضر مجلس القسم بصيغة PDF">
-              <StackPanel Orientation="Horizontal">
-                <TextBlock Text="{x:Static ui:Icons.Document}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
-                <TextBlock Text="معاينة PDF" VerticalAlignment="Center" />
-              </StackPanel>
+            <Button Style="{StaticResource Ui.Button.PreviewPdf}" Command="{Binding PreviewCollectivePdfCommand}"
+                    AutomationProperties.Name="معاينة محضر مجلس القسم" Margin="0,0,8,0">
+              <Button.ContextMenu>
+                <ContextMenu FlowDirection="RightToLeft"
+                             DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                  <MenuItem Header="طباعة محضر مجلس القسم" Command="{Binding PrintCollectiveCommand}" />
+                </ContextMenu>
+              </Button.ContextMenu>
             </Button>
 
-            <Button Style="{StaticResource Ui.Button.Toolbar}"
-                    Command="{Binding PrintCollectiveCommand}"
-                    Margin="0,0,8,0"
-                    AutomationProperties.Name="طباعة قرارات مجلس القسم">
-              <StackPanel Orientation="Horizontal">
-                <TextBlock Text="{x:Static ui:Icons.Print}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
-                <TextBlock Text="طباعة المحضر" VerticalAlignment="Center" />
-              </StackPanel>
-            </Button>
 
             <Button Style="{StaticResource Ui.Button.Toolbar}"
                     Command="{Binding ApproveSectionCommand}"
@@ -329,17 +321,20 @@
 
           <ui:FormField Label="قرار مجلس القسم" Margin="0,0,0,12">
             <TextBox Text="{Binding EditorDecisionLabel, UpdateSourceTrigger=PropertyChanged}"
+                     IsReadOnly="{Binding IsReadOnly}"
                      AutomationProperties.Name="قرار مجلس القسم الفردي" />
           </ui:FormField>
 
           <ui:FormField Label="رمز القرار (اختياري)" Margin="0,0,0,12">
             <TextBox Text="{Binding EditorDecisionCode, UpdateSourceTrigger=PropertyChanged}"
+                     IsReadOnly="{Binding IsReadOnly}"
                      FlowDirection="LeftToRight"
                      AutomationProperties.Name="رمز قرار مجلس القسم" />
           </ui:FormField>
 
           <ui:FormField Label="سبب تجاوز الاقتراح (عند التجاوز)" Margin="0,0,0,12">
             <TextBox Text="{Binding EditorOverrideReason, UpdateSourceTrigger=PropertyChanged}"
+                     IsReadOnly="{Binding IsReadOnly}"
                      AcceptsReturn="True"
                      TextWrapping="Wrap"
                      AutomationProperties.Name="سبب تجاوز القرار المقترح" />
@@ -347,6 +342,7 @@
 
           <ui:FormField Label="ملاحظة المجلس" Margin="0,0,0,12">
             <TextBox Text="{Binding EditorCouncilNote, UpdateSourceTrigger=PropertyChanged}"
+                     IsReadOnly="{Binding IsReadOnly}"
                      AcceptsReturn="True"
                      TextWrapping="Wrap"
                      AutomationProperties.Name="ملاحظة مجلس القسم" />
@@ -356,6 +352,7 @@
                         Visibility="{Binding IsRevisionMode, Converter={StaticResource Ui.BoolToVisibility}}"
                         Margin="0,0,0,12">
             <TextBox Text="{Binding EditorRevisionReason, UpdateSourceTrigger=PropertyChanged}"
+                     IsReadOnly="{Binding IsReadOnly}"
                      AcceptsReturn="True"
                      TextWrapping="Wrap"
                      AutomationProperties.Name="سبب المراجعة الموثقة للقرار المعتمد" />
@@ -383,16 +380,15 @@
                     Visibility="{Binding IsRevisionMode, Converter={StaticResource Ui.BoolToVisibility}}"
                     Margin="0,0,8,8"
                     AutomationProperties.Name="تأكيد المراجعة الموثقة" />
-            <Button Content="PDF فردي"
-                    Style="{StaticResource Ui.Button.Toolbar}"
-                    Command="{Binding PreviewIndividualPdfCommand}"
-                    Margin="0,0,8,8"
-                    AutomationProperties.Name="معاينة قرار التلميذ بصيغة PDF" />
-            <Button Content="طباعة فردية"
-                    Style="{StaticResource Ui.Button.Toolbar}"
-                    Command="{Binding PrintIndividualCommand}"
-                    Margin="0,0,8,8"
-                    AutomationProperties.Name="طباعة قرار التلميذ الفردي" />
+            <Button Style="{StaticResource Ui.Button.PreviewPdf}" Command="{Binding PreviewIndividualPdfCommand}"
+                    AutomationProperties.Name="معاينة بطاقة القرار الفردي" Margin="0,0,8,0">
+              <Button.ContextMenu>
+                <ContextMenu FlowDirection="RightToLeft"
+                             DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                  <MenuItem Header="طباعة بطاقة القرار الفردي" Command="{Binding PrintIndividualCommand}" />
+                </ContextMenu>
+              </Button.ContextMenu>
+            </Button>
           </WrapPanel>
 
           <StackPanel Visibility="{Binding IsTerm2View, Converter={StaticResource Ui.BoolToVisibility}}"

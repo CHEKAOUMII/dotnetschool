@@ -1,0 +1,174 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/Teachers/TeacherListPredicates.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "teacherlistpredicates-rs",
+  "exports": [
+    {
+      "name": "IsMale",
+      "file": "src/Pencil2.Application/Teachers/TeacherListPredicates.cs",
+      "line": 27,
+      "params": [
+        {
+          "name": "gender",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "bool",
+      "prototype": "Pencil2.Application.Teachers.TeacherListPredicates.IsMale(string? gender)"
+    },
+    {
+      "name": "IsFemale",
+      "file": "src/Pencil2.Application/Teachers/TeacherListPredicates.cs",
+      "line": 29,
+      "params": [
+        {
+          "name": "gender",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "bool",
+      "prototype": "Pencil2.Application.Teachers.TeacherListPredicates.IsFemale(string? gender)"
+    },
+    {
+      "name": "IsTeachingRole",
+      "file": "src/Pencil2.Application/Teachers/TeacherListPredicates.cs",
+      "line": 46,
+      "params": [
+        {
+          "name": "functionTitle",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "bool",
+      "prototype": "Pencil2.Application.Teachers.TeacherListPredicates.IsTeachingRole(string? functionTitle)"
+    },
+    {
+      "name": "SubjectLabel",
+      "file": "src/Pencil2.Application/Teachers/TeacherListPredicates.cs",
+      "line": 55,
+      "params": [
+        {
+          "name": "specialtySubject",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        },
+        {
+          "name": "subject",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string?",
+      "prototype": "Pencil2.Application.Teachers.TeacherListPredicates.SubjectLabel(string? specialtySubject, string? subject)"
+    },
+    {
+      "name": "SourceLabel",
+      "file": "src/Pencil2.Application/Teachers/TeacherListPredicates.cs",
+      "line": 65,
+      "params": [
+        {
+          "name": "source",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.Teachers.TeacherListPredicates.SourceLabel(string? source)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "IsSurplus",
+      "file": "src/Pencil2.Application/Teachers/TeacherListPredicates.cs",
+      "line": 9,
+      "reason": "`TeacherListItem.Scope` uses the type `TeacherScopeType`"
+    },
+    {
+      "name": "ClassifyGender",
+      "file": "src/Pencil2.Application/Teachers/TeacherListPredicates.cs",
+      "line": 31,
+      "reason": "uses the type `TeacherGenderKind`"
+    },
+    {
+      "name": "MatchesText",
+      "file": "src/Pencil2.Application/Teachers/TeacherListPredicates.cs",
+      "line": 72,
+      "reason": "`TeacherListItem.Scope` uses the type `TeacherScopeType`"
+    },
+    {
+      "name": "Matches",
+      "file": "src/Pencil2.Application/Teachers/TeacherListPredicates.cs",
+      "line": 90,
+      "reason": "`TeacherListItem.Scope` uses the type `TeacherScopeType`"
+    },
+    {
+      "name": "Apply",
+      "file": "src/Pencil2.Application/Teachers/TeacherListPredicates.cs",
+      "line": 136,
+      "reason": "`TeacherListItem.Scope` uses the type `TeacherScopeType`"
+    },
+    {
+      "name": "ComputeStats",
+      "file": "src/Pencil2.Application/Teachers/TeacherListPredicates.cs",
+      "line": 144,
+      "reason": "`TeacherListItem.Scope` uses the type `TeacherScopeType`"
+    },
+    {
+      "name": "DistinctCadres",
+      "file": "src/Pencil2.Application/Teachers/TeacherListPredicates.cs",
+      "line": 179,
+      "reason": "`TeacherListItem.Scope` uses the type `TeacherScopeType`"
+    },
+    {
+      "name": "DistinctSubjects",
+      "file": "src/Pencil2.Application/Teachers/TeacherListPredicates.cs",
+      "line": 189,
+      "reason": "`TeacherListItem.Scope` uses the type `TeacherScopeType`"
+    }
+  ],
+  "end_state": "scaffold"
+}

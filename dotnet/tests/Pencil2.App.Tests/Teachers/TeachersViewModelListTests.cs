@@ -44,6 +44,8 @@ public sealed class TeachersViewModelListTests
 
         public int SoftDeleteByYear(string schoolYear, CancellationToken ct = default) =>
             throw new NotSupportedException();
+        public IReadOnlyList<Teacher> ListActiveForCycle(string schoolYear, string cycleCode, CancellationToken ct = default) => [];
+        public void Update(Teacher teacher, DateTime? expectedUpdatedAt, CancellationToken ct = default) => Update(teacher, ct);
     }
 
     private sealed class StubUnitOfWork : IUnitOfWork
@@ -165,10 +167,13 @@ public sealed class TeachersViewModelListTests
         ISchoolIdentityStore? identityStore = null,
         TeacherWorkspaceViewModel? workspace = null)
     {
+        var actor = TestActorProvider.Admin();
+        var clock = timeProvider ?? TimeProvider.System;
+        var guard = new AcademicWriteGuard(actor, PermissiveSchoolYearCalendarSnapshot.Instance, clock);
         var service = new TeacherService(
-            new FakeTeacherRepository(teachers), TestActorProvider.Admin());
+            new FakeTeacherRepository(teachers), actor, clock, guard: guard);
         var affiliations = new AffiliationService(
-            new FakeAffiliationRepository(), TestActorProvider.Admin(), new StubUnitOfWork());
+            new FakeAffiliationRepository(), actor, new StubUnitOfWork(), guard);
         return new TeachersViewModel(
             service, affiliations, new RecordingErrorSink(), timeProvider: timeProvider,
             navigation: navigation, printer: printer, assignmentReview: review, documentOutput: documentOutput,
@@ -486,6 +491,8 @@ public sealed class TeachersViewModelListTests
             throw new NotImplementedException();
         public int SoftDeleteByYear(string schoolYear, CancellationToken ct = default) =>
             throw new NotImplementedException();
+        public IReadOnlyList<Teacher> ListActiveForCycle(string schoolYear, string cycleCode, CancellationToken ct = default) => [];
+        public void Update(Teacher teacher, DateTime? expectedUpdatedAt, CancellationToken ct = default) => Update(teacher, ct);
     }
 
     private sealed class SuggestionRepository : IAssignmentReviewRepository
@@ -519,6 +526,7 @@ public sealed class TeachersViewModelListTests
     private sealed class ResolveGradeStore : IGradeStore
     {
         public List<GradeRecord> Unresolved { get; } = [];
+        public Func<string, Task<IReadOnlyList<GradeRecord>>>? LoadUnresolved { get; init; }
 
         public Task<GradePage> ListAsync(GradeFilter filter, CancellationToken ct = default) =>
             throw new NotSupportedException();
@@ -537,7 +545,7 @@ public sealed class TeachersViewModelListTests
 
         public Task<IReadOnlyList<GradeRecord>> ListUnresolvedTeacherAsync(
             string schoolYear, string cycleCode, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyList<GradeRecord>>(Unresolved);
+            LoadUnresolved?.Invoke(schoolYear) ?? Task.FromResult<IReadOnlyList<GradeRecord>>(Unresolved);
 
         public Task<IReadOnlyList<GradeRecord>> ResolveTeacherAsync(
             ResolveGradeTeacherRequest request, CancellationToken ct = default)
@@ -563,6 +571,63 @@ public sealed class TeachersViewModelListTests
     {
         public Task<string?> GetActiveAsync(CancellationToken ct = default) =>
             Task.FromResult<string?>("2025/2026");
+    }
+
+    private sealed class ReviewSchoolYear : Pencil2.Application.Staff.ISchoolYearProvider
+    {
+        public string SchoolYear { get; set; } = "2025/2026";
+
+        public Task<string?> GetActiveAsync(CancellationToken ct = default) =>
+            Task.FromResult<string?>(SchoolYear);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OlderUnresolvedGradeQueryCannotReplaceNewerYearResults(bool queryFails)
+    {
+        var year = new ReviewSchoolYear();
+        var olderQueryStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var olderGrades = new TaskCompletionSource<IReadOnlyList<GradeRecord>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var grades = new ResolveGradeStore
+        {
+            LoadUnresolved = schoolYear =>
+            {
+                if (schoolYear == "2025/2026")
+                {
+                    olderQueryStarted.SetResult();
+                    return olderGrades.Task;
+                }
+
+                return Task.FromResult<IReadOnlyList<GradeRecord>>(
+                    [new GradeRecord { TeacherName = "New year unresolved", Subject = "Math" }]);
+            },
+        };
+        var actor = TestActorProvider.Admin();
+        var clock = new AcademicYear2025Clock();
+        var guard = new AcademicWriteGuard(actor, PermissiveSchoolYearCalendarSnapshot.Instance, clock);
+        List<Teacher> teachers = ManyTeachers(3);
+        var review = new AssignmentReviewService(
+            new SuggestionRepository(), actor, year, grades, new FakeTeacherRepository(teachers), clock, guard);
+        using TeachersViewModel vm = CreateViewModel(teachers, review: review);
+
+        Task olderRefresh = vm.RefreshAsync();
+        await olderQueryStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        vm.SchoolYear = year.SchoolYear = "2026/2027";
+        await vm.RefreshAsync();
+        Assert.Equal("New year unresolved", Assert.Single(vm.UnresolvedGroups).TeacherName);
+
+        if (queryFails)
+        {
+            olderGrades.SetException(new InvalidOperationException("Obsolete grade query failed."));
+        }
+        else
+        {
+            olderGrades.SetResult([new GradeRecord { TeacherName = "Old year unresolved", Subject = "Math" }]);
+        }
+
+        await olderRefresh;
+        Assert.Equal("New year unresolved", Assert.Single(vm.UnresolvedGroups).TeacherName);
     }
 
     [Fact]
@@ -894,6 +959,60 @@ public sealed class TeachersViewModelListTests
 
         Assert.Null(output.Request);
         Assert.Equal(0, identityStore.CallCount);
+    }
+
+    private sealed class BlockingYearTeacherRepository(
+        ManualResetEventSlim oldYearEntered,
+        ManualResetEventSlim releaseOldYear) : ITeacherRepository
+    {
+        public IReadOnlyList<Teacher> List(string schoolYear, CancellationToken ct = default)
+        {
+            if (schoolYear == "2025/2026")
+            {
+                oldYearEntered.Set();
+                releaseOldYear.Wait(TimeSpan.FromSeconds(5), CancellationToken.None);
+                return [new Teacher { Id = 1, SchoolYear = "2025/2026", FullName = "Stale 2025 Teacher" }];
+            }
+
+            return [new Teacher { Id = 2, SchoolYear = "2026/2027", FullName = "Current 2026 Teacher" }];
+        }
+
+        public Teacher? Find(int id, CancellationToken ct = default) => null;
+        public int Add(Teacher teacher, CancellationToken ct = default) => throw new NotSupportedException();
+        public void Update(Teacher teacher, CancellationToken ct = default) => throw new NotSupportedException();
+        public void SoftDelete(int id, CancellationToken ct = default) => throw new NotSupportedException();
+        public int SoftDeleteByYear(string schoolYear, CancellationToken ct = default) => throw new NotSupportedException();
+        public IReadOnlyList<Teacher> ListActiveForCycle(string schoolYear, string cycleCode, CancellationToken ct = default) => [];
+        public void Update(Teacher teacher, DateTime? expectedUpdatedAt, CancellationToken ct = default) => Update(teacher, ct);
+    }
+
+    [Fact]
+    public async Task OlderSlowRefreshDoesNotOverwriteNewerYearRoster()
+    {
+        using var oldYearEntered = new ManualResetEventSlim(false);
+        using var releaseOldYear = new ManualResetEventSlim(false);
+        var repo = new BlockingYearTeacherRepository(oldYearEntered, releaseOldYear);
+        var actor = TestActorProvider.Admin();
+        var guard = new AcademicWriteGuard(actor, PermissiveSchoolYearCalendarSnapshot.Instance);
+        var service = new TeacherService(repo, actor, guard: guard);
+        var affiliations = new AffiliationService(new FakeAffiliationRepository(), actor, new StubUnitOfWork(), guard);
+        using var vm = new TeachersViewModel(service, affiliations, new RecordingErrorSink())
+        {
+            SchoolYear = "2025/2026",
+        };
+
+        Task slowOldRefresh = vm.RefreshAsync();
+        Assert.True(oldYearEntered.Wait(TimeSpan.FromSeconds(5)));
+
+        vm.SchoolYear = "2026/2027";
+        await vm.RefreshAsync();
+        Assert.Equal("Current 2026 Teacher", Assert.Single(vm.Items).FullName);
+
+        releaseOldYear.Set();
+        await slowOldRefresh;
+
+        Assert.Equal("2026/2027", vm.SchoolYear);
+        Assert.Equal("Current 2026 Teacher", Assert.Single(vm.Items).FullName);
     }
 
     private sealed class FakeIdentityStore : ISchoolIdentityStore

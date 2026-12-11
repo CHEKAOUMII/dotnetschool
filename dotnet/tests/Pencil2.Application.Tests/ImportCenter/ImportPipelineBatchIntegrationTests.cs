@@ -91,14 +91,16 @@ public sealed class ImportPipelineBatchIntegrationTests
             Task.FromResult(Batches.TryGetValue(batchId, out ImportBatch? b) ? b : null);
     }
 
-    private sealed class TrackingUnitOfWork : IUnitOfWork
+    private sealed class TrackingUnitOfWork : IUnitOfWork, IDataTransactionObservation
     {
         public int ExecutedCount { get; private set; }
         public int RolledBackCount { get; private set; }
+        public bool LastDataTransactionRolledBack { get; private set; }
 
         public async Task ExecuteAsync(Func<CancellationToken, Task> work, CancellationToken ct = default)
         {
             ExecutedCount++;
+            LastDataTransactionRolledBack = false;
             try
             {
                 await work(ct);
@@ -106,6 +108,7 @@ public sealed class ImportPipelineBatchIntegrationTests
             catch
             {
                 RolledBackCount++;
+                LastDataTransactionRolledBack = true;
                 throw;
             }
         }
@@ -113,6 +116,7 @@ public sealed class ImportPipelineBatchIntegrationTests
         public async Task<T> ExecuteAsync<T>(Func<CancellationToken, Task<T>> work, CancellationToken ct = default)
         {
             ExecutedCount++;
+            LastDataTransactionRolledBack = false;
             try
             {
                 return await work(ct);
@@ -120,6 +124,7 @@ public sealed class ImportPipelineBatchIntegrationTests
             catch
             {
                 RolledBackCount++;
+                LastDataTransactionRolledBack = true;
                 throw;
             }
         }
@@ -403,7 +408,7 @@ public sealed class ImportPipelineBatchIntegrationTests
     [Theory]
     [InlineData("validator")]
     [InlineData("committer")]
-    public async Task AuthorizationRefusalInsideDataUnitPreservesLegacyFailureAndRecordsRejected(string phase)
+    public async Task AuthorizationRefusalInsideDataUnitReturnsTheRecordedReason(string phase)
     {
         var store = new InMemoryBatchStore();
         var unit = new TrackingUnitOfWork();
@@ -420,7 +425,7 @@ public sealed class ImportPipelineBatchIntegrationTests
 
         Assert.Null(result);
         Assert.NotNull(failure);
-        Assert.Equal(ImportErrorCodes.ImportRollback, failure.Code);
+        Assert.Equal(AuthorizationErrorCodes.Forbidden, failure.Code);
         ImportBatch batch = Assert.Single(store.Batches.Values);
         Assert.Equal(batch.Id, failure.ImportBatchId);
         Assert.Equal(ImportBatchStatus.Rejected, batch.Status);
@@ -804,6 +809,100 @@ public sealed class ImportPipelineBatchIntegrationTests
         Assert.Equal(0, completion.CommittedCount);
         Assert.Equal(0, completion.RejectedCount);
         Assert.Equal("grade_cell", completion.CountUnit);
+    }
+
+    [Fact]
+    public async Task UnverifiedDataRollbackLeavesTheAttemptStartedAndUnconfirmed()
+    {
+        var store = new InMemoryBatchStore();
+        int commits = 0;
+        var committer = new FakeCommitter
+        {
+            OnCommit = () => commits++,
+            Throw = new ImportCommitException(ImportErrorCodes.DatabaseError),
+        };
+        var pipeline = new ImportPipeline(
+            [],
+            [new FakeValidator()],
+            [committer],
+            new StubActorProvider(Writer),
+            unitOfWork: new UnobservedUnitOfWork(),
+            batchStore: store,
+            clock: new ImportTestClock());
+        ImportStageToken token = pipeline.RegisterStageForTesting(
+            ImportKind.MassarStudents, "students.xlsx", [], GoodReview(), Context());
+
+        var (result, failure) = await pipeline.CommitAsync(token);
+
+        Assert.Null(result);
+        Assert.NotNull(failure);
+        Assert.Equal(ImportErrorCodes.AttemptOutcomeUnconfirmed, failure.Code);
+        Assert.False(failure.OutcomeConfirmed);
+        Assert.NotNull(failure.ImportBatchId);
+        Assert.Equal(1, commits);
+        ImportBatch batch = Assert.Single(store.Batches.Values);
+        Assert.Equal(ImportBatchStatus.Started, batch.Status);
+        Assert.Null(batch.ErrorCode);
+        Assert.Empty(store.Completed);
+    }
+
+    [Fact]
+    public async Task ANewPreviewAfterFailureCreatesANewAttemptWithoutReplayingTheOldOne()
+    {
+        var store = new InMemoryBatchStore();
+        int commits = 0;
+        var committer = new FakeCommitter
+        {
+            OnCommit = () =>
+            {
+                commits++;
+                if (commits == 1)
+                {
+                    throw new ImportCommitException(ImportErrorCodes.DatabaseError);
+                }
+            },
+        };
+        var pipeline = new ImportPipeline(
+            [],
+            [new FakeValidator()],
+            [committer],
+            new StubActorProvider(Writer),
+            unitOfWork: new TrackingUnitOfWork(),
+            batchStore: store,
+            clock: new ImportTestClock());
+        ImportStageToken first = pipeline.RegisterStageForTesting(
+            ImportKind.MassarStudents, "students.xlsx", [], GoodReview(), Context());
+
+        var (failedResult, failure) = await pipeline.CommitAsync(first);
+
+        Assert.Null(failedResult);
+        Assert.Equal(ImportErrorCodes.DatabaseError, failure!.Code);
+        Assert.True(failure.OutcomeConfirmed);
+        Assert.Equal(1, commits);
+        long firstId = failure.ImportBatchId!.Value;
+        Assert.Equal(ImportBatchStatus.Rejected, store.Batches[firstId].Status);
+
+        ImportStageToken preview = pipeline.RegisterStageForTesting(
+            ImportKind.MassarStudents, "students.xlsx", [], GoodReview(), Context());
+        var (result, secondFailure) = await pipeline.CommitAsync(preview);
+
+        Assert.Null(secondFailure);
+        Assert.NotNull(result);
+        Assert.Equal(2, commits);
+        Assert.NotEqual(firstId, result.ImportBatchId);
+        Assert.Equal(ImportBatchStatus.Rejected, store.Batches[firstId].Status);
+        Assert.Equal(ImportBatchStatus.Succeeded, store.Batches[result.ImportBatchId!.Value].Status);
+    }
+
+    private sealed class UnobservedUnitOfWork : IUnitOfWork
+    {
+        public async Task ExecuteAsync(Func<CancellationToken, Task> work, CancellationToken ct = default)
+        {
+            await work(ct);
+        }
+
+        public async Task<T> ExecuteAsync<T>(Func<CancellationToken, Task<T>> work, CancellationToken ct = default) =>
+            await work(ct);
     }
 
 }

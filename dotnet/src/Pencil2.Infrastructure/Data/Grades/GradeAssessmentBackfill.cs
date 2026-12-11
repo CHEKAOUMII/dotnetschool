@@ -3,6 +3,7 @@
 // carries a canonical key it is never touched again. Collisions are left alone so
 // the legacy row keeps working through the legacy key; callers only log the counts.
 
+using System.Data;
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -160,16 +161,19 @@ public static class GradeAssessmentBackfill
         {
             await using DbCommand command = db.Database.GetDbConnection().CreateCommand();
             command.Transaction = db.Database.CurrentTransaction!.GetDbTransaction();
-            command.CommandText = "UPDATE grades SET subject_code = $code, assessment = COALESCE($assessment, assessment) WHERE id = $id AND subject_code IS NULL AND deleted_at IS NULL;";
+            command.CommandText = "UPDATE grades SET subject_code = @code, assessment = COALESCE(@assessment, assessment) WHERE id = @id AND subject_code IS NULL AND deleted_at IS NULL;";
 
             DbParameter subjectCode = command.CreateParameter();
-            subjectCode.ParameterName = "$code";
+            subjectCode.ParameterName = "@code";
+            subjectCode.DbType = DbType.String;
             command.Parameters.Add(subjectCode);
             DbParameter assessment = command.CreateParameter();
-            assessment.ParameterName = "$assessment";
+            assessment.ParameterName = "@assessment";
+            assessment.DbType = DbType.String;
             command.Parameters.Add(assessment);
             DbParameter gradeId = command.CreateParameter();
-            gradeId.ParameterName = "$id";
+            gradeId.ParameterName = "@id";
+            gradeId.DbType = DbType.Int32;
             command.Parameters.Add(gradeId);
 
             foreach (Attempt attempt in toApply)

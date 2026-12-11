@@ -10,7 +10,7 @@ namespace Pencil2.Application.Calendar;
 /// </summary>
 public sealed class SchoolCalendarService
 {
-    private const int DefaultReopenDays = 7;
+    public const int DefaultReopenDays = 7;
     private const int MaxReopenDays = 30;
 
     private readonly ISchoolYearCalendarRepository _repo;
@@ -62,8 +62,8 @@ public sealed class SchoolCalendarService
         string year = schoolYear.Trim();
         await _repo.ReopenAsync(year, actor.UserId, now, resolvedUntil, reason.Trim(), ct)
             .ConfigureAwait(false);
-        await _calendar.RefreshAsync(ct).ConfigureAwait(false);
-        return (await _repo.GetByYearAsync(year, ct).ConfigureAwait(false))!;
+        await _calendar.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        return (await _repo.GetByYearAsync(year, CancellationToken.None).ConfigureAwait(false))!;
     }
 
     public async Task<SchoolYearCalendar> CloseYearAsync(string schoolYear, CancellationToken ct = default)
@@ -81,8 +81,8 @@ public sealed class SchoolCalendarService
 
         DateTime now = _clock.GetUtcNow().UtcDateTime;
         await _repo.CloseAsync(year, now, ct).ConfigureAwait(false);
-        await _calendar.RefreshAsync(ct).ConfigureAwait(false);
-        return (await _repo.GetByYearAsync(year, ct).ConfigureAwait(false))!;
+        await _calendar.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        return (await _repo.GetByYearAsync(year, CancellationToken.None).ConfigureAwait(false))!;
     }
 
     public async Task<SchoolYearCalendar> UpdateYearDatesAsync(

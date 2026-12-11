@@ -2,13 +2,18 @@
 // Real adapters: students, absences, correspondence, settings, school identity,
 // users/login, page access. Everything else is bound to UnavailablePort<T> until
 // its persistence adapter exists (see docs/dotnet-migration/decisions.md).
+using System.Net.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Common.Documents;
+using Pencil2.App.Absences.Documents;
 using Pencil2.App.Common.Session;
+using Pencil2.App.Correspondence;
+using Pencil2.App.Councils;
 using Pencil2.App.Dashboard;
 using Pencil2.App.Navigation;
+using Pencil2.App.Services.Pilot;
 using Pencil2.App.Settings;
 using Pencil2.App.Shell;
 using Pencil2.App.Startup;
@@ -17,9 +22,13 @@ using Pencil2.App.Timetable;
 using Pencil2.App.Timetable.Output;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
+using Pencil2.Application.Calendar;
+using Pencil2.Application.Councils;
+using Pencil2.Application.Data;
 using Pencil2.Application.Exams;
 using Pencil2.Application.Grades;
 using Pencil2.Application.ImportCenter;
+using Pencil2.Application.ImportCenter.Absences;
 using Pencil2.Application.ImportCenter.Fet;
 using Pencil2.Application.ImportCenter.NotesCc;
 using Pencil2.Application.ImportCenter.Ppr;
@@ -30,6 +39,8 @@ using Pencil2.Application.StageRules;
 using Pencil2.Application.Students;
 using Pencil2.Application.Teachers;
 using Pencil2.Application.Timetable;
+using Pencil2.Contracts;
+using Pencil2.Contracts.Client;
 using Pencil2.App.StudentProfile;
 using Pencil2.Domain.Common;
 using Pencil2.Infrastructure.Data;
@@ -52,18 +63,30 @@ public static class AppComposition
         services.AddSingleton<ICurrentUser, SessionCurrentUser>();
         services.AddSingleton<AppSession>(sp =>
         {
-            IDbContextFactory<Pencil2DbContext> factory = sp.GetRequiredService<IDbContextFactory<Pencil2DbContext>>();
-            var session = new AppSession(
-                sp.GetRequiredService<SessionContext>(),
-                async userId =>
+            PilotSessionState? pilotSession = sp.GetService<PilotSessionState>();
+            Func<long, Task<IReadOnlyList<string>>> loadCycleAccess;
+            if (pilotSession is { IsPilotMode: true })
+            {
+                loadCycleAccess = _ => Task.FromResult(pilotSession.AllowedCycles);
+            }
+            else
+            {
+                IDbContextFactory<Pencil2DbContext> factory = sp.GetRequiredService<IDbContextFactory<Pencil2DbContext>>();
+                loadCycleAccess = async userId =>
                 {
                     await using Pencil2DbContext db = await factory.CreateDbContextAsync().ConfigureAwait(false);
                     return await db.UserCycleAccess.AsNoTracking().Where(a => a.UserId == userId)
                         .Select(a => a.CycleCode).ToListAsync().ConfigureAwait(false);
-                },
+                };
+            }
+
+            var session = new AppSession(
+                sp.GetRequiredService<SessionContext>(),
+                loadCycleAccess,
                 () => sp.GetRequiredService<IStudentRepository>(),
                 sp.GetService<TimeProvider>() ?? TimeProvider.System,
-                sp.GetService<Pencil2.Application.Calendar.ISchoolCalendar>());
+                sp.GetService<Pencil2.Application.Calendar.ISchoolCalendar>(),
+                pilotSession);
             ImportStageStore stageStore = sp.GetRequiredService<ImportStageStore>();
             session.ContextChanged += () => stageStore.InvalidatePending();
             // Pending import previews are invalidated when destination preparation
@@ -87,7 +110,6 @@ public static class AppComposition
         services.AddSingleton<IDestinationSwitcher>(sp => sp.GetRequiredService<DestinationSwitchBridge>());
         // One-shot hand-off from the old import-center page to the one built after
         // the one-click destination switch (design §7.2, R4.4).
-        services.AddSingleton<ImportResumeSlot>();
         return services;
     }
 
@@ -108,11 +130,17 @@ public static class AppComposition
 
         // Real, persistence-backed application services.
         services.AddTransient<StudentQueryService>();
+        services.AddTransient<StudentTransferService>();
+        services.AddTransient<IStudentTransferOperations>(sp => sp.GetRequiredService<StudentTransferService>());
+        services.AddTransient<Pencil2.App.Students.StudentMovementReports>();
         services.AddTransient<ISectionLevelProvider, SectionLevelProvider>();
+        services.AddTransient<IStudentListPageStore, EfStudentListPageStore>();
         services.AddTransient<IStudentListQueryService>(sp => new StudentListQueryService(
             sp.GetRequiredService<StudentQueryService>(),
             sp.GetRequiredService<IActorProvider>(),
-            sp.GetRequiredService<ISectionLevelProvider>()));
+            sp.GetRequiredService<ISectionLevelProvider>(),
+            sp.GetRequiredService<IStudentListPageStore>(),
+            sp.GetRequiredService<IStudentAgeRiskQueryService>()));
         // Task 15: the card query degrades gracefully when a store is missing or
         // fail-closed (UnavailablePort), so the stores resolve leniently here.
         services.AddTransient<IStudentCardQuery>(sp => new StudentCardQuery(
@@ -120,7 +148,8 @@ public static class AppComposition
             sp.GetService<IAbsenceRepository>(),
             sp.GetService<IGradeStore>(),
             sp.GetService<IStageRuleSetStore>(),
-            sp.GetService<TimeProvider>()));
+            sp.GetService<TimeProvider>(),
+            sp.GetService<ISectionLevelProvider>()));
         services.AddTransient<IStudentListPrintService, FlowDocumentStudentListPrintService>();
         services.AddTransient<ICalculationIssuanceStore, EfCalculationIssuanceStore>();
         services.AddTransient<IProfilePrinterAdapter, WpfProfilePrinterAdapter>();
@@ -137,6 +166,11 @@ public static class AppComposition
         services.AddSingleton<IHolidayProvider, Pencil2.Infrastructure.Data.DatabaseHolidayProvider>();
         services.AddTransient<AbsenceService>();
         services.AddTransient<CorrespondenceService>();
+        services.AddTransient<SchoolFileCorrespondenceService>();
+        services.AddTransient<ISchoolFileCorrespondence>(sp => sp.GetRequiredService<SchoolFileCorrespondenceService>());
+        services.AddTransient<RosterArchiveService>();
+        services.AddTransient<Pencil2.App.Correspondence.Documents.SchoolFileLetterOutput>();
+        services.AddTransient<IAbsenceDocumentOutput, AbsenceDocumentOutput>();
         services.AddTransient<SettingsMinService>();
         services.AddTransient<LevelAgePolicyService>();
         services.AddTransient<Pencil2.App.Settings.AgePolicySettingsViewModel>();
@@ -155,6 +189,13 @@ public static class AppComposition
         services.AddTransient<IDashboardQuery, StudentDashboardQuery>();
         services.AddTransient<Pencil2.Application.Staff.IInspectorService, Pencil2.Application.Staff.InspectorService>();
         services.AddTransient<Pencil2.Application.Staff.IStaffAttendanceService, Pencil2.Application.Staff.StaffAttendanceService>();
+        services.AddTransient<Pencil2.Application.Staff.WorkCertificateService>();
+        services.AddTransient<Pencil2.Application.Staff.StaffMinutesService>();
+        services.AddTransient<Pencil2.Application.Staff.IStaffOfficeExporter,
+            Pencil2.Infrastructure.Reporting.OpenXmlStaffOfficeExporter>();
+        services.AddTransient<Pencil2.App.Staff.IStaffSaveFileDialog,
+            Pencil2.App.Staff.WpfStaffSaveFileDialog>();
+        services.AddTransient<Pencil2.App.Staff.StaffDocumentOutput>();
         services.AddTransient<Pencil2.Application.Staff.ICompensationService, Pencil2.Application.Staff.CompensationService>();
         services.AddTransient<Pencil2.App.Staff.ICompensationPrintService,
             Pencil2.App.Staff.FlowDocumentCompensationPrintService>();
@@ -196,14 +237,20 @@ public static class AppComposition
         services.AddTransient<IStudentProfileQuery, StudentProfileQuery>();
         services.AddTransient<GradeService>();
         services.AddTransient<IClassResultsCalculationService, ClassResultsCalculationService>();
-        services.AddTransient<PeriodicGradeSheetService>();
+        services.AddTransient<IGradeGroupedResultsQuery>(sp => sp.GetRequiredService<IClassResultsCalculationService>());
+        services.AddTransient<IMassarAverageWorkbookReader,
+            Pencil2.Infrastructure.ImportCenter.Readers.MassarAverageWorkbookReader>();
+        services.AddTransient<IMassarAverageComparisonService, MassarAverageComparisonService>();
+        services.AddTransient<IPeriodicGradeSheetQuery, PeriodicGradeSheetService>();
         services.AddTransient<Pencil2.App.Grades.Documents.IPeriodicGradeSheetPrintService,
             Pencil2.App.Grades.Documents.FlowDocumentPeriodicGradeSheetPrintService>();
         services.AddTransient<Pencil2.App.Grades.PeriodicGradeSheetsViewModel>();
-        services.AddTransient<ExamPaperTrackingService>();
+        services.AddTransient<IExamPaperTracking, ExamPaperTrackingService>();
         services.AddTransient<Pencil2.App.Grades.Documents.IExamPaperTrackingPrintService,
             Pencil2.App.Grades.Documents.FlowDocumentExamPaperTrackingPrintService>();
         services.AddTransient<Pencil2.App.Grades.ExamPaperTrackingViewModel>();
+        services.AddTransient<IContinuousAssessmentMarksQuery, ContinuousAssessmentMarksService>();
+        services.AddTransient<Pencil2.App.Grades.ContinuousAssessmentMarksViewModel>();
         services.AddTransient<Pencil2.Application.Councils.ClassCouncilService>();
         services.AddTransient<Pencil2.App.Councils.Documents.IClassCouncilPrintService,
             Pencil2.App.Councils.Documents.FlowDocumentClassCouncilPrintService>();
@@ -215,15 +262,29 @@ public static class AppComposition
         services.AddTransient<StageTransitionService>();
         // Import Center real pipeline (Phase A: students + readers)
         services.AddTransient<IImportReader, Pencil2.Infrastructure.ImportCenter.Readers.XlsxReader>();
+        services.AddTransient<Pencil2.Application.Students.IStudentAccessWorkbook,
+            Pencil2.Infrastructure.ImportCenter.Readers.MassarStudentAccessWorkbook>();
+        services.AddTransient<Pencil2.App.Students.Documents.StudentAccessOutput>();
         services.AddTransient<IImportReader, Pencil2.Infrastructure.ImportCenter.Readers.XlsReader>();
         services.AddTransient<IImportReader, Pencil2.Infrastructure.ImportCenter.Readers.CsvReader>();
         services.AddTransient<IImportReader, Pencil2.Infrastructure.ImportCenter.Readers.NotesCcReader>();
         services.AddTransient<IImportReader, Pencil2.Infrastructure.ImportCenter.Readers.PprXmlReader>();
         services.AddTransient<IImportReader, Pencil2.Infrastructure.ImportCenter.Readers.FetReader>();
         services.AddTransient<IImportReader, Pencil2.Infrastructure.ImportCenter.Readers.MassarAbsenceReader>();
+        services.AddTransient<IMassarAbsenceIdentityProbe, Pencil2.Infrastructure.ImportCenter.Readers.MassarAbsenceIdentityProbe>();
         services.AddTransient<INotesCcIdentityProbe, Pencil2.Infrastructure.ImportCenter.Readers.NotesCcIdentityProbe>();
         services.AddTransient<IImportValidator, StudentsValidator>();
         services.AddTransient<IImportValidator, StudentStatusValidator>();
+        foreach (ImportKind transferKind in new[] { ImportKind.StudentArrivals, ImportKind.StudentDepartures })
+        {
+            services.AddTransient<IImportReader>(_ => new Pencil2.Infrastructure.ImportCenter.Readers.MassarStudentTransferReader(transferKind));
+            services.AddTransient<IImportValidator>(sp => new StudentTransferImport(
+                transferKind, sp.GetRequiredService<IStudentTransferStore>(),
+                sp.GetRequiredService<IStudentRepository>(), sp.GetRequiredService<IAcademicWriteGuard>()));
+            services.AddTransient<IImportCommitter>(sp => new StudentTransferImport(
+                transferKind, sp.GetRequiredService<IStudentTransferStore>(),
+                sp.GetRequiredService<IStudentRepository>(), sp.GetRequiredService<IAcademicWriteGuard>()));
+        }
         services.AddTransient<IImportValidator, GradesValidator>();
         services.AddTransient<IImportValidator, PprTeachersValidator>();
         services.AddTransient<IImportValidator, FetTimetableValidator>();
@@ -242,6 +303,7 @@ public static class AppComposition
         services.AddSingleton<ImportStageStore>();
         // Typed import-attempt metadata history (ticket 04, metadata milestone).
         services.AddTransient<ImportBatchHistoryService>();
+        services.AddTransient<ImportAttemptRecovery>();
         services.AddTransient<ImportPipeline>(sp =>
         {
             ILocalizer localizer = sp.GetRequiredService<ILocalizer>();
@@ -279,6 +341,7 @@ public static class AppComposition
                 switchGate: sp.GetService<ISessionSwitchGate>());
         });
         services.AddTransient<Pencil2.App.ImportCenter.ImportCenterViewModel>();
+        services.AddTransient<Pencil2.App.ImportCenter.PilotMassarRosterPreviewViewModel>();
         services.AddTransient<Pencil2.App.Absences.DailyAbsencesViewModel>();
 
         // Timetable Rebuild: Validator, Save Service, and Shared Workspace Session
@@ -300,6 +363,7 @@ public static class AppComposition
         AddUnavailable<IExamScheduleService>(services);
         AddUnavailable<IReportRenderer>(services);
         AddUnavailable<IStudentStatusExcelExporter>(services);
+        AddUnavailable<IPilotMassarRosterPreviewClient>(services);
 
         // Exam-proctor/other VMs without ports resolve as plain types.
         return services;
@@ -308,4 +372,205 @@ public static class AppComposition
     private static void AddUnavailable<T>(IServiceCollection services)
         where T : class =>
         services.AddSingleton<T>(_ => UnavailablePort.Create<T>());
+
+    /// <summary>
+    /// Replaces local SQLite persistence/access adapters with fail-closed HTTPS pilot adapters
+    /// when <see cref="ServerPilotOptions.Enabled"/> is true.
+    /// </summary>
+    public static IServiceCollection AddPencil2PilotOverrides(this IServiceCollection services)
+    {
+        services.AddSingleton<IModuleAvailability>(sp =>
+            new PilotModuleAvailability(new ModuleAvailability(sp), sp.GetService<PilotSessionState>()));
+        services.AddSingleton<IStudentListFilterStore, InMemoryStudentListFilterStore>();
+
+        services.AddSingleton<PilotHolidayProvider>();
+        services.AddSingleton<IHolidayProvider>(sp => sp.GetRequiredService<PilotHolidayProvider>());
+        services.AddSingleton<PilotSchoolCalendar>(sp => new PilotSchoolCalendar(
+            sp.GetRequiredService<PilotSessionState>(),
+            sp.GetRequiredService<PilotHolidayProvider>(),
+            sp.GetService<TimeProvider>()));
+        services.AddSingleton<ISchoolCalendar>(sp => sp.GetRequiredService<PilotSchoolCalendar>());
+        services.AddSingleton<IPageAccessStore, PilotPageAccessStore>();
+        services.AddTransient<ISettingsStore, PilotSettingsStore>();
+        services.AddTransient<ISchoolIdentityStore>(sp => new PilotSchoolIdentityStore(
+            sp.GetRequiredService<PilotSessionState>(),
+            () => sp.GetRequiredService<AppSession>().ActiveSchoolYear));
+        services.AddTransient<ISchoolIdentityService, PilotSchoolIdentitySettingsService>();
+        services.AddTransient<PilotUserAdminDirectory>();
+        services.AddTransient<IUserAdminDirectory>(sp => sp.GetRequiredService<PilotUserAdminDirectory>());
+        services.AddTransient<IUserAdminOperations>(sp => sp.GetRequiredService<PilotUserAdminDirectory>());
+        services.AddKeyedTransient<Func<object>>(typeof(Pencil2.App.Settings.UsersAdminViewModel), (sp, _) =>
+            () => new Pencil2.App.Settings.UsersAdminViewModel(
+                sp.GetRequiredService<IUserAdminOperations>(),
+                sp.GetRequiredService<IUserPrompts>(),
+                sp.GetRequiredService<ICommandErrorSink>(),
+                sp.GetService<IMessageService>()));
+
+        services.AddSingleton<IPilotStudentManagementGateway, PilotStudentManagementGateway>();
+        services.AddTransient<PilotStudentRepository>();
+        services.AddTransient<IStudentRepository>(sp => sp.GetRequiredService<PilotStudentRepository>());
+        services.AddTransient<IStudentMovementCorrectionStore, PilotStudentMovementCorrectionStore>();
+        services.AddTransient<IStudentFileCorrectionStore, PilotStudentFileCorrectionStore>();
+        services.AddTransient<IStudentListPageStore, PilotStudentListPageStore>();
+        services.AddTransient<ISectionLevelProvider, PilotSectionLevelProvider>();
+        services.AddTransient<IStudentAgeRiskQueryService, PilotStudentAgeRiskQueryService>();
+        services.AddTransient<IRosterArchiveStore, PilotRosterArchiveStore>();
+
+        services.AddTransient<IPilotDailyAbsencesGateway, PilotDailyAbsencesGateway>();
+        services.AddTransient<IAbsenceRepository, PilotAbsenceRepository>();
+        services.AddTransient<PilotWeeklyAbsenceReader>();
+        services.AddTransient<PilotSchoolFileWorkflows>();
+        services.AddTransient<Pencil2.Application.Staff.IInspectorService, PilotInspectorService>();
+        services.AddTransient<IStudentTransferOperations>(sp => sp.GetRequiredService<PilotSchoolFileWorkflows>());
+        services.AddTransient<IStudentAccessOutputAudit, PilotStudentAccessOutputAudit>();
+        services.AddTransient<ISchoolFileCorrespondence>(sp => sp.GetRequiredService<PilotSchoolFileWorkflows>());
+        services.AddTransient<IAbsenceStudentResolver, PilotAbsenceStudentResolver>();
+        services.AddTransient<IAbsenceCorrectionStore, PilotAbsenceCorrectionStore>();
+        services.AddTransient<IUnitOfWork, PilotPassThroughUnitOfWork>();
+        services.AddSingleton<ITimetableReadSliceSource, PilotTimetableReadSliceSource>();
+        services.AddTransient<ITimetableQuery, PilotTimetableQuery>();
+        services.AddSingleton<IPilotOrientationScreenGateway, PilotOrientationScreenGateway>();
+        services.AddTransient<IOrientationRepository, PilotOrientationRepository>();
+        services.AddTransient<IClassCouncilDecisionSummaryReader, PilotOrientationCouncilSummaryReader>();
+        services.AddSingleton<ITeachersStaffAttendanceScreenGateway, TeachersStaffAttendanceScreenGateway>();
+        services.AddSingleton<ICorrespondencePilotReader, PilotCorrespondenceReader>();
+        services.AddSingleton<IClassCouncilOverviewClient, ClassCouncilPilotOverviewClient>();
+        services.AddSingleton<IStudentDashboardRemoteSource, PilotStudentDashboardRemoteSource>();
+        services.AddSingleton<IStudentProfileRemoteSource, PilotStudentProfileRemoteSource>();
+        services.AddSingleton<IGradeSheetOverviewClient, PilotGradeSheetOverviewGateway>();
+        services.AddTransient<IContinuousAssessmentMarksQuery, PilotContinuousAssessmentMarksQuery>();
+        services.AddTransient<IPeriodicGradeSheetQuery, PilotPeriodicGradeSheetQuery>();
+        services.AddTransient<IGradeGroupedResultsQuery, PilotGradeGroupedResultsQuery>();
+        services.AddTransient<IExamPaperTracking, PilotExamPaperTracking>();
+        services.AddTransient<PilotReferenceDataReader>();
+        services.AddTransient<IReferenceDataReader>(sp => sp.GetRequiredService<PilotReferenceDataReader>());
+        services.AddTransient<IReferenceDataService>(sp => sp.GetRequiredService<PilotReferenceDataReader>());
+        services.AddKeyedTransient<Func<object>>(typeof(Pencil2.App.StageRules.StageRulesViewModel), (sp, _) =>
+            () => new Pencil2.App.StageRules.StageRulesViewModel(
+                sp.GetRequiredService<IReferenceDataService>(),
+                sp.GetRequiredService<IRuleEditAuthorizer>(),
+                sp.GetRequiredService<ISchoolYearProvider>(),
+                sp.GetRequiredService<ICycleProvider>(),
+                sp.GetRequiredService<ICommandErrorSink>(),
+                agePolicy: sp.GetRequiredService<Pencil2.App.Settings.AgePolicySettingsViewModel>()));
+        services.AddSingleton<IPilotMassarRosterPreviewClient, PilotMassarRosterPreviewGateway>();
+        services.AddSingleton<IImportCenterPilotGateway, PilotImportCenterGateway>();
+        services.AddSingleton<IPilotTimetableRedistributionGateway, PilotTimetableRedistributionGateway>();
+        services.AddPilotStaffOperationsOverrides();
+        services.AddTransient<Pencil2.Application.Staff.IStaffAttendanceService, PilotStaffAttendanceService>();
+        services.AddTransient<ITeacherRepository, PilotTeacherRepository>();
+        services.AddTransient<ITeacherRosterQuery, PilotTeacherRosterQuery>();
+        services.AddTransient<ITeacherProfileDetailsRepository, PilotTeacherProfileDetailsRepository>();
+        services.AddTransient<IAffiliationRepository, PilotAffiliationRepository>();
+        services.AddTransient<IAssignmentReviewRepository, PilotAssignmentReviewRepository>();
+        services.AddTransient<ITimetableDataStore, PilotTimetableDataStore>();
+        services.AddTransient<Pencil2.Application.Timetable.ITimetableAuditSink, PilotTimetableAuditSink>();
+        services.AddTransient<ISubjectAliasStore, PilotSubjectAliasStore>();
+        services.AddTransient<ISectionStore, PilotSectionStore>();
+        services.AddTransient<IFetSectionMappingStore, PilotFetSectionMappingStore>();
+        services.AddTransient<IGradeStore, PilotGradeStore>();
+        services.AddTransient<IGradeCorrectionStore, PilotGradeCorrectionStore>();
+        services.AddTransient<IGradeTeacherCorrectionStore, PilotGradeTeacherCorrectionStore>();
+        services.AddSingleton<PilotStudentProfileFullGateway>();
+        services.AddTransient<PilotStudentProfileQuery>();
+        services.AddTransient<IStudentProfileQuery>(sp => sp.GetRequiredService<PilotStudentProfileQuery>());
+        services.AddTransient<PilotProfileRepository>();
+        services.AddTransient<IProfileRepository>(sp => sp.GetRequiredService<PilotProfileRepository>());
+        services.AddTransient<PilotStageRuleSetStore>();
+        services.AddTransient<IStageRuleSetStore>(sp => sp.GetRequiredService<PilotStageRuleSetStore>());
+        services.AddTransient<PilotCalculationIssuanceStore>();
+        services.AddTransient<ICalculationIssuanceStore>(sp => sp.GetRequiredService<PilotCalculationIssuanceStore>());
+
+        return services;
+    }
+
+    /// <summary>
+    /// Binds preview requests to the current pilot server without opening a connection during page discovery.
+    /// </summary>
+    private sealed class PilotMassarRosterPreviewGateway(PilotSessionState sessionState)
+        : IPilotMassarRosterPreviewClient, IDisposable
+    {
+        private readonly PilotSessionState _sessionState = sessionState ?? throw new ArgumentNullException(nameof(sessionState));
+        private readonly object _sync = new();
+        private HttpClient? _httpClient;
+        private PilotMassarRosterPreviewClient? _client;
+        private bool _disposed;
+
+        public async Task<MassarRosterStagedPreviewResponse> PreviewAsync(
+            Stream content,
+            string fileName,
+            PilotMassarRosterPreviewScope scope,
+            CancellationToken ct = default)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            ArgumentNullException.ThrowIfNull(content);
+            ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
+            ArgumentNullException.ThrowIfNull(scope);
+
+            PilotSessionState.RequestScope activeScope = _sessionState.CaptureScope();
+            if (activeScope.Token != scope.SessionToken
+                || activeScope.CycleCode != scope.CycleCode
+                || activeScope.SchoolYear != scope.SchoolYear)
+            {
+                throw new BusinessRuleException(
+                    "تغيرت الجلسة أو الوجهة الدراسية؛ أعد تحميل البيانات.",
+                    AcademicWriteGuardErrorCodes.NonCurrentYear);
+            }
+
+            Uri baseUri = _sessionState.ServerBaseUri ?? throw new AuthorizationException(
+                AuthorizationErrorCodes.AuthRequired,
+                "عنوان خادم الوضع التجريبي غير متوفر.");
+
+            PilotMassarRosterPreviewClient client = GetOrCreateClient(baseUri);
+            return await client.PreviewAsync(content, fileName, scope, ct).ConfigureAwait(false);
+        }
+
+        public void Dispose()
+        {
+            lock (_sync)
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _disposed = true;
+                ReleaseClient();
+            }
+        }
+
+        private PilotMassarRosterPreviewClient GetOrCreateClient(Uri baseUri)
+        {
+            lock (_sync)
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                if (_client is not null && _httpClient?.BaseAddress == baseUri)
+                {
+                    return _client;
+                }
+
+                ReleaseClient();
+                _httpClient = new(PilotTransport.CreateHandler(_sessionState.Options))
+                {
+                    BaseAddress = baseUri,
+                    Timeout = TimeSpan.FromSeconds(Math.Clamp(_sessionState.Options.RequestTimeoutSeconds, 5, 120)),
+                };
+                _client = new(_httpClient);
+                _client.ConfigVersionChanged += _sessionState.ObserveConfigVersion;
+                return _client;
+            }
+        }
+
+        private void ReleaseClient()
+        {
+            if (_client is not null)
+            {
+                _client.ConfigVersionChanged -= _sessionState.ObserveConfigVersion;
+                _client = null;
+            }
+
+            _httpClient?.Dispose();
+            _httpClient = null;
+        }
+    }
 }

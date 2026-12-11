@@ -1,0 +1,27 @@
+{"fn":"ExtractBaseClassName","args":[null]}
+{"fn":"ExtractBaseClassName","args":[""]}
+{"fn":"ExtractBaseClassName","args":["   "]}
+{"fn":"ExtractBaseClassName","args":["2/1:G2"]}
+{"fn":"ExtractBaseClassName","args":["2/1:المعهد"]}
+{"fn":"ExtractBaseClassName","args":["1APIC-1:G1"]}
+{"fn":"ExtractBaseClassName","args":["2BAC-PC1:G2"]}
+{"fn":"ExtractBaseClassName","args":["TC-S1:g3"]}
+{"fn":"ExtractBaseClassName","args":["6AP-2"]}
+{"fn":"ExtractBaseClassName","args":["TCSF-1:G1"]}
+{"fn":"ExtractBaseClassName","args":["TCSF-1 G1"]}
+{"fn":"ExtractBaseClassName","args":["TCSF-1:G1 + TCSF-2:G2"]}
+{"fn":"ExtractBaseClassName","args":["Class:G"]}
+{"fn":"ExtractBaseClassName","args":["Class:Groupe"]}
+{"fn":"ExtractBaseClassName","args":["Class:groupe"]}
+{"fn":"ExtractBaseClassName","args":["2/1:المعهد الوطني"]}
+{"fn":"ExtractBaseClassName","args":["Class  :  G1"]}
+{"fn":"ExtractBaseClassName","args":[":G1"]}
+{"fn":"ExtractBaseClassName","args":["G1"]}
+{"fn":"ExtractBaseClassName","args":["1APIC-1:G١٢"]}
+{"fn":"ExtractBaseClassName","args":["A:B:المعهد"]}
+{"fn":"ExtractBaseClassName","args":["A:B:Groupe"]}
+{"fn":"ExtractBaseClassName","args":["  TC-S1 : G3  "]}
+{"fn":"ExtractBaseClassName","args":["1APIC-1:G2:extra"]}
+{"fn":"ExtractBaseClassName","args":["الإثنين:G1"]}
+{"fn":"ExtractBaseClassName","args":["Class:GX"]}
+{"fn":"ExtractBaseClassName","args":["Class:1G"]}

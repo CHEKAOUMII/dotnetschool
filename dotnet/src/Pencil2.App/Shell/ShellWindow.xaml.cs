@@ -6,6 +6,7 @@ using System.Windows;
 using System.Windows.Controls;
 using Pencil2.App.Common.Documents;
 using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Grades;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 #if DEBUG
@@ -24,6 +25,7 @@ public partial class ShellWindow : Window
     private readonly ICommandErrorSink? _errors;
     private ShellViewModel? _viewModel;
     private bool _closeRequested;
+    private bool _closeConfirmed;
 
     public ShellWindow(
         ShutdownCoordinator? shutdown = null,
@@ -77,9 +79,8 @@ public partial class ShellWindow : Window
         // the backup run, then Close is invoked again and the re-entrant call
         // proceeds via the completed fast path. When the database lifecycle is
         // already Closing (e.g. right after RestoreBackupAsync), close immediately.
-        if (_shutdown is null
-            || _shutdown.IsCompleted
-            || _shutdown.IsDatabaseClosing
+        if (_closeConfirmed
+            || _shutdown is { IsCompleted: true } or { IsDatabaseClosing: true }
             || _lifecycle?.State == DatabaseLifecycleState.Closing)
         {
             return;
@@ -105,7 +106,15 @@ public partial class ShellWindow : Window
                 await _documents.CloseAsync().ConfigureAwait(true);
             }
 
-            await _shutdown.RequestCloseAsync(Close).ConfigureAwait(true);
+            if (_shutdown is null)
+            {
+                _closeConfirmed = true;
+                _ = Dispatcher.BeginInvoke(new Action(Close));
+            }
+            else
+            {
+                await _shutdown.RequestCloseAsync(Close).ConfigureAwait(true);
+            }
         }
         catch (Exception ex)
         {
@@ -114,6 +123,26 @@ public partial class ShellWindow : Window
         finally
         {
             _closeRequested = false;
+        }
+    }
+
+    internal async Task CloseEndedSessionAsync()
+    {
+        try
+        {
+            if (_documents is not null)
+            {
+                await _documents.CloseAsync().ConfigureAwait(true);
+            }
+        }
+        catch (Exception ex)
+        {
+            _errors?.Report(ex);
+        }
+        finally
+        {
+            _closeConfirmed = true;
+            Close();
         }
     }
 
@@ -172,5 +201,7 @@ public partial class ShellWindow : Window
             template.VisualTree = new FrameworkElementFactory(entry.ViewType);
             Resources.Add(key, template);
         }
+
+        GradeSheetOverviewPage.RegisterTemplate(Resources);
     }
 }

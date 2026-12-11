@@ -171,7 +171,7 @@ public sealed partial class XamlDesignRulesTests
         foreach (string file in XamlFiles(uiRoot))
         {
             string fileName = Path.GetFileName(file);
-            if (fileName is "Tokens.xaml" or "GalleryWindow.xaml" or "Colors.Light.xaml" or "Colors.Dark.xaml")
+            if (fileName is "Tokens.xaml" or "GalleryWindow.xaml" or "Colors.Light.xaml" or "Colors.Dark.xaml" or "Colors.Standard.xaml")
             {
                 continue;
             }
@@ -470,7 +470,7 @@ public sealed partial class XamlDesignRulesTests
     {
         HashSet<string> keys = new(StringComparer.Ordinal);
         string themesRoot = SolutionPaths.UiThemes;
-        foreach (string file in new[] { "Pencil.xaml", "Colors.Light.xaml", "Colors.Dark.xaml" })
+        foreach (string file in new[] { "Pencil.xaml", "Colors.Dark.xaml" })
         {
             HashSet<string> visited = new(StringComparer.OrdinalIgnoreCase);
             CollectThemeDictionaryKeys(Path.Combine(themesRoot, file), themesRoot, keys, visited);
@@ -497,7 +497,6 @@ public sealed partial class XamlDesignRulesTests
         HashSet<string> keys = new(StringComparer.Ordinal);
         HashSet<string> visited = new(StringComparer.OrdinalIgnoreCase);
         CollectThemeDictionaryKeys(Path.Combine(themesRoot, "Pencil.xaml"), themesRoot, keys, visited);
-        CollectThemeDictionaryKeys(Path.Combine(themesRoot, "Colors.Light.xaml"), themesRoot, keys, visited);
         return keys;
     }
 

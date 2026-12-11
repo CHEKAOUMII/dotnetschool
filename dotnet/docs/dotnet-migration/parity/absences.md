@@ -26,7 +26,12 @@ Source logic: `main/ipc/absences.js`, `main/repos/absences.js`, `js/pages/absenc
 
 ## Weekly sheet
 
-- [x] Monday start default (next Monday), Mon–Sat columns, per-class roster rows
+- [x] Monday start, Mon–Sat columns, and per-class roster rows
+- [x] The WPF page defaults to the Monday containing the selected date and
+      generates 48 explicit morning/afternoon slots
+- [x] Timetable subject labels merge into the slot headers; recorded absences can
+      be shown, shaded, or hidden
+- [x] PDF preview and direct print use the same immutable weekly-sheet snapshot
 - [x] Timetable-slot merge contract (day + explicit period time)
 - [x] Preserved-quirk log: Electron H1/H2→time mapping bug (absence-weekly-audit.md) NOT ported;
       period times are explicit strings (intentional fix)
@@ -41,6 +46,11 @@ Source logic: `main/ipc/absences.js`, `main/repos/absences.js`, `js/pages/absenc
 
 - [x] List by year / by student; save (school_year required); mark printed
 - [x] Owner resolution: student_code first, student_id fallback; Arabic errors
+- [x] Recipient candidates derive from annual justified/unjustified totals and a
+      selectable minimum-hours threshold
+- [x] Selected letters share one preview/print snapshot; batch drafts are
+      idempotent by student, type, date and total hours, then marked printed only
+      after the print dialog is submitted
 - [ ] Attadbir `feuil_irsal` (outgoing) / `warid` (incoming) scenario comparison —
       pending P0.16 black-box scenarios from legal-legacy-refs package
 

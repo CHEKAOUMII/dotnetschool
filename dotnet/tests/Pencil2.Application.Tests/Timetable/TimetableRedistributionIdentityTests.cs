@@ -54,8 +54,11 @@ public sealed class TimetableRedistributionIdentityTests
         workspace.Initialize(document, revision: 1, generationId: "gen-1");
         var rows = TimetableRedistributionRow.BuildRows(workspace.DraftDocument);
         var row = Assert.Single(rows);
-        var batch = TimetableRedistributionBatchBuilder.BuildBatch(workspace.DraftDocument, rows,
-            new Dictionary<string, RedistributionCandidateTeacher> { [row.RowKey] = new(42, "target", "Teacher Name", null, false) }, validator);
+        var batch = TimetableRedistributionBatchBuilder.BuildBatch(new RedistributionBatchRequest(
+            workspace.DraftDocument,
+            rows,
+            new Dictionary<string, RedistributionCandidateTeacher> { [row.RowKey] = new(42, "target", "Teacher Name", null, false) },
+            validator));
         Assert.True(batch.Success, string.Join(", ", batch.Conflicts));
         Assert.True(workspace.ApplyChangeSet(Assert.IsType<TimetableChangeSet>(batch.ChangeSet)).Success);
         return workspace;

@@ -6,11 +6,14 @@ using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Councils.Documents;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
+using Pencil2.App.Services.Pilot;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Councils;
 using Pencil2.Application.ImportCenter.Fet;
 using Pencil2.Application.StageRules;
 using Pencil2.Application.Students;
+using Pencil2.Contracts;
+using Pencil2.Contracts.Client;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Councils;
 
@@ -63,6 +66,9 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
     public const string InstitutionalNoticeText =
         "تنبيه مؤسسي: قاموس قرارات مجلس القسم وسياسة فك التعادل (الترتيب التنافسي المعياري 1، 2، 2، 4) وشروط الأهلية السنوية لم تُثبّت مؤسسياً بعد؛ يُسجَّل القرار يدوياً مع إبراز حالات التعادل والنقص.";
 
+    public const string PilotReadOnlyReasonText =
+        "وضع القراءة فقط (الخادم التجريبي): معاينة قرارات مجلس القسم متاحة دون تعديل أو اعتماد.";
+
     private readonly ClassCouncilService _service;
     private readonly IClassCouncilPrintService? _printService;
     private readonly IActorProvider? _actorProvider;
@@ -72,8 +78,15 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
     private readonly ISectionStore? _sectionStore;
     private readonly IStudentRepository? _students;
     private readonly TimeProvider _clock;
+    private readonly IClassCouncilOverviewClient? _pilotOverviewClient;
+    private readonly PilotSessionState? _pilotSession;
+    private readonly bool _ownsPilotOverviewClient;
 
     private readonly List<ClassCouncilRowViewModel> _allRows = [];
+    private ClassCouncilOverviewResponse? _pendingDefaultOverview;
+    private IReadOnlyList<ClassCouncilStudentRowDto> _pilotPrintableRows = [];
+    private bool? _pilotCanReview;
+    private bool? _pilotCanApprove;
     private CancellationTokenSource? _loadCts;
     private int _loadGeneration;
 
@@ -122,7 +135,9 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
         ICycleProvider? cycles = null,
         ISectionStore? sectionStore = null,
         IStudentRepository? students = null,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        IClassCouncilOverviewClient? pilotOverviewClient = null,
+        PilotSessionState? pilotSession = null)
         : base(errorSink)
     {
         ArgumentNullException.ThrowIfNull(service);
@@ -135,6 +150,22 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
         _sectionStore = sectionStore;
         _students = students;
         _clock = clock ?? TimeProvider.System;
+        _pilotSession = pilotSession;
+        if (pilotOverviewClient is not null)
+        {
+            _pilotOverviewClient = pilotOverviewClient;
+        }
+        else if (pilotSession is { IsPilotMode: true })
+        {
+            _pilotOverviewClient = new ClassCouncilPilotOverviewClient(pilotSession);
+            _ownsPilotOverviewClient = true;
+        }
+
+        if (IsPilotWriteBlocked)
+        {
+            _isReadOnly = true;
+            _readOnlyReason = PilotReadOnlyReasonText;
+        }
 
         TermOptions.Add(new ClassCouncilLookupOption(ClassCouncilTermCodes.Term1, "الدورة الأولى", "Semestre 1", ClassCouncilTermCodes.Term1));
         TermOptions.Add(new ClassCouncilLookupOption(ClassCouncilTermCodes.Term2, "الدورة الثانية (السنوية)", "Semestre 2 (Annuel)", ClassCouncilTermCodes.Term2));
@@ -460,8 +491,17 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
         private set => SetProperty(ref _categorySummaryText, value);
     }
 
-    public bool CanReviewCapability => CheckCapability(() => _actorProvider is null || AccessPolicy.IsAllowed(_actorProvider.Current, Capability.ClassCouncilReview));
-    public bool CanApproveCapability => CheckCapability(() => _actorProvider is null || AccessPolicy.IsAllowed(_actorProvider.Current, Capability.ClassCouncilApprove));
+    public bool IsPilotMode => _pilotOverviewClient is not null || _pilotSession is { IsPilotMode: true };
+
+    private bool IsPilotWriteBlocked => IsPilotMode && _pilotOverviewClient?.SupportsWrites != true;
+
+    public bool CanReviewCapability => IsPilotMode
+        ? (_pilotCanReview ?? CheckCapability(() => _actorProvider is null || AccessPolicy.IsAllowed(_actorProvider.Current, Capability.ClassCouncilReview)))
+        : CheckCapability(() => _actorProvider is null || AccessPolicy.IsAllowed(_actorProvider.Current, Capability.ClassCouncilReview));
+
+    public bool CanApproveCapability => IsPilotMode
+        ? (_pilotCanApprove ?? CheckCapability(() => _actorProvider is null || AccessPolicy.IsAllowed(_actorProvider.Current, Capability.ClassCouncilApprove)))
+        : CheckCapability(() => _actorProvider is null || AccessPolicy.IsAllowed(_actorProvider.Current, Capability.ClassCouncilApprove));
 
     public bool CanLoadPreview =>
         !IsBusy
@@ -472,6 +512,7 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
 
     public bool CanSaveReview =>
         !IsBusy
+        && !IsPilotWriteBlocked
         && !IsReadOnly
         && CanReviewCapability
         && SelectedRow is not null
@@ -480,6 +521,7 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
 
     public bool CanApproveSelected =>
         !IsBusy
+        && !IsPilotWriteBlocked
         && !IsReadOnly
         && CanApproveCapability
         && SelectedRow is not null
@@ -489,12 +531,14 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
 
     public bool CanApproveSection =>
         !IsBusy
+        && !IsPilotWriteBlocked
         && !IsReadOnly
         && CanApproveCapability
         && _allRows.Any(r => !r.IsApproved && r.IsEligibleForOfficialDecision && !string.IsNullOrWhiteSpace(r.Dto.DecisionLabel));
 
     public bool CanBeginRevision =>
         !IsBusy
+        && !IsPilotWriteBlocked
         && !IsReadOnly
         && CanApproveCapability
         && SelectedRow is not null
@@ -503,6 +547,7 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
 
     public bool CanConfirmRevision =>
         !IsBusy
+        && !IsPilotWriteBlocked
         && !IsReadOnly
         && CanApproveCapability
         && SelectedRow is not null
@@ -546,6 +591,47 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
 
     public async Task RefreshSectionOptionsAsync(CancellationToken ct = default)
     {
+        if (IsPilotMode)
+        {
+            _pendingDefaultOverview = null;
+            SectionOptions.Clear();
+
+            if (!string.IsNullOrWhiteSpace(SchoolYear) && !string.IsNullOrWhiteSpace(CycleCode) && _pilotOverviewClient is not null)
+            {
+                ClassCouncilOverviewScopeResponse scope = await _pilotOverviewClient
+                    .GetScopeAsync(SchoolYear, ct)
+                    .ConfigureAwait(true);
+
+                EnsurePilotScopeMatches(scope.CycleCode, scope.SchoolYear);
+                _pilotCanReview = scope.CanReview;
+                _pilotCanApprove = scope.CanApprove;
+                OnPropertyChanged(nameof(CanReviewCapability));
+                OnPropertyChanged(nameof(CanApproveCapability));
+
+                foreach (ClassCouncilSectionOptionDto option in scope.Sections)
+                {
+                    SectionOptions.Add(new ClassCouncilLookupOption(option.Code, option.LabelAr, option.LabelFr, option.Code));
+                }
+
+                if (!string.IsNullOrWhiteSpace(SelectedSectionCode)
+                    && !SectionOptions.Any(o => string.Equals(o.Value, SelectedSectionCode, StringComparison.OrdinalIgnoreCase)))
+                {
+                    SelectedSectionCode = null;
+                }
+
+                if (string.IsNullOrWhiteSpace(SelectedSectionCode) && SectionOptions.Count > 0)
+                {
+                    SelectedSectionCode = SectionOptions[0].Value;
+                }
+
+                _pendingDefaultOverview = scope.DefaultOverview;
+            }
+
+            EvaluateWriteAccess();
+            RaiseCommands();
+            return;
+        }
+
         var sections = new Dictionary<string, ClassCouncilLookupOption>(StringComparer.OrdinalIgnoreCase);
 
         if (!string.IsNullOrWhiteSpace(SchoolYear) && !string.IsNullOrWhiteSpace(CycleCode))
@@ -619,19 +705,62 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
             EvaluateWriteAccess();
             ConflictBannerText = null;
 
-            DateOnly? parsedRefDate = CalculationReferenceDate.TryParseDate(ReferenceDateText);
-            ClassCouncilLoadResult result = await _service.LoadSectionCouncilAsync(
-                SchoolYear,
-                SelectedTermCode,
-                SelectedSectionCode,
-                parsedRefDate,
-                ReferenceDateText,
-                loadToken).ConfigureAwait(true);
+            ClassCouncilLoadResult result;
+            IReadOnlyList<ClassCouncilStudentRowDto> pilotPrintable = [];
+            if (IsPilotMode)
+            {
+                if (_pilotOverviewClient is null)
+                {
+                    throw new InvalidOperationException("Pilot class council overview client is not configured.");
+                }
+
+                ClassCouncilOverviewResponse overview;
+                if (TryConsumePendingDefaultOverview(out ClassCouncilOverviewResponse? cached))
+                {
+                    overview = cached!;
+                }
+                else
+                {
+                    overview = await _pilotOverviewClient.GetOverviewAsync(
+                        SchoolYear,
+                        SelectedTermCode,
+                        SelectedSectionCode!,
+                        ReferenceDateText,
+                        loadToken).ConfigureAwait(true);
+                }
+
+                if (generation != _loadGeneration)
+                {
+                    return false;
+                }
+
+                EnsurePilotScopeMatches(overview.CycleCode, overview.SchoolYear);
+                _pilotCanReview = overview.CanReview;
+                _pilotCanApprove = overview.CanApprove;
+                OnPropertyChanged(nameof(CanReviewCapability));
+                OnPropertyChanged(nameof(CanApproveCapability));
+
+                result = overview.Result;
+                pilotPrintable = overview.PrintableRows;
+            }
+            else
+            {
+                DateOnly? parsedRefDate = CalculationReferenceDate.TryParseDate(ReferenceDateText);
+                result = await _service.LoadSectionCouncilAsync(
+                    SchoolYear,
+                    SelectedTermCode,
+                    SelectedSectionCode,
+                    parsedRefDate,
+                    ReferenceDateText,
+                    loadToken).ConfigureAwait(true);
+            }
 
             if (generation != _loadGeneration)
             {
                 return false;
             }
+
+            _pilotPrintableRows = pilotPrintable;
 
             if (result.IsInvalidReferenceDate)
             {
@@ -717,7 +846,7 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
 
     private void BeginRevisionMode()
     {
-        if (SelectedRow is null || !SelectedRow.IsApproved)
+        if (IsPilotWriteBlocked || IsReadOnly || SelectedRow is null || !SelectedRow.IsApproved)
         {
             return;
         }
@@ -732,6 +861,12 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
 
     private async Task SaveDraftReviewAsync(CancellationToken ct)
     {
+        if (IsPilotWriteBlocked)
+        {
+            DenyPilotWrite();
+            return;
+        }
+
         if (SelectedRow is null || string.IsNullOrWhiteSpace(SelectedSectionCode))
         {
             return;
@@ -740,7 +875,7 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
         using IDisposable busy = BeginBusy();
         try
         {
-            await _service.SaveDraftReviewAsync(new SaveClassCouncilReviewRequest(
+            SaveClassCouncilReviewRequest request = new(
                 SchoolYear,
                 SelectedTermCode,
                 SelectedSectionCode,
@@ -750,7 +885,16 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
                 EditorOverrideReason,
                 EditorCouncilNote,
                 CalculationReferenceDate.TryParseDate(ReferenceDateText),
-                ReferenceDateText), ct).ConfigureAwait(true);
+                ReferenceDateText);
+
+            if (IsPilotMode && _pilotOverviewClient is not null)
+            {
+                await _pilotOverviewClient.SaveDraftReviewAsync(request, ct).ConfigureAwait(true);
+            }
+            else
+            {
+                await _service.SaveDraftReviewAsync(request, ct).ConfigureAwait(true);
+            }
 
             StatusMessage = $"تم حفظ مراجعة قرار مجلس القسم للتلميذ(ة) {SelectedRow.StudentName}.";
             HasWarning = false;
@@ -823,6 +967,12 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
         IReadOnlyList<ApproveClassCouncilStudentInput> inputs,
         CancellationToken ct)
     {
+        if (IsPilotWriteBlocked)
+        {
+            DenyPilotWrite();
+            return;
+        }
+
         if (string.IsNullOrWhiteSpace(SelectedSectionCode))
         {
             return;
@@ -831,15 +981,16 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
         using IDisposable busy = BeginBusy();
         try
         {
-            ApproveClassCouncilResult result = await _service.ApproveDecisionsAsync(
-                new ApproveClassCouncilRequest(
-                    SchoolYear,
-                    SelectedTermCode,
-                    SelectedSectionCode,
-                    inputs,
-                    CalculationReferenceDate.TryParseDate(ReferenceDateText),
-                    ReferenceDateText),
-                ct).ConfigureAwait(true);
+            ApproveClassCouncilRequest request = new(
+                SchoolYear,
+                SelectedTermCode,
+                SelectedSectionCode,
+                inputs,
+                CalculationReferenceDate.TryParseDate(ReferenceDateText),
+                ReferenceDateText);
+            ApproveClassCouncilResult result = IsPilotMode && _pilotOverviewClient is not null
+                ? await _pilotOverviewClient.ApproveDecisionsAsync(request, ct).ConfigureAwait(true)
+                : await _service.ApproveDecisionsAsync(request, ct).ConfigureAwait(true);
 
             if (!result.Succeeded)
             {
@@ -880,6 +1031,12 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
 
     private async Task ConfirmRevisionAsync(CancellationToken ct)
     {
+        if (IsPilotWriteBlocked)
+        {
+            DenyPilotWrite();
+            return;
+        }
+
         if (SelectedRow is null || string.IsNullOrWhiteSpace(SelectedSectionCode))
         {
             return;
@@ -888,21 +1045,22 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
         using IDisposable busy = BeginBusy();
         try
         {
-            ClassCouncilDecision revised = await _service.CreateRevisionAsync(
-                new ReviseClassCouncilDecisionRequest(
-                    SchoolYear,
-                    SelectedTermCode,
-                    SelectedSectionCode,
-                    SelectedRow.StudentCode,
-                    EditorDecisionCode,
-                    EditorDecisionLabel,
-                    EditorOverrideReason,
-                    EditorCouncilNote,
-                    EditorRevisionReason ?? string.Empty,
-                    SelectedRow.Dto.LiveInputSnapshotHash,
-                    CalculationReferenceDate.TryParseDate(ReferenceDateText),
-                    ReferenceDateText),
-                ct).ConfigureAwait(true);
+            ReviseClassCouncilDecisionRequest request = new(
+                SchoolYear,
+                SelectedTermCode,
+                SelectedSectionCode,
+                SelectedRow.StudentCode,
+                EditorDecisionCode,
+                EditorDecisionLabel,
+                EditorOverrideReason,
+                EditorCouncilNote,
+                EditorRevisionReason ?? string.Empty,
+                SelectedRow.Dto.LiveInputSnapshotHash,
+                CalculationReferenceDate.TryParseDate(ReferenceDateText),
+                ReferenceDateText);
+            ClassCouncilDecision revised = IsPilotMode && _pilotOverviewClient is not null
+                ? await _pilotOverviewClient.CreateRevisionAsync(request, ct).ConfigureAwait(true)
+                : await _service.CreateRevisionAsync(request, ct).ConfigureAwait(true);
 
             StatusMessage = $"تم إنشاء مراجعة موثقة (#{revised.Revision}) لقرار التلميذ(ة) {SelectedRow.StudentName}.";
             HasWarning = false;
@@ -980,12 +1138,24 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
 
     private async Task<ClassCouncilCollectivePrintRequest> BuildCollectivePrintRequestAsync(CancellationToken ct)
     {
-        IReadOnlyList<ClassCouncilStudentRowDto> printable = await _service.GetPrintableRowsAsync(
-            SchoolYear,
-            SelectedTermCode,
-            SelectedSectionCode,
-            FilteredRows.Select(r => r.Dto).ToList(),
-            ct).ConfigureAwait(true);
+        IReadOnlyList<ClassCouncilStudentRowDto> printable;
+        if (IsPilotMode)
+        {
+            Dictionary<string, ClassCouncilStudentRowDto> byCode = _pilotPrintableRows
+                .ToDictionary(r => r.StudentCode, StringComparer.OrdinalIgnoreCase);
+            printable = FilteredRows
+                .Select(r => byCode.TryGetValue(r.StudentCode, out ClassCouncilStudentRowDto? snap) ? snap : r.Dto)
+                .ToList();
+        }
+        else
+        {
+            printable = await _service.GetPrintableRowsAsync(
+                SchoolYear,
+                SelectedTermCode,
+                SelectedSectionCode,
+                FilteredRows.Select(r => r.Dto).ToList(),
+                ct).ConfigureAwait(true);
+        }
 
         bool anyDraft = printable.Any(r => r.DecisionState != ClassCouncilDecisionStatus.Approved);
         List<ClassCouncilDecisionCategoryCount> counts = printable
@@ -1010,13 +1180,22 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
         ClassCouncilRowViewModel row,
         CancellationToken ct)
     {
-        IReadOnlyList<ClassCouncilStudentRowDto> printable = await _service.GetPrintableRowsAsync(
-            SchoolYear,
-            SelectedTermCode,
-            SelectedSectionCode,
-            [row.Dto],
-            ct).ConfigureAwait(true);
-        ClassCouncilStudentRowDto target = printable[0];
+        ClassCouncilStudentRowDto target;
+        if (IsPilotMode)
+        {
+            target = _pilotPrintableRows.FirstOrDefault(r =>
+                string.Equals(r.StudentCode, row.StudentCode, StringComparison.OrdinalIgnoreCase)) ?? row.Dto;
+        }
+        else
+        {
+            IReadOnlyList<ClassCouncilStudentRowDto> printable = await _service.GetPrintableRowsAsync(
+                SchoolYear,
+                SelectedTermCode,
+                SelectedSectionCode,
+                [row.Dto],
+                ct).ConfigureAwait(true);
+            target = printable[0];
+        }
 
         return new ClassCouncilIndividualPrintRequest(
             SchoolYear,
@@ -1160,6 +1339,13 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
 
     private void EvaluateWriteAccess()
     {
+        if (IsPilotWriteBlocked)
+        {
+            IsReadOnly = true;
+            ReadOnlyReason = PilotReadOnlyReasonText;
+            return;
+        }
+
         if (_guard is null || string.IsNullOrWhiteSpace(SchoolYear))
         {
             IsReadOnly = false;
@@ -1215,9 +1401,50 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
     {
         _loadGeneration++;
         _loadCts?.Cancel();
+        _pendingDefaultOverview = null;
+        _pilotPrintableRows = [];
+        _pilotCanReview = null;
+        _pilotCanApprove = null;
         _allRows.Clear();
         FilteredRows.Clear();
         OnPropertyChanged(nameof(IsEmpty));
+    }
+
+    private bool TryConsumePendingDefaultOverview(out ClassCouncilOverviewResponse? overview)
+    {
+        ClassCouncilOverviewResponse? candidate = _pendingDefaultOverview;
+        _pendingDefaultOverview = null;
+        if (candidate is null
+            || !string.IsNullOrWhiteSpace(ReferenceDateText)
+            || !string.Equals(candidate.SchoolYear, SchoolYear.Trim(), StringComparison.Ordinal)
+            || !string.Equals(candidate.CycleCode, CycleCode.Trim(), StringComparison.Ordinal)
+            || !string.Equals(candidate.TermCode, SelectedTermCode, StringComparison.Ordinal)
+            || !string.Equals(candidate.SectionCode, SelectedSectionCode?.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            overview = null;
+            return false;
+        }
+
+        overview = candidate;
+        return true;
+    }
+
+    private void EnsurePilotScopeMatches(string responseCycleCode, string responseSchoolYear)
+    {
+        if (!string.Equals(responseCycleCode, CycleCode.Trim(), StringComparison.Ordinal)
+            || !string.Equals(responseSchoolYear, SchoolYear.Trim(), StringComparison.Ordinal))
+        {
+            throw new BusinessRuleException("نطاق السلك التعليمي أو سنة الجلسة المستلم من الخادم لا يطابق السياق النشط.");
+        }
+    }
+
+    private void DenyPilotWrite()
+    {
+        StatusMessage = DescribeError(new BusinessRuleException(
+            "هذه العملية غير مدعومة في الوضع التجريبي للخادم المركزي، وتم منع الكتابة المحلية لحماية اتساق البيانات.",
+            "PILOT_WRITE_NOT_SUPPORTED")).Message;
+        HasWarning = true;
+        RaiseCommands();
     }
 
     public override void Dispose()
@@ -1235,6 +1462,11 @@ public sealed class ClassCouncilViewModel : PageViewModel, IPageActivation
         _loadCts?.Cancel();
         _loadCts?.Dispose();
         _loadCts = null;
+        if (_ownsPilotOverviewClient && _pilotOverviewClient is IDisposable disposableClient)
+        {
+            disposableClient.Dispose();
+        }
+
         base.Dispose();
     }
 }

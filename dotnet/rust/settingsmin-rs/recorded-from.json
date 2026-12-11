@@ -1,0 +1,15 @@
+{
+  "unit": "src/Pencil2.Application/SettingsMin/",
+  "files": 10,
+  "fingerprint": "1e9a1d45b1ea2560",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 467,
+  "cases_hash": "048971221d24d0e5",
+  "generated": 467,
+  "dropped": 0,
+  "inapplicable": 0
+}

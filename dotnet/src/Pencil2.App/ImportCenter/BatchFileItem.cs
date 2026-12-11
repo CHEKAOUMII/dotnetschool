@@ -94,6 +94,7 @@ public sealed class BatchFileItem : ObservableObject
         BatchFileStatus.Blocked => "Import_Batch_Status_Blocked",
         BatchFileStatus.Duplicate => "Import_Batch_Status_Duplicate",
         BatchFileStatus.Committed => "Import_Batch_Status_Committed",
+        BatchFileStatus.Failed when CommitFailure is { OutcomeConfirmed: false } => "Import_Attempt_Started",
         BatchFileStatus.Failed => "Import_Batch_Status_Failed",
         _ => "Import_Batch_Status_Pending",
     };

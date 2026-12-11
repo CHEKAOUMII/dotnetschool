@@ -347,12 +347,7 @@ public sealed class DocumentSnapshotFactoryTests
             capturedAt, false, branding);
             FlowDocument studentDoc = FlowDocumentStudentListPrintService.BuildDocument(studentSnapshot);
 
-            List<DocumentPaginator> paginators = [];
-            FlowDocumentPrintHelper.ApplyPrintableAreaAndPrint(studentDoc, 793.7, 1122.5, paginators.Add);
-
-            Assert.Equal(793.7, studentDoc.PageWidth);
-            Assert.Equal(1122.5, studentDoc.PageHeight);
-            Assert.Single(paginators);
+            AssertPrintDimensionsRestored(studentDoc, 793.7, 1122.5);
 
             TeacherListDocumentSnapshot teacherSnapshot = TeacherListDocumentSnapshot.Capture(new TeacherListDocumentSelection
             {
@@ -371,12 +366,26 @@ public sealed class DocumentSnapshotFactoryTests
             capturedAt, false, branding);
             FlowDocument teacherDoc = FlowDocumentTeacherListPrintService.BuildDocument(teacherSnapshot);
 
-            FlowDocumentPrintHelper.ApplyPrintableAreaAndPrint(teacherDoc, 842.0, 595.0, paginators.Add);
-
-            Assert.Equal(842.0, teacherDoc.PageWidth);
-            Assert.Equal(595.0, teacherDoc.PageHeight);
-            Assert.Equal(2, paginators.Count);
+            AssertPrintDimensionsRestored(teacherDoc, 842.0, 595.0);
         });
+
+        static void AssertPrintDimensionsRestored(FlowDocument document, double width, double height)
+        {
+            double originalWidth = document.PageWidth;
+            double originalHeight = document.PageHeight;
+            int printCalls = 0;
+            FlowDocumentPrintHelper.ApplyPrintableAreaAndPrint(document, width, height, paginator =>
+            {
+                printCalls++;
+                Assert.Same(((IDocumentPaginatorSource)document).DocumentPaginator, paginator);
+                Assert.Equal(width, document.PageWidth);
+                Assert.Equal(height, document.PageHeight);
+            });
+
+            Assert.Equal(1, printCalls);
+            Assert.Equal(originalWidth, document.PageWidth);
+            Assert.Equal(originalHeight, document.PageHeight);
+        }
     }
 
     [Fact]

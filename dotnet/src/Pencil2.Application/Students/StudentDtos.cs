@@ -43,7 +43,8 @@ public sealed record CreateStudentRequest(
     string? Status,
     string? RegistrationType);
 
-public sealed record SkippedRow(string Code, string SchoolYear, int? RowNumber = null);
+public sealed record SkippedRow(
+    string Code, string SchoolYear, int? RowNumber = null, string? Reason = null, long? MatchId = null, DateTime? ArchivedAt = null);
 
 /// <summary>
 /// H10: one bulk-upsert row. <c>Status</c> is null when the caller did not provide
@@ -53,7 +54,7 @@ public sealed record StudentBulkUpsert(Student Student, StudentStatus? Status, i
 
 public sealed record BulkUpsertResult(int Applied, IReadOnlyList<SkippedRow> Skipped)
 {
-    public int SkippedOtherCycle => Skipped.Count;
+    public int SkippedOtherCycle => Skipped.Count(row => string.IsNullOrEmpty(row.Reason));
 }
 
 public sealed record StatusSummary(
@@ -64,12 +65,32 @@ public sealed record StudentWithStatus(StudentDto Student, string? StatusDate, s
 public sealed record StudentsByStatusResult(
     IReadOnlyList<StudentWithStatus> Rows, StatusSummary Summary);
 
-public sealed record CodeIndexEntry(long Id, string Code);
+public sealed record CodeIndexEntry(long Id, string Code)
+{
+    public StudentStatus? Status { get; init; }
+}
 
 public sealed record StudentMovementRow(
     long Id, long StudentId, string? StudentCode, string? StudentFullName,
     string MovementType, string? FromSection, string? ToSection,
-    string MovementDate, string? Notes, string SchoolYear);
+    string MovementDate, string? Notes, string SchoolYear)
+{
+    public string? CurrentSection { get; init; }
+    public string? Level { get; init; }
+    public string MovementLabel => LabelFor(MovementType);
+
+    public static string LabelFor(string code) => code switch
+    {
+        MovementTypeCodes.Arrival => "وافد",
+        MovementTypeCodes.Departure => "مغادر",
+        MovementTypeCodes.Internal => "تغيير القسم",
+        MovementTypeCodes.Dropout => "منقطع",
+        MovementTypeCodes.Expulsion => "مطرود",
+        MovementTypeCodes.NotEnrolled => "غير ملتحق",
+        MovementTypeCodes.TransferredIn => "منتقل إلى المؤسسة",
+        _ => code,
+    };
+}
 
 public sealed record MovementStats(int Arrival, int Departure, int Internal, int Dropout);
 

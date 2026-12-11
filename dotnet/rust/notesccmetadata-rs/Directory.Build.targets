@@ -1,0 +1,17 @@
+<Project>
+  <!-- The generated rust-anything C# driver sets ImplicitUsings to disable and
+       compiles Application sources directly. Restore the repo compile environment
+       without editing anything under src/. -->
+  <PropertyGroup>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="$(MSBuildThisFileDirectory)..\..\src\Pencil2.Domain\Pencil2.Domain.csproj" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\..\src\Pencil2.Application\ImportCenter\massar-templates.json">
+      <LogicalName>Pencil2.Application.ImportCenter.massar-templates.json</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory)..\..\src\Pencil2.Application\ImportCenter\NotesCc\massar-subject-codes.json">
+      <LogicalName>Pencil2.Application.ImportCenter.NotesCc.massar-subject-codes.json</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+</Project>

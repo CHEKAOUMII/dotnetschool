@@ -7,6 +7,7 @@ using Pencil2.Application.Calendar;
 using Pencil2.Application.Teachers;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Lookups;
+using Pencil2.Domain.Staff;
 using Pencil2.Domain.Teachers;
 using Pencil2.Infrastructure.Audit;
 using Pencil2.Infrastructure.Data;
@@ -25,6 +26,53 @@ public sealed class TeacherPersistenceTests
     private const string Year = "2025/2026";
     private const string NextYear = "2026/2027";
     private const long ActorId = 7;
+
+    [Fact]
+    public async Task CertificateNumberBelongsToOneEmployeeAndSurvivesDeletion()
+    {
+        await using TestDatabase db = await TestDatabase.CreateAsync();
+        var certificates = new EfWorkCertificateRepository(db.Scope);
+        await using (Pencil2DbContext context = db.Factory.CreateDbContext())
+        {
+            context.Teachers.AddRange(
+                new Teacher { Id = 1, SchoolYear = Year, FullName = "Test teacher A" },
+                new Teacher { Id = 2, SchoolYear = NextYear, FullName = "Test teacher B" });
+            await context.SaveChangesAsync();
+        }
+
+        WorkCertificate Entry(string year, int teacherId, WorkCertificateLanguage language) => new()
+        {
+            SchoolYear = year,
+            Number = 1,
+            IssueDate = new DateOnly(2025, 11, 4),
+            TeacherId = teacherId,
+            Language = language,
+            EmployeeName = "موظف تجريبي",
+            Gender = language == WorkCertificateLanguage.Arabic ? "1" : null,
+        };
+
+        WorkCertificate saved = await db.Unit.ExecuteAsync(ct =>
+            certificates.IssueAsync(Entry(Year, 1, WorkCertificateLanguage.Arabic), ct));
+        Assert.Equal("1", saved.Gender);
+        await Assert.ThrowsAsync<BusinessRuleException>(() => db.Unit.ExecuteAsync(ct =>
+            certificates.IssueAsync(Entry(Year, 1, WorkCertificateLanguage.Arabic), ct)));
+        await Assert.ThrowsAsync<BusinessRuleException>(() => db.Unit.ExecuteAsync(ct =>
+            certificates.IssueAsync(Entry(Year, 2, WorkCertificateLanguage.French), ct)));
+
+        WorkCertificate translation = await db.Unit.ExecuteAsync(ct =>
+            certificates.IssueAsync(Entry(Year, 1, WorkCertificateLanguage.French), ct));
+        WorkCertificate followingYear = await db.Unit.ExecuteAsync(ct =>
+            certificates.IssueAsync(Entry(NextYear, 2, WorkCertificateLanguage.Arabic), ct));
+        await certificates.RemoveAsync(Year, [saved.Id, followingYear.Id], CancellationToken.None);
+        Assert.Equal(translation.Id, Assert.Single(await certificates.ListAsync(Year, CancellationToken.None)).Id);
+        Assert.Equal(followingYear.Id, Assert.Single(await certificates.ListAsync(NextYear, CancellationToken.None)).Id);
+
+        await certificates.RemoveAsync(Year, [translation.Id], CancellationToken.None);
+        Assert.Empty(await certificates.ListAsync(Year, CancellationToken.None));
+        Assert.Equal(2, await certificates.NextNumberAsync(Year, CancellationToken.None));
+        await Assert.ThrowsAsync<BusinessRuleException>(() => db.Unit.ExecuteAsync(ct =>
+            certificates.IssueAsync(Entry(Year, 1, WorkCertificateLanguage.Arabic), ct)));
+    }
 
     [Fact]
     public async Task TeacherRoundTripSoftDeletesAndWritesAuditRows()
@@ -79,8 +127,10 @@ public sealed class TeacherPersistenceTests
 
         int first = teachers.Add(NewTeacher("A-1"));
         Assert.True(first > 0);
-        await Assert.ThrowsAsync<DbUpdateException>(
+        BusinessRuleException duplicateError = await Assert.ThrowsAsync<BusinessRuleException>(
             () => Task.Run(() => teachers.Add(NewTeacher("A-1"))));
+        Assert.Equal("DUPLICATE_PPR", duplicateError.Code);
+        Assert.IsType<DbUpdateException>(duplicateError.InnerException);
 
         // Blank/null PPR rows are importable and never block one another.
         Assert.True(teachers.Add(NewTeacher(null)) > 0);

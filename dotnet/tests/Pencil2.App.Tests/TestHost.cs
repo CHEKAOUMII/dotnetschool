@@ -17,10 +17,10 @@ internal sealed class TestHost : IDisposable
         IConfiguration config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["DbPath"] = Path.Combine(DataDir, "pencil2.db"),
-            ["Encryption:Enabled"] = encrypted ? "true" : "false",
         }).Build();
         ServiceCollection services = new();
-        AppHostFactory.ConfigureServices(services, config);
+        Pencil2Options options = Pencil2Options.FromConfiguration(config) with { EncryptionEnabled = encrypted };
+        AppHostFactory.ConfigureServices(services, config, options);
         if (clock is not null)
         {
             services.AddSingleton(clock);

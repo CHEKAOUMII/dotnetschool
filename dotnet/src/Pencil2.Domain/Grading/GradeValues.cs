@@ -23,12 +23,12 @@ public static class GradeValues
         raw switch
         {
             null => false,
-            double d => !double.IsNaN(d) && !double.IsInfinity(d),
-            float f => !float.IsNaN(f) && !float.IsInfinity(f),
+            double d => double.IsFinite(d),
+            float f => float.IsFinite(f),
             sbyte or byte or short or ushort or int or uint or long or ulong or decimal => true,
             string s => !string.IsNullOrWhiteSpace(s)
                 && double.TryParse(s.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed)
-                && !double.IsNaN(parsed) && !double.IsInfinity(parsed),
+                && double.IsFinite(parsed),
             _ => false,
         };
 
@@ -46,6 +46,14 @@ public static class GradeValues
     /// <summary>JS Math.round(x*100)/100 parity: half-up (towards +∞).</summary>
     public static double Round2(double value) => Math.Floor(value * 100 + 0.5) / 100;
 
+    public static double MaximumForCycle(string? cycle) => cycle == CycleCodes.Primary ? 10 : MaxGrade;
+
+    public static bool IsInRange(double value, string? cycle) => value >= MinGrade && value <= MaximumForCycle(cycle);
+
+    public static bool IsValidEntry(double? mark, string? absence, string? cycle) =>
+        (mark is null || IsInRange(mark.Value, cycle)) &&
+        (absence is null || (absence == JustifiedAbsence && mark is null));
+
     public static bool IsInRange(double value) => value is >= MinGrade and <= MaxGrade;
 
     /// <summary>Display text + color; placeholders never receive a grade color.</summary>
@@ -53,6 +61,18 @@ public static class GradeValues
         value is { } v && !double.IsNaN(v) && !double.IsInfinity(v) && IsInRange(v)
             ? (Round2(v).ToString("F2", CultureInfo.InvariantCulture), GradeHex(GradeBands.Classify(v)))
             : (AveragePlaceholder, null);
+
+    public static string FormatResultAverage(double? value, string? cycle)
+    {
+        if (cycle != CycleCodes.Primary)
+        {
+            return FormatAverage(value).Text;
+        }
+
+        return value is { } mark && IsInRange(mark, cycle)
+            ? Round2(mark).ToString("F2", CultureInfo.InvariantCulture) + "/10"
+            : AveragePlaceholder;
+    }
 
     public static string GradeHex(double value) => GradeHex(GradeBands.Classify(value));
 

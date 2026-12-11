@@ -491,6 +491,183 @@ public sealed class TimetableTeacherInteractionTests
         Assert.IsType<InvalidOperationException>(sink.Reported[0]);
     }
 
+    [Fact]
+    public async Task DeleteCommandDoesNotBlockOnPendingConfirmationAndPreventsRepeatedDeletes()
+    {
+        TimetableWorkspace workspace = CreateWorkspace();
+        TimetableActivity activity = workspace.DraftDocument.Activities[0];
+        var pendingConfirm = new TaskCompletionSource<ConfirmResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var messages = new PendingConfirmMessageService(_ => pendingConfirm.Task);
+        List<bool> closedEvents = [];
+        var sink = new RecordingErrorSink();
+        var editor = new TimetableTeacherEditViewModel(
+            workspace,
+            "T1",
+            existingActivity: activity,
+            errorSink: sink,
+            messages: messages);
+        editor.RequestClose += ok => closedEvents.Add(ok);
+
+        // Starting delete returns immediately without blocking on an incomplete confirmation task
+        editor.DeleteCommand.Execute(null);
+        Task? pendingExecution = editor.DeleteCommand.ExecutionTask;
+        Assert.NotNull(pendingExecution);
+        Assert.False(pendingExecution.IsCompleted);
+        Assert.Equal(1, messages.ConfirmCalls);
+        Assert.False(editor.DeleteCommand.CanExecute(null));
+        Assert.False(editor.SaveCommand.CanExecute(null));
+        Assert.Equal(2, workspace.DraftDocument.Activities.Count);
+        Assert.Empty(closedEvents);
+
+        // Repeated invocations while confirmation is pending must not re-open confirmation
+        editor.DeleteCommand.Execute(null);
+        await editor.DeleteCommand.ExecuteAsync(null);
+        Assert.Equal(1, messages.ConfirmCalls);
+
+        // Completing confirmation deletes the lesson once and closes the editor
+        pendingConfirm.SetResult(new ConfirmResult(true, null, false));
+        await pendingExecution;
+
+        Assert.Single(workspace.DraftDocument.Activities);
+        Assert.Equal([true], closedEvents);
+        Assert.False(editor.DeleteCommand.CanExecute(null));
+        Assert.False(editor.SaveCommand.CanExecute(null));
+        Assert.Empty(sink.Reported);
+
+        // Repeated invocations after deletion must remain no-ops
+        editor.DeleteCommand.Execute(null);
+        await editor.DeleteCommand.ExecuteAsync(null);
+        Assert.Equal(1, messages.ConfirmCalls);
+        Assert.Equal([true], closedEvents);
+    }
+
+    [Fact]
+    public async Task CancelingEditorWhileDeleteConfirmationIsPendingCancelsTokenAndPreventsDeletion()
+    {
+        TimetableWorkspace workspace = CreateWorkspace();
+        TimetableActivity activity = workspace.DraftDocument.Activities[0];
+        var pendingConfirm = new TaskCompletionSource<ConfirmResult>(TaskCreationOptions.RunContinuationsAsynchronously);
+        CancellationToken observedToken = default;
+        var messages = new PendingConfirmMessageService(ct =>
+        {
+            observedToken = ct;
+            return pendingConfirm.Task;
+        });
+        List<bool> closedEvents = [];
+        var sink = new RecordingErrorSink();
+        var editor = new TimetableTeacherEditViewModel(
+            workspace,
+            "T1",
+            existingActivity: activity,
+            errorSink: sink,
+            messages: messages);
+        editor.RequestClose += ok => closedEvents.Add(ok);
+
+        editor.DeleteCommand.Execute(null);
+        Task? pendingExecution = editor.DeleteCommand.ExecutionTask;
+        Assert.NotNull(pendingExecution);
+        Assert.False(pendingExecution.IsCompleted);
+        Assert.False(observedToken.IsCancellationRequested);
+
+        editor.CancelCommand.Execute(null);
+        Assert.Equal([false], closedEvents);
+        Assert.True(observedToken.IsCancellationRequested);
+        Assert.False(editor.DeleteCommand.CanExecute(null));
+        Assert.False(editor.SaveCommand.CanExecute(null));
+
+        // Even if a service ignores cancellation and resolves Confirmed=true late, the lesson must stay intact
+        pendingConfirm.SetResult(new ConfirmResult(true, null, false));
+        await pendingExecution;
+
+        Assert.Equal(2, workspace.DraftDocument.Activities.Count);
+        Assert.Equal([false], closedEvents);
+        Assert.Empty(sink.Reported);
+    }
+
+    [Fact]
+    public async Task DeleteCommandRetainsSyncConfirmDelegateAndRoutesAsyncConfirmationErrorsToSink()
+    {
+        TimetableWorkspace workspace = CreateWorkspace();
+        TimetableActivity activity = workspace.DraftDocument.Activities[0];
+        bool allowSyncDelete = false;
+        int syncCalls = 0;
+        var unusedMessages = new RecordingConfirmMessageService { ConfirmReturn = true };
+        List<bool> closedEvents = [];
+        var editorWithSyncDelegate = new TimetableTeacherEditViewModel(
+            workspace,
+            "T1",
+            existingActivity: activity,
+            messages: unusedMessages,
+            confirmDelete: () =>
+            {
+                syncCalls++;
+                return allowSyncDelete;
+            });
+        editorWithSyncDelegate.RequestClose += ok => closedEvents.Add(ok);
+
+        // Sync delegate declining keeps the lesson and leaves DeleteCommand executable
+        editorWithSyncDelegate.DeleteCommand.Execute(null);
+        Assert.Equal(1, syncCalls);
+        Assert.Null(unusedMessages.LastConfirm);
+        Assert.Equal(2, workspace.DraftDocument.Activities.Count);
+        Assert.Empty(closedEvents);
+        Assert.True(editorWithSyncDelegate.DeleteCommand.CanExecute(null));
+
+        // Sync delegate accepting deletes once and prevents repeated deletes
+        allowSyncDelete = true;
+        editorWithSyncDelegate.DeleteCommand.Execute(null);
+        Assert.Equal(2, syncCalls);
+        Assert.Single(workspace.DraftDocument.Activities);
+        Assert.Equal([true], closedEvents);
+        Assert.False(editorWithSyncDelegate.DeleteCommand.CanExecute(null));
+        editorWithSyncDelegate.DeleteCommand.Execute(null);
+        Assert.Equal(2, syncCalls);
+
+        // Async confirmation failures route to ICommandErrorSink and leave DeleteCommand re-executable
+        TimetableWorkspace errorWorkspace = CreateWorkspace();
+        TimetableActivity remainingActivity = errorWorkspace.DraftDocument.Activities[0];
+        var sink = new RecordingErrorSink();
+        bool throwCancel = true;
+        var failingMessages = new PendingConfirmMessageService(_ => throwCancel
+            ? Task.FromCanceled<ConfirmResult>(new CancellationToken(canceled: true))
+            : Task.FromException<ConfirmResult>(new InvalidOperationException("confirm boom")));
+        var editorWithErrorSink = new TimetableTeacherEditViewModel(
+            errorWorkspace,
+            "T1",
+            existingActivity: remainingActivity,
+            errorSink: sink,
+            messages: failingMessages);
+
+        await editorWithErrorSink.DeleteCommand.ExecuteAsync(null);
+        Assert.Empty(sink.Reported);
+        Assert.Equal(2, errorWorkspace.DraftDocument.Activities.Count);
+        Assert.True(editorWithErrorSink.DeleteCommand.CanExecute(null));
+
+        throwCancel = false;
+        await editorWithErrorSink.DeleteCommand.ExecuteAsync(null);
+        Assert.Single(sink.Reported);
+        Assert.IsType<InvalidOperationException>(sink.Reported[0]);
+        Assert.Equal(2, errorWorkspace.DraftDocument.Activities.Count);
+        Assert.True(editorWithErrorSink.DeleteCommand.CanExecute(null));
+    }
+
+    private sealed class PendingConfirmMessageService(Func<CancellationToken, Task<ConfirmResult>> confirm) : IMessageService
+    {
+        public int ConfirmCalls { get; private set; }
+        public event EventHandler<(string Message, MessageSeverity Severity)>? ToastRaised { add { } remove { } }
+        public event EventHandler<IReadOnlyList<FieldValidation>>? ValidationReported { add { } remove { } }
+        public void Toast(string message, MessageSeverity severity = MessageSeverity.Info) { }
+        public ILoadingHandle Loading(string message) => throw new NotSupportedException();
+        public Task<int> ActionAsync(ActionRequest request, CancellationToken ct = default) => throw new NotSupportedException();
+        public void ReportValidation(IEnumerable<FieldValidation> issues) { }
+
+        public Task<ConfirmResult> ConfirmAsync(ConfirmRequest request, CancellationToken ct = default)
+        {
+            ConfirmCalls++;
+            return confirm(ct);
+        }
+    }
+
     private sealed class RecordingConfirmMessageService : IMessageService
     {
         public bool ConfirmReturn { get; set; }

@@ -543,6 +543,71 @@ public sealed class AbsencePersistenceTests
         Assert.Equal("no_absence", slot89.Status);
     }
 
+    [Fact]
+    public async Task DeleteByIdAsyncSharesUnitOfWorkAndEnforcesScopeAndYear()
+    {
+        await using TestDatabase db = await TestDatabase.CreateAsync();
+        var students = new EfStudentRepository(db.Factory, ambient: db.Scope);
+        var repo = new EfAbsenceRepository(db.Factory, db.Scope);
+        AbsenceService service = CreateService(db, repo);
+
+        await students.InsertAsync(NewStudent("ST-OPEN", CycleCode));
+        await students.InsertAsync(NewStudent("ST-FOREIGN", "Q"));
+
+        Assert.Equal(1, await repo.UpsertAsync(NewAbsence("ST-OPEN", hours: 2, days: 0, month: "10")));
+
+        long openId;
+        long foreignId;
+        long historicalId;
+        await using (DbContextLease lease = db.Scope.Lease())
+        {
+            openId = (await lease.Context.Absences.FirstAsync(a => a.StudentCode == "ST-OPEN")).Id;
+
+            Absence foreignRow = new()
+            {
+                StudentCode = "ST-FOREIGN",
+                Month = "10",
+                AbsenceType = AbsenceType.Unjustified,
+                Hours = 3,
+                Days = 0,
+                SchoolYear = Year,
+                CycleCode = "Q",
+            };
+            Absence historicalRow = new()
+            {
+                StudentCode = "ST-OPEN",
+                Month = "10",
+                AbsenceType = AbsenceType.Unjustified,
+                Hours = 4,
+                Days = 0,
+                SchoolYear = "2024/2025",
+                CycleCode = CycleCode,
+            };
+            lease.Context.Absences.AddRange(foreignRow, historicalRow);
+            await lease.Context.SaveChangesAsync();
+            foreignId = foreignRow.Id;
+            historicalId = historicalRow.Id;
+        }
+
+        // Missing id -> 0
+        Assert.Equal(0, await service.DeleteByIdAsync(999_999));
+
+        // Foreign cycle -> 0 and untouched
+        Assert.Equal(0, await service.DeleteByIdAsync(foreignId));
+        Assert.NotNull(await repo.FindByIdAsync(foreignId));
+
+        // Historical non-open year -> refused, rolled back, untouched
+        BusinessRuleException ex = await Assert.ThrowsAsync<BusinessRuleException>(
+            () => service.DeleteByIdAsync(historicalId));
+        Assert.Equal(AcademicWriteGuardErrorCodes.NonCurrentYear, ex.Code);
+        Assert.True(db.Unit.LastDataTransactionRolledBack);
+        Assert.NotNull(await repo.FindByIdAsync(historicalId));
+
+        // Scoped open-year row -> deleted
+        Assert.Equal(1, await service.DeleteByIdAsync(openId));
+        Assert.Null(await repo.FindByIdAsync(openId));
+    }
+
     private static AbsenceService CreateService(TestDatabase db, IAbsenceRepository repo)
     {
         var students = new EfAbsenceStudentResolver(db.Factory, db.Scope);

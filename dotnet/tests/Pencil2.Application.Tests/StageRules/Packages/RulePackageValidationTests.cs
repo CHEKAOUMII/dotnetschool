@@ -228,6 +228,22 @@ public sealed class RulePackageValidationTests
             RulePackageDiagnosticCodes.DuplicateRuleKey);
     }
 
+    [Fact]
+    public void WeightSameSubjectDifferentLevelsIsAcceptedAndInvalidLevelIsRejected()
+    {
+        string validJson = PackageTestData.ValidPackage(
+            weights: """[{"levelCode":"TC","subjectCode":"MATH","examWeightBps":10000,"activityWeightBps":0,"source":"official"},{"levelCode":"2BAC","subjectCode":"MATH","examWeightBps":8000,"activityWeightBps":2000,"source":"official"}]""");
+        RulePackageResult valid = RulePackageCodec.Parse(validJson, PackageTestData.QualifiantContext());
+        Assert.True(valid.Ok);
+        Assert.Equal(2, valid.Package!.Weights.Count);
+
+        string invalidLevelJson = PackageTestData.ValidPackage(
+            weights: """[{"levelCode":"NOPE","subjectCode":"MATH","examWeightBps":10000,"activityWeightBps":0,"source":"official"}]""");
+        PackageTestData.AssertRejected(
+            RulePackageCodec.Parse(invalidLevelJson, PackageTestData.QualifiantContext()),
+            RulePackageDiagnosticCodes.InvalidCatalogCode);
+    }
+
     // ---- Numeric policy values: finite, integral, in range ----
 
     [Theory]

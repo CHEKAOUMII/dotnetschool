@@ -5,9 +5,12 @@ using Pencil2.Application.Auth;
 using Pencil2.Application.Calendar;
 using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Common;
+using Pencil2.Domain.Grading;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
 using Pencil2.Infrastructure.Data;
+using Pencil2.Infrastructure.Data.Lookups;
+using Pencil2.Infrastructure.Data.StageRules;
 using Xunit;
 
 namespace Pencil2.Infrastructure.Tests.Data;
@@ -61,6 +64,36 @@ public sealed class ClosedYearBackstopTests
     {
         db.Set<Cycle>().Add(new Cycle { Code = "C", LabelAr = "حلقة" });
         await db.SaveChangesAsync();
+    }
+
+    [Fact]
+    public async Task LetterWriteLooksUpTheYearOfItsTransfer()
+    {
+        byte[] key = RandomNumberGenerator.GetBytes(32);
+        string path = Path.Combine(Path.GetTempPath(), $"pencil2-letter-backstop-{Guid.NewGuid():N}.db");
+        try
+        {
+            var setup = CreateFactory(path, key, null);
+            await MigrateAsync(setup);
+            int ownerId;
+            await using (Pencil2DbContext db = setup.CreateDbContext())
+            {
+                await SeedCycleAsync(db);
+                var owner = new StudentTransfer { CycleCode = "C", SchoolYear = ClosedYear, Direction = MovementType.Arrival };
+                db.StudentTransfers.Add(owner);
+                await db.SaveChangesAsync();
+                ownerId = owner.Id;
+            }
+
+            await using var guarded = CreateFactory(path, key, () => new ClosedCalendarSnapshot()).CreateDbContext();
+            guarded.Set<SchoolFileLetter>().Add(new SchoolFileLetter { TransferId = ownerId, BatchId = Guid.NewGuid() });
+            BusinessRuleException error = await Assert.ThrowsAsync<BusinessRuleException>(() => guarded.SaveChangesAsync());
+            Assert.Equal(AcademicWriteGuardErrorCodes.YearClosed, error.Code);
+        }
+        finally
+        {
+            DeleteDatabase(path);
+        }
     }
 
     [Fact]
@@ -306,6 +339,49 @@ public sealed class ClosedYearBackstopTests
             Assert.True(
                 stale.Count == 0,
                 "Stale backstop allowlist entries (no SchoolYear property): " + string.Join("; ", stale));
+        }
+    }
+
+    [Fact]
+    public async Task CreateOnlySeedProvisioningSucceedsForClosedYearWhileDirectWritesStayBlocked()
+    {
+        byte[] key = RandomNumberGenerator.GetBytes(32);
+        string dbPath = Path.Combine(Path.GetTempPath(), $"pencil2-backstop-{Guid.NewGuid():N}.db");
+        var factory = CreateFactory(dbPath, key, () => new ClosedCalendarSnapshot());
+
+        try
+        {
+            await MigrateAsync(factory);
+            int ruleSetId;
+            await using (Pencil2DbContext db = factory.CreateDbContext())
+            {
+                await LookupSeeder.SeedAsync(db);
+                RuleProvisionResult seeded = await RuleProvisioner.EnsureYearAsync(
+                    db, ClosedYear, RuleProvisionMode.CreateOnly);
+                Assert.True(seeded.CreatedSet);
+                ruleSetId = seeded.RuleSetId;
+            }
+
+            await using (Pencil2DbContext db = factory.CreateDbContext())
+            {
+                db.CoefficientRules.Add(new CoefficientRule
+                {
+                    RuleSetId = ruleSetId,
+                    CycleCode = CycleCodes.Qualifiant,
+                    LevelCode = "TC",
+                    StreamCode = "TCS",
+                    SubjectCode = "MATH",
+                    Coefficient = 9,
+                    Source = RuleSource.Custom,
+                });
+                BusinessRuleException ex = await Assert.ThrowsAsync<BusinessRuleException>(
+                    () => db.SaveChangesAsync());
+                Assert.Equal(AcademicWriteGuardErrorCodes.YearClosed, ex.Code);
+            }
+        }
+        finally
+        {
+            DeleteDatabase(dbPath);
         }
     }
 }

@@ -137,7 +137,8 @@ public sealed class AssignmentReviewService
             return null;
         }
 
-        RequireCorrectionActor(snapshot.Assignment.SchoolYear);
+        CorrectionEligibility.RequireHistoricalCorrectionActor(
+            _actor.Current, AcademicWriteIntent.ForYear(Capability.TeachersWrite, snapshot.Assignment.SchoolYear), _clock);
         CycleAccess.RequireActorCycle(actor, snapshot.Assignment.CycleCode);
 
         return snapshot;
@@ -157,7 +158,8 @@ public sealed class AssignmentReviewService
         }
 
         AssignmentCorrection.Validate(request);
-        ActorContext actor = RequireCorrectionActor(request.SchoolYear);
+        ActorContext actor = CorrectionEligibility.RequireHistoricalCorrectionActor(
+            _actor.Current, AcademicWriteIntent.ForYear(Capability.TeachersWrite, request.SchoolYear), _clock);
         if (!IsManager(actor))
         {
             throw new AuthorizationException(
@@ -181,23 +183,6 @@ public sealed class AssignmentReviewService
         await _correctionStore.CorrectAsync(request, ct).ConfigureAwait(false);
         AssignmentReviewRow? updated = await _repo.FindAsync(request.AssignmentId, ct).ConfigureAwait(false);
         return new AssignmentReviewResult(updated, null);
-    }
-
-    private ActorContext RequireCorrectionActor(string year)
-    {
-        string validatedYear = SchoolYearCalendar.ValidateSchoolYear(year);
-        if (string.CompareOrdinal(validatedYear, SchoolYearCalendar.FromTimeProvider(_clock)) >= 0)
-        {
-            throw new BusinessRuleException(
-                "التصحيح مخصص للسنوات السابقة فقط.",
-                AcademicWriteGuardErrorCodes.NonCurrentYear);
-        }
-
-        ActorContext actor = _actor.Current;
-        AccessPolicy.Require(actor, Capability.YearReopen);
-        AccessPolicy.Require(actor, Capability.TeachersWrite);
-        AccessPolicy.RequireCycle(actor);
-        return actor;
     }
 
     /// <summary>Drawer list: managers see all rows, other roles confirmed + active only.</summary>

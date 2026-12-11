@@ -650,6 +650,122 @@ public static class MassarAbsenceLayout
         return true;
     }
 
+    /// <summary>
+    /// Header-only metadata for L1–L3, shared by the full reader and the
+    /// lightweight identity probe so both describe the same workbook from the
+    /// same cells. L4 establishment summaries stay refused by
+    /// <see cref="DetectLayout"/> (<see cref="ImportErrorCodes.AbsenceSummaryNotImportable"/>).
+    /// </summary>
+    public static IReadOnlyDictionary<string, string?> ReadHeaderMetadata(IXLWorksheet sheet, string path)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        return DetectLayout(sheet, path) switch
+        {
+            MassarAbsenceLayoutKind.L1 => ReadL1Header(sheet),
+            MassarAbsenceLayoutKind.L2 => ReadL2Header(sheet, path),
+            MassarAbsenceLayoutKind.L3 => ReadL3Header(sheet, path),
+            _ => throw new ImportReadException(
+                ImportErrorCodes.AbsenceSummaryNotImportable,
+                "هذا ملخص على مستوى الأقسام ولا يحتوي على التلاميذ. صدّر ملف القسم من مسار"),
+        };
+    }
+
+    public static Dictionary<string, string?> ReadL1Header(IXLWorksheet sheet)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+
+        string schoolCode = ImportNormalizer.Text(sheet.Cell("C2").GetString());
+        string classGuid = ImportNormalizer.Text(sheet.Cell("E2").GetString());
+        string month = ImportNormalizer.ToLatinDigits(sheet.Cell("F2").GetString()).Trim();
+        string nefstat = ImportNormalizer.Text(sheet.Cell("H2").GetString());
+        string session = ImportNormalizer.Text(sheet.Cell("I2").GetString());
+
+        string schoolName = ImportNormalizer.Text(sheet.Cell("D5").GetString());
+        string schoolYear = ImportNormalizer.Text(sheet.Cell("G5").GetString());
+        string level = ImportNormalizer.Text(sheet.Cell("D6").GetString());
+        string section = ImportNormalizer.Text(sheet.Cell("G6").GetString());
+
+        return new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+        {
+            [MetadataKeys.Layout] = LayoutL1,
+            [MetadataKeys.Month] = month,
+            [MetadataKeys.ClassGuid] = classGuid,
+            [MetadataKeys.Nefstat] = nefstat.Length > 0 ? nefstat : null,
+            [MetadataKeys.Session] = session.Length > 0 ? session : null,
+            [MetadataKeys.SchoolCode] = schoolCode.Length > 0 ? schoolCode : null,
+            [MetadataKeys.SchoolName] = schoolName,
+            [MetadataKeys.SchoolYear] = schoolYear,
+            [MetadataKeys.Level] = level,
+            [MetadataKeys.Section] = section,
+        };
+    }
+
+    public static Dictionary<string, string?> ReadL2Header(IXLWorksheet sheet, string path)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        string? fileMonth = ExtractMonthFromFileName(path);
+        string? cellMonth = ParseArabicMonth(sheet.Cell("C7").GetString())?.ToString(CultureInfo.InvariantCulture);
+
+        if (fileMonth != null && cellMonth != null && !string.Equals(fileMonth, cellMonth, StringComparison.Ordinal))
+        {
+            throw new ImportTemplateException(
+                $"Month in filename ({fileMonth}) does not match month in cell C7 ({cellMonth}).");
+        }
+
+        string month = fileMonth ?? cellMonth
+            ?? throw new ImportTemplateException("لا يمكن تحديد الشهر في ملف ملخص الغياب الشهري (L2).");
+
+        string? classGuid = ExtractGuidFromFileName(path);
+        string schoolName = ImportNormalizer.Text(sheet.Cell("C5").GetString());
+        string schoolYear = ImportNormalizer.Text(sheet.Cell("H5").GetString());
+        string level = ImportNormalizer.Text(sheet.Cell("C6").GetString());
+        string section = ImportNormalizer.Text(sheet.Cell("H6").GetString());
+
+        return new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+        {
+            [MetadataKeys.Layout] = LayoutL2,
+            [MetadataKeys.Month] = month,
+            [MetadataKeys.ClassGuid] = classGuid,
+            [MetadataKeys.Nefstat] = null,
+            [MetadataKeys.Session] = null,
+            [MetadataKeys.SchoolCode] = null,
+            [MetadataKeys.SchoolName] = schoolName,
+            [MetadataKeys.SchoolYear] = schoolYear,
+            [MetadataKeys.Level] = level,
+            [MetadataKeys.Section] = section,
+        };
+    }
+
+    public static Dictionary<string, string?> ReadL3Header(IXLWorksheet sheet, string path)
+    {
+        ArgumentNullException.ThrowIfNull(sheet);
+        ArgumentException.ThrowIfNullOrWhiteSpace(path);
+
+        string? classGuid = ExtractGuidFromFileName(path);
+        string schoolName = ImportNormalizer.Text(sheet.Cell("D6").GetString());
+        string schoolYear = ImportNormalizer.Text(sheet.Cell("G6").GetString());
+        string level = ImportNormalizer.Text(sheet.Cell("D8").GetString());
+        string section = ImportNormalizer.Text(sheet.Cell("G8").GetString());
+
+        return new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+        {
+            [MetadataKeys.Layout] = LayoutL3,
+            [MetadataKeys.Month] = null,
+            [MetadataKeys.ClassGuid] = classGuid,
+            [MetadataKeys.Nefstat] = null,
+            [MetadataKeys.Session] = null,
+            [MetadataKeys.SchoolCode] = null,
+            [MetadataKeys.SchoolName] = schoolName,
+            [MetadataKeys.SchoolYear] = schoolYear,
+            [MetadataKeys.Level] = level,
+            [MetadataKeys.Section] = section,
+        };
+    }
+
     public static bool IsWorkbookFormatException(Exception exception) =>
         exception is ClosedXML.Excel.Exceptions.ClosedXMLException
             or DocumentFormat.OpenXml.Packaging.OpenXmlPackageException

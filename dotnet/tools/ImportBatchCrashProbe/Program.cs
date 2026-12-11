@@ -7,8 +7,11 @@
 using System.Globalization;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
+using Pencil2.Application.Grades;
 using Pencil2.Application.ImportCenter;
+using Pencil2.Application.ImportCenter.NotesCc;
 using Pencil2.Domain.Common;
+using Pencil2.Domain.Grading;
 using Pencil2.Domain.Importing;
 using Pencil2.Domain.Students;
 using Pencil2.Infrastructure.Audit;
@@ -23,8 +26,13 @@ internal static class Program
     private const int CrashExitCode = 17;
     private const string Year = "2026/2027";
     private const string Cycle = "qualifiant";
+    private const string GradesCycle = CycleCodes.Collegial;
+    private const string GradesSection = "1AC-1";
+    private const string GradesStudentCode = "G202600001";
+    private const string GradesStudentName = "أحمد بنعلي";
     private const long ActorId = 7;
     private const string FileName = "crash-probe.xlsx";
+    private const string GradesFileName = "notescc-crash-probe.xlsx";
 
     private static async Task<int> Main(string[] args)
     {
@@ -39,6 +47,12 @@ internal static class Program
             currentUser: new FixedCurrentUser());
         var scope = new AmbientDbScope(factory);
         var unit = new EfUnitOfWork(scope);
+
+        if (options.Scenario.StartsWith("grades-", StringComparison.Ordinal))
+        {
+            return await RunGradesScenarioAsync(options, factory, scope, unit).ConfigureAwait(false);
+        }
+
         IUnitOfWork batchUnit = options.Scenario == "before-started-commit"
             ? new CrashBeforeStartedCommitUnit(unit, options.MarkerPath)
             : unit;
@@ -48,7 +62,7 @@ internal static class Program
         IImportBatchStore batchStore = options.Scenario switch
         {
             "after-started" => new CrashAfterStartedStore(realStore, options.MarkerPath),
-            "before-data-commit" => new CrashAfterStatusWriteStore(realStore, scope, options.MarkerPath),
+            "before-data-commit" => new CrashAfterStatusWriteStore(realStore, scope, options.MarkerPath, "before-data-commit"),
             _ => realStore,
         };
 
@@ -115,6 +129,107 @@ internal static class Program
         return 19;
     }
 
+    private static async Task<int> RunGradesScenarioAsync(
+        ProbeOptions options,
+        Pencil2DbContextFactory factory,
+        AmbientDbScope scope,
+        EfUnitOfWork unit)
+    {
+        var realStore = new EfImportBatchStore(factory, scope, unit);
+        var audit = new EfImportAuditSink(factory, TimeProvider.System, scope);
+        IImportBatchStore batchStore = options.Scenario == "grades-before-data-commit"
+            ? new CrashAfterStatusWriteStore(realStore, scope, options.MarkerPath, "grades-before-data-commit")
+            : realStore;
+
+        var actor = new FixedActorProvider(new ActorContext(
+            ActorId,
+            GradesCycle,
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Principal }));
+
+        var studentRepo = new EfStudentRepository(factory, ambient: scope);
+        var gradeStore = new EfGradeStore(factory, ambient: scope);
+        var gradeImportStore = new EfGradeImportStore(factory, ambient: scope);
+        var gradeService = new GradeService(gradeStore, actor);
+        var validator = new GradesValidator(studentRepo, gradeStore);
+        var committer = new GradesCommitter(gradeService, gradeImportStore, unit);
+
+        var pipeline = new ImportPipeline(
+            Array.Empty<IImportReader>(),
+            [validator],
+            [committer],
+            actor,
+            auditSink: audit,
+            unitOfWork: unit,
+            batchStore: batchStore);
+
+        bool partialScenario = options.Scenario == "grades-after-data-commit-partial";
+        var metadata = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase)
+        {
+            [NotesCcMetadataKeys.SubjectLabel] = "الرياضيات",
+            [NotesCcMetadataKeys.Session] = "الدورة الأولى",
+            [NotesCcMetadataKeys.Section] = GradesSection,
+            [NotesCcMetadataKeys.Markers] = partialScenario
+                ? "G:#1#;I:#2#"
+                : "G:#1#;I:#2#;K:#3#",
+            [NotesCcMetadataKeys.AssessmentHeaders] = partialScenario
+                ? "G:الفرض الأول;I:الفرض الثاني"
+                : "G:الفرض الأول;I:الفرض الثاني;K:الفرض الثالث",
+        };
+
+        var rowValues = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["code"] = GradesStudentCode,
+            ["full_name"] = GradesStudentName,
+            ["massar_id"] = "10001",
+            ["mark.EXAM_1"] = "15",
+            ["mark.EXAM_2"] = partialScenario ? "25" : "",
+        };
+        if (!partialScenario)
+        {
+            rowValues["mark.EXAM_3"] = "16";
+        }
+
+        ImportRow[] rows = [new ImportRow(18, rowValues)];
+        ImportContext context = new(Year, "PROBE", GradesCycle, ActorId);
+        ImportReviewReport review = await validator
+            .ValidateAsync(rows, GradesFileName, context, metadata)
+            .ConfigureAwait(false);
+        if (!review.CanCommit)
+        {
+            WriteMarker(options.MarkerPath, options.Scenario, 0, "review-blocked");
+            return 18;
+        }
+
+        ImportStageToken stage = pipeline.RegisterStageForTesting(
+            ImportKind.Grades, GradesFileName, rows, review, context, metadata);
+
+        (ImportCommitResult? result, ImportFailure? failure) = await pipeline
+            .CommitAsync(stage, changesConfirmed: true)
+            .ConfigureAwait(false);
+
+        if (options.Scenario is "grades-after-data-commit" or "grades-after-data-commit-partial")
+        {
+            if (result is null || failure is not null || !result.ImportBatchId.HasValue || !result.BatchId.HasValue)
+            {
+                WriteMarker(
+                    options.MarkerPath,
+                    options.Scenario,
+                    0,
+                    $"failed:{failure?.Code ?? "unknown"}");
+                return 18;
+            }
+
+            Crash(
+                options.MarkerPath,
+                options.Scenario,
+                result.ImportBatchId.Value,
+                string.Create(CultureInfo.InvariantCulture, $"committed:{result.BatchId.Value}"));
+        }
+
+        WriteMarker(options.MarkerPath, options.Scenario, 0, "missed");
+        return 19;
+    }
+
     private static void WriteMarker(string path, string scenario, long batchId, string detail) =>
         File.WriteAllText(
             path,
@@ -172,7 +287,8 @@ internal static class Program
     private sealed class CrashAfterStatusWriteStore(
         IImportBatchStore inner,
         AmbientDbScope scope,
-        string markerPath) : IImportBatchStore
+        string markerPath,
+        string scenario) : IImportBatchStore
     {
         public Task<long> CreateStartedAsync(
             ImportBatch batch,
@@ -187,7 +303,7 @@ internal static class Program
             bool completed = await inner.CompleteAsync(batchId, completion, ct).ConfigureAwait(false);
             if (completed && scope.HasActiveUnit)
             {
-                Crash(markerPath, "before-data-commit", batchId, "status-written");
+                Crash(markerPath, scenario, batchId, "status-written");
             }
 
             return completed;

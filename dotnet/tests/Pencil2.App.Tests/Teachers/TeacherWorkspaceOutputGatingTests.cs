@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Pencil2.App.Common.Documents;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
@@ -10,6 +12,7 @@ using Pencil2.App.Teachers.Documents;
 using Pencil2.App.Teachers.Views;
 using Pencil2.App.Tests.TestDoubles;
 using Pencil2.App.Tests.TestSupport;
+using Pencil2.App.Tests.Theming;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Calendar;
 using Pencil2.Application.Staff;
@@ -21,12 +24,29 @@ using Xunit;
 
 namespace Pencil2.App.Tests.Teachers;
 
+[Collection(WpfUiCollectionDefinition.Name)]
 public sealed class TeacherWorkspaceOutputGatingTests
 {
     private const string Year = "2025/2026";
     private const string Cycle = "secondary_collegial";
     private const int TeacherId = 7;
     private static readonly TimeProvider Clock = new AcademicYear2025Clock();
+
+    [Fact]
+    public async Task ArchivedTeacherOpensWithArchiveDateAndReadOnlyProfile()
+    {
+        Harness harness = new();
+        harness.Teachers.Teacher!.ArchivedAt = new DateTime(2026, 2, 9, 12, 0, 0, DateTimeKind.Local);
+        using TeacherWorkspaceViewModel workspace = harness.CreateViewModel(withEditor: true);
+
+        Assert.True(await workspace.LoadAsync(TeacherId, Year, Cycle));
+
+        Assert.Equal(TeacherId, workspace.TeacherId);
+        Assert.True(workspace.IsArchived);
+        Assert.Contains("09/02/2026", workspace.ArchiveDateLabel, StringComparison.Ordinal);
+        Assert.False(workspace.SaveProfileCommand.CanExecute(null));
+        Assert.False(workspace.OpenEditorCommand.CanExecute(null));
+    }
 
     [Fact]
     public async Task TeacherOpensInsideDirectoryAndReturnPreservesFiltersPageAndSelection()
@@ -96,6 +116,135 @@ public sealed class TeacherWorkspaceOutputGatingTests
         Assert.False(directory.IsWorkspaceOpen);
         Assert.False(((IDirtyAware)directory).IsDirty);
         Assert.Equal("مغربية", harness.Profiles.Current?.Data.Nationality);
+    }
+
+    [Fact]
+    public async Task WorkspaceEditorKeepsKeyboardFocusInsideAndRestoresItAfterCancelAndSave()
+    {
+        await WpfTestApp.Run(async () =>
+        {
+            Harness harness = new();
+            harness.Teachers.Teacher!.FunctionCode = " e001 ";
+            using TeacherWorkspaceViewModel workspace = harness.CreateViewModel(withEditor: true);
+            Assert.True(await workspace.LoadAsync(TeacherId, Year, Cycle));
+            var view = new TeacherWorkspaceView { DataContext = workspace };
+            var window = new Window
+            {
+                Content = view,
+                Width = 1024,
+                Height = 720,
+                Left = -10000,
+                Top = -10000,
+                ShowInTaskbar = false,
+                ShowActivated = false,
+            };
+
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+                var opener = Assert.IsType<Button>(view.FindName("EditTeacherButton"));
+                Assert.True(opener.Focus());
+
+                await workspace.OpenEditorCommand.ExecuteAsync(null);
+                await view.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+
+                Assert.True(workspace.IsEditorOpen);
+                Assert.False(opener.IsEnabled);
+                var overlay = Assert.IsType<TeacherEditorModal>(view.FindName("EditorModalOverlay"));
+                var editorView = Assert.IsType<TeacherEditorView>(overlay.FindName("EditorView"));
+                var name = Assert.IsType<TextBox>(editorView.FindName("FullNameTextBox"));
+                Assert.Same(name, Keyboard.FocusedElement);
+                var function = Assert.IsType<ComboBox>(editorView.FindName("FunctionComboBox"));
+                Assert.Equal("E001", function.SelectedValue);
+                function.SelectedItem = Assert.Single(function.Items.OfType<TeacherFunctionOption>(), option => option.Code is null);
+                Assert.Null(workspace.Editor?.FunctionCode);
+                for (int step = 0; step < 10; step++)
+                {
+                    var focused = Assert.IsAssignableFrom<UIElement>(Keyboard.FocusedElement);
+                    focused.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+                    Assert.True(editorView.IsKeyboardFocusWithin);
+                }
+
+                workspace.CloseEditorCommand.Execute(null);
+                await view.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+
+                Assert.False(workspace.IsEditorOpen);
+                Assert.Same(opener, Keyboard.FocusedElement);
+
+                Assert.True(opener.Focus());
+                await workspace.OpenEditorCommand.ExecuteAsync(null);
+                await view.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+                overlay = Assert.IsType<TeacherEditorModal>(view.FindName("EditorModalOverlay"));
+                editorView = Assert.IsType<TeacherEditorView>(overlay.FindName("EditorView"));
+                name = Assert.IsType<TextBox>(editorView.FindName("FullNameTextBox"));
+                name.Text = "فاطمة الزهراء المعدلة";
+
+                await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)workspace.Editor!.SaveCommand)
+                    .ExecuteAsync(null);
+                await view.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ApplicationIdle);
+
+                Assert.False(workspace.IsEditorOpen);
+                Assert.False(workspace.IsBusy);
+                Assert.Same(opener, Keyboard.FocusedElement);
+                Assert.Equal("فاطمة الزهراء المعدلة", harness.Teachers.Teacher?.FullName);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public async Task ClosingWorkspaceDuringEditorLoadCancelsTheStaleOpen()
+    {
+        Harness harness = new();
+        using TeacherWorkspaceViewModel workspace = harness.CreateViewModel(withEditor: true);
+        Assert.True(await workspace.LoadAsync(TeacherId, Year, Cycle));
+        var loading = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        using var release = new ManualResetEventSlim();
+        harness.Teachers.BeforeFind = _ =>
+        {
+            loading.SetResult();
+            release.Wait();
+        };
+        int closeRequests = 0;
+        workspace.CloseRequested += (_, _) => closeRequests++;
+
+        Task opening = workspace.OpenEditorCommand.ExecuteAsync(null);
+        try
+        {
+            await loading.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.True(workspace.CloseCommand.CanExecute(null));
+
+            workspace.CloseCommand.Execute(null);
+            Assert.Equal(1, closeRequests);
+            Assert.False(workspace.OpenEditorCommand.CanExecute(null));
+        }
+        finally
+        {
+            harness.Teachers.BeforeFind = null;
+            release.Set();
+            await opening;
+        }
+
+        Assert.False(workspace.IsEditorOpen);
+        Assert.Null(workspace.StatusMessage);
+
+        harness.Teachers.Teacher = new Teacher
+        {
+            Id = 8,
+            SchoolYear = Year,
+            FullName = "أستاذ جديد",
+            Active = true,
+        };
+        Assert.True(await workspace.LoadAsync(8, Year, Cycle));
+        await workspace.OpenEditorCommand.ExecuteAsync(null);
+
+        Assert.True(workspace.IsEditorOpen);
+        Assert.Equal(8, workspace.TeacherId);
+        Assert.Equal("أستاذ جديد", workspace.Editor?.FullName);
     }
 
     private static void AssertDirectoryPresentation(TeachersViewModel directory, bool profileVisible)
@@ -452,6 +601,38 @@ public sealed class TeacherWorkspaceOutputGatingTests
         Assert.Equal(0, harness.Profiles.SaveCount);
         Assert.Contains("غير صالحة", vm.StatusMessage ?? string.Empty, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task ArabicIndicNumbersAreAcceptedInWorkspaceProfileSave()
+    {
+        Harness harness = new();
+        TeacherWorkspaceViewModel vm = harness.CreateViewModel();
+        Assert.True(await vm.LoadAsync(TeacherId, Year, Cycle));
+
+        vm.WeeklySupportHoursText = "٢٫٥";
+        vm.ChildrenCountText = "٣";
+        await ((CommunityToolkit.Mvvm.Input.IAsyncRelayCommand)vm.SaveProfileCommand).ExecuteAsync(null);
+
+        Assert.Equal(1, harness.Profiles.SaveCount);
+        Assert.NotNull(harness.Profiles.Current);
+        Assert.Equal(2.5, harness.Profiles.Current.Data.WeeklySupportHours);
+        Assert.Equal(3, harness.Profiles.Current.Data.ChildrenCount);
+    }
+
+    [Fact]
+    public async Task WorkspaceIsDirtyReflectsHasPendingChanges()
+    {
+        Harness harness = new();
+        TeacherWorkspaceViewModel vm = harness.CreateViewModel();
+        Assert.True(await vm.LoadAsync(TeacherId, Year, Cycle));
+        Assert.False(((Pencil2.App.Navigation.IDirtyAware)vm).IsDirty);
+
+        vm.Notes = "تعديل غير محفوظ";
+
+        Assert.True(vm.HasPendingChanges);
+        Assert.True(((Pencil2.App.Navigation.IDirtyAware)vm).IsDirty);
+    }
+
     private sealed class Harness
     {
         public FakeTeacherRepository Teachers { get; } = new();
@@ -483,7 +664,7 @@ public sealed class TeacherWorkspaceOutputGatingTests
             Roster.Sections.Add(new TeacherRosterSection("2APIC-1", "2APIC", "الثانية إعدادي", 28));
         }
 
-        public TeacherWorkspaceViewModel CreateViewModel()
+        public TeacherWorkspaceViewModel CreateViewModel(bool withEditor = false)
         {
             TestActorProvider actor = TestActorProvider.Admin(Cycle);
             var guard = new AcademicWriteGuard(
@@ -492,12 +673,16 @@ public sealed class TeacherWorkspaceOutputGatingTests
                 Teachers, Profiles, actor, guard, clock: Clock);
             var teaching = new TeacherTeachingDataService(
                 Teachers, Timetable, Roster, Profiles);
+            var errors = new RecordingErrorSink();
+            TeacherEditorViewModel? editor = withEditor
+                ? new TeacherEditorViewModel(new TeacherService(Teachers, actor, Clock, guard: guard), errors, clock: Clock)
+                : null;
             return new TeacherWorkspaceViewModel(
                 profiles,
                 teaching,
                 detail: null,
-                editor: null,
-                new RecordingErrorSink(),
+                editor,
+                errors,
                 messages: null,
                 identity: null,
                 documents: Documents,
@@ -508,9 +693,14 @@ public sealed class TeacherWorkspaceOutputGatingTests
     private sealed class FakeTeacherRepository : ITeacherRepository
     {
         public Teacher? Teacher { get; set; }
+        public Action<int>? BeforeFind { get; set; }
         public IReadOnlyList<Teacher> List(string schoolYear, CancellationToken ct = default) =>
             Teacher is not null && Teacher.SchoolYear == schoolYear ? [Teacher] : [];
-        public Teacher? Find(int id, CancellationToken ct = default) => Teacher?.Id == id ? Teacher : null;
+        public Teacher? Find(int id, CancellationToken ct = default)
+        {
+            BeforeFind?.Invoke(id);
+            return Teacher?.Id == id ? Teacher : null;
+        }
         public int Add(Teacher teacher, CancellationToken ct = default)
         {
             Teacher = teacher;
@@ -520,6 +710,7 @@ public sealed class TeacherWorkspaceOutputGatingTests
         public void Update(Teacher teacher, DateTime? expectedUpdatedAt, CancellationToken ct = default) => Teacher = teacher;
         public void SoftDelete(int id, CancellationToken ct = default) { }
         public int SoftDeleteByYear(string schoolYear, CancellationToken ct = default) => 0;
+        public IReadOnlyList<Teacher> ListActiveForCycle(string schoolYear, string cycleCode, CancellationToken ct = default) => [];
     }
 
     private sealed class FakeProfileRepository : ITeacherProfileDetailsRepository

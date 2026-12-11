@@ -62,6 +62,8 @@ public sealed class TeacherServiceClosedYearTests
         }
 
         public int SoftDeleteByYear(string schoolYear, CancellationToken ct = default) => 0;
+        public IReadOnlyList<Teacher> ListActiveForCycle(string schoolYear, string cycleCode, CancellationToken ct = default) => [];
+        public void Update(Teacher teacher, DateTime? expectedUpdatedAt, CancellationToken ct = default) => Update(teacher, ct);
     }
 
     private static (TeacherService Service, FakeTeacherRepository Repo) CreateService()
@@ -227,5 +229,75 @@ public sealed class TeacherServiceClosedYearTests
 
         IReadOnlyList<TeacherListItem> queue = service.ReviewQueue(ClosedYear);
         Assert.Single(queue);
+    }
+
+    [Fact]
+    public void OmittingGuardDefaultsToFailClosed()
+    {
+        var repo = new FakeTeacherRepository();
+        var actor = new StubActorProvider(Admin);
+        var service = new TeacherService(repo, actor);
+
+        BusinessRuleException ex = Assert.Throws<BusinessRuleException>(() =>
+            service.Add(Upsert(ActiveYear)));
+
+        Assert.Equal(AcademicWriteGuardErrorCodes.YearClosed, ex.Code);
+        Assert.Empty(repo.Added);
+    }
+
+    [Fact]
+    public async Task CaptureCorrectionValidatesNullInputsWithoutNullReference()
+    {
+        var (service, _) = CreateService();
+
+        await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            service.CaptureCorrectionAsync(1, null!, DateTime.UtcNow));
+
+        BusinessRuleException missingName = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            service.CaptureCorrectionAsync(1, new TeacherUpsert(null!, ClosedYear, null, null, null, null, null), DateTime.UtcNow));
+        Assert.Equal("INVALID_RECORD", missingName.Code);
+
+        BusinessRuleException missingYear = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            service.CaptureCorrectionAsync(1, new TeacherUpsert("أستاذ", null!, null, null, null, null, null), DateTime.UtcNow));
+        Assert.Equal("INVALID_SCHOOL_YEAR", missingYear.Code);
+    }
+
+    [Fact]
+    public async Task CorrectHistoricalTeacherRejectsNullFieldsAndReasonWithoutNullReference()
+    {
+        var (service, _) = CreateService();
+        var clock = new FixedTestClock(new DateTimeOffset(2026, 11, 4, 12, 0, 0, TimeSpan.Zero));
+        var session = new CorrectionSession(Admin);
+        var execution = new CorrectionExecution(session, clock);
+
+        var validRequest = new TeacherCorrectionRequest(
+            1,
+            new TeacherUpsert("أستاذ", ClosedYear, null, null, null, null, null),
+            DateTime.UtcNow,
+            ActorCycle,
+            string.Empty);
+
+        async Task RunWithConfirmationAsync(TeacherCorrectionRequest request)
+        {
+            using PendingCorrection pending = execution.Prepare(TeacherCorrection.For(validRequest, ActorCycle));
+            using ConfirmedCorrection confirmed = pending.Confirm("سبب صحيح");
+            await confirmed.ExecuteAsync(token => service.CorrectHistoricalTeacherAsync(request, token));
+        }
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            RunWithConfirmationAsync(validRequest with { Fields = null! }));
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            RunWithConfirmationAsync(validRequest with { Reason = null! }));
+
+        BusinessRuleException invalidFields = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            RunWithConfirmationAsync(validRequest with { Fields = new TeacherUpsert(null!, ClosedYear, null, null, null, null, null) }));
+        Assert.Equal("INVALID_RECORD", invalidFields.Code);
+    }
+
+    private sealed class CorrectionSession(ActorContext current) : ICorrectionSession
+    {
+        public ActorContext Current => current;
+        public CorrectionSessionStamp CorrectionStamp { get; } = new(1, 1, ClosedYear);
     }
 }

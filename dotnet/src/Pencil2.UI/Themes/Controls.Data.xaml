@@ -237,6 +237,18 @@
     <Setter Property="HorizontalContentAlignment" Value="Center" />
   </Style>
 
+  <Style x:Key="Ui.DataGrid.KeyboardHeader" TargetType="DataGridColumnHeader"
+         BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
+    <Setter Property="Focusable" Value="True" />
+    <Setter Property="IsTabStop" Value="True" />
+    <Setter Property="FocusVisualStyle" Value="{StaticResource Ui.FocusVisual}" />
+  </Style>
+
+  <Style x:Key="Ui.DataGrid.KeyboardCenteredHeader" TargetType="DataGridColumnHeader"
+         BasedOn="{StaticResource Ui.DataGrid.KeyboardHeader}">
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+  </Style>
+
   <Style TargetType="DataGridRowHeader">
     <Setter Property="Background" Value="{DynamicResource Pencil.SurfaceAlt}" />
     <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMuted}" />
@@ -401,6 +413,27 @@
 
   <Style x:Key="Ui.DataGrid.Comfortable" TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
     <Setter Property="MinRowHeight" Value="{DynamicResource Pencil.RowHeightComfortable}" />
+  </Style>
+
+  <!-- Borderless DataGrid designed to sit inside a Ui.TableCard below a header strip. -->
+  <Style x:Key="Ui.DataGrid.Embedded" TargetType="DataGrid" BasedOn="{StaticResource {x:Type DataGrid}}">
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="0" />
+    <Setter Property="MinRowHeight" Value="38" />
+    <Setter Property="Template">
+      <Setter.Value>
+        <ControlTemplate TargetType="DataGrid">
+          <Border Background="{TemplateBinding Background}"
+                  BorderThickness="0"
+                  SnapsToDevicePixels="True">
+            <ScrollViewer x:Name="DG_ScrollViewer" Focusable="False"
+                          Template="{StaticResource Ui.DataGridScrollViewerTemplate}">
+              <ItemsPresenter SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}" />
+            </ScrollViewer>
+          </Border>
+        </ControlTemplate>
+      </Setter.Value>
+    </Setter>
   </Style>
 
   <!-- Element styles for numeric/date/code columns: centered and LTR so separators do not reorder -->

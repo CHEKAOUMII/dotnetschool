@@ -15,7 +15,7 @@ namespace Pencil2.Infrastructure.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.12");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
 
             modelBuilder.Entity("Pencil2.Domain.Absences.Absence", b =>
                 {
@@ -998,6 +998,10 @@ namespace Pencil2.Infrastructure.Migrations
                     b.ToTable("grade_import_changes", null, t =>
                         {
                             t.HasCheckConstraint("CK_grade_import_changes_action", "action IN ('insert','update')");
+
+                            t.HasCheckConstraint("CK_grade_import_changes_new_value", "(new_grade IS NULL OR (typeof(new_grade) IN ('integer','real') AND new_grade BETWEEN 0 AND 20)) AND (new_absence IS NULL OR (new_absence = 'justified' AND new_grade IS NULL))");
+
+                            t.HasCheckConstraint("CK_grade_import_changes_old_value", "(old_grade IS NULL OR (typeof(old_grade) IN ('integer','real') AND old_grade BETWEEN 0 AND 20)) AND (old_absence IS NULL OR (old_absence = 'justified' AND old_grade IS NULL))");
                         });
                 });
 
@@ -1094,6 +1098,7 @@ namespace Pencil2.Infrastructure.Migrations
                         .HasColumnName("teacher_resolution");
 
                     b.Property<string>("UpdatedAt")
+                        .IsConcurrencyToken()
                         .IsRequired()
                         .HasColumnType("TEXT")
                         .HasColumnName("updated_at");
@@ -1138,7 +1143,13 @@ namespace Pencil2.Infrastructure.Migrations
                         .HasDatabaseName("ix_grades_identity_active")
                         .HasFilter("subject_code IS NOT NULL AND assessment IS NOT NULL AND semester IS NOT NULL AND deleted_at IS NULL");
 
-                    b.ToTable("grades", (string)null);
+                    b.HasIndex("SchoolYear", "CycleCode", "Section", "StudentCode", "Subject", "Semester")
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("grades", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_grades_mark_absence", "(grade IS NULL OR (typeof(grade) IN ('integer','real') AND grade BETWEEN 0 AND CASE WHEN cycle_code = 'primary' THEN 10 ELSE 20 END)) AND (absence IS NULL OR (absence = 'justified' AND grade IS NULL))");
+                        });
                 });
 
             modelBuilder.Entity("Pencil2.Domain.Identity.LoginAttemptRow", b =>
@@ -1370,12 +1381,19 @@ namespace Pencil2.Infrastructure.Migrations
 
                     b.HasIndex("CycleCode");
 
-                    b.HasIndex("GradeBatchId");
+                    b.HasIndex("GradeBatchId", "SchoolYear", "CycleCode");
 
                     b.HasIndex("SchoolYear", "CycleCode", "StartedAtUtc")
                         .HasDatabaseName("ix_import_batches_school_year_cycle_code_started_at_utc");
 
-                    b.ToTable("import_batches", (string)null);
+                    b.HasIndex(new[] { "GradeBatchId" }, "ix_import_batches_grade_batch_id_unique")
+                        .IsUnique()
+                        .HasFilter("grade_batch_id IS NOT NULL");
+
+                    b.ToTable("import_batches", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_import_batches_grade_batch_scope", "grade_batch_id IS NULL OR (school_year IS NOT NULL AND cycle_code IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("Pencil2.Domain.Issuance.CalculationIssuanceRecord", b =>
@@ -2522,6 +2540,13 @@ namespace Pencil2.Infrastructure.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("exam_weight_bps");
 
+                    b.Property<string>("LevelCode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("TEXT")
+                        .HasDefaultValue("*")
+                        .HasColumnName("level_code");
+
                     b.Property<string>("Reason")
                         .HasColumnType("TEXT")
                         .HasColumnName("reason");
@@ -2555,7 +2580,9 @@ namespace Pencil2.Infrastructure.Migrations
 
                     b.HasIndex("SubjectCode");
 
-                    b.HasIndex("RuleSetId", "CycleCode", "SubjectCode", "Source")
+                    b.HasIndex("LevelCode", "CycleCode");
+
+                    b.HasIndex("RuleSetId", "CycleCode", "LevelCode", "SubjectCode", "Source")
                         .IsUnique()
                         .HasFilter("deleted_at IS NULL");
 
@@ -3079,6 +3106,234 @@ namespace Pencil2.Infrastructure.Migrations
                     b.ToTable("student_risk_snapshot", (string)null);
                 });
 
+            modelBuilder.Entity("Pencil2.Domain.Staff.WorkCertificate", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Cadre")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cadre");
+
+                    b.Property<string>("Cin")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cin")
+                        .HasAnnotation("Audit:Redacted", true);
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("EmployeeName")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("employee_name")
+                        .HasAnnotation("Audit:Redacted", true);
+
+                    b.Property<string>("Function")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("function");
+
+                    b.Property<string>("Gender")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("gender")
+                        .HasAnnotation("Audit:Redacted", true);
+
+                    b.Property<string>("HireDate")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("hire_date");
+
+                    b.Property<DateOnly>("IssueDate")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("issue_date");
+
+                    b.Property<string>("Language")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("language");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("number");
+
+                    b.Property<string>("Ppr")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("ppr")
+                        .HasAnnotation("Audit:Redacted", true);
+
+                    b.Property<string>("SchoolYear")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("school_year");
+
+                    b.Property<int>("TeacherId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("teacher_id");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TeacherId", "SchoolYear");
+
+                    b.HasIndex("SchoolYear", "Number", "Language")
+                        .IsUnique();
+
+                    b.ToTable("work_certificates", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_work_certificates_language", "language IN ('Arabic','French')");
+
+                            t.HasCheckConstraint("CK_work_certificates_number", "typeof(number) = 'integer' AND number BETWEEN 1 AND 999999999");
+                        });
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Students.SchoolFileLetter", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BatchId")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("batch_id");
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("DispatchReference")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("dispatch_reference");
+
+                    b.Property<DateOnly?>("DispatchedOn")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("dispatched_on");
+
+                    b.Property<DateOnly?>("IncomingRequestDate")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("incoming_request_date");
+
+                    b.Property<string>("IncomingRequestReference")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("incoming_request_reference");
+
+                    b.Property<bool>("IsAuthoritative")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("is_authoritative");
+
+                    b.Property<string>("IssuanceKind")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("issuance_kind");
+
+                    b.Property<DateOnly>("LetterDate")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("letter_date");
+
+                    b.Property<string>("ReceiptReference")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("receipt_reference");
+
+                    b.Property<DateOnly?>("ReceivedOn")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("received_on");
+
+                    b.Property<string>("RecipientAcademy")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("recipient_academy");
+
+                    b.Property<string>("RecipientDirectorate")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("recipient_directorate");
+
+                    b.Property<string>("RecipientSchool")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("recipient_school");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("reference");
+
+                    b.Property<string>("Section")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("section");
+
+                    b.Property<string>("StudentCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("student_code")
+                        .HasAnnotation("Audit:Redacted", true);
+
+                    b.Property<string>("StudentName")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("student_name")
+                        .HasAnnotation("Audit:Redacted", true);
+
+                    b.Property<int?>("SupersedesLetterId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("supersedes_letter_id");
+
+                    b.Property<int>("TransferId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("transfer_id");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TransferId");
+
+                    b.HasIndex("BatchId", "TransferId")
+                        .IsUnique();
+
+                    b.HasIndex("SupersedesLetterId", "TransferId");
+
+                    b.HasIndex(new[] { "SupersedesLetterId" }, "ix_school_file_letters_supersedes_letter_id_active")
+                        .IsUnique()
+                        .HasFilter("supersedes_letter_id IS NOT NULL AND deleted_at IS NULL");
+
+                    b.HasIndex(new[] { "TransferId" }, "ix_school_file_letters_transfer_authoritative_active")
+                        .IsUnique()
+                        .HasFilter("is_authoritative = 1 AND deleted_at IS NULL");
+
+                    b.ToTable("school_file_letters", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_school_file_letters_authoritative", "is_authoritative IN (0, 1)");
+
+                            t.HasCheckConstraint("CK_school_file_letters_issuance_kind", "issuance_kind IN ('initial','renewal','correction')");
+
+                            t.HasCheckConstraint("CK_school_file_letters_lineage", "(issuance_kind = 'initial' AND supersedes_letter_id IS NULL) OR (issuance_kind IN ('renewal','correction') AND supersedes_letter_id IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_school_file_letters_no_self_supersede", "supersedes_letter_id IS NULL OR supersedes_letter_id <> id");
+                        });
+                });
+
             modelBuilder.Entity("Pencil2.Domain.Students.Student", b =>
                 {
                     b.Property<int>("Id")
@@ -3086,19 +3341,26 @@ namespace Pencil2.Infrastructure.Migrations
                         .HasColumnType("INTEGER")
                         .HasColumnName("id");
 
+                    b.Property<string>("ArchivedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("archived_at");
+
                     b.Property<DateOnly?>("BirthDate")
                         .HasColumnType("TEXT")
-                        .HasColumnName("birth_date");
+                        .HasColumnName("birth_date")
+                        .HasAnnotation("Audit:Redacted", true);
 
                     b.Property<string>("BirthPlace")
                         .IsRequired()
                         .HasColumnType("TEXT")
-                        .HasColumnName("birth_place");
+                        .HasColumnName("birth_place")
+                        .HasAnnotation("Audit:Redacted", true);
 
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasColumnType("TEXT")
-                        .HasColumnName("code");
+                        .HasColumnName("code")
+                        .HasAnnotation("Audit:Redacted", true);
 
                     b.Property<string>("CreatedAt")
                         .IsRequired()
@@ -3116,12 +3378,14 @@ namespace Pencil2.Infrastructure.Migrations
 
                     b.Property<string>("FamilyName")
                         .HasColumnType("TEXT")
-                        .HasColumnName("family_name");
+                        .HasColumnName("family_name")
+                        .HasAnnotation("Audit:Redacted", true);
 
                     b.Property<string>("FullName")
                         .IsRequired()
                         .HasColumnType("TEXT")
-                        .HasColumnName("full_name");
+                        .HasColumnName("full_name")
+                        .HasAnnotation("Audit:Redacted", true);
 
                     b.Property<string>("Gender")
                         .HasColumnType("TEXT")
@@ -3134,7 +3398,8 @@ namespace Pencil2.Infrastructure.Migrations
 
                     b.Property<string>("NormalizedFullName")
                         .HasColumnType("TEXT")
-                        .HasColumnName("normalized_full_name");
+                        .HasColumnName("normalized_full_name")
+                        .HasAnnotation("Audit:Redacted", true);
 
                     b.Property<int?>("NormalizerVersion")
                         .HasColumnType("INTEGER")
@@ -3307,6 +3572,137 @@ namespace Pencil2.Infrastructure.Migrations
                     b.HasIndex("StudentId", "SchoolYear");
 
                     b.ToTable("student_movements", (string)null);
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Students.StudentTransfer", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("id");
+
+                    b.Property<DateOnly?>("CertificateDate")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("certificate_date");
+
+                    b.Property<string>("CertificateNumber")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("certificate_number")
+                        .HasAnnotation("Audit:Redacted", true);
+
+                    b.Property<string>("CreatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("created_at");
+
+                    b.Property<string>("CycleCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("cycle_code");
+
+                    b.Property<string>("DeletedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("deleted_at");
+
+                    b.Property<string>("Direction")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("direction");
+
+                    b.Property<string>("FamilyName")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("family_name")
+                        .HasAnnotation("Audit:Redacted", true);
+
+                    b.Property<string>("GivenName")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("given_name")
+                        .HasAnnotation("Audit:Redacted", true);
+
+                    b.Property<string>("Level")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("level");
+
+                    b.Property<int?>("MovementId")
+                        .HasColumnType("INTEGER")
+                        .HasColumnName("movement_id");
+
+                    b.Property<string>("OriginSchool")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("origin_school")
+                        .HasAnnotation("Audit:Redacted", true);
+
+                    b.Property<string>("OtherAcademy")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("other_academy")
+                        .HasAnnotation("Audit:Redacted", true);
+
+                    b.Property<string>("OtherDirectorate")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("other_directorate")
+                        .HasAnnotation("Audit:Redacted", true);
+
+                    b.Property<string>("ReceivingSchool")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("receiving_school")
+                        .HasAnnotation("Audit:Redacted", true);
+
+                    b.Property<DateOnly?>("RequestDate")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("request_date");
+
+                    b.Property<string>("RequestNumber")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("request_number")
+                        .HasAnnotation("Audit:Redacted", true);
+
+                    b.Property<string>("SchoolYear")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("school_year");
+
+                    b.Property<string>("StudentCode")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("student_code")
+                        .HasAnnotation("Audit:Redacted", true);
+
+                    b.Property<DateOnly>("TransferDate")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("transfer_date");
+
+                    b.Property<string>("TransferType")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("transfer_type");
+
+                    b.Property<string>("UpdatedAt")
+                        .IsRequired()
+                        .HasColumnType("TEXT")
+                        .HasColumnName("updated_at");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CycleCode");
+
+                    b.HasIndex("MovementId")
+                        .IsUnique()
+                        .HasFilter("movement_id IS NOT NULL AND deleted_at IS NULL");
+
+                    b.HasIndex("MovementId", "SchoolYear", "CycleCode");
+
+                    b.HasIndex("SchoolYear", "CycleCode", "Direction", "StudentCode", "TransferDate")
+                        .IsUnique()
+                        .HasFilter("deleted_at IS NULL");
+
+                    b.ToTable("student_massar_transfers", (string)null);
                 });
 
             modelBuilder.Entity("Pencil2.Domain.Teachers.CompensationSession", b =>
@@ -3702,6 +4098,10 @@ namespace Pencil2.Infrastructure.Migrations
                     b.Property<string>("Address")
                         .HasColumnType("TEXT")
                         .HasColumnName("address");
+
+                    b.Property<string>("ArchivedAt")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("archived_at");
 
                     b.Property<string>("BirthDate")
                         .HasColumnType("TEXT")
@@ -4504,7 +4904,8 @@ namespace Pencil2.Infrastructure.Migrations
 
                     b.HasOne("Pencil2.Domain.Grading.GradeImportBatch", null)
                         .WithMany()
-                        .HasForeignKey("GradeBatchId")
+                        .HasForeignKey("GradeBatchId", "SchoolYear", "CycleCode")
+                        .HasPrincipalKey("Id", "SchoolYear", "CycleCode")
                         .OnDelete(DeleteBehavior.Restrict);
                 });
 
@@ -4658,6 +5059,12 @@ namespace Pencil2.Infrastructure.Migrations
                         .HasForeignKey("SubjectCode")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Pencil2.Domain.Lookups.EducationLevel", null)
+                        .WithMany()
+                        .HasForeignKey("LevelCode", "CycleCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Pencil2.Domain.Lookups.TeacherAlias", b =>
@@ -4738,6 +5145,31 @@ namespace Pencil2.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Pencil2.Domain.Staff.WorkCertificate", b =>
+                {
+                    b.HasOne("Pencil2.Domain.Teachers.Teacher", null)
+                        .WithMany()
+                        .HasForeignKey("TeacherId", "SchoolYear")
+                        .HasPrincipalKey("Id", "SchoolYear")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Students.SchoolFileLetter", b =>
+                {
+                    b.HasOne("Pencil2.Domain.Students.StudentTransfer", null)
+                        .WithMany()
+                        .HasForeignKey("TransferId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Pencil2.Domain.Students.SchoolFileLetter", null)
+                        .WithMany()
+                        .HasForeignKey("SupersedesLetterId", "TransferId")
+                        .HasPrincipalKey("Id", "TransferId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
             modelBuilder.Entity("Pencil2.Domain.Students.Student", b =>
                 {
                     b.HasOne("Pencil2.Domain.Lookups.Cycle", null)
@@ -4771,6 +5203,21 @@ namespace Pencil2.Infrastructure.Migrations
                         .HasPrincipalKey("Id", "SchoolYear")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Pencil2.Domain.Students.StudentTransfer", b =>
+                {
+                    b.HasOne("Pencil2.Domain.Lookups.Cycle", null)
+                        .WithMany()
+                        .HasForeignKey("CycleCode")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Pencil2.Domain.Students.StudentMovement", null)
+                        .WithMany()
+                        .HasForeignKey("MovementId", "SchoolYear", "CycleCode")
+                        .HasPrincipalKey("Id", "SchoolYear", "CycleCode")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Pencil2.Domain.Teachers.CompensationSession", b =>

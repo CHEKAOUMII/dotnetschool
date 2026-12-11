@@ -32,6 +32,9 @@ public partial class UnlockWindow : Window
     {
         bool recovery = UseRecovery.IsChecked == true;
         string secret = recovery ? RecoveryBox.Text : SecretBox.Password;
+        // Clear the secret controls immediately after reading them.
+        SecretBox.Clear();
+        RecoveryBox.Clear();
         if (string.IsNullOrWhiteSpace(secret))
         {
             ErrorText.Text = StartupCoordinator.DescribeUnlockFailure(new ArgumentException("Secret is required."), _localizer);

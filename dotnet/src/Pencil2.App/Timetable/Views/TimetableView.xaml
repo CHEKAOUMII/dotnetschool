@@ -45,41 +45,13 @@
       </Border>
     </DataTemplate>
 
-    <DataTemplate x:Key="OutputAndImportToolbar">
-      <WrapPanel VerticalAlignment="Center">
-        <Border Width="1" Height="20" Background="{DynamicResource Pencil.Border}" Margin="8,0" VerticalAlignment="Center" />
-        <Button Style="{StaticResource Ui.Button.Toolbar}" MinHeight="{DynamicResource Pencil.ControlHeight}"
-                Padding="12,0" Click="OnOutputMenuClick" Margin="0,0,8,0"
-                AutomationProperties.Name="طباعة وتصدير">
-          <StackPanel Orientation="Horizontal">
-            <TextBlock Text="{x:Static ui:Icons.Print}" Style="{StaticResource Ui.Icon}"
-                       FontSize="{DynamicResource Pencil.IconSize.Small}" Margin="0,0,8,0" />
-            <TextBlock Text="طباعة وتصدير" VerticalAlignment="Center" />
-            <TextBlock Text="{x:Static ui:Icons.ChevronDown}" Style="{StaticResource Ui.Icon}"
-                       FontSize="{DynamicResource Pencil.IconSize.Small}" Margin="8,0,0,0" />
-          </StackPanel>
-          <Button.ContextMenu>
-            <ContextMenu FlowDirection="RightToLeft"
-                         DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
-              <MenuItem Header="طباعة" Command="{Binding PrintCommand}" InputGestureText="Ctrl+P" />
-              <MenuItem Header="معاينة PDF" Command="{Binding PdfPreviewCommand}" />
-              <Separator />
-              <MenuItem Header="تصدير XML (جدول الأساتذة)" Command="{Binding ExportXmlCommand}" />
-              <MenuItem Header="تقرير التغييرات (CSV)" Command="{Binding ExportCsvCommand}" />
-              <MenuItem Header="تقرير التغييرات (JSON)" Command="{Binding ExportJsonCommand}" />
-            </ContextMenu>
-          </Button.ContextMenu>
-        </Button>
-        <Button Style="{StaticResource Ui.Button.Toolbar}" MinHeight="{DynamicResource Pencil.ControlHeight}"
-                Padding="12,0" Command="{Binding ImportCommand}">
-          <StackPanel Orientation="Horizontal">
-            <TextBlock Text="{x:Static ui:Icons.Import}" Style="{StaticResource Ui.Icon}"
-                       FontSize="{DynamicResource Pencil.IconSize.Small}" Margin="0,0,8,0" />
-            <TextBlock Text="استيراد FET" VerticalAlignment="Center" />
-          </StackPanel>
-        </Button>
-      </WrapPanel>
-    </DataTemplate>
+    <ContextMenu x:Key="ScheduleOutputMenu" x:Shared="False" FlowDirection="RightToLeft"
+                 DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+      <MenuItem Header="طباعة استعمال الزمن" Command="{Binding PrintCommand}" InputGestureText="Ctrl+P" />
+      <MenuItem Header="تصدير جدول الأساتذة إلى XML" Command="{Binding ExportXmlCommand}" />
+      <MenuItem Header="تصدير تقرير التغييرات إلى CSV" Command="{Binding ExportCsvCommand}" />
+      <MenuItem Header="تصدير تقرير التغييرات إلى JSON" Command="{Binding ExportJsonCommand}" />
+    </ContextMenu>
 
     <DataTemplate x:Key="IssueDetails" DataType="{x:Type local:TimetableIssueItem}">
       <Border Background="{DynamicResource Pencil.SurfaceAlt}"
@@ -276,66 +248,75 @@
 
     <!-- Segmented Pill Tab Switcher in the Page Header Row (matches reference header) -->
     <ui:PageScaffold.Actions>
-      <Border Background="{DynamicResource Pencil.SurfaceAlt}"
-              BorderBrush="{DynamicResource Pencil.Border}"
-              BorderThickness="1"
-              CornerRadius="{DynamicResource Pencil.RadiusSm}"
-              Padding="4"
-              VerticalAlignment="Center">
-        <StackPanel Orientation="Horizontal">
-          <Button Content="الأساتذة" Click="OnSelectTeachersTabClick" Padding="16,0" Margin="0,0,4,0"
-                  MinHeight="{DynamicResource Pencil.ControlHeightCompact}">
-            <Button.Style>
-              <Style TargetType="Button" BasedOn="{StaticResource Ui.Button.Ghost}">
-                <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMuted}" />
-                <Style.Triggers>
-                  <DataTrigger Binding="{Binding SelectedIndex, ElementName=ScheduleTabs}" Value="0">
-                    <Setter Property="Background" Value="{DynamicResource Pencil.Surface}" />
-                    <Setter Property="Foreground" Value="{DynamicResource Pencil.Primary}" />
-                    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Border}" />
-                    <Setter Property="BorderThickness" Value="1" />
-                    <Setter Property="FontWeight" Value="Bold" />
-                  </DataTrigger>
-                </Style.Triggers>
-              </Style>
-            </Button.Style>
-          </Button>
-          <Button Content="الأقسام" Click="OnSelectStudentsTabClick" Padding="16,0" Margin="0,0,4,0"
-                  MinHeight="{DynamicResource Pencil.ControlHeightCompact}">
-            <Button.Style>
-              <Style TargetType="Button" BasedOn="{StaticResource Ui.Button.Ghost}">
-                <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMuted}" />
-                <Style.Triggers>
-                  <DataTrigger Binding="{Binding SelectedIndex, ElementName=ScheduleTabs}" Value="1">
-                    <Setter Property="Background" Value="{DynamicResource Pencil.Surface}" />
-                    <Setter Property="Foreground" Value="{DynamicResource Pencil.Primary}" />
-                    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Border}" />
-                    <Setter Property="BorderThickness" Value="1" />
-                    <Setter Property="FontWeight" Value="Bold" />
-                  </DataTrigger>
-                </Style.Triggers>
-              </Style>
-            </Button.Style>
-          </Button>
-          <Button Content="القاعات" Click="OnSelectRoomsTabClick" Padding="16,0"
-                  MinHeight="{DynamicResource Pencil.ControlHeightCompact}">
-            <Button.Style>
-              <Style TargetType="Button" BasedOn="{StaticResource Ui.Button.Ghost}">
-                <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMuted}" />
-                <Style.Triggers>
-                  <DataTrigger Binding="{Binding SelectedIndex, ElementName=ScheduleTabs}" Value="2">
-                    <Setter Property="Background" Value="{DynamicResource Pencil.Surface}" />
-                    <Setter Property="Foreground" Value="{DynamicResource Pencil.Primary}" />
-                    <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Border}" />
-                    <Setter Property="BorderThickness" Value="1" />
-                    <Setter Property="FontWeight" Value="Bold" />
-                  </DataTrigger>
-                </Style.Triggers>
-              </Style>
-            </Button.Style>
-          </Button>
-        </StackPanel>
-      </Border>
+      <WrapPanel VerticalAlignment="Center">
+        <Border Background="{DynamicResource Pencil.SurfaceAlt}"
+                BorderBrush="{DynamicResource Pencil.Border}"
+                BorderThickness="1"
+                CornerRadius="{DynamicResource Pencil.RadiusSm}"
+                Padding="4"
+                VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal">
+            <Button Content="الأساتذة" Click="OnSelectTeachersTabClick" Margin="0,0,4,0">
+              <Button.Style>
+                <Style TargetType="Button" BasedOn="{StaticResource Ui.Button.Ghost.Compact}">
+                  <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMuted}" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding SelectedIndex, ElementName=ScheduleTabs}" Value="0">
+                      <Setter Property="Background" Value="{DynamicResource Pencil.Surface}" />
+                      <Setter Property="Foreground" Value="{DynamicResource Pencil.Primary}" />
+                      <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Border}" />
+                      <Setter Property="BorderThickness" Value="1" />
+                      <Setter Property="FontWeight" Value="Bold" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Button.Style>
+            </Button>
+            <Button Content="الأقسام" Click="OnSelectStudentsTabClick" Margin="0,0,4,0">
+              <Button.Style>
+                <Style TargetType="Button" BasedOn="{StaticResource Ui.Button.Ghost.Compact}">
+                  <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMuted}" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding SelectedIndex, ElementName=ScheduleTabs}" Value="1">
+                      <Setter Property="Background" Value="{DynamicResource Pencil.Surface}" />
+                      <Setter Property="Foreground" Value="{DynamicResource Pencil.Primary}" />
+                      <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Border}" />
+                      <Setter Property="BorderThickness" Value="1" />
+                      <Setter Property="FontWeight" Value="Bold" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Button.Style>
+            </Button>
+            <Button x:Name="RoomsTabButton" Content="القاعات" Click="OnSelectRoomsTabClick">
+              <Button.Style>
+                <Style TargetType="Button" BasedOn="{StaticResource Ui.Button.Ghost.Compact}">
+                  <Setter Property="Foreground" Value="{DynamicResource Pencil.TextMuted}" />
+                  <Setter Property="Visibility" Value="Collapsed" />
+                  <Setter Property="IsEnabled" Value="False" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding CanViewRooms}" Value="True">
+                      <Setter Property="Visibility" Value="Visible" />
+                      <Setter Property="IsEnabled" Value="True" />
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding SelectedIndex, ElementName=ScheduleTabs}" Value="2">
+                      <Setter Property="Background" Value="{DynamicResource Pencil.Surface}" />
+                      <Setter Property="Foreground" Value="{DynamicResource Pencil.Primary}" />
+                      <Setter Property="BorderBrush" Value="{DynamicResource Pencil.Border}" />
+                      <Setter Property="BorderThickness" Value="1" />
+                      <Setter Property="FontWeight" Value="Bold" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </Button.Style>
+            </Button>
+          </StackPanel>
+        </Border>
+        <Button Style="{StaticResource Ui.Button.PreviewPdf}" Command="{Binding PdfPreviewCommand}"
+                Margin="0,0,8,0" AutomationProperties.Name="معاينة استعمال الزمن بصيغة PDF" />
+        <Button Style="{StaticResource Ui.Button.ImportData}" Command="{Binding ImportCommand}"
+                AutomationProperties.Name="استيراد استعمال الزمن من FET" ToolTip="استيراد استعمال الزمن من FET" />
+      </WrapPanel>
     </ui:PageScaffold.Actions>
 
     <ui:StateView IsBusy="{Binding IsBusy}"
@@ -346,6 +327,7 @@
                   EmptyText="لم يتم تسجيل أي جدول حصص لهذه السنة الدراسية والسلك. يمكنك استيراد جدول FET من مركز الاستيراد.">
 
       <TabControl x:Name="ScheduleTabs" SelectedIndex="{Binding ActiveTabIndex, Mode=TwoWay}"
+                  SelectionChanged="OnScheduleTabsSelectionChanged"
                   Padding="0"
                   AutomationProperties.Name="تبويبات جدول الحصص">
         <TabControl.Template>
@@ -378,7 +360,6 @@
                     <DockPanel>
                       <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Bottom" Margin="12,0,0,0">
                         <Button Content="تحرير الجدول" Command="{Binding ToggleEditModeCommand}"
-                                MinHeight="{DynamicResource Pencil.ControlHeight}" Padding="12,0"
                                 Margin="0,0,8,0" ToolTip="Ctrl+E">
                           <Button.Style>
                             <Style TargetType="Button" BasedOn="{StaticResource Ui.Button.Primary}">
@@ -396,13 +377,11 @@
                           </Button.Style>
                         </Button>
                         <ToggleButton x:Name="TeacherIssuesToggle" Checked="OnShowIssues" VerticalAlignment="Center"
-                                      MinHeight="{DynamicResource Pencil.ControlHeight}" Padding="12,0"
                                       Background="{DynamicResource Pencil.DangerSoft}"
                                       BorderBrush="{DynamicResource Pencil.Danger}"
                                       Content="{Binding}" ContentTemplate="{StaticResource ScheduleIssuesLabel}"
                                       Visibility="{Binding HasSelectedResourceIssues, Converter={StaticResource Ui.BoolToVisibility}}"
                                       AutomationProperties.Name="تنبيهات هذا الجدول" />
-                        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource OutputAndImportToolbar}" VerticalAlignment="Center" />
                       </WrapPanel>
 
                       <WrapPanel VerticalAlignment="Bottom">
@@ -410,7 +389,7 @@
                           <ComboBox ItemsSource="{Binding TeacherSubjectOptions}" SelectedItem="{Binding TeacherSubjectFilter, Mode=TwoWay}"
                                     AutomationProperties.Name="تصفية حسب المادة" />
                         </ui:FormField>
-                        <ui:FormField Label="البحث عن أستاذ أو قسم" Width="280">
+                        <ui:FormField Label="البحث عن أستاذ أو قسم" Width="280" Margin="0">
                           <ui:LookupPicker x:Name="TeacherPicker" ItemsSource="{Binding TeacherOptions}"
                                            SelectedItem="{Binding SelectedTeacher, Mode=TwoWay}"
                                            DisplayMemberPath="SafeDisplayName" SecondaryMemberPath="AssignedSections"
@@ -477,8 +456,7 @@
                       Visibility="{Binding IsEditMode, Converter={StaticResource Ui.BoolToVisibility}}">
                 <DockPanel>
                   <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Center">
-                    <Button Style="{StaticResource Ui.Button.Primary}"
-                            MinHeight="{DynamicResource Pencil.ControlHeightCompact}" Padding="12,0"
+                    <Button Style="{StaticResource Ui.Button.Primary.Compact}"
                             Content="حفظ" Command="{Binding SaveCommand}" Margin="4,0" />
                     <Button Style="{StaticResource Ui.Button.Toolbar}" Content="إلغاء التغييرات" Command="{Binding CancelChangesCommand}" Margin="4,0" />
                     <Button Style="{StaticResource Ui.Button.Toolbar}" Content="إنهاء التحرير" Command="{Binding ToggleEditModeCommand}" Margin="4,0,0,0" />
@@ -563,7 +541,8 @@
                 <views:WeeklyTimetableGrid x:Name="TeacherSchedule" GridModel="{Binding TeacherGridModel}"
                                            TeacherTab="{Binding TeacherTab}" IsInteractive="True"
                                            ShowLegend="False"
-                                           ClearRequested="OnClearSelected" />
+                                           ClearRequested="OnClearSelected"
+                                           ContextMenu="{StaticResource ScheduleOutputMenu}" />
                 <ContentControl x:Name="TeacherIssuesPanel" VerticalAlignment="Top"
                                 Content="{Binding}" ContentTemplate="{StaticResource ScheduleIssues}">
                   <ContentControl.Style>
@@ -686,13 +665,11 @@
                   <DockPanel>
                     <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Bottom" Margin="12,0,0,0">
                       <ToggleButton x:Name="ClassIssuesToggle" Checked="OnShowIssues" VerticalAlignment="Center"
-                                    MinHeight="{DynamicResource Pencil.ControlHeight}" Padding="12,0"
                                     Background="{DynamicResource Pencil.DangerSoft}"
                                     BorderBrush="{DynamicResource Pencil.Danger}"
                                     Content="{Binding}" ContentTemplate="{StaticResource ScheduleIssuesLabel}"
                                     Visibility="{Binding HasSelectedResourceIssues, Converter={StaticResource Ui.BoolToVisibility}}"
                                     AutomationProperties.Name="تنبيهات هذا الجدول" />
-                      <ContentControl Content="{Binding}" ContentTemplate="{StaticResource OutputAndImportToolbar}" VerticalAlignment="Center" />
                     </WrapPanel>
 
                     <WrapPanel VerticalAlignment="Bottom">
@@ -700,7 +677,7 @@
                         <ComboBox ItemsSource="{Binding StudentLevelOptions}" SelectedItem="{Binding StudentLevelFilter, Mode=TwoWay}"
                                   AutomationProperties.Name="تصفية حسب المستوى" />
                       </ui:FormField>
-                      <ui:FormField Label="البحث عن قسم" Width="280">
+                      <ui:FormField Label="البحث عن قسم" Width="280" Margin="0">
                         <ui:LookupPicker x:Name="ClassPicker" ItemsSource="{Binding ClassOptions}"
                                          SelectedItem="{Binding SelectedClass, Mode=TwoWay}"
                                          ShowDetails="False" Placeholder="البحث عن قسم" AutomationProperties.Name="البحث عن قسم" />
@@ -768,7 +745,8 @@
                 <ui:StateView MinHeight="160"
                               IsEmpty="{Binding HasSelectedClass, Converter={StaticResource Ui.InverseBoolToVisibility}}"
                               EmptyIcon="{x:Static ui:Icons.Calendar}" EmptyTitle="اختر القسم لعرض جدول الحصص">
-                  <views:WeeklyTimetableGrid x:Name="ClassSchedule" GridModel="{Binding ClassGridModel}" ShowLegend="False" />
+                  <views:WeeklyTimetableGrid x:Name="ClassSchedule" GridModel="{Binding ClassGridModel}" ShowLegend="False"
+                                             ContextMenu="{StaticResource ScheduleOutputMenu}" />
                 </ui:StateView>
                 <ContentControl x:Name="ClassIssuesPanel" VerticalAlignment="Top"
                                 Content="{Binding}" ContentTemplate="{StaticResource ScheduleIssues}">
@@ -895,7 +873,6 @@
                     <DockPanel>
                       <WrapPanel DockPanel.Dock="Right" VerticalAlignment="Bottom" Margin="12,0,0,0">
                         <ToggleButton x:Name="RoomIssuesToggle" Checked="OnShowIssues" VerticalAlignment="Center"
-                                      MinHeight="{DynamicResource Pencil.ControlHeight}" Padding="12,0"
                                       Background="{DynamicResource Pencil.DangerSoft}"
                                       BorderBrush="{DynamicResource Pencil.Danger}"
                                       Content="{Binding}" ContentTemplate="{StaticResource ScheduleIssuesLabel}"
@@ -917,14 +894,13 @@
                             </Style>
                           </TextBlock.Style>
                         </TextBlock>
-                        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource OutputAndImportToolbar}" VerticalAlignment="Center" />
                       </WrapPanel>
 
                       <WrapPanel VerticalAlignment="Bottom">
                         <ui:FormField Label="البحث عن قاعة" Width="280" Margin="0">
                           <ui:LookupPicker x:Name="RoomPicker" ItemsSource="{Binding RoomOptions}"
                                            SelectedItem="{Binding SelectedRoom, Mode=TwoWay}"
-                                           Placeholder="البحث عن قاعة" AutomationProperties.Name="البحث عن قاعة" />
+                                           ShowDetails="False" Placeholder="البحث عن قاعة" AutomationProperties.Name="البحث عن قاعة" />
                         </ui:FormField>
                       </WrapPanel>
                     </DockPanel>
@@ -981,7 +957,8 @@
                   <RowDefinition Height="Auto" />
                   <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <views:WeeklyTimetableGrid x:Name="RoomSchedule" GridModel="{Binding RoomGridModel}" ShowLegend="False" />
+                <views:WeeklyTimetableGrid x:Name="RoomSchedule" GridModel="{Binding RoomGridModel}" ShowLegend="False"
+                                           ContextMenu="{StaticResource ScheduleOutputMenu}" />
                 <ContentControl x:Name="RoomIssuesPanel" VerticalAlignment="Top"
                                 Content="{Binding}" ContentTemplate="{StaticResource ScheduleIssues}">
                   <ContentControl.Style>

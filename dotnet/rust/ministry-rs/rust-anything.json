@@ -1,0 +1,97 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/ImportCenter/Ministry/",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "ministry-rs",
+  "exports": [
+    {
+      "name": "GetLabels",
+      "file": "src/Pencil2.Application/ImportCenter/Ministry/MinistryDisciplines.cs",
+      "line": 76,
+      "params": [
+        {
+          "name": "code",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "{ French: string; Arabic: string } | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "MinistryLabels?",
+      "prototype": "Pencil2.Application.ImportCenter.Ministry.MinistryDisciplines.GetLabels(string? code)"
+    },
+    {
+      "name": "TranslateGrade",
+      "file": "src/Pencil2.Application/ImportCenter/Ministry/MinistryLabels.cs",
+      "line": 98,
+      "params": [
+        {
+          "name": "french",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string?",
+      "prototype": "Pencil2.Application.ImportCenter.Ministry.MinistryLabelTranslator.TranslateGrade(string? french)"
+    },
+    {
+      "name": "TranslateCadre",
+      "file": "src/Pencil2.Application/ImportCenter/Ministry/MinistryLabels.cs",
+      "line": 100,
+      "params": [
+        {
+          "name": "french",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string?",
+      "prototype": "Pencil2.Application.ImportCenter.Ministry.MinistryLabelTranslator.TranslateCadre(string? french)"
+    },
+    {
+      "name": "TranslateMaritalStatus",
+      "file": "src/Pencil2.Application/ImportCenter/Ministry/MinistryLabels.cs",
+      "line": 102,
+      "params": [
+        {
+          "name": "french",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string?",
+      "prototype": "Pencil2.Application.ImportCenter.Ministry.MinistryLabelTranslator.TranslateMaritalStatus(string? french)"
+    }
+  ],
+  "classes": [],
+  "js_only": [],
+  "end_state": "scaffold"
+}

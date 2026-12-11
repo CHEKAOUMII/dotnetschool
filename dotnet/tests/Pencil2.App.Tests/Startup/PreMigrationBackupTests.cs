@@ -60,7 +60,6 @@ public sealed class PreMigrationBackupTests
     public async Task SchemaHardeningBackupRestoresTheEncryptedDatabaseBeforeCleanup()
     {
         const string legacyMigration = "20261115174147_0024_TeacherProfileDetails";
-        const string latestMigration = "20261120193854_0027_ResultsManagementPages";
         using TestHost host = new();
         DatabaseKeyManager keys = host.Services.GetRequiredService<DatabaseKeyManager>();
         DatabaseKeySource source = host.Services.GetRequiredService<DatabaseKeySource>();
@@ -110,7 +109,7 @@ public sealed class PreMigrationBackupTests
         await host.Services.GetRequiredService<StartupCoordinator>().MigrateAsync();
 
         List<string> upgradedMigrations = await GetAppliedMigrationsAsync(host.DbPath, source.Key!);
-        Assert.Equal(latestMigration, upgradedMigrations[^1]);
+        Assert.Equal(MigrationCatalog.LatestMigrationId, upgradedMigrations[^1]);
 
         LoginResult login = await host.Services.GetRequiredService<LoginService>().LoginAsync("admin", AdminPassword);
         Assert.True(login.Succeeded, login.Message);

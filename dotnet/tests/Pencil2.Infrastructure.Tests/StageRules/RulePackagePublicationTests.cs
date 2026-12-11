@@ -94,7 +94,9 @@ public sealed class RulePackagePublicationTests
         Assert.False(db.Database.HasPendingModelChanges());
         Assert.True(await db.CoefficientRules.AnyAsync());
         Assert.Equal(fixture.BeforeMigration, await RuleSnapshotAsync(db));
+        Assert.All(await db.SubjectWeightRules.AsNoTracking().ToListAsync(), row => Assert.Equal("*", row.LevelCode));
         Assert.Contains("20261105101510_0022_RuleCyclePolicies", await db.Database.GetAppliedMigrationsAsync());
+        Assert.Contains("20261207230130_0035_SubjectWeightLevelScope", await db.Database.GetAppliedMigrationsAsync());
         Assert.Empty(await db.Set<RuleCyclePolicy>().ToListAsync());
         RulePackageExport legacy = await fixture.Service.ExportAsync(Year, Cycle, null);
         Assert.True(legacy.LegacyPolicyUnavailable);
@@ -446,6 +448,40 @@ public sealed class RulePackagePublicationTests
         Assert.Single(await check.RuleSets.Where(row => row.SchoolYear == "2025/2026").ToListAsync());
     }
 
+    [Fact]
+    public async Task SectionTrackEducationLevelRowsDoNotBreakQualifiantPackageValidation()
+    {
+        await using Database fixture = await Database.CreateAsync();
+        await using (Pencil2DbContext db = fixture.Factory.CreateDbContext())
+        {
+            db.EducationLevels.AddRange(
+                new Pencil2.Domain.Lookups.EducationLevel
+                {
+                    LevelCode = "1BACSH", CycleCode = Cycle, LabelAr = "الأولى باك آداب وعلوم إنسانية",
+                    SortOrder = 99, IsActive = true, Source = RuleSource.Custom,
+                },
+                new Pencil2.Domain.Lookups.EducationLevel
+                {
+                    LevelCode = "TCSF", CycleCode = Cycle, LabelAr = "جذع مشترك علمي فرنسية",
+                    SortOrder = 99, IsActive = true, Source = RuleSource.Custom,
+                });
+            await db.SaveChangesAsync();
+        }
+
+        string valid1BacSh = Package(4)
+            .Replace("\"levelCode\":\"TC\",\"streamCode\":\"TCS\"", "\"levelCode\":\"1BAC\",\"streamCode\":\"1BACSH\"", StringComparison.Ordinal);
+        RulePackageReview accepted = await fixture.Service.PreviewAsync(Year, Cycle, valid1BacSh);
+        Assert.NotNull(accepted.Token);
+        Assert.Empty(accepted.Diagnostics);
+        fixture.Service.Cancel(accepted.Token.Value);
+
+        string invalidTrackLevel = Package(4)
+            .Replace("\"levelCode\":\"TC\",\"streamCode\":\"TCS\"", "\"levelCode\":\"TCSF\",\"streamCode\":\"*\"", StringComparison.Ordinal);
+        RulePackageReview rejected = await fixture.Service.PreviewAsync(Year, Cycle, invalidTrackLevel);
+        Assert.Null(rejected.Token);
+        Assert.NotEmpty(rejected.Diagnostics);
+    }
+
     private static async Task<int> CoefficientAsync(Pencil2DbContext db, int id) =>
         await db.CoefficientRules.Where(row => row.RuleSetId == id && row.CycleCode == Cycle
             && row.SubjectCode == "MATH" && row.Source == RuleSource.Official)
@@ -461,18 +497,28 @@ public sealed class RulePackagePublicationTests
     private static async Task<string> RuleSnapshotAsync(Pencil2DbContext db) =>
         JsonSerializer.Serialize(new
         {
-            Sets = await db.RuleSets.IgnoreQueryFilters().AsNoTracking().OrderBy(row => row.Id).ToListAsync(),
-            Coefficients = await db.CoefficientRules.IgnoreQueryFilters().AsNoTracking().OrderBy(row => row.Id).ToListAsync(),
-            Counts = await db.ExamCountRules.IgnoreQueryFilters().AsNoTracking().OrderBy(row => row.Id).ToListAsync(),
-            Weights = await db.SubjectWeightRules.IgnoreQueryFilters().AsNoTracking().OrderBy(row => row.Id).ToListAsync(),
-            Assignments = await db.CycleProfileAssignments.IgnoreQueryFilters().AsNoTracking().OrderBy(row => row.Id).ToListAsync(),
+            Sets = await db.RuleSets.IgnoreQueryFilters().AsNoTracking().OrderBy(row => row.Id)
+                .Select(row => new { row.Id, row.SchoolYear, row.Revision, row.Status, row.SeedVersion })
+                .ToListAsync(),
+            Coefficients = await db.CoefficientRules.IgnoreQueryFilters().AsNoTracking().OrderBy(row => row.Id)
+                .Select(row => new { row.Id, row.RuleSetId, row.CycleCode, row.LevelCode, row.StreamCode, row.SubjectCode, row.Coefficient, row.Source })
+                .ToListAsync(),
+            Counts = await db.ExamCountRules.IgnoreQueryFilters().AsNoTracking().OrderBy(row => row.Id)
+                .Select(row => new { row.Id, row.RuleSetId, row.CycleCode, row.LevelCode, row.SubjectCode, row.ExamCount, row.Source })
+                .ToListAsync(),
+            Weights = await db.SubjectWeightRules.IgnoreQueryFilters().AsNoTracking().OrderBy(row => row.Id)
+                .Select(row => new { row.Id, row.RuleSetId, row.CycleCode, row.SubjectCode, row.ExamWeightBps, row.ActivityWeightBps, row.Source })
+                .ToListAsync(),
+            Assignments = await db.CycleProfileAssignments.IgnoreQueryFilters().AsNoTracking().OrderBy(row => row.Id)
+                .Select(row => new { row.Id, row.SchoolYear, row.CycleCode, row.ProfileVersion, row.RuleSetId })
+                .ToListAsync(),
         });
 
     private static string Package(int coefficient, bool empty = false)
     {
         string coefficients = empty ? "[]" : $$"""[{"levelCode":"TC","streamCode":"TCS","subjectCode":"MATH","coefficient":{{coefficient}},"source":"official"},{"levelCode":"TC","streamCode":"TCS","subjectCode":"MATH","coefficient":6,"source":"custom"}]""";
         string counts = empty ? "[]" : """[{"levelCode":"*","subjectCode":"MATH","examCount":4,"source":"official"}]""";
-        string weights = empty ? "[]" : """[{"subjectCode":"MATH","examWeightBps":7500,"activityWeightBps":2500,"source":"official"}]""";
+        string weights = empty ? "[]" : """[{"levelCode":"*","subjectCode":"MATH","examWeightBps":7500,"activityWeightBps":2500,"source":"official"}]""";
         return $$"""
         {"schemaVersion":1,"algorithm":"pencil2.stage-rules/current-v1","schoolYear":"{{Year}}","cycleCode":"{{Cycle}}",
         "applicability":{"effectiveFrom":"2026-08-01","effectiveTo":"2027-07-31"},
@@ -512,22 +558,52 @@ public sealed class RulePackagePublicationTests
             string? beforeMigration = null;
             await using (Pencil2DbContext db = factory.CreateDbContext())
             {
-                await db.Database.GetService<IMigrator>().MigrateAsync("20261104120000_0021_FetSectionMappings");
-                await LookupSeeder.SeedAsync(db);
-                await RuleProvisioner.EnsureYearAsync(db, Year);
-                RuleSet source = await db.RuleSets.SingleAsync();
-                db.CycleProfiles.AddRange(
-                    new Pencil2.Domain.Lookups.CycleProfile { CycleCode = Cycle, ProfileVersion = "v1" },
-                    new Pencil2.Domain.Lookups.CycleProfile { CycleCode = CycleCodes.Collegial, ProfileVersion = "v1" });
-                db.CycleProfileAssignments.AddRange(
-                    new Pencil2.Domain.Lookups.CycleProfileAssignment { SchoolYear = Year, CycleCode = Cycle, ProfileVersion = "v1", RuleSetId = source.Id },
-                    new Pencil2.Domain.Lookups.CycleProfileAssignment { SchoolYear = Year, CycleCode = CycleCodes.Collegial, ProfileVersion = "v1", RuleSetId = source.Id });
-                await db.SaveChangesAsync();
                 if (captureMigrationSnapshot)
                 {
+                    await db.Database.GetService<IMigrator>().MigrateAsync("20261104120000_0021_FetSectionMappings");
+                    await LookupSeeder.SeedAsync(db);
+                    string now = "2026-11-04T12:00:00.000Z";
+                    await db.Database.ExecuteSqlInterpolatedAsync($"""
+                        INSERT INTO stage_rule_sets (school_year, revision, status, seed_version, reason, created_at, updated_at)
+                        VALUES ({Year}, {1}, {"active"}, {LookupSeedData.SeedVersion}, {"legacy"}, {now}, {now})
+                        """);
+                    int ruleSetId = await db.RuleSets.Select(row => row.Id).SingleAsync();
+                    await db.Database.ExecuteSqlInterpolatedAsync($"""
+                        INSERT INTO subject_coefficients (rule_set_id, cycle_code, level_code, stream_code, subject_code, coefficient, source, created_at, updated_at)
+                        VALUES ({ruleSetId}, {Cycle}, {"TC"}, {"TCS"}, {"MATH"}, {5}, {"official"}, {now}, {now})
+                        """);
+                    await db.Database.ExecuteSqlInterpolatedAsync($"""
+                        INSERT INTO exam_count_rules (rule_set_id, cycle_code, level_code, subject_code, exam_count, source, created_at, updated_at)
+                        VALUES ({ruleSetId}, {Cycle}, {"*"}, {"MATH"}, {4}, {"official"}, {now}, {now})
+                        """);
+                    await db.Database.ExecuteSqlInterpolatedAsync($"""
+                        INSERT INTO subject_weight_rules (rule_set_id, cycle_code, subject_code, exam_weight_bps, activity_weight_bps, source, created_at, updated_at)
+                        VALUES ({ruleSetId}, {Cycle}, {"MATH"}, {7500}, {2500}, {"official"}, {now}, {now})
+                        """);
+                    db.CycleProfiles.AddRange(
+                        new Pencil2.Domain.Lookups.CycleProfile { CycleCode = Cycle, ProfileVersion = "v1" },
+                        new Pencil2.Domain.Lookups.CycleProfile { CycleCode = CycleCodes.Collegial, ProfileVersion = "v1" });
+                    db.CycleProfileAssignments.AddRange(
+                        new Pencil2.Domain.Lookups.CycleProfileAssignment { SchoolYear = Year, CycleCode = Cycle, ProfileVersion = "v1", RuleSetId = ruleSetId },
+                        new Pencil2.Domain.Lookups.CycleProfileAssignment { SchoolYear = Year, CycleCode = CycleCodes.Collegial, ProfileVersion = "v1", RuleSetId = ruleSetId });
+                    await db.SaveChangesAsync();
                     beforeMigration = await RuleSnapshotAsync(db);
+                    await db.Database.MigrateAsync();
                 }
-                await db.Database.MigrateAsync();
+                else
+                {
+                    await db.Database.MigrateAsync();
+                    await LookupSeeder.SeedAsync(db);
+                    await RuleProvisioner.EnsureYearAsync(db, Year);
+                    RuleSet source = await db.RuleSets.SingleAsync();
+                    db.CycleProfiles.AddRange(
+                        new Pencil2.Domain.Lookups.CycleProfile { CycleCode = Cycle, ProfileVersion = "v1" },
+                        new Pencil2.Domain.Lookups.CycleProfile { CycleCode = CycleCodes.Collegial, ProfileVersion = "v1" });
+                    db.CycleProfileAssignments.AddRange(
+                        new Pencil2.Domain.Lookups.CycleProfileAssignment { SchoolYear = Year, CycleCode = Cycle, ProfileVersion = "v1", RuleSetId = source.Id },
+                        new Pencil2.Domain.Lookups.CycleProfileAssignment { SchoolYear = Year, CycleCode = CycleCodes.Collegial, ProfileVersion = "v1", RuleSetId = source.Id });
+                    await db.SaveChangesAsync();
+                }
             }
 
             return new Database(path, beforeMigration);

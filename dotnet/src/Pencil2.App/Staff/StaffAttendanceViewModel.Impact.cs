@@ -71,6 +71,14 @@ public sealed partial class StaffAttendanceViewModel
 
     private void TriggerImpactReload()
     {
+        if (IsServerReadOnly)
+        {
+            _impactDebouncer.Cancel();
+            _impactRequestId++;
+            ClearImpactData();
+            return;
+        }
+
         if (!_isActivated || string.IsNullOrWhiteSpace(SchoolYear))
         {
             return;

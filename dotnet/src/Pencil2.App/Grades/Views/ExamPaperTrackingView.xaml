@@ -206,16 +206,17 @@
 
       <WrapPanel Grid.Row="2" Margin="0,0,0,8"
                  Visibility="{Binding IsEmpty, Converter={StaticResource Ui.InverseBoolToVisibility}}">
-        <Button Style="{StaticResource Ui.Button.Toolbar}" Content="PDF الكشف الحالي"
-                Command="{Binding PreviewPdfFilteredCommand}" Margin="0,0,8,4"
-                AutomationProperties.Name="معاينة وحفظ PDF للكشف الحالي" />
-        <Button Style="{StaticResource Ui.Button.Toolbar}" Content="طباعة الكشف الحالي"
-                Command="{Binding PrintFilteredCommand}" Margin="0,0,12,4" />
-        <Button Style="{StaticResource Ui.Button.Toolbar}" Content="PDF الفروض المنتظرة"
-                Command="{Binding PreviewPdfPendingCommand}" Margin="0,0,8,4"
-                AutomationProperties.Name="معاينة وحفظ PDF للفروض المنتظرة" />
-        <Button Style="{StaticResource Ui.Button.Toolbar}" Content="طباعة الفروض المنتظرة"
-                Command="{Binding PrintPendingCommand}" Margin="0,0,12,4" />
+        <Button Style="{StaticResource Ui.Button.PreviewPdf}" Command="{Binding PreviewPdfFilteredCommand}"
+                AutomationProperties.Name="معاينة كشف تتبع الفروض" Margin="0,0,8,4">
+          <Button.ContextMenu>
+            <ContextMenu FlowDirection="RightToLeft"
+                         DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+              <MenuItem Header="طباعة الكشف الحالي" Command="{Binding PrintFilteredCommand}" />
+              <MenuItem Header="معاينة الفروض المنتظرة" Command="{Binding PreviewPdfPendingCommand}" />
+              <MenuItem Header="طباعة الفروض المنتظرة" Command="{Binding PrintPendingCommand}" />
+            </ContextMenu>
+          </Button.ContextMenu>
+        </Button>
         <CheckBox Content="إظهار طابع المؤسسة"
                   IsChecked="{Binding ShowSeal, Mode=TwoWay}"
                   IsEnabled="{Binding IsBusy, Converter={StaticResource Ui.InverseBoolean}}"

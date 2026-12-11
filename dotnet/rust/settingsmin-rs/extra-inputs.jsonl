@@ -1,0 +1,45 @@
+{"fn":"StripOptionalDataUriPrefix","args":[""]}
+{"fn":"StripOptionalDataUriPrefix","args":["ABC"]}
+{"fn":"StripOptionalDataUriPrefix","args":["data:image/png;base64,ABC"]}
+{"fn":"StripOptionalDataUriPrefix","args":["DATA:image/jpeg;BASE64,XYZ"]}
+{"fn":"StripOptionalDataUriPrefix","args":["data:text/plain,no-base64"]}
+{"fn":"StripOptionalDataUriPrefix","args":[null]}
+{"fn":"StripOptionalDataUriPrefix","args":["data:image/png;base64,"]}
+{"fn":"StripOptionalDataUriPrefix","args":["  data:image/png;base64,ABC"]}
+{"fn":"StripOptionalDataUriPrefix","args":["Data:Image/Png;Base64,abc"]}
+{"fn":"StripOptionalDataUriPrefix","args":["data:image/png;base64,ABC;base64,MORE"]}
+{"fn":"StripOptionalDataUriPrefix","args":[";base64,ABC"]}
+{"fn":"StripOptionalDataUriPrefix","args":["data:image/png;base64,ABC "]}
+{"fn":"StripOptionalDataUriPrefix","args":["   "]}
+{"fn":"StripOptionalDataUriPrefix","args":["data:text/plain;charset=utf-8,hello"]}
+{"fn":"StripOptionalDataUriPrefix","args":["data:;base64,QQ=="]}
+{"fn":"StripOptionalDataUriPrefix","args":["data:image/png; base64,ABC"]}
+{"fn":"StripOptionalDataUriPrefix","args":["data:image/svg+xml;base64,PHN2Zy8+"]}
+{"fn":"StripOptionalDataUriPrefix","args":["DATA:IMAGE/JPEG;base64,XYZ"]}
+{"fn":"StripOptionalDataUriPrefix","args":["data:image/png;BASE64,مرحبا"]}
+{"fn":"StripOptionalDataUriPrefix","args":["dAta:application/octet-stream;BaSe64,AA=="]}
+{"fn":"IsStorable","args":[null]}
+{"fn":"IsStorable","args":[""]}
+{"fn":"IsStorable","args":["admin"]}
+{"fn":"IsStorable","args":["Admin"]}
+{"fn":"IsStorable","args":["ADMIN"]}
+{"fn":"IsStorable","args":["director"]}
+{"fn":"IsStorable","args":["DIRECTOR"]}
+{"fn":"IsStorable","args":["Director"]}
+{"fn":"IsStorable","args":["staff"]}
+{"fn":"IsStorable","args":["STAFF"]}
+{"fn":"IsStorable","args":[" teacher "]}
+{"fn":"IsStorable","args":["developer"]}
+{"fn":"IsStorable","args":["Developer"]}
+{"fn":"IsStorable","args":["viewer"]}
+{"fn":"IsStorable","args":["principal"]}
+{"fn":"IsStorable","args":["unknown"]}
+{"fn":"IsStorable","args":["  director  "]}
+{"fn":"IsStorable","args":["staff "]}
+{"fn":"IsStorable","args":[" admin"]}
+{"fn":"IsStorable","args":["  "]}
+{"fn":"IsStorable","args":["Teacher"]}
+{"fn":"IsStorable","args":["VIEWER"]}
+{"fn":"IsStorable","args":["dir ector"]}
+{"fn":"IsStorable","args":["\tteacher\t"]}
+{"fn":"IsStorable","args":["principal\n"]}

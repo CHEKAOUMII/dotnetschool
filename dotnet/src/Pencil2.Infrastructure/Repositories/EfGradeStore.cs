@@ -11,7 +11,9 @@ using Pencil2.Application.Timetable;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Pencil2.Application.Grades;
+using Pencil2.Application.Students;
 using Pencil2.Application.Grading;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
@@ -626,7 +628,7 @@ public sealed class EfGradeStore : IGradeStore
             .AsNoTracking()
             .Where(s => requestedYears.Contains(s.SchoolYear) && requestedCodes.Contains(s.Code))
             .OrderBy(s => s.Id)
-            .Select(s => new OwnerRow(s.Id, s.Code, s.SchoolYear, s.CycleCode))
+            .Select(s => new OwnerRow(s.Id, s.Code, s.SchoolYear, s.CycleCode, s.ArchivedAt))
             .ToListAsync(ct).ConfigureAwait(false);
         Dictionary<(string SchoolYear, string Code), OwnerRow> owners = [];
         foreach (OwnerRow student in students)
@@ -651,6 +653,11 @@ public sealed class EfGradeStore : IGradeStore
             {
                 throw new StudentValidationException(
                     $"التلميذ بالرمز {code} لا ينتمي إلى السلك التعليمي النشط");
+            }
+
+            if (owner.ArchivedAt is DateTime archivedAt)
+            {
+                throw RosterArchiveException.ForStudent(owner.Id, owner.Code, archivedAt);
             }
 
             record.StudentId = owner.Id;
@@ -734,6 +741,13 @@ public sealed class EfGradeStore : IGradeStore
                     }
                     else
                     {
+                        if (record.ExpectedUpdatedAt.HasValue)
+                        {
+                            // The caller opened an existing record that another
+                            // session has since removed.
+                            throw Conflict(DeletedInAnotherSessionMessage);
+                        }
+
                         context.Set<GradeRecord>().Add(record);
                         writes.Add(new Write(record, GradeImportChangeActions.Insert, null, null));
                         continue;
@@ -742,14 +756,44 @@ public sealed class EfGradeStore : IGradeStore
             }
             else if (!byLegacyKey.TryGetValue(entry.Key, out current))
             {
+                if (record.ExpectedUpdatedAt.HasValue)
+                {
+                    // The caller opened an existing record that another
+                    // session has since removed.
+                    throw Conflict(DeletedInAnotherSessionMessage);
+                }
+
                 context.Set<GradeRecord>().Add(record);
                 writes.Add(new Write(record, GradeImportChangeActions.Insert, null, null));
                 continue;
             }
 
+            if (record.ExpectAbsent)
+            {
+                // The sheet opened an empty cell; another session created the
+                // record in the meantime. Never overwrite it silently.
+                throw Conflict(CreatedInAnotherSessionMessage);
+            }
+
+            if (record.ExpectedUpdatedAt is { } expected
+                && TruncateToMilliseconds(expected) != TruncateToMilliseconds(current.UpdatedAt))
+            {
+                // The opened revision no longer matches the stored one: another
+                // session committed first. Their value must remain.
+                throw Conflict(ModifiedInAnotherSessionMessage);
+            }
+
             double? oldGrade = current.Grade;
             string? oldAbsence = current.Absence;
             ApplyUpdate(current, record);
+            if (record.ExpectedUpdatedAt is { } expectedStamp)
+            {
+                // Re-arm the token with the caller's opened revision (not the
+                // just-loaded row) so a commit landing between the load above
+                // and this flush also conflicts at the database.
+                context.Entry(current).Property(g => g.UpdatedAt).OriginalValue =
+                    TruncateToMilliseconds(expectedStamp);
+            }
             writes.Add(new Write(current, GradeImportChangeActions.Update, oldGrade, oldAbsence));
         }
 
@@ -757,8 +801,29 @@ public sealed class EfGradeStore : IGradeStore
         {
             await context.SaveChangesAsync(ct).ConfigureAwait(false);
         }
+        catch (DbUpdateConcurrencyException ex)
+        {
+            // The updated_at token stopped matching between the load above and
+            // this flush: another session committed first. Never overwrite it.
+            throw Conflict(ModifiedInAnotherSessionMessage, ex);
+        }
+        catch (DbUpdateException ex) when (
+            DbFailureClassifier.ClassifyChain(ex) == DbFailure.ConcurrentChange
+            && staged.Values.Any(HasExpectation))
+        {
+            throw Conflict(ModifiedInAnotherSessionMessage, ex);
+        }
         catch (DbUpdateException ex) when (allowRetry && DbFailureClassifier.ClassifyChain(ex) == DbFailure.Duplicate)
         {
+            if (staged.Values.Any(HasExpectation))
+            {
+                // A sheet caller that expected its opened cell state must see
+                // the conflict, not the legacy reload-and-overwrite retry.
+                string message = staged.Values.Any(record => record.ExpectAbsent)
+                    ? CreatedInAnotherSessionMessage
+                    : ModifiedInAnotherSessionMessage;
+                throw Conflict(message, ex);
+            }
             foreach (EntityEntry<GradeRecord> tracked in context.ChangeTracker.Entries<GradeRecord>()
                 .Where(e => e.State is EntityState.Added or EntityState.Modified)
                 .ToList())
@@ -791,8 +856,31 @@ public sealed class EfGradeStore : IGradeStore
             write.OldGrade,
             write.OldAbsence,
             write.Row.Grade,
-            write.Row.Absence))];
+            write.Row.Absence,
+            write.Row.UpdatedAt))];
     }
+
+    // DB-03: recoverable optimistic-concurrency conflict for sheet saves. The
+    // code matches the project-wide CONCURRENT_CHANGE contract (Arabic message,
+    // localized Errors.CONCURRENT_CHANGE in WPF, BusinessRule mapping on the
+    // server); the first committed value always remains.
+    private const string ConcurrentChangeCode = "CONCURRENT_CHANGE";
+    private const string ModifiedInAnotherSessionMessage =
+        "تم تعديل سجل النقطة في جلسة أخرى؛ يرجى إعادة التحميل.";
+    private const string CreatedInAnotherSessionMessage =
+        "تم إنشاء سجل النقطة في جلسة أخرى؛ يرجى إعادة التحميل.";
+    private const string DeletedInAnotherSessionMessage =
+        "تم حذف سجل النقطة في جلسة أخرى؛ يرجى إعادة التحميل.";
+
+    private static BusinessRuleException Conflict(string message, Exception? innerException = null) =>
+        new(message, ConcurrentChangeCode, innerException);
+
+    private static bool HasExpectation(GradeRecord record) =>
+        record.ExpectAbsent || record.ExpectedUpdatedAt.HasValue;
+
+    /// <summary>Revisions are millisecond TEXT stamps (ADR-0003); compare at that precision.</summary>
+    private static DateTime TruncateToMilliseconds(DateTime value) =>
+        new(value.Ticks - (value.Ticks % TimeSpan.TicksPerMillisecond), value.Kind);
 
     private static void ApplyUpdate(GradeRecord current, GradeRecord record)
     {
@@ -806,22 +894,10 @@ public sealed class EfGradeStore : IGradeStore
         }
 
         current.StudentId = record.StudentId;
-        if (record.HasCellValue)
+        current.Grade = record.Grade;
+        if (record.HasCellValue || record.Grade.HasValue || record.Absence is not null)
         {
-            // The importer's cell pair owns both columns: a mark clears a stored
-            // absence and an absence clears a stored mark.
-            current.Grade = record.Grade;
             current.Absence = record.Absence;
-        }
-        else
-        {
-            // Manual grade entry keeps its legacy shape (a grade save) and only
-            // ever adds an absence when one was supplied.
-            current.Grade = record.Grade;
-            if (record.Absence is not null)
-            {
-                current.Absence = record.Absence;
-            }
         }
 
         // R7.6: never clear a manager-resolved teacher identity when the import
@@ -922,7 +998,7 @@ public sealed class EfGradeStore : IGradeStore
             .AsNoTracking()
             .Where(g => g.SchoolYear == schoolYear && g.CycleCode == cycleCode);
 
-    private sealed record OwnerRow(int Id, string Code, string SchoolYear, string CycleCode);
+    private sealed record OwnerRow(int Id, string Code, string SchoolYear, string CycleCode, DateTime? ArchivedAt);
 
     private sealed class ResolvedRow(GradeRecord row, string? code, string? assessment)
     {

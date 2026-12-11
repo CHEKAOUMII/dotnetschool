@@ -1,0 +1,15 @@
+{
+  "unit": "src/Pencil2.Application/ImportCenter/",
+  "files": 69,
+  "fingerprint": "b5eb92451a6e2d98",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 3620,
+  "cases_hash": "fb1e9a542f19c6cc",
+  "generated": 4369,
+  "dropped": 0,
+  "inapplicable": 749
+}

@@ -3,10 +3,14 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Microsoft.Extensions.DependencyInjection;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Common.Documents;
+using Pencil2.App.Dashboard;
+using Pencil2.App.Dashboard.Views;
 using Pencil2.App.Exams.Views;
 using Pencil2.App.Grades.Views;
 using Pencil2.App.ImportCenter;
@@ -79,15 +83,219 @@ public sealed class ViewSmokeTests
 
             var title = Assert.Single(FindVisualChildren<TextBlock>(view), text => text.Text == "لوائح التلاميذ");
             var year = Assert.Single(FindVisualChildren<TextBlock>(view), text => text.Text == "سنة البيانات: 2026/2027");
-            var printOptions = Assert.Single(FindVisualChildren<Button>(view), button => Equals(button.Content, "خيارات الطباعة"));
-            double actionTop = printOptions.TranslatePoint(new Point(), view).Y;
+            var preview = Assert.Single(FindVisualChildren<Button>(view), button => Equals(button.Content, "معاينة PDF"));
+            var import = Assert.Single(FindVisualChildren<Button>(view), button => Equals(button.Content, "استيراد"));
+            double actionTop = preview.TranslatePoint(new Point(), view).Y;
             Assert.True(title.ActualWidth > 0 && year.ActualWidth > 0);
-            Assert.True(printOptions.ActualHeight > 0);
+            Assert.True(preview.ActualHeight > 0 && import.ActualHeight > 0);
             Assert.True(title.TranslatePoint(new Point(0, title.ActualHeight), view).Y < actionTop);
             Assert.True(year.TranslatePoint(new Point(0, year.ActualHeight), view).Y < actionTop);
 
             Layout(view);
-            Assert.Equal(Visibility.Collapsed, printOptions.Visibility);
+            Assert.Equal(Visibility.Visible, preview.Visibility);
+            Assert.Equal(Visibility.Visible, import.Visibility);
+        });
+    }
+
+    [Fact]
+    public void DashboardShowsTwoRiskCardsAndStacksThemWhenNarrow()
+    {
+        var age = new RiskCohort(RiskLevel.Critical, "المتجاوزون للسن / الأكثر تكراراً",
+            "172 منهم ضمن السن الإلزامي", 217, 25) { IsAgeRisk = true };
+        RiskCohort[] mobility =
+        [
+            new(RiskLevel.Critical, "المنقطعون عن الدراسة", "انقطاع", 0, 0),
+            new(RiskLevel.Warning, "غير الملتحقين", "لم يباشروا الدراسة", 0, 0),
+            new(RiskLevel.Monitor, "المغادرون", "انتقلوا إلى مؤسسة أخرى", 0, 0),
+            new(RiskLevel.Stable, "الوافدون الجدد", "التحقوا بالمؤسسة", 0, 0),
+        ];
+
+        InBothThemes(() =>
+        {
+            var command = new CommunityToolkit.Mvvm.Input.RelayCommand<RiskCohort>(_ => { });
+            var view = new DashboardView
+            {
+                DataContext = new DashboardHeaderState
+                {
+                    AgeRisk = age,
+                    AgeRiskRateText = "24.7% من التلاميذ المسجلين",
+                    MobilityRisks = mobility,
+                    OpenAgeRiskStudentsCommand = command,
+                },
+            };
+            Layout(view);
+
+            var agePanel = Assert.Single(FindVisualChildren<ContentControl>(view), control => ReferenceEquals(control.Content, age));
+            var mobilityList = Assert.Single(FindVisualChildren<ItemsControl>(view), list => ReferenceEquals(list.ItemsSource, mobility));
+            var action = Assert.Single(FindVisualChildren<Button>(agePanel), button => Equals(button.Content, "عرض لائحة التلاميذ"));
+            Assert.Same(age, action.CommandParameter);
+            Assert.Same(command, action.Command);
+            Assert.Equal(4, mobilityList.Items.Count);
+            Assert.All(FindVisualChildren<TextBlock>(mobilityList).Where(text => text.Name == "MobilityNote"),
+                text => Assert.Equal(Visibility.Collapsed, text.Visibility));
+
+            var panel = Assert.IsType<UniformGrid>(VisualTreeHelper.GetParent(agePanel));
+            Assert.Equal(2, panel.Children.Count);
+            Assert.DoesNotContain(FindVisualChildren<TextBlock>(view), text => text.Text == "مؤشر الخطر المركّب");
+            Assert.Equal(1, panel.Rows);
+            Assert.Equal(agePanel.ActualWidth, panel.ActualWidth / 2, precision: 0);
+
+            Layout(view, width: 600);
+
+            Assert.Equal(1, panel.Columns);
+            Assert.Equal(agePanel.ActualWidth, panel.ActualWidth, precision: 0);
+            Assert.True(agePanel.TranslatePoint(new Point(0, agePanel.ActualHeight), view).Y
+                < mobilityList.TranslatePoint(new Point(), view).Y);
+        });
+    }
+
+    [Fact]
+    public void DashboardMergesHeaderWithLevelFiltersAndOmitsVigilanceInfoBar()
+    {
+        InBothThemes(() =>
+        {
+            var app = global::System.Windows.Application.Current;
+            var view = new DashboardView { DataContext = new DashboardHeaderState() };
+            var window = new Window
+            {
+                Content = view,
+                Width = 1400,
+                Height = 900,
+                ShowInTaskbar = false,
+                Style = (Style)app.FindResource("Ui.Window"),
+            };
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+
+                Assert.Empty(FindVisualChildren<InfoBar>(view));
+                Assert.DoesNotContain(FindVisualChildren<Button>(view), button => Equals(button.Content, "حسب المادة"));
+                Assert.Contains(FindVisualChildren<TextBlock>(view), text =>
+                    text.IsVisible && text.Text == "تجاوز السن القانوني: 3 تلميذ");
+
+                PageScaffold scaffold = Assert.Single(FindVisualChildren<PageScaffold>(view));
+                Assert.Null(scaffold.Filters);
+                Assert.NotNull(scaffold.InlineFilters);
+
+                var title = Assert.Single(FindVisualChildren<TextBlock>(view), text => text.Text == "مسار الطالب");
+                var allLevels = Assert.Single(FindVisualChildren<Button>(view), button => Equals(button.Content, "جميع المستويات"));
+                Assert.True(allLevels.ActualWidth > 0 && allLevels.ActualHeight > 0);
+                Point titleScreen = title.PointToScreen(new Point());
+                Point allLevelsScreen = allLevels.PointToScreen(new Point());
+                Assert.True(Math.Abs(allLevelsScreen.Y - titleScreen.Y) < 40,
+                    $"Expected inline level filters in the header row; title Y={titleScreen.Y:0.#}, all-levels Y={allLevelsScreen.Y:0.#}.");
+                Assert.True(allLevelsScreen.X < titleScreen.X,
+                    $"Expected inline level filters on the visual left of title; title X={titleScreen.X:0.#}, all-levels X={allLevelsScreen.X:0.#}.");
+
+                var crowdingChips = FindVisualChildren<Border>(view).Where(b => b.Name == "CrowdingChip").ToList();
+                Assert.Equal(2, crowdingChips.Count);
+                Assert.All(crowdingChips, chip =>
+                {
+                    Assert.Equal(new Thickness(0), chip.BorderThickness);
+                    Assert.Same(app.FindResource("Pencil.DangerSoft"), chip.Background);
+                    var crowdingText = Assert.Single(FindVisualChildren<TextBlock>(chip));
+                    Assert.Same(app.FindResource("Pencil.Danger"), crowdingText.Foreground);
+                });
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Theory]
+    [InlineData(759, true)]
+    [InlineData(760, false)]
+    [InlineData(900, false)]
+    public void InlineHeaderReservesRoomForFiltersAndActions(double width, bool isCompact)
+    {
+        InBothThemes(() =>
+        {
+            var filters = new WrapPanel();
+            filters.Children.Add(new Button { Width = 145, Content = "جميع المستويات" });
+            filters.Children.Add(new Button { Width = 145, Content = "المستوى الأولى إعدادي مسار دولي" });
+            var refresh = new Button { Width = 100, Content = "تحديث" };
+            var scaffold = new PageScaffold
+            {
+                FlowDirection = FlowDirection.RightToLeft,
+                Title = "مسار الطالب",
+                Subtitle = string.Join(' ', Enumerable.Repeat("توزيع المتعلمين على المستويات الدراسية", 12)),
+                InlineFilters = filters,
+                Actions = refresh,
+            };
+            var window = new Window
+            {
+                Content = scaffold,
+                Width = width,
+                Height = 800,
+                WindowStyle = WindowStyle.None,
+                ResizeMode = ResizeMode.NoResize,
+                ShowActivated = false,
+                ShowInTaskbar = false,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = -10000,
+                Top = -10000,
+            };
+
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+
+                Assert.Equal(isCompact, scaffold.IsCompact);
+                Assert.True(filters.ActualWidth >= 290, $"Filters got {filters.ActualWidth:0.#} px at {width} px.");
+                Assert.Equal(100, refresh.ActualWidth);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
+
+    [Fact]
+    public void DetailDrawerDisablesBackgroundAndRestoresOpenerFocus()
+    {
+        InBothThemes(() =>
+        {
+            var opener = new Button { Content = "Open details" };
+            var drawer = new DetailDrawer { Content = opener, DrawerContent = new TextBox() };
+            var window = new Window
+            {
+                Content = drawer,
+                Width = 360,
+                Height = 260,
+                ShowActivated = false,
+                ShowInTaskbar = false,
+                WindowStartupLocation = WindowStartupLocation.Manual,
+                Left = -10000,
+                Top = -10000,
+            };
+
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+                Assert.True(opener.Focus());
+
+                drawer.IsOpen = true;
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+
+                Assert.False(opener.IsEnabled);
+                var close = Assert.IsType<Button>(drawer.Template.FindName("PART_Close", drawer));
+                Assert.Same(close, Keyboard.FocusedElement);
+                close.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+
+                Assert.True(opener.IsEnabled);
+                Assert.Same(opener, Keyboard.FocusedElement);
+            }
+            finally
+            {
+                window.Close();
+            }
         });
     }
 
@@ -209,6 +417,58 @@ public sealed class ViewSmokeTests
     [Fact]
     public void ShellWindowLoadsInBothThemes() =>
         InBothThemes(() => ShowAndClose(new ShellWindow()));
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ShellSidebarMarksTheActiveDestinationInBothLayouts(bool collapsed)
+    {
+        InBothThemes(() =>
+        {
+            var studentList = new SidebarItem("students-list", "لائحة التلاميذ") { IsActive = true };
+            var students = new SidebarGroup("students", Icons.People, "تدبير التلاميذ", "التلاميذ", [studentList])
+            {
+                IsExpanded = true,
+                HasActive = true,
+            };
+            var window = new ShellWindow
+            {
+                DataContext = new
+                {
+                    Groups = new[] { students },
+                    IsSidebarCollapsed = collapsed,
+                    SidebarWidth = collapsed ? ShellViewModel.SidebarCollapsedWidth : ShellViewModel.SidebarExpandedWidth,
+                },
+                ShowInTaskbar = false,
+            };
+            try
+            {
+                window.Show();
+                window.UpdateLayout();
+
+                Button section = Assert.Single(FindVisualChildren<Button>(window),
+                    button => AutomationProperties.GetName(button) == students.Title);
+                Button destination = collapsed
+                    ? section
+                    : Assert.Single(FindVisualChildren<Button>(window),
+                        button => AutomationProperties.GetName(button) == studentList.Title);
+
+                Assert.Equal(collapsed, Selection.GetIsSelected(section));
+                Assert.True(Selection.GetIsSelected(destination));
+                var marker = Assert.IsType<System.Windows.Shapes.Rectangle>(
+                    destination.Template.FindName("ActiveMarker", destination));
+                Assert.Equal(Visibility.Visible, marker.Visibility);
+                var label = Assert.Single(FindVisualChildren<TextBlock>(destination),
+                    text => text.Text == (collapsed ? students.ShortTitle : studentList.Title));
+                Assert.Same(destination.Foreground, label.Foreground);
+                Assert.NotNull(destination.FocusVisualStyle);
+            }
+            finally
+            {
+                window.Close();
+            }
+        });
+    }
 
     [Fact]
     public void PdfPreviewActionsUseTheStandardControlHeight() =>
@@ -372,6 +632,8 @@ public sealed class ViewSmokeTests
                 window.Show();
                 window.UpdateLayout();
                 var picker = Assert.Single(FindVisualChildren<LookupPicker>(view));
+                Assert.Single(FindVisualChildren<Button>(view), button => button.IsVisible && Equals(button.Content, "استيراد"));
+                Assert.Single(FindVisualChildren<Button>(view), button => button.IsVisible && Equals(button.Content, "معاينة PDF"));
                 var heading = Assert.Single(FindVisualChildren<TextBlock>(view), text =>
                     text.Text == resourceName && AutomationProperties.GetHeadingLevel(text) == AutomationHeadingLevel.Level2);
                 var grid = Assert.Single(FindVisualChildren<WeeklyTimetableGrid>(view));
@@ -484,6 +746,31 @@ public sealed class ViewSmokeTests
     [Fact]
     public void TeacherWorkspaceViewLoadsInBothThemes() =>
         InBothThemes(() => Layout(new TeacherWorkspaceView()));
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void GradesResultsRendersTheMassarStatusBanner(bool isError)
+    {
+        InBothThemes(() =>
+        {
+            const string message = "حالة المقارنة مع مسار";
+            var view = new GradesResultsView
+            {
+                DataContext = new MassarBannerState(message, isError),
+            };
+            Layout(view);
+
+            InfoBar banner = Assert.Single(FindVisualChildren<InfoBar>(view),
+                candidate => candidate.Visibility == Visibility.Visible && candidate.Message == message);
+            Assert.Equal("المقارنة مع مسار", banner.Title);
+        });
+    }
+
+    private sealed record MassarBannerState(string MassarComparisonStatusMessage, bool MassarComparisonHasError)
+    {
+        public bool HasMassarComparisonInformationMessage => !MassarComparisonHasError;
+    }
 
     [Fact]
     public void TeacherEditorViewLoadsInBothThemes() =>
@@ -708,6 +995,42 @@ public sealed class ViewSmokeTests
         public string ExportStatusLabel { get; init; } = "التصدير الرسمي: متاح";
     }
 
+    private sealed class DashboardHeaderState
+    {
+        public string SchoolYear { get; init; } = "2026/2027";
+        public bool IsLoading { get; init; }
+        public string? ErrorMessage { get; init; }
+        public bool HasOverAgeStudents { get; init; } = true;
+        public string OverAgeBadgeText { get; init; } = "تجاوز السن القانوني: 3 تلميذ";
+        public bool IsAllLevelsSelected { get; init; } = true;
+        public bool HasRatioData { get; init; }
+        public bool HasAgeData { get; init; }
+        public RiskCohort? AgeRisk { get; init; }
+        public string AgeRiskRateText { get; init; } = string.Empty;
+        public IReadOnlyList<RiskCohort> MobilityRisks { get; init; } = [];
+        public string MobilityStatusText { get; init; } = "لا توجد حالات مسجلة هذا الموسم";
+        public bool AreAllRisksZero { get; init; }
+        public bool ShowZeroRiskDetails { get; init; }
+        public string ZeroRisksToggleText { get; init; } = "عرض التفاصيل";
+        public ICommand? ToggleExpandZeroRiskCardsCommand { get; init; }
+        public ICommand? OpenAgeRiskStudentsCommand { get; init; }
+        public string SubjectCardTitle { get; init; } = "نسبة الطلاب لكل معلم";
+        public string SubjectCardSubtitle { get; init; } = "توزيع الكثافة الطلابية لكل أستاذ حسب التخصصات التربوية";
+        public IReadOnlyList<LevelBreakdownItem> Levels { get; } =
+        [
+            new("1", "المستوى الأولى إعدادي مسار دولي", "10 أقسام", 375, 43, "(43% من الإجمالي)", "معدل 37.5 تلميذ/قسم", "226 ذكور • 149 إناث", false)
+            {
+                CrowdingBadgeText = "معدل 37.5 تلميذ/قسم (اكتظاظ مرتفع)",
+                CrowdingLevel = RiskLevel.Critical,
+            },
+            new("2", "المستوى الثانية إعدادي مسار دولي", "7 أقسام", 284, 32, "(32% من الإجمالي)", "معدل 40.6 تلميذ/قسم", "140 ذكور • 144 إناث", false)
+            {
+                CrowdingBadgeText = "معدل 40.6 تلميذ/قسم (اكتظاظ مرتفع)",
+                CrowdingLevel = RiskLevel.Critical,
+            },
+        ];
+    }
+
     private sealed class TimetableSummaryState
     {
         public bool IsEmpty { get; init; }
@@ -788,7 +1111,7 @@ public sealed class ViewSmokeTests
             expander.SetCurrentValue(Expander.IsExpandedProperty, true);
             window.UpdateLayout();
             Assert.True(((ImportCenterViewModel)view.DataContext).IsRecentImportsExpanded);
-            DataGrid grid = Assert.Single(FindVisualChildren<DataGrid>(expander));
+            DataGrid grid = Assert.Single(FindVisualChildren<DataGrid>(expander), grid => grid.Name == "RecentImportsGrid");
             DataGridColumn column = grid.Columns[4];
             DataGridColumnHeader header = FindHistoryKindHeader(grid, column);
             Assert.Contains(

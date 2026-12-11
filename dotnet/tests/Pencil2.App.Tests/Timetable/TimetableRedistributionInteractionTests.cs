@@ -1,4 +1,5 @@
 using Pencil2.App.Common.Documents;
+using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Common.Session;
 using Pencil2.App.Services;
 using Pencil2.App.Tests.TestDoubles;
@@ -7,9 +8,11 @@ using Pencil2.App.Timetable.Output;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Calendar;
 using Pencil2.Application.Grades;
+using Pencil2.Application.ImportCenter;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Timetable;
 using Pencil2.Domain.Grading;
+using Pencil2.Domain.Teachers;
 using Xunit;
 
 namespace Pencil2.App.Tests.Timetable;
@@ -230,10 +233,125 @@ public sealed class TimetableRedistributionInteractionTests
         Assert.False(fixture.ViewModel.CanApplyBatch);
     }
 
-    private sealed class FixedSave(TimetableSaveResult result) : ITimetableSaveService
+    [Fact]
+    public async Task RefreshPreservesAndRebindsPendingSelectionWhenTeacherIdIsStable()
     {
-        public Task<TimetableSaveResult> SaveAsync(TimetableSaveRequest request, CancellationToken ct) =>
-            Task.FromResult(result);
+        using var fixture = new Fixture();
+        await fixture.ViewModel.ActivateAsync();
+        Assert.Single(fixture.ViewModel.PagedRows).SelectedTargetTeacher = fixture.Candidates[0];
+
+        var rebound = new RedistributionCandidateTeacher(2, "T2-RENAMED", "Renamed teacher", "Math", false);
+        fixture.CandidateSource.Replace([rebound]);
+        await fixture.ViewModel.ActivateAsync();
+
+        Assert.Equal(rebound, Assert.Single(fixture.ViewModel.PagedRows).SelectedTargetTeacher);
+        Assert.Equal(1, fixture.ViewModel.PendingChangesCount);
+        Assert.True(await fixture.ViewModel.ApplyBatchAsync());
+        Assert.Equal("T2-RENAMED", Assert.Single(fixture.Workspace.DraftDocument.Activities).TeacherKey);
+    }
+
+    [Fact]
+    public async Task RefreshDropsPendingSelectionWhenTeacherKeyIsReboundToAnotherIdentity()
+    {
+        using var fixture = new Fixture();
+        await fixture.ViewModel.ActivateAsync();
+        Assert.Single(fixture.ViewModel.PagedRows).SelectedTargetTeacher = fixture.Candidates[0];
+
+        fixture.CandidateSource.Replace([
+            new RedistributionCandidateTeacher(20, "T2", "Different teacher", "Math", false)
+        ]);
+        await fixture.ViewModel.ActivateAsync();
+
+        Assert.Equal(0, fixture.ViewModel.PendingChangesCount);
+        Assert.Null(Assert.Single(fixture.ViewModel.PagedRows).SelectedTargetTeacher);
+        Assert.False(fixture.ViewModel.CanApplyBatch);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task WorkspaceChangesDropPendingSelectionWhenTheAssignmentIsGoneOrAlreadyMade(bool activityRemoved)
+    {
+        using var fixture = new Fixture();
+        await fixture.ViewModel.ActivateAsync();
+        Assert.Single(fixture.ViewModel.PagedRows).SelectedTargetTeacher = fixture.Candidates[0];
+        TimetableActivity activity = Assert.Single(fixture.Workspace.DraftDocument.Activities);
+        var target = new TeacherIdentity("T2", 2, "New teacher");
+        TimetableChangeSet edit = activityRemoved
+            ? TimetableChangeSet.DeleteLesson(activity)
+            : TimetableChangeSet.EditLesson(activity, activity.WithTeacher(target.TeacherKey, target));
+
+        Assert.True(fixture.Workspace.ApplyChangeSet(edit).Success);
+
+        Assert.Equal(0, fixture.ViewModel.PendingChangesCount);
+        Assert.False(fixture.ViewModel.CanApplyBatch);
+    }
+
+    [Fact]
+    public async Task ReplacementWorkspaceDoesNotInheritAnUnappliedAssignment()
+    {
+        using var fixture = new Fixture();
+        await fixture.ViewModel.ActivateAsync();
+        Assert.Single(fixture.ViewModel.PagedRows).SelectedTargetTeacher = fixture.Candidates[0];
+        var replacement = new TimetableWorkspace(new TimetableValidator(), "2026/2027", CycleCodes.Qualifiant);
+        replacement.Initialize(fixture.Workspace.BaselineDocument, 2, "replacement");
+        fixture.Session.CurrentWorkspace = replacement;
+
+        Assert.False(fixture.ViewModel.CanApplyBatch);
+        await fixture.ViewModel.ActivateAsync();
+
+        Assert.Equal(0, fixture.ViewModel.PendingChangesCount);
+        Assert.Null(Assert.Single(fixture.ViewModel.PagedRows).SelectedTargetTeacher);
+    }
+
+    [Fact]
+    public async Task LatestActivationKeepsItsWorkspaceWhenAnEarlierLoadCompletesLate()
+    {
+        var validator = new TimetableValidator();
+        var save = new UnusedSave();
+        var store = new DelayedTimetableStore();
+        var session = new TimetableWorkspaceSession(validator, save, store);
+        var context = new ContextProvider();
+        using var page = new TimetableRedistributionViewModel(session, context, context, save, validator, new RecordingErrorSink());
+
+        Task earlier = page.ActivateAsync();
+        Assert.False(earlier.IsCompleted);
+        context.SchoolYear = "2027/2028";
+        await page.ActivateAsync();
+        store.EarlierLoad.SetResult(null);
+        await earlier;
+
+        Assert.True(store.EarlierToken.IsCancellationRequested);
+        Assert.Equal("2027/2028", page.SchoolYear);
+        Assert.Equal("2027/2028", session.CurrentSchoolYear);
+    }
+
+    [Fact]
+    public async Task ChangedTargetCancelsGradeReviewAndIgnoresTheObsoleteError()
+    {
+        using var fixture = new Fixture();
+        var preview = new TaskCompletionSource<IReadOnlyList<GradeRecord>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        fixture.Grades.DelayedPreview = preview.Task;
+        await fixture.ViewModel.ActivateAsync();
+        var row = Assert.Single(fixture.ViewModel.PagedRows);
+        row.SelectedTargetTeacher = fixture.Candidates[0];
+        fixture.ViewModel.SyncGrades = true;
+        fixture.ViewModel.SemesterOne = true;
+        Task earlier = fixture.ViewModel.ReviewGradesCommand.ExecuteAsync(null);
+        Assert.False(earlier.IsCompleted);
+
+        row.SelectedTargetTeacher = fixture.Candidates[1];
+        preview.SetException(new InvalidOperationException("Earlier grade preview failed."));
+        await earlier;
+
+        Assert.True(fixture.Grades.PreviewToken.IsCancellationRequested);
+        Assert.Empty(fixture.ViewModel.GradeReviewItems);
+        Assert.Empty(fixture.Errors.Reported);
+        Assert.False(fixture.ViewModel.CanApplyBatch);
+
+        fixture.Grades.DelayedPreview = null;
+        await fixture.ViewModel.ReviewGradesCommand.ExecuteAsync(null);
+        Assert.Equal(3, Assert.Single(fixture.ViewModel.GradeReviewItems).NewTeacherId);
     }
 
     [Fact]
@@ -423,6 +541,220 @@ public sealed class TimetableRedistributionInteractionTests
             RoomIdentity.Create($"room-{section}"),
             TimetableSpan.Create(TimetableDays.Monday, DayPeriod.Morning, slot, 1), teacher);
 
+    [Fact]
+    public void BatchBuilderIgnoresBaselineOnlyAndRejectsNewOrWorsenedBlockingViolations()
+    {
+        var originalTeacher = new TeacherIdentity("T1", 1, "Old teacher", "Old teacher");
+        var document = new TimetableDocument
+        {
+            Activities =
+            [
+                new TimetableActivity("lesson-1", "T1", new SubjectIdentity("MATH", "Math"),
+                    "C1", RoomIdentity.Create("R1"),
+                    TimetableSpan.Create(TimetableDays.Monday, DayPeriod.Morning, "H1", 1), originalTeacher),
+            ],
+        };
+        TimetableRedistributionRow row = Assert.Single(TimetableRedistributionRow.BuildRows(document));
+        IReadOnlyDictionary<string, RedistributionCandidateTeacher> assignments =
+            new Dictionary<string, RedistributionCandidateTeacher>
+            {
+                [row.RowKey] = new(2, "T2", "New teacher", "Math", false),
+            };
+        var baselineOnly = new TimetableViolation(
+            TimetableViolationKind.TeacherOverlap,
+            ViolationSeverity.Blocking,
+            "Existing conflict",
+            isBaseline: true);
+
+        TimetableRedistributionBatchResult accepted = TimetableRedistributionBatchBuilder.BuildBatch(new RedistributionBatchRequest(
+            document,
+            [row],
+            assignments,
+            new FixedValidator(new TimetableValidationResult([baselineOnly])),
+            document));
+
+        Assert.True(accepted.Success);
+        Assert.NotNull(accepted.ChangeSet);
+        Assert.Empty(accepted.Conflicts);
+
+        TimetableViolation[] blockingChanges =
+        [
+            new(TimetableViolationKind.TeacherOverlap, ViolationSeverity.Blocking, "New conflict"),
+            new(TimetableViolationKind.TeacherOverlap, ViolationSeverity.Blocking, "Worsened conflict",
+                isBaseline: true, isWorsened: true),
+        ];
+        foreach (TimetableViolation violation in blockingChanges)
+        {
+            TimetableRedistributionBatchResult rejected = TimetableRedistributionBatchBuilder.BuildBatch(new RedistributionBatchRequest(
+                document,
+                [row],
+                assignments,
+                new FixedValidator(new TimetableValidationResult([violation])),
+                document));
+
+            Assert.False(rejected.Success);
+            Assert.Null(rejected.ChangeSet);
+            Assert.Equal(violation.Message, Assert.Single(rejected.Conflicts));
+        }
+    }
+
+    [Fact]
+    public async Task WorkspaceRefreshPreservesFiltersUsingTheUpdatedOptionSpelling()
+    {
+        using var fixture = new Fixture();
+        await fixture.ViewModel.ActivateAsync();
+        fixture.ViewModel.SelectedSubject = "Math";
+        fixture.ViewModel.SelectedTeacher = "Old teacher";
+        TimetableActivity original = Assert.Single(fixture.Workspace.DraftDocument.Activities);
+        var teacher = new TeacherIdentity("T1", 1, "OLD TEACHER", "OLD TEACHER");
+        var renamed = new TimetableActivity(original.Id, original.TeacherKey,
+            new SubjectIdentity("MATH", "MATH"), original.StudentsLabel, original.Room, original.Span, teacher);
+
+        Assert.True(fixture.Workspace.EditLesson(original, renamed).Success);
+
+        Assert.Equal("MATH", fixture.ViewModel.SelectedSubject);
+        Assert.Equal("OLD TEACHER", fixture.ViewModel.SelectedTeacher);
+        Assert.Single(fixture.ViewModel.PagedRows);
+    }
+
+    [Fact]
+    public async Task TeacherFilterOptionsNarrowToSelectedSubjectAndLevelAndResetIncompatibleSelection()
+    {
+        var mathTeacher = new TeacherIdentity("T-MATH", 10, "أستاذ الرياضيات", "أستاذ الرياضيات");
+        var socialTeacher1 = new TeacherIdentity("T-SOC1", 11, "بركة ابتسام", "بركة ابتسام");
+        var socialTeacher2 = new TeacherIdentity("T-SOC2", 12, "عبد المجيد بوكرين", "عبد المجيد بوكرين");
+        var document = new TimetableDocument
+        {
+            Activities =
+            [
+                new TimetableActivity("l1", "T-MATH", new SubjectIdentity("MATH", "الرياضيات"),
+                    "TCSF-1", RoomIdentity.Create("R1"),
+                    TimetableSpan.Create(TimetableDays.Monday, DayPeriod.Morning, "H1", 1), mathTeacher),
+                new TimetableActivity("l2", "T-SOC1", new SubjectIdentity("SOCIAL", "الاجتماعيات"),
+                    "TCSF-1", RoomIdentity.Create("R2"),
+                    TimetableSpan.Create(TimetableDays.Tuesday, DayPeriod.Morning, "H1", 1), socialTeacher1),
+                new TimetableActivity("l3", "T-SOC2", new SubjectIdentity("SOCIAL", "الاجتماعيات"),
+                    "1BACSE-1", RoomIdentity.Create("R3"),
+                    TimetableSpan.Create(TimetableDays.Wednesday, DayPeriod.Morning, "H1", 1), socialTeacher2),
+            ],
+        };
+
+        var validator = new TimetableValidator();
+        var workspace = new TimetableWorkspace(validator, "2026/2027", CycleCodes.Qualifiant);
+        workspace.Initialize(document, 1, "initial");
+        var context = new ContextProvider();
+        using var vm = new TimetableRedistributionViewModel(
+            new WorkspaceSession(workspace),
+            context,
+            context,
+            new UnusedSave(),
+            validator,
+            new RecordingErrorSink(),
+            new CandidateProvider([]),
+            new ActorProvider());
+
+        await vm.ActivateAsync();
+
+        // 1. All teachers initially available.
+        Assert.Equal(4, vm.TeacherOptions.Count);
+        Assert.Contains("أستاذ الرياضيات", vm.TeacherOptions);
+        Assert.Contains("بركة ابتسام", vm.TeacherOptions);
+        Assert.Contains("عبد المجيد بوكرين", vm.TeacherOptions);
+
+        // 2. Selecting الاجتماعيات narrows TeacherOptions to only Social Studies teachers.
+        vm.SelectedSubject = "الاجتماعيات";
+        Assert.Equal(["كل الأساتذة", "بركة ابتسام", "عبد المجيد بوكرين"], vm.TeacherOptions);
+        Assert.DoesNotContain("أستاذ الرياضيات", vm.TeacherOptions);
+
+        // 3. Selecting a matching teacher filters the rows.
+        vm.SelectedTeacher = "بركة ابتسام";
+        TimetableRedistributionRowItemViewModel filteredRow = Assert.Single(vm.PagedRows);
+        Assert.Equal("TCSF-1", filteredRow.ClassName);
+
+        // 4. Switching subject to الرياضيات updates TeacherOptions and resets incompatible SelectedTeacher.
+        vm.SelectedSubject = "الرياضيات";
+        Assert.Equal(["كل الأساتذة", "أستاذ الرياضيات"], vm.TeacherOptions);
+        Assert.Equal("كل الأساتذة", vm.SelectedTeacher);
+        Assert.Equal("الرياضيات", Assert.Single(vm.PagedRows).SubjectName);
+
+        // 5. Clearing subject filter restores all teachers.
+        vm.SelectedSubject = "كل المواد";
+        Assert.Equal(4, vm.TeacherOptions.Count);
+
+        // 6. Selecting a specific level narrows both SubjectOptions and TeacherOptions to that level.
+        string bacLevel = Assert.Single(vm.LevelOptions, l => l != "كل المستويات" && l != Assert.Single(vm.LevelOptions, x => x.Contains("جذع", StringComparison.Ordinal) || x.StartsWith("TC", StringComparison.OrdinalIgnoreCase)));
+        vm.SelectedLevel = bacLevel;
+        Assert.Equal(["كل المواد", "الاجتماعيات"], vm.SubjectOptions);
+        Assert.Equal(["كل الأساتذة", "عبد المجيد بوكرين"], vm.TeacherOptions);
+        Assert.Equal("1BACSE-1", Assert.Single(vm.PagedRows).ClassName);
+    }
+
+    [Fact]
+    public async Task RedistributionViewModelCachesValidationErrorsAndOverridesPageDirtyAndCancellation()
+    {
+        using var fixture = new Fixture();
+        await fixture.ViewModel.ActivateAsync();
+
+        Assert.Same(fixture.ViewModel.ValidationErrors, fixture.ViewModel.ValidationErrors);
+
+        TimetableRedistributionRowItemViewModel row = Assert.Single(fixture.ViewModel.PagedRows);
+        row.SelectedTargetTeacher = fixture.Candidates[0];
+        Assert.True(await fixture.ViewModel.ApplyBatchAsync());
+
+        PageViewModel asPage = fixture.ViewModel;
+        Assert.True(fixture.ViewModel.IsDirty);
+        Assert.True(asPage.IsDirty);
+
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => fixture.ViewModel.ApplyBatchAsync(cts.Token));
+    }
+
+    [Fact]
+    public async Task SaveChangesReturnsFalseWithoutWriteAccessOrWorkspaceAndCancelInvalidatesGradeReview()
+    {
+        var context = new ContextProvider();
+        var validator = new TimetableValidator();
+        using var noWorkspaceVm = new TimetableRedistributionViewModel(
+            new TimetableWorkspaceSession(validator, new UnusedSave(), new DelayedTimetableStore()),
+            context, context, new UnusedSave(), validator, new RecordingErrorSink());
+
+        Assert.False(await noWorkspaceVm.SaveChangesAsync());
+
+        using var fixture = new Fixture();
+        var viewerActor = new ViewerActorProvider();
+        using var readOnlyVm = new TimetableRedistributionViewModel(
+            fixture.Session, context, context, new UnusedSave(), validator, new RecordingErrorSink(),
+            fixture.CandidateSource, viewerActor);
+        await readOnlyVm.ActivateAsync();
+        Assert.False(await readOnlyVm.SaveChangesAsync());
+
+        await fixture.ViewModel.ActivateAsync();
+        Assert.True(await fixture.ViewModel.SaveChangesAsync());
+
+        fixture.ViewModel.SyncGrades = true;
+        fixture.ViewModel.SemesterOne = true;
+        Assert.Single(fixture.ViewModel.PagedRows).SelectedTargetTeacher = fixture.Candidates[0];
+        await fixture.ViewModel.ReviewGradesCommand.ExecuteAsync(null);
+        Assert.NotEmpty(fixture.ViewModel.GradeReviewItems);
+        Assert.True(fixture.ViewModel.CanApplyBatch);
+
+        fixture.ViewModel.CancelChanges();
+        Assert.Empty(fixture.ViewModel.GradeReviewItems);
+        Assert.False(fixture.ViewModel.CanApplyBatch);
+    }
+
+    private sealed class ViewerActorProvider : IActorProvider
+    {
+        public ActorContext Current { get; } = new(2, CycleCodes.Qualifiant, new HashSet<string> { Roles.Viewer });
+    }
+
+    private sealed class FixedSave(TimetableSaveResult result) : ITimetableSaveService
+    {
+        public Task<TimetableSaveResult> SaveAsync(TimetableSaveRequest request, CancellationToken ct) =>
+            Task.FromResult(result);
+    }
+
     private sealed class FixedValidator(TimetableValidationResult result) : ITimetableValidator
     {
         public TimetableValidationResult Validate(
@@ -447,6 +779,7 @@ public sealed class TimetableRedistributionInteractionTests
     private sealed class Fixture : IDisposable
     {
         public TimetableWorkspace Workspace { get; }
+        public WorkspaceSession Session { get; }
         public TimetableRedistributionViewModel ViewModel { get; }
         public RecordingErrorSink Errors { get; } = new();
         public CapturingOutput Output { get; } = new();
@@ -473,7 +806,8 @@ public sealed class TimetableRedistributionInteractionTests
             CandidateSource = new CandidateProvider(Candidates);
             var review = new GradeReassignmentReviewService(Grades,
                 new AcademicWriteGuard(actor, () => PermissiveSchoolYearCalendarSnapshot.Instance));
-            ViewModel = new TimetableRedistributionViewModel(new WorkspaceSession(Workspace), context, context,
+            Session = new(Workspace);
+            ViewModel = new TimetableRedistributionViewModel(Session, context, context,
                 new UnusedSave(), validator, Errors, CandidateSource, actor, review, Output);
         }
         public void Dispose() => ViewModel.Dispose();
@@ -500,8 +834,9 @@ public sealed class TimetableRedistributionInteractionTests
 
     private sealed class ContextProvider : ISchoolYearProvider, ICycleProvider
     {
+        public string SchoolYear { get; set; } = "2026/2027";
         public event Action<string>? ActiveYearChanged { add { } remove { } }
-        Task<string?> ISchoolYearProvider.GetActiveAsync(CancellationToken ct) => Task.FromResult<string?>("2026/2027");
+        Task<string?> ISchoolYearProvider.GetActiveAsync(CancellationToken ct) => Task.FromResult<string?>(SchoolYear);
         Task<string?> ICycleProvider.GetActiveAsync(CancellationToken ct) => Task.FromResult<string?>(CycleCodes.Qualifiant);
         Task<IReadOnlyList<string>> ISchoolYearProvider.ListAsync(CancellationToken ct) => throw new NotSupportedException();
         Task<IReadOnlyList<(string, string, bool, string)>> ICycleProvider.ListAsync(CancellationToken ct) => throw new NotSupportedException();
@@ -510,10 +845,10 @@ public sealed class TimetableRedistributionInteractionTests
 
     private sealed class WorkspaceSession(ITimetableWorkspace workspace) : ITimetableWorkspaceSession
     {
-        public ITimetableWorkspace CurrentWorkspace => workspace;
-        public string CurrentSchoolYear => workspace.SchoolYear;
-        public string CurrentCycleCode => workspace.CycleCode;
-        public Task<ITimetableWorkspace> GetOrLoadWorkspaceAsync(string year, string cycle, CancellationToken ct) => Task.FromResult(workspace);
+        public ITimetableWorkspace CurrentWorkspace { get; set; } = workspace;
+        public string CurrentSchoolYear => CurrentWorkspace.SchoolYear;
+        public string CurrentCycleCode => CurrentWorkspace.CycleCode;
+        public Task<ITimetableWorkspace> GetOrLoadWorkspaceAsync(string year, string cycle, CancellationToken ct) => Task.FromResult(CurrentWorkspace);
         public ITimetableWorkspace GetOrCreateWorkspace(string year, string cycle, TimetableDocument baseline, int revision, string generationId, TimetableValidationPolicy? policy, OtherCycleOccupancy? otherCycles) => throw new NotSupportedException();
         public void ResetWorkspace(string? schoolYear, string? cycleCode) => throw new NotSupportedException();
         public void NotifyExternalModification(string year, string cycle) => throw new NotSupportedException();
@@ -526,6 +861,26 @@ public sealed class TimetableRedistributionInteractionTests
     private sealed class UnusedSave : ITimetableSaveService
     {
         public Task<TimetableSaveResult> SaveAsync(TimetableSaveRequest request, CancellationToken ct) => throw new NotSupportedException();
+    }
+
+    private sealed class DelayedTimetableStore : ITimetableDataStore
+    {
+        public TaskCompletionSource<TimetableDataRow?> EarlierLoad { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public CancellationToken EarlierToken { get; private set; }
+
+        public Task<TimetableDataRow?> GetAsync(string schoolYear, string cycleCode, CancellationToken ct = default)
+        {
+            if (schoolYear == "2026/2027")
+            {
+                EarlierToken = ct;
+                return EarlierLoad.Task;
+            }
+
+            return Task.FromResult<TimetableDataRow?>(null);
+        }
+
+        public Task UpsertAsync(string schoolYear, string cycleCode, string json, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task DeleteAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotSupportedException();
     }
 
     private sealed class CapturingOutput : ITimetableOutputService
@@ -564,6 +919,8 @@ public sealed class TimetableRedistributionInteractionTests
     {
         public HashSet<int> EligibleTeacherIds { get; } = [];
         public bool PreviewCalled { get; private set; }
+        public Task<IReadOnlyList<GradeRecord>>? DelayedPreview { get; set; }
+        public CancellationToken PreviewToken { get; private set; }
 
         public Task<bool> IsTeacherEligibleForCycleAsync(int teacherId, string schoolYear, string cycleCode, CancellationToken ct = default) =>
             Task.FromResult(EligibleTeacherIds.Contains(teacherId));
@@ -571,7 +928,8 @@ public sealed class TimetableRedistributionInteractionTests
         public Task<IReadOnlyList<GradeRecord>> PreviewReassignmentAsync(ReassignGradeTeacherRequest request, CancellationToken ct)
         {
             PreviewCalled = true;
-            return Task.FromResult<IReadOnlyList<GradeRecord>>([new GradeRecord { Id = 10, TeacherId = 1 }]);
+            PreviewToken = ct;
+            return DelayedPreview ?? Task.FromResult<IReadOnlyList<GradeRecord>>([new GradeRecord { Id = 10, TeacherId = 1 }]);
         }
         public Task<GradePage> ListAsync(GradeFilter filter, CancellationToken ct) => throw new NotSupportedException();
         public Task<IReadOnlyList<GradeRecord>> ListByStudentAsync(string studentCode, string schoolYear, string cycleCode, CancellationToken ct) => throw new NotSupportedException();

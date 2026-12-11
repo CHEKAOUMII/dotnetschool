@@ -66,12 +66,14 @@ public sealed class ExamCountRule : AuditableEntity
     public string? Reason { get; set; }
 }
 
-/// <summary>Subject weights in basis points, exam + activity = 10000 (subject_weight_rules).</summary>
+/// <summary>Subject weights in basis points, exam + activity = 10000 (subject_weight_rules). Wildcard '*' allowed for level.</summary>
 public sealed class SubjectWeightRule : AuditableEntity
 {
     public int RuleSetId { get; set; }
 
     public string CycleCode { get; set; } = string.Empty;
+
+    public string LevelCode { get; set; } = "*";
 
     public string SubjectCode { get; set; } = string.Empty;
 

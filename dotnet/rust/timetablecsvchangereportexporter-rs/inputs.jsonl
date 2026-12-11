@@ -1,0 +1,32 @@
+{"fn":"StartsWithFormulaTrigger","args":[""]}
+{"fn":"StartsWithFormulaTrigger","args":["=1+1"]}
+{"fn":"StartsWithFormulaTrigger","args":["+SUM(A1:A2)"]}
+{"fn":"StartsWithFormulaTrigger","args":["-cmd"]}
+{"fn":"StartsWithFormulaTrigger","args":["@x"]}
+{"fn":"StartsWithFormulaTrigger","args":["\tvalue"]}
+{"fn":"StartsWithFormulaTrigger","args":["\rvalue"]}
+{"fn":"StartsWithFormulaTrigger","args":["\nvalue"]}
+{"fn":"StartsWithFormulaTrigger","args":[" =1+1"]}
+{"fn":"StartsWithFormulaTrigger","args":["x=1"]}
+{"fn":"StartsWithFormulaTrigger","args":["'=1"]}
+{"fn":"EscapeCsvCell","args":[null,","]}
+{"fn":"EscapeCsvCell","args":["",","]}
+{"fn":"EscapeCsvCell","args":["plain",","]}
+{"fn":"EscapeCsvCell","args":["a,b",","]}
+{"fn":"EscapeCsvCell","args":["say \"hello\"",";"]}
+{"fn":"EscapeCsvCell","args":["line1\nline2",","]}
+{"fn":"EscapeCsvCell","args":["=1+1",","]}
+{"fn":"EscapeCsvCell","args":["+SUM(A1:A2)",","]}
+{"fn":"EscapeCsvCell","args":["-1",";"]}
+{"fn":"EscapeCsvCell","args":["@sheet",","]}
+{"fn":"EscapeCsvCell","args":["\tvalue",","]}
+{"fn":"EscapeCsvCell","args":["\rvalue",","]}
+{"fn":"EscapeCsvCell","args":["\nvalue",","]}
+{"fn":"EscapeCsvCell","args":[" =1+1",","]}
+{"fn":"EscapeCsvCell","args":["=1,1",";"]}
+{"fn":"EscapeCsvCell","args":["=1;1",";"]}
+{"fn":"EscapeCsvCell","args":[" leading",","]}
+{"fn":"EscapeCsvCell","args":["trailing ",","]}
+{"fn":"EscapeCsvCell","args":["both ",","]}
+{"fn":"EscapeCsvCell","args":["a::b","::"]}
+{"fn":"EscapeCsvCell","args":["plain",""]}

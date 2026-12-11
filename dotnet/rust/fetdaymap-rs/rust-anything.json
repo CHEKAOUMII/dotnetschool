@@ -1,0 +1,116 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Infrastructure/ImportCenter/Readers/Fet/FetDayMap.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "fetdaymap-rs",
+  "exports": [
+    {
+      "name": "HasPeriodSuffix",
+      "file": "src/Pencil2.Infrastructure/ImportCenter/Readers/Fet/FetDayMap.cs",
+      "line": 66,
+      "params": [
+        {
+          "name": "dayName",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "bool",
+      "prototype": "Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDayMap.HasPeriodSuffix(string dayName)"
+    },
+    {
+      "name": "GetSlotKey",
+      "file": "src/Pencil2.Infrastructure/ImportCenter/Readers/Fet/FetDayMap.cs",
+      "line": 108,
+      "params": [
+        {
+          "name": "mode",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "hourIndex",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDayMap.GetSlotKey(string mode, int hourIndex)"
+    },
+    {
+      "name": "LastHourOfHalfDay",
+      "file": "src/Pencil2.Infrastructure/ImportCenter/Readers/Fet/FetDayMap.cs",
+      "line": 113,
+      "params": [
+        {
+          "name": "mode",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "hourIndex",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        },
+        {
+          "name": "hoursPerDay",
+          "ts_type": "int",
+          "optional": false,
+          "rest": false,
+          "native_type": "int"
+        }
+      ],
+      "returns": "int",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "int",
+      "prototype": "Pencil2.Infrastructure.ImportCenter.Readers.Fet.FetDayMap.LastHourOfHalfDay(string mode, int hourIndex, int hoursPerDay)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "MapDays",
+      "file": "src/Pencil2.Infrastructure/ImportCenter/Readers/Fet/FetDayMap.cs",
+      "line": 48,
+      "reason": "`FetDay.RealDay` uses the type `DayOfWeek`"
+    },
+    {
+      "name": "SplitPeriodSuffix",
+      "file": "src/Pencil2.Infrastructure/ImportCenter/Readers/Fet/FetDayMap.cs",
+      "line": 73,
+      "reason": "`FetDayPeriod Period` uses the type `FetDayPeriod`"
+    },
+    {
+      "name": "GetPeriod",
+      "file": "src/Pencil2.Infrastructure/ImportCenter/Readers/Fet/FetDayMap.cs",
+      "line": 90,
+      "reason": "`FetDay.RealDay` uses the type `DayOfWeek`"
+    }
+  ],
+  "end_state": "scaffold"
+}

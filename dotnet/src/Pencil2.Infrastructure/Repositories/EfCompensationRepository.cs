@@ -224,6 +224,22 @@ public sealed class EfCompensationRepository : ICompensationRepository
         return rows;
     }
 
+    public async Task<IReadOnlyList<CompensationSession>> ListCompletedOnDateAsync(
+        string schoolYear, DateOnly day, CancellationToken ct = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(schoolYear);
+        using DbContextLease lease = _db.Lease();
+        List<CompensationSession> rows = await lease.Context.CompensationSessions.AsNoTracking()
+            .Where(row => row.SchoolYear == schoolYear
+                && row.Compensated
+                && (row.CompensatedDate == day || (row.CompensatedDate == null && row.AbsenceDate == day)))
+            .OrderBy(row => row.AbsenceDate)
+            .ThenBy(row => row.Id)
+            .ToListAsync(ct)
+            .ConfigureAwait(false);
+        return rows;
+    }
+
     public async Task<IReadOnlyList<CompensationSession>> GetSessionsForTeacherAndDateAsync(
         string schoolYear, int? teacherId, string teacherName, DateOnly targetDate, CancellationToken ct = default)
     {

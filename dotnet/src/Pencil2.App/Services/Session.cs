@@ -11,6 +11,7 @@ using Pencil2.Infrastructure.Repositories;
 
 using Pencil2.Application.Calendar;
 using Pencil2.Application.SettingsMin;
+using Pencil2.App.Services.Pilot;
 using Pencil2.Domain.Calendar;
 using Serilog;
 
@@ -39,6 +40,7 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
     private readonly Func<IStudentRepository>? _studentRepoFactory;
     private readonly TimeProvider _clock;
     private readonly ISchoolCalendar? _calendar;
+    private readonly PilotSessionState? _pilotSession;
 
     private IReadOnlyList<string> _allowed = [];
     private readonly object _destinationSync = new();
@@ -67,7 +69,8 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
         Func<long, Task<IReadOnlyList<string>>> loadCycleAccess,
         Func<IStudentRepository>? studentRepoFactory = null,
         TimeProvider? clock = null,
-        ISchoolCalendar? calendar = null)
+        ISchoolCalendar? calendar = null,
+        PilotSessionState? pilotSession = null)
     {
         _session = session;
         _session.Changed += NotifyContextChanged;
@@ -75,6 +78,7 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
         _studentRepoFactory = studentRepoFactory;
         _clock = clock ?? TimeProvider.System;
         _calendar = calendar;
+        _pilotSession = pilotSession;
     }
 
     private IStudentRepository? StudentRepo => _studentRepoFactory?.Invoke();
@@ -106,14 +110,44 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
             : rows.Where(CycleCodes.IsKnown).ToList();
         string? activeCycle = _allowed.FirstOrDefault(c => Catalog.Any(k => k.Code == c && k.Capability == "supported"));
 
+        string defaultYear = _pilotSession is { IsPilotMode: true }
+            && !string.IsNullOrWhiteSpace(_pilotSession.DefaultSchoolYear)
+            ? _pilotSession.DefaultSchoolYear!
+            : ComputeCurrentAcademicYear(_clock);
+
+        if (_pilotSession is { IsPilotMode: true })
+        {
+            _pilotSession.SyncDestination(activeCycle, defaultYear);
+            await _pilotSession.RefreshBootstrapAsync(ct).ConfigureAwait(true);
+        }
+
         if (_calendar is not null)
         {
             await _calendar.RefreshAsync(ct).ConfigureAwait(true);
         }
 
-        string defaultYear = ComputeCurrentAcademicYear(_clock);
-
         PublishDestination(new SessionDestination(defaultYear, activeCycle));
+    }
+
+    /// <summary>Updates allowed cycles from the refreshed pilot session without clearing destination unless required.</summary>
+    public void SyncPilotAllowedCycles(IReadOnlyList<string> allowedCycles)
+    {
+        SessionUser? user = _session.Current;
+        if (user is null)
+        {
+            return;
+        }
+
+        _allowed = CycleAccess.HasFullCycleAccess(user.Role)
+            ? Catalog.Select(c => c.Code).ToList()
+            : allowedCycles.Where(CycleCodes.IsKnown).Distinct(StringComparer.Ordinal).ToList();
+        if (ActiveCycle is { } activeCycle && !_allowed.Contains(activeCycle))
+        {
+            string? newCycle = _allowed.FirstOrDefault(cycle =>
+                Catalog.Any(option => option.Code == cycle && option.Capability == "supported"));
+            _pilotSession?.SyncDestination(newCycle, ActiveSchoolYear);
+            PublishDestination(new SessionDestination(ActiveSchoolYear, newCycle));
+        }
     }
 
     public static string ComputeCurrentAcademicYear(TimeProvider clock) =>
@@ -270,7 +304,9 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
                         DestinationSwitchStatus.Cancelled, currentYear, currentCycle, "SESSION_CHANGED");
                 }
 
-                if (yearChanges && _calendar is not null)
+                // The remote calendar and bootstrap describe the school. Keep them until the next
+                // configuration refresh and publish the new request destination only after preparation.
+                if (yearChanges && _pilotSession is not { IsPilotMode: true } && _calendar is not null)
                 {
                     // A calendar read failure stops the switch: the original
                     // destination remains published.
@@ -318,6 +354,7 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
                 return new DestinationSwitchOutcome(
                     DestinationSwitchStatus.PreparationFailed, currentYear, currentCycle, "PREPARATION_FAILED", ex);
             }
+            _pilotSession?.SyncDestination(effectiveCycle, effectiveYear);
             PublishDestination(new SessionDestination(effectiveYear, effectiveCycle));
             if (yearChanges)
             {

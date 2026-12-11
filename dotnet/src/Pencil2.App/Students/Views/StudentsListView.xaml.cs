@@ -17,14 +17,6 @@ public partial class StudentsListView : UserControl
         StudentsGrid.MouseDoubleClick += OnGridDoubleClick;
     }
 
-    private void OpenPrintOptions(object sender, RoutedEventArgs e)
-    {
-        var button = (Button)sender;
-        ContextMenu menu = button.ContextMenu;
-        menu.PlacementTarget = button;
-        menu.IsOpen = true;
-    }
-
     private void OnGridDoubleClick(object sender, MouseButtonEventArgs e)
     {
         if (DataContext is StudentsListViewModel vm &&

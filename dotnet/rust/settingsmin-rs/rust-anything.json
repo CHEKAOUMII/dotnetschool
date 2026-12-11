@@ -1,0 +1,80 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/SettingsMin/",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "settingsmin-rs",
+  "exports": [
+    {
+      "name": "StripOptionalDataUriPrefix",
+      "file": "src/Pencil2.Application/SettingsMin/SchoolIdentityImageInspector.cs",
+      "line": 100,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.SettingsMin.SchoolIdentityImageInspector.StripOptionalDataUriPrefix(string value)"
+    },
+    {
+      "name": "IsStorable",
+      "file": "src/Pencil2.Application/SettingsMin/UserAdmin.cs",
+      "line": 37,
+      "params": [
+        {
+          "name": "role",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "boolean",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "bool",
+      "prototype": "Pencil2.Application.SettingsMin.WellKnownRoles.IsStorable(string? role)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "ParseAndValidate",
+      "file": "src/Pencil2.Application/SettingsMin/LevelAgePolicyService.cs",
+      "line": 17,
+      "reason": "uses the type `LevelAgePolicy`, which is not a plain record or class (generic, inherited, with constructor arguments, public fields, or declared twice)"
+    },
+    {
+      "name": "Validate",
+      "file": "src/Pencil2.Application/SettingsMin/LevelAgePolicyService.cs",
+      "line": 50,
+      "reason": "uses the type `LevelAgePolicy`, which is not a plain record or class (generic, inherited, with constructor arguments, public fields, or declared twice)"
+    },
+    {
+      "name": "Inspect",
+      "file": "src/Pencil2.Application/SettingsMin/SchoolIdentityImageInspector.cs",
+      "line": 23,
+      "reason": "uses `ReadOnlySpan`"
+    },
+    {
+      "name": "TryDecodeBase64",
+      "file": "src/Pencil2.Application/SettingsMin/SchoolIdentityImageInspector.cs",
+      "line": 58,
+      "reason": "takes a parameter by reference"
+    }
+  ],
+  "end_state": "scaffold"
+}

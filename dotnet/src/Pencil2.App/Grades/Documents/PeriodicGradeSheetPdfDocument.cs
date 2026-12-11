@@ -54,8 +54,8 @@ public sealed class PeriodicGradeSheetPdfDocument : ISealToggleablePdfDocument
         string subjectPart = string.IsNullOrWhiteSpace(data.SubjectLabel)
             ? "ورقة عامة"
             : data.SubjectLabel.Trim();
-        string safeSection = SanitizeFileSegment(data.Section);
-        string safeYear = SanitizeFileSegment(data.SchoolYear);
+        string safeSection = DocumentFileName.SanitizeSegment(data.Section, "sheet");
+        string safeYear = DocumentFileName.SanitizeSegment(data.SchoolYear, "sheet");
         string context = $"{data.Section} — {data.SemesterLabel} — {subjectPart}";
 
         return new PdfDocumentMetadata
@@ -201,16 +201,4 @@ public sealed class PeriodicGradeSheetPdfDocument : ISealToggleablePdfDocument
     private static IContainer RowCell(IContainer container) =>
         PdfDocumentTheme.TableCell(container).MinHeight(18f);
 
-    private static string SanitizeFileSegment(string value)
-    {
-        string trimmed = (value ?? string.Empty).Trim();
-        if (trimmed.Length == 0)
-        {
-            return "sheet";
-        }
-
-        char[] invalid = Path.GetInvalidFileNameChars();
-        char[] chars = trimmed.Select(ch => invalid.Contains(ch) || ch == '/' || ch == '\\' ? '_' : ch).ToArray();
-        return new string(chars);
-    }
 }

@@ -856,6 +856,8 @@ public sealed class SqliteImportTarget : IImportTarget, IAsyncDisposable
             // students from all colliding on the (code, school_year) unique key.
             case "code" when string.Equals(_targetTable, "students", StringComparison.Ordinal):
                 return LegacyStudentCode(row);
+            case "level_code" when string.Equals(_targetTable, "subject_weight_rules", StringComparison.Ordinal):
+                return "*";
         }
 
         // NULL coercion (plan F10): Electron columns are mostly nullable, the target model

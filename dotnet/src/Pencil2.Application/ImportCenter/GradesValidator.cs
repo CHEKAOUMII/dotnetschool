@@ -225,7 +225,7 @@ public sealed class GradesValidator : IKindImportValidator
 
             if (_guard is not null)
             {
-                AcademicWriteDecision decision = _guard.Evaluate(AcademicWriteIntent.ForGrade(
+                AcademicWriteDecision decision = _guard.Evaluate(AcademicWriteIntent.ForGradeEntry(
                     context.SchoolYear,
                     section: student?.Section,
                     subjectCode: lookup.Subject.Code,
@@ -355,9 +355,7 @@ public sealed class GradesValidator : IKindImportValidator
                 {
                     mark = ImportNormalizer.ParseStrictNumber(markText);
                     invalidMark = mark is null
-                        || !double.IsFinite(mark.Value)
-                        || mark.Value < 0
-                        || mark.Value > 20;
+                        || !GradeValues.IsInRange(mark.Value, student.CycleCode);
                 }
 
                 if (invalidMark)
@@ -366,7 +364,7 @@ public sealed class GradesValidator : IKindImportValidator
                         row.RowNumber,
                         assessment,
                         ImportErrorCodes.InvalidGrade,
-                        $"نقطة {assessment.HeaderAr} غير صالحة؛ يجب أن تكون رقماً بين 0 و20."));
+                        $"نقطة {assessment.HeaderAr} غير صالحة؛ يجب أن تكون رقماً بين 0 و{GradeValues.MaximumForCycle(student.CycleCode)}."));
                     acc.RejectedCells++;
                     continue;
                 }
@@ -472,6 +470,12 @@ public sealed class GradesValidator : IKindImportValidator
         {
             Warnings = rowAcc.Warnings,
             Diff = diff,
+            // Pure metadata resolutions from this fresh validation; the
+            // committer reuses them instead of resolving subject/semester a
+            // second time (direct calls without a payload still resolve).
+            ValidationPayload = lookup.Subject.Code is not null && lookup.Subject.Label is not null
+                ? new GradesValidationPayload(lookup.Subject.Code, lookup.Subject.Label, lookup.Semester)
+                : null,
         };
     }
 
@@ -553,3 +557,14 @@ public sealed class GradesValidator : IKindImportValidator
             ? ImportNormalizer.Text(value)
             : null;
 }
+
+/// <summary>
+/// Subject/semester resolved by <see cref="GradesValidator"/> from the reader
+/// metadata during fresh validation. Purely derived (no database state); the
+/// committer falls back to resolving the metadata itself when it is absent
+/// (direct calls build reviews by hand).
+/// </summary>
+internal sealed record GradesValidationPayload(
+    string SubjectCode,
+    string SubjectLabel,
+    string Semester) : IImportValidationPayload;

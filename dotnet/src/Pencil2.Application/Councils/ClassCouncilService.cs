@@ -713,6 +713,7 @@ public sealed class ClassCouncilService
         double? t2 = snap?.Term2Average ?? approved.Term2Average;
         double? gen = snap?.GeneralAverage ?? approved.GeneralAverage;
 
+        string? displayCycle = snap?.GradeScaleMaximum == 10 ? snap.CycleCode : null;
         return fallbackRow with
         {
             StudentName = snap?.StudentName ?? approved.StudentName,
@@ -721,9 +722,9 @@ public sealed class ClassCouncilService
             Term1Average = t1,
             Term2Average = t2,
             GeneralAverage = gen,
-            Term1Text = GradeValues.FormatAverage(t1).Text,
-            Term2Text = GradeValues.FormatAverage(t2).Text,
-            GeneralText = GradeValues.FormatAverage(gen).Text,
+            Term1Text = GradeValues.FormatResultAverage(t1, displayCycle),
+            Term2Text = GradeValues.FormatResultAverage(t2, displayCycle),
+            GeneralText = GradeValues.FormatResultAverage(gen, displayCycle),
             ClassRank = snap?.ClassRank ?? approved.ClassRank,
             ClassCohortSize = snap?.ClassCohortSize ?? approved.ClassCohortSize,
             IsClassTie = snap?.IsClassTie ?? approved.IsClassTie,
@@ -798,7 +799,8 @@ public sealed class ClassCouncilService
             OverrideReason: overrideReason,
             CouncilNote: councilNote,
             InputSnapshotHash: student.LiveInputSnapshotHash,
-            History: student.History);
+            History: student.History,
+            GradeScaleMaximum: loaded.CycleCode == CycleCodes.Primary ? 10 : null);
 
     private static void ApplySnapshotToEntity(
         ClassCouncilDecision entity,

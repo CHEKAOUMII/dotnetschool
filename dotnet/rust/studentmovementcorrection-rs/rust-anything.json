@@ -1,0 +1,111 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/Students/StudentMovementCorrection.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "studentmovementcorrection-rs",
+  "exports": [
+    {
+      "name": "HashString",
+      "file": "src/Pencil2.Application/Students/StudentMovementCorrection.cs",
+      "line": 335,
+      "params": [
+        {
+          "name": "value",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string?",
+      "prototype": "Pencil2.Application.Students.StudentMovementCorrection.HashString(string? value)"
+    },
+    {
+      "name": "ComputePairedEvidenceHash",
+      "file": "src/Pencil2.Application/Students/StudentMovementCorrection.cs",
+      "line": 349,
+      "params": [
+        {
+          "name": "movementStateHash",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        },
+        {
+          "name": "studentStateHash",
+          "ts_type": "string",
+          "optional": false,
+          "rest": false,
+          "native_type": "string"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.Students.StudentMovementCorrection.ComputePairedEvidenceHash(string movementStateHash, string studentStateHash)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "For",
+      "file": "src/Pencil2.Application/Students/StudentMovementCorrection.cs",
+      "line": 148,
+      "reason": "uses the type `StudentMovementCorrectionRequest`, which is not a plain record or class (generic, inherited, with constructor arguments, public fields, or declared twice)"
+    },
+    {
+      "name": "Validate",
+      "file": "src/Pencil2.Application/Students/StudentMovementCorrection.cs",
+      "line": 197,
+      "reason": "uses the type `StudentMovementCorrectionRequest`, which is not a plain record or class (generic, inherited, with constructor arguments, public fields, or declared twice)"
+    },
+    {
+      "name": "HasMovementChanges",
+      "file": "src/Pencil2.Application/Students/StudentMovementCorrection.cs",
+      "line": 318,
+      "reason": "uses the type `StudentMovementCorrectionRequest`, which is not a plain record or class (generic, inherited, with constructor arguments, public fields, or declared twice)"
+    },
+    {
+      "name": "HasStudentChanges",
+      "file": "src/Pencil2.Application/Students/StudentMovementCorrection.cs",
+      "line": 328,
+      "reason": "uses the type `StudentMovementCorrectionRequest`, which is not a plain record or class (generic, inherited, with constructor arguments, public fields, or declared twice)"
+    },
+    {
+      "name": "ComputeTimelineHash",
+      "file": "src/Pencil2.Application/Students/StudentMovementCorrection.cs",
+      "line": 362,
+      "reason": "uses the type `StudentMovement`, which is not a plain record or class (generic, inherited, with constructor arguments, public fields, or declared twice)"
+    },
+    {
+      "name": "ComputeMovementStateHash",
+      "file": "src/Pencil2.Application/Students/StudentMovementCorrection.cs",
+      "line": 391,
+      "reason": "uses the type `StudentMovement`, which is not a plain record or class (generic, inherited, with constructor arguments, public fields, or declared twice)"
+    },
+    {
+      "name": "ComputeStudentStateHash",
+      "file": "src/Pencil2.Application/Students/StudentMovementCorrection.cs",
+      "line": 414,
+      "reason": "uses the type `Student`, which is not a plain record or class (generic, inherited, with constructor arguments, public fields, or declared twice)"
+    },
+    {
+      "name": "MovementAuditJson",
+      "file": "src/Pencil2.Application/Students/StudentMovementCorrection.cs",
+      "line": 442,
+      "reason": "uses the type `MovementType`"
+    }
+  ],
+  "end_state": "scaffold"
+}

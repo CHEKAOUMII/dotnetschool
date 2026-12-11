@@ -115,12 +115,13 @@ public sealed class CoefficientRowViewModel : RuleRowViewModel
 /// <summary>One exam-count row: official / local / effective + drift.</summary>
 public sealed class ExamCountRowViewModel : RuleRowViewModel
 {
-    public ExamCountRowViewModel(ExamCountRuleView view)
+    public ExamCountRowViewModel(ExamCountRuleView view, string? levelLabel = null)
         : base(view?.Source, view?.IsDrifted ?? false)
     {
         ArgumentNullException.ThrowIfNull(view);
         CycleCode = view.CycleCode;
         LevelCode = view.LevelCode;
+        LevelDisplay = LevelFormat(view.LevelCode, levelLabel);
         SubjectCode = view.SubjectCode;
         SubjectLabel = view.SubjectLabel;
         OfficialExamCount = view.OfficialExamCount;
@@ -132,6 +133,8 @@ public sealed class ExamCountRowViewModel : RuleRowViewModel
 
     public string LevelCode { get; }
 
+    public string LevelDisplay { get; }
+
     public string SubjectCode { get; }
 
     public string SubjectLabel { get; }
@@ -141,16 +144,25 @@ public sealed class ExamCountRowViewModel : RuleRowViewModel
     public int? CustomExamCount { get; }
 
     public int? EffectiveExamCount { get; }
+
+    internal static string LevelFormat(string levelCode, string? levelLabel) =>
+        string.Equals(levelCode, "*", StringComparison.Ordinal)
+            ? "كل المستويات (*)"
+            : string.IsNullOrWhiteSpace(levelLabel)
+                ? levelCode
+                : $"{levelLabel} ({levelCode})";
 }
 
 /// <summary>One subject-weight row (basis points rendered as percentages).</summary>
 public sealed class WeightRowViewModel : RuleRowViewModel
 {
-    public WeightRowViewModel(SubjectWeightRuleView view)
+    public WeightRowViewModel(SubjectWeightRuleView view, string? levelLabel = null)
         : base(view?.Source, view?.IsDrifted ?? false)
     {
         ArgumentNullException.ThrowIfNull(view);
         CycleCode = view.CycleCode;
+        LevelCode = view.LevelCode;
+        LevelDisplay = ExamCountRowViewModel.LevelFormat(view.LevelCode, levelLabel);
         SubjectCode = view.SubjectCode;
         SubjectLabel = view.SubjectLabel;
         OfficialExamWeightBps = view.OfficialExamWeightBps;
@@ -162,6 +174,10 @@ public sealed class WeightRowViewModel : RuleRowViewModel
     }
 
     public string CycleCode { get; }
+
+    public string LevelCode { get; }
+
+    public string LevelDisplay { get; }
 
     public string SubjectCode { get; }
 
@@ -402,7 +418,7 @@ public sealed class RuleEditViewModel : INotifyPropertyChanged
         set => SetField(ref subjectCode, value);
     }
 
-    public bool ShowLevelPicker => IsNew && Kind is RuleEditKind.Coefficient or RuleEditKind.ExamCount;
+    public bool ShowLevelPicker => IsNew && Kind is RuleEditKind.Coefficient or RuleEditKind.ExamCount or RuleEditKind.Weight;
 
     public bool ShowStreamPicker => IsNew && Kind == RuleEditKind.Coefficient;
 

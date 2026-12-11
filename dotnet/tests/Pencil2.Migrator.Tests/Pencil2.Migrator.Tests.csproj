@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" />
+    <PackageReference Include="xunit" />
+    <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Pencil2.Migrator\Pencil2.Migrator.csproj" />
+    <ProjectReference Include="..\..\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Pencil2.Infrastructure.PostgreSql\Pencil2.Infrastructure.PostgreSql.csproj" />
+  </ItemGroup>
+</Project>

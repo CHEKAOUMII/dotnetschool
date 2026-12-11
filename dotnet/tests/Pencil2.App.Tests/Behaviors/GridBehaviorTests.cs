@@ -14,6 +14,19 @@ namespace Pencil2.App.Tests.Behaviors;
 [Collection(WpfUiCollectionDefinition.Name)]
 public sealed class GridBehaviorTests
 {
+    [Theory]
+    [InlineData(Key.Left, 0, 3)]
+    [InlineData(Key.Right, 3, 0)]
+    [InlineData(Key.Home, 3, 0)]
+    [InlineData(Key.End, 0, 3)]
+    public void RovingGridSkipsUnavailableCellsInRightToLeftDirection(Key key, int startColumn, int expectedColumn)
+    {
+        var target = RovingGridBehavior.ResolveEnabledDestination(new(0, startColumn), key,
+            FlowDirection.RightToLeft, 1, 4, coordinate => coordinate.Column is 0 or 3);
+
+        Assert.Equal(new RovingGridCoordinate(0, expectedColumn), target);
+    }
+
     [Fact]
     public void RtlAndLtrArrowMappingsAreLogicalAndClamped()
     {
@@ -61,15 +74,19 @@ public sealed class GridBehaviorTests
         {
             Grid grid = new() { FlowDirection = FlowDirection.RightToLeft };
             CheckBox first = new();
+            CheckBox unavailable = new() { IsEnabled = false };
             CheckBox second = new();
             RovingGridBehavior.SetRowIndex(first, 0);
             RovingGridBehavior.SetColumnIndex(first, 0);
             RovingGridBehavior.SetRowIndex(second, 0);
-            RovingGridBehavior.SetColumnIndex(second, 1);
+            RovingGridBehavior.SetColumnIndex(second, 2);
+            RovingGridBehavior.SetRowIndex(unavailable, 0);
+            RovingGridBehavior.SetColumnIndex(unavailable, 1);
             grid.Children.Add(first);
+            grid.Children.Add(unavailable);
             grid.Children.Add(second);
             RovingGridBehavior.SetRowCount(grid, 1);
-            RovingGridBehavior.SetColumnCount(grid, 2);
+            RovingGridBehavior.SetColumnCount(grid, 3);
             RovingGridBehavior.SetIsEnabled(grid, true);
             Window window = new()
             {
@@ -102,6 +119,8 @@ public sealed class GridBehaviorTests
 
                 Assert.True(move.Handled);
                 Assert.Same(second, Keyboard.FocusedElement);
+                Assert.False(unavailable.IsTabStop);
+                Assert.True(second.IsTabStop);
             }
             finally
             {

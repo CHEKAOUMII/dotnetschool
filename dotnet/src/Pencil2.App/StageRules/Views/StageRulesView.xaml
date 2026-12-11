@@ -5,8 +5,8 @@
              FlowDirection="RightToLeft"
              FontFamily="{DynamicResource Pencil.FontMain}">
   <ui:PageScaffold Title="المعطيات المرجعية"
-                   Subtitle="تصحيح الأسماء والمعاملات والنسب محليًا مع الاحتفاظ بالقيمة الرسمية مرجعًا"
-                   Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
+                   Subtitle="تصحيح المعاملات وعدد الفروض والنسب محليًا مع الاحتفاظ بالقيمة الرسمية مرجعًا"
+                   Badge="{Binding ContextBadge}">
     <ui:PageScaffold.Actions>
       <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
         <Button Style="{StaticResource Ui.Button.Toolbar}"
@@ -18,6 +18,12 @@
                 Content="تحديث"
                 Command="{Binding RefreshCommand}"
                 AutomationProperties.Name="تحديث كل علامات التبويب" />
+        <Button Style="{StaticResource Ui.Button.Toolbar}"
+                Content="إعادة محاولة التبويب"
+                Command="{Binding RetrySectionCommand}"
+                Margin="8,0,0,0"
+                Visibility="{Binding HasSectionError, Converter={StaticResource Ui.BoolToVisibility}}"
+                AutomationProperties.Name="إعادة محاولة تبويب المعطيات المرجعية" />
       </StackPanel>
     </ui:PageScaffold.Actions>
 
@@ -39,61 +45,10 @@
                     IsOpen="{Binding IsReadOnly, Mode=OneWay}"
                     Margin="0,0,0,12" />
 
-        <TabControl Grid.Row="1" AutomationProperties.Name="علامات تبويب المعطيات المرجعية">
-          <!-- 1. Structure: levels, streams and subjects with editable Arabic labels. -->
-          <TabItem Header="البنية" AutomationProperties.Name="تبويب البنية">
-            <Grid Margin="0,4,0,0">
-              <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
-              </Grid.RowDefinitions>
-
-              <TextBlock Grid.Row="0" Style="{StaticResource Ui.Text.Muted}"
-                         Margin="0,0,0,12" TextWrapping="Wrap"
-                         Text="المستويات والمسالك والمواد كما وردت في البذور الوطنية. يمكن تصحيح الاسم العربي محليًا ثم العودة إلى الرسمي." />
-
-              <DataGrid Grid.Row="1"
-                        ItemsSource="{Binding Labels}"
-                        SelectedItem="{Binding SelectedLabel, Mode=TwoWay}"
-                        AutoGenerateColumns="False"
-                        CanUserAddRows="False"
-                        CanUserDeleteRows="False"
-                        IsReadOnly="True"
-                        SelectionMode="Single"
-                        MinHeight="180"
-                        AutomationProperties.Name="جدول أسماء المستويات والمسالك والمواد">
-                <DataGrid.Columns>
-                  <DataGridTextColumn Header="النوع" Binding="{Binding TableLabel}" Width="Auto"
-                                      ElementStyle="{StaticResource Ui.Text.Body}" />
-                  <DataGridTextColumn Header="الرمز" Binding="{Binding Code}" Width="Auto"
-                                      ElementStyle="{StaticResource Ui.Cell.Number}" />
-                  <DataGridTextColumn Header="الرسمي" Binding="{Binding OfficialLabel}" Width="2*"
-                                      ElementStyle="{StaticResource Ui.Text.Body}" />
-                  <DataGridTextColumn Header="المحلي" Binding="{Binding CustomLabel, TargetNullValue='—'}" Width="*"
-                                      ElementStyle="{StaticResource Ui.Text.Body}" />
-                  <DataGridTextColumn Header="الفعّال" Binding="{Binding EffectiveLabel}" Width="2*"
-                                      ElementStyle="{StaticResource Ui.Text.Body}" />
-                  <DataGridTextColumn Header="المصدر" Binding="{Binding SourceLabel}" Width="Auto"
-                                      ElementStyle="{StaticResource Ui.Text.Body}" />
-                  <DataGridTextColumn Header="مخصص" Binding="{Binding CustomDisplay}" Width="Auto"
-                                      ElementStyle="{StaticResource Ui.Cell.Center}" />
-                  <DataGridTextColumn Header="الانحراف" Binding="{Binding DriftMarker}" Width="Auto"
-                                      ElementStyle="{StaticResource Ui.Text.Body}" />
-                </DataGrid.Columns>
-              </DataGrid>
-
-              <Button Grid.Row="2" Content="تعديل الاسم المحدد"
-                      Style="{StaticResource Ui.Button.Toolbar}"
-                      Command="{Binding EditLabelCommand}"
-                      IsEnabled="{Binding CanEdit}"
-                      HorizontalAlignment="Right"
-                      Margin="0,12,0,0"
-                      AutomationProperties.Name="تعديل الاسم العربي للعنصر المحدد" />
-            </Grid>
-          </TabItem>
-
-          <!-- 2. Coefficients with level/stream filters. -->
+        <TabControl Grid.Row="1"
+                    SelectedIndex="{Binding SelectedSectionIndex, Mode=TwoWay}"
+                    AutomationProperties.Name="علامات تبويب المعطيات المرجعية">
+          <!-- 1. Coefficients with level/stream filters. -->
           <TabItem Header="المعاملات" AutomationProperties.Name="تبويب المعاملات">
             <Grid Margin="0,4,0,0">
               <Grid.RowDefinitions>
@@ -106,7 +61,7 @@
                 <Grid>
                   <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
-                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="Auto" />
                   </Grid.ColumnDefinitions>
 
@@ -117,19 +72,27 @@
                               AutomationProperties.Name="تصفية المعاملات حسب المستوى" />
                   </ui:FormField>
 
-                  <ui:FormField Grid.Column="1" Label="المسلك" Margin="0,0,12,0">
+                  <ui:FormField Grid.Column="1" Label="المسلك" Width="220" Margin="0,0,12,0"
+                                Visibility="{Binding HasStreams, Converter={StaticResource Ui.BoolToVisibility}}">
                     <ComboBox ItemsSource="{Binding StreamFilterOptions}"
                               DisplayMemberPath="Label" SelectedValuePath="Code"
                               SelectedValue="{Binding SelectedStreamCode, Mode=TwoWay}"
                               AutomationProperties.Name="تصفية المعاملات حسب المسلك" />
                   </ui:FormField>
 
-                  <Button Grid.Column="2"
-                          Style="{StaticResource Ui.Button.Toolbar}"
-                          Content="تطبيق التصفية"
-                          Command="{Binding ApplyFilterCommand}"
-                          VerticalAlignment="Bottom"
-                          AutomationProperties.Name="تطبيق تصفية المعاملات" />
+                  <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Bottom">
+                    <Button Content="تعديل المعامل المحدد"
+                            Style="{StaticResource Ui.Button.Toolbar}"
+                            Command="{Binding EditCoefficientCommand}"
+                            IsEnabled="{Binding CanEdit}"
+                            Margin="0,0,8,0"
+                            AutomationProperties.Name="تعديل المعامل المحدد" />
+                    <Button Content="إضافة معامل"
+                            Style="{StaticResource Ui.Button.Primary}"
+                            Command="{Binding AddCoefficientCommand}"
+                            IsEnabled="{Binding CanEdit}"
+                            AutomationProperties.Name="إضافة معامل مادة محلي جديد" />
+                  </StackPanel>
                 </Grid>
               </Border>
 
@@ -163,31 +126,50 @@
                 </DataGrid.Columns>
               </DataGrid>
 
-              <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-                <Button Content="تعديل المعامل المحدد"
-                        Style="{StaticResource Ui.Button.Toolbar}"
-                        Command="{Binding EditCoefficientCommand}"
-                        IsEnabled="{Binding CanEdit}"
-                        Margin="0,0,8,0"
-                        AutomationProperties.Name="تعديل المعامل المحدد" />
-                <Button Content="إضافة معامل"
-                        Style="{StaticResource Ui.Button.Primary}"
-                        Command="{Binding AddCoefficientCommand}"
-                        IsEnabled="{Binding CanEdit}"
-                        AutomationProperties.Name="إضافة معامل مادة محلي جديد" />
-              </StackPanel>
+              <TextBlock Grid.Row="2" Margin="0,12,0,0" HorizontalAlignment="Left"
+                         Text="{Binding CoefficientSumDisplay}"
+                         Style="{StaticResource Ui.Text.Subtitle}"
+                         AutomationProperties.Name="مجموع المعاملات للمستوى أو المسلك المحدد" />
             </Grid>
           </TabItem>
 
-          <!-- 3. Exam counts. -->
+          <!-- 2. Exam counts with level filter. -->
           <TabItem Header="عدد الفروض" AutomationProperties.Name="تبويب عدد الفروض">
             <Grid Margin="0,4,0,0">
               <Grid.RowDefinitions>
-                <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
               </Grid.RowDefinitions>
 
-              <DataGrid Grid.Row="0"
+              <Border Grid.Row="0" Style="{StaticResource Ui.FilterPanel}">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <ui:FormField Label="المستوى" Margin="0,0,12,0">
+                    <ComboBox ItemsSource="{Binding LevelFilterOptions}"
+                              DisplayMemberPath="Label" SelectedValuePath="Code"
+                              SelectedValue="{Binding SelectedExamCountLevelCode, Mode=TwoWay}"
+                              AutomationProperties.Name="تصفية عدد الفروض حسب المستوى" />
+                  </ui:FormField>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
+                    <Button Content="تعديل عدد الفروض المحدد"
+                            Style="{StaticResource Ui.Button.Toolbar}"
+                            Command="{Binding EditExamCountCommand}"
+                            IsEnabled="{Binding CanEdit}"
+                            Margin="0,0,8,0"
+                            AutomationProperties.Name="تعديل عدد الفروض المحدد" />
+                    <Button Content="إضافة عدد فروض"
+                            Style="{StaticResource Ui.Button.Primary}"
+                            Command="{Binding AddExamCountCommand}"
+                            IsEnabled="{Binding CanEdit}"
+                            AutomationProperties.Name="إضافة عدد فروض محلي جديد" />
+                  </StackPanel>
+                </Grid>
+              </Border>
+
+              <DataGrid Grid.Row="1"
                         ItemsSource="{Binding ExamCounts}"
                         SelectedItem="{Binding SelectedExamCount, Mode=TwoWay}"
                         AutoGenerateColumns="False"
@@ -198,8 +180,8 @@
                         MinHeight="180"
                         AutomationProperties.Name="جدول عدد الفروض">
                 <DataGrid.Columns>
-                  <DataGridTextColumn Header="المستوى" Binding="{Binding LevelCode}" Width="Auto"
-                                      ElementStyle="{StaticResource Ui.Cell.Number}" />
+                  <DataGridTextColumn Header="المستوى" Binding="{Binding LevelDisplay}" Width="Auto"
+                                      ElementStyle="{StaticResource Ui.Text.Body}" />
                   <DataGridTextColumn Header="المادة" Binding="{Binding SubjectLabel}" Width="2*"
                                       ElementStyle="{StaticResource Ui.Text.Body}" />
                   <DataGridTextColumn Header="الرسمي" Binding="{Binding OfficialExamCount, TargetNullValue='—'}" Width="Auto"
@@ -214,32 +196,46 @@
                                       ElementStyle="{StaticResource Ui.Text.Body}" />
                 </DataGrid.Columns>
               </DataGrid>
-
-              <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-                <Button Content="تعديل عدد الفروض المحدد"
-                        Style="{StaticResource Ui.Button.Toolbar}"
-                        Command="{Binding EditExamCountCommand}"
-                        IsEnabled="{Binding CanEdit}"
-                        Margin="0,0,8,0"
-                        AutomationProperties.Name="تعديل عدد الفروض المحدد" />
-                <Button Content="إضافة عدد فروض"
-                        Style="{StaticResource Ui.Button.Primary}"
-                        Command="{Binding AddExamCountCommand}"
-                        IsEnabled="{Binding CanEdit}"
-                        AutomationProperties.Name="إضافة عدد فروض محلي جديد" />
-              </StackPanel>
             </Grid>
           </TabItem>
 
-          <!-- 4. Weights (basis points rendered as percentages). -->
+          <!-- 3. Weights (basis points rendered as percentages) with level filter. -->
           <TabItem Header="النسب" AutomationProperties.Name="تبويب النسب">
             <Grid Margin="0,4,0,0">
               <Grid.RowDefinitions>
-                <RowDefinition Height="*" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
               </Grid.RowDefinitions>
 
-              <DataGrid Grid.Row="0"
+              <Border Grid.Row="0" Style="{StaticResource Ui.FilterPanel}">
+                <Grid>
+                  <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                  </Grid.ColumnDefinitions>
+                  <ui:FormField Label="المستوى" Margin="0,0,12,0">
+                    <ComboBox ItemsSource="{Binding LevelFilterOptions}"
+                              DisplayMemberPath="Label" SelectedValuePath="Code"
+                              SelectedValue="{Binding SelectedWeightLevelCode, Mode=TwoWay}"
+                              AutomationProperties.Name="تصفية النسب حسب المستوى" />
+                  </ui:FormField>
+                  <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Bottom">
+                    <Button Content="تعديل نسبة المادة المحددة"
+                            Style="{StaticResource Ui.Button.Toolbar}"
+                            Command="{Binding EditWeightCommand}"
+                            IsEnabled="{Binding CanEdit}"
+                            Margin="0,0,8,0"
+                            AutomationProperties.Name="تعديل نسبة المادة المحددة" />
+                    <Button Content="إضافة نسبة"
+                            Style="{StaticResource Ui.Button.Primary}"
+                            Command="{Binding AddWeightCommand}"
+                            IsEnabled="{Binding CanEdit}"
+                            AutomationProperties.Name="إضافة نسبة مادة محلية جديدة" />
+                  </StackPanel>
+                </Grid>
+              </Border>
+
+              <DataGrid Grid.Row="1"
                         ItemsSource="{Binding Weights}"
                         SelectedItem="{Binding SelectedWeight, Mode=TwoWay}"
                         AutoGenerateColumns="False"
@@ -250,6 +246,8 @@
                         MinHeight="180"
                         AutomationProperties.Name="جدول نسب المواد">
                 <DataGrid.Columns>
+                  <DataGridTextColumn Header="المستوى" Binding="{Binding LevelDisplay}" Width="Auto"
+                                      ElementStyle="{StaticResource Ui.Text.Body}" />
                   <DataGridTextColumn Header="المادة" Binding="{Binding SubjectLabel}" Width="2*"
                                       ElementStyle="{StaticResource Ui.Text.Body}" />
                   <DataGridTextColumn Header="الرسمي" Binding="{Binding OfficialWeightsDisplay}" Width="160"
@@ -264,24 +262,10 @@
                                       ElementStyle="{StaticResource Ui.Text.Body}" />
                 </DataGrid.Columns>
               </DataGrid>
-
-              <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-                <Button Content="تعديل نسبة المادة المحددة"
-                        Style="{StaticResource Ui.Button.Toolbar}"
-                        Command="{Binding EditWeightCommand}"
-                        IsEnabled="{Binding CanEdit}"
-                        Margin="0,0,8,0"
-                        AutomationProperties.Name="تعديل نسبة المادة المحددة" />
-                <Button Content="إضافة نسبة"
-                        Style="{StaticResource Ui.Button.Primary}"
-                        Command="{Binding AddWeightCommand}"
-                        IsEnabled="{Binding CanEdit}"
-                        AutomationProperties.Name="إضافة نسبة مادة محلية جديدة" />
-              </StackPanel>
             </Grid>
           </TabItem>
 
-          <!-- 5. Missing rules (seeded gaps such as the collegial technology weight). -->
+          <!-- 4. Missing rules (seeded gaps such as the collegial technology weight). -->
           <TabItem Header="القواعد الناقصة" AutomationProperties.Name="تبويب القواعد الناقصة">
             <Grid Margin="0,4,0,0">
               <Grid.RowDefinitions>
@@ -332,61 +316,9 @@
             </Grid>
           </TabItem>
 
-          <TabItem Header="حزم القواعد" AutomationProperties.Name="تبويب حزم القواعد">
-            <Grid DataContext="{Binding PackagePanel}" Margin="0,4,0,0">
-              <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
-              </Grid.RowDefinitions>
-              <StackPanel Grid.Row="0">
-                <TextBlock Text="النشر يستبدل قواعد السلك بالكامل. القوائم الفارغة للمعاملات أو عدد الفروض أو النسب تحذف جميع قواعد تلك الفئة من الإصدار الجديد؛ ليست دمجًا أو تجاهلًا."
-                           TextWrapping="Wrap" Style="{StaticResource Ui.Text.Muted}" />
-                <TextBlock Text="{Binding Limitation}" TextWrapping="Wrap" Style="{StaticResource Ui.Text.Muted}" Margin="0,8,0,0" />
-                <TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="0,8,0,0" />
-              </StackPanel>
-              <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,8,0,0">
-                <ComboBox ItemsSource="{Binding Revisions}" SelectedItem="{Binding SelectedRevision}"
-                          DisplayMemberPath="Label" MinWidth="180" AutomationProperties.Name="إصدار القواعد" />
-                <Button Content="تصدير الإصدار" Command="{Binding ExportCommand}" Style="{StaticResource Ui.Button.Toolbar}"
-                        Margin="8,0,0,0" AutomationProperties.Name="تصدير الإصدار المحدد" />
-                <Button Content="مراجعة استعادة الإصدار" Command="{Binding RestoreCommand}" Style="{StaticResource Ui.Button.Toolbar}"
-                        Margin="8,0,0,0" AutomationProperties.Name="مراجعة استعادة الإصدار المحدد" />
-                <Button Content="اختيار حزمة JSON" Command="{Binding OpenCommand}" Style="{StaticResource Ui.Button.Toolbar}"
-                        Margin="8,0,0,0" AutomationProperties.Name="اختيار ملف حزمة القواعد" />
-              </StackPanel>
-              <StackPanel Grid.Row="2" Margin="0,8,0,0">
-                <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" />
-                <ItemsControl ItemsSource="{Binding Diagnostics}" AutomationProperties.Name="مشكلات الحزمة">
-                  <ItemsControl.ItemTemplate>
-                    <DataTemplate>
-                      <TextBlock Text="{Binding}" Foreground="{DynamicResource Pencil.Danger}" TextWrapping="Wrap" Margin="0,4,0,4" />
-                    </DataTemplate>
-                  </ItemsControl.ItemTemplate>
-                </ItemsControl>
-              </StackPanel>
-              <DataGrid Grid.Row="3" ItemsSource="{Binding Changes}" AutoGenerateColumns="False"
-                        CanUserAddRows="False" CanUserDeleteRows="False" IsReadOnly="True" MinHeight="120"
-                        AutomationProperties.Name="الفروق بين الإصدار الحالي والحزمة">
-                <DataGrid.Columns>
-                  <DataGridTextColumn Header="القسم" Binding="{Binding Section}" Width="Auto" />
-                  <DataGridTextColumn Header="النطاق" Binding="{Binding Key}" Width="*" />
-                  <DataGridTextColumn Header="القيمة السابقة" Binding="{Binding OldValue}" Width="*" />
-                  <DataGridTextColumn Header="القيمة الجديدة" Binding="{Binding NewValue}" Width="*" />
-                </DataGrid.Columns>
-              </DataGrid>
-              <StackPanel Grid.Row="4" Orientation="Horizontal" Margin="0,8,0,0">
-                <Button Content="نشر بعد التأكيد" Command="{Binding PublishCommand}" Style="{StaticResource Ui.Button.Toolbar}"
-                        AutomationProperties.Name="نشر حزمة القواعد بعد التأكيد" />
-                <Button Content="إلغاء المراجعة" Command="{Binding CancelCommand}" Style="{StaticResource Ui.Button.Toolbar}"
-                        Margin="8,0,0,0" AutomationProperties.Name="إلغاء مراجعة الحزمة" />
-              </StackPanel>
-            </Grid>
-          </TabItem>
-
-          <TabItem Header="سياسة السن والتكرار" AutomationProperties.Name="تبويب سياسة السن والتكرار">
+          <!-- 5. Age and repetition policy. -->
+          <TabItem Header="سياسة السن والتكرار" AutomationProperties.Name="تبويب سياسة السن والتكرار"
+                   IsEnabled="{Binding CanUseAgePolicy}">
             <ScrollViewer DataContext="{Binding AgePolicy}" VerticalScrollBarVisibility="Auto">
               <StackPanel Margin="0,8">
                 <TextBlock Text="{Binding LegalExplanation}" TextWrapping="Wrap"
@@ -397,7 +329,7 @@
                           MinHeight="120" MaxHeight="260" Margin="0,0,0,12"
                           AutomationProperties.Name="الأعمار المعيارية للمستويات">
                   <DataGrid.Columns>
-                    <DataGridTextColumn Header="المستوى" Binding="{Binding Level}" IsReadOnly="True" />
+                    <DataGridTextColumn Header="المستوى" Binding="{Binding DisplayLabel}" IsReadOnly="True" />
                     <DataGridTextColumn Header="العمر المعياري" Binding="{Binding Age, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="*" />
                   </DataGrid.Columns>
                 </DataGrid>
@@ -552,12 +484,6 @@
                          AutomationProperties.Name="نسبة الأنشطة من مائة" />
               </ui:FormField>
 
-              <ui:FormField Label="الاسم العربي الجديد" Width="360" Margin="0,0,12,12"
-                            Visibility="{Binding IsLabelEdit, Converter={StaticResource Ui.BoolToVisibility}}">
-                <TextBox Text="{Binding ActiveEdit.LabelText, UpdateSourceTrigger=PropertyChanged}"
-                         AutomationProperties.Name="الاسم العربي الجديد" />
-              </ui:FormField>
-
               <ui:FormField Label="سبب التعديل" IsRequired="True"
                             Hint="إلزامي ويظهر في سجل التغييرات."
                             Width="360" Margin="0,0,12,12">
@@ -592,24 +518,32 @@
     </ui:StateView>
 
     <ui:PageScaffold.Footer>
-      <ui:InfoBar Message="{Binding StatusMessage}"
-                  Visibility="{Binding StatusMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
-                  AutomationProperties.LiveSetting="Polite"
-                  Margin="0">
-        <ui:InfoBar.Style>
-          <Style TargetType="{x:Type ui:InfoBar}"
-                 BasedOn="{StaticResource {x:Type ui:InfoBar}}">
-            <Setter Property="Severity" Value="Info" />
-            <Style.Triggers>
-              <DataTrigger Binding="{Binding ErrorCode, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
-                           Value="Visible">
-                <Setter Property="Severity" Value="Danger" />
-                <Setter Property="Title" Value="تعذر إتمام العملية" />
-              </DataTrigger>
-            </Style.Triggers>
-          </Style>
-        </ui:InfoBar.Style>
-      </ui:InfoBar>
+      <StackPanel>
+        <TextBlock Text="جارٍ تحميل التبويب…"
+                   Visibility="{Binding IsSectionLoading, Converter={StaticResource Ui.BoolToVisibility}}"
+                   AutomationProperties.LiveSetting="Polite" />
+        <ui:InfoBar Message="{Binding StatusMessage}"
+                    Visibility="{Binding StatusMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
+                    AutomationProperties.LiveSetting="Polite"
+                    Margin="0">
+          <ui:InfoBar.Style>
+            <Style TargetType="{x:Type ui:InfoBar}"
+                   BasedOn="{StaticResource {x:Type ui:InfoBar}}">
+              <Setter Property="Severity" Value="Info" />
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding ErrorCode, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
+                             Value="Visible">
+                  <Setter Property="Severity" Value="Danger" />
+                  <Setter Property="Title" Value="تعذر إتمام العملية" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding HasSectionError}" Value="True">
+                  <Setter Property="Severity" Value="Danger" />
+                </DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </ui:InfoBar.Style>
+        </ui:InfoBar>
+      </StackPanel>
     </ui:PageScaffold.Footer>
   </ui:PageScaffold>
 </UserControl>

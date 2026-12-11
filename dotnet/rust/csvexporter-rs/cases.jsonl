@@ -1,0 +1,215 @@
+{"fn":"ToBytes","args":[".leading"],"ok":"LmxlYWRpbmc=","post":true}
+{"fn":"ToBytes","args":["a..b"],"ok":"YS4uYg==","post":true}
+{"fn":"ToBytes","args":["ünïcödé"],"ok":"w7xuw69jw7Zkw6k=","post":true}
+{"fn":"ToBytes","args":[":"],"ok":"Og==","post":true}
+{"fn":"ToBytes","args":["abc"],"ok":"YWJj","post":true}
+{"fn":"ToBytes","args":["\uFEFFbomΣΊΣΥΦΟΣ"],"ok":"77u/Ym9tzqPOis6jzqXOps6fzqM=","post":true}
+{"fn":"ToBytes","args":["{name} has {count} items"],"ok":"e25hbWV9IGhhcyB7Y291bnR9IGl0ZW1z","post":true}
+{"fn":"ToBytes","args":["trailing."],"ok":"dHJhaWxpbmcu","post":true}
+{"fn":"ToBytes","args":["ünïcödéa:b:c"],"ok":"w7xuw69jw7Zkw6lhOmI6Yw==","post":true}
+{"fn":"ToBytes","args":["İstanbul"],"ok":"xLBzdGFuYnVs","post":true}
+{"fn":"ToBytes","args":["line1\nline2tab\tseparated"],"ok":"bGluZTEKbGluZTJ0YWIJc2VwYXJhdGVk","post":true}
+{"fn":"ToBytes","args":["./x/**/*.json"],"ok":"Li94LyoqLyouanNvbg==","post":true}
+{"fn":"ToBytes","args":["a..btrailing."],"ok":"YS4uYnRyYWlsaW5nLg==","post":true}
+{"fn":"ToBytes","args":["ns:key.path"],"ok":"bnM6a2V5LnBhdGg=","post":true}
+{"fn":"ToBytes","args":["Hello World"],"ok":"SGVsbG8gV29ybGQ=","post":true}
+{"fn":"ToBytes","args":["hello"],"ok":"aGVsbG8=","post":true}
+{"fn":"ToBytes","args":["hello world"],"ok":"aGVsbG8gd29ybGQ=","post":true}
+{"fn":"ToBytes","args":["ΣΊΣΥΦΟΣ"],"ok":"zqPOis6jzqXOps6fzqM=","post":true}
+{"fn":"ToBytes","args":["tab\tseparated"],"ok":"dGFiCXNlcGFyYXRlZA==","post":true}
+{"fn":"ToBytes","args":["line1\nline2a:b:c"],"ok":"bGluZTEKbGluZTJhOmI6Yw==","post":true}
+{"fn":"ToBytes","args":["helloa"],"ok":"aGVsbG9h","post":true}
+{"fn":"ToBytes","args":["é"],"ok":"ZcyB","post":true}
+{"fn":"ToBytes","args":["a:b:ca.b.c"],"ok":"YTpiOmNhLmIuYw==","post":true}
+{"fn":"ToBytes","args":["\uFEFFbom"],"ok":"77u/Ym9t","post":true}
+{"fn":"ToBytes","args":["a.b.c"],"ok":"YS5iLmM=","post":true}
+{"fn":"ToBytes","args":["a\uD83D\uDE00b\uD83D\uDE00c"],"ok":"YfCfmIBi8J+YgGM=","post":true}
+{"fn":"ToBytes","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":"ZW1vamkg8J+RjfCfj70gbWl4","post":true}
+{"fn":"ToBytes","args":["a:b:c"],"ok":"YTpiOmM=","post":true}
+{"fn":"ToBytes","args":["  padded  "],"ok":"ICBwYWRkZWQgIA==","post":true}
+{"fn":"ToBytes","args":["straße"],"ok":"c3RyYcOfZQ==","post":true}
+{"fn":"ToBytes","args":["key_name-1"],"ok":"a2V5X25hbWUtMQ==","post":true}
+{"fn":"ToBytes","args":[":Hello World"],"ok":"OkhlbGxvIFdvcmxk","post":true}
+{"fn":"ToBytes","args":["\uD83D\uDE00"],"ok":"8J+YgA==","post":true}
+{"fn":"ToBytes","args":["line1\nline2"],"ok":"bGluZTEKbGluZTI=","post":true}
+{"fn":"ToBytes","args":["a"],"ok":"YQ==","post":true}
+{"fn":"ToBytes","args":["ab"],"ok":"YWI=","post":true}
+{"fn":"ToBytes","args":["src/a/b.ts"],"ok":"c3JjL2EvYi50cw==","post":true}
+{"fn":"ToBytes","args":["abcİstanbul"],"ok":"YWJjxLBzdGFuYnVs","post":true}
+{"fn":"ToBytes","args":["src/a/b.tsünïcödé"],"ok":"c3JjL2EvYi50c8O8bsOvY8O2ZMOp","post":true}
+{"fn":"ToBytes","args":[""],"ok":"","post":true}
+{"fn":"ToBytes","args":["éa"],"ok":"ZcyBYQ==","post":true}
+{"fn":"ToBytes","args":["日本語のテキスト"],"ok":"5pel5pys6Kqe44Gu44OG44Kt44K544OI","post":true}
+{"fn":"ToBytes","args":["key_name-1hello"],"ok":"a2V5X25hbWUtMWhlbGxv","post":true}
+{"fn":"ToBytes","args":["HELLO"],"ok":"SEVMTE8=","post":true}
+{"fn":"ToBytes","args":["éa\uD83D\uDE00b\uD83D\uDE00c"],"ok":"ZcyBYfCfmIBi8J+YgGM=","post":true}
+{"fn":"ToBytes","args":["{name} has {count} itemsünïcödé"],"ok":"e25hbWV9IGhhcyB7Y291bnR9IGl0ZW1zw7xuw69jw7Zkw6k=","post":true}
+{"fn":"ToBytes","args":["tab\tseparatedab"],"ok":"dGFiCXNlcGFyYXRlZGFi","post":true}
+{"fn":"ToBytes","args":["HELLOa\uD83D\uDE00b\uD83D\uDE00c"],"ok":"SEVMTE9h8J+YgGLwn5iAYw==","post":true}
+{"fn":"ToBytes","args":["straßea..b"],"ok":"c3RyYcOfZWEuLmI=","post":true}
+{"fn":"ToBytes","args":["key_name-1src/a/b.ts"],"ok":"a2V5X25hbWUtMXNyYy9hL2IudHM=","post":true}
+{"fn":"ToBytes","args":["line1\nline2ab"],"ok":"bGluZTEKbGluZTJhYg==","post":true}
+{"fn":"ToBytes","args":["Hello Worldhello"],"ok":"SGVsbG8gV29ybGRoZWxsbw==","post":true}
+{"fn":"ToBytes","args":["\uFEFFbom./x/**/*.json"],"ok":"77u/Ym9tLi94LyoqLyouanNvbg==","post":true}
+{"fn":"ToBytes","args":["trailing.a..b"],"ok":"dHJhaWxpbmcuYS4uYg==","post":true}
+{"fn":"ToBytes","args":["{name} has {count} items\uFEFFbom"],"ok":"e25hbWV9IGhhcyB7Y291bnR9IGl0ZW1z77u/Ym9t","post":true}
+{"fn":"ToBytes","args":["src/a/b.tskey_name-1"],"ok":"c3JjL2EvYi50c2tleV9uYW1lLTE=","post":true}
+{"fn":"ToBytes","args":["a..ba..b"],"ok":"YS4uYmEuLmI=","post":true}
+{"fn":"ToBytes","args":["abemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":"YWJlbW9qaSDwn5GN8J+PvSBtaXg=","post":true}
+{"fn":"ToBytes","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mix./x/**/*.json"],"ok":"ZW1vamkg8J+RjfCfj70gbWl4Li94LyoqLyouanNvbg==","post":true}
+{"fn":"ToBytes","args":[".leading日本語のテキスト"],"ok":"LmxlYWRpbmfml6XmnKzoqp7jga7jg4bjgq3jgrnjg4g=","post":true}
+{"fn":"ToBytes","args":["hellotrailing."],"ok":"aGVsbG90cmFpbGluZy4=","post":true}
+{"fn":"ToBytes","args":["Hello World.leading"],"ok":"SGVsbG8gV29ybGQubGVhZGluZw==","post":true}
+{"fn":"ToBytes","args":["a\uD83D\uDE00b\uD83D\uDE00cé"],"ok":"YfCfmIBi8J+YgGNlzIE=","post":true}
+{"fn":"ToBytes","args":["\uFEFFbomİstanbul"],"ok":"77u/Ym9txLBzdGFuYnVs","post":true}
+{"fn":"ToBytes","args":["helloa:b:c"],"ok":"aGVsbG9hOmI6Yw==","post":true}
+{"fn":"ToBytes","args":["./x/**/*.json{name} has {count} items"],"ok":"Li94LyoqLyouanNvbntuYW1lfSBoYXMge2NvdW50fSBpdGVtcw==","post":true}
+{"fn":"ToBytes","args":["ns:key.patha"],"ok":"bnM6a2V5LnBhdGhh","post":true}
+{"fn":"ToBytes","args":["İstanbul\uFEFFbom"],"ok":"xLBzdGFuYnVs77u/Ym9t","post":true}
+{"fn":"ToBytes","args":["./x/**/*.jsona\uD83D\uDE00b\uD83D\uDE00c"],"ok":"Li94LyoqLyouanNvbmHwn5iAYvCfmIBj","post":true}
+{"fn":"ToBytes","args":["./x/**/*.jsonΣΊΣΥΦΟΣ"],"ok":"Li94LyoqLyouanNvbs6jzorOo86lzqbOn86j","post":true}
+{"fn":"ToBytes","args":["line1\nline2日本語のテキスト"],"ok":"bGluZTEKbGluZTLml6XmnKzoqp7jga7jg4bjgq3jgrnjg4g=","post":true}
+{"fn":"ToBytes","args":[".leadingsrc/a/b.ts"],"ok":"LmxlYWRpbmdzcmMvYS9iLnRz","post":true}
+{"fn":"ToBytes","args":["\uFEFFbom{name} has {count} items"],"ok":"77u/Ym9te25hbWV9IGhhcyB7Y291bnR9IGl0ZW1z","post":true}
+{"fn":"ToBytes","args":["{name} has {count} itemsHELLO"],"ok":"e25hbWV9IGhhcyB7Y291bnR9IGl0ZW1zSEVMTE8=","post":true}
+{"fn":"ToBytes","args":["tab\tseparatedé"],"ok":"dGFiCXNlcGFyYXRlZGXMgQ==","post":true}
+{"fn":"ToBytes","args":["Hello World  padded  "],"ok":"SGVsbG8gV29ybGQgIHBhZGRlZCAg","post":true}
+{"fn":"ToBytes","args":["ünïcödéΣΊΣΥΦΟΣ"],"ok":"w7xuw69jw7Zkw6nOo86KzqPOpc6mzp/Oow==","post":true}
+{"fn":"ToBytes","args":["éa..b"],"ok":"ZcyBYS4uYg==","post":true}
+{"fn":"ToBytes","args":["  padded  ünïcödé"],"ok":"ICBwYWRkZWQgIMO8bsOvY8O2ZMOp","post":true}
+{"fn":"ToBytes","args":["a..bhello world"],"ok":"YS4uYmhlbGxvIHdvcmxk","post":true}
+{"fn":"ToBytes","args":["Hello Worlda.b.c"],"ok":"SGVsbG8gV29ybGRhLmIuYw==","post":true}
+{"fn":"ToBytes","args":["line1\nline2ünïcödé"],"ok":"bGluZTEKbGluZTLDvG7Dr2PDtmTDqQ==","post":true}
+{"fn":"ToBytes","args":["key_name-1ab"],"ok":"a2V5X25hbWUtMWFi","post":true}
+{"fn":"ToBytes","args":["{name} has {count} itemsns:key.path"],"ok":"e25hbWV9IGhhcyB7Y291bnR9IGl0ZW1zbnM6a2V5LnBhdGg=","post":true}
+{"fn":"ToBytes","args":["éabc"],"ok":"ZcyBYWJj","post":true}
+{"fn":"ToBytes","args":["aabc"],"ok":"YWFiYw==","post":true}
+{"fn":"ToBytes","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixab"],"ok":"ZW1vamkg8J+RjfCfj70gbWl4YWI=","post":true}
+{"fn":"ToBytes","args":["ΣΊΣΥΦΟΣa.b.c"],"ok":"zqPOis6jzqXOps6fzqNhLmIuYw==","post":true}
+{"fn":"ToBytes","args":["{name} has {count} itemsab"],"ok":"e25hbWV9IGhhcyB7Y291bnR9IGl0ZW1zYWI=","post":true}
+{"fn":"ToBytes","args":["İstanbulstraße"],"ok":"xLBzdGFuYnVsc3RyYcOfZQ==","post":true}
+{"fn":"ToBytes","args":["straßehello world"],"ok":"c3RyYcOfZWhlbGxvIHdvcmxk","post":true}
+{"fn":"ToBytes","args":["straßeΣΊΣΥΦΟΣ"],"ok":"c3RyYcOfZc6jzorOo86lzqbOn86j","post":true}
+{"fn":"ToBytes","args":["key_name-1ünïcödé"],"ok":"a2V5X25hbWUtMcO8bsOvY8O2ZMOp","post":true}
+{"fn":"ToBytes","args":["key_name-1hello world"],"ok":"a2V5X25hbWUtMWhlbGxvIHdvcmxk","post":true}
+{"fn":"ToBytes","args":["ΣΊΣΥΦΟΣΣΊΣΥΦΟΣ"],"ok":"zqPOis6jzqXOps6fzqPOo86KzqPOpc6mzp/Oow==","post":true}
+{"fn":"ToBytes","args":["  padded  \uD83D\uDE00"],"ok":"ICBwYWRkZWQgIPCfmIA=","post":true}
+{"fn":"ToBytes","args":["tab\tseparateda.b.c"],"ok":"dGFiCXNlcGFyYXRlZGEuYi5j","post":true}
+{"fn":"ToBytes","args":["\uD83D\uDE00straße"],"ok":"8J+YgHN0cmHDn2U=","post":true}
+{"fn":"ToBytes","args":["hello worldsrc/a/b.ts"],"ok":"aGVsbG8gd29ybGRzcmMvYS9iLnRz","post":true}
+{"fn":"ToBytes","args":["abchello world"],"ok":"YWJjaGVsbG8gd29ybGQ=","post":true}
+{"fn":"ToBytes","args":["  padded  {name} has {count} items"],"ok":"ICBwYWRkZWQgIHtuYW1lfSBoYXMge2NvdW50fSBpdGVtcw==","post":true}
+{"fn":"ToBytes","args":["abhello"],"ok":"YWJoZWxsbw==","post":true}
+{"fn":"ToBytes","args":["a:b:cé"],"ok":"YTpiOmNlzIE=","post":true}
+{"fn":"ToBytes","args":["a:b:cns:key.path"],"ok":"YTpiOmNuczprZXkucGF0aA==","post":true}
+{"fn":"ToBytes","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixns:key.path"],"ok":"ZW1vamkg8J+RjfCfj70gbWl4bnM6a2V5LnBhdGg=","post":true}
+{"fn":"ToBytes","args":["straßeline1\nline2"],"ok":"c3RyYcOfZWxpbmUxCmxpbmUy","post":true}
+{"fn":"ToBytes","args":["a\uD83D\uDE00b\uD83D\uDE00csrc/a/b.ts"],"ok":"YfCfmIBi8J+YgGNzcmMvYS9iLnRz","post":true}
+{"fn":"ToBytes","args":["tab\tseparatedns:key.path"],"ok":"dGFiCXNlcGFyYXRlZG5zOmtleS5wYXRo","post":true}
+{"fn":"ToBytes","args":["İstanbula.b.c"],"ok":"xLBzdGFuYnVsYS5iLmM=","post":true}
+{"fn":"ToBytes","args":["hello worldstraße"],"ok":"aGVsbG8gd29ybGRzdHJhw59l","post":true}
+{"fn":"ToBytes","args":["a\uD83D\uDE00b\uD83D\uDE00c\uFEFFbom"],"ok":"YfCfmIBi8J+YgGPvu79ib20=","post":true}
+{"fn":"ToBytes","args":[":HELLO"],"ok":"OkhFTExP","post":true}
+{"fn":"ToBytes","args":["./x/**/*.json\uD83D\uDE00"],"ok":"Li94LyoqLyouanNvbvCfmIA=","post":true}
+{"fn":"ToBytes","args":["\uD83D\uDE00\uFEFFbom"],"ok":"8J+YgO+7v2JvbQ==","post":true}
+{"fn":"ToBytes","args":["abcΣΊΣΥΦΟΣ"],"ok":"YWJjzqPOis6jzqXOps6fzqM=","post":true}
+{"fn":"ToBytes","args":["日本語のテキスト\uFEFFbom"],"ok":"5pel5pys6Kqe44Gu44OG44Kt44K544OI77u/Ym9t","post":true}
+{"fn":"ToBytes","args":["ΣΊΣΥΦΟΣa"],"ok":"zqPOis6jzqXOps6fzqNh","post":true}
+{"fn":"ToBytes","args":[":日本語のテキスト"],"ok":"OuaXpeacrOiqnuOBruODhuOCreOCueODiA==","post":true}
+{"fn":"ToBytes","args":["hellohello world"],"ok":"aGVsbG9oZWxsbyB3b3JsZA==","post":true}
+{"fn":"ToBytes","args":["\uFEFFboma..b"],"ok":"77u/Ym9tYS4uYg==","post":true}
+{"fn":"ToBytes","args":["\uFEFFbom\uFEFFbom"],"ok":"77u/Ym9t77u/Ym9t","post":true}
+{"fn":"ToBytes","args":["straßetrailing."],"ok":"c3RyYcOfZXRyYWlsaW5nLg==","post":true}
+{"fn":"ToBytes","args":["Hello Worldtab\tseparated"],"ok":"SGVsbG8gV29ybGR0YWIJc2VwYXJhdGVk","post":true}
+{"fn":"ToBytes","args":["straßeé"],"ok":"c3RyYcOfZWXMgQ==","post":true}
+{"fn":"ToBytes","args":["İstanbulΣΊΣΥΦΟΣ"],"ok":"xLBzdGFuYnVszqPOis6jzqXOps6fzqM=","post":true}
+{"fn":"ToBytes","args":["trailing.日本語のテキスト"],"ok":"dHJhaWxpbmcu5pel5pys6Kqe44Gu44OG44Kt44K544OI","post":true}
+{"fn":"ToBytes","args":["a:b:cstraße"],"ok":"YTpiOmNzdHJhw59l","post":true}
+{"fn":"ToBytes","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixa:b:c"],"ok":"ZW1vamkg8J+RjfCfj70gbWl4YTpiOmM=","post":true}
+{"fn":"ToBytes","args":["./x/**/*.jsona:b:c"],"ok":"Li94LyoqLyouanNvbmE6Yjpj","post":true}
+{"fn":"ToBytes","args":["Hello World:"],"ok":"SGVsbG8gV29ybGQ6","post":true}
+{"fn":"ToBytes","args":["\uD83D\uDE00.leading"],"ok":"8J+YgC5sZWFkaW5n","post":true}
+{"fn":"ToBytes","args":["a.b.cns:key.path"],"ok":"YS5iLmNuczprZXkucGF0aA==","post":true}
+{"fn":"ToBytes","args":["src/a/b.tsΣΊΣΥΦΟΣ"],"ok":"c3JjL2EvYi50c86jzorOo86lzqbOn86j","post":true}
+{"fn":"ToBytes","args":["trailing.İstanbul"],"ok":"dHJhaWxpbmcuxLBzdGFuYnVs","post":true}
+{"fn":"ToBytes","args":["ΣΊΣΥΦΟΣab"],"ok":"zqPOis6jzqXOps6fzqNhYg==","post":true}
+{"fn":"ToBytes","args":["Hello Worldemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":"SGVsbG8gV29ybGRlbW9qaSDwn5GN8J+PvSBtaXg=","post":true}
+{"fn":"ToBytes","args":["abc:"],"ok":"YWJjOg==","post":true}
+{"fn":"ToBytes","args":["{name} has {count} itemsİstanbul"],"ok":"e25hbWV9IGhhcyB7Y291bnR9IGl0ZW1zxLBzdGFuYnVs","post":true}
+{"fn":"ToBytes","args":[":src/a/b.ts"],"ok":"OnNyYy9hL2IudHM=","post":true}
+{"fn":"ToBytes","args":["İstanbula\uD83D\uDE00b\uD83D\uDE00c"],"ok":"xLBzdGFuYnVsYfCfmIBi8J+YgGM=","post":true}
+{"fn":"ToBytes","args":["hellostraße"],"ok":"aGVsbG9zdHJhw59l","post":true}
+{"fn":"ToBytes","args":[".leadingtrailing."],"ok":"LmxlYWRpbmd0cmFpbGluZy4=","post":true}
+{"fn":"ToBytes","args":["a.b.c\uD83D\uDE00"],"ok":"YS5iLmPwn5iA","post":true}
+{"fn":"ToBytes","args":["./x/**/*.jsona.b.c"],"ok":"Li94LyoqLyouanNvbmEuYi5j","post":true}
+{"fn":"ToBytes","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixHello World"],"ok":"ZW1vamkg8J+RjfCfj70gbWl4SGVsbG8gV29ybGQ=","post":true}
+{"fn":"ToBytes","args":["hello world日本語のテキスト"],"ok":"aGVsbG8gd29ybGTml6XmnKzoqp7jga7jg4bjgq3jgrnjg4g=","post":true}
+{"fn":"ToBytes","args":["ab{name} has {count} items"],"ok":"YWJ7bmFtZX0gaGFzIHtjb3VudH0gaXRlbXM=","post":true}
+{"fn":"ToBytes","args":["hello worldΣΊΣΥΦΟΣ"],"ok":"aGVsbG8gd29ybGTOo86KzqPOpc6mzp/Oow==","post":true}
+{"fn":"ToBytes","args":["line1\nline2  padded  "],"ok":"bGluZTEKbGluZTIgIHBhZGRlZCAg","post":true}
+{"fn":"ToBytes","args":["emoji \uD83D\uDC4D\uD83C\uDFFD mixhello world"],"ok":"ZW1vamkg8J+RjfCfj70gbWl4aGVsbG8gd29ybGQ=","post":true}
+{"fn":"ToBytes","args":["\uFEFFbomé"],"ok":"77u/Ym9tZcyB","post":true}
+{"fn":"ToBytes","args":["tab\tseparatedhello world"],"ok":"dGFiCXNlcGFyYXRlZGhlbGxvIHdvcmxk","post":true}
+{"fn":"ToBytes","args":["a.b.ckey_name-1"],"ok":"YS5iLmNrZXlfbmFtZS0x","post":true}
+{"fn":"ToBytes","args":["line1\nline2emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":"bGluZTEKbGluZTJlbW9qaSDwn5GN8J+PvSBtaXg=","post":true}
+{"fn":"ToBytes","args":["hello worldab"],"ok":"aGVsbG8gd29ybGRhYg==","post":true}
+{"fn":"ToBytes","args":["helloé"],"ok":"aGVsbG9lzIE=","post":true}
+{"fn":"ToBytes","args":["trailing.emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":"dHJhaWxpbmcuZW1vamkg8J+RjfCfj70gbWl4","post":true}
+{"fn":"ToBytes","args":["a\uD83D\uDE00b\uD83D\uDE00cemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":"YfCfmIBi8J+YgGNlbW9qaSDwn5GN8J+PvSBtaXg=","post":true}
+{"fn":"ToBytes","args":["hellokey_name-1"],"ok":"aGVsbG9rZXlfbmFtZS0x","post":true}
+{"fn":"ToBytes","args":["HELLOé"],"ok":"SEVMTE9lzIE=","post":true}
+{"fn":"ToBytes","args":["\uD83D\uDE00HELLO"],"ok":"8J+YgEhFTExP","post":true}
+{"fn":"ToBytes","args":["ΣΊΣΥΦΟΣ:"],"ok":"zqPOis6jzqXOps6fzqM6","post":true}
+{"fn":"ToBytes","args":["{name} has {count} itemsstraße"],"ok":"e25hbWV9IGhhcyB7Y291bnR9IGl0ZW1zc3RyYcOfZQ==","post":true}
+{"fn":"ToBytes","args":["ab\uFEFFbom"],"ok":"YWLvu79ib20=","post":true}
+{"fn":"ToBytes","args":[".leadinghello world"],"ok":"LmxlYWRpbmdoZWxsbyB3b3JsZA==","post":true}
+{"fn":"ToBytes","args":["straßesrc/a/b.ts"],"ok":"c3RyYcOfZXNyYy9hL2IudHM=","post":true}
+{"fn":"ToBytes","args":["hello.leading"],"ok":"aGVsbG8ubGVhZGluZw==","post":true}
+{"fn":"ToBytes","args":["日本語のテキスト日本語のテキスト"],"ok":"5pel5pys6Kqe44Gu44OG44Kt44K544OI5pel5pys6Kqe44Gu44OG44Kt44K544OI","post":true}
+{"fn":"ToBytes","args":["src/a/b.ts{name} has {count} items"],"ok":"c3JjL2EvYi50c3tuYW1lfSBoYXMge2NvdW50fSBpdGVtcw==","post":true}
+{"fn":"ToBytes","args":["src/a/b.tsstraße"],"ok":"c3JjL2EvYi50c3N0cmHDn2U=","post":true}
+{"fn":"ToBytes","args":["tab\tseparateda\uD83D\uDE00b\uD83D\uDE00c"],"ok":"dGFiCXNlcGFyYXRlZGHwn5iAYvCfmIBj","post":true}
+{"fn":"ToBytes","args":["\uFEFFbomab"],"ok":"77u/Ym9tYWI=","post":true}
+{"fn":"ToBytes","args":["éemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":"ZcyBZW1vamkg8J+RjfCfj70gbWl4","post":true}
+{"fn":"ToBytes","args":["straßeabc"],"ok":"c3RyYcOfZWFiYw==","post":true}
+{"fn":"ToBytes","args":["line1\nline2:"],"ok":"bGluZTEKbGluZTI6","post":true}
+{"fn":"ToBytes","args":[":  padded  "],"ok":"OiAgcGFkZGVkICA=","post":true}
+{"fn":"ToBytes","args":["src/a/b.tsa\uD83D\uDE00b\uD83D\uDE00c"],"ok":"c3JjL2EvYi50c2Hwn5iAYvCfmIBj","post":true}
+{"fn":"ToBytes","args":["{name} has {count} items:"],"ok":"e25hbWV9IGhhcyB7Y291bnR9IGl0ZW1zOg==","post":true}
+{"fn":"ToBytes","args":["ΣΊΣΥΦΟΣİstanbul"],"ok":"zqPOis6jzqXOps6fzqPEsHN0YW5idWw=","post":true}
+{"fn":"ToBytes","args":["ΣΊΣΥΦΟΣHello World"],"ok":"zqPOis6jzqXOps6fzqNIZWxsbyBXb3JsZA==","post":true}
+{"fn":"ToBytes","args":["src/a/b.ts\uD83D\uDE00"],"ok":"c3JjL2EvYi50c/CfmIA=","post":true}
+{"fn":"ToBytes","args":["éa.b.c"],"ok":"ZcyBYS5iLmM=","post":true}
+{"fn":"ToBytes","args":["\uFEFFbomemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":"77u/Ym9tZW1vamkg8J+RjfCfj70gbWl4","post":true}
+{"fn":"ToBytes","args":["straßeemoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":"c3RyYcOfZWVtb2ppIPCfkY3wn4+9IG1peA==","post":true}
+{"fn":"ToBytes","args":["a:b:ca:b:c"],"ok":"YTpiOmNhOmI6Yw==","post":true}
+{"fn":"ToBytes","args":["\uD83D\uDE00é"],"ok":"8J+YgGXMgQ==","post":true}
+{"fn":"ToBytes","args":["日本語のテキスト./x/**/*.json"],"ok":"5pel5pys6Kqe44Gu44OG44Kt44K544OILi94LyoqLyouanNvbg==","post":true}
+{"fn":"ToBytes","args":["ünïcödéé"],"ok":"w7xuw69jw7Zkw6llzIE=","post":true}
+{"fn":"ToBytes","args":["  padded  emoji \uD83D\uDC4D\uD83C\uDFFD mix"],"ok":"ICBwYWRkZWQgIGVtb2ppIPCfkY3wn4+9IG1peA==","post":true}
+{"fn":"ToBytes","args":["étrailing."],"ok":"ZcyBdHJhaWxpbmcu","post":true}
+{"fn":"ToBytes","args":["ünïcödéHello World"],"ok":"w7xuw69jw7Zkw6lIZWxsbyBXb3JsZA==","post":true}
+{"fn":"ToBytes","args":["ns:key.pathHELLO"],"ok":"bnM6a2V5LnBhdGhIRUxMTw==","post":true}
+{"fn":"ToBytes","args":["Hello Worlda"],"ok":"SGVsbG8gV29ybGRh","post":true}
+{"fn":"ToBytes","args":["ns:key.pathkey_name-1"],"ok":"bnM6a2V5LnBhdGhrZXlfbmFtZS0x","post":true}
+{"fn":"ToBytes","args":["日本語のテキストé"],"ok":"5pel5pys6Kqe44Gu44OG44Kt44K544OIZcyB","post":true}
+{"fn":"ToBytes","args":["./x/**/*.jsoné"],"ok":"Li94LyoqLyouanNvbmXMgQ==","post":true}
+{"fn":"ToBytes","args":["a:b:ca"],"ok":"YTpiOmNh","post":true}
+{"fn":"ToBytes","args":["Hello World./x/**/*.json"],"ok":"SGVsbG8gV29ybGQuL3gvKiovKi5qc29u","post":true}
+{"fn":"ToBytes","args":["İstanbulİstanbul"],"ok":"xLBzdGFuYnVsxLBzdGFuYnVs","post":true}
+{"fn":"ToBytes","args":["trailing.{name} has {count} items"],"ok":"dHJhaWxpbmcue25hbWV9IGhhcyB7Y291bnR9IGl0ZW1z","post":true}
+{"fn":"ToBytes","args":["héllo wörld"],"ok":"aMOpbGxvIHfDtnJsZA==","post":true}
+{"fn":"ToBytes","args":["\uD83D\uDC4D\uD83C\uDFFD thumbs"],"ok":"8J+RjfCfj70gdGh1bWJz","post":true}
+{"fn":"ToBytes","args":["日本語"],"ok":"5pel5pys6Kqe","post":true}
+{"fn":"ToBytes","args":["ılık ırmak"],"ok":"xLFsxLFrIMSxcm1haw==","post":true}
+{"fn":"ToBytes","args":["\uD83D\uDC68‍\uD83D\uDC69‍\uD83D\uDC67 family"],"ok":"8J+RqOKAjfCfkanigI3wn5GnIGZhbWlseQ==","post":true}
+{"fn":"ToBytes","args":["a\u00A0b"],"ok":"YcKgYg==","post":true}
+{"fn":"ToBytes","args":["a\uD83D\uDE00b"],"ok":"YfCfmIBi","post":true}
+{"fn":"ToBytes","args":["a²b x½ y①"],"ok":"YcKyYiB4wr0geeKRoA==","post":true}
+{"fn":"ToBytes","args":["aⅠb Ⅻ"],"ok":"YeKFoGIg4oWr","post":true}
+{"fn":"ToBytes","args":["a\uD801\uDC00b \uD835\uDC00bc"],"ok":"YfCQkIBiIPCdkIBiYw==","post":true}
+{"fn":"ToBytes","args":["कि ٣٤"],"ok":"4KSV4KS/INmj2aQ=","post":true}
+{"fn":"ToBytes","args":[""],"ok":"","post":true}
+{"fn":"ToBytes","args":["a,b,c\r\n1,2,3"],"ok":"YSxiLGMNCjEsMiwz","post":true}
+{"fn":"ToBytes","args":["\uFEFFالاسم;القسم\r\nأحمد;1APIC-1"],"ok":"77u/2KfZhNin2LPZhTvYp9mE2YLYs9mFDQrYo9it2YXYrzsxQVBJQy0x","post":true}
+{"fn":"ToBytes","args":["emoji \uD83C\uDF93\uD83C\uDFC6"],"ok":"ZW1vamkg8J+Ok/Cfj4Y=","post":true}

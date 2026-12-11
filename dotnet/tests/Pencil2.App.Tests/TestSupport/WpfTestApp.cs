@@ -24,7 +24,6 @@ internal static class WpfTestApp
         Thread thread = new(() =>
         {
             System.Windows.Application app = System.Windows.Application.Current ?? new System.Windows.Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
-            app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri(PackBase + "Colors.Light.xaml") });
             app.Resources.MergedDictionaries.Add(new ResourceDictionary { Source = new Uri(PackBase + "Pencil.xaml") });
             dispatcher = Dispatcher.CurrentDispatcher;
             ready.Set();

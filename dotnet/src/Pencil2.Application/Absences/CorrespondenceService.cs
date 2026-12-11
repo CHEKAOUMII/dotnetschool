@@ -2,6 +2,7 @@ using Pencil2.Application.Auth;
 using Pencil2.Application.Calendar;
 using Pencil2.Application.Data;
 using Pencil2.Domain.Absences;
+using Pencil2.Domain.Common;
 
 namespace Pencil2.Application.Absences;
 
@@ -86,16 +87,95 @@ public sealed class CorrespondenceService
         }, ct).ConfigureAwait(false);
     }
 
-    public async Task MarkPrintedAsync(long id, CancellationToken ct = default)
+    /// <summary>
+    /// Saves a selected batch of absence letters as one transaction. Re-running
+    /// the same student/type/date request reuses the existing draft instead of
+    /// creating a duplicate.
+    /// </summary>
+    public async Task<IReadOnlyList<long>> SaveBatchAsync(
+        IReadOnlyList<CorrespondenceLetter> letters,
+        CancellationToken ct = default)
     {
-        string cycle = RequireWriteCycle();
+        ArgumentNullException.ThrowIfNull(letters);
+        if (letters.Count == 0)
+        {
+            return [];
+        }
+        foreach (CorrespondenceLetter letter in letters)
+        {
+            ValidateBatchLetter(letter);
+        }
+
+        string year = RequireSchoolYear(letters[0].SchoolYear);
+        if (letters.Any(letter => !string.Equals(letter.SchoolYear, year, StringComparison.Ordinal)))
+        {
+            throw new AbsenceValidationException("لا يمكن توليد مراسلات لعدة سنوات دراسية في عملية واحدة.");
+        }
+
+        string cycle = _guard.Require(AcademicWriteIntent.ForYear(
+            Capability.CorrespondenceWrite, year));
+
+        return await _unit.ExecuteAsync(
+            unitCt => SaveBatchInTransactionAsync(letters, year, cycle, unitCt),
+            ct).ConfigureAwait(false);
+    }
+
+    public async Task MarkPrintedBatchAsync(
+        IReadOnlyCollection<long> ids,
+        string schoolYear,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(ids);
+        long[] validIds = ids.Where(id => id > 0).Distinct().ToArray();
+        if (validIds.Length == 0)
+        {
+            return;
+        }
+
+        string year = RequireSchoolYear(schoolYear);
+        string cycle = _guard.Require(AcademicWriteIntent.ForYear(
+            Capability.CorrespondenceWrite, year));
+        await _unit.ExecuteAsync(async unitCt =>
+        {
+            await RequireSelectedYearAsync(validIds, year, cycle, unitCt).ConfigureAwait(false);
+            foreach (long id in validIds)
+            {
+                await _repo.MarkPrintedAsync(id, year, cycle, unitCt).ConfigureAwait(false);
+            }
+        }, ct).ConfigureAwait(false);
+    }
+
+    public async Task MarkPrintedAsync(
+        long id, string schoolYear, CancellationToken ct = default)
+    {
         if (id <= 0)
         {
             throw new AbsenceValidationException("معرف المراسلة غير صالح.");
         }
 
-        await _unit.ExecuteAsync(
-            unitCt => _repo.MarkPrintedAsync(id, cycle, unitCt), ct).ConfigureAwait(false);
+        string year = RequireSchoolYear(schoolYear);
+        string cycle = _guard.Require(AcademicWriteIntent.ForYear(
+            Capability.CorrespondenceWrite, year));
+        await _unit.ExecuteAsync(async unitCt =>
+        {
+            await RequireSelectedYearAsync([id], year, cycle, unitCt).ConfigureAwait(false);
+            await _repo.MarkPrintedAsync(id, year, cycle, unitCt).ConfigureAwait(false);
+        }, ct).ConfigureAwait(false);
+    }
+
+    private async Task RequireSelectedYearAsync(
+        IReadOnlyCollection<long> ids, string schoolYear, string cycleCode, CancellationToken ct)
+    {
+        IReadOnlyList<CorrespondenceRecordYear> recordYears = await _repo
+            .ListRecordYearsByIdsAsync(ids, cycleCode, ct)
+            .ConfigureAwait(false);
+        if (recordYears.Any(row =>
+                !string.Equals(row.SchoolYear, schoolYear, StringComparison.Ordinal)))
+        {
+            throw new BusinessRuleException(
+                "لا يمكن تحديث مراسلات خارج سنة الجلسة المحددة.",
+                "SESSION_SCHOOL_YEAR_MISMATCH");
+        }
     }
 
     private async Task<AbsenceStudentOwner> ResolveOwnerAsync(
@@ -131,26 +211,112 @@ public sealed class CorrespondenceService
         return byId;
     }
 
-    private ActorContext AuthorizeWrite()
+    private async Task<IReadOnlyList<long>> SaveBatchInTransactionAsync(
+        IReadOnlyList<CorrespondenceLetter> letters,
+        string year,
+        string cycle,
+        CancellationToken ct)
     {
-        ActorContext actor = _actor.Current;
-        AccessPolicy.Require(actor, Capability.CorrespondenceWrite);
-        return actor;
+        Dictionary<(string Code, string Type, DateOnly Date, double Hours), long> existingIds =
+            await LoadExistingLetterIdsAsync(year, cycle, ct).ConfigureAwait(false);
+        List<long> savedLetterIds = new(letters.Count);
+
+        foreach (CorrespondenceLetter letter in letters)
+        {
+            CorrespondenceLetter bound =
+                await BindBatchLetterAsync(letter, year, cycle, ct).ConfigureAwait(false);
+            var key = LetterKey(
+                bound.StudentCode!,
+                bound.LetterType,
+                bound.LetterDate!.Value,
+                bound.TotalHours);
+            if (existingIds.TryGetValue(key, out long existingId))
+            {
+                savedLetterIds.Add(existingId);
+                continue;
+            }
+
+            long savedId = await _repo.InsertAsync(bound, ct).ConfigureAwait(false);
+            existingIds[key] = savedId;
+            savedLetterIds.Add(savedId);
+        }
+
+        return savedLetterIds;
     }
 
-    private string RequireWriteCycle()
+    private async Task<Dictionary<(string Code, string Type, DateOnly Date, double Hours), long>>
+        LoadExistingLetterIdsAsync(
+            string year,
+            string cycle,
+            CancellationToken ct)
     {
-        string cycle = AccessPolicy.RequireCycle(AuthorizeWrite());
-        return cycle;
+        IReadOnlyList<CorrespondenceLetterDto> existingLetters =
+            await _repo.ListByYearAsync(year, cycle, ct).ConfigureAwait(false);
+        return existingLetters
+            .Where(letter => letter.LetterDate.HasValue
+                && !string.IsNullOrWhiteSpace(letter.StudentCode))
+            .GroupBy(letter => LetterKey(
+                letter.StudentCode!,
+                letter.LetterType,
+                letter.LetterDate!.Value,
+                letter.TotalHours))
+            .ToDictionary(group => group.Key, group => group.First().Id);
+    }
+
+    private async Task<CorrespondenceLetter> BindBatchLetterAsync(
+        CorrespondenceLetter letter,
+        string year,
+        string cycle,
+        CancellationToken ct)
+    {
+        AbsenceStudentOwner owner =
+            await ResolveOwnerAsync(letter, year, cycle, ct).ConfigureAwait(false);
+        return new CorrespondenceLetter
+        {
+            StudentId = owner.Id,
+            StudentCode = owner.Code,
+            LetterType = letter.LetterType.Trim(),
+            LetterDate = letter.LetterDate,
+            TotalHours = letter.TotalHours,
+            SchoolYear = year,
+            CycleCode = owner.CycleCode,
+            Printed = false,
+        };
     }
 
     private static string RequireSchoolYear(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
-            throw new AbsenceValidationException("school_year: مطلوب");
+            throw new AbsenceValidationException("السنة الدراسية مطلوبة.");
         }
 
         return value;
     }
+
+    private static void ValidateBatchLetter(CorrespondenceLetter letter)
+    {
+        ArgumentNullException.ThrowIfNull(letter);
+        if (string.IsNullOrWhiteSpace(letter.LetterType))
+        {
+            throw new AbsenceValidationException("نوع المراسلة مطلوب.");
+        }
+
+        if (letter.LetterDate is null)
+        {
+            throw new AbsenceValidationException("تاريخ المراسلة مطلوب.");
+        }
+
+        if (!double.IsFinite(letter.TotalHours) || letter.TotalHours < 0)
+        {
+            throw new AbsenceValidationException("مجموع ساعات الغياب غير صالح.");
+        }
+    }
+
+    private static (string Code, string Type, DateOnly Date, double Hours) LetterKey(
+        string code,
+        string letterType,
+        DateOnly date,
+        double totalHours) =>
+        (code.Trim(), letterType.Trim().ToLowerInvariant(), date, totalHours);
 }

@@ -47,7 +47,6 @@ public sealed class BatchGroupItem : ObservableObject
             if (SetProperty(ref _cycleLabelAr, value))
             {
                 OnPropertyChanged(nameof(TargetText));
-                OnPropertyChanged(nameof(SwitchButtonText));
             }
         }
     }
@@ -69,7 +68,7 @@ public sealed class BatchGroupItem : ObservableObject
             if (SetProperty(ref _isActive, value))
             {
                 OnPropertyChanged(nameof(IsBannerVisible));
-                OnPropertyChanged(nameof(IsSwitchButtonVisible));
+                OnPropertyChanged(nameof(IsGuidanceVisible));
                 OnPropertyChanged(nameof(IsSwitchNotAllowed));
             }
         }
@@ -82,7 +81,7 @@ public sealed class BatchGroupItem : ObservableObject
         {
             if (SetProperty(ref _canSwitch, value))
             {
-                OnPropertyChanged(nameof(IsSwitchButtonVisible));
+                OnPropertyChanged(nameof(IsGuidanceVisible));
                 OnPropertyChanged(nameof(IsSwitchNotAllowed));
             }
         }
@@ -127,12 +126,8 @@ public sealed class BatchGroupItem : ObservableObject
         }
     }
 
-    public string SwitchButtonText => _localizer.GetString("Import_Switch_Button", TargetText);
 
     public bool IsBannerVisible => !IsActive;
-
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Performance", "CA1822:Mark members as static", Justification = "WPF binding target")]
-    public bool IsSwitchButtonVisible => false;
 
     public bool IsGuidanceVisible => IsBannerVisible && CanSwitch;
 

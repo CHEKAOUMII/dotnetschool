@@ -16,9 +16,8 @@ public enum StudentStatus
     NotEnrolled,
     TransferredIn,
     /// <summary>
-    /// Legacy quirk (PQ-1): Electron's movement side-effect writes status='inactive'
-    /// for departure/dropout movements, although 'inactive' is NOT in VALID_STATUSES.
-    /// Preserved for import parity; never settable via UI or status import.
+    /// Set by departure movements and also found on legacy dropout records.
+    /// Excluded from ordinary status editing and status imports.
     /// </summary>
     Inactive,
 }
@@ -111,6 +110,16 @@ public sealed class Student : AuditableEntity, IAudited
     /// ignored, not validated. Never updated by field edits.
     /// </summary>
     public string CycleCode { get; set; } = string.Empty;
+
+    /// <summary>
+    /// UTC timestamp when this annual student record was archived. Independent
+    /// of <see cref="AuditableEntity.DeletedAt"/>: archived rows stay hidden from
+    /// active rosters while remaining addressable for historical records and
+    /// preserving the annual (code, school_year) unique identity reservation.
+    /// </summary>
+    public DateTime? ArchivedAt { get; set; }
+
+    public bool IsArchived => ArchivedAt.HasValue;
 
     /// <summary>Fields a field-edit may touch. cycle_code and school_year are deliberately excluded.</summary>
     // --- STEP3-LEVEL-FREEZE (owned by Step 3; keep at merge): "level" removed —

@@ -129,16 +129,7 @@ public sealed class XlsxReader : IImportReader
                     }
                 }
 
-                // Fill metadata fallbacks
-                if (!values.TryGetValue("section", out string? sectionVal) || string.IsNullOrWhiteSpace(sectionVal))
-                {
-                    values["section"] = !string.IsNullOrWhiteSpace(metadata.Section) ? metadata.Section : worksheet.Name;
-                }
-
-                if (!values.TryGetValue("level", out string? levelVal) || string.IsNullOrWhiteSpace(levelVal))
-                {
-                    values["level"] = !string.IsNullOrWhiteSpace(metadata.Level) ? metadata.Level : values["section"];
-                }
+                var fallbacks = ReaderProvenance.ApplyPlacementFallbacks(values, metadata, worksheet.Name, kind);
 
                 if (!values.TryGetValue("schoolName", out string? schoolVal) || string.IsNullOrWhiteSpace(schoolVal))
                 {
@@ -152,6 +143,10 @@ public sealed class XlsxReader : IImportReader
 
                 // Map aliases for lowercase snake_case
                 MapCanonicalKeys(values);
+                if (kind == ImportKind.MassarStudents)
+                {
+                    ReaderProvenance.AddMassarStudentValues(values, r + 1, metadata, fallbacks);
+                }
 
                 result.Add(new ImportRow(overallRowIndex++, values));
             }

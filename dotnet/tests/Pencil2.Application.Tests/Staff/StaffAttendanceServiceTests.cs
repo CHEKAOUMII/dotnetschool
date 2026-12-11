@@ -346,6 +346,21 @@ public sealed class StaffAttendanceServiceTests
         public void Update(Teacher teacher, CancellationToken ct = default) { }
         public void SoftDelete(int id, CancellationToken ct = default) { }
         public int SoftDeleteByYear(string schoolYear, CancellationToken ct = default) => 0;
+
+        /// <summary>When set, a teacher is in scope only for that education cycle.</summary>
+        public Dictionary<int, string>? TeacherCycles { get; set; }
+
+        public IReadOnlyList<Teacher> ListActiveForCycle(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Rows.Where(teacher =>
+                    teacher.SchoolYear == schoolYear
+                    && teacher.Active
+                    && teacher.ArchivedAt is null
+                    && (TeacherCycles is null
+                        || (TeacherCycles.TryGetValue(teacher.Id, out string? cycle)
+                            && string.Equals(cycle, cycleCode, StringComparison.Ordinal))))
+                .ToList();
+
+        public void Update(Teacher teacher, DateTime? expectedUpdatedAt, CancellationToken ct = default) => Update(teacher, ct);
     }
 
     private static StaffAttendanceService Service(
@@ -354,7 +369,20 @@ public sealed class StaffAttendanceServiceTests
         IActorProvider actor,
         FakeTeacherRepository? teachers = null,
         ICompensationRepository? compensation = null) =>
-        new(repo, reader, teachers ?? new FakeTeacherRepository(), actor, new FixedSchoolYearProvider(), compensation, unitOfWork: null, new FixedClock());
+        new(repo, reader, teachers ?? CreateDefaultTeachers(), actor, new FixedSchoolYearProvider(), compensation, unitOfWork: null, new FixedClock());
+
+    private static FakeTeacherRepository CreateDefaultTeachers()
+    {
+        var roster = new FakeTeacherRepository();
+        roster.Rows.Add(new Teacher
+        {
+            Id = 7,
+            SchoolYear = "2025/2026",
+            FullName = "الحسني",
+            Active = true,
+        });
+        return roster;
+    }
 
     private static StaffAttendanceSaveRequest Absence(
         DateOnly from,
@@ -828,6 +856,189 @@ public sealed class StaffAttendanceServiceTests
         await Assert.ThrowsAsync<AuthorizationException>(() => service.UpdateAsync(Absence(Monday)));
         await Assert.ThrowsAsync<AuthorizationException>(() => service.DeleteAsync(1));
         Assert.Empty(repo.Records);
+    }
+
+    [Fact]
+    public async Task UpdateAndDeleteRejectPersistedTeacherOutsideActiveEducationCycle()
+    {
+        var repo = new FakeAttendanceRepository();
+        repo.Seed(new StaffAttendanceRecord
+        {
+            Id = 42,
+            TeacherId = 9,
+            TeacherName = "أستاذ سلك آخر",
+            AttendanceDate = Wednesday,
+            Type = AttendanceType.Absence,
+            AbsencePeriod = AbsencePeriod.Morning,
+            SchoolYear = "2025/2026",
+        });
+        FakeTeacherRepository teachers = CreateDefaultTeachers();
+        teachers.Rows.Add(new Teacher
+        {
+            Id = 9,
+            SchoolYear = "2025/2026",
+            FullName = "أستاذ سلك آخر",
+            Active = true,
+        });
+        teachers.TeacherCycles = new Dictionary<int, string>
+        {
+            [7] = "collegial",
+            [9] = "primary",
+        };
+        StaffAttendanceService service = Service(
+            repo,
+            ReaderWith(Lesson(DayOfWeek.Wednesday, DayPeriod.Morning, "H1", "TC-1")),
+            new StubActorProvider(Writer),
+            teachers);
+
+        BusinessRuleException updateFailure = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            service.UpdateAsync(new StaffAttendanceSaveRequest(
+                42, 7, "الحسني", "رياضيات", AttendanceType.Absence,
+                AbsencePeriod.Morning, Wednesday, null, "رخصة", null, null, null)));
+        BusinessRuleException deleteFailure = await Assert.ThrowsAsync<BusinessRuleException>(() => service.DeleteAsync(42));
+
+        Assert.Equal("لم يتم العثور على السجل", updateFailure.Message);
+        Assert.Equal("لم يتم العثور على السجل", deleteFailure.Message);
+        Assert.Empty(repo.Updated);
+        Assert.Empty(repo.DeletedIds);
+        Assert.Null(repo.Records.Single().DeletedAt);
+    }
+
+    [Fact]
+    public async Task UpdateRejectsRequestedTeacherOutsideActiveEducationCycle()
+    {
+        var repo = new FakeAttendanceRepository();
+        repo.Seed(new StaffAttendanceRecord
+        {
+            Id = 42,
+            TeacherId = 7,
+            TeacherName = "الحسني",
+            AttendanceDate = Wednesday,
+            Type = AttendanceType.Late,
+            AbsencePeriod = AbsencePeriod.FullDay,
+            SchoolYear = "2025/2026",
+        });
+        FakeTeacherRepository teachers = CreateDefaultTeachers();
+        teachers.Rows.Add(new Teacher
+        {
+            Id = 9,
+            SchoolYear = "2025/2026",
+            FullName = "أستاذ سلك آخر",
+            Active = true,
+        });
+        teachers.TeacherCycles = new Dictionary<int, string>
+        {
+            [7] = "collegial",
+            [9] = "primary",
+        };
+        StaffAttendanceService service = Service(
+            repo,
+            ReaderWith(Lesson(DayOfWeek.Wednesday, DayPeriod.Morning, "H1", "TC-1")),
+            new StubActorProvider(Writer),
+            teachers);
+
+        BusinessRuleException failure = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            service.UpdateAsync(new StaffAttendanceSaveRequest(
+                42, 9, "أستاذ سلك آخر", "رياضيات", AttendanceType.Late,
+                AbsencePeriod.FullDay, Wednesday, null, "بدون", "09:10", 30, null)));
+
+        Assert.Equal("الأستاذ(ة) غير مرتبط بالسلك التعليمي والسنة الدراسية الحاليين", failure.Message);
+        Assert.Empty(repo.Updated);
+    }
+
+    [Fact]
+    public async Task SaveRejectsTeacherOutsideActiveEducationCycle()
+    {
+        var repo = new FakeAttendanceRepository();
+        FakeTeacherRepository teachers = CreateDefaultTeachers();
+        teachers.Rows.Add(new Teacher
+        {
+            Id = 9,
+            SchoolYear = "2025/2026",
+            FullName = "أستاذ سلك آخر",
+            Active = true,
+        });
+        teachers.TeacherCycles = new Dictionary<int, string>
+        {
+            [7] = "collegial",
+            [9] = "primary",
+        };
+
+        BusinessRuleException failure = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            Service(repo, new FakeTimetableReader { HasData = false }, new StubActorProvider(Writer), teachers)
+                .SaveAsync(Absence(Monday, teacherId: 9, teacherName: "أستاذ سلك آخر", acknowledgeNoTimetable: true)));
+
+        Assert.Equal("الأستاذ(ة) غير مرتبط بالسلك التعليمي والسنة الدراسية الحاليين", failure.Message);
+        Assert.Empty(repo.Records);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DeleteRequiresAnUnambiguousNameForALegacyRecord(bool hasNamesake)
+    {
+        var repo = new FakeAttendanceRepository();
+        repo.Seed(new StaffAttendanceRecord
+        {
+            Id = 11,
+            TeacherId = null,
+            TeacherName = "الحسني",
+            AttendanceDate = Wednesday,
+            Type = AttendanceType.Late,
+            AbsencePeriod = AbsencePeriod.FullDay,
+            SchoolYear = "2025/2026",
+        });
+
+        FakeTeacherRepository teachers = CreateDefaultTeachers();
+        if (hasNamesake)
+        {
+            teachers.Rows.Add(new Teacher
+            {
+                Id = 9,
+                SchoolYear = "2025/2026",
+                FullName = "الحسني",
+                Active = true,
+            });
+            teachers.TeacherCycles = new Dictionary<int, string> { [7] = "collegial", [9] = "primary" };
+        }
+
+        StaffAttendanceService service = Service(repo, new FakeTimetableReader(), new StubActorProvider(Writer), teachers);
+        if (hasNamesake)
+        {
+            await Assert.ThrowsAsync<BusinessRuleException>(() => service.DeleteAsync(11));
+            Assert.Empty(repo.DeletedIds);
+            return;
+        }
+
+        await service.DeleteAsync(11);
+        Assert.Equal([11], repo.DeletedIds);
+    }
+
+    [Fact]
+    public async Task UpdateRecordFromAnotherDataSchoolYearIsRefusedBeforeCycleScope()
+    {
+        var repo = new FakeAttendanceRepository();
+        repo.Seed(new StaffAttendanceRecord
+        {
+            Id = 42,
+            TeacherId = 9,
+            TeacherName = "أستاذ سلك آخر",
+            AttendanceDate = Wednesday,
+            Type = AttendanceType.Absence,
+            AbsencePeriod = AbsencePeriod.Morning,
+            SchoolYear = "2024/2025",
+        });
+        FakeTeacherRepository teachers = CreateDefaultTeachers();
+        teachers.TeacherCycles = new Dictionary<int, string> { [7] = "collegial" };
+        StaffAttendanceService service = Service(repo, new FakeTimetableReader(), new StubActorProvider(Writer), teachers);
+
+        BusinessRuleException failure = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            service.UpdateAsync(new StaffAttendanceSaveRequest(
+                42, 7, "الحسني", "رياضيات", AttendanceType.Late,
+                AbsencePeriod.FullDay, Wednesday, null, "بدون", "09:10", 30, null)));
+
+        Assert.Equal("لا يمكن تعديل سجل لا ينتمي إلى سنة الجلسة", failure.Message);
+        Assert.Empty(repo.Updated);
     }
 
     // ── Query ──

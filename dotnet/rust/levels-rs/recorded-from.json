@@ -1,0 +1,15 @@
+{
+  "unit": "src/Pencil2.Application/Levels/",
+  "files": 3,
+  "fingerprint": "c282a5aca2da744f",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 1144,
+  "cases_hash": "b25437335163d81a",
+  "generated": 1144,
+  "dropped": 0,
+  "inapplicable": 0
+}

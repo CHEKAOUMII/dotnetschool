@@ -18,7 +18,7 @@ public abstract class UserFacingException : Exception
 }
 
 /// <summary>Business-rule refusal when no more specific user-facing type fits.</summary>
-public sealed class BusinessRuleException : UserFacingException
+public class BusinessRuleException : UserFacingException
 {
     private readonly string? _code;
 

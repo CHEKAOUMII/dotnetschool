@@ -24,6 +24,7 @@ public sealed class ApplicationAuthorizationArchitectureTests
     private static readonly HashSet<string> PrivateGuardHelpers = new(StringComparer.Ordinal)
     {
         "RequireWriteCycle",
+        "RequireLetterWriteScope",
         "BindRecords",
         "GetWritableDestinationAsync",
         // Established correction capture guards: RequireCorrectionActor checks
@@ -39,12 +40,15 @@ public sealed class ApplicationAuthorizationArchitectureTests
     private static readonly HashSet<string> AllowedGuardHelpers = new(StringComparer.Ordinal)
     {
         "RequireWriteCycle",
+        "RequireLetterWriteScope",
         "BindRecords",
         "GetWritableDestinationAsync",
         "RequireCorrectionActor",
         "GetReadableDestinationAsync",
         "RecordDailySaveAsync",
         "ExecuteWriteAsync",
+        "AddWithResult",
+        "UpdateWithResult",
     };
 
     private static readonly string[] GuardCalls =
@@ -55,6 +59,7 @@ public sealed class ApplicationAuthorizationArchitectureTests
         "_guard.Require",
         "_writeGuard.Require",
         "guard.Require",
+        "CorrectionEligibility.RequireHistoricalCorrectionActor",
     ];
 
     /// <summary>
@@ -67,6 +72,10 @@ public sealed class ApplicationAuthorizationArchitectureTests
                 "Authentication entry points for unauthenticated callers before session creation.",
             ["Pencil2.Application.Auth.SessionContext"] =
                 "In-memory session state holder for the signed-in desktop user.",
+            ["Pencil2.Application.ImportCenter.ImportAttemptRecovery"] =
+                "Startup maintenance under exclusive executor ownership before login; reconciles the attempt ledger without writing academic data.",
+            ["Pencil2.Application.ImportCenter.StudentTransferImport"] =
+                "Pipeline-owned import; the committer also enforces StudentsWrite on the data year through the academic write guard.",
             ["Pencil2.Application.ImportCenter.StudentsCommitter"] =
                 "Pipeline-owned commit step; ImportPipeline checks Capability.ImportWrite before calling it.",
             ["Pencil2.Application.ImportCenter.StudentStatusCommitter"] =
@@ -111,6 +120,10 @@ public sealed class ApplicationAuthorizationArchitectureTests
                 "Authorization machinery token: internal constructor only callable from PendingCorrection.Confirm, RequireValid re-checks session actor, cycle, stamp, closed state, YearReopen and the operation capability, Matches/ExecuteAsync call RequireValid, Dispose only marks closed; performs no persistence writes itself.",
             ["Pencil2.Application.ImportCenter.Fet.NullFetMappingCorrectionPlanScope"] =
                 "Null in-memory plan scope for unit tests outside EF: EnterTeacherPlan/EnterSectionPlan return a no-op scope, ExecuteAtomicallyAsync runs the supplied operation, RequireCompletedAsync is already completed; never touches persistence.",
+            ["Pencil2.Application.Staff.StaffMinutesService"] =
+                "Enforces Capability.TeachersWrite and school-year write boundaries via IAcademicWriteGuard, which resolves the actor from IActorProvider.",
+            ["Pencil2.Application.Staff.WorkCertificateService"] =
+                "Enforces Capability.TeachersWrite and school-year write boundaries via IAcademicWriteGuard, which resolves the actor from IActorProvider.",
         };
 
     [Fact]

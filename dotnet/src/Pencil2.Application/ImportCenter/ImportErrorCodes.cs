@@ -27,6 +27,7 @@ public static class ImportErrorCodes
     public const string AbsenceSummaryNotImportable = "ABSENCE_SUMMARY_NOT_IMPORTABLE";
     public const string UnknownStudent = "UNKNOWN_STUDENT";
     public const string ForeignCycle = "FOREIGN_CYCLE";
+    public const string TransferIdentityConflict = "TRANSFER_IDENTITY_CONFLICT";
     public const string InvalidAbsenceNumber = "INVALID_ABSENCE_NUMBER";
     public const string AbsenceOutOfRange = "ABSENCE_OUT_OF_RANGE";
     public const string DuplicateStudentMonth = "DUPLICATE_STUDENT_MONTH";
@@ -52,6 +53,7 @@ public static class ImportErrorCodes
     public const string PprMissing = "PPR_MISSING";
     public const string PprInvalid = "PPR_INVALID";
     public const string PprDuplicate = "PPR_DUPLICATE";
+    public const string PprStoredConflict = "PPR_STORED_CONFLICT";
     public const string TeacherNameMissing = "TEACHER_NAME_MISSING";
     public const string PprNotMinistryFile = "PPR_NOT_MINISTRY_FILE";
     public const string PprCycleEmpty = "PPR_CYCLE_EMPTY";
@@ -100,6 +102,18 @@ public static class ImportErrorCodes
     public const string Unknown = "UNKNOWN";
     public const string Forbidden = "FORBIDDEN";
 
+    /// <summary>
+    /// The attempt exists, but its write outcome could not be decided. The row stays
+    /// <c>Started</c>. This is not a confirmed save failure and not a reason to retry automatically.
+    /// </summary>
+    public const string AttemptOutcomeUnconfirmed = "ATTEMPT_OUTCOME_UNCONFIRMED";
+
+    /// <summary>
+    /// Recovery proved the previous executor cannot still run and that this attempt
+    /// has no committed write. Recorded only on the <c>Interrupted</c> transition.
+    /// </summary>
+    public const string ExecutorInterrupted = "EXECUTOR_INTERRUPTED";
+
     /// <summary>Localization keys for UI messages (resx, Arabic default). Never inline text.</summary>
     public static string MessageKey(string code) => $"Import_Error_{code}";
 }
@@ -135,4 +149,11 @@ public sealed record ImportFailure(
     /// Durable import attempt identity when an attempt was created before failure.
     /// </summary>
     public long? ImportBatchId { get; init; }
+
+    /// <summary>
+    /// False when <see cref="ImportBatchId"/> still refers to a <c>Started</c> attempt
+    /// because the outcome could not be decided. <see cref="SaveState"/> is not evidence
+    /// in that case. True for a refusal or save failure whose terminal row was recorded.
+    /// </summary>
+    public bool OutcomeConfirmed { get; init; } = true;
 }

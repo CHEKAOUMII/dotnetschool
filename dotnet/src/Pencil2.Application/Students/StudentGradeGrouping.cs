@@ -6,31 +6,19 @@ namespace Pencil2.Application.Students;
 internal static class StudentGradeGrouping
 {
     internal static List<GradeRecord> Deduplicate(IEnumerable<GradeRecord> entered)
-    {
-        Dictionary<string, GradeRecord> dedup = new(StringComparer.Ordinal);
-        foreach (GradeRecord grade in entered)
-        {
-            dedup[$"{(grade.Subject ?? string.Empty).Trim()}||{grade.Semester ?? string.Empty}"] = grade;
-        }
-        return dedup.Values.ToList();
-    }
+        => StudentGradeIdentity.Deduplicate(entered);
 
     internal static Dictionary<string, List<GradeRecord>> GroupBySubject(IEnumerable<GradeRecord> grades)
     {
         Dictionary<string, List<GradeRecord>> groups = new(StringComparer.Ordinal);
-        foreach (GradeRecord grade in grades)
+        foreach (StudentGradeSubjectGroup group in StudentGradeIdentity.GroupBySubject(grades))
         {
-            string subject = SubjectAveraging.NormalizeSubjectName(grade.Subject);
-            if (subject.Length == 0)
-            {
-                subject = "غير محدد";
-            }
-            if (!groups.TryGetValue(subject, out List<GradeRecord>? list))
+            if (!groups.TryGetValue(group.Subject, out List<GradeRecord>? list))
             {
                 list = [];
-                groups[subject] = list;
+                groups[group.Subject] = list;
             }
-            list.Add(grade);
+            list.AddRange(group.Grades);
         }
         return groups;
     }
@@ -44,14 +32,14 @@ internal static class StudentGradeGrouping
         bool showHeader = ShowSemesterHeaders(grades);
         List<StudentCardSemesterGroup> semesters = [];
         foreach (IGrouping<string, GradeRecord> semester in grades
-                     .GroupBy(g => (g.Semester ?? string.Empty).Trim(), StringComparer.Ordinal)
+                     .GroupBy(g => StudentGradeIdentity.NormalizeSemester(g.Semester), StringComparer.Ordinal)
                      .OrderBy(g => SemesterOrder(g.Key), StringComparer.Ordinal))
         {
             int exam = 0;
             List<StudentCardGradeChip> chips = [];
             foreach (GradeRecord grade in semester)
             {
-                bool activity = SubjectAveraging.IsActivity(grade.Subject);
+                bool activity = SubjectAveraging.IsActivity(grade.Subject, grade.Assessment);
                 string label = activity ? "أنشطة مندمجة" : $"فرض {++exam}";
                 chips.Add(new StudentCardGradeChip(label, grade.Grade!.Value, activity));
             }
@@ -68,10 +56,10 @@ internal static class StudentGradeGrouping
     internal static bool ShowSemesterHeaders(List<GradeRecord> grades)
     {
         List<string> keys = grades
-            .Select(g => (g.Semester ?? string.Empty).Trim())
+            .Select(g => StudentGradeIdentity.NormalizeSemester(g.Semester))
             .Distinct(StringComparer.Ordinal)
             .ToList();
-        return keys.Count > 1 || (keys.Count == 1 && keys[0] is not "" and not "0");
+        return keys.Count > 1 || (keys.Count == 1 && keys[0] != "0");
     }
 
     private static string SemesterOrder(string key) =>

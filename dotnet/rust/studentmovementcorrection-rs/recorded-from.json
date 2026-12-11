@@ -1,0 +1,15 @@
+{
+  "unit": "src/Pencil2.Application/Students/StudentMovementCorrection.cs",
+  "files": 1,
+  "fingerprint": "061fd15a770902b6",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 448,
+  "cases_hash": "54b8afaaed568046",
+  "generated": 448,
+  "dropped": 0,
+  "inapplicable": 0
+}

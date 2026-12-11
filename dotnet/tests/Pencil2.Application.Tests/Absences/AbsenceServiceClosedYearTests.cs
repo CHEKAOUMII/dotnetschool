@@ -26,8 +26,29 @@ public sealed class AbsenceServiceClosedYearTests
 
     private sealed class StubUnitOfWork : IUnitOfWork
     {
-        public Task ExecuteAsync(Func<CancellationToken, Task> work, CancellationToken ct = default) => work(ct);
-        public Task<T> ExecuteAsync<T>(Func<CancellationToken, Task<T>> work, CancellationToken ct = default) => work(ct);
+        public int ExecuteCalls { get; private set; }
+        public int ActiveUnitId { get; private set; }
+
+        public Task ExecuteAsync(Func<CancellationToken, Task> work, CancellationToken ct = default) =>
+            ExecuteAsync(async token =>
+            {
+                await work(token);
+                return 0;
+            }, ct);
+
+        public async Task<T> ExecuteAsync<T>(Func<CancellationToken, Task<T>> work, CancellationToken ct = default)
+        {
+            int previous = ActiveUnitId;
+            ActiveUnitId = ++ExecuteCalls;
+            try
+            {
+                return await work(ct);
+            }
+            finally
+            {
+                ActiveUnitId = previous;
+            }
+        }
     }
 
     private sealed class StubResolver : IAbsenceStudentResolver
@@ -50,7 +71,10 @@ public sealed class AbsenceServiceClosedYearTests
     {
         public List<Absence> Upserts { get; } = [];
         public int DeleteCalls { get; private set; }
+        public int FindUnitId { get; private set; }
+        public int DeleteUnitId { get; private set; }
         public AbsenceDto? ExistingRow { get; set; }
+        public StubUnitOfWork? Unit { get; set; }
 
         public Task<IReadOnlyList<AbsenceDto>> ListByYearAsync(
             string schoolYear, string cycleCode, CancellationToken ct = default) =>
@@ -74,11 +98,15 @@ public sealed class AbsenceServiceClosedYearTests
             return Task.FromResult(1);
         }
 
-        public Task<AbsenceDto?> FindByIdAsync(long id, CancellationToken ct = default) =>
-            Task.FromResult(ExistingRow);
+        public Task<AbsenceDto?> FindByIdAsync(long id, CancellationToken ct = default)
+        {
+            FindUnitId = Unit?.ActiveUnitId ?? 0;
+            return Task.FromResult(ExistingRow);
+        }
 
         public Task<int> DeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default)
         {
+            DeleteUnitId = Unit?.ActiveUnitId ?? 0;
             DeleteCalls++;
             return Task.FromResult(1);
         }
@@ -117,9 +145,9 @@ public sealed class AbsenceServiceClosedYearTests
 
     private static (AbsenceService Service, FakeAbsenceRepository Repo) CreateService()
     {
-        var repo = new FakeAbsenceRepository();
-        var resolver = new StubResolver();
         var uow = new StubUnitOfWork();
+        var repo = new FakeAbsenceRepository { Unit = uow };
+        var resolver = new StubResolver();
         var actor = new StubActorProvider(Principal);
         var guard = new AcademicWriteGuard(actor, new ClosedCalendarSnapshot());
         var service = new AbsenceService(repo, resolver, uow, actor, null, null, guard);
@@ -157,8 +185,84 @@ public sealed class AbsenceServiceClosedYearTests
         repo.ExistingRow = new AbsenceDto(
             2, 10, "ST-1", "Test", "1A", new DateOnly(2026, 10, 1), "2026-10", AbsenceType.Unjustified, 2, 0, null, ActiveYear, ActorCycle);
 
-        await service.DeleteByIdAsync(2);
+        int deleted = await service.DeleteByIdAsync(2);
+        Assert.Equal(1, deleted);
         Assert.Equal(1, repo.DeleteCalls);
+        Assert.True(repo.FindUnitId > 0);
+        Assert.Equal(repo.FindUnitId, repo.DeleteUnitId);
+    }
+
+    private sealed class DefaultFindByIdRepository : IAbsenceRepository
+    {
+        public int DeleteCalls { get; private set; }
+
+        public Task<IReadOnlyList<AbsenceDto>> ListByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<AbsenceDto>>([]);
+        public Task<IReadOnlyList<AbsenceDto>> GetByStudentIdAsync(long studentId, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<AbsenceDto>>([]);
+        public Task<IReadOnlyList<AbsenceDto>> GetByStudentCodeAsync(string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<AbsenceDto>>([]);
+        public Task<IReadOnlyList<AbsenceDto>> GetBySectionAsync(string section, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<AbsenceDto>>([]);
+        public Task<int> UpsertAsync(Absence row, CancellationToken ct = default) => Task.FromResult(1);
+        public Task<int> DeleteByIdAsync(long id, string cycleCode, CancellationToken ct = default)
+        {
+            DeleteCalls++;
+            return Task.FromResult(1);
+        }
+        public Task<int> DeleteByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => Task.FromResult(0);
+        public Task<AbsenceStatsDto> GetStatsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<StudentAbsenceSummaryDto>> GetSummaryByStudentAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<(string StudentCode, string Month, string AbsenceType)>> DistinctKeysByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<(string StudentCode, string Month, string AbsenceType)>>([]);
+    }
+
+    [Fact]
+    public async Task DeleteByIdAsyncFailsWithoutDeletingWhenFindByIdIsUnimplemented()
+    {
+        var repo = new DefaultFindByIdRepository();
+        var actor = new StubActorProvider(Principal);
+        var guard = new AcademicWriteGuard(actor, new ClosedCalendarSnapshot());
+        var service = new AbsenceService(repo, new StubResolver(), new StubUnitOfWork(), actor, null, null, guard);
+
+        await Assert.ThrowsAsync<NotSupportedException>(() => service.DeleteByIdAsync(1));
+        Assert.Equal(0, repo.DeleteCalls);
+    }
+
+    [Fact]
+    public async Task DeleteByIdAsyncReturnsZeroWithoutDeletingWhenRowIsMissingOrForeignCycle()
+    {
+        var (service, repo) = CreateService();
+
+        repo.ExistingRow = null;
+        Assert.Equal(0, await service.DeleteByIdAsync(99));
+        Assert.Equal(0, repo.DeleteCalls);
+
+        repo.ExistingRow = new AbsenceDto(
+            3, 10, "ST-1", "Test", "1A", new DateOnly(2025, 10, 1), "2025-10",
+            AbsenceType.Unjustified, 2, 0, null, ClosedYear, "Q");
+        Assert.Equal(0, await service.DeleteByIdAsync(3));
+        Assert.Equal(0, repo.DeleteCalls);
+    }
+
+    [Fact]
+    public async Task DeleteByIdAsyncRefusesBlankAndNonCurrentYearWithoutDeleting()
+    {
+        var (service, repo) = CreateService();
+
+        repo.ExistingRow = new AbsenceDto(
+            4, 10, "ST-1", "Test", "1A", new DateOnly(2026, 10, 1), "2026-10",
+            AbsenceType.Unjustified, 2, 0, null, "   ", ActorCycle);
+        BusinessRuleException blankEx = await Assert.ThrowsAsync<BusinessRuleException>(() => service.DeleteByIdAsync(4));
+        Assert.Equal(AcademicWriteGuardErrorCodes.InvalidSchoolYear, blankEx.Code);
+        Assert.Equal(0, repo.DeleteCalls);
+
+        repo.ExistingRow = new AbsenceDto(
+            5, 10, "ST-1", "Test", "1A", new DateOnly(2024, 10, 1), "2024-10",
+            AbsenceType.Unjustified, 2, 0, null, "2024/2025", ActorCycle);
+        BusinessRuleException nonCurrentEx = await Assert.ThrowsAsync<BusinessRuleException>(() => service.DeleteByIdAsync(5));
+        Assert.Equal(AcademicWriteGuardErrorCodes.NonCurrentYear, nonCurrentEx.Code);
+        Assert.Equal(0, repo.DeleteCalls);
     }
 
     [Fact]

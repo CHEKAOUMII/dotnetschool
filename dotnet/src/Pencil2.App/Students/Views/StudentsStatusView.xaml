@@ -8,7 +8,9 @@
                    Subtitle="متابعة وضعية التلاميذ الدراسية وتغييرها وتصدير الكشف"
                    Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
     <ui:PageScaffold.Actions>
-      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+      <WrapPanel VerticalAlignment="Center">
+        <Button Style="{StaticResource Ui.Button.ImportData}" Command="{Binding OpenImportCommand}"
+                Margin="0,0,8,0" AutomationProperties.Name="استيراد الوضعيات الدراسية" />
         <Button Style="{StaticResource Ui.Button.Toolbar}"
                 Command="{Binding LoadCommand}"
                 Margin="0,0,8,0"
@@ -28,7 +30,7 @@
             <TextBlock Text="تصدير" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-      </StackPanel>
+      </WrapPanel>
     </ui:PageScaffold.Actions>
 
     <ui:PageScaffold.Filters>

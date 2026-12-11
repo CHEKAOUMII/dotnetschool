@@ -41,7 +41,7 @@ public sealed partial class TeachersViewModel
     {
         get
         {
-            if (_correctionDisposed || _correctionExecution is null || _correctionActorProvider is null || _messages is null
+            if (IsServerReadOnly || _correctionDisposed || _correctionExecution is null || _correctionActorProvider is null || _messages is null
                 || !_affiliations.SupportsHistoricalCorrection || SelectedTeacher is null || string.IsNullOrWhiteSpace(SchoolYear))
             {
                 return false;

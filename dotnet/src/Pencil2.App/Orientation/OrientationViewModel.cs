@@ -10,9 +10,11 @@ using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.Orientation.Documents;
 using Pencil2.App.Services;
+using Pencil2.App.Services.Pilot;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Profile;
 using Pencil2.Application.SettingsMin;
+using Pencil2.Domain.Common;
 using Pencil2.Domain.Profile;
 
 namespace Pencil2.App.Orientation;
@@ -69,7 +71,13 @@ public sealed class OrientationViewModel : PageViewModel, IPageActivation
     private readonly IUserPrompts _prompts;
     private readonly IMessageService? _messages;
     private readonly TimeProvider _clock;
-    private readonly INavigationService? _navigation;
+    private readonly PilotSessionState? _pilotSession;
+    private readonly IPilotOrientationScreenGateway? _pilotGateway;
+
+    private const string ServerReadOnlyBannerMessage =
+        "وضع القراءة فقط عبر الخادم المركزي: عرض قرارات التوجيه وتصديرها متاح فقط، وتعديل الرغبات أو اعتماد القرارات غير مدعوم حالياً.";
+    private const string ServerReadOnlyWriteMessage =
+        "هذه العملية غير مدعومة في الوضع التجريبي للخادم المركزي، وتم منع الوصول إلى قاعدة البيانات المحلية.";
 
     private readonly IAsyncRelayCommand _refreshCommand;
     private readonly IAsyncRelayCommand _saveChoicesCommand;
@@ -133,8 +141,9 @@ public sealed class OrientationViewModel : PageViewModel, IPageActivation
         IUserPrompts prompts,
         ICommandErrorSink errors,
         TimeProvider? clock = null,
-        INavigationService? navigation = null,
-        IMessageService? messages = null)
+        IMessageService? messages = null,
+        PilotSessionState? pilotSession = null,
+        IPilotOrientationScreenGateway? pilotGateway = null)
         : base(errors)
     {
         _service = service ?? throw new ArgumentNullException(nameof(service));
@@ -147,7 +156,8 @@ public sealed class OrientationViewModel : PageViewModel, IPageActivation
         _prompts = prompts ?? throw new ArgumentNullException(nameof(prompts));
         _messages = messages;
         _clock = clock ?? TimeProvider.System;
-        _navigation = navigation;
+        _pilotSession = pilotSession;
+        _pilotGateway = pilotGateway;
 
         StatusFilterOptions =
         [
@@ -175,7 +185,6 @@ public sealed class OrientationViewModel : PageViewModel, IPageActivation
         _pdfPreviewCommand = GuardedCommand(ct => PreviewPdfAsync(ct), () => Rows.Count > 0 && !IsBusy);
         _printCommand = GuardedCommand(ct => PrintAsync(ct), () => Rows.Count > 0 && !IsBusy);
         _exportExcelCommand = GuardedCommand(ct => ExportExcelAsync(ct), () => Rows.Count > 0 && !IsBusy);
-        OpenImportCenterCommand = GuardedCommand(ct => OpenImportCenterAsync(ct), () => _navigation is not null);
     }
 
     internal Func<string, string?>? SaveExcelPathPicker { get; set; }
@@ -190,7 +199,6 @@ public sealed class OrientationViewModel : PageViewModel, IPageActivation
     public ICommand PdfPreviewCommand => _pdfPreviewCommand;
     public ICommand PrintCommand => _printCommand;
     public ICommand ExportExcelCommand => _exportExcelCommand;
-    public ICommand OpenImportCenterCommand { get; }
 
     public IReadOnlyList<OrientationFilterOption<OrientationDecisionStatus?>> StatusFilterOptions { get; }
     public IReadOnlyList<OrientationFilterOption<OrientationExportGroupMode>> GroupModeOptions { get; }
@@ -377,7 +385,9 @@ public sealed class OrientationViewModel : PageViewModel, IPageActivation
         }
     }
 
-    public bool IsReadOnlyMode => !CanEditChoices && !CanApproveDecision;
+    public bool IsServerReadOnly => _pilotSession is { IsPilotMode: true } && _pilotGateway?.SupportsWrites != true;
+
+    public bool IsReadOnlyMode => IsServerReadOnly || (!CanEditChoices && !CanApproveDecision);
 
     public string ReadOnlyBannerText
     {
@@ -422,9 +432,9 @@ public sealed class OrientationViewModel : PageViewModel, IPageActivation
 
     public bool IsSelectedApproved => SelectedRow?.DecisionStatus == OrientationDecisionStatus.Approved;
 
-    public bool IsChoicesEditorEditable => CanEditChoices && !IsSelectedApproved;
+    public bool IsChoicesEditorEditable => !IsServerReadOnly && CanEditChoices && !IsSelectedApproved;
 
-    public bool IsDecisionEditorEditable => CanApproveDecision && !IsSelectedApproved;
+    public bool IsDecisionEditorEditable => !IsServerReadOnly && CanApproveDecision && !IsSelectedApproved;
 
     public string SelectedOriginalChoicesSummary
     {
@@ -621,24 +631,34 @@ public sealed class OrientationViewModel : PageViewModel, IPageActivation
             CycleCode = actor.CycleCode;
             CycleLabel = AppSession.GetCycleLabel(actor.CycleCode) ?? actor.CycleCode;
 
-            AcademicWriteDecision choicesAccess = _service.EvaluateChoicesWriteAccess(SchoolYear);
-            AcademicWriteDecision approveAccess = _service.EvaluateDecisionApprovalAccess(SchoolYear);
-            CanEditChoices = choicesAccess.IsAllowed;
-            CanApproveDecision = approveAccess.IsAllowed;
-
-            if (!choicesAccess.IsAllowed && !approveAccess.IsAllowed)
+            if (IsServerReadOnly)
             {
-                ReadOnlyBannerText = choicesAccess.Reason ?? "الوضع الحالي للقراءة فقط.";
-            }
-            else if (!approveAccess.IsAllowed)
-            {
-                ReadOnlyBannerText = "يمكنك إدخال وتعديل الرغبات فقط؛ اعتماد القرار النهائي مقتصر على الإدارة.";
+                CanEditChoices = false;
+                CanApproveDecision = false;
+                ReadOnlyBannerText = ServerReadOnlyBannerMessage;
             }
             else
             {
-                ReadOnlyBannerText = string.Empty;
+                AcademicWriteDecision choicesAccess = _service.EvaluateChoicesWriteAccess(SchoolYear);
+                AcademicWriteDecision approveAccess = _service.EvaluateDecisionApprovalAccess(SchoolYear);
+                CanEditChoices = choicesAccess.IsAllowed;
+                CanApproveDecision = approveAccess.IsAllowed;
+
+                if (!choicesAccess.IsAllowed && !approveAccess.IsAllowed)
+                {
+                    ReadOnlyBannerText = choicesAccess.Reason ?? "الوضع الحالي للقراءة فقط.";
+                }
+                else if (!approveAccess.IsAllowed)
+                {
+                    ReadOnlyBannerText = "يمكنك إدخال وتعديل الرغبات فقط؛ اعتماد القرار النهائي مقتصر على الإدارة.";
+                }
+                else
+                {
+                    ReadOnlyBannerText = string.Empty;
+                }
             }
 
+            OnPropertyChanged(nameof(IsServerReadOnly));
             OnPropertyChanged(nameof(IsReadOnlyMode));
 
             OrientationWorkspaceSnapshot snapshot =
@@ -661,6 +681,7 @@ public sealed class OrientationViewModel : PageViewModel, IPageActivation
         }
         catch (Exception ex)
         {
+            ApplyEmptyState(IsServerReadOnly ? ServerReadOnlyBannerMessage : string.Empty);
             HasLoaded = true;
             HasError = true;
             ErrorMessage = DescribeError(ex).Message;
@@ -842,6 +863,12 @@ public sealed class OrientationViewModel : PageViewModel, IPageActivation
 
     private async Task SaveChoicesAsync(CancellationToken ct)
     {
+        if (IsServerReadOnly)
+        {
+            EditorErrorMessage = ServerReadOnlyWriteMessage;
+            throw new BusinessRuleException(ServerReadOnlyWriteMessage, "PILOT_WRITE_NOT_SUPPORTED");
+        }
+
         if (SelectedRow is null)
         {
             return;
@@ -884,6 +911,12 @@ public sealed class OrientationViewModel : PageViewModel, IPageActivation
 
     private async Task ApproveDecisionAsync(CancellationToken ct)
     {
+        if (IsServerReadOnly)
+        {
+            EditorErrorMessage = ServerReadOnlyWriteMessage;
+            throw new BusinessRuleException(ServerReadOnlyWriteMessage, "PILOT_WRITE_NOT_SUPPORTED");
+        }
+
         if (SelectedRow is null)
         {
             return;
@@ -921,6 +954,12 @@ public sealed class OrientationViewModel : PageViewModel, IPageActivation
 
     private async Task ReopenDecisionAsync(CancellationToken ct)
     {
+        if (IsServerReadOnly)
+        {
+            EditorErrorMessage = ServerReadOnlyWriteMessage;
+            throw new BusinessRuleException(ServerReadOnlyWriteMessage, "PILOT_WRITE_NOT_SUPPORTED");
+        }
+
         if (SelectedRow is null)
         {
             return;
@@ -1032,14 +1071,6 @@ public sealed class OrientationViewModel : PageViewModel, IPageActivation
         _prompts.Toast("تم تصدير لائحة التوجيه والإحصائيات بصيغة Excel.");
     }
 
-    private async Task OpenImportCenterAsync(CancellationToken ct)
-    {
-        if (_navigation is not null)
-        {
-            await _navigation.NavigateAsync("settings-imports", ct).ConfigureAwait(true);
-        }
-    }
-
     private async Task<OrientationDocumentSnapshot?> PrepareSnapshotAsync(
         DocumentOutputTarget target,
         CancellationToken ct)
@@ -1140,13 +1171,13 @@ public sealed class OrientationViewModel : PageViewModel, IPageActivation
     }
 
     private bool CanExecuteSaveChoices() =>
-        SelectedRow is not null && CanEditChoices && !IsSelectedApproved && !IsBusy;
+        !IsServerReadOnly && SelectedRow is not null && CanEditChoices && !IsSelectedApproved && !IsBusy;
 
     private bool CanExecuteApproveDecision() =>
-        SelectedRow is not null && CanApproveDecision && !IsSelectedApproved && !IsBusy;
+        !IsServerReadOnly && SelectedRow is not null && CanApproveDecision && !IsSelectedApproved && !IsBusy;
 
     private bool CanExecuteReopenDecision() =>
-        SelectedRow is not null && CanApproveDecision && IsSelectedApproved && !IsBusy;
+        !IsServerReadOnly && SelectedRow is not null && CanApproveDecision && IsSelectedApproved && !IsBusy;
 
     private void RefreshEditorCommandStates()
     {

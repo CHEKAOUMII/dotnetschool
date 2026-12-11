@@ -1,0 +1,41 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/Teachers/TeacherCorrection.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "teachercorrection-rs",
+  "exports": [
+    {
+      "name": "CycleScope",
+      "file": "src/Pencil2.Application/Teachers/TeacherCorrection.cs",
+      "line": 35,
+      "params": [
+        {
+          "name": "cycles",
+          "ts_type": "string[]",
+          "optional": false,
+          "rest": false,
+          "native_type": "IEnumerable<string>"
+        }
+      ],
+      "returns": "string",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string",
+      "prototype": "Pencil2.Application.Teachers.TeacherCorrection.CycleScope(IEnumerable<string> cycles)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "For",
+      "file": "src/Pencil2.Application/Teachers/TeacherCorrection.cs",
+      "line": 38,
+      "reason": "`TeacherCorrectionRequest.ExpectedUpdatedAt` uses the type `DateTime`"
+    }
+  ],
+  "end_state": "scaffold"
+}

@@ -42,6 +42,22 @@ public sealed class ImportPipelineTests
         }
     }
 
+    private sealed class MultiRowReader : IImportReader
+    {
+        public bool CanRead(string fileName) => true;
+
+        public Task<IReadOnlyList<ImportRow>> ReadAsync(string path, ImportKind kind, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<ImportRow>>(new[]
+            {
+                new ImportRow(1, new Dictionary<string, string?> { ["code"] = "G100000001" }),
+                new ImportRow(2, new Dictionary<string, string?> { ["code"] = "G100000002" }),
+                new ImportRow(3, new Dictionary<string, string?> { ["code"] = "G100000003" }),
+            });
+    }
+
+    private sealed record TestScopedPayload(IReadOnlySet<int> InScopeRowNumbers)
+        : IScopedValidationPayload;
+
     private sealed class FakeKindReader : IKindImportReader
     {
         public int Calls;
@@ -83,6 +99,7 @@ public sealed class ImportPipelineTests
         public IReadOnlyList<RowReject> Rejects { get; init; } = Array.Empty<RowReject>();
         public IReadOnlyList<RowReject> Warnings { get; init; } = Array.Empty<RowReject>();
         public Func<IReadOnlyList<ImportRow>, StudentRosterCoverage?>? StudentCoverageFactory { get; init; }
+        public IImportValidationPayload? Payload { get; init; }
 
         public Task<ImportReviewReport> ValidateAsync(
             IReadOnlyList<ImportRow> rows, string fileName, ImportContext context, CancellationToken ct = default)
@@ -98,6 +115,7 @@ public sealed class ImportPipelineTests
             {
                 StudentCoverage = StudentCoverageFactory?.Invoke(rows),
                 Warnings = Warnings,
+                ValidationPayload = Payload,
             });
         }
     }
@@ -219,6 +237,33 @@ public sealed class ImportPipelineTests
         Assert.Equal(ImportKind.StudentStatus, reader.SeenKind);
         Assert.Equal(1, preview.Review!.TotalRows);
         Assert.NotNull(preview.Token);
+    }
+
+    [Fact]
+    public async Task CommitScopesRowsToTheFreshValidationPayloadGenerically()
+    {
+        var validator = new FakeValidator
+        {
+            Kind = ImportKind.StudentStatus,
+            Payload = new TestScopedPayload(new HashSet<int> { 1, 3 }),
+        };
+        var committer = new FakeCommitter { Kind = ImportKind.StudentStatus };
+        var pipeline = Pipeline(
+            new[] { new MultiRowReader() }, new[] { validator }, new[] { committer });
+
+        ImportPreview preview = await pipeline.PreviewAsync(
+            ImportKind.StudentStatus, "f.csv", Context());
+
+        Assert.NotNull(preview.Token);
+        // The staged preview copy carries no payload (and none of its memory).
+        Assert.Null(preview.Review!.ValidationPayload);
+
+        (ImportCommitResult? result, ImportFailure? failure) =
+            await pipeline.CommitAsync(preview.Token!);
+
+        Assert.Null(failure);
+        Assert.Equal(2, result!.CommittedRows);
+        Assert.Equal<int>([1, 3], committer.SeenRows!.Select(r => r.RowNumber));
     }
 
     [Fact]

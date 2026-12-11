@@ -144,6 +144,23 @@ public static class RuleProvisioner
 
         if (set is null)
         {
+            if (mode == RuleProvisionMode.CreateOnly)
+            {
+                RuleSet? existingClosed = await db.RuleSets
+                    .Where(row => row.SchoolYear == schoolYear && row.Status == RuleSetStatuses.Closed)
+                    .OrderByDescending(row => row.Revision)
+                    .FirstOrDefaultAsync(ct)
+                    .ConfigureAwait(false);
+                if (existingClosed is not null)
+                {
+                    return new RuleProvisionResult(
+                        existingClosed.Id, 0, 0, 0, false, existingClosed.SeedVersion ?? 0)
+                    {
+                        SkipReason = RuleProvisionSkips.CreateOnly,
+                    };
+                }
+            }
+
             return await CreateAsync(db, schoolYear, snapshot, ct).ConfigureAwait(false);
         }
 
@@ -177,45 +194,54 @@ public static class RuleProvisioner
         CancellationToken ct)
     {
         ValidateSnapshot(snapshot);
-        RuleSet set = await RuleRevisionPublisher.CreateDraftAsync(db, new RuleSet
+        string? previousSeedYear = db.SeedProvisioningYear;
+        db.SeedProvisioningYear = schoolYear;
+        try
         {
-            SchoolYear = schoolYear,
-            CreatedBy = SystemActor,
-            Reason = string.Format(CultureInfo.InvariantCulture, "بذور رسمية v{0}", snapshot.SeedVersion),
-            SeedVersion = snapshot.SeedVersion,
-        }, ct).ConfigureAwait(false);
+            RuleSet set = await RuleRevisionPublisher.CreateDraftAsync(db, new RuleSet
+            {
+                SchoolYear = schoolYear,
+                CreatedBy = SystemActor,
+                Reason = string.Format(CultureInfo.InvariantCulture, "بذور رسمية v{0}", snapshot.SeedVersion),
+                SeedVersion = snapshot.SeedVersion,
+            }, ct).ConfigureAwait(false);
 
-        int inserted = 0;
-        foreach (CoefficientSeed seed in snapshot.Coefficients)
-        {
-            db.CoefficientRules.Add(NewCoefficient(set.Id, seed));
-            inserted++;
+            int inserted = 0;
+            foreach (CoefficientSeed seed in snapshot.Coefficients)
+            {
+                db.CoefficientRules.Add(NewCoefficient(set.Id, seed));
+                inserted++;
+            }
+
+            foreach (ExamCountSeed seed in snapshot.ExamCounts)
+            {
+                db.ExamCountRules.Add(NewExamCount(set.Id, seed));
+                inserted++;
+            }
+
+            foreach (SubjectWeightSeed seed in snapshot.Weights)
+            {
+                db.SubjectWeightRules.Add(NewWeight(set.Id, seed));
+                inserted++;
+            }
+
+            // One aggregate seed_update row for the initial creation.
+            db.RuleChangeLogs.Add(NewLog(
+                db,
+                RuleSetTable,
+                set.Id,
+                RuleSetKeyJson(schoolYear, set.Revision),
+                null,
+                SeedCountsJson(snapshot),
+                set.Reason));
+
+            await RuleRevisionPublisher.PublishAsync(db, set, null, ct).ConfigureAwait(false);
+            return new RuleProvisionResult(set.Id, inserted, 0, 0, true, snapshot.SeedVersion);
         }
-
-        foreach (ExamCountSeed seed in snapshot.ExamCounts)
+        finally
         {
-            db.ExamCountRules.Add(NewExamCount(set.Id, seed));
-            inserted++;
+            db.SeedProvisioningYear = previousSeedYear;
         }
-
-        foreach (SubjectWeightSeed seed in snapshot.Weights)
-        {
-            db.SubjectWeightRules.Add(NewWeight(set.Id, seed));
-            inserted++;
-        }
-
-        // One aggregate seed_update row for the initial creation.
-        db.RuleChangeLogs.Add(NewLog(
-            db,
-            RuleSetTable,
-            set.Id,
-            RuleSetKeyJson(schoolYear, set.Revision),
-            null,
-            SeedCountsJson(snapshot),
-            set.Reason));
-
-        await RuleRevisionPublisher.PublishAsync(db, set, null, ct).ConfigureAwait(false);
-        return new RuleProvisionResult(set.Id, inserted, 0, 0, true, snapshot.SeedVersion);
     }
 
     private static async Task<RuleProvisionResult> SyncAsync(
@@ -258,7 +284,7 @@ public static class RuleProvisioner
     {
         var coefficients = new HashSet<(string, string, string, string)>();
         var counts = new HashSet<(string, string, string)>();
-        var weights = new HashSet<(string, string)>();
+        var weights = new HashSet<(string, string, string)>();
         foreach (CoefficientSeed row in snapshot.Coefficients)
         {
             if (!CycleCodes.IsKnown(row.CycleCode) || string.IsNullOrWhiteSpace(row.LevelCode)
@@ -283,10 +309,11 @@ public static class RuleProvisioner
 
         foreach (SubjectWeightSeed row in snapshot.Weights)
         {
-            if (!CycleCodes.IsKnown(row.CycleCode) || string.IsNullOrWhiteSpace(row.SubjectCode)
+            if (!CycleCodes.IsKnown(row.CycleCode) || string.IsNullOrWhiteSpace(row.LevelCode)
+                || string.IsNullOrWhiteSpace(row.SubjectCode)
                 || row.ExamWeightBps < 0 || row.ActivityWeightBps < 0
                 || (long)row.ExamWeightBps + row.ActivityWeightBps != StageRuleEditing.WeightTotalBps
-                || !weights.Add((row.CycleCode, row.SubjectCode)))
+                || !weights.Add((row.CycleCode, row.LevelCode, row.SubjectCode)))
             {
                 throw new InvalidDataException("Invalid or duplicate official weight.");
             }
@@ -498,20 +525,20 @@ public static class RuleProvisioner
             .ToListAsync(ct)
             .ConfigureAwait(false);
 
-        HashSet<(string, string)> deletedKeys = official
+        HashSet<(string, string, string)> deletedKeys = official
             .Where(row => row.DeletedAt is not null)
-            .Select(row => (row.CycleCode, row.SubjectCode))
+            .Select(row => (row.CycleCode, row.LevelCode, row.SubjectCode))
             .ToHashSet();
-        Dictionary<(string, string), SubjectWeightRule> byKey = official
+        Dictionary<(string, string, string), SubjectWeightRule> byKey = official
             .Where(row => row.DeletedAt is null)
-            .ToDictionary(row => (row.CycleCode, row.SubjectCode));
+            .ToDictionary(row => (row.CycleCode, row.LevelCode, row.SubjectCode));
 
         int inserted = 0;
         int updated = 0;
-        var seen = new HashSet<(string, string)>();
+        var seen = new HashSet<(string, string, string)>();
         foreach (SubjectWeightSeed seed in seeds)
         {
-            (string, string) key = (seed.CycleCode, seed.SubjectCode);
+            (string, string, string) key = (seed.CycleCode, seed.LevelCode, seed.SubjectCode);
             seen.Add(key);
             if (deletedKeys.Contains(key))
             {
@@ -555,7 +582,7 @@ public static class RuleProvisioner
         }
 
         List<SubjectWeightRule> retired = [];
-        foreach (KeyValuePair<(string, string), SubjectWeightRule> pair in byKey)
+        foreach (KeyValuePair<(string, string, string), SubjectWeightRule> pair in byKey)
         {
             if (seen.Contains(pair.Key))
             {
@@ -610,6 +637,7 @@ public static class RuleProvisioner
     {
         RuleSetId = ruleSetId,
         CycleCode = seed.CycleCode,
+        LevelCode = seed.LevelCode,
         SubjectCode = seed.SubjectCode,
         ExamWeightBps = seed.ExamWeightBps,
         ActivityWeightBps = seed.ActivityWeightBps,
@@ -684,14 +712,15 @@ public static class RuleProvisioner
             ["subject_code"] = subjectCode,
         });
 
-    private static string WeightKey(SubjectWeightSeed seed) => WeightKey(seed.CycleCode, seed.SubjectCode);
+    private static string WeightKey(SubjectWeightSeed seed) => WeightKey(seed.CycleCode, seed.LevelCode, seed.SubjectCode);
 
-    private static string WeightKey(SubjectWeightRule row) => WeightKey(row.CycleCode, row.SubjectCode);
+    private static string WeightKey(SubjectWeightRule row) => WeightKey(row.CycleCode, row.LevelCode, row.SubjectCode);
 
-    private static string WeightKey(string cycleCode, string subjectCode) =>
+    private static string WeightKey(string cycleCode, string levelCode, string subjectCode) =>
         Json(new SortedDictionary<string, object?>(StringComparer.Ordinal)
         {
             ["cycle_code"] = cycleCode,
+            ["level_code"] = levelCode,
             ["subject_code"] = subjectCode,
         });
 

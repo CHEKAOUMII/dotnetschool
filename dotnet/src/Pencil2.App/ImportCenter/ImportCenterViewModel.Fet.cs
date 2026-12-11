@@ -344,7 +344,7 @@ public sealed partial class ImportCenterViewModel
 
         _reviewMappingsCommand = GuardedSyncCommand(
             ExecuteReviewMappings,
-            () => !IsBusy && TotalUnresolvedCount > 0);
+            () => !IsBusy && !IsPilotMode && TotalUnresolvedCount > 0);
 
         _skipMappingsCommand = GuardedSyncCommand(
             () => IsMappingPanelVisible = false,
@@ -358,6 +358,12 @@ public sealed partial class ImportCenterViewModel
 
     private void ExecuteReviewMappings()
     {
+        if (IsPilotMode)
+        {
+            FailUnsupportedPilotOperation("محرر مطابقات استعمال الزمن (FET) غير مدعوم حالياً في الوضع التجريبي للخادم المركزي.");
+            return;
+        }
+
         ImportTypeCardViewModel? fetCard = Cards.FirstOrDefault(card => card.Kind == ImportKind.FetTimetable);
         if (fetCard is null)
         {
@@ -434,7 +440,7 @@ public sealed partial class ImportCenterViewModel
 
         if (e.PropertyName == nameof(SelectedCard))
         {
-            if (SelectedCard?.Kind == ImportKind.FetTimetable)
+            if (SelectedCard?.Kind == ImportKind.FetTimetable && !IsPilotMode)
             {
                 if (_fetMappingsNeedRefresh)
                 {
@@ -709,6 +715,14 @@ public sealed partial class ImportCenterViewModel
     private async Task RefreshFetMappingsAsync(
         bool openWhenUnresolved, CancellationToken ct, FetMappingReadData? snapshot = null, bool acquireGate = false)
     {
+        if (IsPilotMode)
+        {
+            _fetMappingsNeedRefresh = false;
+            ClearFetMappings();
+            IsMappingPanelVisible = false;
+            NotifyBannerAndCounts();
+            return;
+        }
         int revision = ++_fetMappingsRevision;
         FetMappingSnapshot result;
         try
@@ -750,6 +764,11 @@ public sealed partial class ImportCenterViewModel
 
     private async Task LoadFetMappingsOnDemandAsync(CancellationToken ct)
     {
+        if (IsPilotMode)
+        {
+            IsMappingPanelVisible = false;
+            return;
+        }
         using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(ct, PageToken);
         try
         {
@@ -917,6 +936,12 @@ public sealed partial class ImportCenterViewModel
 
     private async Task SaveFetSubjectMappingsAsync(CancellationToken ct)
     {
+        if (IsPilotMode)
+        {
+            FailUnsupportedPilotOperation("حفظ مطابقات المواد (FET) غير مدعوم حالياً في الوضع التجريبي للخادم المركزي.");
+            return;
+        }
+
         FetSubjectMappingService? service = _fetSubjectMappingService;
         if (service is null)
         {
@@ -953,6 +978,12 @@ public sealed partial class ImportCenterViewModel
 
     private async Task SaveFetMappingsAsync(CancellationToken ct)
     {
+        if (IsPilotMode)
+        {
+            FailUnsupportedPilotOperation("حفظ مطابقات الأساتذة (FET) غير مدعوم حالياً في الوضع التجريبي للخادم المركزي.");
+            return;
+        }
+
         FetTeacherMappingService? service = _fetTeacherMappingService;
         if (service is null || _teacherReview is not { } review)
         {
@@ -1069,6 +1100,12 @@ public sealed partial class ImportCenterViewModel
 
     private async Task SaveFetSectionMappingsAsync(CancellationToken ct)
     {
+        if (IsPilotMode)
+        {
+            FailUnsupportedPilotOperation("حفظ مطابقات الأقسام (FET) غير مدعوم حالياً في الوضع التجريبي للخادم المركزي.");
+            return;
+        }
+
         FetSectionMappingService? service = _fetSectionMappingService;
         if (service is null || _sectionReview is not { } review)
         {

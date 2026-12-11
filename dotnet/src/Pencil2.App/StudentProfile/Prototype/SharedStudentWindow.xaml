@@ -1,0 +1,30 @@
+<Window x:Class="Pencil2.App.StudentProfile.Prototype.SharedStudentWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Pencil2 — تجربة ملف تلميذ مشترك" FlowDirection="RightToLeft"
+        Width="620" Height="500" MinWidth="420" MinHeight="380"
+        WindowStartupLocation="CenterScreen" Loaded="LoadRecord">
+    <ScrollViewer VerticalScrollBarVisibility="Auto">
+        <StackPanel Margin="28">
+            <TextBlock Text="ملف تلميذ مشترك" FontSize="26" FontWeight="SemiBold" />
+            <TextBlock x:Name="Office" Margin="0,8,0,0" FontSize="16" />
+            <TextBlock Text="تجربة ببيانات وهمية فقط. هل يظهر تعديل المختص عند المدير بعد الحفظ؟"
+                       Margin="0,8,0,22" TextWrapping="Wrap" />
+            <TextBlock Text="تلميذ تجريبي · متابعة الدعم الاجتماعي" FontSize="16" FontWeight="SemiBold" />
+            <Label Content="حالة المتابعة" Target="{Binding ElementName=State}" Margin="0,12,0,2" />
+            <ComboBox x:Name="State" SelectedValuePath="Tag" IsEnabled="False" MinHeight="34">
+                <ComboBoxItem Tag="pending" Content="في انتظار المتابعة" />
+                <ComboBoxItem Tag="in_progress" Content="المتابعة جارية" />
+                <ComboBoxItem Tag="completed" Content="اكتملت المتابعة" />
+            </ComboBox>
+            <TextBlock x:Name="RecordVersion" Margin="0,10,0,14" />
+            <StackPanel Orientation="Horizontal">
+                <Button x:Name="Refresh" Content="تحديث العرض" Click="LoadRecord" Padding="14,7" />
+                <Button x:Name="Save" Content="حفظ التعديل" Click="SaveRecord" Padding="14,7"
+                        Margin="8,0,0,0" IsEnabled="False" />
+            </StackPanel>
+            <TextBlock x:Name="Feedback" Margin="0,14,0,0" TextWrapping="Wrap"
+                       AutomationProperties.LiveSetting="Polite" />
+        </StackPanel>
+    </ScrollViewer>
+</Window>

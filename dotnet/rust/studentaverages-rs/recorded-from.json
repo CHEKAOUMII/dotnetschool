@@ -1,0 +1,15 @@
+{
+  "unit": "src/Pencil2.Application/Grades/StudentAverages.cs",
+  "files": 1,
+  "fingerprint": "0921de7f5436b6d6",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 225,
+  "cases_hash": "284f55d740efcb5e",
+  "generated": 225,
+  "dropped": 0,
+  "inapplicable": 0
+}

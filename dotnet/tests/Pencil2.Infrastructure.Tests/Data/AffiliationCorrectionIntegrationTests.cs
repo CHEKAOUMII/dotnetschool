@@ -474,4 +474,42 @@ public sealed class AffiliationCorrectionIntegrationTests
         Assert.Equal("Ahmed Alami", teacher.FullName);
         Assert.Null(await verify.TeacherCycleAffiliations.SingleOrDefaultAsync(a => a.TeacherId == teacherId && a.CycleCode == Cycle));
     }
+
+    [Fact]
+    public async Task AuditPayloadChangeAfterCompletionFailsFinalCommitAndRollsBack()
+    {
+        await using ImportBatchTestDatabase database = await ImportBatchTestDatabase.CreateAsync();
+        int teacherId = await SeedTeacherAsync(database);
+        var harness = new Harness(database, closed: true);
+
+        AffiliationCorrectionSnapshot? snapshot = await harness.Service.CaptureCorrectionAsync(teacherId, Year, Cycle);
+        Assert.NotNull(snapshot);
+
+        var request = new AffiliationCorrectionRequest(
+            teacherId, Year, Cycle, snapshot.StateHash, true, "New note", true, "Correction reason");
+
+        using PendingCorrection pending = harness.Execution.Prepare(AffiliationCorrection.For(request, Cycle));
+        using ConfirmedCorrection confirmed = pending.Confirm(request.Reason);
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        {
+            await confirmed.ExecuteAsync(async ct =>
+            {
+                await harness.Unit.ExecuteAsync(async token =>
+                {
+                    await harness.Store.CorrectAsync(request, token);
+
+                    await using DbContextLease lease = harness.Scope.Lease();
+                    int changed = await lease.Context.Database.ExecuteSqlInterpolatedAsync(
+                        $"UPDATE audit_log SET after_json = '{{}}' WHERE entity_type = 'TeacherCycleAffiliation'", token);
+                    Assert.Equal(1, changed);
+                }, ct);
+            });
+        });
+
+        Assert.Contains("audit", ex.Message, StringComparison.OrdinalIgnoreCase);
+
+        await using Pencil2DbContext verify = database.Open();
+        Assert.Null(await verify.TeacherCycleAffiliations.SingleOrDefaultAsync(a => a.TeacherId == teacherId && a.CycleCode == Cycle));
+        Assert.Empty(await verify.AuditLog.Where(a => a.EntityType == "TeacherCycleAffiliation").ToListAsync());
+    }
 }

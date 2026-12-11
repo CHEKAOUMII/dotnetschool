@@ -168,6 +168,18 @@ public sealed class NotesCcGradeValidatorTests
     }
 
     [Fact]
+    public async Task FreshValidationCarriesTheResolvedSubjectAndSemesterPayload()
+    {
+        (GradesValidator validator, _, _) = Create();
+
+        ImportReviewReport report = await validator.ValidateAsync(
+            [Row(18, Code1, cells: [("mark.EXAM_1", "15")])],
+            NotesFileName, Context, Metadata());
+
+        Assert.IsAssignableFrom<IImportValidationPayload>(report.ValidationPayload);
+    }
+
+    [Fact]
     public async Task ASingleSpaceAbsenceMeansPresent()
     {
         (GradesValidator validator, _, _) = Create(stored: new[] { Stored(Code1, grade: 12) });
@@ -183,6 +195,33 @@ public sealed class NotesCcGradeValidatorTests
         Assert.Equal(0, diff.RejectedCells);
         Assert.Empty(report.Rejects);
         Assert.False(report.CanCommit);
+    }
+
+    [Fact]
+    public async Task ChangingTwelveToFifteenKeepsTheEmptyCellsStoredMark()
+    {
+        (GradesValidator validator, _, _) = Create(stored:
+        [
+            Stored(Code1, "EXAM_1", grade: 12, gradeId: 1),
+            Stored(Code1, "EXAM_2", grade: 14, gradeId: 2),
+        ]);
+
+        ImportReviewReport report = await validator.ValidateAsync(
+            [Row(18, Code1, cells: [("mark.EXAM_1", "15")])],
+            NotesFileName,
+            Context,
+            Metadata());
+
+        GradeDiff diff = Assert.IsType<GradeDiff>(report.Diff);
+        Assert.Equal(1, diff.Changed);
+        Assert.Equal(1, diff.Kept);
+        Assert.Equal(0, diff.New);
+        Assert.True(report.CanCommit);
+        GradeChange change = Assert.Single(diff.Changes);
+        Assert.Equal(12, change.OldGrade);
+        Assert.Equal(15, change.NewGrade);
+        Assert.Equal("EXAM_1", change.AssessmentCode);
+        Assert.DoesNotContain(diff.Changes, item => item.AssessmentCode == "EXAM_2");
     }
 
     [Fact]

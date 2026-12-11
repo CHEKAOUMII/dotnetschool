@@ -1,10 +1,21 @@
-using System.Globalization;
 using Pencil2.Application.Absences;
+using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
 using Pencil2.Domain.Absences;
 
 namespace Pencil2.Application.ImportCenter.Absences;
 
+/// <summary>
+/// Commits validated absence rows through <see cref="AbsenceService"/>.
+/// The service resolves the education cycle from the session actor internally,
+/// so this committer explicitly verifies that the staged destination
+/// (<see cref="ImportContext.CycleCode"/> / actor) still matches the current
+/// actor before writing — a preview staged for another cycle must never be
+/// silently redirected into the actor's cycle (audit F05). Entry parsing is
+/// shared with the validator via <see cref="AbsenceRowParser"/> (F08): blank
+/// cells stay blank, explicit zeros clear, and invalid/out-of-range cells are
+/// skipped from the fresh parse rather than trusted from preview data.
+/// </summary>
 public sealed class AbsencesCommitter : IKindImportCommitter
 {
     private static readonly IReadOnlyDictionary<string, string?> EmptyMetadata =
@@ -12,15 +23,18 @@ public sealed class AbsencesCommitter : IKindImportCommitter
 
     private readonly AbsenceService _absences;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IActorProvider? _actor;
 
     public AbsencesCommitter(
         AbsenceService absences,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IActorProvider? actor = null)
     {
         ArgumentNullException.ThrowIfNull(absences);
         ArgumentNullException.ThrowIfNull(unitOfWork);
         _absences = absences;
         _unitOfWork = unitOfWork;
+        _actor = actor;
     }
 
     public ImportKind Kind => ImportKind.Absences;
@@ -29,8 +43,16 @@ public sealed class AbsencesCommitter : IKindImportCommitter
         IReadOnlyList<ImportRow> validRows,
         ImportReviewReport review,
         ImportContext context,
-        CancellationToken ct = default) =>
-        CommitAsync(validRows, review, context, EmptyMetadata, sourceSha256: null, ct);
+        CancellationToken ct = default)
+    {
+        if (_actor is not null)
+        {
+            AccessPolicy.Require(_actor.Current, Capability.AbsencesWrite);
+        }
+
+        RequireActorDestination(context);
+        return CommitAsync(validRows, review, context, EmptyMetadata, sourceSha256: null, ct);
+    }
 
     public Task<ImportCommitResult> CommitAsync(
         IReadOnlyList<ImportRow> validRows,
@@ -45,9 +67,34 @@ public sealed class AbsencesCommitter : IKindImportCommitter
         ArgumentNullException.ThrowIfNull(context);
         metadata ??= EmptyMetadata;
 
+        RequireActorDestination(context);
         return _unitOfWork.ExecuteAsync(
             token => CommitCoreAsync(validRows, review, context, metadata, sourceSha256, token),
             ct);
+    }
+
+    /// <summary>
+    /// Fails closed when the staged destination does not match the current
+    /// actor. A null actor is the legacy direct-construction seam used by unit
+    /// tests; production DI always supplies the session actor, and
+    /// <see cref="AbsenceService"/> still enforces its own actor on that seam.
+    /// </summary>
+    private void RequireActorDestination(ImportContext context)
+    {
+        if (_actor is null)
+        {
+            return;
+        }
+
+        ActorContext actor = _actor.Current;
+        AccessPolicy.Require(actor, Capability.AbsencesWrite);
+        string actorCycle = AccessPolicy.RequireCycle(actor);
+        if (string.IsNullOrWhiteSpace(context.CycleCode)
+            || !string.Equals(context.CycleCode.Trim(), actorCycle, StringComparison.OrdinalIgnoreCase)
+            || (context.ActorUserId != 0 && context.ActorUserId != actor.UserId))
+        {
+            throw new AuthorizationException(AuthorizationErrorCodes.Forbidden, string.Empty);
+        }
     }
 
     private async Task<ImportCommitResult> CommitCoreAsync(
@@ -58,6 +105,10 @@ public sealed class AbsencesCommitter : IKindImportCommitter
         string? sourceSha256,
         CancellationToken ct)
     {
+        // Re-verify at write time (inside the unit): the session actor must still
+        // own the destination this preview was staged for.
+        RequireActorDestination(context);
+
         if (validRows.Count == 0)
         {
             return new ImportCommitResult(
@@ -73,6 +124,10 @@ public sealed class AbsencesCommitter : IKindImportCommitter
             ?? Value(metadata, "month")
             ?? string.Empty;
 
+        // A fresh review's cell-scope rejects name the exact (row, month) cell to
+        // skip; sibling months/types in the same file still persist. Entries the
+        // fresh parse below finds invalid are likewise skipped per entry, never
+        // trusted from a possibly stale preview.
         var rejectedMonthByRow = review.Rejects
             .Where(r => r.RowNumber > 0 && !string.IsNullOrWhiteSpace(r.Field))
             .Select(r => (r.RowNumber, AbsenceMonth.Canonicalize(r.Field!)))
@@ -86,7 +141,7 @@ public sealed class AbsencesCommitter : IKindImportCommitter
         foreach (AbsenceDto stored in storedAbsences)
         {
             string m = AbsenceMonth.Canonicalize(stored.Month);
-            string key = StoredKey(stored.StudentCode, m, stored.AbsenceType);
+            string key = AbsenceRowParser.StoredKey(stored.StudentCode, m, stored.AbsenceType);
             storedByKey[key] = stored;
         }
 
@@ -107,39 +162,33 @@ public sealed class AbsencesCommitter : IKindImportCommitter
 
             string month = AbsenceMonth.Canonicalize(rawMonth);
 
-            // Item 10: bad month cell was rejected with Field=month; committer skips that cell
+            // Bad month cell was rejected with Field=month; committer skips that cell
             if (rejectedMonthByRow.Contains((row.RowNumber, month)))
             {
                 continue;
             }
 
-            if (row.Values.TryGetValue("absence_type", out string? rawType) || row.Values.TryGetValue("type", out rawType))
+            foreach (AbsenceEntryParsed entry in AbsenceRowParser.ExtractEntries(row.Values))
             {
-                AbsenceType type = ParseAbsenceType(rawType);
-                storedByKey.TryGetValue(StoredKey(code, month, type), out AbsenceDto? stored);
-                if (TryParseEntry(row.Values, "days", "hours", stored, out double days, out double hours, out bool isBlank) && !isBlank)
+                if (entry.IsBlank)
                 {
-                    bool isCleared = days == 0 && hours == 0;
-                    writes.Add(new MonthlyAbsenceWrite(code, month, type, days, hours, isCleared));
-                }
-            }
-            else
-            {
-                // Justified
-                storedByKey.TryGetValue(StoredKey(code, month, AbsenceType.Justified), out AbsenceDto? jStored);
-                if (TryParseEntry(row.Values, "justified_days", "justified_hours", jStored, out double jDays, out double jHours, out bool jBlank) && !jBlank)
-                {
-                    bool isCleared = jDays == 0 && jHours == 0;
-                    writes.Add(new MonthlyAbsenceWrite(code, month, AbsenceType.Justified, jDays, jHours, isCleared));
+                    continue;
                 }
 
-                // Unjustified
-                storedByKey.TryGetValue(StoredKey(code, month, AbsenceType.Unjustified), out AbsenceDto? uStored);
-                if (TryParseEntry(row.Values, "unjustified_days", "unjustified_hours", uStored, out double uDays, out double uHours, out bool uBlank) && !uBlank)
+                // Fresh shared parse: invalid numbers (including non-0.5 day steps)
+                // and out-of-range values never reach the absence service.
+                if (!entry.IsValidNumber || entry.IsOutOfRange)
                 {
-                    bool isCleared = uDays == 0 && uHours == 0;
-                    writes.Add(new MonthlyAbsenceWrite(code, month, AbsenceType.Unjustified, uDays, uHours, isCleared));
+                    continue;
                 }
+
+                storedByKey.TryGetValue(
+                    AbsenceRowParser.StoredKey(code, month, entry.Type),
+                    out AbsenceDto? stored);
+                double days = entry.ResolveDays(stored);
+                double hours = entry.ResolveHours(stored);
+                bool isCleared = days == 0 && hours == 0;
+                writes.Add(new MonthlyAbsenceWrite(code, month, entry.Type, days, hours, isCleared));
             }
         }
 
@@ -173,83 +222,6 @@ public sealed class AbsencesCommitter : IKindImportCommitter
         };
     }
 
-    private static bool TryParseEntry(
-        IReadOnlyDictionary<string, string?> values,
-        string daysKey,
-        string hoursKey,
-        AbsenceDto? stored,
-        out double days,
-        out double hours,
-        out bool isBlank)
-    {
-        string? rawDays = Value(values, daysKey);
-        string? rawHours = Value(values, hoursKey);
-
-        bool daysBlank = string.IsNullOrWhiteSpace(rawDays);
-        bool hoursBlank = string.IsNullOrWhiteSpace(rawHours);
-
-        days = 0;
-        hours = 0;
-        isBlank = daysBlank && hoursBlank;
-        if (isBlank)
-        {
-            return true;
-        }
-
-        if (daysBlank)
-        {
-            days = stored?.Days ?? 0;
-        }
-        else
-        {
-            string dText = ImportNormalizer.ToLatinDigits(rawDays).Replace(',', '.');
-            if (!double.TryParse(dText, NumberStyles.Float, CultureInfo.InvariantCulture, out days)
-                || !double.IsFinite(days)
-                || days < 0)
-            {
-                return false;
-            }
-        }
-
-        if (hoursBlank)
-        {
-            hours = stored?.Hours ?? 0;
-        }
-        else
-        {
-            string hText = ImportNormalizer.ToLatinDigits(rawHours).Replace(',', '.');
-            if (!double.TryParse(hText, NumberStyles.Float, CultureInfo.InvariantCulture, out hours)
-                || !double.IsFinite(hours)
-                || hours < 0)
-            {
-                return false;
-            }
-        }
-
-        return true;
-    }
-
-    private static string StoredKey(string code, string month, AbsenceType type) =>
-        $"{code.Trim().ToUpperInvariant()}|{month.Trim()}|{(int)type}";
-
-    private static AbsenceType ParseAbsenceType(string? text)
-    {
-        if (string.IsNullOrWhiteSpace(text))
-        {
-            return AbsenceType.Unjustified;
-        }
-
-        string normalized = text.Trim();
-        if (normalized.Equals("justified", StringComparison.OrdinalIgnoreCase)
-            || normalized.Equals("مبرر", StringComparison.OrdinalIgnoreCase)
-            || normalized == "1")
-        {
-            return AbsenceType.Justified;
-        }
-
-        return AbsenceType.Unjustified;
-    }
-
     private static string? Value(IReadOnlyDictionary<string, string?> values, string key) =>
-        values.TryGetValue(key, out string? val) && !string.IsNullOrWhiteSpace(val) ? val.Trim() : null;
+        AbsenceRowParser.Value(values, key);
 }

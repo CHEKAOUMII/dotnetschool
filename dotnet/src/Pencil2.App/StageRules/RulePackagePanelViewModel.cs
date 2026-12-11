@@ -149,7 +149,8 @@ public sealed class RulePackagePanelViewModel : PageViewModel
         long request = generation;
         try
         {
-            IReadOnlyList<RulePackageRevision> revisions = await service.ListRevisionsAsync(year, cycle, ct);
+            IReadOnlyList<RulePackageRevision> revisions = await Task.Run(
+                () => service.ListRevisionsAsync(schoolYear, cycleCode, ct), ct).ConfigureAwait(true);
             if (request != generation || disposed)
             {
                 return;

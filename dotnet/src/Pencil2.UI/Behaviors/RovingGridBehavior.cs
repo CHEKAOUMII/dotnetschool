@@ -287,37 +287,54 @@ public static class RovingGridBehavior
             return;
         }
 
-        GridState state = States.GetValue(owner, _ => new GridState());
         SyncTabStops(owner);
         Candidate? current = FindCandidateContaining(owner, args.OriginalSource as DependencyObject);
         if (current is null)
         {
-            current = FindFirstEnabledOwnerCandidate(owner);
-        }
-
-        if (current is null)
-        {
             return;
         }
 
-        RovingGridCoordinate destination = ResolveArrowDestination(
-            current.Coordinate,
-            args.Key,
-            (owner as FrameworkElement)?.FlowDirection == FlowDirection.RightToLeft,
-            GetRowCount(owner),
-            GetColumnCount(owner));
-
-        Candidate? target = FindCandidateAt(owner, destination);
-        if (target is null)
-        {
-            return;
-        }
-
+        List<Candidate> candidates = FindCandidates(owner);
+        var enabled = candidates.Where(IsAvailable).ToLookup(candidate => candidate.Coordinate);
+        RovingGridCoordinate? destination = ResolveEnabledDestination(
+            current.Coordinate, args.Key, (owner as FrameworkElement)?.FlowDirection ?? FlowDirection.LeftToRight,
+            GetRowCount(owner), GetColumnCount(owner), enabled.Contains);
         args.Handled = true;
-        state.Active = target.Coordinate;
-        SetActive(owner, target);
-        target.Element.Focus();
+        if (destination is { } coordinate && enabled[coordinate].LastOrDefault() is { } target)
+        {
+            target.Element.Focus();
+        }
     }
+
+    internal static RovingGridCoordinate? ResolveEnabledDestination(
+        RovingGridCoordinate origin, Key key, FlowDirection direction, int rows, int columns,
+        Func<RovingGridCoordinate, bool> isAvailable)
+    {
+        RovingGridCoordinate current = ResolveArrowDestination(origin, key, direction, rows, columns);
+        Key step = key switch
+        {
+            Key.Home => direction == FlowDirection.RightToLeft ? Key.Left : Key.Right,
+            Key.End => direction == FlowDirection.RightToLeft ? Key.Right : Key.Left,
+            _ => key,
+        };
+        while (true)
+        {
+            if (isAvailable(current))
+            {
+                return current;
+            }
+            RovingGridCoordinate next = ResolveArrowDestination(current, step, direction, rows, columns);
+            if (next == current)
+            {
+                return null;
+            }
+            current = next;
+        }
+    }
+
+    private static bool IsAvailable(Candidate candidate) =>
+        candidate.Element.IsEnabled && candidate.Element.Focusable
+        && candidate.Element.Visibility == Visibility.Visible;
 
     private static void SyncTabStops(DependencyObject owner)
     {
@@ -336,7 +353,7 @@ public static class RovingGridBehavior
         Candidate? active = FindCandidateAtOwner(owner, candidates);
         if (active is null)
         {
-            active = candidates.FirstOrDefault(candidate => candidate.Element.IsEnabled);
+            active = candidates.FirstOrDefault(IsAvailable);
         }
 
         foreach (Candidate candidate in candidates)
@@ -360,7 +377,7 @@ public static class RovingGridBehavior
     {
         RovingGridCoordinate active = new(GetActiveRowIndex(owner), GetActiveColumnIndex(owner));
         Candidate? activeCandidate = candidates.LastOrDefault(candidate =>
-            candidate.Coordinate == active && candidate.Element.IsEnabled);
+            candidate.Coordinate == active && IsAvailable(candidate));
         if (activeCandidate is not null)
         {
             return activeCandidate;
@@ -369,7 +386,7 @@ public static class RovingGridBehavior
         if (States.TryGetValue(owner, out GridState? state))
         {
             return candidates.LastOrDefault(candidate =>
-                candidate.Coordinate == state.Active && candidate.Element.IsEnabled);
+                candidate.Coordinate == state.Active && IsAvailable(candidate));
         }
 
         return null;
@@ -389,26 +406,6 @@ public static class RovingGridBehavior
 
         SetActiveRowIndex(owner, active.Coordinate.Row);
         SetActiveColumnIndex(owner, active.Coordinate.Column);
-    }
-
-    private static Candidate? FindCandidateAt(DependencyObject owner, RovingGridCoordinate coordinate)
-    {
-        List<Candidate> candidates = FindCandidates(owner);
-        return candidates.LastOrDefault(candidate =>
-            candidate.Coordinate == coordinate && candidate.Element.IsEnabled);
-    }
-
-    private static Candidate? FindFirstEnabledOwnerCandidate(DependencyObject owner)
-    {
-        foreach (Candidate candidate in FindCandidates(owner))
-        {
-            if (candidate.Element.IsEnabled)
-            {
-                return candidate;
-            }
-        }
-
-        return null;
     }
 
     private static Candidate? FindCandidateContaining(DependencyObject owner, DependencyObject? source)
@@ -441,7 +438,6 @@ public static class RovingGridBehavior
         {
             if (current is FrameworkElement framework
                 && !ReferenceEquals(framework, owner)
-                && framework.IsEnabled
                 && framework.Focusable
                 && IsGridCandidate(owner, framework))
             {

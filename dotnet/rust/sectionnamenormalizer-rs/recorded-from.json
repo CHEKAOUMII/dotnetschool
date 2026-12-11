@@ -1,0 +1,15 @@
+{
+  "unit": "src/Pencil2.Application/Staff/SectionNameNormalizer.cs",
+  "files": 1,
+  "fingerprint": "f7b3cde42d85a84b",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 224,
+  "cases_hash": "fb1c294867820f2b",
+  "generated": 224,
+  "dropped": 0,
+  "inapplicable": 0
+}

@@ -33,6 +33,30 @@ public sealed partial class EfReferenceDataService : IReferenceDataService, IRul
     private static readonly Dictionary<(string CycleCode, string LevelCode), string> SeedLevelLabels =
         LookupSeedData.Levels.ToDictionary(level => (level.CycleCode, level.LevelCode), level => level.LabelAr);
 
+    private static readonly HashSet<(string CycleCode, string LevelCode)> SeedNonWildcardLevels =
+        LookupSeedData.Levels
+            .Where(level => !level.IsWildcard)
+            .Select(level => (level.CycleCode, level.LevelCode))
+            .ToHashSet();
+
+    internal static bool IsCycleReferenceLevel(string? cycleCode, string? levelCode, bool allowWildcard = false)
+    {
+        if (string.IsNullOrWhiteSpace(cycleCode) || string.IsNullOrWhiteSpace(levelCode))
+        {
+            return false;
+        }
+
+        string cycle = cycleCode.Trim();
+        string level = levelCode.Trim();
+        if (allowWildcard && string.Equals(level, Wildcard, StringComparison.Ordinal))
+        {
+            return CycleCodes.IsKnown(cycle);
+        }
+
+        return SeedNonWildcardLevels.Contains((cycle, level))
+            || ReferenceDataCycleLevels.BelongsToCycle(cycle, level);
+    }
+
     private static readonly Dictionary<(string CycleCode, string StreamCode), string> SeedStreamLabels =
         LookupSeedData.Streams.ToDictionary(stream => (stream.CycleCode, stream.StreamCode), stream => stream.LabelAr);
 
@@ -117,6 +141,7 @@ public sealed partial class EfReferenceDataService : IReferenceDataService, IRul
             .Where(row => row.CycleCode == cycle && row.IsActive && !row.IsWildcard)
             .ToListAsync(ct);
         List<ReferenceDataOption> levels = levelRows
+            .Where(row => IsCycleReferenceLevel(cycle, row.LevelCode))
             .OrderBy(row => row.SortOrder)
             .ThenBy(row => row.LevelCode, StringComparer.Ordinal)
             .Select(row => new ReferenceDataOption(row.LevelCode, row.LabelAr))
@@ -126,6 +151,7 @@ public sealed partial class EfReferenceDataService : IReferenceDataService, IRul
             .Where(row => row.CycleCode == cycle && row.IsActive && !row.IsWildcard)
             .ToListAsync(ct);
         List<ReferenceDataOption> streams = streamRows
+            .Where(row => ReferenceDataCycleLevels.StreamBelongsToLevel(cycle, null, row.StreamCode))
             .OrderBy(row => row.LabelAr, StringComparer.Ordinal)
             .ThenBy(row => row.StreamCode, StringComparer.Ordinal)
             .Select(row => new ReferenceDataOption(row.StreamCode, row.LabelAr))
@@ -176,7 +202,9 @@ public sealed partial class EfReferenceDataService : IReferenceDataService, IRul
             query = query.Where(row => row.StreamCode == stream);
         }
 
-        List<CoefficientRule> rows = await query.ToListAsync(ct);
+        List<CoefficientRule> rows = (await query.ToListAsync(ct))
+            .Where(row => IsCycleReferenceLevel(cycle, row.LevelCode, allowWildcard: true))
+            .ToList();
         Dictionary<string, string> labels = await LoadSubjectLabelsAsync(db, ct);
 
         var views = new List<CoefficientRuleView>();
@@ -223,9 +251,11 @@ public sealed partial class EfReferenceDataService : IReferenceDataService, IRul
             return Array.Empty<ExamCountRuleView>();
         }
 
-        List<ExamCountRule> rows = await db.ExamCountRules.AsNoTracking()
-            .Where(row => row.RuleSetId == set.Id && row.CycleCode == cycle)
-            .ToListAsync(ct);
+        List<ExamCountRule> rows = (await db.ExamCountRules.AsNoTracking()
+                .Where(row => row.RuleSetId == set.Id && row.CycleCode == cycle)
+                .ToListAsync(ct))
+            .Where(row => IsCycleReferenceLevel(cycle, row.LevelCode, allowWildcard: true))
+            .ToList();
         Dictionary<string, string> labels = await LoadSubjectLabelsAsync(db, ct);
 
         var views = new List<ExamCountRuleView>();
@@ -270,21 +300,25 @@ public sealed partial class EfReferenceDataService : IReferenceDataService, IRul
             return Array.Empty<SubjectWeightRuleView>();
         }
 
-        List<SubjectWeightRule> rows = await db.SubjectWeightRules.AsNoTracking()
-            .Where(row => row.RuleSetId == set.Id && row.CycleCode == cycle)
-            .ToListAsync(ct);
+        List<SubjectWeightRule> rows = (await db.SubjectWeightRules.AsNoTracking()
+                .Where(row => row.RuleSetId == set.Id && row.CycleCode == cycle)
+                .ToListAsync(ct))
+            .Where(row => IsCycleReferenceLevel(cycle, row.LevelCode, allowWildcard: true))
+            .ToList();
         Dictionary<string, string> labels = await LoadSubjectLabelsAsync(db, ct);
 
         var views = new List<SubjectWeightRuleView>();
-        foreach (IGrouping<string, SubjectWeightRule> group in rows.GroupBy(row => row.SubjectCode))
+        foreach (IGrouping<(string LevelCode, string SubjectCode), SubjectWeightRule> group
+                 in rows.GroupBy(row => (row.LevelCode, row.SubjectCode)))
         {
             SubjectWeightRule? official = group.FirstOrDefault(row => row.Source == RuleSource.Official);
             SubjectWeightRule? custom = group.FirstOrDefault(row => row.Source == RuleSource.Custom);
             SubjectWeightRule? effective = custom ?? official;
             views.Add(new SubjectWeightRuleView(
                 cycle,
-                group.Key,
-                LabelOf(labels, group.Key),
+                group.Key.LevelCode,
+                group.Key.SubjectCode,
+                LabelOf(labels, group.Key.SubjectCode),
                 official?.ExamWeightBps,
                 official?.ActivityWeightBps,
                 custom?.ExamWeightBps,
@@ -295,7 +329,10 @@ public sealed partial class EfReferenceDataService : IReferenceDataService, IRul
                 IsDrifted(official, custom)));
         }
 
-        return views.OrderBy(view => view.SubjectCode, StringComparer.Ordinal).ToList();
+        return views
+            .OrderBy(view => view.LevelCode, StringComparer.Ordinal)
+            .ThenBy(view => view.SubjectCode, StringComparer.Ordinal)
+            .ToList();
     }
 
     /// <summary>
@@ -333,11 +370,12 @@ public sealed partial class EfReferenceDataService : IReferenceDataService, IRul
         List<CoefficientRule> coefficients = await db.CoefficientRules.AsNoTracking()
             .Where(row => row.RuleSetId == set.Id && row.CycleCode == cycle)
             .ToListAsync(ct);
-        HashSet<string> weightSubjects = (await db.SubjectWeightRules.AsNoTracking()
+        HashSet<(string LevelCode, string SubjectCode)> weightKeys = (await db.SubjectWeightRules.AsNoTracking()
                 .Where(row => row.RuleSetId == set.Id && row.CycleCode == cycle)
-                .Select(row => row.SubjectCode)
+                .Select(row => new { row.LevelCode, row.SubjectCode })
                 .ToListAsync(ct))
-            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+            .Select(row => (row.LevelCode, row.SubjectCode.ToUpperInvariant()))
+            .ToHashSet();
         HashSet<(string LevelCode, string SubjectCode)> examCountKeys = (await db.ExamCountRules.AsNoTracking()
                 .Where(row => row.RuleSetId == set.Id && row.CycleCode == cycle)
                 .Select(row => new { row.LevelCode, row.SubjectCode })
@@ -363,7 +401,10 @@ public sealed partial class EfReferenceDataService : IReferenceDataService, IRul
                 continue;
             }
 
-            List<string> withoutWeight = subjects.Where(subject => !weightSubjects.Contains(subject)).ToList();
+            List<string> withoutWeight = subjects
+                .Where(subject => !weightKeys.Contains((level, subject))
+                    && !weightKeys.Contains((Wildcard, subject)))
+                .ToList();
             if (withoutWeight.Count > 0)
             {
                 gaps.Add(new MissingRuleView(
@@ -398,14 +439,18 @@ public sealed partial class EfReferenceDataService : IReferenceDataService, IRul
     internal static async Task<List<(string LevelCode, string StreamCode)>> BuildRuleContextsAsync(
         Pencil2DbContext db, string cycle, CancellationToken ct)
     {
-        List<string> levels = await db.EducationLevels.AsNoTracking()
-            .Where(row => row.CycleCode == cycle && row.IsActive && !row.IsWildcard)
-            .Select(row => row.LevelCode)
-            .ToListAsync(ct);
-        List<string> streams = await db.StreamMasters.AsNoTracking()
-            .Where(row => row.CycleCode == cycle && row.IsActive && !row.IsWildcard)
-            .Select(row => row.StreamCode)
-            .ToListAsync(ct);
+        List<string> levels = (await db.EducationLevels.AsNoTracking()
+                .Where(row => row.CycleCode == cycle && row.IsActive && !row.IsWildcard)
+                .Select(row => row.LevelCode)
+                .ToListAsync(ct))
+            .Where(level => IsCycleReferenceLevel(cycle, level))
+            .ToList();
+        List<string> streams = (await db.StreamMasters.AsNoTracking()
+                .Where(row => row.CycleCode == cycle && row.IsActive && !row.IsWildcard)
+                .Select(row => row.StreamCode)
+                .ToListAsync(ct))
+            .Where(stream => ReferenceDataCycleLevels.StreamBelongsToLevel(cycle, null, stream))
+            .ToList();
 
         List<string> byLength = levels
             .OrderByDescending(code => code.Length)
@@ -450,19 +495,28 @@ public sealed partial class EfReferenceDataService : IReferenceDataService, IRul
     public async Task<IReadOnlyList<LookupLabelView>> GetLabelsAsync(string cycleCode, CancellationToken ct = default)
     {
         string cycle = (cycleCode ?? string.Empty).Trim();
+        if (!CycleCodes.IsKnown(cycle))
+        {
+            return Array.Empty<LookupLabelView>();
+        }
+
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext db = lease.Context;
 
-        List<EducationLevel> levels = await db.EducationLevels.AsNoTracking()
-            .Where(row => row.CycleCode == cycle && row.IsActive && !row.IsWildcard)
-            .OrderBy(row => row.SortOrder)
-            .ThenBy(row => row.LevelCode)
-            .ToListAsync(ct);
-        List<StreamMaster> streams = await db.StreamMasters.AsNoTracking()
-            .Where(row => row.CycleCode == cycle && row.IsActive && !row.IsWildcard)
-            .OrderBy(row => row.LabelAr)
-            .ThenBy(row => row.StreamCode)
-            .ToListAsync(ct);
+        List<EducationLevel> levels = (await db.EducationLevels.AsNoTracking()
+                .Where(row => row.CycleCode == cycle && row.IsActive && !row.IsWildcard)
+                .OrderBy(row => row.SortOrder)
+                .ThenBy(row => row.LevelCode)
+                .ToListAsync(ct))
+            .Where(level => IsCycleReferenceLevel(cycle, level.LevelCode))
+            .ToList();
+        List<StreamMaster> streams = (await db.StreamMasters.AsNoTracking()
+                .Where(row => row.CycleCode == cycle && row.IsActive && !row.IsWildcard)
+                .OrderBy(row => row.LabelAr)
+                .ThenBy(row => row.StreamCode)
+                .ToListAsync(ct))
+            .Where(stream => ReferenceDataCycleLevels.StreamBelongsToLevel(cycle, null, stream.StreamCode))
+            .ToList();
         List<EducationSubject> subjects = await db.EducationSubjects.AsNoTracking()
             .Where(row => row.IsActive)
             .OrderBy(row => row.SortOrder)
@@ -747,6 +801,7 @@ public sealed partial class EfReferenceDataService : IReferenceDataService, IRul
         RequireRuleWrite(schoolYear, edit.CycleCode);
 
         string cycle = (edit.CycleCode ?? string.Empty).Trim();
+        string level = NormalizeRuleCode(edit.LevelCode);
         string subject = NormalizeSubject(edit.SubjectCode);
         int examWeight = edit.ExamWeightBps;
         int activityWeight = edit.ActivityWeightBps;
@@ -754,6 +809,7 @@ public sealed partial class EfReferenceDataService : IReferenceDataService, IRul
         request.Weights.Add(new SubjectWeightEdit
         {
             CycleCode = cycle,
+            LevelCode = level,
             SubjectCode = subject,
             ExamWeightBps = examWeight,
             ActivityWeightBps = activityWeight,
@@ -773,7 +829,7 @@ public sealed partial class EfReferenceDataService : IReferenceDataService, IRul
             return Fail(error);
         }
 
-        if (!await WeightKeyExistsAsync(db, cycle, subject, ct))
+        if (!await WeightKeyExistsAsync(db, cycle, level, subject, ct))
         {
             return Fail(StageRuleErrorCodes.RulesInputInvalid);
         }
@@ -784,12 +840,13 @@ public sealed partial class EfReferenceDataService : IReferenceDataService, IRul
             SubjectWeightRule? original = await db.SubjectWeightRules.AsNoTracking().FirstOrDefaultAsync(
                 row => row.RuleSetId == set.Id
                     && row.CycleCode == cycle
+                    && row.LevelCode == level
                     && row.SubjectCode == subject
                     && row.Source == RuleSource.Custom,
                 ct);
             SubjectWeightRule? official = await db.SubjectWeightRules.AsNoTracking().FirstOrDefaultAsync(row =>
-                row.RuleSetId == set.Id && row.CycleCode == cycle && row.SubjectCode == subject
-                && row.Source == RuleSource.Official, ct);
+                row.RuleSetId == set.Id && row.CycleCode == cycle && row.LevelCode == level
+                && row.SubjectCode == subject && row.Source == RuleSource.Official, ct);
             SubjectWeightRule? old = original ?? official;
             if (old?.ExamWeightBps == examWeight
                 && old.ActivityWeightBps == activityWeight)
@@ -800,7 +857,7 @@ public sealed partial class EfReferenceDataService : IReferenceDataService, IRul
             RuleSet previous = set;
             set = await RuleRevisionPublisher.CloneDraftAsync(db, previous, CurrentUserName, reason!, ct);
             SubjectWeightRule? custom = await db.SubjectWeightRules.FirstOrDefaultAsync(
-                row => row.RuleSetId == set.Id && row.CycleCode == cycle
+                row => row.RuleSetId == set.Id && row.CycleCode == cycle && row.LevelCode == level
                     && row.SubjectCode == subject && row.Source == RuleSource.Custom, ct);
             if (custom is null)
             {
@@ -808,6 +865,7 @@ public sealed partial class EfReferenceDataService : IReferenceDataService, IRul
                 {
                     RuleSetId = set.Id,
                     CycleCode = cycle,
+                    LevelCode = level,
                     SubjectCode = subject,
                     ExamWeightBps = examWeight,
                     ActivityWeightBps = activityWeight,
@@ -827,7 +885,7 @@ public sealed partial class EfReferenceDataService : IReferenceDataService, IRul
                 db,
                 ReferenceDataTables.Weights,
                 set.Id,
-                WeightKey(cycle, subject),
+                WeightKey(cycle, level, subject),
                 RuleChangeActions.UpsertCustom,
                 oldValue,
                 WeightJson(custom),
@@ -979,7 +1037,7 @@ public sealed partial class EfReferenceDataService : IReferenceDataService, IRul
     }
 
     public async Task<RuleEditResult> ResetWeightToOfficialAsync(
-        string schoolYear, string cycleCode, string subjectCode,
+        string schoolYear, string cycleCode, string levelCode, string subjectCode,
         string? reason, string? memoRef, CancellationToken ct = default)
     {
         if (!CanEditRules)
@@ -994,6 +1052,7 @@ public sealed partial class EfReferenceDataService : IReferenceDataService, IRul
         }
 
         string cycle = (cycleCode ?? string.Empty).Trim();
+        string level = NormalizeRuleCode(levelCode);
         string subject = NormalizeSubject(subjectCode);
 
         await using DbContextLease lease = _db.Lease();
@@ -1010,6 +1069,7 @@ public sealed partial class EfReferenceDataService : IReferenceDataService, IRul
             SubjectWeightRule? custom = await db.SubjectWeightRules.AsNoTracking().FirstOrDefaultAsync(
                 row => row.RuleSetId == set.Id
                     && row.CycleCode == cycle
+                    && row.LevelCode == level
                     && row.SubjectCode == subject
                     && row.Source == RuleSource.Custom,
                 ct);
@@ -1020,20 +1080,20 @@ public sealed partial class EfReferenceDataService : IReferenceDataService, IRul
 
             string oldValue = WeightJson(custom);
             SubjectWeightRule? official = await db.SubjectWeightRules.AsNoTracking().FirstOrDefaultAsync(
-                row => row.RuleSetId == set.Id && row.CycleCode == cycle
+                row => row.RuleSetId == set.Id && row.CycleCode == cycle && row.LevelCode == level
                     && row.SubjectCode == subject && row.Source == RuleSource.Official, ct);
             string? newValue = official is null ? null : WeightJson(official);
             RuleSet previous = set;
             set = await RuleRevisionPublisher.CloneDraftAsync(db, previous, CurrentUserName, reason, ct);
             custom = await db.SubjectWeightRules.SingleAsync(
-                row => row.RuleSetId == set.Id && row.CycleCode == cycle
+                row => row.RuleSetId == set.Id && row.CycleCode == cycle && row.LevelCode == level
                     && row.SubjectCode == subject && row.Source == RuleSource.Custom, ct);
             custom.DeletedAt = RuleCorrectionPlan.Current?.ResetTime(db) ?? db.UtcNow;
             db.RuleChangeLogs.Add(Log(
                 db,
                 ReferenceDataTables.Weights,
                 set.Id,
-                WeightKey(cycle, subject),
+                WeightKey(cycle, level, subject),
                 RuleChangeActions.ResetOfficial,
                 oldValue,
                 newValue,
@@ -1170,6 +1230,11 @@ public sealed partial class EfReferenceDataService : IReferenceDataService, IRul
         string? reason, string? memoRef, CancellationToken ct)
     {
         string cycle = (cycleCode ?? string.Empty).Trim();
+        if (!IsCycleReferenceLevel(cycle, code))
+        {
+            return Fail(StageRuleErrorCodes.RulesInputInvalid);
+        }
+
         EducationLevel? row = await db.EducationLevels.FirstOrDefaultAsync(
             level => level.CycleCode == cycle && level.LevelCode == code && !level.IsWildcard, ct);
         if (row is null)
@@ -1198,6 +1263,11 @@ public sealed partial class EfReferenceDataService : IReferenceDataService, IRul
         Pencil2DbContext db, string? cycleCode, string code, string? reason, string? memoRef, CancellationToken ct)
     {
         string cycle = (cycleCode ?? string.Empty).Trim();
+        if (!IsCycleReferenceLevel(cycle, code))
+        {
+            return Fail(StageRuleErrorCodes.RulesInputInvalid);
+        }
+
         EducationLevel? row = await db.EducationLevels.FirstOrDefaultAsync(
             level => level.CycleCode == cycle && level.LevelCode == code && !level.IsWildcard, ct);
         if (row is null)
@@ -1413,8 +1483,9 @@ public sealed partial class EfReferenceDataService : IReferenceDataService, IRul
         && await SubjectExistsAsync(db, subject, ct);
 
     private static async Task<bool> WeightKeyExistsAsync(
-        Pencil2DbContext db, string cycle, string subject, CancellationToken ct) =>
-        CycleCodes.IsKnown(cycle) && await SubjectExistsAsync(db, subject, ct);
+        Pencil2DbContext db, string cycle, string level, string subject, CancellationToken ct) =>
+        await LevelExistsAsync(db, cycle, level, ct)
+        && await SubjectExistsAsync(db, subject, ct);
 
     /// <summary>
     /// Qualifiant stream codes carry their level prefix (TCS → TC, 2BACSP → 2BAC), so a
@@ -1427,11 +1498,18 @@ public sealed partial class EfReferenceDataService : IReferenceDataService, IRul
         || stream.StartsWith(level, StringComparison.OrdinalIgnoreCase);
 
     private static Task<bool> LevelExistsAsync(
-        Pencil2DbContext db, string cycle, string level, CancellationToken ct) =>
-        level == Wildcard
+        Pencil2DbContext db, string cycle, string level, CancellationToken ct)
+    {
+        if (!IsCycleReferenceLevel(cycle, level, allowWildcard: true))
+        {
+            return Task.FromResult(false);
+        }
+
+        return level == Wildcard
             ? db.EducationLevels.AnyAsync(row => row.CycleCode == cycle && row.LevelCode == Wildcard, ct)
             : db.EducationLevels.AnyAsync(
                 row => row.CycleCode == cycle && row.LevelCode == level && !row.IsWildcard, ct);
+    }
 
     private static Task<bool> StreamExistsAsync(
         Pencil2DbContext db, string cycle, string stream, CancellationToken ct) =>
@@ -1548,10 +1626,11 @@ public sealed partial class EfReferenceDataService : IReferenceDataService, IRul
             ["subject_code"] = subject,
         });
 
-    internal static string WeightKey(string cycle, string subject) =>
+    internal static string WeightKey(string cycle, string level, string subject) =>
         Json(new SortedDictionary<string, object?>(StringComparer.Ordinal)
         {
             ["cycle_code"] = cycle,
+            ["level_code"] = level,
             ["subject_code"] = subject,
         });
 
@@ -1602,6 +1681,7 @@ public sealed partial class EfReferenceDataService : IReferenceDataService, IRul
             ["activity_weight_bps"] = row.ActivityWeightBps,
             ["cycle_code"] = row.CycleCode,
             ["exam_weight_bps"] = row.ExamWeightBps,
+            ["level_code"] = row.LevelCode,
             ["source"] = SourceText(row.Source),
             ["subject_code"] = row.SubjectCode,
         });

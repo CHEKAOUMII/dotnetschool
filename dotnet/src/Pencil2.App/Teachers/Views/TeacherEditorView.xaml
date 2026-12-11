@@ -4,64 +4,144 @@
              xmlns:ui="urn:pencil2-ui"
              FlowDirection="RightToLeft"
              FontFamily="{DynamicResource Pencil.FontMain}">
-  <ui:PageScaffold Title="{Binding Title}"
-                   Subtitle="أدخل بيانات الأستاذ ثم احفظ التغييرات"
-                   Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
-    <ui:PageScaffold.Actions>
-      <Button Style="{StaticResource Ui.Button.Toolbar}"
-              Command="{Binding NewCommand}"
-              AutomationProperties.Name="إضافة أستاذ جديد"
-              ToolTip="بدء نموذج إضافة أستاذ جديد">
-        <StackPanel Orientation="Horizontal">
-          <TextBlock Text="{x:Static ui:Icons.Add}" Style="{StaticResource Ui.Icon}"
-                     Margin="0,0,8,0" />
-          <TextBlock Text="إضافة" VerticalAlignment="Center" />
-        </StackPanel>
-      </Button>
-    </ui:PageScaffold.Actions>
+  <Border Background="{DynamicResource Pencil.Surface}"
+          BorderBrush="{DynamicResource Pencil.Border}"
+          BorderThickness="1"
+          CornerRadius="{DynamicResource Pencil.RadiusMd}"
+          SnapsToDevicePixels="True"
+          KeyboardNavigation.TabNavigation="Cycle">
+    <Border.Effect>
+      <DropShadowEffect Opacity="0.18" BlurRadius="28" ShadowDepth="8" Direction="270" />
+    </Border.Effect>
 
-    <ui:StateView Mode="Overlay"
-                  IsBusy="{Binding IsBusy}"
-                  BusyText="جارٍ حفظ بيانات الأستاذ…">
-      <ScrollViewer VerticalScrollBarVisibility="Auto"
-                    HorizontalScrollBarVisibility="Disabled">
-        <StackPanel MaxWidth="720" HorizontalAlignment="Stretch" Margin="0,0,0,24">
-          <ui:InfoBar Severity="Danger"
-                      IsOpen="{Binding HasErrors, Mode=OneWay}"
-                      IsClosable="False"
-                      Title="تعذر الحفظ"
-                      Message="راجع الحقول المحددة أدناه ثم أعد المحاولة." />
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
 
-          <ui:InfoBar Severity="Warning"
-                      IsOpen="{Binding IsReadOnlyYear}"
-                      IsClosable="False"
-                      Title="سجل خارج السنة الحالية"
-                      Message="للقراءة فقط. يمكن تصحيح السنوات السابقة بصلاحية خاصة؛ يؤثر التصحيح في هذا السجل السنوي وأسلاكه المرتبطة." />
+      <!-- Modal Header -->
+      <Border Grid.Row="0"
+              BorderBrush="{DynamicResource Pencil.Border}"
+              BorderThickness="0,0,0,1"
+              Padding="24,16">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="Auto" />
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
 
-          <ui:InfoBar Severity="Danger"
-                      Title="تعارض في التعديل"
-                      Message="{Binding ConflictMessage}"
-                      Visibility="{Binding HasConflict, Converter={StaticResource Ui.BoolToVisibility}}"
-                      IsClosable="False"
-                      Margin="0,0,0,12">
-            <Button Content="إعادة التحميل"
-                    Command="{Binding ReloadCommand}"
-                    Style="{StaticResource Ui.Button.Toolbar}"
-                    Margin="0,8,0,0" />
-          </ui:InfoBar>
+          <Border Grid.Column="0"
+                  Style="{StaticResource Ui.IconBadge}"
+                  Margin="0,0,12,0"
+                  VerticalAlignment="Center">
+            <TextBlock Text="{x:Static ui:Icons.People}"
+                       Style="{StaticResource Ui.Icon}"
+                       FontSize="{DynamicResource Pencil.IconSize.Accent}"
+                       Foreground="{DynamicResource Pencil.Primary}"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center" />
+          </Border>
 
-          <Border Style="{StaticResource Ui.Card}">
-            <StackPanel>
-              <TextBlock Text="بيانات الأستاذ" Style="{StaticResource Ui.Text.Subtitle}"
+          <StackPanel Grid.Column="1" VerticalAlignment="Center">
+            <WrapPanel>
+              <TextBlock Text="{Binding Title}"
+                         Style="{StaticResource Ui.Text.Title}"
+                         VerticalAlignment="Center"
+                         AutomationProperties.HeadingLevel="Level1" />
+              <Border Style="{StaticResource Ui.Chip.Primary}"
+                      Margin="12,0,0,0"
+                      VerticalAlignment="Center"
+                      Visibility="{Binding SchoolYear, Converter={StaticResource Ui.NullOrEmptyToVisibility}}">
+                <TextBlock Text="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}"
+                           Style="{StaticResource Ui.Chip.Text}" />
+              </Border>
+            </WrapPanel>
+            <TextBlock Text="{Binding Subtitle}"
+                       Style="{StaticResource Ui.Text.Muted}"
+                       TextWrapping="Wrap"
+                       Margin="0,4,0,0" />
+          </StackPanel>
+
+          <Button Grid.Column="2"
+                  Style="{StaticResource Ui.Button.Icon}"
+                  Command="{Binding CloseCommand}"
+                  VerticalAlignment="Top"
+                  ToolTip="إغلاق (Esc)"
+                  AutomationProperties.Name="إغلاق نافذة بيانات الأستاذ">
+            <TextBlock Text="{x:Static ui:Icons.Close}"
+                       Style="{StaticResource Ui.Icon}"
+                       FontSize="{DynamicResource Pencil.IconSize.Small}" />
+          </Button>
+        </Grid>
+      </Border>
+
+      <!-- Scrollable Body -->
+      <ui:StateView Grid.Row="1"
+                    Mode="Overlay"
+                    IsBusy="{Binding IsBusy}"
+                    BusyText="جارٍ حفظ بيانات الأستاذ…">
+        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="24,16">
+            <ui:InfoBar Severity="Danger"
+                        IsOpen="{Binding HasErrors, Mode=OneWay, FallbackValue=False}"
+                        IsClosable="False"
+                        Title="تعذر الحفظ"
+                        Message="راجع الحقول المحددة أدناه ثم أعد المحاولة." />
+
+            <ui:InfoBar Severity="Warning"
+                        IsOpen="{Binding IsReadOnlyYear, Mode=OneWay, FallbackValue=False}"
+                        IsClosable="False"
+                        Title="سجل خارج السنة الحالية"
+                        Message="للقراءة فقط. يمكن تصحيح السنوات السابقة بصلاحية خاصة؛ يؤثر التصحيح في هذا السجل السنوي وأسلاكه المرتبطة." />
+
+            <ui:InfoBar Severity="Danger"
+                        Title="تعارض في التعديل"
+                        Message="{Binding ConflictMessage}"
+                        IsOpen="{Binding HasConflict, Mode=OneWay, FallbackValue=False}"
+                        Visibility="{Binding HasConflict, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"
+                        IsClosable="False"
+                        Margin="0,0,0,12">
+              <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                <Button Content="إعادة التحميل" Command="{Binding ReloadCommand}" Style="{StaticResource Ui.Button.Toolbar}"
+                        Visibility="{Binding HasArchiveIdentityConflict, Converter={StaticResource Ui.InverseBoolToVisibility}}" />
+                <Button Content="{Binding ReviewArchiveIdentityLabel}" Command="{Binding ReviewArchiveIdentityCommand}"
+                        AutomationProperties.Name="{Binding ReviewArchiveIdentityLabel}" Style="{StaticResource Ui.Button.Toolbar}"
+                        Visibility="{Binding HasArchiveIdentityConflict, Converter={StaticResource Ui.BoolToVisibility}}" />
+              </StackPanel>
+            </ui:InfoBar>
+
+            <ui:InfoBar IsOpen="{Binding HasStatusMessage, Mode=OneWay, FallbackValue=False}"
+                        Visibility="{Binding StatusMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}, FallbackValue=Collapsed}"
+                        IsClosable="False"
+                        Message="{Binding StatusMessage}">
+              <ui:InfoBar.Style>
+                <Style TargetType="ui:InfoBar" BasedOn="{StaticResource {x:Type ui:InfoBar}}">
+                  <Setter Property="Severity" Value="Success" />
+                  <Style.Triggers>
+                    <DataTrigger Binding="{Binding StatusIsError}" Value="True">
+                      <Setter Property="Severity" Value="Danger" />
+                    </DataTrigger>
+                  </Style.Triggers>
+                </Style>
+              </ui:InfoBar.Style>
+            </ui:InfoBar>
+
+            <StackPanel IsEnabled="{Binding CanEditFields}">
+              <TextBlock Text="الهوية والتعيين"
+                         Style="{StaticResource Ui.Text.Label}"
                          Margin="0,0,0,12" />
 
-              <Grid IsEnabled="{Binding CanEditFields}">
+              <Grid>
                 <Grid.ColumnDefinitions>
                   <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="16" />
                   <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <Grid.RowDefinitions>
-                  <RowDefinition Height="Auto" />
                   <RowDefinition Height="Auto" />
                   <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
@@ -70,65 +150,132 @@
                               Label="الاسم الكامل"
                               IsRequired="True"
                               Error="{Binding FullNameError}"
-                              Margin="0,0,12,12">
-                  <TextBox Text="{Binding FullName, UpdateSourceTrigger=PropertyChanged}"
+                              Margin="0,0,0,12">
+                  <TextBox x:Name="FullNameTextBox"
+                           Text="{Binding FullName, UpdateSourceTrigger=PropertyChanged}"
+                           ui:Placeholder.Text="مثال: مراد راشدي"
                            AutomationProperties.Name="الاسم الكامل للأستاذ" />
                 </ui:FormField>
 
-                <ui:FormField Grid.Row="0" Grid.Column="1"
+                <ui:FormField Grid.Row="0" Grid.Column="2"
                               Label="رقم التأجير"
                               Hint="اختياري، حتى 32 خانة."
                               Error="{Binding PprError}"
                               Margin="0,0,0,12">
                   <TextBox Text="{Binding Ppr, UpdateSourceTrigger=PropertyChanged}"
                            FlowDirection="LeftToRight"
+                           ui:Placeholder.Text="مثال: 2514878"
                            AutomationProperties.Name="رقم التأجير" />
                 </ui:FormField>
 
                 <ui:FormField Grid.Row="1" Grid.Column="0"
                               Label="المادة"
-                              Margin="0,0,12,12">
-                  <TextBox Text="{Binding Subject, UpdateSourceTrigger=PropertyChanged}"
-                           AutomationProperties.Name="مادة التدريس" />
-                </ui:FormField>
-
-                <ui:FormField Grid.Row="1" Grid.Column="1"
-                              Label="رمز المهمة"
-                              Hint="رمز المهمة الوزاري إن وجد."
+                              Hint="اختر المادة من اللائحة أو اكتبها."
                               Margin="0,0,0,12">
-                  <TextBox Text="{Binding FunctionCode, UpdateSourceTrigger=PropertyChanged}"
-                           FlowDirection="LeftToRight"
-                           AutomationProperties.Name="رمز المهمة" />
+                  <ComboBox x:Name="SubjectComboBox"
+                            ItemsSource="{Binding SubjectOptions}"
+                            Text="{Binding Subject, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                            IsEditable="True"
+                            IsTextSearchEnabled="True"
+                            ui:Placeholder.Text="اختر المادة…"
+                            AutomationProperties.Name="مادة التدريس" />
                 </ui:FormField>
 
-                <ui:FormField Grid.Row="2" Grid.Column="0"
+                <ui:FormField Grid.Row="1" Grid.Column="2"
+                              Label="المهمة"
+                              Hint="اختر المهمة الوزارية (يُحفظ رمزها تلقائياً)."
+                              Margin="0,0,0,12">
+                  <ComboBox x:Name="FunctionComboBox"
+                            ItemsSource="{Binding FunctionOptions}"
+                            DisplayMemberPath="DisplayLabel"
+                            SelectedValuePath="Code"
+                            SelectedItem="{Binding SelectedFunction, Mode=TwoWay}"
+                            IsTextSearchEnabled="True"
+                            TextSearch.TextPath="DisplayLabel"
+                            ui:Placeholder.Text="اختر المهمة…"
+                            AutomationProperties.Name="المهمة" />
+                </ui:FormField>
+              </Grid>
+
+              <Border Height="1"
+                      Background="{DynamicResource Pencil.Border}"
+                      Margin="0,4,0,16" />
+
+              <TextBlock Text="معلومات الاتصال"
+                         Style="{StaticResource Ui.Text.Label}"
+                         Margin="0,0,0,12" />
+
+              <Grid>
+                <Grid.ColumnDefinitions>
+                  <ColumnDefinition Width="*" />
+                  <ColumnDefinition Width="16" />
+                  <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <ui:FormField Grid.Column="0"
                               Label="الهاتف"
                               Hint="مثال: 0612345678"
                               Error="{Binding PhoneError}"
-                              Margin="0,0,12,12">
+                              Margin="0,0,0,4">
                   <TextBox Text="{Binding Phone, UpdateSourceTrigger=PropertyChanged}"
                            FlowDirection="LeftToRight"
                            AutomationProperties.Name="رقم الهاتف" />
                 </ui:FormField>
 
-                <ui:FormField Grid.Row="2" Grid.Column="1"
+                <ui:FormField Grid.Column="2"
                               Label="البريد الإلكتروني"
                               Hint="مثال: name@example.ma"
                               Error="{Binding EmailError}"
-                              Margin="0,0,0,12">
+                              Margin="0,0,0,4">
                   <TextBox Text="{Binding Email, UpdateSourceTrigger=PropertyChanged}"
                            FlowDirection="LeftToRight"
                            AutomationProperties.Name="البريد الإلكتروني" />
                 </ui:FormField>
               </Grid>
             </StackPanel>
-          </Border>
+          </StackPanel>
+        </ScrollViewer>
+      </ui:StateView>
 
-          <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+      <!-- Anchored Modal Footer -->
+      <Border Grid.Row="2"
+              Background="{DynamicResource Pencil.Secondary}"
+              BorderBrush="{DynamicResource Pencil.Border}"
+              BorderThickness="0,1,0,0"
+              CornerRadius="{DynamicResource Pencil.RadiusMd}"
+              Padding="24,16">
+        <Grid>
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="Auto" />
+          </Grid.ColumnDefinitions>
+
+          <TextBlock Grid.Column="0"
+                     Text="الحقول المعلّمة بـ * إلزامية"
+                     Style="{StaticResource Ui.Text.Caption}"
+                     VerticalAlignment="Center" />
+
+          <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+            <Button Style="{StaticResource Ui.Button.Ghost}"
+                    Content="إلغاء"
+                    Command="{Binding CloseCommand}"
+                    Margin="0,0,8,0"
+                    AutomationProperties.Name="إلغاء وإغلاق" />
+            <Button Style="{StaticResource Ui.Button.Toolbar}"
+                    Content="بدء تصحيح تاريخي"
+                    Command="{Binding BeginCorrectionCommand}"
+                    Visibility="{Binding CanStartCorrection, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"
+                    Margin="0,0,8,0" />
+            <Button Style="{StaticResource Ui.Button.Primary}"
+                    Content="مراجعة وتأكيد التصحيح"
+                    Command="{Binding CorrectCommand}"
+                    Visibility="{Binding IsCorrectionMode, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"
+                    Margin="0,0,8,0" />
             <Button Style="{StaticResource Ui.Button.Primary}"
                     Command="{Binding SaveCommand}"
                     IsDefault="True"
-                    Margin="0,0,8,0"
+                    MinWidth="112"
+                    Visibility="{Binding ShowSaveAction, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Visible}"
                     AutomationProperties.Name="حفظ بيانات الأستاذ">
               <StackPanel Orientation="Horizontal">
                 <TextBlock Text="{x:Static ui:Icons.Save}" Style="{StaticResource Ui.Icon}"
@@ -136,25 +283,9 @@
                 <TextBlock Text="حفظ" VerticalAlignment="Center" />
               </StackPanel>
             </Button>
-            <Button Style="{StaticResource Ui.Button.Toolbar}"
-                    Content="بدء تصحيح تاريخي"
-                    Command="{Binding BeginCorrectionCommand}"
-                    Visibility="{Binding CanCorrect, Converter={StaticResource Ui.BoolToVisibility}}" />
-            <Button Style="{StaticResource Ui.Button.Primary}"
-                    Content="مراجعة وتأكيد التصحيح"
-                    Command="{Binding CorrectCommand}"
-                    Visibility="{Binding IsCorrectionMode, Converter={StaticResource Ui.BoolToVisibility}}" />
-            <Button Style="{StaticResource Ui.Button.Ghost}"
-                    Content="إلغاء"
-                    Command="{Binding CancelCommand}"
-                    AutomationProperties.Name="إلغاء التغييرات" />
           </StackPanel>
-
-          <ui:InfoBar Message="{Binding StatusMessage}"
-                      Margin="0,8,0,0"
-                      Visibility="{Binding StatusMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
-        </StackPanel>
-      </ScrollViewer>
-    </ui:StateView>
-  </ui:PageScaffold>
+        </Grid>
+      </Border>
+    </Grid>
+  </Border>
 </UserControl>

@@ -1,3 +1,4 @@
+using System.Printing;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
@@ -29,12 +30,20 @@ internal static class FlowDocumentPrintHelper
             showSeal: metadata.ShowSeal);
     }
 
-    internal static bool PrintWithDialog(FlowDocument document, string jobDescription)
+    internal static bool PrintWithDialog(
+        FlowDocument document,
+        string jobDescription,
+        PageOrientation orientation = PageOrientation.Portrait,
+        Func<DocumentPaginator, DocumentPaginator>? preparePaginator = null)
     {
         ArgumentNullException.ThrowIfNull(document);
         ArgumentException.ThrowIfNullOrWhiteSpace(jobDescription);
 
         PrintDialog dialog = new();
+        if (orientation != PageOrientation.Portrait && dialog.PrintTicket is { } ticket)
+        {
+            ticket.PageOrientation = orientation;
+        }
         if (dialog.ShowDialog() != true)
         {
             return false;
@@ -44,7 +53,7 @@ internal static class FlowDocumentPrintHelper
             document,
             dialog.PrintableAreaWidth,
             dialog.PrintableAreaHeight,
-            paginator => dialog.PrintDocument(paginator, jobDescription));
+            paginator => dialog.PrintDocument(preparePaginator?.Invoke(paginator) ?? paginator, jobDescription));
         return true;
     }
 
@@ -57,8 +66,18 @@ internal static class FlowDocumentPrintHelper
         ArgumentNullException.ThrowIfNull(document);
         ArgumentNullException.ThrowIfNull(printAction);
 
+        double previousWidth = document.PageWidth;
+        double previousHeight = document.PageHeight;
         document.PageWidth = printableAreaWidth;
         document.PageHeight = printableAreaHeight;
-        printAction(((IDocumentPaginatorSource)document).DocumentPaginator);
+        try
+        {
+            printAction(((IDocumentPaginatorSource)document).DocumentPaginator);
+        }
+        finally
+        {
+            document.PageWidth = previousWidth;
+            document.PageHeight = previousHeight;
+        }
     }
 }

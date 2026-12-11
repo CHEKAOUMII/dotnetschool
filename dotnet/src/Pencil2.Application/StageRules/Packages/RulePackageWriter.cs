@@ -114,6 +114,7 @@ internal static class RulePackageWriter
         foreach (RulePackageSubjectWeight row in package.Weights)
         {
             writer.WriteStartObject();
+            writer.WriteString("levelCode", row.LevelCode);
             writer.WriteString("subjectCode", row.SubjectCode);
             writer.WriteNumber("examWeightBps", row.ExamWeightBps);
             writer.WriteNumber("activityWeightBps", row.ActivityWeightBps);

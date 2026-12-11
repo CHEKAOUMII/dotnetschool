@@ -41,8 +41,12 @@ The lifecycle state of a configured school year: preparing, active, closed, or t
 _Avoid_: Current school year, active year without qualification.
 
 **Historical school year — سنة دراسية سابقة**:
-A school year earlier than the automatically determined current school year. Ordinary writes are blocked unless one exact historical change is authorized as a confirmed correction.
+A school year earlier than the automatically determined current school year.
 _Avoid_: Closed school year, because a historical year can be closed or reopened.
+
+**Temporarily reopened school year — سنة دراسية أعيد فتحها مؤقتاً**:
+A school year open for authorized roster and grade additions, edits, and imports until its reopening expires or it is closed again.
+_Avoid_: Current school year, confirmed correction.
 
 **Confirmed correction — تصحيح مؤكد**:
 A single-use authorization, tied to one actor, cycle, historical school year, capability, target, and stated reason, for one exact change.

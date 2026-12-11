@@ -8,6 +8,8 @@ namespace Pencil2.App.Services;
 public interface IModuleAvailability
 {
     bool IsAvailable(Type port);
+
+    bool IsPageAvailable(string pageId) => true;
 }
 
 /// <summary>Resolves the port from DI and treats a missing or proxy service as unavailable.</summary>

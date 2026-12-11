@@ -1,0 +1,62 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/ImportCenter/NotesCc/NotesCcSubjectResolver.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "notesccsubjectresolver-rs",
+  "exports": [
+    {
+      "name": "ResolveK5",
+      "file": "src/Pencil2.Application/ImportCenter/NotesCc/NotesCcSubjectResolver.cs",
+      "line": 57,
+      "params": [
+        {
+          "name": "massarSubjectCode",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string?",
+      "prototype": "Pencil2.Application.ImportCenter.NotesCc.NotesCcSubjectResolver.ResolveK5(string? massarSubjectCode)"
+    },
+    {
+      "name": "ResolveLabel",
+      "file": "src/Pencil2.Application/ImportCenter/NotesCc/NotesCcSubjectResolver.cs",
+      "line": 67,
+      "params": [
+        {
+          "name": "subjectLabel",
+          "ts_type": "string | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "string?"
+        }
+      ],
+      "returns": "string | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "string?",
+      "prototype": "Pencil2.Application.ImportCenter.NotesCc.NotesCcSubjectResolver.ResolveLabel(string? subjectLabel)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "Resolve",
+      "file": "src/Pencil2.Application/ImportCenter/NotesCc/NotesCcSubjectResolver.cs",
+      "line": 28,
+      "reason": "overloaded: one name, several signatures"
+    }
+  ],
+  "end_state": "scaffold"
+}

@@ -1,0 +1,126 @@
+<UserControl x:Class="Pencil2.App.Staff.Views.WorkCertificatesView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="urn:pencil2-ui"
+             xmlns:staff="clr-namespace:Pencil2.App.Staff"
+             xmlns:views="clr-namespace:Pencil2.App.Staff.Views"
+             FlowDirection="RightToLeft"
+             FontFamily="{DynamicResource Pencil.FontMain}"
+             Background="{DynamicResource Pencil.Background}">
+  <UserControl.Resources>
+    <staff:WorkCertificateLanguageLabelConverter x:Key="CertificateLanguageLabel" />
+  </UserControl.Resources>
+  <ui:PageScaffold Title="شواهد العمل" Badge="{Binding SchoolYearBadge}">
+    <ui:PageScaffold.Actions>
+      <Button Content="تحديث" Style="{StaticResource Ui.Button.Toolbar}" Command="{Binding RefreshCommand}" />
+    </ui:PageScaffold.Actions>
+
+    <Grid>
+      <Grid.RowDefinitions>
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="Auto" />
+        <RowDefinition Height="*" />
+        <RowDefinition Height="Auto" />
+      </Grid.RowDefinitions>
+
+      <StackPanel>
+        <TextBlock Text="{Binding LoadError}" Foreground="{DynamicResource Pencil.Danger}"
+                   TextWrapping="Wrap" Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite"
+                   Visibility="{Binding LoadError, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
+        <TextBlock Text="{Binding WriteReason}" Style="{StaticResource Ui.Text.Muted}"
+                   TextWrapping="Wrap" Margin="0,0,0,8"
+                   Visibility="{Binding WriteReason, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
+        <Border Style="{StaticResource Ui.Card}" Margin="0,0,0,16"
+                IsEnabled="{Binding CanWrite}">
+          <StackPanel>
+            <TextBlock Text="إصدار شهادة عمل" Style="{StaticResource Ui.Text.Subtitle}" Margin="0,0,0,8" />
+            <WrapPanel>
+              <ui:FormField Label="التخصص أو الفئة" Width="200" Margin="0,0,12,8">
+                <ComboBox ItemsSource="{Binding Groups}" SelectedItem="{Binding SelectedGroup}"
+                          DisplayMemberPath="Label" AutomationProperties.Name="التخصص أو الفئة" />
+              </ui:FormField>
+              <ui:FormField Label="الموظف(ة)" Width="246" IsRequired="True" Margin="0,0,12,8">
+                <ui:LookupPicker ItemsSource="{Binding Employees}" SelectedItem="{Binding SelectedEmployee, Mode=TwoWay}"
+                                 DisplayMemberPath="Name" SecondaryMemberPath="Details" Placeholder="الاسم أو رقم التأجير"
+                                 AutomationProperties.Name="موظف شهادة العمل" />
+              </ui:FormField>
+              <ui:FormField Label="تاريخ الإصدار" Width="152" IsRequired="True" Margin="0,0,12,8">
+                <DatePicker SelectedDate="{Binding IssueDate}" AutomationProperties.Name="تاريخ إصدار الشهادة" />
+              </ui:FormField>
+              <ui:FormField Label="رقم الشهادة" Width="132" IsRequired="True" Error="{Binding NumberError}" Margin="0,0,12,8">
+                <TextBox Text="{Binding Number, UpdateSourceTrigger=PropertyChanged}" MaxLength="9"
+                         FlowDirection="LeftToRight" AutomationProperties.Name="رقم شهادة العمل" />
+              </ui:FormField>
+              <ui:FormField Label="لغة الشهادة" Width="124" Margin="0,0,12,8">
+                <ComboBox ItemsSource="{Binding Languages}" SelectedValue="{Binding Language}"
+                          SelectedValuePath="Language" DisplayMemberPath="Label" AutomationProperties.Name="لغة الشهادة" />
+              </ui:FormField>
+            </WrapPanel>
+            <WrapPanel Visibility="{Binding IsFrench, Converter={StaticResource Ui.BoolToVisibility}}">
+              <ui:FormField Label="الاسم بالفرنسية على الشهادة" Width="246" IsRequired="True" Margin="0,0,12,8">
+                <TextBox Text="{Binding FrenchName, UpdateSourceTrigger=PropertyChanged}" MaxLength="200"
+                         FlowDirection="LeftToRight" AutomationProperties.Name="الاسم بالفرنسية على الشهادة" />
+              </ui:FormField>
+              <ui:FormField Label="الإطار بالفرنسية" Width="200" Margin="0,0,12,8">
+                <TextBox Text="{Binding FrenchCadre, UpdateSourceTrigger=PropertyChanged}" MaxLength="200" FlowDirection="LeftToRight"
+                         AutomationProperties.Name="الإطار بالفرنسية على الشهادة" />
+              </ui:FormField>
+              <ui:FormField Label="المهمة بالفرنسية" Width="200" Margin="0,0,12,8">
+                <TextBox Text="{Binding FrenchFunction, UpdateSourceTrigger=PropertyChanged}" MaxLength="200" FlowDirection="LeftToRight"
+                         AutomationProperties.Name="المهمة بالفرنسية على الشهادة" />
+              </ui:FormField>
+            </WrapPanel>
+            <Button Content="إصدار ومعاينة الشهادة" Style="{StaticResource Ui.Button.Primary}"
+                    Command="{Binding IssueCommand}" HorizontalAlignment="Left" />
+          </StackPanel>
+        </Border>
+      </StackPanel>
+
+      <WrapPanel Grid.Row="1" Margin="0,0,0,8">
+        <TextBlock Text="سجل الشواهد" Style="{StaticResource Ui.Text.Subtitle}" VerticalAlignment="Center" Margin="0,0,16,4" />
+        <views:StaffDocumentActions DataContext="{Binding RegisterOutputCommand}"
+                                    AutomationProperties.Name="إخراج سجل الشواهد" />
+      </WrapPanel>
+
+      <Grid Grid.Row="2">
+        <DataGrid ItemsSource="{Binding Certificates}" SelectedItem="{Binding SelectedCertificate}"
+                  AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False" SelectionMode="Single"
+                  Visibility="{Binding IsRegisterEmpty, Converter={StaticResource Ui.InverseBoolToVisibility}}"
+                  AutomationProperties.Name="سجل شواهد العمل">
+          <DataGrid.Columns>
+            <DataGridTextColumn Header="رقم الشهادة" Binding="{Binding Reference}"
+                                ElementStyle="{StaticResource Ui.Cell.Number}" Width="126" />
+            <DataGridTextColumn Header="تاريخ الإصدار" Binding="{Binding IssueDate, StringFormat=dd/MM/yyyy}"
+                                ElementStyle="{StaticResource Ui.Cell.Number}" Width="114" />
+            <DataGridTextColumn Header="الاسم الكامل" Binding="{Binding EmployeeName}"
+                                ElementStyle="{StaticResource Ui.Cell.Ellipsis}" Width="2*" MinWidth="150" />
+            <DataGridTextColumn Header="اللغة" Binding="{Binding Language, Converter={StaticResource CertificateLanguageLabel}}" Width="84" />
+            <DataGridTextColumn Header="رقم التأجير" Binding="{Binding Ppr}"
+                                ElementStyle="{StaticResource Ui.Cell.Number}" Width="106" />
+            <DataGridTextColumn Header="البطاقة الوطنية" Binding="{Binding Cin}"
+                                ElementStyle="{StaticResource Ui.Cell.Number}" Width="116" />
+            <DataGridTextColumn Header="الإطار" Binding="{Binding Cadre}"
+                                ElementStyle="{StaticResource Ui.Cell.Ellipsis}" Width="*" MinWidth="128" />
+            <DataGridTextColumn Header="المهمة" Binding="{Binding Function}"
+                                ElementStyle="{StaticResource Ui.Cell.Ellipsis}" Width="*" MinWidth="128" />
+            <DataGridTextColumn Header="تاريخ التوظيف" Binding="{Binding HireDate}"
+                                ElementStyle="{StaticResource Ui.Cell.Number}" Width="118" />
+          </DataGrid.Columns>
+        </DataGrid>
+        <TextBlock Text="لا توجد شواهد عمل مسجلة لهذه السنة." Style="{StaticResource Ui.Text.Muted}"
+                   Margin="16,24,16,16" HorizontalAlignment="Center" VerticalAlignment="Top" TextWrapping="Wrap"
+                   Visibility="{Binding ShowEmptyRegister, Converter={StaticResource Ui.BoolToVisibility}}" />
+      </Grid>
+
+      <WrapPanel Grid.Row="3" Margin="0,12,0,0">
+        <TextBlock Text="الشهادة المحددة" Style="{StaticResource Ui.Text.Label}" VerticalAlignment="Center" Margin="0,0,12,4" />
+        <views:StaffDocumentActions DataContext="{Binding SelectedOutputCommand}"
+                                    AutomationProperties.Name="إخراج الشهادة المحددة" />
+        <Button Content="حذف الشهادة" Style="{StaticResource Ui.Button.DangerOutline.Compact}"
+                Command="{Binding DeleteCommand}" Margin="0,0,8,4" />
+        <Button Content="حذف شواهد السنة" Style="{StaticResource Ui.Button.DangerOutline.Compact}"
+                Command="{Binding DeleteAllCommand}" Margin="0,0,8,4" />
+      </WrapPanel>
+    </Grid>
+  </ui:PageScaffold>
+</UserControl>

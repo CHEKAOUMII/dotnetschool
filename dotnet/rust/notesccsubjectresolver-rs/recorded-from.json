@@ -1,0 +1,15 @@
+{
+  "unit": "src/Pencil2.Application/ImportCenter/NotesCc/NotesCcSubjectResolver.cs",
+  "files": 1,
+  "fingerprint": "aa5a4503395bd583",
+  "loosened": {
+    "float_tolerance": null,
+    "ignore_key_order": false,
+    "messages": false
+  },
+  "cases": 459,
+  "cases_hash": "1c688fb430adaa60",
+  "generated": 459,
+  "dropped": 0,
+  "inapplicable": 0
+}

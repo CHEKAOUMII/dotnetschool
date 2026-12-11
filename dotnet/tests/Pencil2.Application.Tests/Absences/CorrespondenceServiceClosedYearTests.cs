@@ -59,6 +59,7 @@ public sealed class CorrespondenceServiceClosedYearTests
     private sealed class FakeCorrespondenceRepository : ICorrespondenceRepository
     {
         public List<CorrespondenceLetter> Inserted { get; } = [];
+        public List<(long Id, string Year, string Cycle)> MarkedPrinted { get; } = [];
         public List<(string Year, string Cycle)> ListByYearCalls { get; } = [];
         public List<(long StudentId, string Cycle)> ListByStudentCalls { get; } = [];
 
@@ -80,6 +81,10 @@ public sealed class CorrespondenceServiceClosedYearTests
             ]);
         }
 
+        public Task<IReadOnlyList<CorrespondenceRecordYear>> ListRecordYearsByIdsAsync(
+            IReadOnlyCollection<long> letterIds, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<CorrespondenceRecordYear>>([]);
+
         public Task<long> InsertAsync(
             CorrespondenceLetter letter, CancellationToken ct = default)
         {
@@ -87,8 +92,12 @@ public sealed class CorrespondenceServiceClosedYearTests
             return Task.FromResult(101L);
         }
 
-        public Task MarkPrintedAsync(long id, string cycleCode, CancellationToken ct = default) =>
-            Task.CompletedTask;
+        public Task MarkPrintedAsync(
+            long id, string schoolYear, string cycleCode, CancellationToken ct = default)
+        {
+            MarkedPrinted.Add((id, schoolYear, cycleCode));
+            return Task.CompletedTask;
+        }
     }
 
     private static (CorrespondenceService Service, FakeCorrespondenceRepository Repo) CreateService()
@@ -135,6 +144,18 @@ public sealed class CorrespondenceServiceClosedYearTests
     }
 
     [Fact]
+    public async Task MarkPrintedAsyncRefusesClosedYear()
+    {
+        var (service, repo) = CreateService();
+
+        BusinessRuleException ex = await Assert.ThrowsAsync<BusinessRuleException>(() =>
+            service.MarkPrintedAsync(1, ClosedYear));
+
+        Assert.Equal(AcademicWriteGuardErrorCodes.YearClosed, ex.Code);
+        Assert.Empty(repo.MarkedPrinted);
+    }
+
+    [Fact]
     public async Task ListByYearAsyncAllowsReadingClosedYear()
     {
         var (service, repo) = CreateService();
@@ -156,5 +177,37 @@ public sealed class CorrespondenceServiceClosedYearTests
         Assert.Single(results);
         Assert.Equal(10, results[0].StudentId);
         Assert.Equal((10L, ActorCycle), Assert.Single(repo.ListByStudentCalls));
+    }
+
+    [Fact]
+    public async Task SaveBatchAsyncReusesAnExistingLetterAndInsertsOnlyNewDates()
+    {
+        var (service, repo) = CreateService();
+        var existingDate = new DateOnly(2025, 10, 1);
+        var newDate = new DateOnly(2025, 10, 8);
+        CorrespondenceLetter existing = new()
+        {
+            StudentCode = "ST-10",
+            LetterType = "convocation",
+            LetterDate = existingDate,
+            TotalHours = 5,
+            SchoolYear = ActiveYear,
+        };
+        CorrespondenceLetter @new = new()
+        {
+            StudentCode = "ST-10",
+            LetterType = "convocation",
+            LetterDate = newDate,
+            TotalHours = 5,
+            SchoolYear = ActiveYear,
+        };
+
+        IReadOnlyList<long> ids = await service.SaveBatchAsync([existing, @new]);
+
+        Assert.Equal([1L, 101L], ids);
+        CorrespondenceLetter inserted = Assert.Single(repo.Inserted);
+        Assert.Equal(newDate, inserted.LetterDate);
+        Assert.Equal(ActorCycle, inserted.CycleCode);
+        Assert.False(inserted.Printed);
     }
 }

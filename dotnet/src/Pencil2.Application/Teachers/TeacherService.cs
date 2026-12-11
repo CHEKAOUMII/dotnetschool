@@ -4,79 +4,13 @@
 // target policy: soft delete + audit for core records (P0.18).
 
 using Pencil2.Application.Auth;
-using Pencil2.Application.Calendar;
 using Pencil2.Application.Data;
-using Pencil2.Domain.Calendar;
+using Pencil2.Application.ImportCenter;
+using Pencil2.Application.Students;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Teachers;
 
 namespace Pencil2.Application.Teachers;
-
-public sealed record TeacherListItem(
-    int Id,
-    string FullName,
-    string? Ppr,
-    string? Subject,
-    TeacherScopeType Scope,
-    bool NeedsReview,
-    string? FullNameFr = null,
-    string? Cin = null,
-    string? Phone = null,
-    string? Gender = null,
-    string? Cadre = null,
-    string? Grade = null,
-    int? Echelon = null,
-    string? FunctionTitle = null,
-    string? Position = null,
-    string? Statut = null,
-    string? SpecialtySubject = null,
-    string? Source = null,
-    bool SurplusFlag = false,
-    bool IsAssigned = false)
-{
-    /// <summary>Specialty wins over subject (legacy precomputed `_subjectLabel`).</summary>
-    public string? SubjectLabel => TeacherListPredicates.SubjectLabel(SpecialtySubject, Subject);
-
-    public string SourceLabel => TeacherListPredicates.SourceLabel(Source);
-
-    public bool IsSurplus => TeacherListPredicates.IsSurplus(this);
-
-    public bool IsTeachingRole => TeacherListPredicates.IsTeachingRole(FunctionTitle);
-
-    public TeacherGenderKind GenderKind => TeacherListPredicates.ClassifyGender(Gender);
-
-    public bool IsInstitutionWide => Scope == TeacherScopeType.InstitutionWide;
-}
-
-public enum TeacherGenderKind
-{
-    Unknown,
-    Male,
-    Female
-}
-
-public sealed record TeacherUpsert(
-    string FullName,
-    string SchoolYear,
-    string? Ppr,
-    string? Subject,
-    string? FunctionCode,
-    string? Phone,
-    string? Email);
-
-public sealed record TeacherFailure(string Code, string Message);
-
-public interface ITeacherRepository
-{
-    IReadOnlyList<Teacher> List(string schoolYear, CancellationToken ct = default);
-    IReadOnlyList<Teacher> ListActiveForCycle(string schoolYear, string cycleCode, CancellationToken ct = default) => [];
-    Teacher? Find(int id, CancellationToken ct = default);
-    int Add(Teacher teacher, CancellationToken ct = default);
-    void Update(Teacher teacher, CancellationToken ct = default);
-    void Update(Teacher teacher, DateTime? expectedUpdatedAt, CancellationToken ct = default) => Update(teacher, ct);
-    void SoftDelete(int id, CancellationToken ct = default);
-    int SoftDeleteByYear(string schoolYear, CancellationToken ct = default);
-}
 
 public sealed class TeacherService
 {
@@ -98,9 +32,11 @@ public sealed class TeacherService
         _actor = actor;
         _clock = clock ?? TimeProvider.System;
         _unit = unit;
-        _guard = guard ?? new AcademicWriteGuard(actor, () => PermissiveSchoolYearCalendarSnapshot.Instance, _clock);
+        _guard = guard ?? new AcademicWriteGuard(actor, () => null, _clock);
         _correctionStore = correctionStore;
     }
+
+    public bool IsRemote => _repo.IsRemote;
 
     public IReadOnlyList<TeacherListItem> List(string schoolYear, CancellationToken ct = default)
     {
@@ -110,7 +46,7 @@ public sealed class TeacherService
             .Select(t =>
             {
                 var scope = MinistryFunctionClassifier.Classify(t.FunctionCode);
-                var scopeType = string.Equals(t.ScopeType, "institution_wide", StringComparison.Ordinal)
+                var scopeType = string.Equals(t.ScopeType, MinistryFunctionClassifier.ScopeTypes.InstitutionWide, StringComparison.Ordinal)
                     ? TeacherScopeType.InstitutionWide
                     : scope.ScopeType;
                 return new TeacherListItem(
@@ -145,65 +81,179 @@ public sealed class TeacherService
     public IReadOnlyList<TeacherListItem> ReviewQueue(string schoolYear, CancellationToken ct = default) =>
         List(schoolYear, ct).Where(t => t.NeedsReview).ToList();
 
-    public TeacherFailure? Add(TeacherUpsert upsert, CancellationToken ct = default)
+    public Task<TeacherEditorContext> LoadEditorContextAsync(string schoolYear, CancellationToken ct = default)
     {
-        _guard.Require(AcademicWriteIntent.ForYear(Capability.TeachersWrite, upsert.SchoolYear));
-        var failure = Validate(upsert);
-        if (failure is not null)
+        ArgumentNullException.ThrowIfNull(schoolYear);
+        string year = schoolYear.Trim();
+        if (year.Length == 0)
         {
-            return failure;
+            return Task.FromResult(new TeacherEditorContext(null, []));
         }
 
-        var now = _clock.GetUtcNow().UtcDateTime;
-        _repo.Add(new Teacher
-        {
-            SchoolYear = upsert.SchoolYear.Trim(),
-            FullName = upsert.FullName.Trim(),
-            Ppr = BlankToNull(upsert.Ppr),
-            Subject = BlankToNull(upsert.Subject),
-            FunctionCode = BlankToNull(upsert.FunctionCode),
-            Phone = BlankToNull(upsert.Phone),
-            Email = BlankToNull(upsert.Email),
-            CreatedAt = now,
-            UpdatedAt = now
-        }, ct);
-        return null;
+        return Task.Run(() => new TeacherEditorContext(null, _repo.List(year, ct)), ct);
     }
 
-    public TeacherFailure? Update(int id, TeacherUpsert upsert, DateTime? expectedUpdatedAt, CancellationToken ct = default)
+    public Task<TeacherEditorContext> LoadEditorContextAsync(int teacherId, CancellationToken ct = default)
     {
+        return Task.Run(() =>
+        {
+            Teacher? found = _repo.Find(teacherId, ct);
+            IReadOnlyList<Teacher> roster = found is not null && found.DeletedAt is null && !string.IsNullOrWhiteSpace(found.SchoolYear)
+                ? _repo.List(found.SchoolYear, ct)
+                : [];
+            return new TeacherEditorContext(found, roster);
+        }, ct);
+    }
+
+    public TeacherFailure? Add(TeacherUpsert upsert, CancellationToken ct = default) =>
+        AddWithResult(upsert, ct).Failure;
+
+    public TeacherSaveResult AddWithResult(TeacherUpsert upsert, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(upsert);
         _guard.Require(AcademicWriteIntent.ForYear(Capability.TeachersWrite, upsert.SchoolYear));
         var failure = Validate(upsert);
         if (failure is not null)
         {
-            return failure;
+            return TeacherSaveResult.Fail(failure, upsert);
+        }
+
+        TeacherUpsert fields = NormalizeFields(upsert);
+        IReadOnlyList<Teacher> roster = ReadWriteRoster(fields, functionChanged: true, ct);
+        if (HasDuplicatePpr(roster, fields.Ppr, excludedTeacherId: null))
+        {
+            return TeacherSaveResult.Fail(TeacherFailure.DuplicatePpr, fields);
+        }
+
+        TeacherFunctionMetadata function = DeriveFunctionMetadata(fields.FunctionCode, roster);
+        DateTime now = _clock.GetUtcNow().UtcDateTime;
+        var teacher = new Teacher
+        {
+            SchoolYear = fields.SchoolYear,
+            FullName = fields.FullName,
+            Ppr = fields.Ppr,
+            Subject = fields.Subject,
+            FunctionCode = fields.FunctionCode,
+            FunctionTitle = function.FunctionTitle,
+            ScopeType = function.ScopeType,
+            Phone = fields.Phone,
+            Email = fields.Email,
+            Source = TeacherQuery.SourceManual,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+        TeacherFailure? saveFailure = SaveTeacher(() => teacher.Id = _repo.Add(teacher, ct));
+        return saveFailure is null
+            ? new TeacherSaveResult(teacher.Id, teacher.UpdatedAt, fields, null)
+            : TeacherSaveResult.Fail(saveFailure, fields);
+    }
+
+    public TeacherFailure? Update(int id, TeacherUpsert upsert, DateTime? expectedUpdatedAt, CancellationToken ct = default) =>
+        UpdateWithResult(id, upsert, expectedUpdatedAt, ct).Failure;
+
+    public TeacherSaveResult UpdateWithResult(
+        int id, TeacherUpsert upsert, DateTime? expectedUpdatedAt, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(upsert);
+        _guard.Require(AcademicWriteIntent.ForYear(Capability.TeachersWrite, upsert.SchoolYear));
+        var failure = Validate(upsert);
+        if (failure is not null)
+        {
+            return TeacherSaveResult.Fail(failure, upsert);
         }
 
         var existing = _repo.Find(id, ct);
         if (existing is null || existing.DeletedAt is not null)
         {
-            return new TeacherFailure(AffiliationErrors.TeacherNotFound, "الأستاذ غير موجود");
+            return TeacherSaveResult.Fail(new TeacherFailure(AffiliationErrors.TeacherNotFound, "الأستاذ غير موجود"), upsert);
         }
 
-        if (!string.Equals(existing.SchoolYear, upsert.SchoolYear.Trim(), StringComparison.Ordinal))
+        TeacherUpsert fields = NormalizeFields(upsert);
+        if (!string.Equals(existing.SchoolYear, fields.SchoolYear, StringComparison.Ordinal))
         {
-            return new TeacherFailure(AffiliationErrors.SchoolYearMismatch,
-                "السنة الدراسية لا تطابق سنة الأستاذ");
+            return TeacherSaveResult.Fail(
+                new TeacherFailure(AffiliationErrors.SchoolYearMismatch, "السنة الدراسية لا تطابق سنة الأستاذ"),
+                fields);
         }
 
-        existing.FullName = upsert.FullName.Trim();
-        existing.Ppr = BlankToNull(upsert.Ppr);
-        existing.Subject = BlankToNull(upsert.Subject);
-        existing.FunctionCode = BlankToNull(upsert.FunctionCode);
-        existing.Phone = BlankToNull(upsert.Phone);
-        existing.Email = BlankToNull(upsert.Email);
+        bool functionChanged = TeacherFunctionCatalog.HasCodeChanged(existing.FunctionCode, fields.FunctionCode);
+        IReadOnlyList<Teacher> roster = ReadWriteRoster(fields, functionChanged, ct);
+        if (HasDuplicatePpr(roster, fields.Ppr, excludedTeacherId: id))
+        {
+            return TeacherSaveResult.Fail(TeacherFailure.DuplicatePpr, fields);
+        }
+
+        if (functionChanged)
+        {
+            TeacherFunctionMetadata function = DeriveFunctionMetadata(fields.FunctionCode, roster);
+            existing.FunctionTitle = function.FunctionTitle;
+            existing.ScopeType = function.ScopeType;
+        }
+
+        existing.FullName = fields.FullName;
+        existing.Ppr = fields.Ppr;
+        existing.Subject = fields.Subject;
+        existing.FunctionCode = fields.FunctionCode;
+        existing.Phone = fields.Phone;
+        existing.Email = fields.Email;
         existing.UpdatedAt = _clock.GetUtcNow().UtcDateTime;
-        _repo.Update(existing, expectedUpdatedAt, ct);
-        return null;
+        TeacherFailure? saveFailure = SaveTeacher(() => _repo.Update(existing, expectedUpdatedAt, ct));
+        return saveFailure is null
+            ? new TeacherSaveResult(existing.Id, existing.UpdatedAt, fields, null)
+            : TeacherSaveResult.Fail(saveFailure, fields);
+    }
+
+    private static TeacherFailure? SaveTeacher(Action save)
+    {
+        try
+        {
+            save();
+            return null;
+        }
+        catch (BusinessRuleException error) when (error.Code == TeacherFailure.DuplicatePpr.Code)
+        {
+            return TeacherFailure.DuplicatePpr;
+        }
+        catch (RosterArchiveException error)
+        {
+            return new TeacherFailure(RosterArchiveCodes.IdentityConflict,
+                "رقم التأجير مرتبط بسجل أستاذ مؤرشف. افتح السجل المطابق للتحقق منه.", error.MatchId);
+        }
+    }
+
+    private IReadOnlyList<Teacher> ReadWriteRoster(TeacherUpsert fields, bool functionChanged, CancellationToken ct) =>
+        fields.Ppr is not null || (functionChanged && fields.FunctionCode is not null
+            && TeacherFunctionCatalog.GetDefaultTitle(fields.FunctionCode) is null)
+            ? _repo.List(fields.SchoolYear, ct)
+            : [];
+
+    private static TeacherFunctionMetadata DeriveFunctionMetadata(string? functionCode, IReadOnlyList<Teacher> roster) =>
+        new(TeacherFunctionCatalog.ResolveTitle(functionCode, roster),
+            MinistryFunctionClassifier.ToStoredScopeType(functionCode));
+
+    private static bool HasDuplicatePpr(IEnumerable<Teacher> roster, string? ppr, int? excludedTeacherId) =>
+        ppr is not null && roster.Any(t =>
+            t.DeletedAt is null
+            && t.Id != excludedTeacherId
+            && string.Equals(NormalizePpr(t.Ppr), ppr, StringComparison.Ordinal));
+
+    private async Task<TeacherFunctionMetadata?> ReadCorrectionMetadataAsync(
+        TeacherCorrectionSnapshot snapshot, TeacherUpsert fields, CancellationToken ct)
+    {
+        bool functionChanged = TeacherFunctionCatalog.HasCodeChanged(snapshot.FunctionCode, fields.FunctionCode);
+        IReadOnlyList<Teacher> roster = await Task.Run(() => ReadWriteRoster(fields, functionChanged, ct), ct)
+            .ConfigureAwait(false);
+        if (HasDuplicatePpr(roster, fields.Ppr, excludedTeacherId: snapshot.TeacherId))
+        {
+            TeacherFailure failure = TeacherFailure.DuplicatePpr;
+            throw new BusinessRuleException(failure.Message, failure.Code);
+        }
+
+        return functionChanged ? DeriveFunctionMetadata(fields.FunctionCode, roster) : null;
     }
 
     public TeacherFailure? Update(int id, TeacherUpsert upsert, CancellationToken ct = default) =>
-        Update(id, upsert, null, ct);
+        UpdateWithResult(id, upsert, null, ct).Failure;
 
     public TeacherFailure? Delete(int id, CancellationToken ct = default)
     {
@@ -227,9 +277,16 @@ public sealed class TeacherService
     public Task<TeacherFailure?> AddAsync(TeacherUpsert upsert, CancellationToken ct = default) =>
         ExecuteWriteAsync(token => Add(upsert, token), ct);
 
+    public Task<TeacherSaveResult> AddWithResultAsync(TeacherUpsert upsert, CancellationToken ct = default) =>
+        ExecuteWriteAsync(token => AddWithResult(upsert, token), ct);
+
     public Task<TeacherFailure?> UpdateAsync(
         int id, TeacherUpsert upsert, DateTime? expectedUpdatedAt, CancellationToken ct = default) =>
         ExecuteWriteAsync(token => Update(id, upsert, expectedUpdatedAt, token), ct);
+
+    public Task<TeacherSaveResult> UpdateWithResultAsync(
+        int id, TeacherUpsert upsert, DateTime? expectedUpdatedAt, CancellationToken ct = default) =>
+        ExecuteWriteAsync(token => UpdateWithResult(id, upsert, expectedUpdatedAt, token), ct);
 
     public Task<TeacherFailure?> UpdateAsync(
         int id, TeacherUpsert upsert, CancellationToken ct = default) =>
@@ -243,29 +300,31 @@ public sealed class TeacherService
     public async Task<TeacherCorrectionRequest> CaptureCorrectionAsync(
         int id, TeacherUpsert fields, DateTime expectedUpdatedAt, CancellationToken ct = default)
     {
-        TeacherUpsert normalized = NormalizeCorrectionFields(fields);
-        TeacherFailure? failure = Validate(normalized);
+        ArgumentNullException.ThrowIfNull(fields);
+        TeacherFailure? failure = Validate(fields);
         if (failure is not null)
         {
             throw new BusinessRuleException(failure.Message, failure.Code);
         }
 
-        ActorContext actor = RequireCorrectionActor(normalized.SchoolYear);
+        TeacherUpsert normalized = NormalizeFields(fields);
+        ActorContext actor = CorrectionEligibility.RequireHistoricalCorrectionActor(
+            _actor.Current, AcademicWriteIntent.ForYear(Capability.TeachersWrite, normalized.SchoolYear), _clock);
         TeacherCorrectionSnapshot snapshot = await RequireCorrectionSnapshotAsync(id, normalized.SchoolYear, expectedUpdatedAt, actor, ct)
             .ConfigureAwait(false);
+        TeacherFunctionMetadata? function = await ReadCorrectionMetadataAsync(snapshot, normalized, ct)
+            .ConfigureAwait(false);
         return new TeacherCorrectionRequest(id, normalized, expectedUpdatedAt,
-            TeacherCorrection.CycleScope(snapshot.Cycles), string.Empty);
+            TeacherCorrection.CycleScope(snapshot.Cycles), string.Empty) { FunctionMetadata = function };
     }
 
-    public async Task<TeacherFailure?> CorrectHistoricalTeacherAsync(
+    public async Task CorrectHistoricalTeacherAsync(
         TeacherCorrectionRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         ConfirmedCorrection correction = ConfirmedCorrection.Current
             ?? throw new InvalidOperationException("The teacher correction must run inside a confirmed operation.");
-        if (request.Fields != NormalizeCorrectionFields(request.Fields)
-            || !correction.Matches(TeacherCorrection.For(request, correction.Operation.CycleCode))
-            || request.Reason.Trim() != correction.Reason)
+        if (request.Fields is null || request.Reason is null)
         {
             throw new InvalidOperationException("The teacher correction does not match the confirmed operation.");
         }
@@ -276,7 +335,15 @@ public sealed class TeacherService
             throw new BusinessRuleException(failure.Message, failure.Code);
         }
 
-        ActorContext actor = RequireCorrectionActor(request.Fields.SchoolYear);
+        if (request.Fields != NormalizeFields(request.Fields)
+            || !correction.Matches(TeacherCorrection.For(request, correction.Operation.CycleCode))
+            || request.Reason.Trim() != correction.Reason)
+        {
+            throw new InvalidOperationException("The teacher correction does not match the confirmed operation.");
+        }
+
+        ActorContext actor = CorrectionEligibility.RequireHistoricalCorrectionActor(
+            _actor.Current, AcademicWriteIntent.ForYear(Capability.TeachersWrite, request.Fields.SchoolYear), _clock);
         IUnitOfWork unit = _unit ?? throw new InvalidOperationException("Teacher correction requires a unit of work.");
         ITeacherCorrectionStore store = _correctionStore
             ?? throw new InvalidOperationException("Teacher correction persistence is not registered.");
@@ -291,24 +358,15 @@ public sealed class TeacherService
 
             _guard.Require(new AcademicWriteIntent(Capability.TeachersWrite, request.Fields.SchoolYear,
                 Operation: TeacherCorrection.Operation, TeacherId: request.TeacherId));
+            TeacherFunctionMetadata? function = await ReadCorrectionMetadataAsync(snapshot, request.Fields, token)
+                .ConfigureAwait(false);
+            if (request.FunctionMetadata != function)
+            {
+                throw new BusinessRuleException("تغيرت بيانات المهمة؛ أعد تأكيد التصحيح.", "CONCURRENT_CHANGE");
+            }
+
             await store.UpdateAsync(request, token).ConfigureAwait(false);
         }, ct).ConfigureAwait(false);
-        return null;
-    }
-
-    private ActorContext RequireCorrectionActor(string year)
-    {
-        string validatedYear = SchoolYearCalendar.ValidateSchoolYear(year);
-        if (string.CompareOrdinal(validatedYear, SchoolYearCalendar.FromTimeProvider(_clock)) >= 0)
-        {
-            throw new BusinessRuleException("التصحيح مخصص للسنوات السابقة فقط.", AcademicWriteGuardErrorCodes.NonCurrentYear);
-        }
-
-        ActorContext actor = _actor.Current;
-        AccessPolicy.Require(actor, Capability.YearReopen);
-        AccessPolicy.Require(actor, Capability.TeachersWrite);
-        AccessPolicy.RequireCycle(actor);
-        return actor;
     }
 
     private async Task<TeacherCorrectionSnapshot> RequireCorrectionSnapshotAsync(
@@ -335,33 +393,35 @@ public sealed class TeacherService
         return snapshot;
     }
 
-    private static TeacherUpsert NormalizeCorrectionFields(TeacherUpsert fields) =>
-        new(fields.FullName.Trim(), fields.SchoolYear.Trim(), BlankToNull(fields.Ppr), BlankToNull(fields.Subject),
+    private static TeacherUpsert NormalizeFields(TeacherUpsert fields) =>
+        new(fields.FullName.Trim(), fields.SchoolYear.Trim(), NormalizePpr(fields.Ppr), BlankToNull(fields.Subject),
             BlankToNull(fields.FunctionCode), BlankToNull(fields.Phone), BlankToNull(fields.Email));
 
-    private async Task<TeacherFailure?> ExecuteWriteAsync(
-        Func<CancellationToken, TeacherFailure?> write, CancellationToken ct)
+    private static string? NormalizePpr(string? ppr) => PprNormalizer.NormalizeOptional(ppr);
+
+    private async Task<T> ExecuteWriteAsync<T>(
+        Func<CancellationToken, T> write, CancellationToken ct)
     {
-        TeacherFailure? failure = null;
+        T result = default!;
         await Task.Run(
             async () =>
             {
                 if (_unit is null)
                 {
-                    failure = write(ct);
+                    result = write(ct);
                     return;
                 }
 
                 await _unit.ExecuteAsync(
                     token =>
                     {
-                        failure = write(token);
+                        result = write(token);
                         return Task.CompletedTask;
                     },
                     ct).ConfigureAwait(false);
             },
             ct).ConfigureAwait(false);
-        return failure;
+        return result;
     }
 
     private static TeacherFailure? Validate(TeacherUpsert upsert)
@@ -381,263 +441,4 @@ public sealed class TeacherService
 
     private static string? BlankToNull(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-}
-
-/// <summary>
-/// Staff-list filter state. Exact-match filters use the raw stored value; empty
-/// means "all". Option values mirror the legacy select values.
-/// </summary>
-public sealed record TeacherQuery(
-    string Text = "",
-    string Gender = "",
-    string Subject = "",
-    string Cadre = "",
-    string Source = "",
-    string Function = "",
-    bool SurplusOnly = false)
-{
-    public const string GenderMale = "ذكور";
-    public const string GenderFemale = "إناث";
-    public const string FunctionTeaching = "تدريس";
-    public const string FunctionNonTeaching = "غير تدريس";
-    public const string SourceMinistryFile = "agent_xml";
-    public const string SourceFet = "fet";
-    public const string SourceManual = "manual";
-
-    /// <summary>Legacy page size; no sorting in the legacy page.</summary>
-    public const int DefaultPageSize = 20;
-}
-
-/// <summary>Header stat cards, computed over the unfiltered scoped set.</summary>
-public sealed record TeacherStats(
-    int Total,
-    int FromMinistryFile,
-    int Male,
-    int Female,
-    int Surplus);
-
-/// <summary>
-/// Pure staff-list predicates ported from teachers-list.js
-/// (`isSurplusTeacher`, `isMale`/`isFemale`, `isTeachingRole`, `applyFilters`).
-/// </summary>
-public static class TeacherListPredicates
-{
-    public static bool IsSurplus(TeacherListItem teacher)
-    {
-        ArgumentNullException.ThrowIfNull(teacher);
-        if (teacher.SurplusFlag)
-        {
-            return true;
-        }
-
-        string combined = string.Concat(
-            teacher.Position ?? string.Empty, " ",
-            teacher.Statut ?? string.Empty, " ",
-            teacher.FunctionTitle ?? string.Empty).ToLowerInvariant();
-        return combined.Contains("surnombre", StringComparison.Ordinal)
-            || combined.Contains("excédentaire", StringComparison.Ordinal)
-            || combined.Contains("excedentaire", StringComparison.Ordinal)
-            || combined.Contains("فائض", StringComparison.Ordinal);
-    }
-
-    public static bool IsMale(string? gender) => ClassifyGender(gender) == TeacherGenderKind.Male;
-
-    public static bool IsFemale(string? gender) => ClassifyGender(gender) == TeacherGenderKind.Female;
-
-    public static TeacherGenderKind ClassifyGender(string? gender)
-    {
-        string g = gender ?? string.Empty;
-        // Legacy stores "1"/"2" or Arabic labels; a combined "12" must not
-        // satisfy both predicates (M: male/female totals could exceed total).
-        if (g.Contains('1') || g.Contains("ذكر", StringComparison.Ordinal))
-        {
-            return TeacherGenderKind.Male;
-        }
-
-        return g.Contains('2') || g.Contains("أنثى", StringComparison.Ordinal)
-            ? TeacherGenderKind.Female
-            : TeacherGenderKind.Unknown;
-    }
-
-    public static bool IsTeachingRole(string? functionTitle)
-    {
-        string fn = (functionTitle ?? string.Empty).ToLowerInvariant();
-        return fn.Contains("مدرس", StringComparison.Ordinal)
-            || fn.Contains("enseignant", StringComparison.Ordinal)
-            || fn.Contains("surnombre", StringComparison.Ordinal)
-            || fn.Contains("فائض", StringComparison.Ordinal);
-    }
-
-    public static string? SubjectLabel(string? specialtySubject, string? subject)
-    {
-        if (!string.IsNullOrWhiteSpace(specialtySubject))
-        {
-            return specialtySubject;
-        }
-
-        return string.IsNullOrWhiteSpace(subject) ? null : subject;
-    }
-
-    public static string SourceLabel(string? source) => source switch
-    {
-        TeacherQuery.SourceMinistryFile => "الوزارة",
-        TeacherQuery.SourceFet => "FET",
-        _ => "يدوي"
-    };
-
-    public static bool MatchesText(TeacherListItem teacher, string query)
-    {
-        ArgumentNullException.ThrowIfNull(teacher);
-        ArgumentNullException.ThrowIfNull(query);
-        string q = query.Trim().ToLowerInvariant();
-        if (q.Length == 0)
-        {
-            return true;
-        }
-
-        string haystack = string.Join(' ', new[]
-        {
-            teacher.FullName, teacher.FullNameFr, teacher.Ppr, teacher.Subject,
-            teacher.SpecialtySubject, teacher.Phone, teacher.Cin
-        }.Where(s => !string.IsNullOrEmpty(s))).ToLowerInvariant();
-        return haystack.Contains(q, StringComparison.Ordinal);
-    }
-
-    public static bool Matches(TeacherListItem teacher, TeacherQuery query)
-    {
-        ArgumentNullException.ThrowIfNull(teacher);
-        ArgumentNullException.ThrowIfNull(query);
-        if (!MatchesText(teacher, query.Text))
-        {
-            return false;
-        }
-
-        if (query.Cadre.Length > 0
-            && !string.Equals(teacher.Cadre, query.Cadre, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        if (query.Source.Length > 0
-            && !string.Equals(teacher.Source, query.Source, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        if (query.Subject.Length > 0
-            && !string.Equals(teacher.SubjectLabel, query.Subject, StringComparison.Ordinal))
-        {
-            return false;
-        }
-
-        if (string.Equals(query.Gender, TeacherQuery.GenderMale, StringComparison.Ordinal)
-            && !IsMale(teacher.Gender))
-        {
-            return false;
-        }
-
-        if (string.Equals(query.Gender, TeacherQuery.GenderFemale, StringComparison.Ordinal)
-            && !IsFemale(teacher.Gender))
-        {
-            return false;
-        }
-
-        if (string.Equals(query.Function, TeacherQuery.FunctionTeaching, StringComparison.Ordinal)
-            && !teacher.IsTeachingRole)
-        {
-            return false;
-        }
-
-        if (string.Equals(query.Function, TeacherQuery.FunctionNonTeaching, StringComparison.Ordinal)
-            && teacher.IsTeachingRole)
-        {
-            return false;
-        }
-
-        return !query.SurplusOnly || teacher.IsSurplus;
-    }
-
-    public static IReadOnlyList<TeacherListItem> Apply(
-        IEnumerable<TeacherListItem> items, TeacherQuery query)
-    {
-        ArgumentNullException.ThrowIfNull(items);
-        ArgumentNullException.ThrowIfNull(query);
-        return items.Where(t => Matches(t, query)).ToList();
-    }
-
-    public static TeacherStats ComputeStats(IEnumerable<TeacherListItem> items)
-    {
-        ArgumentNullException.ThrowIfNull(items);
-        int total = 0;
-        int agent = 0;
-        int male = 0;
-        int female = 0;
-        int surplus = 0;
-        foreach (TeacherListItem t in items)
-        {
-            total++;
-            if (string.Equals(t.Source, TeacherQuery.SourceMinistryFile, StringComparison.Ordinal))
-            {
-                agent++;
-            }
-
-            if (IsMale(t.Gender))
-            {
-                male++;
-            }
-
-            if (IsFemale(t.Gender))
-            {
-                female++;
-            }
-
-            if (t.IsSurplus)
-            {
-                surplus++;
-            }
-        }
-
-        return new TeacherStats(total, agent, male, female, surplus);
-    }
-
-    public static IReadOnlyList<string> DistinctCadres(IEnumerable<TeacherListItem> items)
-    {
-        ArgumentNullException.ThrowIfNull(items);
-        return items.Select(t => t.Cadre)
-            .Where(c => !string.IsNullOrEmpty(c))
-            .Distinct(StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal)
-            .ToList()!;
-    }
-
-    public static IReadOnlyList<string> DistinctSubjects(IEnumerable<TeacherListItem> items)
-    {
-        ArgumentNullException.ThrowIfNull(items);
-        return items.Select(t => t.SubjectLabel)
-            .Where(s => !string.IsNullOrEmpty(s))
-            .Distinct(StringComparer.Ordinal)
-            .Order(StringComparer.Ordinal)
-            .ToList()!;
-    }
-}
-
-/// <summary>Client-side pager math (legacy `renderTeachersPagination`).</summary>
-public static class TeacherListPaging
-{
-    public static int TotalPages(int count, int pageSize)
-    {
-        int size = Math.Max(1, pageSize);
-        return Math.Max(1, (Math.Max(0, count) + size - 1) / size);
-    }
-
-    public static int ClampPage(int page, int totalPages) =>
-        Math.Clamp(page, 1, Math.Max(1, totalPages));
-
-    public static IReadOnlyList<T> Slice<T>(IReadOnlyList<T> source, int page, int pageSize)
-    {
-        ArgumentNullException.ThrowIfNull(source);
-        int size = Math.Max(1, pageSize);
-        int start = (ClampPage(page, TotalPages(source.Count, size)) - 1) * size;
-        return source.Skip(start).Take(size).ToList();
-    }
 }

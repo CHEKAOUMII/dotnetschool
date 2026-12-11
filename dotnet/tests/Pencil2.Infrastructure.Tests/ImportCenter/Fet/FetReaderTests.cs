@@ -37,6 +37,8 @@ public sealed class FetReaderTests
         Assert.Equal("2A31101110:G1", row.Values["students_all"]);
         Assert.Equal("2A31101110", row.Values["class"]);
         Assert.Equal(CycleCodes.Collegial, row.Values["class_cycle"]);
+        Assert.Equal(CycleCodes.Collegial, row.Values["class_cycles"]);
+        Assert.Equal("known", row.Values["class_cycle_status"]);
         Assert.Equal("Room A", row.Values["room"]);
         Assert.Equal("201", row.Values["activity_id"]);
         Assert.Equal("LANG", row.Values["tag"]);
@@ -60,6 +62,48 @@ public sealed class FetReaderTests
         Assert.Equal("2A31101110", row.Values["students"]);
         Assert.Equal("2A31101110", row.Values["class"]);
         Assert.Equal(CycleCodes.Collegial, row.Values["class_cycle"]);
+    }
+
+    [Fact]
+    public async Task JointActivitySetsAreEachClassifiedWithConflictStatusWhateverTheOrder()
+    {
+        ImportReadResult readResult = await new FetReader().ReadWithMetadataAsync(
+            FixturePath("FetReaderJointConflict", "mini.fet"));
+
+        Assert.Equal(5, readResult.Rows.Count);
+
+        ImportRow joint = readResult.Rows[0];
+        Assert.Equal("2A31101110:G1 + TCSF-1:G1", joint.Values["students_all"]);
+        Assert.Equal(
+            $"{CycleCodes.Collegial} + {CycleCodes.Qualifiant}",
+            joint.Values["class_cycles"]);
+        Assert.Equal("conflict", joint.Values["class_cycle_status"]);
+        Assert.Equal(string.Empty, joint.Values["class_cycle"]);
+
+        ImportRow jointReversed = readResult.Rows[1];
+        Assert.Equal(
+            $"{CycleCodes.Qualifiant} + {CycleCodes.Collegial}",
+            jointReversed.Values["class_cycles"]);
+        Assert.Equal("conflict", jointReversed.Values["class_cycle_status"]);
+        Assert.Equal(string.Empty, jointReversed.Values["class_cycle"]);
+
+        // A shape-valid Massar year is authoritative for its unrecognized group.
+        ImportRow inheritedYear = readResult.Rows[2];
+        Assert.Equal(CycleCodes.Collegial, inheritedYear.Values["class_cycles"]);
+        Assert.Equal("known", inheritedYear.Values["class_cycle_status"]);
+        Assert.Equal(CycleCodes.Collegial, inheritedYear.Values["class_cycle"]);
+        Assert.Equal("XYZ-9", inheritedYear.Values["class"]);
+
+        // `3APIC` is a collegial year, never the `3A` Massar prefix.
+        ImportRow apicYear = readResult.Rows[3];
+        Assert.Equal(CycleCodes.Collegial, apicYear.Values["class_cycles"]);
+        Assert.Equal("known", apicYear.Values["class_cycle_status"]);
+
+        // A Massar qualifiant year over a collegial group is a within-set conflict.
+        ImportRow conflictingSet = readResult.Rows[4];
+        Assert.Equal("conflict", conflictingSet.Values["class_cycles"]);
+        Assert.Equal("conflict", conflictingSet.Values["class_cycle_status"]);
+        Assert.Equal(string.Empty, conflictingSet.Values["class_cycle"]);
     }
 
     [Fact]

@@ -42,6 +42,7 @@ public sealed class GradesSheetsViewModelTests
         public List<(IReadOnlyList<GradeRecord> Records, string? Actor)> Batches { get; } = new();
         public Exception? Failure { get; init; }
         public GradePage Page { get; set; } = new();
+        public IReadOnlyList<GradeWriteResult>? ResultsToReturn { get; set; }
 
         public Task<GradePage> ListAsync(GradeFilter filter, CancellationToken ct = default) =>
             Task.FromResult(Page);
@@ -73,6 +74,19 @@ public sealed class GradesSheetsViewModelTests
             return Task.CompletedTask;
         }
 
+        public async Task<IReadOnlyList<GradeWriteResult>> SaveManyWithResultsAsync(
+            IReadOnlyList<GradeRecord> records, string? actor, CancellationToken ct = default)
+        {
+            if (ResultsToReturn is not null)
+            {
+                Batches.Add((records, actor));
+                return ResultsToReturn;
+            }
+
+            await SaveManyAsync(records, actor, ct).ConfigureAwait(false);
+            return Array.Empty<GradeWriteResult>();
+        }
+
         public Task DeleteAsync(int id, string? actor, string? reason, CancellationToken ct = default) =>
             Task.CompletedTask;
     }
@@ -80,14 +94,35 @@ public sealed class GradesSheetsViewModelTests
     private sealed class FakeStudentRepo : IStudentRepository
     {
         public List<Student> Students { get; } = [];
+        public int ListByYearCalls { get; private set; }
+        public List<string[]> DisplayNameRequests { get; } = [];
+        public int ListSectionLevelsCalls { get; private set; }
 
         public Task<IReadOnlyList<Student>> ListByYearAsync(
-            string schoolYear, string cycleCode, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyList<Student>>(Students);
+            string schoolYear, string cycleCode, CancellationToken ct = default)
+        {
+            ListByYearCalls++;
+            return Task.FromResult<IReadOnlyList<Student>>(Students);
+        }
 
         public Task<(IReadOnlyList<Student> Rows, int Total)> ListPagedAsync(string schoolYear, string cycleCode, int pageSize, int offset, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<Student>> GetActiveCodesAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Student>>(Students);
-        public Task<Student?> GetByCodeAsync(string code, string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+
+        public Task<Student?> GetByCodeAsync(string code, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            throw new NotImplementedException();
+
+        public Task<IReadOnlyList<(string Code, string Name)>> ListDisplayNamesAsync(
+            IReadOnlyCollection<string> codes, string schoolYear, string cycleCode, CancellationToken ct = default)
+        {
+            DisplayNameRequests.Add(codes.ToArray());
+            var requested = new HashSet<string>(codes, StringComparer.OrdinalIgnoreCase);
+            return Task.FromResult<IReadOnlyList<(string Code, string Name)>>(Students
+                .Where(student => student.SchoolYear == schoolYear && student.CycleCode == cycleCode
+                    && student.ArchivedAt is null && requested.Contains(student.Code))
+                .Select(student => (student.Code, student.FullName))
+                .ToArray());
+        }
+
         public Task<Student?> GetByIdAsync(long id, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<Student>> SearchAsync(string schoolYear, string cycleCode, string name, string className, string code, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<long> InsertAsync(Student student, CancellationToken ct = default) => throw new NotImplementedException();
@@ -111,7 +146,25 @@ public sealed class GradesSheetsViewModelTests
         public Task<int> CountTotalAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<(string? Gender, int Count)>> CountByGenderAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<(string? Section, int Count)>> CountBySectionAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
-        public Task<IReadOnlyList<(string Section, string? Level)>> ListSectionLevelsAsync(string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<(string Section, string? Level)>> ListSectionLevelsAsync(string schoolYear, string cycleCode, CancellationToken ct = default)
+        {
+            ListSectionLevelsCalls++;
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var rows = new List<(string Section, string? Level)>();
+            foreach (Student student in Students)
+            {
+                string section = student.Section?.Trim() ?? string.Empty;
+                if (student.ArchivedAt is null && section.Length > 0
+                    && string.Equals(student.SchoolYear, schoolYear, StringComparison.Ordinal)
+                    && string.Equals(student.CycleCode, cycleCode, StringComparison.Ordinal)
+                    && seen.Add(section))
+                {
+                    rows.Add((section, student.Level));
+                }
+            }
+
+            return Task.FromResult<IReadOnlyList<(string Section, string? Level)>>(rows);
+        }
         public Task<IReadOnlyList<string>> ListSchoolYearsAsync(CancellationToken ct = default) => throw new NotImplementedException();
     }
 
@@ -220,6 +273,94 @@ public sealed class GradesSheetsViewModelTests
         Assert.Empty(store.Batches);
         Assert.Equal("db down", viewModel.StatusMessage);
         Assert.False(viewModel.IsBusy);
+    }
+
+    [Fact]
+    public async Task LoadCarriesTheOpenedRevisionIntoTheSaveBatch()
+    {
+        var stamp = new DateTime(2025, 9, 1, 8, 0, 0, DateTimeKind.Utc);
+        GradeRecord loaded = Record(1);
+        loaded.UpdatedAt = stamp;
+        var store = new RecordingGradeStore
+        {
+            Page = new GradePage { Total = 1, Rows = [loaded] },
+        };
+        GradesSheetsViewModel viewModel = ViewModel(store);
+
+        await viewModel.LoadAsync();
+        GradeRowViewModel row = Assert.Single(viewModel.Rows);
+        Assert.Equal(stamp, row.OriginalUpdatedAt);
+
+        row.Grade = 18;
+        await viewModel.SaveAsync();
+
+        GradeRecord saved = Assert.Single(Assert.Single(store.Batches).Records);
+        Assert.Equal(stamp, saved.ExpectedUpdatedAt);
+        Assert.False(saved.ExpectAbsent);
+    }
+
+    [Fact]
+    public async Task SuccessfulSaveRefreshesTheRowRevisionFromTheWriteResult()
+    {
+        var openedStamp = new DateTime(2025, 9, 1, 8, 0, 0, DateTimeKind.Utc);
+        var savedStamp = new DateTime(2025, 9, 1, 9, 30, 0, DateTimeKind.Utc);
+        var savedStamp2 = new DateTime(2025, 9, 1, 10, 15, 0, DateTimeKind.Utc);
+        GradeRecord loaded = Record(1);
+        loaded.UpdatedAt = openedStamp;
+        var store = new RecordingGradeStore
+        {
+            Page = new GradePage { Total = 1, Rows = [loaded] },
+            ResultsToReturn =
+            [
+                new GradeWriteResult(1, GradeImportChangeActions.Update, 15, null, 18, null, savedStamp),
+            ],
+        };
+        GradesSheetsViewModel viewModel = ViewModel(store);
+        await viewModel.LoadAsync();
+        GradeRowViewModel row = Assert.Single(viewModel.Rows);
+
+        row.Grade = 18;
+        await viewModel.SaveAsync();
+
+        Assert.False(row.IsDirty);
+        Assert.Equal(savedStamp, row.OriginalUpdatedAt);
+
+        // A second edit in the same session must send the refreshed revision,
+        // not the stamp from when the sheet was opened.
+        store.ResultsToReturn =
+        [
+            new GradeWriteResult(1, GradeImportChangeActions.Update, 18, null, 19, null, savedStamp2),
+        ];
+        row.Grade = 19;
+        await viewModel.SaveAsync();
+
+        GradeRecord secondSave = Assert.Single(store.Batches[^1].Records);
+        Assert.Equal(savedStamp, secondSave.ExpectedUpdatedAt);
+        Assert.Equal(savedStamp2, row.OriginalUpdatedAt);
+    }
+
+    [Fact]
+    public async Task ConcurrentChangeShowsArabicReloadGuidanceAndKeepsEditsDirty()
+    {
+        var store = new RecordingGradeStore
+        {
+            Failure = new BusinessRuleException(
+                "تم تعديل سجل النقطة في جلسة أخرى؛ يرجى إعادة التحميل.",
+                "CONCURRENT_CHANGE"),
+            Page = new GradePage { Total = 1, Rows = [Record(1)] },
+        };
+        GradesSheetsViewModel viewModel = ViewModel(store);
+        await viewModel.LoadAsync();
+        GradeRowViewModel row = Assert.Single(viewModel.Rows);
+
+        row.Grade = 18;
+        await viewModel.SaveAsync();
+
+        Assert.Equal(
+            "تم تعديل سجل النقطة في جلسة أخرى؛ أعد تحميل كشف النقط ثم حاول مجدداً.",
+            viewModel.StatusMessage);
+        Assert.True(row.IsDirty);
+        Assert.True(viewModel.IsDirty);
     }
 
     [Fact]
@@ -385,6 +526,93 @@ public sealed class GradesSheetsViewModelTests
         Assert.Equal("أحمد المنصوري", row.StudentName);
         Assert.False(row.IsDirty);
         Assert.False(viewModel.IsDirty);
+    }
+
+    [Fact]
+    public async Task LoadResolvesPageNamesByCodeWithoutLoadingWholeRoster()
+    {
+        static GradeRecord GradeRow(int id, string code) => new()
+        {
+            Id = id,
+            SchoolYear = "2025/2026",
+            CycleCode = CycleCodes.Collegial,
+            StudentCode = code,
+            Subject = "Math",
+            Grade = 15,
+        };
+        var store = new RecordingGradeStore
+        {
+            Page = new GradePage
+            {
+                Total = 4,
+                Rows = [GradeRow(1, "S0001"), GradeRow(2, "S0002"), GradeRow(3, "s0001"), GradeRow(4, "S9999")],
+            },
+        };
+        var students = new FakeStudentRepo();
+        students.Students.Add(new Student
+        {
+            Code = "S0001",
+            FullName = "أحمد المنصوري",
+            SchoolYear = "2025/2026",
+            CycleCode = CycleCodes.Collegial,
+        });
+        students.Students.Add(new Student
+        {
+            Code = "S0002",
+            FullName = "اسم مؤرشف لا يظهر",
+            SchoolYear = "2025/2026",
+            CycleCode = CycleCodes.Collegial,
+            ArchivedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+        });
+        students.Students.Add(new Student
+        {
+            Code = "S7777",
+            FullName = "تلميذ خارج الصفحة",
+            SchoolYear = "2025/2026",
+            CycleCode = CycleCodes.Collegial,
+        });
+
+        GradesSheetsViewModel viewModel = ViewModel(store, students: students);
+        await viewModel.LoadAsync();
+
+        Assert.Equal(
+            ["أحمد المنصوري", string.Empty, "أحمد المنصوري", string.Empty],
+            viewModel.Rows.Select(row => row.StudentName).ToArray());
+        Assert.All(viewModel.Rows, row => Assert.False(row.IsDirty));
+        Assert.Equal(0, students.ListByYearCalls);
+        Assert.Equal(["S0001", "S0002", "S9999"], Assert.Single(students.DisplayNameRequests));
+    }
+
+    [Fact]
+    public async Task RefreshFilterOptionsUsesDistinctSectionLevelsWithoutRoster()
+    {
+        // Phase 3 (page-data-loading-plan): section options come from the
+        // distinct section/level projection, not a full-roster read. Archived
+        // students contribute no section, matching the previous roster read.
+        var students = new FakeStudentRepo();
+        students.Students.Add(new Student
+        {
+            Code = "S1", FullName = "أ", Section = "1A",
+            SchoolYear = "2025/2026", CycleCode = CycleCodes.Collegial,
+        });
+        students.Students.Add(new Student
+        {
+            Code = "S2", FullName = "ب", Section = "2A",
+            SchoolYear = "2025/2026", CycleCode = CycleCodes.Collegial,
+        });
+        students.Students.Add(new Student
+        {
+            Code = "S3", FullName = "ج", Section = "3A",
+            SchoolYear = "2025/2026", CycleCode = CycleCodes.Collegial,
+            ArchivedAt = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+        });
+
+        GradesSheetsViewModel viewModel = ViewModel(new RecordingGradeStore(), students: students);
+        await viewModel.RefreshFilterOptionsAsync();
+
+        Assert.Equal(["1A", "2A"], viewModel.SectionOptions.Select(option => option.Code).ToArray());
+        Assert.Equal(0, students.ListByYearCalls);
+        Assert.Equal(1, students.ListSectionLevelsCalls);
     }
 
     [Fact]

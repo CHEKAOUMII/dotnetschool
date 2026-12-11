@@ -10,6 +10,7 @@ using Pencil2.Application.Teachers;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Common;
+using Pencil2.Domain.Grading;
 using Pencil2.Domain.Importing;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
@@ -21,8 +22,7 @@ using Pencil2.Application.StageRules.Packages;
 namespace Pencil2.Infrastructure.Data;
 
 /// <summary>
-/// SaveChanges backstop refusing ordinary writes outside the current school year
-/// and writes to closed current years.
+/// SaveChanges backstop for closed and non-current school years.
 /// Runs inside the <see cref="Pencil2DbContext"/> save overrides, before timestamps are
 /// stamped, so service-guard bypasses (direct repository writes, Visual Studio refactors
 /// that drop a guard call) still fail closed. This is a
@@ -77,6 +77,189 @@ public static class ClosedYearBackstop
             return;
         }
 
+        List<EntityEntry> scoped = CollectScopedEntries(context);
+        if (scoped.Count == 0)
+        {
+            return;
+        }
+
+        ISchoolYearCalendarSnapshot snapshot = RequireSnapshot(snapshotAccessor);
+        EnforceScopedEntries(
+            context,
+            scoped,
+            snapshot,
+            clock ?? TimeProvider.System,
+            ruleSetId => QueryRuleYear(context, ruleSetId));
+    }
+
+    /// <summary>
+    /// Asynchronous counterpart to <see cref="ThrowIfBlocked"/> that resolves untracked
+    /// <see cref="RuleSet"/> years without blocking synchronous database queries.
+    /// </summary>
+    public static async Task ThrowIfBlockedAsync(
+        DbContext context,
+        Func<ISchoolYearCalendarSnapshot?>? snapshotAccessor,
+        TimeProvider? clock = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (snapshotAccessor is null)
+        {
+            return;
+        }
+
+        List<EntityEntry> scoped = CollectScopedEntries(context);
+        if (scoped.Count == 0)
+        {
+            return;
+        }
+
+        Dictionary<int, string> dbRuleYears = await LoadUntrackedRuleYearsAsync(context, scoped, ct).ConfigureAwait(false);
+        ISchoolYearCalendarSnapshot snapshot = RequireSnapshot(snapshotAccessor);
+        EnforceScopedEntries(
+            context,
+            scoped,
+            snapshot,
+            clock ?? TimeProvider.System,
+            ruleSetId => dbRuleYears.GetValueOrDefault(ruleSetId, string.Empty));
+    }
+
+    /// <summary>
+    /// PostgreSQL save-path entry point: collects the pending tracked school years, acquires
+    /// shared transaction-scoped advisory locks + <c>FOR SHARE</c> row locks on <c>school_years</c>,
+    /// and validates against the live post-lock database state.
+    /// </summary>
+    public static async Task ThrowIfBlockedWithAdvisoryLockAsync(
+        Pencil2DbContext context,
+        Func<ISchoolYearCalendarSnapshot?>? snapshotAccessor,
+        TimeProvider? clock = null,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (snapshotAccessor is null)
+        {
+            return;
+        }
+
+        List<EntityEntry> scoped = CollectScopedEntries(context);
+        if (scoped.Count == 0)
+        {
+            return;
+        }
+
+        Dictionary<int, string> dbRuleYears = await LoadUntrackedRuleYearsAsync(context, scoped, ct).ConfigureAwait(false);
+        HashSet<string> affectedYears = new(StringComparer.Ordinal);
+        foreach (EntityEntry entry in scoped)
+        {
+            foreach (string year in EntryYears(context, entry, ruleSetId => dbRuleYears.GetValueOrDefault(ruleSetId, string.Empty)))
+            {
+                if (!string.IsNullOrWhiteSpace(year))
+                {
+                    affectedYears.Add(year.Trim());
+                }
+            }
+        }
+
+        if (affectedYears.Count == 0)
+        {
+            ISchoolYearCalendarSnapshot snapshot = RequireSnapshot(snapshotAccessor);
+            EnforceScopedEntries(
+                context,
+                scoped,
+                snapshot,
+                clock ?? TimeProvider.System,
+                ruleSetId => dbRuleYears.GetValueOrDefault(ruleSetId, string.Empty));
+            return;
+        }
+
+        await EnforceWithAdvisoryLockAsync(
+            context,
+            affectedYears,
+            snapshotAccessor,
+            clock ?? TimeProvider.System,
+            ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Acquires transaction-scoped shared advisory locks for <paramref name="affectedYears"/>
+    /// in deterministic sorted order and re-reads <c>school_years</c> with <c>FOR SHARE</c>
+    /// on PostgreSQL so both <c>READ COMMITTED</c> (via EvalPlanQual) and <c>SERIALIZABLE</c>
+    /// (via <c>40001</c> conflict detection) never pass on a stale pre-lock snapshot.
+    /// </summary>
+    public static async Task EnforceWithAdvisoryLockAsync(
+        Pencil2DbContext context,
+        IEnumerable<string> affectedYears,
+        Func<ISchoolYearCalendarSnapshot?>? snapshotAccessor,
+        TimeProvider clock,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        ArgumentNullException.ThrowIfNull(affectedYears);
+        ArgumentNullException.ThrowIfNull(clock);
+
+        if (snapshotAccessor is null)
+        {
+            return;
+        }
+
+        List<string> normalizedYears = NormalizeAndSortYears(affectedYears);
+        if (normalizedYears.Count == 0)
+        {
+            return;
+        }
+
+        ISchoolYearCalendarSnapshot cachedSnapshot = RequireSnapshot(snapshotAccessor);
+
+        foreach (string year in normalizedYears)
+        {
+            await PostgresAdvisoryLocks.AcquireSharedYearLockAsync(context, year, ct).ConfigureAwait(false);
+        }
+
+        string[] yearFilter = [.. normalizedYears];
+        List<SchoolYearRow> dbRows;
+        if (context.Database.IsNpgsql())
+        {
+            // FOR SHARE forces PostgreSQL to either re-evaluate the latest committed row
+            // (under READ COMMITTED) or abort with 40001 if a concurrent close modified the row
+            // after a SERIALIZABLE/REPEATABLE READ snapshot was taken.
+            dbRows = await context.SchoolYears
+                .FromSqlInterpolated($"SELECT * FROM school_years WHERE school_year = ANY({yearFilter}) FOR SHARE")
+                .AsNoTracking()
+                .ToListAsync(ct)
+                .ConfigureAwait(false);
+        }
+        else
+        {
+            dbRows = await context.SchoolYears
+                .AsNoTracking()
+                .Where(row => yearFilter.Contains(row.SchoolYear))
+                .ToListAsync(ct)
+                .ConfigureAwait(false);
+        }
+
+        ISchoolYearCalendarSnapshot authoritativeSnapshot =
+            new PostLockCalendarSnapshot(dbRows, cachedSnapshot, clock, context.Database.IsNpgsql());
+
+        List<EntityEntry> scoped = CollectScopedEntries(context);
+        if (scoped.Count > 0)
+        {
+            Dictionary<int, string> dbRuleYears = await LoadUntrackedRuleYearsAsync(context, scoped, ct).ConfigureAwait(false);
+            EnforceScopedEntries(
+                context,
+                scoped,
+                authoritativeSnapshot,
+                clock,
+                ruleSetId => dbRuleYears.GetValueOrDefault(ruleSetId, string.Empty));
+        }
+
+        foreach (string year in normalizedYears)
+        {
+            RequireYearWritableOrAuthorized(year, authoritativeSnapshot, clock);
+        }
+    }
+
+    private static List<EntityEntry> CollectScopedEntries(DbContext context)
+    {
         List<EntityEntry> scoped = new();
         foreach (EntityEntry entry in context.ChangeTracker.Entries())
         {
@@ -97,7 +280,7 @@ public static class ClosedYearBackstop
                 continue;
             }
 
-            if (entry.Metadata.FindProperty("SchoolYear") is null && !IsRuleRow(entry))
+            if (entry.Metadata.FindProperty("SchoolYear") is null && !IsRuleRow(entry) && !DependentAcademicScope.HasOwner(entry.Entity))
             {
                 continue;
             }
@@ -105,41 +288,213 @@ public static class ClosedYearBackstop
             scoped.Add(entry);
         }
 
-        if (scoped.Count == 0)
+        return scoped;
+    }
+
+    private static ISchoolYearCalendarSnapshot RequireSnapshot(Func<ISchoolYearCalendarSnapshot?> snapshotAccessor) =>
+        snapshotAccessor() ?? throw new BusinessRuleException(
+            AcademicWriteGuard.DefaultYearClosedReason,
+            AcademicWriteGuardErrorCodes.YearClosed);
+
+    private static void EnforceScopedEntries(
+        DbContext context,
+        List<EntityEntry> scoped,
+        ISchoolYearCalendarSnapshot snapshot,
+        TimeProvider clock,
+        Func<int, string> resolveDbRuleYear)
+    {
+        if (ConfirmedCorrection.Current is null
+            && context is Pencil2DbContext pencilDb
+            && !string.IsNullOrWhiteSpace(pencilDb.SeedProvisioningYear)
+            && IsAllowedInitialSeedProvisioning(pencilDb, scoped, pencilDb.SeedProvisioningYear, resolveDbRuleYear))
         {
             return;
         }
 
-        ISchoolYearCalendarSnapshot? snapshot = snapshotAccessor();
-        if (snapshot is null)
-        {
-            throw new BusinessRuleException(
-                AcademicWriteGuard.DefaultYearClosedReason,
-                AcademicWriteGuardErrorCodes.YearClosed);
-        }
-
         foreach (EntityEntry entry in scoped)
         {
-            foreach (string year in EntryYears(context, entry))
+            foreach (string year in EntryYears(context, entry, resolveDbRuleYear))
             {
-                RequireCurrentYear(year, snapshot, clock ?? TimeProvider.System, entry);
+                RequireCurrentYear(year, snapshot, clock, entry);
             }
         }
+    }
+
+    private static List<string> NormalizeAndSortYears(IEnumerable<string> affectedYears)
+    {
+        List<string> normalized = new();
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        foreach (string rawYear in affectedYears)
+        {
+            string validated;
+            try
+            {
+                validated = SchoolYearCalendar.ValidateSchoolYear(rawYear);
+            }
+            catch (ArgumentException ex)
+            {
+                throw new BusinessRuleException(
+                    AcademicWriteGuard.DefaultYearRequiredReason,
+                    AcademicWriteGuardErrorCodes.InvalidSchoolYear,
+                    ex);
+            }
+
+            if (seen.Add(validated))
+            {
+                normalized.Add(validated);
+            }
+        }
+
+        normalized.Sort(StringComparer.Ordinal);
+        return normalized;
+    }
+
+    private static async Task<Dictionary<int, string>> LoadUntrackedRuleYearsAsync(
+        DbContext context, List<EntityEntry> scoped, CancellationToken ct)
+    {
+        HashSet<int> missingIds = new();
+        foreach (EntityEntry entry in scoped)
+        {
+            if (!IsRuleRow(entry))
+            {
+                continue;
+            }
+
+            CollectMissingRuleSetId(context, entry, current: true, missingIds);
+            if (entry.State == EntityState.Modified)
+            {
+                CollectMissingRuleSetId(context, entry, current: false, missingIds);
+            }
+        }
+
+        if (missingIds.Count == 0)
+        {
+            return new Dictionary<int, string>();
+        }
+
+        int[] ids = [.. missingIds];
+        return await context.Set<RuleSet>()
+            .IgnoreQueryFilters()
+            .AsNoTracking()
+            .Where(set => ids.Contains(set.Id))
+            .ToDictionaryAsync(set => set.Id, set => set.SchoolYear, ct)
+            .ConfigureAwait(false);
+    }
+
+    private static void CollectMissingRuleSetId(
+        DbContext context, EntityEntry entry, bool current, HashSet<int> missingIds)
+    {
+        PropertyEntry property = entry.Property("RuleSetId");
+        object? id = current ? property.CurrentValue : property.OriginalValue;
+        if (id is not int ruleSetId)
+        {
+            return;
+        }
+
+        bool tracked = context.ChangeTracker.Entries<RuleSet>()
+            .Any(candidate => Equals(candidate.Property(nameof(RuleSet.Id)).CurrentValue, id));
+        if (!tracked)
+        {
+            missingIds.Add(ruleSetId);
+        }
+    }
+
+    private static string QueryRuleYear(DbContext context, int ruleSetId) =>
+        context.Set<RuleSet>().IgnoreQueryFilters().AsNoTracking()
+            .Where(set => set.Id == ruleSetId).Select(set => set.SchoolYear).SingleOrDefault() ?? string.Empty;
+
+    private static bool IsAllowedInitialSeedProvisioning(
+        Pencil2DbContext db, List<EntityEntry> scoped, string seedYear, Func<int, string> resolveDbRuleYear)
+    {
+        foreach (EntityEntry entry in scoped)
+        {
+            switch (entry.Entity)
+            {
+                case RuleSet set:
+                    if (!string.Equals(set.SchoolYear, seedYear, StringComparison.Ordinal)
+                        || set.SeedVersion is null
+                        || !string.Equals(set.CreatedBy, "system", StringComparison.Ordinal))
+                    {
+                        return false;
+                    }
+
+                    bool isInitialDraft = entry.State == EntityState.Added
+                        && string.Equals(set.Status, "draft", StringComparison.Ordinal);
+                    bool isInitialPublish = entry.State == EntityState.Modified
+                        && string.Equals((string?)entry.Property(nameof(RuleSet.SchoolYear)).OriginalValue, seedYear, StringComparison.Ordinal)
+                        && string.Equals((string?)entry.Property(nameof(RuleSet.Status)).OriginalValue, "draft", StringComparison.Ordinal)
+                        && string.Equals(set.Status, RuleSetStatuses.Active, StringComparison.Ordinal);
+                    if (!isInitialDraft && !isInitialPublish)
+                    {
+                        return false;
+                    }
+                    break;
+
+                case CoefficientRule coeff:
+                    if (entry.State != EntityState.Added
+                        || coeff.Source != RuleSource.Official
+                        || !string.Equals(RuleYear(db, entry, current: true, resolveDbRuleYear), seedYear, StringComparison.Ordinal))
+                    {
+                        return false;
+                    }
+                    break;
+
+                case ExamCountRule count:
+                    if (entry.State != EntityState.Added
+                        || count.Source != RuleSource.Official
+                        || !string.Equals(RuleYear(db, entry, current: true, resolveDbRuleYear), seedYear, StringComparison.Ordinal))
+                    {
+                        return false;
+                    }
+                    break;
+
+                case SubjectWeightRule weight:
+                    if (entry.State != EntityState.Added
+                        || weight.Source != RuleSource.Official
+                        || !string.Equals(RuleYear(db, entry, current: true, resolveDbRuleYear), seedYear, StringComparison.Ordinal))
+                    {
+                        return false;
+                    }
+                    break;
+
+                default:
+                    return false;
+            }
+        }
+
+        return true;
     }
 
     private static bool IsRuleRow(EntityEntry entry) =>
         entry.Entity is CoefficientRule or ExamCountRule or SubjectWeightRule;
 
-    private static IEnumerable<string> EntryYears(DbContext context, EntityEntry entry)
+    private static IEnumerable<string> EntryYears(
+        DbContext context, EntityEntry entry, Func<int, string> resolveDbRuleYear)
     {
-        yield return IsRuleRow(entry) ? RuleYear(context, entry, current: true) : ReadYear(entry, current: true);
+        if (DependentAcademicScope.HasOwner(entry.Entity))
+        {
+            yield return DependentAcademicScope.OwnerYear(context, entry, entry.State != EntityState.Deleted) ?? string.Empty;
+            if (entry.State == EntityState.Modified)
+            {
+                yield return DependentAcademicScope.OwnerYear(context, entry, current: false) ?? string.Empty;
+            }
+
+            yield break;
+        }
+
+        yield return IsRuleRow(entry)
+            ? RuleYear(context, entry, current: true, resolveDbRuleYear)
+            : ReadYear(entry, current: true);
         if (entry.State == EntityState.Modified)
         {
-            yield return IsRuleRow(entry) ? RuleYear(context, entry, current: false) : ReadYear(entry, current: false);
+            yield return IsRuleRow(entry)
+                ? RuleYear(context, entry, current: false, resolveDbRuleYear)
+                : ReadYear(entry, current: false);
         }
     }
 
-    private static string RuleYear(DbContext context, EntityEntry entry, bool current)
+    private static string RuleYear(
+        DbContext context, EntityEntry entry, bool current, Func<int, string> resolveDbRuleYear)
     {
         PropertyEntry property = entry.Property("RuleSetId");
         object? id = current ? property.CurrentValue : property.OriginalValue;
@@ -151,8 +506,7 @@ public static class ClosedYearBackstop
         }
 
         return id is int ruleSetId
-            ? context.Set<RuleSet>().IgnoreQueryFilters().AsNoTracking()
-                .Where(set => set.Id == ruleSetId).Select(set => set.SchoolYear).SingleOrDefault() ?? string.Empty
+            ? resolveDbRuleYear(ruleSetId)
             : string.Empty;
     }
 
@@ -290,21 +644,15 @@ public static class ClosedYearBackstop
         if (year != currentYear)
         {
             if (string.CompareOrdinal(year, currentYear) < 0
-                && ConfirmedCorrection.Current is { } correction
-                && IsConfirmedEffect(entry.Context, entry, correction))
+                && ((ConfirmedCorrection.Current is { } correction
+                    && IsConfirmedEffect(entry.Context, entry, correction))
+                    || (IsRosterOrGradeWrite(entry)
+                        && snapshot.GetState(year, clock.GetLocalNow()) == SchoolYearState.Reopened)))
             {
                 return;
             }
 
-            if (snapshot.IsClosed(year))
-            {
-                throw new BusinessRuleException(
-                    AcademicWriteGuard.DefaultYearClosedReason, AcademicWriteGuardErrorCodes.YearClosed);
-            }
-
-            throw new BusinessRuleException(
-                "لا يسمح بتعديل سنة غير السنة الدراسية الحالية دون تصحيح مصرح به.",
-                AcademicWriteGuardErrorCodes.NonCurrentYear);
+            ThrowClosedOrNonCurrent(year, snapshot);
         }
 
         if (snapshot.IsClosed(year))
@@ -314,10 +662,155 @@ public static class ClosedYearBackstop
         }
     }
 
+    private static void RequireYearWritableOrAuthorized(
+        string year, ISchoolYearCalendarSnapshot snapshot, TimeProvider clock)
+    {
+        string currentYear = SchoolYearCalendar.FromTimeProvider(clock);
+        if (year != currentYear)
+        {
+            if (string.CompareOrdinal(year, currentYear) < 0)
+            {
+                if (ConfirmedCorrection.Current is { } correction)
+                {
+                    correction.RequireValid();
+                    if (string.Equals(correction.Operation.SchoolYear, year, StringComparison.Ordinal))
+                    {
+                        return;
+                    }
+                }
+
+                if (snapshot.GetState(year, clock.GetLocalNow()) == SchoolYearState.Reopened)
+                {
+                    return;
+                }
+            }
+
+            ThrowClosedOrNonCurrent(year, snapshot);
+        }
+
+        if (snapshot.IsClosed(year))
+        {
+            throw new BusinessRuleException(
+                AcademicWriteGuard.DefaultYearClosedReason, AcademicWriteGuardErrorCodes.YearClosed);
+        }
+    }
+
+    private static void ThrowClosedOrNonCurrent(string year, ISchoolYearCalendarSnapshot snapshot)
+    {
+        if (snapshot.IsClosed(year))
+        {
+            throw new BusinessRuleException(
+                AcademicWriteGuard.DefaultYearClosedReason, AcademicWriteGuardErrorCodes.YearClosed);
+        }
+
+        throw new BusinessRuleException(
+            "لا يسمح بتعديل سنة غير السنة الدراسية الحالية دون تصحيح مصرح به.",
+            AcademicWriteGuardErrorCodes.NonCurrentYear);
+    }
+
+    private static SchoolYearCalendar MapToCalendar(SchoolYearRow row) =>
+        new(
+            SchoolYear: row.SchoolYear,
+            StartDate: row.StartDate,
+            EndDate: row.EndDate,
+            ClosedAt: row.ClosedAt,
+            ReopenedByUserId: row.ReopenedByUserId,
+            ReopenedAt: row.ReopenedAt,
+            ReopenUntil: row.ReopenUntil,
+            ReopenReason: row.ReopenReason,
+            Id: row.Id,
+            PersistedState: row.State);
+
+    private static bool IsRosterOrGradeWrite(EntityEntry entry)
+    {
+        if (entry.State is not (EntityState.Added or EntityState.Modified))
+        {
+            return false;
+        }
+
+        return entry.Entity switch
+        {
+            Student student => student.DeletedAt is null,
+            GradeRecord grade => grade.DeletedAt is null,
+            Section section => section.DeletedAt is null,
+            GradeImportBatch batch => batch.UndoneAt is null,
+            _ => false,
+        };
+    }
+
     private static string ReadYear(EntityEntry entry, bool current)
     {
         PropertyEntry property = entry.Property("SchoolYear");
         object? value = current ? property.CurrentValue : property.OriginalValue;
         return value as string ?? string.Empty;
+    }
+
+    private sealed class PostLockCalendarSnapshot : ISchoolYearCalendarSnapshot
+    {
+        private readonly ISchoolYearCalendarSnapshot _fallbackSnapshot;
+        private readonly SchoolYearCalendarSnapshot _dbSnapshot;
+        private readonly HashSet<string> _dbYears;
+        private readonly bool _dbAuthoritativeWhenMissing;
+        private readonly IReadOnlyList<SchoolYearCalendar> _mergedYears;
+
+        public PostLockCalendarSnapshot(
+            IReadOnlyCollection<SchoolYearRow> dbRows,
+            ISchoolYearCalendarSnapshot fallbackSnapshot,
+            TimeProvider clock,
+            bool dbAuthoritativeWhenMissing)
+        {
+            _fallbackSnapshot = fallbackSnapshot;
+            _dbAuthoritativeWhenMissing = dbAuthoritativeWhenMissing;
+            _dbYears = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+            List<SchoolYearCalendar> dbCalendars = new(dbRows.Count);
+            Dictionary<string, SchoolYearCalendar> byYear = new(StringComparer.OrdinalIgnoreCase);
+            foreach (SchoolYearRow row in dbRows)
+            {
+                SchoolYearCalendar mapped = MapToCalendar(row);
+                _dbYears.Add(row.SchoolYear);
+                dbCalendars.Add(mapped);
+                byYear[row.SchoolYear] = mapped;
+            }
+
+            _dbSnapshot = new SchoolYearCalendarSnapshot(dbCalendars, clock);
+
+            List<SchoolYearCalendar> merged = new(dbCalendars);
+            if (!dbAuthoritativeWhenMissing)
+            {
+                foreach (SchoolYearCalendar existing in fallbackSnapshot.Years)
+                {
+                    if (!byYear.ContainsKey(existing.SchoolYear))
+                    {
+                        merged.Add(existing);
+                    }
+                }
+            }
+
+            _mergedYears = merged;
+        }
+
+        public IReadOnlyList<SchoolYearCalendar> Years => _mergedYears;
+
+        public SchoolYearCalendar? FindYear(string schoolYear) =>
+            UseDb(schoolYear) ? _dbSnapshot.FindYear(schoolYear) : _fallbackSnapshot.FindYear(schoolYear);
+
+        public SchoolYearState GetState(string schoolYear, DateTimeOffset? now = null) =>
+            UseDb(schoolYear) ? _dbSnapshot.GetState(schoolYear, now) : _fallbackSnapshot.GetState(schoolYear, now);
+
+        public bool IsWritable(string schoolYear, DateTimeOffset? now = null) =>
+            UseDb(schoolYear) ? _dbSnapshot.IsWritable(schoolYear, now) : _fallbackSnapshot.IsWritable(schoolYear, now);
+
+        public bool IsClosed(string schoolYear) =>
+            UseDb(schoolYear) ? _dbSnapshot.IsClosed(schoolYear) : _fallbackSnapshot.IsClosed(schoolYear);
+
+        public string ResolveDefaultYear(string? storedYear, DateTimeOffset? now = null, string? fallbackYear = null) =>
+            _dbAuthoritativeWhenMissing
+                ? _dbSnapshot.ResolveDefaultYear(storedYear, now, fallbackYear)
+                : _fallbackSnapshot.ResolveDefaultYear(storedYear, now, fallbackYear);
+
+        private bool UseDb(string schoolYear) =>
+            (!string.IsNullOrWhiteSpace(schoolYear) && _dbYears.Contains(schoolYear.Trim()))
+            || _dbAuthoritativeWhenMissing;
     }
 }

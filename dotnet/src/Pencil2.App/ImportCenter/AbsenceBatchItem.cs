@@ -1,6 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using Pencil2.App.Services;
 using Pencil2.Application.ImportCenter;
+using Pencil2.Application.ImportCenter.Absences;
 
 namespace Pencil2.App.ImportCenter;
 
@@ -29,6 +30,14 @@ public sealed class AbsenceBatchItem : ObservableObject
     private ImportStageToken? _stageToken;
     private ImportFailure? _failure;
     private ImportCommitResult? _commitResult;
+    private MassarAbsenceIdentity? _identity;
+    private string? _sourceSha256;
+    private string _groupKey = string.Empty;
+    private string _groupYear = string.Empty;
+    private string _groupCycleCode = string.Empty;
+    private string _groupCycleLabel = string.Empty;
+    private bool _isInActiveGroup;
+    private DestinationSwitch? _switchTarget;
 
     public AbsenceBatchItem(string path, DateTime modifiedTimeUtc, ILocalizer? localizer = null)
     {
@@ -42,6 +51,7 @@ public sealed class AbsenceBatchItem : ObservableObject
     public string Path { get; }
     public string FileName { get; }
     public DateTime ModifiedTimeUtc { get; }
+    internal AbsenceBatchItem? DuplicateOf { get; set; }
 
     public string Layout
     {
@@ -100,6 +110,7 @@ public sealed class AbsenceBatchItem : ObservableObject
         AbsenceBatchStatus.Blocked => "Import_Batch_Status_Blocked",
         AbsenceBatchStatus.Duplicate => "Import_Batch_Status_Duplicate",
         AbsenceBatchStatus.Committed => "Import_Batch_Status_Committed",
+        AbsenceBatchStatus.Failed when Failure is { OutcomeConfirmed: false } => "Import_Attempt_Started",
         AbsenceBatchStatus.Failed => "Import_Batch_Status_Failed",
         AbsenceBatchStatus.Skipped => "Import_Batch_Status_Skipped",
         _ => "Import_Batch_Status_Pending",
@@ -111,7 +122,7 @@ public sealed class AbsenceBatchItem : ObservableObject
         AbsenceBatchStatus.Blocked => _localizer?.GetString("Import_Batch_Status_Blocked") ?? "مرفوض",
         AbsenceBatchStatus.Duplicate => _localizer?.GetString("Import_Batch_Status_Duplicate") ?? "مكرر",
         AbsenceBatchStatus.Committed => _localizer?.GetString("Import_Batch_Status_Committed") ?? "تم الاستيراد",
-        AbsenceBatchStatus.Failed => _localizer?.GetString("Import_Batch_Status_Failed") ?? "فشل",
+        AbsenceBatchStatus.Failed => _localizer?.GetString(StatusKey) ?? "فشل",
         AbsenceBatchStatus.Skipped => "تم التجاهل",
         _ => _localizer?.GetString("Import_Batch_Status_Pending") ?? "قيد الانتظار",
     };
@@ -147,5 +158,122 @@ public sealed class AbsenceBatchItem : ObservableObject
     {
         get => _commitResult;
         set => SetProperty(ref _commitResult, value);
+    }
+
+    /// <summary>
+    /// Header identity captured by the identity probe before any preview. Null
+    /// when the probe is unavailable or refused this file (L4/unknown template).
+    /// </summary>
+    public MassarAbsenceIdentity? Identity
+    {
+        get => _identity;
+        private set => SetProperty(ref _identity, value);
+    }
+
+    /// <summary>
+    /// Workbook fingerprint captured by the probe. A staged preview is accepted
+    /// only when its source fingerprint matches this value.
+    /// </summary>
+    public string? SourceSha256
+    {
+        get => _sourceSha256;
+        private set => SetProperty(ref _sourceSha256, value);
+    }
+
+    /// <summary>(Data school year, cycle) group key from the probed destination.</summary>
+    public string GroupKey
+    {
+        get => _groupKey;
+        private set => SetProperty(ref _groupKey, value);
+    }
+
+    public string GroupYear
+    {
+        get => _groupYear;
+        private set => SetProperty(ref _groupYear, value);
+    }
+
+    public string GroupCycleCode
+    {
+        get => _groupCycleCode;
+        private set => SetProperty(ref _groupCycleCode, value);
+    }
+
+    public string GroupCycleLabel
+    {
+        get => _groupCycleLabel;
+        private set => SetProperty(ref _groupCycleLabel, value);
+    }
+
+    /// <summary>True when this file belongs to the group staged for the current destination.</summary>
+    public bool IsInActiveGroup
+    {
+        get => _isInActiveGroup;
+        set => SetProperty(ref _isInActiveGroup, value);
+    }
+
+    /// <summary>
+    /// Destination this file belongs to when it differs from the session —
+    /// either synthesized from the probed group or taken from a preview
+    /// failure's <see cref="ImportFailure.Switch"/>.
+    /// </summary>
+    public DestinationSwitch? SwitchTarget
+    {
+        get => _switchTarget;
+        set
+        {
+            if (SetProperty(ref _switchTarget, value))
+            {
+                OnPropertyChanged(nameof(TargetText));
+                OnPropertyChanged(nameof(HasTargetGuidance));
+            }
+        }
+    }
+
+    /// <summary>Readable destination guidance (switch target preferred over probed group).</summary>
+    public string TargetText
+    {
+        get
+        {
+            string year = SwitchTarget?.TargetSchoolYear ?? GroupYear;
+            string label = SwitchTarget?.TargetCycleLabelAr ?? GroupCycleLabel;
+            if (string.IsNullOrWhiteSpace(year) && string.IsNullOrWhiteSpace(label))
+            {
+                label = GroupCycleCode;
+            }
+
+            year = year?.Trim() ?? string.Empty;
+            label = label?.Trim() ?? string.Empty;
+            if (year.Length == 0)
+            {
+                return label;
+            }
+
+            if (label.Length == 0)
+            {
+                return year;
+            }
+
+            return _localizer?.GetString("Import_Switch_Target", year, label) ?? $"{year} · {label}";
+        }
+    }
+
+    public bool HasTargetGuidance => TargetText.Length > 0;
+
+    public void SetIdentity(MassarAbsenceIdentity identity, string? sourceSha256)
+    {
+        ArgumentNullException.ThrowIfNull(identity);
+        Identity = identity;
+        SourceSha256 = sourceSha256;
+    }
+
+    public void SetGroup(string groupKey, string groupYear, string groupCycleCode, string groupCycleLabel)
+    {
+        GroupKey = groupKey;
+        GroupYear = groupYear;
+        GroupCycleCode = groupCycleCode;
+        GroupCycleLabel = groupCycleLabel;
+        OnPropertyChanged(nameof(TargetText));
+        OnPropertyChanged(nameof(HasTargetGuidance));
     }
 }

@@ -10,6 +10,7 @@ using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Settings;
+using Pencil2.App.Settings.Views;
 using Pencil2.App.Students;
 using Pencil2.App.Tests.TestDoubles;
 using Pencil2.App.Tests.TestSupport;
@@ -340,6 +341,85 @@ public sealed class SchoolIdentityImageAndPreviewTests
     }
 
     [Fact]
+    public async Task SlidersResizeTheImageCardsAndSaveTheThreeIndependentScales()
+    {
+        string png = Convert.ToBase64String(WpfTestApp.Run(() => CreateTransparentPngBytes(36, 36)));
+        var store = new FakeSchoolIdentityStore
+        {
+            Current = SchoolIdentity.Defaults with
+            {
+                SchoolName = "ثانوية الفارابي",
+                MinistryLogoBase64 = png,
+                LogoBase64 = png,
+                SealBase64 = png,
+            },
+        };
+        var actor = new FakeActorProvider(new ActorContext(1, "college", new HashSet<string> { "admin" }));
+
+        await WpfTestApp.Run(async () =>
+        {
+            using var vm = new SchoolIdentityViewModel(store, actor, new FakeUserPrompts(), new RecordingErrorSink());
+            await vm.LoadAsync();
+            var view = new SchoolIdentityView { DataContext = vm };
+            var bounds = new Size(1500, 900);
+            ArrangeView();
+
+            SetSlider("حجم شعار الوزارة", 400);
+            SetSlider("حجم شعار المؤسسة", 225);
+            SetSlider("حجم طابع المؤسسة", 180);
+            Assert.Equal(400, vm.MinistryLogoScale);
+            Assert.Equal(225, vm.LogoScale);
+            Assert.Equal(180, vm.SealScale);
+            ArrangeView();
+
+            Assert.Equal(320, CardImage("معاينة شعار الوزارة").ActualWidth, 0);
+            Assert.Equal(180, CardImage("معاينة شعار المؤسسة").ActualWidth, 0);
+            Assert.Equal(130, CardImage("معاينة طابع المؤسسة").ActualWidth, 0);
+            Assert.Equal(100, store.Current.MinistryLogoScale);
+            Assert.Equal(100, store.Current.LogoScale);
+            Assert.Equal(100, store.Current.SealScale);
+
+            await vm.SaveAsync();
+            var branding = DocumentBrandingSnapshot.FromIdentity(await store.GetAsync());
+            Assert.Equal(400, branding.MinistryLogoScale);
+            Assert.Equal(225, branding.InstitutionLogoScale);
+            Assert.Equal(180, branding.SealScale);
+
+            await vm.LoadAsync();
+            Assert.Equal(400, vm.MinistryLogoScale);
+            Assert.Equal(225, vm.LogoScale);
+            Assert.Equal(180, vm.SealScale);
+
+            void ArrangeView()
+            {
+                view.Measure(bounds);
+                view.Arrange(new Rect(bounds));
+                view.UpdateLayout();
+            }
+            void SetSlider(string name, double value) => VisualElements<Slider>(view)
+                .Single(slider => System.Windows.Automation.AutomationProperties.GetName(slider) == name)
+                .SetCurrentValue(Slider.ValueProperty, value);
+            Image CardImage(string name) => VisualElements<Image>(view)
+                .Single(image => System.Windows.Automation.AutomationProperties.GetName(image) == name);
+        });
+    }
+
+    private static IEnumerable<T> VisualElements<T>(DependencyObject root) where T : DependencyObject
+    {
+        if (root is T element)
+        {
+            yield return element;
+        }
+        for (int index = 0; index < VisualTreeHelper.GetChildrenCount(root); index++)
+        {
+            foreach (T child in VisualElements<T>(VisualTreeHelper.GetChild(root, index)))
+            {
+                yield return child;
+            }
+        }
+    }
+
+    [Fact]
     public async Task ChoosingCancelingFailingAndRemovingAssetsMaintainsDraftStateAndSavedIsolation()
     {
         byte[] ministryPng = WpfTestApp.Run(() => CreateTransparentPngBytes(36, 36));
@@ -533,6 +613,67 @@ public sealed class SchoolIdentityImageAndPreviewTests
             Assert.NotNull(vm.MinistryLogoPreview);
             Assert.True(vm.DraftSnapshot.HasMinistryLogo);
         });
+    }
+
+    [Fact]
+    public async Task SaveAsyncNotifiesScaleAndPreviewSizePropertiesAndHidesSchoolYearMutation()
+    {
+        var actor = new FakeActorProvider(new ActorContext(1, "college", new HashSet<string> { "admin" }));
+        var store = new FakeSchoolIdentityStore();
+        await WpfTestApp.Run(async () =>
+        {
+            var vm = new SchoolIdentityViewModel(store, actor, new FakeUserPrompts(), new RecordingErrorSink());
+            await vm.LoadAsync();
+
+            List<string?> changed = [];
+            vm.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+            await vm.SaveAsync();
+
+            Assert.Contains(nameof(SchoolIdentityViewModel.MinistryLogoScale), changed);
+            Assert.Contains(nameof(SchoolIdentityViewModel.MinistryLogoPreviewSize), changed);
+            Assert.Contains(nameof(SchoolIdentityViewModel.SealScale), changed);
+            Assert.Contains(nameof(SchoolIdentityViewModel.SealPreviewSize), changed);
+            Assert.Contains(nameof(SchoolIdentityViewModel.LogoScale), changed);
+            Assert.Contains(nameof(SchoolIdentityViewModel.LogoPreviewSize), changed);
+            Assert.Null(typeof(SchoolIdentityViewModel).GetProperty("SchoolYearError"));
+            Assert.True(typeof(SchoolIdentityViewModel).GetProperty(nameof(SchoolIdentityViewModel.SchoolYear))!.SetMethod?.IsPrivate);
+        });
+    }
+
+    [Fact]
+    public async Task LoadAsyncAndSaveAsyncDoNotReportCancellationToErrorSink()
+    {
+        var actor = new FakeActorProvider(new ActorContext(1, "college", new HashSet<string> { "admin" }));
+        var store = new CancelingSchoolIdentityStore();
+        var errors = new RecordingErrorSink();
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        await WpfTestApp.Run(async () =>
+        {
+            var vm = new SchoolIdentityViewModel(store, actor, new FakeUserPrompts(), errors);
+
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => vm.LoadAsync(cts.Token));
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => vm.SaveAsync(cts.Token));
+
+            Assert.Empty(errors.Reported);
+        });
+    }
+
+    private sealed class CancelingSchoolIdentityStore : ISchoolIdentityStore
+    {
+        public Task<SchoolIdentity> GetAsync(CancellationToken ct = default)
+        {
+            ct.ThrowIfCancellationRequested();
+            return Task.FromResult(SchoolIdentity.Defaults);
+        }
+
+        public Task SaveAsync(SchoolIdentity identity, CancellationToken ct = default)
+        {
+            ct.ThrowIfCancellationRequested();
+            return Task.CompletedTask;
+        }
     }
 
     private static byte[] CreateJpegBytes(int width, int height)

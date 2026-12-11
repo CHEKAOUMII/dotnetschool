@@ -15,7 +15,10 @@ public sealed class ImportBatchEntityConfiguration : IEntityTypeConfiguration<Im
 {
     public void Configure(EntityTypeBuilder<ImportBatch> builder)
     {
-        builder.ToTable("import_batches");
+        builder.ToTable("import_batches", t =>
+            t.HasCheckConstraint(
+                "CK_import_batches_grade_batch_scope",
+                "grade_batch_id IS NULL OR (school_year IS NOT NULL AND cycle_code IS NOT NULL)"));
         builder.HasKey(e => e.Id);
         builder.Property(e => e.Id).HasColumnName("id").ValueGeneratedOnAdd();
         builder.Property(e => e.ActorUserId).HasColumnName("actor_user_id").IsRequired();
@@ -41,13 +44,17 @@ public sealed class ImportBatchEntityConfiguration : IEntityTypeConfiguration<Im
 
         builder.HasIndex(e => new { e.SchoolYear, e.CycleCode, e.StartedAtUtc })
             .HasDatabaseName("ix_import_batches_school_year_cycle_code_started_at_utc");
+        builder.HasIndex(e => e.GradeBatchId, "ix_import_batches_grade_batch_id_unique")
+            .IsUnique()
+            .HasFilter("grade_batch_id IS NOT NULL");
         builder.HasOne<Cycle>().WithMany()
             .HasForeignKey(e => e.CycleCode)
             .HasPrincipalKey(c => c.Code)
             .IsRequired(false)
             .OnDelete(DeleteBehavior.Restrict);
         builder.HasOne<GradeImportBatch>().WithMany()
-            .HasForeignKey(e => e.GradeBatchId)
+            .HasForeignKey(e => new { e.GradeBatchId, e.SchoolYear, e.CycleCode })
+            .HasPrincipalKey(b => new { b.Id, b.SchoolYear, b.CycleCode })
             .IsRequired(false)
             .OnDelete(DeleteBehavior.Restrict);
     }

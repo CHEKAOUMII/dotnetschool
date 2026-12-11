@@ -1,0 +1,72 @@
+{
+  "schema": "rust-anything/bridge@1",
+  "root": "../..",
+  "unit": "src/Pencil2.Application/Grades/StudentAverages.cs",
+  "language": "csharp",
+  "kind": "ffi",
+  "crate_name": "studentaverages-rs",
+  "exports": [
+    {
+      "name": "ComputeSemesterFirstAnnualAverage",
+      "file": "src/Pencil2.Application/Grades/StudentAverages.cs",
+      "line": 46,
+      "params": [
+        {
+          "name": "term1",
+          "ts_type": "number | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "double?"
+        },
+        {
+          "name": "term2",
+          "ts_type": "number | undefined",
+          "optional": false,
+          "rest": false,
+          "native_type": "double?"
+        }
+      ],
+      "returns": "number | undefined",
+      "is_async": false,
+      "is_generator": false,
+      "type_params": [],
+      "uses_instanceof": false,
+      "native_return": "double?",
+      "prototype": "Pencil2.Application.Grades.StudentAverages.ComputeSemesterFirstAnnualAverage(double? term1, double? term2)"
+    }
+  ],
+  "classes": [],
+  "js_only": [
+    {
+      "name": "ComputeTermSubjectAverages",
+      "file": "src/Pencil2.Application/Grades/StudentAverages.cs",
+      "line": 29,
+      "reason": "uses the type `GradeRecord`, which is not a plain record or class (generic, inherited, with constructor arguments, public fields, or declared twice)"
+    },
+    {
+      "name": "ComputeAnnualSubjectAverages",
+      "file": "src/Pencil2.Application/Grades/StudentAverages.cs",
+      "line": 60,
+      "reason": "uses the type `GradeRecord`, which is not a plain record or class (generic, inherited, with constructor arguments, public fields, or declared twice)"
+    },
+    {
+      "name": "ComputeTermAverage",
+      "file": "src/Pencil2.Application/Grades/StudentAverages.cs",
+      "line": 81,
+      "reason": "uses the type `GradeRecord`, which is not a plain record or class (generic, inherited, with constructor arguments, public fields, or declared twice)"
+    },
+    {
+      "name": "ComputeStudentAverages",
+      "file": "src/Pencil2.Application/Grades/StudentAverages.cs",
+      "line": 112,
+      "reason": "uses the type `GradeRecord`, which is not a plain record or class (generic, inherited, with constructor arguments, public fields, or declared twice)"
+    },
+    {
+      "name": "ComputeWeightedGeneralAverage",
+      "file": "src/Pencil2.Application/Grades/StudentAverages.cs",
+      "line": 159,
+      "reason": "`GradingContextInput.RuleSet` `RuleSetPayload.Coefficients` `CoefficientRuleRow.Source` uses the type `RuleSource`"
+    }
+  ],
+  "end_state": "scaffold"
+}

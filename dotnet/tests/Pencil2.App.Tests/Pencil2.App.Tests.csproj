@@ -11,6 +11,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Pencil2.App\Pencil2.App.csproj" />
+    <ProjectReference Include="..\..\src\Pencil2.Contracts\Pencil2.Contracts.csproj" />
     <ProjectReference Include="..\..\src\Pencil2.UI\Pencil2.UI.csproj" />
   </ItemGroup>
 </Project>

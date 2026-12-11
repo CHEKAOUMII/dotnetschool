@@ -25,6 +25,7 @@ using Pencil2.App.Settings;
 using Pencil2.App.Students;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
+using Pencil2.Domain.Importing;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
 using Pencil2.Domain.Teachers;
@@ -186,7 +187,54 @@ public sealed class ImportCenterViewModelTests
 
         Assert.NotNull(vm);
         var importVm = Assert.IsType<ImportCenterViewModel>(vm);
-        Assert.Equal(7, importVm.Cards.Count);
+        Assert.Equal(9, importVm.Cards.Count);
+    }
+
+    [Theory]
+    [InlineData(ImportKind.MassarStudents)]
+    [InlineData(ImportKind.PprTeachers)]
+    [InlineData(ImportKind.FetTimetable)]
+    [InlineData(ImportKind.Grades)]
+    [InlineData(ImportKind.Absences)]
+    [InlineData(ImportKind.StudentStatus)]
+    [InlineData(ImportKind.StudentArrivals)]
+    [InlineData(ImportKind.StudentDepartures)]
+    [InlineData(ImportKind.Orientation)]
+    public void ContextualImportSelectsTheRequestedCardAndClearsWhenOpenedFromTheMenu(ImportKind kind)
+    {
+        using TestHost host = new();
+        using var vm = (ImportCenterViewModel)PageViewModelFactory.Create(host.Services, typeof(ImportCenterViewModel));
+
+        vm.SetNavigationParameter(kind);
+        Assert.True(vm.IsContextualImport);
+        Assert.Equal(kind, vm.SelectedCard?.Kind);
+        Assert.False(vm.IsClearVisible);
+        Assert.Equal(kind != ImportKind.Orientation, vm.PickFileCommand.CanExecute(null));
+
+        vm.SetNavigationParameter(null);
+        Assert.False(vm.IsContextualImport);
+        Assert.Equal(ImportKind.MassarStudents, vm.SelectedCard?.Kind);
+        Assert.True(vm.IsClearVisible);
+    }
+
+    [Fact]
+    public async Task ContextualImportReturnsToTheListViaTheNavigationService()
+    {
+        using TestHost host = await CreateSignedInHostAsync();
+        var navigation = host.Services.GetRequiredService<INavigationService>();
+        navigation.RegisterFactory("teachers-list", () => new object());
+        navigation.RegisterFactory("settings-imports",
+            () => PageViewModelFactory.Create(host.Services, typeof(ImportCenterViewModel)));
+
+        Assert.True(await navigation.NavigateAsync("teachers-list"));
+        Assert.True(await navigation.NavigateAsync("settings-imports", ImportKind.PprTeachers));
+        var center = Assert.IsType<ImportCenterViewModel>(navigation.CurrentViewModel);
+        await center.ActivateAsync();
+
+        var back = Assert.IsAssignableFrom<IAsyncRelayCommand>(center.ReturnToSourceCommand);
+        Assert.True(back.CanExecute(null));
+        await back.ExecuteAsync(null);
+        Assert.Equal("teachers-list", navigation.CurrentPageId);
     }
 
     [Fact]
@@ -333,6 +381,25 @@ public sealed class ImportCenterViewModelTests
         Assert.Same(statusCard, vm.SelectedCard);
         Assert.True(statusCard.IsSelected);
         Assert.False(studentsCard.IsSelected);
+    }
+
+    [Fact]
+    public void FolderSelectionIsAvailableForAbsencesAndGrades()
+    {
+        using TestHost host = new();
+        var vm = (ImportCenterViewModel)PageViewModelFactory.Create(host.Services, typeof(ImportCenterViewModel));
+
+        vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.Absences);
+        Assert.True(vm.CanChooseBatchFolder);
+        Assert.True(vm.ChooseFolderCommand.CanExecute(null));
+
+        vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.Grades);
+        Assert.True(vm.CanChooseBatchFolder);
+        Assert.True(vm.ChooseFolderCommand.CanExecute(null));
+
+        vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.StudentStatus);
+        Assert.False(vm.CanChooseBatchFolder);
+        Assert.False(vm.ChooseFolderCommand.CanExecute(null));
     }
 
     [Fact]
@@ -1268,11 +1335,9 @@ public sealed class ImportCenterViewModelTests
         ImportCenterViewModel vm = CreateGradesImportVm(
             host,
             pipeline,
-            new ImportResumeSlot(),
             new FakeCycleProvider(
                 (CycleCodes.Collegial, "الثانوي الإعدادي", true, "import"),
-                (CycleCodes.Qualifiant, "الثانوي التأهيلي", true, "import")),
-            new FakeDestinationSwitcher(result: true));
+                (CycleCodes.Qualifiant, "الثانوي التأهيلي", true, "import")));
         await vm.RefreshStateAsync();
         vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.FetTimetable);
         vm.FilePath = "other-cycle.fet";
@@ -1520,6 +1585,8 @@ public sealed class ImportCenterViewModelTests
         Assert.Contains(localizer.GetString("Import_Error_IMPORT_ROLLBACK"), vm.FailureMessage);
         Assert.Contains(FixedId, vm.FailureMessage);
         Assert.DoesNotContain("internal import detail", vm.FailureMessage);
+        Assert.Null(vm.StageTokenForTesting);
+        Assert.False(vm.CommitCommand.CanExecute(null));
     }
 
     [Fact]
@@ -1558,40 +1625,15 @@ public sealed class ImportCenterViewModelTests
     }
 
     [Fact]
-    public async Task ActivateAsyncClearsResumeSlotAndDoesNotSilentlyResume()
-    {
-        using TestHost host = await CreateSignedInHostWithStudentAsync();
-        await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2026/2027");
-        ImportResumeSlot slot = new();
-        string path = Path.Combine(host.DataDir, "NotesCC_20261002.xlsx");
-        slot.Put(ImportKind.Grades, [path]);
-        ImportCenterViewModel vm = CreateGradesImportVm(
-            host,
-            CreateGradesPipeline(host, NotesMetadata(year: "2026/2027")),
-            slot,
-            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")),
-            new FakeDestinationSwitcher(result: true));
-
-        await vm.ActivateAsync();
-
-        Assert.Null(slot.Take(TimeSpan.FromMinutes(5)));
-        Assert.Null(vm.Review);
-    }
-
-    [Fact]
-    public async Task DestinationMismatchShowsHeaderGuidanceAndNoInlineSwitchButton()
+    public async Task DestinationMismatchShowsHeaderGuidance()
     {
         using TestHost host = await CreateSignedInHostWithStudentAsync();
         await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2024/2025");
-        ImportResumeSlot slot = new();
-        var switcher = new FakeDestinationSwitcher(result: true);
         var clock = new AcademicYear2024Clock();
         ImportCenterViewModel vm = CreateGradesImportVm(
             host,
             CreateGradesPipeline(host, NotesMetadata(year: "2025/2026"), clock),
-            slot,
             new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")),
-            switcher,
             clock);
         await vm.ActivateAsync();
         vm.SelectedCard = vm.Cards.Single(c => c.Kind == ImportKind.Grades);
@@ -1602,12 +1644,9 @@ public sealed class ImportCenterViewModelTests
 
         Assert.True(vm.IsSwitchBannerVisible);
         Assert.True(vm.CanSwitch);
-        Assert.False(vm.IsSwitchButtonVisible);
         Assert.Equal(
             host.Services.GetRequiredService<ILocalizer>().GetString("Import_Switch_HeaderGuidance"),
             vm.HeaderGuidanceText);
-        Assert.False(vm.SwitchDestinationCommand.CanExecute(null));
-        Assert.Empty(switcher.Calls);
     }
 
     [Fact]
@@ -1615,13 +1654,10 @@ public sealed class ImportCenterViewModelTests
     {
         using TestHost host = await CreateSignedInHostWithStudentAsync();
         await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2026/2027");
-        ImportResumeSlot slot = new();
         ImportCenterViewModel vm = CreateGradesImportVm(
             host,
             CreateGradesPipeline(host, NotesMetadata(year: "2026/2027")),
-            slot,
-            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")),
-            new FakeDestinationSwitcher(result: true));
+            new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")));
         await vm.ActivateAsync();
         vm.SelectedCard = vm.Cards.Single(c => c.Kind == ImportKind.Grades);
         string path = Path.Combine(host.DataDir, "NotesCC_20261002.xlsx");
@@ -1642,19 +1678,15 @@ public sealed class ImportCenterViewModelTests
     }
 
     [Fact]
-    public async Task SwitchBannerHasNoButtonWhenTheTargetCycleIsNotAllowed()
+    public async Task SwitchBannerShowsWhenTheTargetCycleIsNotAllowed()
     {
         using TestHost host = await CreateSignedInHostWithStudentAsync();
         await host.Services.GetRequiredService<ISchoolYearProvider>().SetActiveAsync("2024/2025");
-        ImportResumeSlot slot = new();
-        var switcher = new FakeDestinationSwitcher(result: true);
         var clock = new AcademicYear2024Clock();
         ImportCenterViewModel vm = CreateGradesImportVm(
             host,
             CreateGradesPipeline(host, NotesMetadata(levelCode: "3AC"), clock),
-            slot,
             new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")),
-            switcher,
             clock);
         await vm.ActivateAsync();
         vm.SelectedCard = vm.Cards.Single(c => c.Kind == ImportKind.Grades);
@@ -1664,15 +1696,11 @@ public sealed class ImportCenterViewModelTests
 
         Assert.True(vm.IsSwitchBannerVisible);
         Assert.False(vm.CanSwitch);
-        Assert.False(vm.IsSwitchButtonVisible);
         Assert.True(vm.IsSwitchNotAllowed);
-        Assert.False(vm.SwitchDestinationCommand.CanExecute(null));
         Assert.Equal(
             host.Services.GetRequiredService<ILocalizer>().GetString("Import_Switch_CycleNotAllowed"),
             vm.SwitchNotAllowedText);
 
-        vm.SwitchDestinationCommand.Execute(null);
-        Assert.Empty(switcher.Calls);
     }
 
     [Fact]
@@ -1685,9 +1713,7 @@ public sealed class ImportCenterViewModelTests
         ImportCenterViewModel vm = CreateGradesImportVm(
             host,
             CreateGradesPipeline(host, NotesMetadata(year: "2025/2026"), clock),
-            new ImportResumeSlot(),
             new FakeCycleProvider((CycleCodes.Collegial, "الثانوي الإعدادي", true, "supported")),
-            new FakeDestinationSwitcher(result: true),
             clock);
         await vm.ActivateAsync();
         vm.SelectedCard = vm.Cards.Single(c => c.Kind == ImportKind.Grades);
@@ -1758,6 +1784,61 @@ public sealed class ImportCenterViewModelTests
         Assert.Equal(
             host.Services.GetRequiredService<ILocalizer>().GetString("Import_Status_Imported"),
             gradesCard.StatusText);
+    }
+
+    [Fact]
+    public async Task ImportHistoryShowsLedgerOutcomesAndDropsRowsWhenDestinationChanges()
+    {
+        using TestHost host = await CreateSignedInHostAsync();
+        var years = host.Services.GetRequiredService<ISchoolYearProvider>();
+        await years.SetActiveAsync("2024/2025");
+        var actor = host.Services.GetRequiredService<IActorProvider>();
+        var reader = new AttemptHistoryReader();
+        var localizer = new ResxLocalizer { CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("fr") };
+        using var vm = new ImportCenterViewModel(
+            host.Services.GetRequiredService<ImportPipeline>(),
+            host.Services.GetRequiredService<IStudentRepository>(),
+            host.Services.GetRequiredService<IStudentYearClear>(),
+            host.Services.GetRequiredService<ISchoolIdentityStore>(),
+            actor, new FakeAuditReader([]), new RecordingPrompts(), localizer, years,
+            new RecordingErrorSink(), gradeUndo: new FakeGradeImportUndo(),
+            attemptHistory: new ImportBatchHistoryService(actor, years, reader));
+        await vm.ActivateAsync();
+        vm.IsRecentImportsExpanded = true;
+        await vm.RecentImportsLoad!;
+
+        Assert.Equal((actor.Current.UserId, "2024/2025", CycleCodes.Collegial), reader.RequestedScope);
+        Assert.Equal(["Résultat incertain", "Interruption confirmée avant validation", "Importation réussie", "Échec de l’importation"],
+            vm.ImportAttempts.Select(row => row.StatusText));
+        ImportAttemptItem grade = vm.ImportAttempts[2];
+        Assert.Equal(43, grade.Attempt.Id);
+        Assert.True(vm.UndoGradeImportCommand.CanExecute(grade));
+        Assert.False(vm.UndoGradeImportCommand.CanExecute(vm.ImportAttempts[0]));
+
+        vm.Context = vm.Context with { CycleCode = CycleCodes.Qualifiant };
+        Assert.Empty(vm.ImportAttempts);
+        Assert.False(vm.UndoGradeImportCommand.CanExecute(grade));
+    }
+
+    private sealed class AttemptHistoryReader : IImportBatchHistoryReader
+    {
+        public (long Actor, string Year, string Cycle) RequestedScope { get; private set; }
+
+        public Task<IReadOnlyList<ImportBatchSummary>> ListInScopeAsync(
+            long actorUserId, string schoolYear, string cycleCode, int maxCount, CancellationToken ct = default)
+        {
+            RequestedScope = (actorUserId, schoolYear, cycleCode);
+            ImportBatchSummary Make(long id, ImportBatchStatus status, int? gradeBatchId = null) =>
+                new(id, status, DateTime.UnixEpoch, null, "Grades", schoolYear, cycleCode, "NotesCC.xlsx",
+                    null, 0, 0, 0, null, gradeBatchId, "none");
+            return Task.FromResult<IReadOnlyList<ImportBatchSummary>>([
+                Make(45, ImportBatchStatus.Started), Make(44, ImportBatchStatus.Interrupted),
+                Make(43, ImportBatchStatus.Succeeded, 7), Make(42, ImportBatchStatus.Failed),
+            ]);
+        }
+
+        public Task<ImportBatchSummary?> FindOwnAsync(long batchId, long actorUserId, CancellationToken ct = default) =>
+            Task.FromResult<ImportBatchSummary?>(null);
     }
 
     [Fact]
@@ -2042,9 +2123,7 @@ public sealed class ImportCenterViewModelTests
     private static ImportCenterViewModel CreateGradesImportVm(
         TestHost host,
         ImportPipeline pipeline,
-        ImportResumeSlot slot,
         ICycleProvider cycleProvider,
-        IDestinationSwitcher switcher,
         TimeProvider? clock = null) =>
         new(
             pipeline,
@@ -2057,9 +2136,7 @@ public sealed class ImportCenterViewModelTests
             host.Services.GetRequiredService<ILocalizer>(),
             host.Services.GetRequiredService<ISchoolYearProvider>(),
             new RecordingErrorSink(),
-            slot,
             cycleProvider,
-            switcher,
             clock: clock);
 
     private static ImportCenterViewModel CreateImportVm(
@@ -2238,20 +2315,6 @@ public sealed class ImportCenterViewModelTests
             Task.FromResult<string?>(_cycles.FirstOrDefault(c => c.IsActive).CycleCode);
 
         public Task SetActiveAsync(string cycleCode, CancellationToken ct = default) => Task.CompletedTask;
-    }
-
-    private sealed class FakeDestinationSwitcher(bool result) : IDestinationSwitcher
-    {
-        public bool Result { get; set; } = result;
-
-        public List<(string? Year, string? Cycle)> Calls { get; } = [];
-
-        public Task<bool> SwitchAsync(
-            string? schoolYear, string? cycleCode, CancellationToken ct = default)
-        {
-            Calls.Add((schoolYear, cycleCode));
-            return Task.FromResult(Result);
-        }
     }
 
     private sealed class RecordingYearClear(int deleted) : IStudentYearClear

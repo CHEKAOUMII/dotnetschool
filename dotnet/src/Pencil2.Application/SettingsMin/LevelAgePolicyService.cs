@@ -118,28 +118,32 @@ public sealed class LevelAgePolicyService
     public async Task<LevelAgePolicy> GetForCycleAsync(
         string cycleCode, CancellationToken ct = default)
     {
+        string normalizedCycle = (cycleCode ?? string.Empty).Trim();
         string? raw = await _settings.GetAsync(AllowedSettingsKeys.LevelAgePolicies, ct).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(raw))
         {
-            return LevelAgePolicy.Default;
+            return LevelAgePolicy.DefaultForCycle(normalizedCycle);
         }
 
         IReadOnlyDictionary<string, LevelAgePolicy> policies = LevelAgePolicyValidator.ParseAndValidate(raw);
-        return policies.TryGetValue(cycleCode, out LevelAgePolicy? policy) ? policy : LevelAgePolicy.Default;
+        return policies.TryGetValue(normalizedCycle, out LevelAgePolicy? policy)
+            ? policy
+            : LevelAgePolicy.DefaultForCycle(normalizedCycle);
     }
 
     public async Task SaveForCycleAsync(
         string cycleCode, LevelAgePolicy policy, CancellationToken ct = default)
     {
         AccessPolicy.Require(_actor.Current, Capability.SchoolSettingsWrite);
+        string normalizedCycle = (cycleCode ?? string.Empty).Trim();
         LevelAgePolicy normalized = LevelAgePolicyValidator.NormalizeAndValidate(policy);
-        if (!CycleCodes.IsKnown(cycleCode))
+        if (!CycleCodes.IsKnown(normalizedCycle))
         {
             throw new ApplicationValidationException("السلك غير صالح.", "LEVEL_AGE_POLICY_INVALID");
         }
 
         Task SaveInTransactionAsync(CancellationToken token) =>
-            SavePolicyAsync(cycleCode, normalized, token);
+            SavePolicyAsync(normalizedCycle, normalized, token);
         await (_unitOfWork is null
             ? SaveInTransactionAsync(ct)
             : _unitOfWork.ExecuteAsync(SaveInTransactionAsync, ct)).ConfigureAwait(false);
@@ -148,7 +152,8 @@ public sealed class LevelAgePolicyService
     public Task ResetForCycleAsync(string cycleCode, CancellationToken ct = default)
     {
         AccessPolicy.Require(_actor.Current, Capability.SchoolSettingsWrite);
-        return SaveForCycleAsync(cycleCode, LevelAgePolicy.Default, ct);
+        string normalizedCycle = (cycleCode ?? string.Empty).Trim();
+        return SaveForCycleAsync(normalizedCycle, LevelAgePolicy.DefaultForCycle(normalizedCycle), ct);
     }
 
     private async Task SavePolicyAsync(string cycleCode, LevelAgePolicy policy, CancellationToken ct)

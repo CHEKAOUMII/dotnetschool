@@ -113,7 +113,7 @@ public static class GradeCorrection
             throw new ArgumentException("Subject is required.", nameof(request));
         }
 
-        ValidateProposedValues(request.ProposedGrade, request.ProposedAbsence);
+        ValidateProposedValues(request.ProposedGrade, request.ProposedAbsence, request.CycleCode);
         ValidateExpectedValues(request.ExpectedGrade, request.ExpectedAbsence);
     }
 
@@ -131,7 +131,7 @@ public static class GradeCorrection
         return Convert.ToHexString(SHA256.HashData(bytes));
     }
 
-    private static void ValidateProposedValues(double? grade, string? absence)
+    private static void ValidateProposedValues(double? grade, string? absence, string cycle)
     {
         bool hasGrade = grade.HasValue;
         bool hasAbsence = absence is not null;
@@ -153,10 +153,10 @@ public static class GradeCorrection
         if (hasGrade)
         {
             double val = grade!.Value;
-            if (double.IsNaN(val) || double.IsInfinity(val) || !GradeValues.IsInRange(val))
+            if (!GradeValues.IsInRange(val, cycle))
             {
                 throw new BusinessRuleException(
-                    "النقطة يجب أن تكون بين 0 و20.",
+                    $"النقطة يجب أن تكون بين 0 و{GradeValues.MaximumForCycle(cycle)}.",
                     StageRuleErrorCodes.InvalidAverage);
             }
         }

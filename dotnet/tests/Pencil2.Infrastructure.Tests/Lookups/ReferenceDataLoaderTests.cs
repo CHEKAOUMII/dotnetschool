@@ -15,10 +15,16 @@ public sealed class ReferenceDataLoaderTests
     private const string CoefficientsHeader =
         "cycle_code,level_code,stream_code,subject_code,coefficient,provenance";
     private const string WeightsHeader =
-        "cycle_code,subject_code,exam_weight_bps,activity_weight_bps,provenance";
+        "cycle_code,level_code,subject_code,exam_weight_bps,activity_weight_bps,provenance";
     private const string ExamCountsHeader = "cycle_code,level_code,subject_code,exam_count,provenance";
 
     [Theory]
+    [InlineData(CycleCodes.Primary, "1AP", "*", 8)]
+    [InlineData(CycleCodes.Primary, "2AP", "*", 8)]
+    [InlineData(CycleCodes.Primary, "3AP", "*", 8)]
+    [InlineData(CycleCodes.Primary, "4AP", "*", 9)]
+    [InlineData(CycleCodes.Primary, "5AP", "*", 9)]
+    [InlineData(CycleCodes.Primary, "6AP", "*", 9)]
     [InlineData(CycleCodes.Collegial, "1APIC", "*", 29)]
     [InlineData(CycleCodes.Collegial, "2APIC", "*", 29)]
     [InlineData(CycleCodes.Collegial, "3APIC", "*", 10)]
@@ -26,8 +32,15 @@ public sealed class ReferenceDataLoaderTests
     [InlineData(CycleCodes.Qualifiant, "TC", "TCLSH", 28)]
     [InlineData(CycleCodes.Qualifiant, "1BAC", "1BACSM", 35)]
     [InlineData(CycleCodes.Qualifiant, "1BAC", "1BACSE", 37)]
+    [InlineData(CycleCodes.Qualifiant, "1BAC", "1BACSEG", 35)]
     [InlineData(CycleCodes.Qualifiant, "1BAC", "1BACSH", 26)]
-    [InlineData(CycleCodes.Qualifiant, "2BAC", "2BACSP", 32)]
+    [InlineData(CycleCodes.Qualifiant, "2BAC", "2BACSP", 36)]
+    [InlineData(CycleCodes.Qualifiant, "2BAC", "2BACSVT", 36)]
+    [InlineData(CycleCodes.Qualifiant, "2BAC", "2BACSMA", 36)]
+    [InlineData(CycleCodes.Qualifiant, "2BAC", "2BACSMB", 36)]
+    [InlineData(CycleCodes.Qualifiant, "2BAC", "2BACSEC", 41)]
+    [InlineData(CycleCodes.Qualifiant, "2BAC", "2BACSGC", 43)]
+    [InlineData(CycleCodes.Qualifiant, "2BAC", "2BACAO", 33)]
     [InlineData(CycleCodes.Qualifiant, "2BAC", "2BACSH", 26)]
     [InlineData(CycleCodes.Qualifiant, "2BAC", "2BACLET", 26)]
     public void CoefficientSumMatchesTheReferenceBulletin(
@@ -95,6 +108,7 @@ public sealed class ReferenceDataLoaderTests
         Assert.All(snapshot.Weights, row =>
         {
             Assert.Contains(row.CycleCode, cycles);
+            Assert.Contains((row.CycleCode, row.LevelCode), levels);
             Assert.Contains(row.SubjectCode, subjects);
         });
         Assert.All(snapshot.ExamCounts, row =>
@@ -165,20 +179,26 @@ public sealed class ReferenceDataLoaderTests
     {
         ReferenceDataSnapshot snapshot = ReferenceDataLoader.Load();
 
-        // Electronics: TECHNOLOGY stays weightless in the collegial cycle.
-        Assert.DoesNotContain(
+        // TECHNOLOGY is seeded for 3APIC in v3 (closes the collegial weight gap).
+        SubjectWeightSeed technology = Assert.Single(
             snapshot.Weights,
-            row => row.CycleCode == CycleCodes.Collegial && row.SubjectCode == "TECHNOLOGY");
+            row => row.CycleCode == CycleCodes.Collegial && row.LevelCode == "3APIC" && row.SubjectCode == "TECHNOLOGY");
+        Assert.Equal(7500, technology.ExamWeightBps);
+        Assert.Equal(2500, technology.ActivityWeightBps);
 
-        // CONDUCT: qualifiant 10000/0 only; no collegial weight.
-        SubjectWeightSeed conduct = Assert.Single(
-            snapshot.Weights,
-            row => row.SubjectCode == "CONDUCT");
-        Assert.Equal(CycleCodes.Qualifiant, conduct.CycleCode);
-        Assert.Equal(10000, conduct.ExamWeightBps);
-        Assert.Equal(0, conduct.ActivityWeightBps);
+        // CONDUCT: qualifiant 10000/0 per level (TC, 1BAC, 2BAC); no collegial weight.
+        List<SubjectWeightSeed> conductRows = snapshot.Weights
+            .Where(row => row.SubjectCode == "CONDUCT")
+            .ToList();
+        Assert.Equal(3, conductRows.Count);
+        Assert.All(conductRows, conduct =>
+        {
+            Assert.Equal(CycleCodes.Qualifiant, conduct.CycleCode);
+            Assert.Equal(10000, conduct.ExamWeightBps);
+            Assert.Equal(0, conduct.ActivityWeightBps);
+        });
 
-        // Bulletin value: physical education in TCLSH carries coefficient 2.
+        // Bulletin value: physical education in TCLSH carries coefficient 2; 2BACSP carries 4 in v3.
         CoefficientSeed physicalEducation = Assert.Single(
             snapshot.Coefficients,
             row => row.CycleCode == CycleCodes.Qualifiant
@@ -187,10 +207,10 @@ public sealed class ReferenceDataLoaderTests
                 && row.SubjectCode == "PHYSICAL_EDUCATION");
         Assert.Equal(2, physicalEducation.Coefficient);
 
-        // Streams without a 2025/26 bulletin stay empty (MISSING_RULE by design).
-        foreach (string streamCode in new[] { "2BACSVT", "2BACSMA", "2BACSMB", "1BACSEG" })
+        // All 15 qualifiant streams carry coefficients in v3.
+        foreach (string streamCode in new[] { "2BACSVT", "2BACSMA", "2BACSMB", "1BACSEG", "2BACSEC", "2BACSGC", "2BACAO" })
         {
-            Assert.DoesNotContain(snapshot.Coefficients, row => row.StreamCode == streamCode);
+            Assert.Contains(snapshot.Coefficients, row => row.StreamCode == streamCode);
         }
     }
 
@@ -216,21 +236,21 @@ public sealed class ReferenceDataLoaderTests
     {
         ReferenceDataSnapshot snapshot = ReferenceDataLoader.Load();
 
-        Assert.Equal(2, snapshot.SeedVersion);
-        Assert.Equal(9, snapshot.Levels.Count);
+        Assert.Equal(3, snapshot.SeedVersion);
+        Assert.Equal(15, snapshot.Levels.Count);
         Assert.Equal(18, snapshot.Streams.Count);
-        Assert.Equal(112, snapshot.Coefficients.Count);
-        Assert.Equal(29, snapshot.Weights.Count);
-        Assert.Equal(15, snapshot.ExamCounts.Count);
-        Assert.Equal(15, snapshot.ProvenanceDocuments.Count);
+        Assert.Equal(245, snapshot.Coefficients.Count);
+        Assert.Equal(135, snapshot.Weights.Count);
+        Assert.Equal(132, snapshot.ExamCounts.Count);
+        Assert.Equal(27, snapshot.ProvenanceDocuments.Count);
         Assert.Contains("bulletin-2025-26:1APIC", snapshot.ProvenanceDocuments);
         Assert.Contains("electron:subject-weights.js", snapshot.ProvenanceDocuments);
-        // CONDUCT 100/0 is not in subject-weights.js (reference doc §د.1): it comes
-        // from the CC_SUBJECT_WEIGHTS fallback, adopted as official by requirement 7.
-        Assert.Equal(
-            "electron:cc-rules.js#CC_SUBJECT_WEIGHTS",
-            snapshot.Weights.Single(row => row.CycleCode == "secondary_qualifiant" && row.SubjectCode == "CONDUCT").Provenance);
+        // CONDUCT 100/0 comes from the CC_SUBJECT_WEIGHTS fallback, adopted as official.
+        Assert.All(
+            snapshot.Weights.Where(row => row.CycleCode == "secondary_qualifiant" && row.SubjectCode == "CONDUCT"),
+            row => Assert.Equal("electron:cc-rules.js#CC_SUBJECT_WEIGHTS", row.Provenance));
         Assert.Contains("electron:exam-count-defaults.js", snapshot.ProvenanceDocuments);
+        Assert.Contains("men-circular-179:primary", snapshot.ProvenanceDocuments);
     }
 
     [Fact]
@@ -295,7 +315,7 @@ public sealed class ReferenceDataLoaderTests
             "weights.csv",
             Csv(
                 WeightsHeader,
-                $"{CycleCodes.Collegial},MATH,8000,1000,electron:collegial-rules.js"));
+                $"{CycleCodes.Collegial},*,MATH,8000,1000,electron:collegial-rules.js"));
 
         ReferenceDataException error = Assert.Throws<ReferenceDataException>(
             () => ReferenceDataLoader.Parse(sources));
@@ -305,6 +325,24 @@ public sealed class ReferenceDataLoaderTests
         Assert.Contains("weights.csv", error.Message);
         Assert.Contains("10000", error.Message);
         Assert.Contains("9000", error.Message);
+    }
+
+    [Fact]
+    public void UnknownWeightLevelIsRejectedWithFileAndLine()
+    {
+        List<(string Name, string Text)> sources = ReplaceFile(
+            ValidSources(),
+            "weights.csv",
+            Csv(
+                WeightsHeader,
+                $"{CycleCodes.Collegial},9XYZ,MATH,10000,0,electron:collegial-rules.js"));
+
+        ReferenceDataException error = Assert.Throws<ReferenceDataException>(
+            () => ReferenceDataLoader.Parse(sources));
+
+        Assert.Equal("weights.csv", error.SourceName);
+        Assert.Equal(2, error.LineNumber);
+        Assert.Contains("9XYZ", error.Message);
     }
 
     [Fact]
@@ -426,7 +464,7 @@ public sealed class ReferenceDataLoaderTests
             $"{CycleCodes.Collegial},*,*,MATH,5,bulletin-2025-26:1APIC")),
         ("weights.csv", Csv(
             WeightsHeader,
-            $"{CycleCodes.Collegial},MATH,10000,0,electron:collegial-rules.js")),
+            $"{CycleCodes.Collegial},*,MATH,10000,0,electron:collegial-rules.js")),
         ("exam-counts.csv", Csv(ExamCountsHeader)),
     ];
 
