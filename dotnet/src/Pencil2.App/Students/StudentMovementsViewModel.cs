@@ -34,7 +34,8 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
     private readonly IPilotStudentManagementGateway? _pilotGateway;
     private IReadOnlyList<string> _canonicalSections = [];
     private string? _resolvedStudentSection;
-    private CancellationTokenSource? _lookupCts;
+    private readonly Debouncer _studentLookupDebouncer;
+    internal Task StudentLookupPending => _studentLookupDebouncer.Pending;
     private bool _syncingDate;
 
     [ObservableProperty] private string _search = "";
@@ -80,6 +81,7 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
         _reports = reports;
         _pilotGateway = pilotGateway;
         _clock = clock ?? TimeProvider.System;
+        _studentLookupDebouncer = new Debouncer(TimeSpan.FromMilliseconds(250), timeProvider: _clock);
         DateTime today = _clock.GetLocalNow().DateTime.Date;
         _selectedMovementDate = today;
         _movementDate = today.ToString("dd/MM/yyyy", CultureInfo.InvariantCulture);
@@ -88,7 +90,7 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
             && !string.IsNullOrWhiteSpace(StudentCode)
             && !string.IsNullOrEmpty(MovementType)
             && !string.IsNullOrWhiteSpace(MovementDate));
-        SelectTypeFilterCommand = new RelayCommand<string?>(SelectTypeFilter);
+        SelectTypeFilterCommand = GuardedSyncCommand<string?>(SelectTypeFilter);
         PropertyChanged += (_, args) =>
         {
             if (args.PropertyName == nameof(IsBusy))
@@ -395,7 +397,7 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
 
     partial void OnStudentCodeChanged(string value)
     {
-        CancelPendingLookup();
+        _studentLookupDebouncer.Cancel();
 
         string trimmed = value?.Trim() ?? string.Empty;
         if (trimmed.Length == 0)
@@ -424,8 +426,7 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
 
         if (_queries is not null && !string.IsNullOrWhiteSpace(SchoolYear) && trimmed.Length >= 3)
         {
-            _lookupCts = new CancellationTokenSource();
-            _ = LookupStudentByCodeAsync(trimmed, _lookupCts.Token);
+            _studentLookupDebouncer.Debounce(ct => LookupStudentByCodeAsync(trimmed, ct));
         }
     }
 
@@ -485,50 +486,26 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
 
     private async Task LookupStudentByCodeAsync(string code, CancellationToken ct)
     {
-        try
-        {
-            await Task.Delay(250, ct).ConfigureAwait(true);
-            StudentDto? student = await _queries.GetByCodeAsync(code, SchoolYear, ct).ConfigureAwait(true);
-            if (ct.IsCancellationRequested
-                || !string.Equals(StudentCode.Trim(), code, StringComparison.OrdinalIgnoreCase))
-            {
-                return;
-            }
-
-            if (student is not null)
-            {
-                ResolvedStudentName = student.FullName;
-                _resolvedStudentSection = student.Section;
-                IsUnknownStudentCode = false;
-                PrefillSourceSectionIfEmpty();
-            }
-            else
-            {
-                ResolvedStudentName = string.Empty;
-                _resolvedStudentSection = null;
-                IsUnknownStudentCode = true;
-            }
-        }
-        catch (OperationCanceledException) when (ct.IsCancellationRequested)
-        {
-            // Superseded by newer input or disposal.
-        }
-        catch
-        {
-            // Best-effort auto-resolution should never surface background lookup failures as errors.
-        }
-    }
-
-    private void CancelPendingLookup()
-    {
-        if (_lookupCts is null)
+        StudentDto? student = await _queries.GetByCodeAsync(code, SchoolYear, ct).ConfigureAwait(true);
+        if (ct.IsCancellationRequested
+            || !string.Equals(StudentCode.Trim(), code, StringComparison.OrdinalIgnoreCase))
         {
             return;
         }
 
-        _lookupCts.Cancel();
-        _lookupCts.Dispose();
-        _lookupCts = null;
+        if (student is not null)
+        {
+            ResolvedStudentName = student.FullName;
+            _resolvedStudentSection = student.Section;
+            IsUnknownStudentCode = false;
+            PrefillSourceSectionIfEmpty();
+        }
+        else
+        {
+            ResolvedStudentName = string.Empty;
+            _resolvedStudentSection = null;
+            IsUnknownStudentCode = true;
+        }
     }
 
     private void PrefillSourceSectionIfEmpty()

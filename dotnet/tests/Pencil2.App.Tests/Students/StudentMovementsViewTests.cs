@@ -147,7 +147,8 @@ public sealed class StudentMovementsViewTests
                 },
             },
         };
-        var vm = CreateViewModel(repo);
+        var clock = new FakeTimeProvider(FixedNow);
+        using var vm = CreateViewModel(repo, clock);
         await vm.LoadAsync();
 
         // Instant resolution from loaded Rows
@@ -160,13 +161,17 @@ public sealed class StudentMovementsViewTests
         // Async fallback resolution via StudentQueryService.GetByCodeAsync
         vm.FromSection = string.Empty;
         vm.StudentCode = "G999000111";
-        await WaitUntilAsync(() => vm.ResolvedStudentName == "فاطمة الزهراء");
+        clock.Advance(TimeSpan.FromMilliseconds(250));
+        await vm.StudentLookupPending.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.Equal("فاطمة الزهراء", vm.ResolvedStudentName);
         Assert.False(vm.IsUnknownStudentCode);
         Assert.Equal("1APIC-3", vm.FromSection);
 
         // Unknown code updates hint without throwing
         vm.StudentCode = "UNKNOWN999";
-        await WaitUntilAsync(() => vm.IsUnknownStudentCode);
+        clock.Advance(TimeSpan.FromMilliseconds(250));
+        await vm.StudentLookupPending.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.True(vm.IsUnknownStudentCode);
         Assert.Equal(string.Empty, vm.ResolvedStudentName);
         Assert.Equal("رمز غير معروف في هذه السنة", vm.StudentNameHint);
     }
@@ -225,7 +230,7 @@ public sealed class StudentMovementsViewTests
 
                 PageScaffold scaffold = Assert.Single(FindVisualChildren<PageScaffold>(view));
                 Assert.Equal("حركة التلاميذ", scaffold.Title);
-                Assert.Equal(CurrentYear, scaffold.Badge);
+                Assert.Equal($"سنة البيانات: {CurrentYear}", scaffold.Badge);
 
                 DataGrid grid = Assert.Single(FindVisualChildren<DataGrid>(view));
                 Assert.Equal(6, grid.Columns.Count);
@@ -255,9 +260,9 @@ public sealed class StudentMovementsViewTests
         });
     }
 
-    private static StudentMovementsViewModel CreateViewModel(StubStudentRepository repo)
+    private static StudentMovementsViewModel CreateViewModel(StubStudentRepository repo, FakeTimeProvider? clock = null)
     {
-        var clock = new FakeTimeProvider(FixedNow);
+        clock ??= new FakeTimeProvider(FixedNow);
         var actor = new StubActorProvider(new ActorContext(1, "collegial", new HashSet<string> { Roles.Admin }));
         var queries = new StudentQueryService(repo, actor);
         var commands = new StudentCommandService(repo, actor, new StubUnitOfWork(), clock: clock);
@@ -265,21 +270,6 @@ public sealed class StudentMovementsViewTests
         {
             SchoolYear = CurrentYear,
         };
-    }
-
-    private static async Task WaitUntilAsync(Func<bool> condition)
-    {
-        for (int i = 0; i < 40; i++)
-        {
-            if (condition())
-            {
-                return;
-            }
-
-            await Task.Delay(30);
-        }
-
-        Assert.True(condition(), "Timed out waiting for async condition.");
     }
 
     private static void InBothThemes(Action body)
