@@ -1,0 +1,13 @@
+{
+  "exe": "C:\\Users\\cheka\\AppData\\Local\\Temp\\Pencil2-PageLoadingBaseline-22b194f6784742f69ab2f670031d5f6b\\published\\Pencil2.App.exe",
+  "publishDir": "C:\\Users\\cheka\\AppData\\Local\\Temp\\Pencil2-PageLoadingBaseline-22b194f6784742f69ab2f670031d5f6b\\published",
+  "fileVersion": "0.1.0.0",
+  "productVersion": "0.1.0",
+  "appDllSha256": "6E096BA204574A9F268045600A898880A037D75C059E2E6095D1363C030D10C3",
+  "os": "Microsoft Windows NT 10.0.26300.0",
+  "processor": "AMD Ryzen 7 5800H with Radeon Graphics         ",
+  "processors": "16",
+  "memoryBytes": "34204614656",
+  "screen": "2048x1280",
+  "dotnetTrace": "not installed; stage timings use the measurement startup hook"
+}

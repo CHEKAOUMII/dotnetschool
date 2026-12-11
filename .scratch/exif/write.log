@@ -1,0 +1,22 @@
+src=D:\Projects\dotnetschool\.scratch\exif\scan-1.jpg (464313 bytes) -> dst=D:\Projects\dotnetschool\.scratch\exif\out\1000269614.jpg (464541 bytes)
+  existing EXIF APP1 dropped : 0
+  pixels identical           : True
+  size 2546x1646 mode=RGB
+  Artist      = 'Naoufal Labrihmi'
+  Copyright   = '? 2026 Naoufal Labrihmi'
+  Software    = 'DSH metadata writer (Pillow 12.3.0)'
+  Orientation = 1
+  YCbCrPos    = 1
+  ColorSpace  = 1
+  RESULT      = MISMATCH
+src=D:\Projects\dotnetschool\.scratch\exif\scan-2.jpg (525383 bytes) -> dst=D:\Projects\dotnetschool\.scratch\exif\out\1000269615.jpg (525619 bytes)
+  existing EXIF APP1 dropped : 0
+  pixels identical           : True
+  size 2454x1709 mode=RGB
+  Artist      = 'Bougrine Abdelmadjid'
+  Copyright   = '? 2026 Bougrine Abdelmadjid'
+  Software    = 'DSH metadata writer (Pillow 12.3.0)'
+  Orientation = 1
+  YCbCrPos    = 1
+  ColorSpace  = 1
+  RESULT      = MISMATCH

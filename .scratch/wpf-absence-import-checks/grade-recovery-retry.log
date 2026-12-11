@@ -1,0 +1,2 @@
+RUN GradesImportCrashAndRecoveryAcceptanceTests.GradesCrashBeforeDataCommitLeavesNoPartialWritesAndAllowsVerifiedInterruptedAndCleanRetry
+Passed 1, failed 0
