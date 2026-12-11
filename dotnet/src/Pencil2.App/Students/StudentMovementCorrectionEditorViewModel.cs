@@ -117,14 +117,9 @@ public sealed class StudentMovementCorrectionEditorViewModel : PageViewModel
             if (SetProperty(ref _proposedMovementType, value))
             {
                 _generation++;
-                // Align status suggestion with established semantics
-                if (value == MovementType.Arrival && _proposedStudentStatus != StudentStatus.Active)
+                if (MovementTypeCodes.ResultingStatus(value) is StudentStatus status)
                 {
-                    ProposedStudentStatus = StudentStatus.Active;
-                }
-                else if (value is MovementType.Departure or MovementType.Dropout && _proposedStudentStatus != StudentStatus.Inactive)
-                {
-                    ProposedStudentStatus = StudentStatus.Inactive;
+                    ProposedStudentStatus = status;
                 }
 
                 UpdateValidation();
@@ -362,15 +357,10 @@ public sealed class StudentMovementCorrectionEditorViewModel : PageViewModel
             return;
         }
 
-        if (ProposedMovementType == MovementType.Arrival && ProposedStudentStatus != StudentStatus.Active)
+        if (StudentMovementCorrection.EnrollmentStatusError(ProposedMovementType, ProposedStudentStatus,
+                Snapshot.MovementType, Snapshot.StudentStatus) is string statusError)
         {
-            ValidationError = "حركة الوافد (Arrival) تتطلب أن تكون وضعية التلميذ متمدرس (Active).";
-            return;
-        }
-
-        if (ProposedMovementType is MovementType.Departure or MovementType.Dropout && ProposedStudentStatus != StudentStatus.Inactive)
-        {
-            ValidationError = "حركة المغادرة أو الانقطاع (Departure/Dropout) تتطلب أن تكون وضعية التلميذ غير متمدرس (Inactive).";
+            ValidationError = statusError;
             return;
         }
 

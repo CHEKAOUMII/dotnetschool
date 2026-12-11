@@ -1,9 +1,11 @@
+using System.Net;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Services;
 using Pencil2.Application.Auth;
+using Pencil2.Contracts.Client;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Students;
 using Serilog;
@@ -272,6 +274,19 @@ public sealed class CommandErrorSinkTests
         Assert.Equal(2, toasts.Count);
         Assert.Equal(localizer.GetString("Errors.FORBIDDEN"), toasts[0].Message);
         Assert.Equal(localizer.GetString("Errors.YEAR_CLOSED"), toasts[1].Message);
+    }
+
+    [Fact]
+    public void AttendanceScheduleRejectionDisplaysServerBusinessMessage()
+    {
+        var (sink, _, toasts, _) = CreateHarness();
+        const string message = "لا توجد حصص مجدولة للأستاذ(ة) في جدول الحصص. يرجى التحقق من مطابقة الأستاذ أو تصحيح الربط في جدول الحصص.";
+        sink.Report(new Pencil2ApiException(
+            HttpStatusCode.UnprocessableEntity, "BUSINESS_RULE_VIOLATION", message, "BusinessRule"));
+
+        var toast = Assert.Single(toasts);
+        Assert.Equal(message, toast.Message);
+        Assert.Equal(MessageSeverity.Warning, toast.Severity);
     }
 
     [Fact]

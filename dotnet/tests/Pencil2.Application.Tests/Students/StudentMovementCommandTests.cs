@@ -42,16 +42,22 @@ public sealed class StudentMovementCommandTests
         Assert.Empty(repo.StatusUpdates);
     }
 
-    [Fact]
-    public async Task DepartureMarksTheStudentInactive()
+    [Theory]
+    [InlineData("departure", MovementType.Departure, StudentStatus.Inactive)]
+    [InlineData("dropout", MovementType.Dropout, StudentStatus.Dropout)]
+    public async Task LeavingRecordsTheSourceSectionAndUpdatesTheRosterStatus(
+        string code, MovementType type, StudentStatus status)
     {
         RecordingStudentRepository repo = new();
         StudentCommandService commands = new(repo, new StubActorProvider(Admin), new RecordingUnitOfWork(), clock: CurrentYearClock());
 
         await commands.AddMovementAsync(
-            new AddMovementRequest("M1", "departure", null, null, "2025-10-05", null, "2025/2026"));
+            new AddMovementRequest("M1", code, null, null, "2025-10-05", null, "2025/2026"));
 
-        Assert.Equal([(5L, "C", StudentStatus.Inactive)], repo.StatusUpdates);
+        StudentMovement movement = Assert.Single(repo.Movements);
+        Assert.Equal(type, movement.MovementType);
+        Assert.Equal("S1", movement.FromSection);
+        Assert.Equal([(5L, "C", status)], repo.StatusUpdates);
         Assert.Empty(repo.SectionUpdates);
     }
 
@@ -172,6 +178,7 @@ public sealed class StudentMovementCommandTests
                     FullName = "Student One",
                     SchoolYear = schoolYear,
                     CycleCode = cycleCode,
+                    Section = "S1",
                     Status = StudentStatus.Active,
                 }
                 : null);

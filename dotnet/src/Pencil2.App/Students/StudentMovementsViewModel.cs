@@ -2,7 +2,6 @@
 // Movement list (newest first) + type stats + add-movement form. Ownership resolves
 // from the student code; unknown/foreign-cycle codes surface as validation toasts.
 
-using System.Windows.Input;
 using Microsoft.Extensions.DependencyInjection;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
@@ -15,6 +14,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Students;
+using StudentMovementType = Pencil2.Domain.Students.MovementType;
 
 namespace Pencil2.App.Students;
 
@@ -32,7 +32,7 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
     [ObservableProperty] private string _search = "";
     [ObservableProperty] private string _typeFilter = "";
     [ObservableProperty] private string _scopeFilter = "";
-    [ObservableProperty] private IReadOnlyList<string> _scopeOptions = [""];
+    [ObservableProperty] private IReadOnlyList<MovementOption> _scopeOptions = [new("", "كل المستويات والأقسام")];
     [ObservableProperty] private IReadOnlyList<StudentMovementRow> _filteredRows = [];
 
     public StudentMovementsViewModel(
@@ -73,7 +73,16 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
         _clock = clock ?? TimeProvider.System;
         _movementDate = _clock.GetLocalNow().DateTime.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
         LoadCommand = GuardedCommand(ct => LoadAsync(ct));
-        AddCommand = GuardedCommand(ct => AddAsync(ct), () => CanAddMovement);
+        AddCommand = GuardedCommand(ct => AddAsync(ct), () => CanAddMovement
+            && !string.IsNullOrWhiteSpace(StudentCode) && !string.IsNullOrEmpty(MovementType));
+        PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName == nameof(IsBusy))
+            {
+                OnPropertyChanged(nameof(CanAddMovement));
+                AddCommand.NotifyCanExecuteChanged();
+            }
+        };
         CancelCorrectionCommand = GuardedSyncCommand(CancelCorrection);
         BeginHistoricalCorrectionCommand = GuardedCommand(ct => BeginHistoricalCorrectionAsync(ct), () => CanCorrectHistoricalMovement);
         OpenArrivalsCommand = GuardedCommand(ct => OpenPageAsync("students-arrivals", ct));
@@ -95,16 +104,23 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
         await LoadAsync(ct).ConfigureAwait(true);
     }
 
-    public ICommand LoadCommand { get; }
-    public ICommand AddCommand { get; }
+    public IAsyncRelayCommand LoadCommand { get; }
+    public IAsyncRelayCommand AddCommand { get; }
     public IAsyncRelayCommand OpenArrivalsCommand { get; }
     public IAsyncRelayCommand OpenDeparturesCommand { get; }
     public IAsyncRelayCommand ListReportCommand { get; }
     public IAsyncRelayCommand PrintListCommand { get; }
     public IAsyncRelayCommand StatisticsReportCommand { get; }
-    public IReadOnlyList<MovementOption> MovementOptions { get; } = Enum.GetValues<MovementType>()
-        .Select(type => MovementTypeCodes.ToCode(type)).Select(code => new MovementOption(code, StudentMovementRow.LabelFor(code))).ToArray();
-    public IReadOnlyList<MovementOption> FilterOptions => [new("", "كل الحركات"), .. MovementOptions];
+    private static readonly MovementOption[] MovementTypes =
+    [
+        new(MovementTypeCodes.Departure, "غادر المؤسسة"),
+        new(MovementTypeCodes.Dropout, "انقطع عن الدراسة"),
+        .. Enum.GetValues<StudentMovementType>().Where(type => type is not (StudentMovementType.Departure or StudentMovementType.Dropout))
+            .Select(MovementTypeCodes.ToCode).Select(code => new MovementOption(code, StudentMovementRow.LabelFor(code))),
+    ];
+
+    public IReadOnlyList<MovementOption> MovementOptions { get; } = [new("", "اختر نوع الحركة"), .. MovementTypes];
+    public IReadOnlyList<MovementOption> FilterOptions { get; } = [new("", "كل الحركات"), .. MovementTypes];
 
     public bool IsHistoricalYear => CorrectionEligibility.IsHistoricalSchoolYear(SchoolYear, _clock);
 
@@ -120,7 +136,7 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
             {
                 OnPropertyChanged(nameof(IsHistoricalYear));
                 OnPropertyChanged(nameof(CanAddMovement));
-                (AddCommand as IAsyncRelayCommand)?.NotifyCanExecuteChanged();
+                AddCommand.NotifyCanExecuteChanged();
                 OnCorrectionContextChanged();
             }
         }
@@ -151,8 +167,14 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
         {
             if (SetProperty(ref _rows, value))
             {
-                ScopeOptions = ["", .. value.SelectMany(row => new[] { row.Level, row.CurrentSection, row.FromSection, row.ToSection })
-                    .OfType<string>().Where(text => text.Length > 0).Distinct().Order(StringComparer.CurrentCulture)];
+                ScopeOptions = [new("", "كل المستويات والأقسام"), .. value
+                    .SelectMany(row => new[] { row.Level, row.CurrentSection, row.FromSection, row.ToSection })
+                    .OfType<string>().Where(text => text.Length > 0).Distinct().Order(StringComparer.CurrentCulture)
+                    .Select(scope => new MovementOption(scope, scope))];
+                if (!ScopeOptions.Any(option => option.Code == ScopeFilter))
+                {
+                    ScopeFilter = string.Empty;
+                }
                 FilterRows();
             }
         }
@@ -163,11 +185,24 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
     private MovementStats? _stats;
     public MovementStats? Stats { get => _stats; private set => SetProperty(ref _stats, value); }
 
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AddCommand))]
     private string _studentCode = string.Empty;
-    public string StudentCode { get => _studentCode; set => SetProperty(ref _studentCode, value); }
 
-    private string _movementType = "internal";
-    public string MovementType { get => _movementType; set => SetProperty(ref _movementType, value); }
+    [ObservableProperty]
+    [NotifyCanExecuteChangedFor(nameof(AddCommand))]
+    [NotifyPropertyChangedFor(nameof(ShowsDestinationSection), nameof(MovementHint))]
+    private string _movementType = string.Empty;
+
+    public bool ShowsDestinationSection => !string.IsNullOrEmpty(MovementType)
+        && MovementType is not (MovementTypeCodes.Departure or MovementTypeCodes.Dropout);
+
+    public string? MovementHint => MovementType switch
+    {
+        MovementTypeCodes.Departure => "غادر التلميذ هذه المؤسسة ويواصل دراسته في مؤسسة أخرى.",
+        MovementTypeCodes.Dropout => "توقف التلميذ عن متابعة الدراسة ويُدرج في لائحة المنقطعين.",
+        _ => null,
+    };
 
     private string? _fromSection;
     public string? FromSection { get => _fromSection; set => SetProperty(ref _fromSection, value); }
@@ -209,7 +244,7 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
         try
         {
             var request = new AddMovementRequest(
-                StudentCode, MovementType, FromSection, ToSection, MovementDate, Notes, SchoolYear);
+                StudentCode, MovementType, FromSection, ShowsDestinationSection ? ToSection : null, MovementDate, Notes, SchoolYear);
             if (_pilotGateway is not null)
             {
                 string code = request.StudentCode?.Trim() ?? string.Empty;
@@ -230,6 +265,8 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
 
             _prompts.Toast("تم تسجيل الحركة");
             StudentCode = string.Empty;
+            FromSection = null;
+            ToSection = null;
             Notes = null;
             await LoadAsync(ct);
         }

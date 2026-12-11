@@ -459,6 +459,11 @@ public sealed partial class StudentCommandService : IStudentYearClear
 
             movement.StudentId = student.Id;
             movement.CycleCode = student.CycleCode;
+            if (type is MovementType.Departure or MovementType.Dropout && string.IsNullOrEmpty(movement.FromSection))
+            {
+                movement.FromSection = student.Section;
+            }
+
             await _repo.InsertMovementAsync(movement, token).ConfigureAwait(false);
 
             if (type == MovementType.Internal && movement.ToSection is not null)
@@ -466,14 +471,9 @@ public sealed partial class StudentCommandService : IStudentYearClear
                 await _repo.UpdateSectionAsync(student.Id, student.CycleCode, movement.ToSection, token)
                     .ConfigureAwait(false);
             }
-            else if (type is MovementType.Departure or MovementType.Dropout)
+            else if (MovementTypeCodes.ResultingStatus(type) is StudentStatus status)
             {
-                await _repo.UpdateStatusAsync(student.Id, student.CycleCode, StudentStatus.Inactive, token)
-                    .ConfigureAwait(false);
-            }
-            else if (type == MovementType.Arrival)
-            {
-                await _repo.UpdateStatusAsync(student.Id, student.CycleCode, StudentStatus.Active, token)
+                await _repo.UpdateStatusAsync(student.Id, student.CycleCode, status, token)
                     .ConfigureAwait(false);
             }
         }, ct);

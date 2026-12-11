@@ -143,6 +143,24 @@ public sealed class StudentMovementCorrectionService
 
 public static class StudentMovementCorrection
 {
+    public static string? EnrollmentStatusError(MovementType movement, StudentStatus status,
+        MovementType previousMovement, StudentStatus previousStatus)
+    {
+        if (movement == MovementType.Dropout && status == StudentStatus.Inactive
+            && previousMovement == movement && previousStatus == status)
+        {
+            return null;
+        }
+
+        return MovementTypeCodes.ResultingStatus(movement) switch
+        {
+            StudentStatus.Active when status != StudentStatus.Active => "حركة الوافد تتطلب أن تكون وضعية التلميذ متمدرس.",
+            StudentStatus.Inactive when status != StudentStatus.Inactive => "حركة المغادرة تتطلب أن تكون وضعية التلميذ غير متمدرس.",
+            StudentStatus.Dropout when status != StudentStatus.Dropout => "حركة الانقطاع تتطلب أن تكون وضعية التلميذ منقطعاً.",
+            _ => null,
+        };
+    }
+
     public const string Operation = "student_movement.update";
 
     public static CorrectionOperation For(StudentMovementCorrectionRequest request, string cycleCode)
@@ -276,17 +294,10 @@ public static class StudentMovementCorrection
         }
 
         // Domain semantics
-        if (request.ProposedMovementType == MovementType.Arrival && request.ProposedStudentStatus != StudentStatus.Active)
+        if (EnrollmentStatusError(request.ProposedMovementType, request.ProposedStudentStatus,
+                request.ExpectedMovementType, request.ExpectedStudentStatus) is string statusError)
         {
-            throw new StudentValidationException(
-                "حركة الوافد تتطلب أن تكون وضعية التلميذ متمدرس.");
-        }
-
-        if (request.ProposedMovementType is MovementType.Departure or MovementType.Dropout
-            && request.ProposedStudentStatus != StudentStatus.Inactive)
-        {
-            throw new StudentValidationException(
-                "حركة المغادرة أو الانقطاع تتطلب أن تكون وضعية التلميذ غير متمدرس.");
+            throw new StudentValidationException(statusError);
         }
 
         if (request.ProposedMovementType == MovementType.Internal)

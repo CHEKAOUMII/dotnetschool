@@ -16,9 +16,8 @@ public enum StudentStatus
     NotEnrolled,
     TransferredIn,
     /// <summary>
-    /// Legacy quirk (PQ-1): Electron's movement side-effect writes status='inactive'
-    /// for departure/dropout movements, although 'inactive' is NOT in VALID_STATUSES.
-    /// Preserved for import parity; never settable via UI or status import.
+    /// Set by departure movements and also found on legacy dropout records.
+    /// Excluded from ordinary status editing and status imports.
     /// </summary>
     Inactive,
 }

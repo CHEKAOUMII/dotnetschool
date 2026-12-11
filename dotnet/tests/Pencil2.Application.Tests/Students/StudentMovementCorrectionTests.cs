@@ -80,9 +80,9 @@ public sealed class StudentMovementCorrectionTests
     }
 
     [Theory]
-    [InlineData(MovementType.Departure)]
-    [InlineData(MovementType.Dropout)]
-    public void ValidateRequiresInactiveStatusForDepartureOrDropout(MovementType type)
+    [InlineData(MovementType.Departure, "غير متمدرس")]
+    [InlineData(MovementType.Dropout, "منقطعاً")]
+    public void ValidateRequiresTheCorrespondingStatusForDepartureOrDropout(MovementType type, string requiredStatus)
     {
         var request = CreateValidRequest() with
         {
@@ -91,7 +91,21 @@ public sealed class StudentMovementCorrectionTests
         };
 
         var ex = Assert.Throws<StudentValidationException>(() => StudentMovementCorrection.Validate(request));
-        Assert.Contains("تتطلب أن تكون وضعية التلميذ غير متمدرس", ex.Message);
+        Assert.Contains($"تتطلب أن تكون وضعية التلميذ {requiredStatus}", ex.Message);
+    }
+
+    [Theory]
+    [InlineData(MovementType.Departure, StudentStatus.Inactive, StudentStatus.Dropout, true)]
+    [InlineData(MovementType.Departure, StudentStatus.Inactive, StudentStatus.Inactive, false)]
+    [InlineData(MovementType.Dropout, StudentStatus.Inactive, StudentStatus.Inactive, true)]
+    [InlineData(MovementType.Dropout, StudentStatus.Dropout, StudentStatus.Inactive, false)]
+    public void DropoutCorrectionAcceptsDropoutStatusAndPreservesLegacyInactiveRecords(
+        MovementType previousMovement, StudentStatus previousStatus, StudentStatus proposedStatus, bool isValid)
+    {
+        string? error = StudentMovementCorrection.EnrollmentStatusError(
+            MovementType.Dropout, proposedStatus, previousMovement, previousStatus);
+
+        Assert.Equal(isValid, error is null);
     }
 
     [Fact]

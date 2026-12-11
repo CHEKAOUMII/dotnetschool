@@ -1,4 +1,5 @@
 using System.Linq;
+using System.Net;
 using Pencil2.App.Services;
 using Pencil2.Contracts.Client;
 using Pencil2.Domain.Common;
@@ -80,10 +81,11 @@ internal static class ErrorPresenter
                 return apiLocalized;
             }
 
-            if (!string.IsNullOrWhiteSpace(apiEx.ErrorCode)
-                && localizer.TryGetString($"Errors.{apiEx.ErrorCode}", out string codeLocalized))
+            if (apiEx.StatusCode == HttpStatusCode.UnprocessableEntity
+                && string.Equals(apiEx.FailureKind, "BusinessRule", StringComparison.Ordinal)
+                && !string.IsNullOrWhiteSpace(apiEx.Message))
             {
-                return codeLocalized;
+                return apiEx.Message;
             }
 
             return localizer.GetString(KnownFailureKeys.ServerUnavailable);

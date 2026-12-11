@@ -548,10 +548,9 @@ public sealed class StudentMovementCorrectionIntegrationTests
 
         StudentMovementCorrectionRequest request = await harness.CaptureLatestAsync(movementId);
 
-        // Change only student status (Dropout requires Inactive, but student was erroneously Active)
         request = request with
         {
-            ProposedStudentStatus = StudentStatus.Inactive,
+            ProposedStudentStatus = StudentStatus.Dropout,
             EnrollmentExplicitlyReviewed = true,
             Reason = "Align student status with dropout movement",
         };
@@ -570,7 +569,7 @@ public sealed class StudentMovementCorrectionIntegrationTests
 
             Student? s = await lease.Context.Students.FindAsync(studentId);
             Assert.NotNull(s);
-            Assert.Equal(StudentStatus.Inactive, s.Status);
+            Assert.Equal(StudentStatus.Dropout, s.Status);
         }
     }
 
@@ -660,7 +659,7 @@ public sealed class StudentMovementCorrectionIntegrationTests
             snapshot.StudentStatus,
             snapshot.StudentUpdatedAt,
             ProposedStudentSection: snapshot.StudentSection,
-            ProposedStudentStatus: StudentStatus.Inactive,
+            ProposedStudentStatus: StudentStatus.Dropout,
             EnrollmentExplicitlyReviewed: true,
             snapshot.TimelineHash,
             snapshot.MovementStateHash,
