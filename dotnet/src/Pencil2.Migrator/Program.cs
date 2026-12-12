@@ -39,6 +39,11 @@ internal static class Program
         }
 
         string command = args[0].Trim().ToLowerInvariant();
+        if (command == "apply-schema")
+        {
+            return await RunApplySchemaAsync(args[1..]).ConfigureAwait(false);
+        }
+
         if (!TryParseOptions(args.AsSpan(1), out Dictionary<string, string?> options, out string? parseError))
         {
             await Console.Error.WriteLineAsync($"Error: {parseError}").ConfigureAwait(false);
@@ -111,6 +116,54 @@ internal static class Program
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             await Console.Error.WriteLineAsync($"Migration command '{command}' failed: {ex.GetType().Name}.")
+                .ConfigureAwait(false);
+            return 1;
+        }
+    }
+
+    private static async Task<int> RunApplySchemaAsync(string[] args)
+    {
+        if (!ApplySchemaArguments.TryParse(args, out ApplySchemaArguments? parsed, out string? parseError))
+        {
+            await Console.Error.WriteLineAsync($"Error: {parseError}").ConfigureAwait(false);
+            return 2;
+        }
+
+        string? postgresCs = Environment.GetEnvironmentVariable(parsed.PostgresEnvironment);
+        if (string.IsNullOrWhiteSpace(postgresCs))
+        {
+            await Console.Error.WriteLineAsync(
+                "Error: target PostgreSQL connection string environment variable is empty (set PENCIL2_TARGET_POSTGRES_CS or pass --postgres-env <NAME>).")
+                .ConfigureAwait(false);
+            return 2;
+        }
+
+        try
+        {
+            SchemaApplyResult result = await PostgresSchemaApplicator
+                .ApplyAsync(postgresCs, parsed.DryRun)
+                .ConfigureAwait(false);
+            await WriteReportAsync(
+                result,
+                new
+                {
+                    Command = "apply-schema",
+                    result.Succeeded,
+                    result.WasDryRun,
+                    result.ExpectedHeadMigrationId,
+                    result.MigrationsApplied,
+                    result.ChangedObjectCount,
+                    result.AppliedMigrationIds,
+                    result.PendingMigrationIds,
+                    result.AppliedThisRunMigrationIds,
+                    ErrorCount = result.Errors.Count,
+                },
+                parsed.ReportOut).ConfigureAwait(false);
+            return result.Succeeded ? 0 : 1;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await Console.Error.WriteLineAsync("Migration command 'apply-schema' failed: " + ex.GetType().Name + ".")
                 .ConfigureAwait(false);
             return 1;
         }
@@ -419,6 +472,7 @@ internal static class Program
               Pencil2.Migrator dry-run   --sqlite <path> [key-option] [--postgres-env <ENV>] [--truncate-target] [--batch-size <N>] [--report-out <file>]
               Pencil2.Migrator migrate   --sqlite <path> [key-option] [--postgres-env <ENV>] [--truncate-target] [--apply-migrations] [--batch-size <N>] [--report-out <file>]
               Pencil2.Migrator reconcile --sqlite <path> [key-option] [--postgres-env <ENV>] [--report-out <file>]
+              Pencil2.Migrator apply-schema [--postgres-env <ENV>] [--dry-run] [--report-out <file>]
 
             Key options (at most one; value read from environment variable):
               --desktop-key-base64-env <ENV>  Production desktop 32-byte raw key (Base64) via sqlite3_key
@@ -426,7 +480,12 @@ internal static class Program
               --raw-hex-key-env <ENV>         Pre-derived 64/96-hex SQLCipher key via PRAGMA key = "x'...'"
 
             Environment variables:
-              PENCIL2_TARGET_POSTGRES_CS      Default target PostgreSQL connection string (override with --postgres-env)
+              PENCIL2_TARGET_POSTGRES_CS      Migration-owner PostgreSQL connection string (override with --postgres-env)
+
+            apply-schema compares EF migration history and applies pending PostgreSQL migrations.
+            It does not read SQLite, copy rows, truncate, reset sequences, or clear operational tables.
+            --dry-run reports pending migration IDs and writes nothing.
+            The dry-run command never applies migrations. migrate --apply-migrations does, even when every table already exists.
             """);
     }
 }

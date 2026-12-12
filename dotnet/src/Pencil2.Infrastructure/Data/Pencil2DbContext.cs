@@ -112,6 +112,12 @@ public partial class Pencil2DbContext : DbContext
         modelBuilder.ApplyRestrictDeleteBehavior();
         if (Database.IsNpgsql())
         {
+            modelBuilder.ApplyConfiguration(new PostgreSqlAssignmentScope());
+            modelBuilder.ApplyConfiguration(new PostgreSqlGradeKey());
+            modelBuilder.ApplyConfiguration(new PostgreSqlActiveRuleSet());
+            modelBuilder.ApplyConfiguration(new PostgreSqlAbsenceDayValues());
+            modelBuilder.ApplyConfiguration(new PostgreSqlAbsenceValues());
+            modelBuilder.ApplyConfiguration(new PostgreSqlStudentOwner());
             NormalizeModelForPostgreSql(modelBuilder);
         }
     }

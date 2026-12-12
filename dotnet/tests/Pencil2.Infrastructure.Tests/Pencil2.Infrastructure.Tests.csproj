@@ -13,6 +13,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Pencil2.Infrastructure\Pencil2.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Pencil2.Infrastructure.PostgreSql\Pencil2.Infrastructure.PostgreSql.csproj" />
     <ProjectReference Include="..\..\tools\ImportBatchCrashProbe\ImportBatchCrashProbe.csproj"
                       ReferenceOutputAssembly="false" />
   </ItemGroup>
