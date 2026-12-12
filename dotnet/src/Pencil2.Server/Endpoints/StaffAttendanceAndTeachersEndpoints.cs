@@ -205,7 +205,10 @@ internal static class StaffAttendanceAndTeachersEndpoints
         ITeacherRepository repo, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, dbFactory, schoolYear, TeachersListPageId, ct).ConfigureAwait(false);
+            accessor,
+            schoolYear,
+            TeachersListPageId,
+            ct).ConfigureAwait(false);
         return Results.Ok(repo.ListActiveForCycle(
             context.SelectedSchoolYear!, context.ActiveCycleCode!, ct));
     }
@@ -215,7 +218,10 @@ internal static class StaffAttendanceAndTeachersEndpoints
         ITeacherRepository repo, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, dbFactory, schoolYear, TeachersListPageId, ct).ConfigureAwait(false);
+            accessor,
+            schoolYear,
+            TeachersListPageId,
+            ct).ConfigureAwait(false);
         return Results.Ok(repo.ListActiveForCycle(context.SelectedSchoolYear!, context.ActiveCycleCode!, ct));
     }
 
@@ -241,7 +247,10 @@ internal static class StaffAttendanceAndTeachersEndpoints
     {
         ArgumentNullException.ThrowIfNull(teacher);
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, dbFactory, teacher.SchoolYear, TeachersListPageId, ct).ConfigureAwait(false);
+            accessor,
+            teacher.SchoolYear,
+            TeachersListPageId,
+            ct).ConfigureAwait(false);
         AccessPolicy.Require(actor.Current, Capability.TeachersWrite);
         guard.Require(AcademicWriteIntent.ForYear(Capability.TeachersWrite, context.SelectedSchoolYear!));
         teacher.SchoolYear = context.SelectedSchoolYear!;
@@ -265,7 +274,10 @@ internal static class StaffAttendanceAndTeachersEndpoints
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(request.Teacher);
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, dbFactory, request.Teacher.SchoolYear, TeachersListPageId, ct).ConfigureAwait(false);
+            accessor,
+            request.Teacher.SchoolYear,
+            TeachersListPageId,
+            ct).ConfigureAwait(false);
         AccessPolicy.Require(actor.Current, Capability.TeachersWrite);
         guard.Require(AcademicWriteIntent.ForYear(Capability.TeachersWrite, context.SelectedSchoolYear!));
         if (!await RequireWritableTeacherAsync(
@@ -315,7 +327,10 @@ internal static class StaffAttendanceAndTeachersEndpoints
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, dbFactory, request.SchoolYear, TeachersListPageId, ct).ConfigureAwait(false);
+            accessor,
+            request.SchoolYear,
+            TeachersListPageId,
+            ct).ConfigureAwait(false);
         AccessPolicy.Require(actor.Current, Capability.TeachersDelete);
         guard.Require(AcademicWriteIntent.ForYear(Capability.TeachersDelete, context.SelectedSchoolYear!));
         IReadOnlyList<Teacher> scoped = repo.ListActiveForCycle(
@@ -341,7 +356,10 @@ internal static class StaffAttendanceAndTeachersEndpoints
         ITeacherRosterQuery query, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, dbFactory, schoolYear, TeachersListPageId, ct).ConfigureAwait(false);
+            accessor,
+            schoolYear,
+            TeachersListPageId,
+            ct).ConfigureAwait(false);
         return Results.Ok(await query.ListSectionsAsync(context.SelectedSchoolYear!, context.ActiveCycleCode!, ct).ConfigureAwait(false));
     }
 
@@ -351,7 +369,10 @@ internal static class StaffAttendanceAndTeachersEndpoints
         IAffiliationRepository affiliations, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, dbFactory, schoolYear, TeachersListPageId, ct).ConfigureAwait(false);
+            accessor,
+            schoolYear,
+            TeachersListPageId,
+            ct).ConfigureAwait(false);
         if (!await IsTeacherInScopeAsync(teacherId, context, teachers, affiliations, ct).ConfigureAwait(false))
         {
             return Results.NotFound();
@@ -368,7 +389,10 @@ internal static class StaffAttendanceAndTeachersEndpoints
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, dbFactory, request.SchoolYear, TeachersListPageId, ct).ConfigureAwait(false);
+            accessor,
+            request.SchoolYear,
+            TeachersListPageId,
+            ct).ConfigureAwait(false);
         AccessPolicy.Require(actor.Current, Capability.TeachersWrite);
         guard.Require(AcademicWriteIntent.ForYear(Capability.TeachersWrite, context.SelectedSchoolYear!));
         if (!await RequireWritableTeacherAsync(
@@ -386,7 +410,10 @@ internal static class StaffAttendanceAndTeachersEndpoints
         IAffiliationRepository repo, ITeacherRepository teachers, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, dbFactory, schoolYear, TeachersListPageId, ct).ConfigureAwait(false);
+            accessor,
+            schoolYear,
+            TeachersListPageId,
+            ct).ConfigureAwait(false);
         if (!await IsTeacherInScopeAsync(teacherId, context, teachers, repo, ct).ConfigureAwait(false))
         {
             return Results.NotFound();
@@ -403,7 +430,10 @@ internal static class StaffAttendanceAndTeachersEndpoints
         IDbContextFactory<Pencil2DbContext> dbFactory, IAffiliationRepository repo, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, dbFactory, schoolYear, TeachersListPageId, ct).ConfigureAwait(false);
+            accessor,
+            schoolYear,
+            TeachersListPageId,
+            ct).ConfigureAwait(false);
         if (!string.Equals(cycleCode, context.ActiveCycleCode, StringComparison.Ordinal))
         {
             return Results.NotFound();
@@ -420,8 +450,9 @@ internal static class StaffAttendanceAndTeachersEndpoints
     {
         ServerRequestContext context = accessor.Current
             ?? throw new AuthorizationException(AuthorizationErrorCodes.AuthRequired, "Authentication is required.");
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, context.Session.Role, TeachersListPageId, ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            context.Session.Role,
+            TeachersListPageId);
         bool known = await repo.IsKnownCycleAsync(cycleCode, ct).ConfigureAwait(false);
         bool inst = await repo.IsInstitutionCycleAsync(cycleCode, ct).ConfigureAwait(false);
         return Results.Ok(new AffiliationCycleStatusResponse(known, inst));
@@ -434,7 +465,10 @@ internal static class StaffAttendanceAndTeachersEndpoints
     {
         ArgumentNullException.ThrowIfNull(affiliation);
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, dbFactory, affiliation.SchoolYear, TeachersListPageId, ct).ConfigureAwait(false);
+            accessor,
+            affiliation.SchoolYear,
+            TeachersListPageId,
+            ct).ConfigureAwait(false);
         AccessPolicy.Require(actor.Current, Capability.TeachersWrite);
         guard.Require(AcademicWriteIntent.ForYear(Capability.TeachersWrite, context.SelectedSchoolYear!));
         if (!string.Equals(affiliation.CycleCode, context.ActiveCycleCode, StringComparison.Ordinal))
@@ -480,7 +514,10 @@ internal static class StaffAttendanceAndTeachersEndpoints
         IUnitOfWork unitOfWork, IAffiliationRepository repo, ITeacherRepository teachers, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, dbFactory, schoolYear, TeachersListPageId, ct).ConfigureAwait(false);
+            accessor,
+            schoolYear,
+            TeachersListPageId,
+            ct).ConfigureAwait(false);
         AccessPolicy.Require(actor.Current, Capability.TeachersWrite);
         guard.Require(AcademicWriteIntent.ForYear(Capability.TeachersWrite, context.SelectedSchoolYear!));
         if (!string.Equals(cycleCode, context.ActiveCycleCode, StringComparison.Ordinal))
@@ -612,7 +649,10 @@ internal static class StaffAttendanceAndTeachersEndpoints
         IAffiliationRepository affiliations, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, dbFactory, schoolYear, TeachersListPageId, ct).ConfigureAwait(false);
+            accessor,
+            schoolYear,
+            TeachersListPageId,
+            ct).ConfigureAwait(false);
         if (!await IsTeacherInScopeAsync(teacherId, context, teachers, affiliations, ct).ConfigureAwait(false))
         {
             return Results.NotFound();
@@ -629,7 +669,10 @@ internal static class StaffAttendanceAndTeachersEndpoints
         IAssignmentReviewRepository repo, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, dbFactory, schoolYear, TeachersListPageId, ct).ConfigureAwait(false);
+            accessor,
+            schoolYear,
+            TeachersListPageId,
+            ct).ConfigureAwait(false);
         return Results.Ok(await repo.ListReviewQueueAsync(context.SelectedSchoolYear!, context.ActiveCycleCode!, ct).ConfigureAwait(false));
     }
 
@@ -723,7 +766,7 @@ internal static class StaffAttendanceAndTeachersEndpoints
             throw new AuthorizationException(AuthorizationErrorCodes.CycleRequired, "An active education cycle is required.");
         }
 
-        await ServerPageAccessGuard.RequirePageAccessAsync(dbFactory, context.Session.Role, StaffAttendancePageId, ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(context.Session.Role, StaffAttendancePageId);
         return context;
     }
 
@@ -742,7 +785,7 @@ internal static class StaffAttendanceAndTeachersEndpoints
             throw new BusinessRuleException("يجب تحديد السنة الدراسية.", "SCHOOL_YEAR_REQUIRED");
         }
 
-        await ServerPageAccessGuard.RequirePageAccessAsync(dbFactory, context.Session.Role, TeachersListPageId, ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(context.Session.Role, TeachersListPageId);
         return context;
     }
 

@@ -718,7 +718,20 @@
   <data name="Errors.LOCKED_OUT" xml:space="preserve"><value>Le compte est temporairement verrouillé après plusieurs tentatives échouées.</value></data>
   <data name="Errors.PASSWORD_CHANGE_REQUIRED" xml:space="preserve"><value>Un changement de mot de passe est requis, ce qui n’est pas encore pris en charge par le serveur pilote. Contactez l’administrateur.</value></data>
   <data name="Errors.CYCLE_FORBIDDEN" xml:space="preserve"><value>Votre session n’est pas autorisée pour le cycle d’enseignement sélectionné.</value></data>
-  <data name="Errors.APP_VERSION_OUTDATED" xml:space="preserve"><value>La version de l’application est inférieure à la version minimale requise par le serveur.</value></data>
+  <data name="Errors.APP_VERSION_OUTDATED" xml:space="preserve"><value>La version de l’application est inférieure à la version minimale requise par le serveur. Mettez l’application à jour puis réessayez.</value></data>
+  <data name="Errors.REVISION_CONFLICT" xml:space="preserve"><value>Ce compte a été modifié depuis son chargement. Rechargez la liste puis réessayez.</value></data>
+  <data name="Errors.LAST_DIRECTEUR" xml:space="preserve"><value>Impossible de changer le rôle ou de désactiver le dernier directeur actif.</value></data>
+  <data name="Errors.SELF_DISABLE" xml:space="preserve"><value>Impossible de désactiver le compte courant.</value></data>
+  <data name="Errors.IDENTIFIER_TAKEN" xml:space="preserve"><value>Ce nom d’utilisateur ou cet e-mail est déjà utilisé par un autre compte.</value></data>
+  <data name="Errors.AMBIGUOUS_IDENTIFIER" xml:space="preserve"><value>Cet identifiant correspond à plusieurs comptes. Contactez le directeur.</value></data>
+  <data name="Errors.ROLE_REQUIRED" xml:space="preserve"><value>Choisissez un rôle pour réactiver ce compte.</value></data>
+  <data name="Errors.INVALID_ROLE" xml:space="preserve"><value>Rôle invalide. Choisissez l’un des quatre rôles.</value></data>
+  <data name="Errors.FULL_NAME_REQUIRED" xml:space="preserve"><value>Le nom complet est requis.</value></data>
+  <data name="Errors.FULL_NAME_TOO_LONG" xml:space="preserve"><value>Le nom complet est trop long.</value></data>
+  <data name="Errors.USERNAME_REQUIRED" xml:space="preserve"><value>Le nom d’utilisateur est requis.</value></data>
+  <data name="Errors.USERNAME_INVALID" xml:space="preserve"><value>Nom d’utilisateur invalide.</value></data>
+  <data name="Errors.EMAIL_INVALID" xml:space="preserve"><value>E-mail invalide.</value></data>
+  <data name="Errors.PASSWORD_TOO_SHORT" xml:space="preserve"><value>Mot de passe requis (8 caractères minimum).</value></data>
   <data name="Errors.OPERATION_ID_REQUIRED" xml:space="preserve"><value>Un identifiant d’opération est requis pour enregistrer sur le serveur.</value></data>
   <data name="Errors.OPERATION_ID_PAYLOAD_MISMATCH" xml:space="preserve"><value>L’identifiant d’opération correspond à des données différentes. Rechargez le dossier et vérifiez son état avant de l’enregistrer à nouveau.</value></data>
   <data name="Errors.OPERATION_IN_FLIGHT" xml:space="preserve"><value>Cette opération est déjà en cours de traitement sur le serveur. Patientez puis réessayez.</value></data>

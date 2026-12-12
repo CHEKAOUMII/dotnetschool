@@ -410,7 +410,7 @@ public sealed class TeachersStaffAttendanceServerModeTests
     {
         pilot.Bootstrap = new SettingsBootstrapResponse(
             CycleCodes.Collegial,
-            Roles.Principal,
+            Roles.Directeur,
             1,
             "المدرسة",
             null,
@@ -542,7 +542,7 @@ public sealed class TeachersStaffAttendanceServerModeTests
             return Task.FromResult(new LoginResponse(
                 "session-token",
                 DateTimeOffset.UtcNow.AddHours(1),
-                new SessionInfoDto(1, "principal", null, Roles.Principal, false, [CycleCodes.Collegial], Year, 1)));
+                new SessionInfoDto(1, "principal", null, Roles.Directeur, false, [CycleCodes.Collegial], Year, 1)));
         }
 
         public Task LogoutAsync(CancellationToken ct = default) => Task.CompletedTask;

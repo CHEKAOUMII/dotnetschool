@@ -154,7 +154,7 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         IModuleAvailability availability,
         ICycleProvider? cycles = null,
         ISchoolYearProvider? schoolYears = null,
-        string role = "viewer",
+        string role = "",
         TimeProvider? timeProvider = null,
         DatabaseLifecycle? databaseLifecycle = null,
         IDocumentPreviewPresentation? documentPreview = null,

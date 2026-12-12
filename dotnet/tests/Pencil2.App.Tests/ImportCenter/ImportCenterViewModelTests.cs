@@ -1021,7 +1021,7 @@ public sealed class ImportCenterViewModelTests
         TrackingYearProvider validYearProvider = new() { ActiveYear = "2024/2025" };
 
         // Case 1: missing cycle (actor has no cycle)
-        TrackingActorProvider noCycleActor = new(new ActorContext(1, string.Empty, new HashSet<string> { "admin" }));
+        TrackingActorProvider noCycleActor = new(new ActorContext(1, string.Empty, new HashSet<string> { "directeur" }));
         ImportCenterViewModel vmCycleMissing = new(
             host.Services.GetRequiredService<ImportPipeline>(),
             host.Services.GetRequiredService<IStudentRepository>(),
@@ -1045,7 +1045,7 @@ public sealed class ImportCenterViewModelTests
         });
 
         // Case 2: missing year
-        TrackingActorProvider validActor = new(new ActorContext(1, CycleCodes.Collegial, new HashSet<string> { "admin" }));
+        TrackingActorProvider validActor = new(new ActorContext(1, CycleCodes.Collegial, new HashSet<string> { "directeur" }));
         ImportCenterViewModel vmYearMissing = new(
             host.Services.GetRequiredService<ImportPipeline>(),
             host.Services.GetRequiredService<IStudentRepository>(),
@@ -1068,7 +1068,7 @@ public sealed class ImportCenterViewModelTests
         });
 
         // Case 3: both missing
-        TrackingActorProvider emptyActorProvider = new(new ActorContext(1, string.Empty, new HashSet<string> { "admin" }));
+        TrackingActorProvider emptyActorProvider = new(new ActorContext(1, string.Empty, new HashSet<string> { "directeur" }));
         ImportCenterViewModel vmBothMissing = new(
             host.Services.GetRequiredService<ImportPipeline>(),
             host.Services.GetRequiredService<IStudentRepository>(),
@@ -1096,7 +1096,7 @@ public sealed class ImportCenterViewModelTests
     {
         using TestHost host = await CreateSignedInHostAsync();
         TrackingYearProvider yearProvider = new() { ActiveYear = null };
-        TrackingActorProvider actor = new(new ActorContext(1, CycleCodes.Collegial, new HashSet<string> { "admin" }));
+        TrackingActorProvider actor = new(new ActorContext(1, CycleCodes.Collegial, new HashSet<string> { "directeur" }));
 
         ImportCenterViewModel vm = new(
             host.Services.GetRequiredService<ImportPipeline>(),

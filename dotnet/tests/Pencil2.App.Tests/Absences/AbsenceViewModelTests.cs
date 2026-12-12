@@ -383,13 +383,13 @@ public sealed class AbsenceViewModelTests
 
     private static AbsenceService AbsenceService(IAbsenceRepository repo, AbsenceStudentOwner? owner = null) =>
         new(repo, new FakeStudentResolver { Owner = owner }, new StubUnitOfWork(),
-            new StubActorProvider(new ActorContext(1, Cycle, new HashSet<string> { Roles.Admin })),
+            new StubActorProvider(new ActorContext(1, Cycle, new HashSet<string> { Roles.Directeur })),
             timeProvider: new AcademicYear2025Clock());
 
     private static CorrespondenceService CorrespondenceService(
         ICorrespondenceRepository repo, AbsenceStudentOwner? owner = null)
     {
-        var actor = new StubActorProvider(new ActorContext(1, Cycle, new HashSet<string> { Roles.Admin }));
+        var actor = new StubActorProvider(new ActorContext(1, Cycle, new HashSet<string> { Roles.Directeur }));
         var clock = new AcademicYear2025Clock();
         var guard = new AcademicWriteGuard(actor, Pencil2.Application.Calendar.PermissiveSchoolYearCalendarSnapshot.Instance, clock);
         return new(repo, new FakeStudentResolver { Owner = owner }, new StubUnitOfWork(), actor, guard);

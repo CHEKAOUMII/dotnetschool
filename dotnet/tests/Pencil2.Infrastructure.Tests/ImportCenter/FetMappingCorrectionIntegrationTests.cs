@@ -46,7 +46,7 @@ public sealed class FetMappingCorrectionIntegrationTests
 
         public TestCorrectionSession(string cycle = Cycle, string? year = HistoricalYear, long userId = 7)
         {
-            Current = new ActorContext(userId, cycle, new HashSet<string> { Roles.Admin });
+            Current = new ActorContext(userId, cycle, new HashSet<string> { Roles.Directeur });
             CorrectionStamp = new CorrectionSessionStamp(1, 1, year);
         }
     }

@@ -718,7 +718,20 @@
   <data name="Errors.LOCKED_OUT" xml:space="preserve"><value>الحساب مقفل مؤقتاً بسبب محاولات دخول فاشلة متكررة.</value></data>
   <data name="Errors.PASSWORD_CHANGE_REQUIRED" xml:space="preserve"><value>يتطلب هذا الحساب تغيير كلمة المرور، وهذه الميزة غير متوفرة بعد في الخادم التجريبي. تواصل مع المدير.</value></data>
   <data name="Errors.CYCLE_FORBIDDEN" xml:space="preserve"><value>حسابك غير مخوّل للوصول إلى السلك التعليمي المحدد.</value></data>
-  <data name="Errors.APP_VERSION_OUTDATED" xml:space="preserve"><value>إصدار التطبيق أقدم من الحد الأدنى المطلوب من طرف الخادم المركزي.</value></data>
+  <data name="Errors.APP_VERSION_OUTDATED" xml:space="preserve"><value>إصدار التطبيق أقدم من الحد الأدنى المطلوب من طرف الخادم المركزي. حدّث التطبيق ثم حاول مجدداً.</value></data>
+  <data name="Errors.REVISION_CONFLICT" xml:space="preserve"><value>تم تغيير هذا الحساب منذ تحميله. أعد تحميل القائمة ثم حاول مجدداً.</value></data>
+  <data name="Errors.LAST_DIRECTEUR" xml:space="preserve"><value>لا يمكن تغيير دور أو تعطيل آخر مدير مؤسسة نشط.</value></data>
+  <data name="Errors.SELF_DISABLE" xml:space="preserve"><value>لا يمكن تعطيل الحساب الحالي.</value></data>
+  <data name="Errors.IDENTIFIER_TAKEN" xml:space="preserve"><value>اسم المستخدم أو البريد الإلكتروني مستعمل من طرف حساب آخر.</value></data>
+  <data name="Errors.AMBIGUOUS_IDENTIFIER" xml:space="preserve"><value>اسم الدخول يطابق أكثر من حساب. تواصل مع المدير.</value></data>
+  <data name="Errors.ROLE_REQUIRED" xml:space="preserve"><value>اختر دور الحساب عند تفعيله.</value></data>
+  <data name="Errors.INVALID_ROLE" xml:space="preserve"><value>الدور غير صالح. اختر أحد الأدوار الأربعة.</value></data>
+  <data name="Errors.FULL_NAME_REQUIRED" xml:space="preserve"><value>الاسم الكامل مطلوب.</value></data>
+  <data name="Errors.FULL_NAME_TOO_LONG" xml:space="preserve"><value>الاسم الكامل طويل جداً.</value></data>
+  <data name="Errors.USERNAME_REQUIRED" xml:space="preserve"><value>اسم المستخدم مطلوب.</value></data>
+  <data name="Errors.USERNAME_INVALID" xml:space="preserve"><value>اسم المستخدم غير صالح.</value></data>
+  <data name="Errors.EMAIL_INVALID" xml:space="preserve"><value>البريد الإلكتروني غير صالح.</value></data>
+  <data name="Errors.PASSWORD_TOO_SHORT" xml:space="preserve"><value>كلمة المرور مطلوبة (8 أحرف على الأقل).</value></data>
   <data name="Errors.OPERATION_ID_REQUIRED" xml:space="preserve"><value>معرّف العملية مطلوب لتنفيذ الحفظ على الخادم.</value></data>
   <data name="Errors.OPERATION_ID_PAYLOAD_MISMATCH" xml:space="preserve"><value>استُخدم معرّف العملية مع معطيات مختلفة. أعد تحميل السجل وتحقق من نتيجته قبل الحفظ مجدداً.</value></data>
   <data name="Errors.OPERATION_IN_FLIGHT" xml:space="preserve"><value>العملية نفسها قيد التنفيذ حالياً على الخادم. انتظر لحظة ثم أعد المحاولة.</value></data>

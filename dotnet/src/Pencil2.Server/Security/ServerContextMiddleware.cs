@@ -118,8 +118,8 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
             return;
         }
 
-        // Validate live account state (disabled, password-change required, role, and cycle grants)
-        // on every request so a direct account change takes effect on active tokens.
+        // Validate live account state (disabled, password-change required and role) on
+        // every request so a direct account change takes effect on active tokens.
         LiveAuthorization live = await RefreshLiveAuthorizationAsync(
             dbContextFactory, session, context.RequestAborted).ConfigureAwait(false);
         if (live.Session is null)
@@ -187,6 +187,17 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
 
     private readonly record struct LiveAuthorization(OpaqueSessionRecord? Session, bool PasswordChangeRequired);
 
+    /// <summary>
+    /// Every stored role may work in every supported education cycle (ADR 0004);
+    /// legacy <c>user_cycle_access</c> rows are inert history and are never read.
+    /// </summary>
+    private static readonly string[] SupportedCycles =
+    [
+        Pencil2.Domain.Grading.CycleCodes.Primary,
+        Pencil2.Domain.Grading.CycleCodes.Collegial,
+        Pencil2.Domain.Grading.CycleCodes.Qualifiant,
+    ];
+
     private static async Task<LiveAuthorization> RefreshLiveAuthorizationAsync(
         IDbContextFactory<Pencil2DbContext> dbContextFactory,
         OpaqueSessionRecord session,
@@ -206,30 +217,12 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
             return new LiveAuthorization(null, PasswordChangeRequired: true);
         }
 
-        string liveRole = Roles.ResolveRole(user.Role);
-        IReadOnlyList<string> liveCycles;
-        if (CycleAccess.HasFullCycleAccess(liveRole))
+        // A role change can commit between token validation and this read.
+        // Never transfer the new role's grants to the session issued for the old one.
+        if (Roles.Normalize(user.Role) is not { } liveRole
+            || !string.Equals(session.Role, liveRole, StringComparison.Ordinal))
         {
-            liveCycles =
-            [
-                Pencil2.Domain.Grading.CycleCodes.Primary,
-                Pencil2.Domain.Grading.CycleCodes.Collegial,
-                Pencil2.Domain.Grading.CycleCodes.Qualifiant,
-            ];
-        }
-        else
-        {
-            List<string> granted = await db.UserCycleAccess.AsNoTracking()
-                .Where(a => a.UserId == user.Id)
-                .Select(a => a.CycleCode)
-                .ToListAsync(ct)
-                .ConfigureAwait(false);
-            liveCycles = granted
-                .Where(static c => !string.IsNullOrWhiteSpace(c))
-                .Select(static c => c.Trim())
-                .Distinct(StringComparer.Ordinal)
-                .OrderBy(static c => c, StringComparer.Ordinal)
-                .ToArray();
+            return new LiveAuthorization(null, PasswordChangeRequired: false);
         }
 
         return new LiveAuthorization(session with
@@ -237,7 +230,7 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
             UserName = user.Name,
             Email = user.Email,
             Role = liveRole,
-            AllowedCycles = liveCycles,
+            AllowedCycles = SupportedCycles,
         }, PasswordChangeRequired: false);
     }
 
@@ -251,8 +244,7 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
         || path.Equals("/readyz", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsCycleAuthorized(OpaqueSessionRecord session, string cycleCode) =>
-        CycleAccess.HasFullCycleAccess(session.Role)
-        || session.AllowedCycles.Contains(cycleCode, StringComparer.Ordinal);
+        session.AllowedCycles.Contains(cycleCode, StringComparer.Ordinal);
 
     private static List<string> ReadHeaderValues(IHeaderDictionary headers, string headerName)
     {

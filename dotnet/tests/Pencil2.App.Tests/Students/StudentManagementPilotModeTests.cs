@@ -220,7 +220,7 @@ public sealed class StudentManagementPilotModeTests
     [Fact]
     public async Task PilotStudentRepositoryTeacherFallsBackToRosterSearchAndImportBulkFailsClosed()
     {
-        using PilotHarness harness = await PilotHarness.CreateAsync(CurrentYear, role: Roles.Teacher, allowRegisterPage: false);
+        using PilotHarness harness = await PilotHarness.CreateAsync(CurrentYear, role: Roles.Censeur, allowRegisterPage: false);
 
         Student? found = await harness.Repository.GetByCodeAsync("STU-1", CurrentYear, CycleCodes.Collegial);
         Assert.NotNull(found);
@@ -294,7 +294,7 @@ public sealed class StudentManagementPilotModeTests
 
         public static async Task<PilotHarness> CreateAsync(
             string initialYear,
-            string role = Roles.Principal,
+            string role = Roles.Directeur,
             bool allowRegisterPage = true)
         {
             StubPilotClient pilotClient = new(role, allowRegisterPage);
@@ -331,7 +331,6 @@ public sealed class StudentManagementPilotModeTests
 
             AppSession appSession = new(
                 sessionContext,
-                _ => Task.FromResult<IReadOnlyList<string>>([CycleCodes.Collegial, CycleCodes.Qualifiant]),
                 () => repository,
                 clock,
                 calendar,

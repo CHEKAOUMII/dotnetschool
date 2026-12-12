@@ -15,7 +15,7 @@ namespace Pencil2.Application.Tests.Students;
 public sealed class StudentMovementCommandTests
 {
     private static readonly ActorContext Admin = new(
-        1, "C", new HashSet<string>(StringComparer.Ordinal) { Roles.Admin });
+        1, "C", new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur });
 
     // Fixtures use the 2025/2026 school year, so the injected clock must sit
     // inside that year (1 Aug 2025 - 31 Jul 2026); otherwise the current-year

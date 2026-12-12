@@ -1,5 +1,5 @@
 // Task 8: «المعطيات المرجعية» page (settings-defaults). Reads the catalogs and
-// rule rows from IReferenceDataService, lets a principal/admin correct a value
+// rule rows from IReferenceDataService, lets a Directeur correct a value
 // locally with a mandatory reason (custom over official), reset it back to the
 // official value, correct catalog labels, inspect missing rules and read the
 // change log. Writes are role-gated by IRuleEditAuthorizer; every successful
@@ -245,7 +245,7 @@ public sealed partial class StageRulesViewModel : PageViewModel, IDisposable, IP
         private set => SetProperty(ref errorCode, value);
     }
 
-    /// <summary>The signed-in role may write reference data (admin/principal/developer).</summary>
+    /// <summary>Only a Directeur may write reference data.</summary>
     public bool CanEdit => !serverReadOnly && authorizer.CanEditRules;
 
     public bool CanUseAgePolicy => !serverReadOnly || AgePolicy is not null;

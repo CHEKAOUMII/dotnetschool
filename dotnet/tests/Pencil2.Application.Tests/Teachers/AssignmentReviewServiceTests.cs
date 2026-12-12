@@ -162,7 +162,7 @@ public sealed class AssignmentReviewServiceTests
             Id = id,
             TeacherId = teacherId,
             SchoolYear = Year,
-            CycleCode = "C",
+            CycleCode = CycleCodes.Collegial,
             LevelCode = "1",
             Section = "A",
             SubjectCode = "MATH",
@@ -174,12 +174,12 @@ public sealed class AssignmentReviewServiceTests
 
     private static AssignmentReviewService CreateService(FakeAssignmentRepository repo, IActorProvider? actor = null)
     {
-        actor ??= Actor(Roles.Admin);
+        actor ??= Actor(Roles.Directeur);
         return new(repo, actor, new FakeSchoolYear(), clock: new FixedClock(), guard: Guard(actor));
     }
 
     [Fact]
-    public async Task AdminConfirmMarksConfirmedAndActive()
+    public async Task DirecteurConfirmMarksConfirmedAndActive()
     {
         FakeAssignmentRepository repo = new();
         repo.Rows.Add(Row());
@@ -193,17 +193,17 @@ public sealed class AssignmentReviewServiceTests
         TeacherTeachingAssignment row = result.Assignment!.Assignment;
         Assert.Equal(AssignmentConfidence.Confirmed, row.Confidence);
         Assert.True(row.IsActive);
-        Assert.Equal(AssignmentDecisionSource.AdminDecision, row.DecisionSource);
+        Assert.Equal(AssignmentDecisionSource.PrincipalDecision, row.DecisionSource);
         Assert.Equal(7, row.DecidedByUserId);
         Assert.Matches(@"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$", row.DecidedAt);
     }
 
     [Fact]
-    public async Task PrincipalRejectDeactivatesAndUsesPrincipalDecision()
+    public async Task DirecteurRejectDeactivatesAndUsesPrincipalDecision()
     {
         FakeAssignmentRepository repo = new();
         repo.Rows.Add(Row());
-        AssignmentReviewService service = CreateService(repo, Actor(Roles.Principal));
+        AssignmentReviewService service = CreateService(repo, Actor(Roles.Directeur));
 
         AssignmentReviewResult result = await service.ReviewAsync(
             new AssignmentDecisionRequest(1, AssignmentConfidence.Rejected));
@@ -222,11 +222,13 @@ public sealed class AssignmentReviewServiceTests
         repo.Rows.Add(Row());
         AssignmentReviewService service = CreateService(repo);
 
+        // The target cycle must be the session cycle (ADR 0004); surrounding
+        // whitespace is trimmed before it is applied.
         AssignmentReviewResult result = await service.ReviewAsync(
-            new AssignmentDecisionRequest(1, AssignmentConfidence.Confirmed, " C2 "));
+            new AssignmentDecisionRequest(1, AssignmentConfidence.Confirmed, " " + CycleCodes.Collegial + " "));
 
         Assert.Null(result.Error);
-        Assert.Equal("C2", result.Assignment!.Assignment.CycleCode);
+        Assert.Equal(CycleCodes.Collegial, result.Assignment!.Assignment.CycleCode);
         Assert.Equal(AssignmentConfidence.Confirmed, result.Assignment.Assignment.Confidence);
     }
 
@@ -235,7 +237,7 @@ public sealed class AssignmentReviewServiceTests
     {
         FakeAssignmentRepository repo = new();
         repo.Rows.Add(Row());
-        AssignmentReviewService service = CreateService(repo, Actor(Roles.Teacher));
+        AssignmentReviewService service = CreateService(repo, Actor(Roles.Specialiste));
 
         await Assert.ThrowsAsync<AuthorizationException>(() => service.ReviewAsync(
             new AssignmentDecisionRequest(1, AssignmentConfidence.Confirmed)));
@@ -263,7 +265,7 @@ public sealed class AssignmentReviewServiceTests
         repo.Rows.Add(Row(id: 1, confidence: AssignmentConfidence.ReviewRequired));
         repo.Rows.Add(Row(id: 2, confidence: AssignmentConfidence.Confirmed));
         repo.Rows.Add(Row(id: 3, confidence: AssignmentConfidence.Confirmed, active: false));
-        AssignmentReviewService service = CreateService(repo, Actor(Roles.Viewer));
+        AssignmentReviewService service = CreateService(repo, Actor(Roles.Specialiste));
 
         IReadOnlyList<AssignmentReviewRow> rows = await service.GetForTeacherAsync(3, Year);
         IReadOnlyList<AssignmentReviewRow> queue = await service.GetReviewQueueAsync();
@@ -280,7 +282,7 @@ public sealed class AssignmentReviewServiceTests
         FakeAssignmentRepository repo = new();
         repo.Rows.Add(Row(id: 1));
         repo.Rows.Add(Row(id: 2, confidence: AssignmentConfidence.Confirmed));
-        AssignmentReviewService service = CreateService(repo, Actor(Roles.Developer));
+        AssignmentReviewService service = CreateService(repo, Actor(Roles.Directeur));
 
         IReadOnlyList<AssignmentReviewRow> rows = await service.GetForTeacherAsync(3, Year);
         IReadOnlyList<AssignmentReviewRow> queue = await service.GetReviewQueueAsync();
@@ -296,7 +298,7 @@ public sealed class AssignmentReviewServiceTests
         Teacher? teacher = null,
         IActorProvider? actor = null)
     {
-        actor ??= Actor(Roles.Admin);
+        actor ??= Actor(Roles.Directeur);
         return new(repo, actor, new FakeSchoolYear(), grades, new FakeTeacherRepository(teacher),
             new FixedClock(), Guard(actor));
     }
@@ -362,7 +364,7 @@ public sealed class AssignmentReviewServiceTests
     public async Task NonManagerCannotResolveGrades()
     {
         AssignmentReviewService service = CreateResolveService(
-            new FakeAssignmentRepository(), new FakeGradeStore(), TeacherRow(), Actor(Roles.Teacher));
+            new FakeAssignmentRepository(), new FakeGradeStore(), TeacherRow(), Actor(Roles.Specialiste));
 
         await Assert.ThrowsAsync<AuthorizationException>(() => service.ResolveGradesAsync(
             new ResolveGradeRequest(7, "أ. العلمي", "رياضيات")));
@@ -403,7 +405,7 @@ public sealed class AssignmentReviewServiceTests
 
         IReadOnlyList<UnresolvedGradeGroup> groups = await service.GetUnresolvedGradesAsync();
         IReadOnlyList<UnresolvedGradeGroup> viewerGroups = await CreateResolveService(
-                new FakeAssignmentRepository(), grades, TeacherRow(), Actor(Roles.Viewer))
+                new FakeAssignmentRepository(), grades, TeacherRow(), Actor(Roles.Specialiste))
             .GetUnresolvedGradesAsync();
 
         Assert.Equal(2, groups.Count);

@@ -30,7 +30,7 @@ internal static class SchoolFileEndpoints
         ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> factory,
         ISchoolFileCorrespondence service, CancellationToken ct)
     {
-        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, factory, schoolYear, PageId(direction), ct).ConfigureAwait(false);
+        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, schoolYear, PageId(direction), ct).ConfigureAwait(false);
         return Results.Ok(await service.ListAsync(schoolYear, direction, ct).ConfigureAwait(false));
     }
 
@@ -80,7 +80,7 @@ internal static class SchoolFileEndpoints
     private static async Task RequireWriteScopeAsync(string year, MovementType direction,
         ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> factory, AmbientDbScope dbScope, CancellationToken ct)
     {
-        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, factory, year, PageId(direction), ct).ConfigureAwait(false);
+        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, year, PageId(direction), ct).ConfigureAwait(false);
         await using DbContextLease lease = dbScope.Lease();
         if (lease.Context.Database.IsNpgsql())
         {

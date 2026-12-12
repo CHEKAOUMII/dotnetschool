@@ -50,8 +50,8 @@ public sealed class StudentManagementEndpointsTests : IAsyncLifetime
     public async Task RegisterCrudConcurrencyCycleIsolationArchiveConflictAndIdempotency()
     {
         StudentManagementClient client = _host.CreateClient();
-        StudentManagementCallScope principalCollegial = StudentManagementTestHost.Scope(Roles.Principal, CycleCodes.Collegial, CurrentYear);
-        StudentManagementCallScope principalQualifiant = StudentManagementTestHost.Scope(Roles.Principal, CycleCodes.Qualifiant, CurrentYear);
+        StudentManagementCallScope principalCollegial = StudentManagementTestHost.Scope(Roles.Directeur, CycleCodes.Collegial, CurrentYear);
+        StudentManagementCallScope principalQualifiant = StudentManagementTestHost.Scope(Roles.Directeur, CycleCodes.Qualifiant, CurrentYear);
 
         // 1. Create student in Collegial
         string createOp = "op-create-" + Guid.NewGuid().ToString("N");
@@ -172,7 +172,7 @@ public sealed class StudentManagementEndpointsTests : IAsyncLifetime
     public async Task RegisterClosedYearRejectsNormalWritesAndAllowsConfirmedHistoricalCorrection()
     {
         StudentManagementClient client = _host.CreateClient();
-        StudentManagementCallScope principalHistorical = StudentManagementTestHost.Scope(Roles.Principal, CycleCodes.Collegial, HistoricalYear);
+        StudentManagementCallScope principalHistorical = StudentManagementTestHost.Scope(Roles.Directeur, CycleCodes.Collegial, HistoricalYear);
 
         // 1. Normal save in closed historical year is refused
         Pencil2ApiException closedSave = await Assert.ThrowsAsync<Pencil2ApiException>(() =>
@@ -252,7 +252,7 @@ public sealed class StudentManagementEndpointsTests : IAsyncLifetime
     {
         StudentManagementClient client = _host.CreateClient();
         StudentManagementCallScope scope = StudentManagementTestHost.Scope(
-            Roles.Principal, CycleCodes.Collegial, CurrentYear);
+            Roles.Directeur, CycleCodes.Collegial, CurrentYear);
 
         StudentCodeIndexResponse response = await client.GetCodeIndexAsync(
             CurrentYear, StudentManagementTestHost.QualifiantStudentCode, scope);
@@ -268,7 +268,7 @@ public sealed class StudentManagementEndpointsTests : IAsyncLifetime
     {
         StudentManagementClient client = _host.CreateClient();
         StudentManagementCallScope scope = StudentManagementTestHost.Scope(
-            Roles.Principal, CycleCodes.Collegial, CurrentYear);
+            Roles.Directeur, CycleCodes.Collegial, CurrentYear);
         StudentCodeCycleLookupRequest request = new(
             CurrentYear,
             [StudentManagementTestHost.QualifiantStudentCode, StudentManagementTestHost.CurrentStudent1Code, "NEON-UNKNOWN-SYNTHETIC"]);
@@ -283,8 +283,8 @@ public sealed class StudentManagementEndpointsTests : IAsyncLifetime
     public async Task MovementsRecordAtomicUpdatesStudentAndSupportsHistoricalCorrection()
     {
         StudentManagementClient client = _host.CreateClient();
-        StudentManagementCallScope principalCurrent = StudentManagementTestHost.Scope(Roles.Principal, CycleCodes.Collegial, CurrentYear);
-        StudentManagementCallScope principalHistorical = StudentManagementTestHost.Scope(Roles.Principal, CycleCodes.Collegial, HistoricalYear);
+        StudentManagementCallScope principalCurrent = StudentManagementTestHost.Scope(Roles.Directeur, CycleCodes.Collegial, CurrentYear);
+        StudentManagementCallScope principalHistorical = StudentManagementTestHost.Scope(Roles.Directeur, CycleCodes.Collegial, HistoricalYear);
 
         // 1. Atomic internal movement updates student section in same transaction
         StudentMovementRecordResponse recordResp = await client.RecordMovementAsync(
@@ -414,8 +414,8 @@ public sealed class StudentManagementEndpointsTests : IAsyncLifetime
     public async Task StatusQueryBulkUpdateIdempotencyAndClosedYearGuard()
     {
         StudentManagementClient client = _host.CreateClient();
-        StudentManagementCallScope principalCurrent = StudentManagementTestHost.Scope(Roles.Principal, CycleCodes.Collegial, CurrentYear);
-        StudentManagementCallScope principalHistorical = StudentManagementTestHost.Scope(Roles.Principal, CycleCodes.Collegial, HistoricalYear);
+        StudentManagementCallScope principalCurrent = StudentManagementTestHost.Scope(Roles.Directeur, CycleCodes.Collegial, CurrentYear);
+        StudentManagementCallScope principalHistorical = StudentManagementTestHost.Scope(Roles.Directeur, CycleCodes.Collegial, HistoricalYear);
 
         StudentsByStatusResult statusResult = await client.QueryStatusAsync(
             new StudentStatusQueryRequest(CurrentYear, CycleCodes.Collegial),
@@ -455,18 +455,22 @@ public sealed class StudentManagementEndpointsTests : IAsyncLifetime
     public async Task FilesListToggleBulkHistoricalCorrectionAndRoleGuards()
     {
         StudentManagementClient client = _host.CreateClient();
-        StudentManagementCallScope teacherCurrent = StudentManagementTestHost.Scope(Roles.Teacher, CycleCodes.Collegial, CurrentYear);
-        StudentManagementCallScope viewerCurrent = StudentManagementTestHost.Scope(Roles.Viewer, CycleCodes.Collegial, CurrentYear);
-        StudentManagementCallScope principalHistorical = StudentManagementTestHost.Scope(Roles.Principal, CycleCodes.Collegial, HistoricalYear);
+        // The former teacher scope is now Spécialiste (full student-management
+        // editing, including register, movements and status); retired role slugs
+        // carried by a forged session token are denied outright.
+        StudentManagementCallScope specialisteCurrent = StudentManagementTestHost.Scope(Roles.Specialiste, CycleCodes.Collegial, CurrentYear);
+        StudentManagementCallScope retiredTeacherCurrent = StudentManagementTestHost.Scope("teacher", CycleCodes.Collegial, CurrentYear);
+        StudentManagementCallScope retiredViewerCurrent = StudentManagementTestHost.Scope("viewer", CycleCodes.Collegial, CurrentYear);
+        StudentManagementCallScope principalHistorical = StudentManagementTestHost.Scope(Roles.Directeur, CycleCodes.Collegial, HistoricalYear);
 
-        // 1. Teacher CAN read & write student files
-        StudentFilesResponse initialFiles = await client.GetFilesAsync(CurrentYear, teacherCurrent);
+        // 1. Spécialiste CAN read & write student files
+        StudentFilesResponse initialFiles = await client.GetFilesAsync(CurrentYear, specialisteCurrent);
         Assert.Contains(initialFiles.Rows, r => r.Student.Code == StudentManagementTestHost.CurrentStudent1Code);
 
         StudentFileMutationResponse toggleResp = await client.ToggleFileAsync(
             new StudentFileToggleRequest(CurrentYear, StudentManagementTestHost.CurrentStudent1Code, "birth_cert", true),
             "op-file-toggle-" + Guid.NewGuid().ToString("N"),
-            teacherCurrent);
+            specialisteCurrent);
         Assert.True(toggleResp.Success);
 
         FilesBulkResult bulkResp = await client.BulkUpsertFilesAsync(
@@ -474,34 +478,41 @@ public sealed class StudentManagementEndpointsTests : IAsyncLifetime
                 CurrentYear,
                 [new FileUpsertItem(StudentManagementTestHost.CurrentStudent1Code, CurrentYear, "photos", true)]),
             "op-file-bulk-" + Guid.NewGuid().ToString("N"),
-            teacherCurrent);
+            specialisteCurrent);
         Assert.Equal(1, bulkResp.Applied);
 
-        StudentFilesResponse reloadedFiles = await client.GetFilesAsync(CurrentYear, teacherCurrent);
+        StudentFilesResponse reloadedFiles = await client.GetFilesAsync(CurrentYear, specialisteCurrent);
         StudentFileRow row = Assert.Single(reloadedFiles.Rows, r => r.Student.Code == StudentManagementTestHost.CurrentStudent1Code);
         Assert.True(row.Docs["birth_cert"]);
         Assert.True(row.Docs["photos"]);
         Assert.Equal(2, row.DocsCount);
 
-        // 2. Teacher is FORBIDDEN from students-register, students-movement, students-status
+        // 1b. Spécialiste also reads the register and movement screens the former
+        //     teacher role was denied (full تدبير التلاميذ editing).
+        StudentRegisterDetailResponse specialisteDetail = await client.GetRegisterDetailAsync(
+            CurrentYear, null, StudentManagementTestHost.CurrentStudent1Code, specialisteCurrent);
+        Assert.True(specialisteDetail.Found);
+        _ = await client.GetMovementsAsync(CurrentYear, specialisteCurrent);
+
+        // 2. Retired "teacher"/"viewer" role slugs are FORBIDDEN everywhere,
+        //    including students-register, students-movement, students-status and file writes.
         Pencil2ApiException teacherRegister = await Assert.ThrowsAsync<Pencil2ApiException>(() =>
-            client.GetRegisterDetailAsync(CurrentYear, null, StudentManagementTestHost.CurrentStudent1Code, teacherCurrent));
+            client.GetRegisterDetailAsync(CurrentYear, null, StudentManagementTestHost.CurrentStudent1Code, retiredTeacherCurrent));
         Assert.Equal(HttpStatusCode.Forbidden, teacherRegister.StatusCode);
 
         Pencil2ApiException teacherMovements = await Assert.ThrowsAsync<Pencil2ApiException>(() =>
-            client.GetMovementsAsync(CurrentYear, teacherCurrent));
+            client.GetMovementsAsync(CurrentYear, retiredTeacherCurrent));
         Assert.Equal(HttpStatusCode.Forbidden, teacherMovements.StatusCode);
 
         Pencil2ApiException teacherStatus = await Assert.ThrowsAsync<Pencil2ApiException>(() =>
-            client.QueryStatusAsync(new StudentStatusQueryRequest(CurrentYear), teacherCurrent));
+            client.QueryStatusAsync(new StudentStatusQueryRequest(CurrentYear), retiredTeacherCurrent));
         Assert.Equal(HttpStatusCode.Forbidden, teacherStatus.StatusCode);
 
-        // 3. Viewer is FORBIDDEN from student file writes
         Pencil2ApiException viewerWrite = await Assert.ThrowsAsync<Pencil2ApiException>(() =>
             client.ToggleFileAsync(
                 new StudentFileToggleRequest(CurrentYear, StudentManagementTestHost.CurrentStudent1Code, "birth_cert", false),
                 "op-file-viewer-" + Guid.NewGuid().ToString("N"),
-                viewerCurrent));
+                retiredViewerCurrent));
         Assert.Equal(HttpStatusCode.Forbidden, viewerWrite.StatusCode);
 
         // 4. Historical file correction
@@ -556,7 +567,7 @@ public sealed class StudentManagementEndpointsTests : IAsyncLifetime
         Assert.True(afterSnap.IsPresent);
 
         // 5. Session school year mismatch returns SESSION_SCHOOL_YEAR_MISMATCH
-        StudentManagementCallScope mismatchScope = StudentManagementTestHost.Scope(Roles.Principal, CycleCodes.Collegial, OtherClosedYear);
+        StudentManagementCallScope mismatchScope = StudentManagementTestHost.Scope(Roles.Directeur, CycleCodes.Collegial, OtherClosedYear);
         Pencil2ApiException mismatch = await Assert.ThrowsAsync<Pencil2ApiException>(() =>
             client.GetFilesAsync(CurrentYear, mismatchScope));
         Assert.Equal("SESSION_SCHOOL_YEAR_MISMATCH", mismatch.ErrorCode);
@@ -681,13 +692,13 @@ public sealed class StudentManagementEndpointsTests : IAsyncLifetime
 
                 string role = token.EndsWith("-token", StringComparison.Ordinal)
                     ? token[..^"-token".Length]
-                    : Roles.Principal;
+                    : Roles.Directeur;
                 long userId = role switch
                 {
-                    Roles.Principal => 10,
-                    Roles.Supervisor => 11,
-                    Roles.Teacher => 12,
-                    Roles.Viewer => 13,
+                    Roles.Directeur => 10,
+                    Roles.Censeur => 11,
+                    Roles.Surveillant => 12,
+                    Roles.Specialiste => 13,
                     _ => 10,
                 };
                 string? cycle = context.Request.Headers[Pencil2HttpHeaders.CycleCode].FirstOrDefault();

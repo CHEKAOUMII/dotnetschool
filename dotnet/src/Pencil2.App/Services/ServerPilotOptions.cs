@@ -212,7 +212,7 @@ public sealed record ServerPilotOptions(
         Version? version = typeof(ServerPilotOptions).Assembly.GetName().Version;
         if (version is null)
         {
-            return "0.1.0";
+            return Pencil2.Contracts.Client.Pencil2HttpPilotClient.CurrentAppVersion;
         }
 
         return string.Create(

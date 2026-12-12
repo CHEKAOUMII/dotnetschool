@@ -277,6 +277,9 @@ internal static class SchemaOperationReader
             case SqlOperation when migrationId == SqlMigrationCatalog.OperationalMigration:
                 SqlMigrationCatalog.AddOperationalObjects(objects);
                 return true;
+            case SqlOperation when migrationId == SqlMigrationCatalog.FourSchoolRolesMigration:
+                SqlMigrationCatalog.AddFourSchoolRolesObjects(objects);
+                return true;
             case CreateTableOperation create:
                 return TryAddCreateTable(migrationId, create, objects, out error);
             case CreateIndexOperation index:

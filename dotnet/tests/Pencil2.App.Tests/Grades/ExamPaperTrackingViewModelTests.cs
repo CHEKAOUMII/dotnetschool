@@ -31,7 +31,7 @@ public sealed class ExamPaperTrackingViewModelTests
             new ExamCountRuleRow { Id = 1, RuleSetId = 1, CycleCode = Cycle, LevelCode = "1AC", SubjectCode = "FR", ExamCount = 6 },
         ]);
         var clock = new AcademicYear2025Clock();
-        var actor = new FixedActor(Roles.Principal);
+        var actor = new FixedActor(Roles.Directeur);
         var guard = new AcademicWriteGuard(actor, new OpenCalendar(), clock);
         var service = new ExamPaperTrackingService(repo, rules, actor, guard);
         var nav = new FakeNavigation();
@@ -94,7 +94,25 @@ public sealed class ExamPaperTrackingViewModelTests
     }
 
     [Fact]
-    public async Task ReadOnlyWhenYearClosedOrViewerRole()
+    public async Task CenseurCanReadButCannotRecordReceiptsForClosedYear()
+    {
+        var actor = new FixedActor(Roles.Censeur);
+        var clock = new AcademicYear2025Clock();
+        var guard = new AcademicWriteGuard(actor, new ClosedCalendar(), clock);
+        var service = new ExamPaperTrackingService(new FakeRepo(), new FakeRules([]), actor, guard);
+        using var vm = new ExamPaperTrackingViewModel(service, new RecordingErrorSink(), clock: clock);
+        vm.SchoolYear = SchoolYear;
+        vm.CycleCode = Cycle;
+
+        await vm.LoadAsync();
+
+        Assert.True(vm.IsReadOnly);
+        Assert.False(vm.CanWrite);
+        Assert.False(string.IsNullOrWhiteSpace(vm.ReadOnlyReason));
+    }
+
+    [Fact]
+    public async Task SpecialisteCannotLoadExamTracking()
     {
         var repo = new FakeRepo();
         var rules = new FakeRules(
@@ -102,25 +120,22 @@ public sealed class ExamPaperTrackingViewModelTests
             new ExamCountRuleRow { Id = 1, RuleSetId = 1, CycleCode = Cycle, LevelCode = "1AC", SubjectCode = "FR", ExamCount = 4 },
         ]);
         var clock = new AcademicYear2025Clock();
-        var actor = new FixedActor(Roles.Viewer);
+        var actor = new FixedActor(Roles.Specialiste);
         var guard = new AcademicWriteGuard(actor, new OpenCalendar(), clock);
         var service = new ExamPaperTrackingService(repo, rules, actor, guard);
 
         using var vm = new ExamPaperTrackingViewModel(service, new RecordingErrorSink(), clock: clock);
         vm.SchoolYear = SchoolYear;
         vm.CycleCode = Cycle;
-        await vm.LoadAsync();
-
-        Assert.True(vm.IsReadOnly);
-        Assert.False(vm.CanWrite);
-        Assert.NotNull(vm.ReadOnlyReason);
+        var denied = await Assert.ThrowsAsync<AuthorizationException>(() => vm.LoadAsync());
+        Assert.Equal(AuthorizationErrorCodes.Forbidden, denied.Code);
     }
 
     [Fact]
-    public async Task OpenExamCountSettingsDeniedForViewerAndAllowedForPrincipalWithRealRouter()
+    public async Task OpenExamCountSettingsDeniedForCenseurAndAllowedForDirecteurWithRealRouter()
     {
-        await VerifySettingsNavigationAsync(Roles.Viewer, shouldNavigate: false);
-        await VerifySettingsNavigationAsync(Roles.Principal, shouldNavigate: true);
+        await VerifySettingsNavigationAsync(Roles.Censeur, shouldNavigate: false);
+        await VerifySettingsNavigationAsync(Roles.Directeur, shouldNavigate: true);
     }
 
     private static async Task VerifySettingsNavigationAsync(
@@ -193,7 +208,7 @@ public sealed class ExamPaperTrackingViewModelTests
             new ExamCountRuleRow { Id = 1, RuleSetId = 1, CycleCode = Cycle, LevelCode = "1AC", SubjectCode = "FR", ExamCount = 2 },
         ]);
         var clock = new AcademicYear2025Clock();
-        var actor = new FixedActor(Roles.Principal);
+        var actor = new FixedActor(Roles.Directeur);
         var guard = new AcademicWriteGuard(actor, new OpenCalendar(), clock);
         var service = new ExamPaperTrackingService(repo, rules, actor, guard);
         var years = new FakeSchoolYearProvider(SchoolYear);
@@ -276,6 +291,11 @@ public sealed class ExamPaperTrackingViewModelTests
     private sealed class OpenCalendar : ISchoolYearCalendarSnapshot
     {
         public bool IsClosed(string schoolYear) => false;
+    }
+
+    private sealed class ClosedCalendar : ISchoolYearCalendarSnapshot
+    {
+        public bool IsClosed(string schoolYear) => true;
     }
 
     private sealed class FakeRules(IReadOnlyList<ExamCountRuleRow> examCounts) : IStageRuleSetStore

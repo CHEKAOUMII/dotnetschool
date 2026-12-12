@@ -375,7 +375,7 @@ public sealed class RosterArchiveAndLetterCorrectionTests
 
     private sealed class PrincipalActor : IActorProvider
     {
-        public ActorContext Current { get; } = new(7, Cycle, new HashSet<string> { Roles.Principal });
+        public ActorContext Current { get; } = new(7, Cycle, new HashSet<string> { Roles.Directeur });
     }
 
     private sealed class FixedClock : TimeProvider

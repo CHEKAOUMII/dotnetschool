@@ -486,18 +486,18 @@ public sealed class StudentProfilePrintCoordinatorTests
 
     private sealed class FakeActorProvider(long userId, string cycleCode, string username = "teacher1") : IActorProvider
     {
-        public ActorContext Current { get; set; } = new(userId, cycleCode, new HashSet<string> { "teacher" }, username);
+        public ActorContext Current { get; set; } = new(userId, cycleCode, new HashSet<string> { Roles.Specialiste }, username);
     }
 
     private sealed class MutableStampedActorProvider : ICorrectionSession
     {
-        public ActorContext Current { get; set; } = new(42, CycleCodes.Qualifiant, new HashSet<string> { Roles.Admin }, "teacher42");
+        public ActorContext Current { get; set; } = new(42, CycleCodes.Qualifiant, new HashSet<string> { Roles.Directeur }, "teacher42");
         public CorrectionSessionStamp CorrectionStamp { get; set; } = new(1, 1, "2025/2026");
     }
 
     private sealed class StampedActorProvider : ICorrectionSession
     {
-        public ActorContext Current { get; } = new(42, CycleCodes.Qualifiant, new HashSet<string> { Roles.Admin });
+        public ActorContext Current { get; } = new(42, CycleCodes.Qualifiant, new HashSet<string> { Roles.Directeur });
         public CorrectionSessionStamp CorrectionStamp { get; } = new(2, 5, "2025/2026");
     }
 

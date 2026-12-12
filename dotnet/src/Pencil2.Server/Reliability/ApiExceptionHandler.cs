@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using Microsoft.AspNetCore.Diagnostics;
 using Pencil2.Application.Auth;
+using Pencil2.Application.SettingsMin;
 using Pencil2.Contracts;
 using Pencil2.Domain.Common;
 using Pencil2.Infrastructure.Data;
@@ -82,30 +83,20 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
                         traceId));
             }
 
-            case CycleAccess.CycleAccessException cycleEx:
-            {
-                bool isForbidden = string.Equals(cycleEx.Code, CycleAccess.ErrorCodes.Forbidden, StringComparison.OrdinalIgnoreCase)
-                    || string.Equals(cycleEx.Code, CycleAccess.ErrorCodes.CycleNotInInstitution, StringComparison.OrdinalIgnoreCase);
-
-                return isForbidden
-                    ? (
-                        StatusCodes.Status403Forbidden,
-                        new ApiErrorResponse(
-                            FallbackCode(cycleEx.Code, AuthorizationErrorCodes.Forbidden),
-                            FallbackMessage(cycleEx.Message, "Access to the requested education cycle is denied."),
-                            "Authorization",
-                            traceId))
-                    : (
-                        StatusCodes.Status422UnprocessableEntity,
-                        new ApiErrorResponse(
-                            FallbackCode(cycleEx.Code, "CYCLE_ACCESS_DENIED"),
-                            FallbackMessage(cycleEx.Message, "The requested cycle operation is not allowed."),
-                            "BusinessRule",
-                            traceId));
-            }
-
             case BusinessRuleException bre:
                 return MapBusinessRuleException(bre, traceId);
+
+            case UserAdminException account:
+            {
+                var (status, category) = account.Code switch
+                {
+                    UserAdminException.UserNotFoundCode => (StatusCodes.Status404NotFound, "NotFound"),
+                    UserAdminException.RevisionConflictCode
+                        or UserAdminException.IdentifierTakenCode => (StatusCodes.Status409Conflict, "Conflict"),
+                    _ => (StatusCodes.Status422UnprocessableEntity, "Validation"),
+                };
+                return (status, new ApiErrorResponse(account.Code!, account.Message, category, traceId));
+            }
 
             case UserFacingException ufe:
                 return (

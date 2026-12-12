@@ -263,7 +263,7 @@ public sealed class FetSectionMappingIntegrationTests
 
     private sealed class TestActor : IActorProvider
     {
-        public ActorContext Current => new(7, Cycle, new HashSet<string> { Roles.Admin });
+        public ActorContext Current => new(7, Cycle, new HashSet<string> { Roles.Directeur });
     }
 
     private sealed class FailingAudit : IImportLifecycleAuditSink

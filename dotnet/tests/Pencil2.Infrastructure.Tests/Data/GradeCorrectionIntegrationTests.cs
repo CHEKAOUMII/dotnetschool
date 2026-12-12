@@ -23,7 +23,7 @@ public sealed class GradeCorrectionIntegrationTests
     }
     private sealed class Session : ICorrectionSession
     {
-        public ActorContext Current { get; set; } = new(7, Cycle, new HashSet<string> { Roles.Admin });
+        public ActorContext Current { get; set; } = new(7, Cycle, new HashSet<string> { Roles.Directeur });
         public CorrectionSessionStamp CorrectionStamp { get; set; } = new(1, 1, Year);
     }
     private sealed class ClosedCalendar : ISchoolYearCalendarSnapshot
@@ -310,7 +310,7 @@ public sealed class GradeCorrectionIntegrationTests
         }
         else if (mutation == "actor")
         {
-            harness.Actor.Current = new(99, Cycle, new HashSet<string> { Roles.Admin });
+            harness.Actor.Current = new(99, Cycle, new HashSet<string> { Roles.Directeur });
         }
 
         Exception? failure = await Record.ExceptionAsync(

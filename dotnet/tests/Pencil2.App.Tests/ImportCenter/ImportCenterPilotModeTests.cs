@@ -41,7 +41,7 @@ public sealed class ImportCenterPilotModeTests
     [Fact]
     public async Task PilotMassarRosterPreviewCommitsViaGatewayAndReusesOperationIdOnRetry()
     {
-        StubPilotClient stub = new() { Role = Roles.Principal };
+        StubPilotClient stub = new() { Role = Roles.Directeur };
         Uri server = new("https://staging.example.test/");
         PilotSessionState pilot = new(
             new ServerPilotOptions(Enabled: true, BaseUrl: server.AbsoluteUri),
@@ -136,7 +136,7 @@ public sealed class ImportCenterPilotModeTests
     [Fact]
     public async Task PilotMassarRosterPreviewRequiresConfirmationOnInstitutionMismatchWarning()
     {
-        StubPilotClient stub = new() { Role = Roles.Principal };
+        StubPilotClient stub = new() { Role = Roles.Directeur };
         Uri server = new("https://staging.example.test/");
         PilotSessionState pilot = new(
             new ServerPilotOptions(Enabled: true, BaseUrl: server.AbsoluteUri),
@@ -476,7 +476,7 @@ public sealed class ImportCenterPilotModeTests
     private static async Task<(ImportCenterViewModel ViewModel, FakeImportCenterPilotGateway Gateway, PilotSessionState Session)>
         CreatePilotViewModelAsync(string schoolYear, ImportCenterStateResponse initialState)
     {
-        StubPilotClient stub = new() { Role = Roles.Principal };
+        StubPilotClient stub = new() { Role = Roles.Directeur };
         Uri server = new("https://staging.example.test/");
         SessionContext actor = new();
         PilotSessionState pilot = new(
@@ -495,7 +495,7 @@ public sealed class ImportCenterPilotModeTests
         StaticActorProvider actorProvider = new(new ActorContext(
             1,
             CycleCodes.Collegial,
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Principal },
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur },
             "principal"));
 
         ImportPipeline throwingPipeline = new(
@@ -719,7 +719,7 @@ public sealed class ImportCenterPilotModeTests
         public string AppVersion { get; set; } = "0.1.0";
         public long LastObservedConfigVersion { get; private set; } = 1;
         public event Action<long>? ConfigVersionChanged { add { } remove { } }
-        public string Role { get; set; } = Roles.Principal;
+        public string Role { get; set; } = Roles.Directeur;
 
         public Task<HealthStatusResponse> GetHealthAsync(CancellationToken ct = default) =>
             Task.FromResult(new HealthStatusResponse("Healthy", "Sqlite", FixedNow, 1));

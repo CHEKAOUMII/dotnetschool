@@ -34,7 +34,7 @@ public sealed class TeacherRelationshipCorrectionUiTests
 
     private sealed class Session : ICorrectionSession, ICorrectionSessionEvents
     {
-        public ActorContext Current { get; set; } = new(1, Cycle, new HashSet<string> { Roles.Admin });
+        public ActorContext Current { get; set; } = new(1, Cycle, new HashSet<string> { Roles.Directeur });
         public CorrectionSessionStamp CorrectionStamp { get; set; } = new(1, 1, HistoricalYear);
         public event Action? ContextChanged;
 
@@ -662,7 +662,7 @@ public sealed class TeacherRelationshipCorrectionUiTests
         Assert.True(vm.HasAffiliationCorrectionEditor);
 
         // Away / back session invalidation event fires
-        session.ChangeActor(new ActorContext(2, Cycle, new HashSet<string> { Roles.Admin }));
+        session.ChangeActor(new ActorContext(2, Cycle, new HashSet<string> { Roles.Directeur }));
         Assert.False(vm.HasAffiliationCorrectionEditor);
 
         // Reopen editor and switch school year

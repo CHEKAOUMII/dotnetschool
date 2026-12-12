@@ -105,10 +105,12 @@ public sealed class AssignmentReviewService
         _correctionStore = correctionStore;
     }
 
+    /// <summary>
+    /// Only the Directeur works the review queue. The role is compared by its
+    /// canonical slug because actor roles are normalized at the session boundary.
+    /// </summary>
     public static bool IsManager(ActorContext actor) =>
-        actor.Roles.Contains(Roles.Admin)
-        || actor.Roles.Contains(Roles.Principal)
-        || actor.Roles.Contains(Roles.Developer);
+        actor.Roles.Contains(Roles.Directeur);
 
     /// <summary>True when the signed-in actor may see/act on the review queue.</summary>
     public bool CanReview => IsManager(_actor.Current);
@@ -254,9 +256,9 @@ public sealed class AssignmentReviewService
         CycleAccess.RequireActorCycle(_actor.Current, current.Assignment.CycleCode ?? string.Empty);
         CycleAccess.RequireActorCycle(_actor.Current, targetCycle);
 
-        string actor = _actor.Current.Roles.Contains(Roles.Admin)
-            ? AssignmentDecisionSource.AdminDecision
-            : AssignmentDecisionSource.PrincipalDecision;
+        // Both former decision roles are the Directeur now; earlier admin_decision
+        // rows stay as they were written.
+        string actor = AssignmentDecisionSource.PrincipalDecision;
         string decidedAt = _clock.GetUtcNow().UtcDateTime
             .ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
         int? decidedBy = _actor.Current.UserId is > 0 and <= int.MaxValue

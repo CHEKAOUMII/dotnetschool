@@ -362,7 +362,7 @@ public sealed class PeriodicGradeSheetsViewModelTests
 
     private sealed class FakeActorProvider(string cycle) : IActorProvider
     {
-        public ActorContext Current { get; } = new(1, cycle, new HashSet<string>(StringComparer.Ordinal) { Roles.Admin }, "admin");
+        public ActorContext Current { get; } = new(1, cycle, new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur }, "admin");
     }
 
     private sealed class FakeSchoolYearProvider(string activeYear) : ISchoolYearProvider

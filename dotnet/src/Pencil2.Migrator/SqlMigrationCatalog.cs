@@ -5,6 +5,7 @@ internal static class SqlMigrationCatalog
 {
     internal const string OwnerMigration = "20261212003545_0005_StudentRecordOwnership";
     internal const string OperationalMigration = "20261212003639_0006_ServerOperationalSchema";
+    internal const string FourSchoolRolesMigration = "20261212031322_0007_FourSchoolRoles";
 
     internal static void AddOwnerObjects(HashSet<SchemaObject> objects)
     {
@@ -37,6 +38,16 @@ internal static class SqlMigrationCatalog
         objects.Add(new(SchemaObjectKind.Index, "ix_server_sessions_user_id", "server_sessions"));
         objects.Add(new(SchemaObjectKind.Index, "ix_server_import_leases_attempt_status", "server_import_leases"));
         objects.Add(new(SchemaObjectKind.Index, "ix_server_staged_uploads_actor_session", "server_staged_uploads"));
+    }
+
+    internal static void AddFourSchoolRolesObjects(HashSet<SchemaObject> objects)
+    {
+        // 0007 also adds these through EF operations; registering them here lets the
+        // preflight/data-rewrite/session-invalidation SqlOperations stay catalogued
+        // to this migration only. Unrelated SqlOperations remain unsupported.
+        objects.Add(new(SchemaObjectKind.Column, "full_name", "users"));
+        objects.Add(new(SchemaObjectKind.Column, "revision", "users"));
+        objects.Add(new(SchemaObjectKind.Constraint, "CK_users_role", "users"));
     }
 
     private static void AddTable(HashSet<SchemaObject> objects, string table, string columns)

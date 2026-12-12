@@ -249,7 +249,7 @@ public sealed class GradingPolicyAgreementTests
         ];
 
         var actor = new StubActorProvider(
-            new ActorContext(1, CycleCodes.Collegial, new HashSet<string> { Roles.Admin }));
+            new ActorContext(1, CycleCodes.Collegial, new HashSet<string> { Roles.Directeur }));
         var clock = new FixedClock();
         var gradeStore = new FakeGradeStore(grades);
         var ruleStore = new FakeRuleSetStore(collegialLevelRules);
@@ -326,7 +326,7 @@ public sealed class GradingPolicyAgreementTests
         });
 
         var actor = new StubActorProvider(
-            new ActorContext(1, CycleCodes.Collegial, new HashSet<string> { Roles.Admin }));
+            new ActorContext(1, CycleCodes.Collegial, new HashSet<string> { Roles.Directeur }));
         var clock = new FixedClock();
         var gradeStore = new FakeGradeStore(grades);
         var ruleStore = new FakeRuleSetStore(collegialLevelRules);
@@ -366,7 +366,7 @@ public sealed class GradingPolicyAgreementTests
     private static async Task<(StudentCardDto Card, StudentProfileDto Profile)> RunBothAsync(
         IReadOnlyList<GradeRecord> grades, RuleSetPayload? rules)
     {
-        var actor = new StubActorProvider(new ActorContext(1, Cycle, new HashSet<string> { Roles.Admin }));
+        var actor = new StubActorProvider(new ActorContext(1, Cycle, new HashSet<string> { Roles.Directeur }));
         var clock = new FixedClock();
         var gradeStore = new FakeGradeStore(grades);
         var ruleStore = new FakeRuleSetStore(rules);

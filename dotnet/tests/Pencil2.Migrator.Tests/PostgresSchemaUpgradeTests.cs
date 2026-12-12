@@ -341,7 +341,13 @@ public sealed class PostgresSchemaUpgradeTests
                 BatchSize: 100,
                 ApplyMigrations: true));
 
-            Assert.True(result.Succeeded, string.Join("; ", result.Errors));
+            // A dry run cannot add the 0007 columns to the baseline target.
+            // Report the mismatch rather than silently discarding account data.
+            Assert.False(result.Succeeded);
+            string error = Assert.Single(result.Errors);
+            Assert.Contains("Schema mismatch in table 'users'", error);
+            Assert.Contains("full_name", error);
+            Assert.Contains("revision", error);
             Assert.True(result.WasDryRun);
             Assert.Equal(0, result.SequencesSynchronized);
             Assert.Equal(baselineId, Assert.Single(await MigratorPostgresSql.HistoryAsync(database.ConnectionString)));
@@ -353,6 +359,171 @@ public sealed class PostgresSchemaUpgradeTests
         {
             MigratorPostgresSql.DeleteSqlite(sqlitePath);
         }
+    }
+
+    [Fact]
+    public async Task FourRolesUpgradeFrom0006MapsEveryLegacyRoleAndInvalidatesSessions()
+    {
+        await using MigratorPostgresDatabase? database = await MigratorPostgresDatabase.TryCreateAsync();
+        if (database is null)
+        {
+            return;
+        }
+
+        SchemaOperationSet known = DesignTimeMigrations.Load();
+        string operationalId = Assert.Single(
+            known.MigrationIds,
+            id => id.EndsWith("_0006_ServerOperationalSchema", StringComparison.Ordinal));
+        string fourRolesId = Assert.Single(
+            known.MigrationIds,
+            id => id.EndsWith("_0007_FourSchoolRoles", StringComparison.Ordinal));
+        await MigratorPostgresSql.MigrateToAsync(database.ConnectionString, operationalId);
+        await MigratorPostgresSql.SeedFourRoleLegacyUsersAsync(database.ConnectionString);
+        string usersBefore = await MigratorPostgresSql.UsersFingerprintAsync(database.ConnectionString);
+        IReadOnlyList<string> historyBefore = await MigratorPostgresSql.HistoryAsync(database.ConnectionString);
+
+        AccountPreflightResult preflight = await AccountPreflight.RunAsync(database.ConnectionString);
+        Assert.True(preflight.Passed, string.Join("; ", preflight.Problems));
+        Assert.Equal(13, preflight.TotalUsers);
+        Assert.Equal(1, preflight.UsersByCurrentRole["staff"]);
+        Assert.Equal(1, preflight.UsersByCurrentRole["internal-guardian"]);
+        Assert.Equal(1, preflight.UsersByCurrentRole["teacher"]);
+        Assert.Equal(4, preflight.ResultingActiveDirecteurs);
+        Assert.Equal(3, preflight.RetiredPlaceholderUsers);
+        Assert.Equal(1, preflight.ServerSessionRows);
+        Assert.Equal(2, preflight.PageRoleAccessRows);
+        Assert.Equal(usersBefore, await MigratorPostgresSql.UsersFingerprintAsync(database.ConnectionString));
+        Assert.Equal(historyBefore, await MigratorPostgresSql.HistoryAsync(database.ConnectionString));
+
+        SchemaApplyResult upgraded = await PostgresSchemaApplicator.ApplyAsync(database.ConnectionString, dryRun: false);
+        Assert.True(upgraded.Succeeded, string.Join("; ", upgraded.Errors));
+        Assert.Equal([fourRolesId], upgraded.AppliedThisRunMigrationIds);
+        Assert.Equal(fourRolesId, upgraded.ExpectedHeadMigrationId);
+        Assert.True(upgraded.ChangedObjectCount > 0);
+
+        static async Task AssertRoleAsync(string cs, long id, string role, bool disabled)
+        {
+            Assert.Equal(role, await MigratorPostgresSql.ScalarAsync<string>(cs, $"SELECT role FROM users WHERE id = {id};"));
+            Assert.Equal(disabled, await MigratorPostgresSql.ScalarAsync<bool>(cs, $"SELECT disabled FROM users WHERE id = {id};"));
+        }
+
+        await AssertRoleAsync(database.ConnectionString, 101, "directeur", false);
+        await AssertRoleAsync(database.ConnectionString, 102, "directeur", true);
+        await AssertRoleAsync(database.ConnectionString, 103, "directeur", false);
+        await AssertRoleAsync(database.ConnectionString, 104, "directeur", false);
+        await AssertRoleAsync(database.ConnectionString, 105, "censeur", true);
+        await AssertRoleAsync(database.ConnectionString, 106, "surveillant", false);
+        await AssertRoleAsync(database.ConnectionString, 107, "surveillant", false);
+        await AssertRoleAsync(database.ConnectionString, 108, "specialiste", false);
+        await AssertRoleAsync(database.ConnectionString, 109, "specialiste", true);
+        await AssertRoleAsync(database.ConnectionString, 110, "specialiste", true);
+        await AssertRoleAsync(database.ConnectionString, 111, "specialiste", true);
+        await AssertRoleAsync(database.ConnectionString, 112, "specialiste", true);
+        await AssertRoleAsync(database.ConnectionString, 113, "directeur", false);
+
+        Assert.Equal("spaced.admin", await MigratorPostgresSql.ScalarAsync<string>(
+            database.ConnectionString, "SELECT name FROM users WHERE id = 113;"));
+        Assert.Equal("spaced.admin", await MigratorPostgresSql.ScalarAsync<string>(
+            database.ConnectionString, "SELECT full_name FROM users WHERE id = 113;"));
+        Assert.Equal("Boss@Example.com", await MigratorPostgresSql.ScalarAsync<string>(
+            database.ConnectionString, "SELECT email FROM users WHERE id = 101;"));
+        Assert.True(await MigratorPostgresSql.ScalarAsync<bool>(
+            database.ConnectionString, "SELECT email IS NULL FROM users WHERE id = 112;"));
+        Assert.Equal("hash-101", await MigratorPostgresSql.ScalarAsync<string>(
+            database.ConnectionString, "SELECT password_hash FROM users WHERE id = 101;"));
+        Assert.True(await MigratorPostgresSql.ScalarAsync<bool>(
+            database.ConnectionString, "SELECT must_change_password FROM users WHERE id = 101;"));
+        Assert.Equal(0L, await MigratorPostgresSql.ScalarAsync<long>(
+            database.ConnectionString, "SELECT count(*) FROM users WHERE revision <> 0;"));
+        Assert.Equal(2L, await MigratorPostgresSql.ScalarAsync<long>(
+            database.ConnectionString, "SELECT count(*) FROM page_role_access;"));
+        Assert.Equal(2L, await MigratorPostgresSql.ScalarAsync<long>(
+            database.ConnectionString, "SELECT count(*) FROM user_cycle_access;"));
+
+        // Cutover invalidated every pre-existing session through the generation bump.
+        Assert.Equal(0L, await MigratorPostgresSql.ScalarAsync<long>(
+            database.ConnectionString, "SELECT count(*) FROM server_sessions;"));
+        Assert.Equal(6L, await MigratorPostgresSql.ScalarAsync<long>(
+            database.ConnectionString, "SELECT latest_generation FROM server_user_session_generations WHERE user_id = 101;"));
+        Assert.Equal(7L, await MigratorPostgresSql.ScalarAsync<long>(
+            database.ConnectionString, "SELECT min_valid_generation FROM server_user_session_generations WHERE user_id = 101;"));
+        Assert.Equal(1L, await MigratorPostgresSql.ScalarAsync<long>(
+            database.ConnectionString, "SELECT latest_generation FROM server_user_session_generations WHERE user_id = 102;"));
+        Assert.Equal(2L, await MigratorPostgresSql.ScalarAsync<long>(
+            database.ConnectionString, "SELECT min_valid_generation FROM server_user_session_generations WHERE user_id = 102;"));
+
+        await Assert.ThrowsAnyAsync<PostgresException>(() => MigratorPostgresSql.ExecuteAsync(
+            database.ConnectionString,
+            """
+            INSERT INTO users (name, full_name, email, role, password_hash, disabled, must_change_password, revision, created_at)
+            VALUES ('legacy.insert', 'Legacy Insert', NULL, 'admin', 'hash', FALSE, FALSE, 0, '2026-01-15T08:00:00.000Z');
+            """));
+
+        SchemaApplyResult repeat = await PostgresSchemaApplicator.ApplyAsync(database.ConnectionString, dryRun: false);
+        Assert.True(repeat.Succeeded, string.Join("; ", repeat.Errors));
+        Assert.Equal(0, repeat.MigrationsApplied);
+        Assert.Empty(repeat.PendingMigrationIds);
+    }
+
+    [Fact]
+    public async Task FourRolesBlockedPreflightLeavesUsersAndHistoryUnchanged()
+    {
+        await using MigratorPostgresDatabase? database = await MigratorPostgresDatabase.TryCreateAsync();
+        if (database is null)
+        {
+            return;
+        }
+
+        SchemaOperationSet known = DesignTimeMigrations.Load();
+        string operationalId = Assert.Single(
+            known.MigrationIds,
+            id => id.EndsWith("_0006_ServerOperationalSchema", StringComparison.Ordinal));
+        string fourRolesId = Assert.Single(
+            known.MigrationIds,
+            id => id.EndsWith("_0007_FourSchoolRoles", StringComparison.Ordinal));
+        await MigratorPostgresSql.MigrateToAsync(database.ConnectionString, operationalId);
+        await MigratorPostgresSql.ExecuteAsync(
+            database.ConnectionString,
+            """
+            INSERT INTO users (id, name, email, role, password_hash, disabled, must_change_password, last_login_at, created_at) VALUES
+                (201, 'boss', NULL, 'admin', 'hash-201', FALSE, FALSE, NULL, '2026-01-15T08:00:00.000Z'),
+                (202, 'hidden', NULL, 'developer', 'hash-202', FALSE, FALSE, NULL, '2026-01-15T08:00:00.000Z');
+            """);
+        string usersBefore = await MigratorPostgresSql.UsersFingerprintAsync(database.ConnectionString);
+        IReadOnlyList<string> historyBefore = await MigratorPostgresSql.HistoryAsync(database.ConnectionString);
+
+        AccountPreflightResult preflight = await AccountPreflight.RunAsync(database.ConnectionString);
+        Assert.False(preflight.Passed);
+        Assert.Equal(1, preflight.UnknownRoleUsers);
+        Assert.Contains(preflight.Problems, p => p.Contains("unknown stored role", StringComparison.Ordinal));
+        Assert.Equal(usersBefore, await MigratorPostgresSql.UsersFingerprintAsync(database.ConnectionString));
+        Assert.Equal(historyBefore, await MigratorPostgresSql.HistoryAsync(database.ConnectionString));
+
+        // The schema dry run alone does not validate user data; it must still write nothing.
+        SchemaApplyResult dryRun = await PostgresSchemaApplicator.ApplyAsync(database.ConnectionString, dryRun: true);
+        Assert.True(dryRun.Succeeded, string.Join("; ", dryRun.Errors));
+        Assert.Contains(fourRolesId, dryRun.PendingMigrationIds);
+        Assert.Equal(historyBefore, await MigratorPostgresSql.HistoryAsync(database.ConnectionString));
+
+        SchemaApplyResult refused = await PostgresSchemaApplicator.ApplyAsync(database.ConnectionString, dryRun: false);
+        Assert.False(refused.Succeeded);
+        Assert.Equal(0, refused.MigrationsApplied);
+        Assert.Contains(refused.Errors, e => e.Contains("Account preflight blocked", StringComparison.Ordinal));
+        Assert.Contains(refused.Errors, e => e.Contains("unknown stored role", StringComparison.Ordinal));
+        Assert.Equal(historyBefore, await MigratorPostgresSql.HistoryAsync(database.ConnectionString));
+        Assert.Equal(usersBefore, await MigratorPostgresSql.UsersFingerprintAsync(database.ConnectionString));
+
+        // The EF migration itself re-validates in its own transaction.
+        await Assert.ThrowsAnyAsync<Exception>(
+            () => MigratorPostgresSql.MigrateToAsync(database.ConnectionString, fourRolesId));
+        Assert.Equal(historyBefore, await MigratorPostgresSql.HistoryAsync(database.ConnectionString));
+        Assert.Equal(usersBefore, await MigratorPostgresSql.UsersFingerprintAsync(database.ConnectionString));
+        Assert.Equal(0L, await MigratorPostgresSql.ScalarAsync<long>(
+            database.ConnectionString,
+            """
+            SELECT count(*) FROM information_schema.columns
+            WHERE table_schema = 'public' AND table_name = 'users' AND column_name = 'full_name';
+            """));
     }
 
     private static async Task AssertEveryModelTableExistsAsync(string connectionString)
@@ -460,6 +631,53 @@ internal static class MigratorPostgresSql
             VALUES (1, 1, 'insert', 12);
             CREATE TABLE server_config_state (id integer PRIMARY KEY, version bigint NOT NULL, updated_at_utc text NOT NULL);
             INSERT INTO server_config_state VALUES (1, 72, '2026-01-01T00:00:00.000Z');
+            """);
+    }
+
+    public static async Task SeedFourRoleLegacyUsersAsync(string connectionString)
+    {
+        await ExecuteAsync(
+            connectionString,
+            $"""
+            INSERT INTO cycles (code, label_ar, sort_order, is_active, created_at, updated_at)
+            VALUES ('primary', 'primary', 1, TRUE, '{Stamp}', '{Stamp}');
+            INSERT INTO users (id, name, email, role, password_hash, disabled, must_change_password, last_login_at, created_at) VALUES
+                (101, 'boss.admin', ' Boss@Example.com ', 'admin', 'hash-101', FALSE, TRUE, '{Stamp}', '{Stamp}'),
+                (102, ' Principal.User ', NULL, 'principal', 'hash-102', TRUE, FALSE, NULL, '{Stamp}'),
+                (103, 'director.one', NULL, 'director', 'hash-103', FALSE, FALSE, NULL, '{Stamp}'),
+                (104, 'staff.one', NULL, 'staff', 'hash-104', FALSE, FALSE, NULL, '{Stamp}'),
+                (105, 'censeur.one', NULL, 'supervisor', 'hash-105', TRUE, FALSE, NULL, '{Stamp}'),
+                (106, 'guardian.external', NULL, 'external-guardian', 'hash-106', FALSE, FALSE, NULL, '{Stamp}'),
+                (107, 'guardian.internal', NULL, 'internal-guardian', 'hash-107', FALSE, FALSE, NULL, '{Stamp}'),
+                (108, 'specialist.edu', NULL, 'educational-specialist', 'hash-108', FALSE, FALSE, NULL, '{Stamp}'),
+                (109, 'specialist.social', NULL, 'social-specialist', 'hash-109', TRUE, FALSE, NULL, '{Stamp}'),
+                (110, 'teacher.one', NULL, 'teacher', 'hash-110', FALSE, FALSE, NULL, '{Stamp}'),
+                (111, 'assistant.one', NULL, 'admin-assistant', 'hash-111', FALSE, FALSE, NULL, '{Stamp}'),
+                (112, 'viewer.one', '   ', 'viewer', 'hash-112', FALSE, FALSE, NULL, '{Stamp}'),
+                (113, chr(9) || ' spaced.admin ' || chr(160), NULL, chr(9) || '  ADMIN ', 'hash-113', FALSE, FALSE, NULL, '{Stamp}');
+            INSERT INTO user_cycle_access (user_id, cycle_code) VALUES (101, 'primary'), (106, 'primary');
+            INSERT INTO page_role_access (page_key, role, allowed) VALUES
+                ('index', 'teacher', TRUE), ('index', 'admin', FALSE);
+            INSERT INTO server_user_session_generations (user_id, latest_generation, min_valid_generation, updated_at_utc)
+            VALUES (101, 5, 0, '{Stamp}');
+            INSERT INTO server_sessions
+                (token_hash, user_id, user_name, email, role, allowed_cycles_json, login_generation, created_at_utc, absolute_expires_at_utc, sliding_expires_at_utc)
+            VALUES
+                ('seeded-token-hash', 101, 'boss.admin', NULL, 'admin', '["primary"]', 5, '{Stamp}', '2026-01-16T08:00:00.000Z', '2026-01-15T09:00:00.000Z');
+            """);
+    }
+
+    public static async Task<string> UsersFingerprintAsync(string connectionString)
+    {
+        return await ScalarAsync<string>(
+            connectionString,
+            """
+            SELECT string_agg(
+                       id::text || '|' || name || '|' || coalesce(email, '<null>') || '|' || role || '|'
+                       || disabled::text || '|' || must_change_password::text || '|'
+                       || coalesce(password_hash, '') || '|' || created_at,
+                       ',' ORDER BY id)
+            FROM users;
             """);
     }
 

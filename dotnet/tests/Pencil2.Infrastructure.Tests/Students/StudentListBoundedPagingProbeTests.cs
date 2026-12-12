@@ -135,7 +135,7 @@ public sealed class StudentListBoundedPagingProbeTests
     private sealed class ScopedActor : IActorProvider
     {
         public ActorContext Current { get; } = new(
-            7, TargetCycle, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Principal });
+            7, TargetCycle, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur });
     }
 
     [Fact]

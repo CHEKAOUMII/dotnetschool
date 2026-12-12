@@ -14,7 +14,7 @@ public sealed class ImportPipelineClosedYearTests
     private const string ActorCycle = "collegial";
 
     private static readonly ActorContext PrincipalActor =
-        new(1, ActorCycle, new HashSet<string>(StringComparer.Ordinal) { Roles.Principal });
+        new(1, ActorCycle, new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur });
 
     private sealed class ClosedCalendarSnapshot : ISchoolYearCalendarSnapshot
     {

@@ -67,9 +67,10 @@ public sealed class ServerActorProvider(ServerRequestContextAccessor accessor) :
             }
 
             OpaqueSessionRecord session = ctx.Session;
-            IReadOnlySet<string> roles = string.IsNullOrWhiteSpace(session.Role)
-                ? EmptyRoles
-                : new HashSet<string>(StringComparer.Ordinal) { Roles.ResolveRole(session.Role) };
+            // A session role that is not one of the four stored roles grants nothing.
+            IReadOnlySet<string> roles = Roles.Normalize(session.Role) is { } role
+                ? new HashSet<string>(StringComparer.Ordinal) { role }
+                : EmptyRoles;
 
             return new ActorContext(
                 session.UserId,

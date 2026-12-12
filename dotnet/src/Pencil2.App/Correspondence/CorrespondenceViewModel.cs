@@ -910,7 +910,7 @@ public sealed class CorrespondenceViewModel : PageViewModel, IPageActivation
         }
 
         var decision = _writeGuard.Evaluate(
-            AcademicWriteIntent.ForYear(Capability.CorrespondenceWrite, SchoolYear));
+            AcademicWriteIntent.ForYear(Capability.AbsenceLettersWrite, SchoolYear));
         IsReadOnly = decision.IsRefused;
         ReadOnlyReason = decision.Reason;
         if (IsReadOnly)

@@ -260,7 +260,7 @@ public sealed class StudentTransferValidationTests
 
     private sealed class TestActor : IActorProvider
     {
-        public ActorContext Current { get; } = new(7, CycleCode, new HashSet<string> { Roles.Principal });
+        public ActorContext Current { get; } = new(7, CycleCode, new HashSet<string> { Roles.Directeur });
     }
 
     private sealed class TestClock : TimeProvider

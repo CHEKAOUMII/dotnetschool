@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.Extensions.Primitives;
 using Pencil2.Application.Auth;
+using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Data;
 using Pencil2.Contracts;
 using Pencil2.Server.Security;
@@ -271,7 +272,11 @@ public sealed class IdempotencyEndpointFilter(
         for (int i = 0; i < context.Arguments.Count; i++)
         {
             object? arg = context.Arguments[i];
-            if (arg is not null && arg.GetType().Assembly == typeof(Pencil2HttpHeaders).Assembly)
+            // User commands live in Application. The request stream may already
+            // be consumed by model binding, so hash the bound command directly.
+            if (arg is CreateUserRequest or UpdateUserProfileRequest or ChangeUserRoleRequest
+                or SetUserDisabledRequest or ResetUserPasswordRequest
+                || arg is not null && arg.GetType().Assembly == typeof(Pencil2HttpHeaders).Assembly)
             {
                 return arg;
             }

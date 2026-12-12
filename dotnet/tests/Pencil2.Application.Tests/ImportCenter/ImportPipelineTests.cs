@@ -18,7 +18,7 @@ public sealed class ImportPipelineTests
     }
 
     private static readonly ActorContext Writer =
-        new(1, "collegial", new HashSet<string> { "principal" });
+        new(1, "collegial", new HashSet<string> { "directeur" });
     private static readonly ActorContext Viewer =
         new(1, "collegial", new HashSet<string> { "viewer" });
     private static readonly ActorContext NoRole =
@@ -811,7 +811,7 @@ public sealed class ImportPipelineTests
                 new IImportReader[] { reader },
                 new[] { new FakeValidator { Kind = ImportKind.Grades } },
                 new[] { committer },
-                actor: new ActorContext(1, "secondary_collegial", new HashSet<string> { "principal" }));
+                actor: new ActorContext(1, "secondary_collegial", new HashSet<string> { "directeur" }));
 
             ImportPreview preview = await pipeline.PreviewAsync(
                 ImportKind.Grades, path, NotesCcPreflightFixtures.Context());

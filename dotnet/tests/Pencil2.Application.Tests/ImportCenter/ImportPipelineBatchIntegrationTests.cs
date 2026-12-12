@@ -12,9 +12,9 @@ namespace Pencil2.Application.Tests.ImportCenter;
 public sealed class ImportPipelineBatchIntegrationTests
 {
     private static readonly ActorContext Writer =
-        new(1, "collegial", new HashSet<string> { "principal" });
+        new(1, "collegial", new HashSet<string> { "directeur" });
     private static readonly ActorContext OtherActor =
-        new(99, "collegial", new HashSet<string> { "principal" });
+        new(99, "collegial", new HashSet<string> { "directeur" });
     private static readonly ActorContext Viewer =
         new(2, "collegial", new HashSet<string> { "viewer" });
 

@@ -44,6 +44,11 @@ internal static class Program
             return await RunApplySchemaAsync(args[1..]).ConfigureAwait(false);
         }
 
+        if (command == "account-preflight")
+        {
+            return await RunAccountPreflightAsync(args[1..]).ConfigureAwait(false);
+        }
+
         if (!TryParseOptions(args.AsSpan(1), out Dictionary<string, string?> options, out string? parseError))
         {
             await Console.Error.WriteLineAsync($"Error: {parseError}").ConfigureAwait(false);
@@ -164,6 +169,59 @@ internal static class Program
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             await Console.Error.WriteLineAsync("Migration command 'apply-schema' failed: " + ex.GetType().Name + ".")
+                .ConfigureAwait(false);
+            return 1;
+        }
+    }
+
+    private static async Task<int> RunAccountPreflightAsync(string[] args)
+    {
+        if (!AccountPreflightArguments.TryParse(args, out AccountPreflightArguments? parsed, out string? parseError))
+        {
+            await Console.Error.WriteLineAsync($"Error: {parseError}").ConfigureAwait(false);
+            return 2;
+        }
+
+        string? postgresCs = Environment.GetEnvironmentVariable(parsed.PostgresEnvironment);
+        if (string.IsNullOrWhiteSpace(postgresCs))
+        {
+            await Console.Error.WriteLineAsync(
+                "Error: target PostgreSQL connection string environment variable is empty (set PENCIL2_TARGET_POSTGRES_CS or pass --postgres-env <NAME>).")
+                .ConfigureAwait(false);
+            return 2;
+        }
+
+        try
+        {
+            AccountPreflightResult result = await AccountPreflight
+                .RunAsync(postgresCs)
+                .ConfigureAwait(false);
+            await WriteReportAsync(
+                result,
+                new
+                {
+                    Command = "account-preflight",
+                    result.Passed,
+                    result.UsersTablePresent,
+                    result.HasRequiredAccountColumns,
+                    result.AlreadyMigrated,
+                    result.TotalUsers,
+                    result.UnknownRoleUsers,
+                    result.IdentifierCollisionPairs,
+                    result.ResultingActiveDirecteurs,
+                    result.RetiredPlaceholderUsers,
+                    result.PageRoleAccessRows,
+                    result.UserCycleAccessRows,
+                    result.ServerSessionRows,
+                    ProblemCount = result.Problems.Count,
+                    WarningCount = result.Warnings.Count,
+                },
+                parsed.ReportOut).ConfigureAwait(false);
+            return result.Passed ? 0 : 1;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            await Console.Error.WriteLineAsync("Migration command 'account-preflight' failed: " + ex.GetType().Name + ".")
                 .ConfigureAwait(false);
             return 1;
         }
@@ -473,6 +531,7 @@ internal static class Program
               Pencil2.Migrator migrate   --sqlite <path> [key-option] [--postgres-env <ENV>] [--truncate-target] [--apply-migrations] [--batch-size <N>] [--report-out <file>]
               Pencil2.Migrator reconcile --sqlite <path> [key-option] [--postgres-env <ENV>] [--report-out <file>]
               Pencil2.Migrator apply-schema [--postgres-env <ENV>] [--dry-run] [--report-out <file>]
+              Pencil2.Migrator account-preflight [--postgres-env <ENV>] [--report-out <file>]
 
             Key options (at most one; value read from environment variable):
               --desktop-key-base64-env <ENV>  Production desktop 32-byte raw key (Base64) via sqlite3_key
@@ -484,8 +543,13 @@ internal static class Program
 
             apply-schema compares EF migration history and applies pending PostgreSQL migrations.
             It does not read SQLite, copy rows, truncate, reset sequences, or clear operational tables.
-            --dry-run reports pending migration IDs and writes nothing.
+            --dry-run reports pending migration IDs and writes nothing; the dry run alone does not validate account data.
             The dry-run command never applies migrations. migrate --apply-migrations does, even when every table already exists.
+            account-preflight is strictly read-only: it reports aggregate four-role mapping counts,
+            unknown roles, sign-in identifier collisions, resulting active Directeurs, retained
+            page/cycle rows and session counts. It writes nothing and reports no identifier values.
+            Run it before the 0007_FourSchoolRoles upgrade; a non-dry-run apply-schema repeats the
+            same gate when 0007 is pending against a populated users table.
             """);
     }
 }

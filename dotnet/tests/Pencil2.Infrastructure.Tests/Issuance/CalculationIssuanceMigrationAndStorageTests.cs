@@ -604,7 +604,7 @@ public sealed class CalculationIssuanceMigrationAndStorageTests
             var qualifiantRecords = await store.ListByStudentAsync("ST_VAL_1", CycleCodes.Qualifiant, "2025/2026");
             Assert.Empty(qualifiantRecords);
 
-            ActorContext authorizedActor = new(73, CycleCodes.Collegial, new HashSet<string> { Roles.Admin }, "trusted-operator");
+            ActorContext authorizedActor = new(73, CycleCodes.Collegial, new HashSet<string> { Roles.Directeur }, "trusted-operator");
             CalculationIssuanceRecord forgedAttribution = new()
             {
                 IssuanceKey = "KEY-VAL-AUTHORIZED",
@@ -679,7 +679,7 @@ public sealed class CalculationIssuanceMigrationAndStorageTests
             ActorContext actor = new(
                 73,
                 CycleCodes.Collegial,
-                new HashSet<string> { Roles.Admin },
+                new HashSet<string> { Roles.Directeur },
                 "replay-operator");
             CalculationIssuanceRecord prepared = await store.AuthorizedPrepareAsync(
                 CreateReplayRecord("KEY-REPLAY"), actor);
@@ -724,7 +724,7 @@ public sealed class CalculationIssuanceMigrationAndStorageTests
             ActorContext actor = new(
                 73,
                 CycleCodes.Collegial,
-                new HashSet<string> { Roles.Admin },
+                new HashSet<string> { Roles.Directeur },
                 "conflict-operator");
             CalculationIssuanceRecord prepared = await store.AuthorizedPrepareAsync(
                 CreateReplayRecord("KEY-CONFLICT"), actor);

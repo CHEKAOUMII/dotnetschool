@@ -237,11 +237,12 @@ internal static class Phase2AcceptanceScenarios
         Assert.True(supervisorSaved.SavedCount >= 1);
         Assert.True(principalSaved.SavedCount >= 1);
         Assert.Equal(session.SupervisorUserId, supervisorSession.UserId);
-        Assert.Equal(Roles.Supervisor, supervisorSession.Role);
+        Assert.Equal(Roles.Censeur, supervisorSession.Role);
         Assert.Equal(session.PrincipalUserId, principalSession.UserId);
-        Assert.Equal(Roles.Principal, principalSession.Role);
+        Assert.Equal(Roles.Directeur, principalSession.Role);
+        // ADR 0004: every role selects every supported cycle without assignments.
         Assert.Contains(CycleCodes.Collegial, supervisorSession.AllowedCycles);
-        Assert.DoesNotContain(CycleCodes.Qualifiant, supervisorSession.AllowedCycles);
+        Assert.Contains(CycleCodes.Qualifiant, supervisorSession.AllowedCycles);
         Assert.Contains(CycleCodes.Collegial, principalSession.AllowedCycles);
         Assert.Contains(CycleCodes.Qualifiant, principalSession.AllowedCycles);
 
@@ -318,10 +319,14 @@ internal static class Phase2AcceptanceScenarios
             student => student.Code == Pencil2ServerTestFactory.CollegialStudent1Code);
         Assert.All(qualifiantRoster.Items, student => Assert.Equal(CycleCodes.Qualifiant, student.CycleCode));
 
+        // ADR 0004: selecting the other supported cycle needs no assignment row.
         supervisor.ActiveCycleCode = CycleCodes.Qualifiant;
-        Pencil2ApiException forbidden = await Assert.ThrowsAsync<Pencil2ApiException>(
-            () => supervisor.ListStudentsAsync(new StudentListRequest(session.CurrentSchoolYear)));
-        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        StudentListResponse supervisorQualifiant = await supervisor.ListStudentsAsync(
+            new StudentListRequest(session.CurrentSchoolYear));
+        Assert.Contains(
+            supervisorQualifiant.Items,
+            student => student.Code == Pencil2ServerTestFactory.QualifiantStudent1Code);
+        supervisor.ActiveCycleCode = CycleCodes.Collegial;
 
         await using (ServerOperationalDbContext beforeLogout = session.CreateOperationalDbContext())
         {

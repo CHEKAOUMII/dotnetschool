@@ -428,7 +428,7 @@ public sealed class CompensationViewModelTests
         service.QueryHandler = _ => new CompensationPage(1,
             [new CompensationRowGroup([MakeSession(1, "08:30-09:30")])]);
         var viewer = new TestActorProvider(new ActorContext(
-            99, CycleCodes.Collegial, new HashSet<string> { Roles.Viewer }));
+            99, CycleCodes.Collegial, new HashSet<string> { Roles.Specialiste }));
         CompensationViewModel vm = CreateViewModel(
             service, new FakeCompensationPrinter(), new FakeUserPrompts(), new RecordingErrorSink(),
             viewer, new FakeSchoolYearProvider());

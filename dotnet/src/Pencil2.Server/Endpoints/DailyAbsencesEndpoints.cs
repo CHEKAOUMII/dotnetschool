@@ -22,31 +22,12 @@ namespace Pencil2.Server.Endpoints;
 /// </summary>
 public static class DailyAbsencesEndpoints
 {
+    /// <summary>
+    /// Capability names accepted by correction-prepare, taken from the fixed catalog
+    /// so a new capability is decodable without a second list to keep in step.
+    /// </summary>
     private static readonly FrozenDictionary<string, Capability> NamedCapabilities =
-        new Dictionary<string, Capability>(StringComparer.OrdinalIgnoreCase)
-        {
-            [nameof(Capability.StudentsWrite)] = Capability.StudentsWrite,
-            [nameof(Capability.StudentFilesWrite)] = Capability.StudentFilesWrite,
-            [nameof(Capability.AbsencesWrite)] = Capability.AbsencesWrite,
-            [nameof(Capability.CorrespondenceWrite)] = Capability.CorrespondenceWrite,
-            [nameof(Capability.GradesWrite)] = Capability.GradesWrite,
-            [nameof(Capability.ExamPaperReceiptWrite)] = Capability.ExamPaperReceiptWrite,
-            [nameof(Capability.ClassCouncilReview)] = Capability.ClassCouncilReview,
-            [nameof(Capability.ClassCouncilApprove)] = Capability.ClassCouncilApprove,
-            [nameof(Capability.TeachersWrite)] = Capability.TeachersWrite,
-            [nameof(Capability.TeachersDelete)] = Capability.TeachersDelete,
-            [nameof(Capability.StaffWrite)] = Capability.StaffWrite,
-            [nameof(Capability.TimetableWrite)] = Capability.TimetableWrite,
-            [nameof(Capability.InspectorsWrite)] = Capability.InspectorsWrite,
-            [nameof(Capability.ProfileWrite)] = Capability.ProfileWrite,
-            [nameof(Capability.OrientationWrite)] = Capability.OrientationWrite,
-            [nameof(Capability.OrientationApprove)] = Capability.OrientationApprove,
-            [nameof(Capability.ImportWrite)] = Capability.ImportWrite,
-            [nameof(Capability.SchoolSettingsWrite)] = Capability.SchoolSettingsWrite,
-            [nameof(Capability.UserAdmin)] = Capability.UserAdmin,
-            [nameof(Capability.RuleEdit)] = Capability.RuleEdit,
-            [nameof(Capability.YearReopen)] = Capability.YearReopen,
-        }.ToFrozenDictionary(StringComparer.OrdinalIgnoreCase);
+        RoleCapabilities.AllFixed.ToFrozenDictionary(static capability => capability.Name, StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Maps daily absences, historical correction, and correction-prepare routes under <c>/api/v1</c>.</summary>
     public static RouteGroupBuilder MapDailyAbsencesEndpoints(this IEndpointRouteBuilder app)
@@ -85,8 +66,9 @@ public static class DailyAbsencesEndpoints
         CancellationToken ct)
     {
         ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContext.Session.Role, "absence-daily", ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContext.Session.Role,
+            "absence-daily");
 
         string cycleCode = requestContext.ActiveCycleCode!.Trim();
         string? resolvedSchoolYear = ResolveSchoolYear(schoolYear, requestContext);
@@ -231,8 +213,9 @@ public static class DailyAbsencesEndpoints
         ArgumentNullException.ThrowIfNull(request);
 
         ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContext.Session.Role, "absence-daily", ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContext.Session.Role,
+            "absence-daily");
         string cycleCode = requestContext.ActiveCycleCode!.Trim();
 
         if (request.ConfirmedCorrection is not null)
@@ -353,8 +336,9 @@ public static class DailyAbsencesEndpoints
         CancellationToken ct)
     {
         ServerRequestContext context = RequireActiveContext(requestContextAccessor);
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, context.Session.Role, "absence-daily", ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            context.Session.Role,
+            "absence-daily");
         if (studentId <= 0 || string.IsNullOrWhiteSpace(schoolYear))
         {
             return BadRequest(httpContext, "INVALID_INPUT", "A student ID and school year are required.");
@@ -400,8 +384,9 @@ public static class DailyAbsencesEndpoints
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContext.Session.Role, "absence-daily", ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContext.Session.Role,
+            "absence-daily");
         string cycleCode = requestContext.ActiveCycleCode!.Trim();
 
         if (request.ConfirmedCorrection is null)
@@ -498,8 +483,9 @@ public static class DailyAbsencesEndpoints
         CancellationToken ct)
     {
         ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContext.Session.Role, "absence-analytics", ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContext.Session.Role,
+            "absence-analytics");
 
         string cycleCode = requestContext.ActiveCycleCode!.Trim();
         string? resolvedSchoolYear = ResolveSchoolYear(schoolYear, requestContext);

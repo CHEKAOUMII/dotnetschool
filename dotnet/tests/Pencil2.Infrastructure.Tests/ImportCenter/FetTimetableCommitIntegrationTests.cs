@@ -131,7 +131,7 @@ public sealed class FetTimetableCommitIntegrationTests
 
     private static ActorContext Writer() =>
         new(ActorId, CycleCodes.Qualifiant,
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Supervisor });
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Censeur });
 
     private sealed class PassingFetValidator : IImportValidator
     {

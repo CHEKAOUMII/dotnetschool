@@ -165,14 +165,16 @@ public sealed class Neon05SelectedDestinationContractTests(Pencil2ServerTestFact
     }
 
     [Fact]
-    public async Task DailyAbsenceWriteRoutesHonorTheReadPageAccessOverride()
+    public async Task DailyAbsenceWriteRoutesIgnoreLegacyPageAccessOverrides()
     {
+        // Legacy row denying the Directeur on absence-daily is inert history:
+        // the fixed matrix (Directeur + AbsencesWrite) governs the write routes.
         await using (Pencil2DbContext db = _factory.CreateDbContext())
         {
             db.PageRoleAccess.Add(new PageRoleAccessRow
             {
                 PageKey = "absence-daily",
-                Role = Roles.Principal,
+                Role = Roles.Directeur,
                 Allowed = false,
             });
             await db.SaveChangesAsync();
@@ -194,11 +196,18 @@ public sealed class Neon05SelectedDestinationContractTests(Pencil2ServerTestFact
                     _factory.CurrentSchoolYear,
                     Pencil2ServerTestFactory.CollegialSection,
                     date,
-                    [],
+                    [
+                        new DailyAbsenceRowDto(
+                            Pencil2ServerTestFactory.CollegialStudent1Code,
+                            AbsenceTypeText.Unjustified,
+                            Hours: 1.0,
+                            IsFullDay: false,
+                            SlotKey: "8-9"),
+                    ],
                     []),
                 Guid.NewGuid().ToString("N"));
             using HttpResponseMessage saveResponse = await http.SendAsync(save);
-            Assert.Equal(HttpStatusCode.Forbidden, saveResponse.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, saveResponse.StatusCode);
 
             DateOnly historicalDate = new(
                 int.Parse(_factory.HistoricalSchoolYear[..4], System.Globalization.CultureInfo.InvariantCulture),
@@ -223,7 +232,9 @@ public sealed class Neon05SelectedDestinationContractTests(Pencil2ServerTestFact
                     ConfirmedCorrection: new ConfirmedCorrectionEnvelope("synthetic", "synthetic reason")),
                 Guid.NewGuid().ToString("N"));
             using HttpResponseMessage correctResponse = await http.SendAsync(correct);
-            Assert.Equal(HttpStatusCode.Forbidden, correctResponse.StatusCode);
+            // Past the page guard now: the synthetic correction token is refused
+            // for correction reasons, not by the inert legacy page row.
+            Assert.NotEqual(HttpStatusCode.Forbidden, correctResponse.StatusCode);
         }
         finally
         {

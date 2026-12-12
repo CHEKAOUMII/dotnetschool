@@ -313,7 +313,7 @@ public sealed class PprTeachersCommitter : IImportCommitter
             institutionCycles,
             reason);
         (AffiliationFailure? failure, bool changed) = await _affiliations
-            .ApplyMinistryImportAsync(import, auditUnchanged: false, ct)
+            .ApplyPprRosterAsync(import, ct)
             .ConfigureAwait(false);
         if (failure is not null)
         {

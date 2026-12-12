@@ -213,7 +213,7 @@ public sealed class ImportCenterFetMappingTests
     {
         using TestHost host = new();
         var clock = new TestClock();
-        var session = new TestCorrectionSession(CycleCodes.Qualifiant, "2026/2027", Roles.Admin);
+        var session = new TestCorrectionSession(CycleCodes.Qualifiant, "2026/2027", Roles.Directeur);
         var corrections = new CorrectionExecution(session, clock);
 
         var vm = new ImportCenterViewModel(
@@ -260,7 +260,7 @@ public sealed class ImportCenterFetMappingTests
         using TestHost host = new();
         var clock = new TestClock();
         // Teacher role does not have YearReopen or ImportWrite
-        var session = new TestCorrectionSession(CycleCodes.Qualifiant, "2024/2025", Roles.Teacher);
+        var session = new TestCorrectionSession(CycleCodes.Qualifiant, "2024/2025", Roles.Censeur);
         var corrections = new CorrectionExecution(session, clock);
 
         var vm = new ImportCenterViewModel(
@@ -289,7 +289,7 @@ public sealed class ImportCenterFetMappingTests
     {
         using TestHost host = new();
         var clock = new TestClock();
-        var session = new TestCorrectionSession(CycleCodes.Qualifiant, "2024/2025", Roles.Admin);
+        var session = new TestCorrectionSession(CycleCodes.Qualifiant, "2024/2025", Roles.Directeur);
         var corrections = new CorrectionExecution(session, clock);
         var messages = new FakeMessageService
         {
@@ -363,7 +363,7 @@ public sealed class ImportCenterFetMappingTests
     {
         using TestHost host = new();
         var clock = new TestClock();
-        var session = new TestCorrectionSession(CycleCodes.Qualifiant, "2024/2025", Roles.Admin);
+        var session = new TestCorrectionSession(CycleCodes.Qualifiant, "2024/2025", Roles.Directeur);
         var corrections = new CorrectionExecution(session, clock);
         var messages = new FakeMessageService
         {
@@ -433,7 +433,7 @@ public sealed class ImportCenterFetMappingTests
     {
         using TestHost host = new();
         var clock = new TestClock();
-        var session = new TestCorrectionSession(CycleCodes.Qualifiant, "2024/2025", Roles.Admin);
+        var session = new TestCorrectionSession(CycleCodes.Qualifiant, "2024/2025", Roles.Directeur);
         var corrections = new CorrectionExecution(session, clock);
         var messages = new FakeMessageService
         {
@@ -508,7 +508,7 @@ public sealed class ImportCenterFetMappingTests
         public ActorContext Current { get; }
         public CorrectionSessionStamp CorrectionStamp { get; }
 
-        public TestCorrectionSession(string cycle, string year, string role = Roles.Admin)
+        public TestCorrectionSession(string cycle, string year, string role = Roles.Directeur)
         {
             Current = new ActorContext(1, cycle, new HashSet<string> { role });
             CorrectionStamp = new CorrectionSessionStamp(1, 1, year);

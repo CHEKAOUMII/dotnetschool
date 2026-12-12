@@ -79,7 +79,7 @@ public sealed class PilotStudentDashboardRemoteSource(PilotSessionState session)
                 SessionToken = pilot.SessionToken,
                 ActiveCycleCode = pilot.ActiveCycleCode,
                 SelectedSchoolYear = pilot.SelectedSchoolYear,
-                AppVersion = string.IsNullOrWhiteSpace(pilot.AppVersion) ? "0.1.0" : pilot.AppVersion,
+                AppVersion = string.IsNullOrWhiteSpace(pilot.AppVersion) ? Pencil2.App.Services.ServerPilotOptions.ResolveClientAppVersion() : pilot.AppVersion,
             };
         }
     }

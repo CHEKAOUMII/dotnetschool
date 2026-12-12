@@ -1,19 +1,25 @@
 using Pencil2.Application.Auth;
 using Pencil2.Application.Common;
-using Pencil2.Application.Data;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Tests.Auth;
 using Xunit;
 
 namespace Pencil2.Application.Tests.Settings;
 
-/// <summary>D3/H21/N6: reset stages the DB-key password slot inside the unit.</summary>
+/// <summary>
+/// D3/H21/N6 under ADR 0004: a password reset hashes before the store opens its
+/// unit, stages the DB-key password slot inside that unit (the store invokes the
+/// staging callback), and promotes only after the store commits. A failed hash
+/// write therefore never stages or promotes, and a promotion failure leaves the
+/// committed reset in place.
+/// </summary>
 public sealed class UserAdminPasswordResetTests
 {
-    private static readonly ActorContext Admin = new(1, "C", new HashSet<string> { "admin" });
+    private static readonly ActorContext Directeur =
+        new(1, "C", new HashSet<string> { Roles.Directeur });
 
     private static UserAdminDto User(long id) =>
-        new(id, "User " + id, $"u{id}@example.test", WellKnownRoles.Teacher, false, false, [], null);
+        new(id, "u" + id, "User " + id, $"u{id}@example.test", Roles.Specialiste, false, false, null, 4);
 
     private sealed class FakeStore : IUserAdminStore
     {
@@ -21,11 +27,12 @@ public sealed class UserAdminPasswordResetTests
         public List<UserAdminDto> Users { get; } = [User(7)];
         public long ResetId { get; private set; }
         public string? ResetHash { get; private set; }
-        public bool? ResetMustChange { get; private set; }
+        public long ResetRevision { get; private set; }
         public bool FailHashWrite { get; set; }
 
-        public Task ResetPasswordAsync(
-            long id, string passwordHash, bool mustChange, CancellationToken ct = default)
+        public async Task<UserAdminDto> ResetPasswordAsync(
+            long id, string passwordHash, long expectedRevision, long actorUserId,
+            Func<CancellationToken, Task>? stageWithinUnit = null, CancellationToken ct = default)
         {
             Calls.Add("store:reset");
             if (FailHashWrite)
@@ -33,10 +40,17 @@ public sealed class UserAdminPasswordResetTests
                 throw new IOException("simulated hash write failure");
             }
 
+            UserAdminDto user = Users.FirstOrDefault(u => u.Id == id)
+                ?? throw new UserAdminException(UserAdminException.UserNotFoundCode, "المستخدم غير موجود");
             ResetId = id;
             ResetHash = passwordHash;
-            ResetMustChange = mustChange;
-            return Task.CompletedTask;
+            ResetRevision = expectedRevision;
+            if (stageWithinUnit is not null)
+            {
+                await stageWithinUnit(ct);
+            }
+
+            return user with { MustChangePassword = true };
         }
 
         public Task<IReadOnlyList<UserAdminDto>> ListAsync(CancellationToken ct = default) =>
@@ -45,17 +59,24 @@ public sealed class UserAdminPasswordResetTests
         public Task<UserAdminDto?> GetByIdAsync(long id, CancellationToken ct = default) =>
             Task.FromResult(Users.FirstOrDefault(u => u.Id == id));
 
-        public Task<long> CreateAsync(CreateUserRequest request, CancellationToken ct = default) =>
+        public Task<long> CreateAsync(
+            NewUserAccount account, string passwordHash, long actorUserId, CancellationToken ct = default) =>
             throw new NotImplementedException();
 
-        public Task SetRoleAsync(long id, string role, CancellationToken ct = default) =>
+        public Task<UserAdminDto> UpdateProfileAsync(
+            long id, UpdateUserProfileRequest request, long actorUserId, CancellationToken ct = default) =>
             throw new NotImplementedException();
 
-        public Task SetDisabledAsync(long id, bool disabled, CancellationToken ct = default) =>
+        public Task<UserAdminDto> SetRoleAsync(
+            long id, ChangeUserRoleRequest request, long actorUserId, CancellationToken ct = default) =>
             throw new NotImplementedException();
 
-        public Task SetCycleAccessAsync(long id, IReadOnlyList<string> cycleCodes, CancellationToken ct = default) =>
+        public Task<UserAdminDto> SetDisabledAsync(
+            long id, SetUserDisabledRequest request, long actorUserId, CancellationToken ct = default) =>
             throw new NotImplementedException();
+
+        public Task RevokeSessionsAsync(long id, long actorUserId, CancellationToken ct = default) =>
+            Task.CompletedTask;
     }
 
     private sealed class FakeKeySlot(FakeStore store) : IDatabaseKeyPasswordSlot
@@ -86,30 +107,6 @@ public sealed class UserAdminPasswordResetTests
         }
     }
 
-    private sealed class RecordingUnit(FakeStore store) : IUnitOfWork
-    {
-        public Task ExecuteAsync(Func<CancellationToken, Task> work, CancellationToken ct = default) =>
-            ExecuteAsync(async token =>
-            {
-                await work(token);
-                return true;
-            }, ct);
-
-        public async Task<T> ExecuteAsync<T>(
-            Func<CancellationToken, Task<T>> work, CancellationToken ct = default)
-        {
-            store.Calls.Add("unit:begin");
-            try
-            {
-                return await work(ct);
-            }
-            finally
-            {
-                store.Calls.Add("unit:end");
-            }
-        }
-    }
-
     private sealed class StubHasher : IPasswordHasher
     {
         public string Hash(string password) => "hash:" + password;
@@ -119,24 +116,30 @@ public sealed class UserAdminPasswordResetTests
         public bool NeedsRehash(string? storedHash) => false;
     }
 
+    private static UserAdminService Service(
+        FakeStore store, FakeKeySlot? slot = null, ActorContext? actor = null,
+        Action<Exception, long>? reportPromotionFailure = null) =>
+        new(store, new StubActorProvider(actor ?? Directeur), slot, new StubHasher(),
+            reportPromotionFailure);
+
+    private static ResetUserPasswordRequest Request(string password = "New-passw0rd!") =>
+        new(password, 4);
+
     [Fact]
-    public async Task OwnerResetStagesInsideTheUnitThenPromotesAfterCommit()
+    public async Task OwnerResetStagesInsideTheStoreUnitThenPromotesAfterCommit()
     {
         FakeStore store = new();
         FakeKeySlot slot = new(store);
-        UserAdminService service = new(
-            store, new StubActorProvider(Admin), slot, new StubHasher(), new RecordingUnit(store));
+        UserAdminService service = Service(store, slot);
 
-        PasswordResetResult result = await service.ResetPasswordAsync(7, "New-passw0rd!");
+        PasswordResetResult result = await service.ResetPasswordAsync(7, Request());
 
-        Assert.Equal(
-            ["unit:begin", "store:reset", "slot:stage", "unit:end", "slot:promote"],
-            store.Calls);
+        Assert.Equal(["store:reset", "slot:stage", "slot:promote"], store.Calls);
         Assert.True(result.KeySlotRewrapped);
         Assert.False(result.KeySlotOwnerMismatch);
         Assert.Equal(7, store.ResetId);
         Assert.Equal("hash:New-passw0rd!", store.ResetHash);
-        Assert.True(store.ResetMustChange);
+        Assert.Equal(4, store.ResetRevision);
     }
 
     [Fact]
@@ -144,12 +147,11 @@ public sealed class UserAdminPasswordResetTests
     {
         FakeStore store = new();
         FakeKeySlot slot = new(store) { Owner = 9 };
-        UserAdminService service = new(
-            store, new StubActorProvider(Admin), slot, new StubHasher(), new RecordingUnit(store));
+        UserAdminService service = Service(store, slot);
 
-        PasswordResetResult result = await service.ResetPasswordAsync(7, "New-passw0rd!");
+        PasswordResetResult result = await service.ResetPasswordAsync(7, Request());
 
-        Assert.Equal(["unit:begin", "store:reset", "unit:end"], store.Calls);
+        Assert.Equal(["store:reset"], store.Calls);
         Assert.False(result.KeySlotRewrapped);
         Assert.True(result.KeySlotOwnerMismatch);
     }
@@ -159,13 +161,12 @@ public sealed class UserAdminPasswordResetTests
     {
         FakeStore store = new() { FailHashWrite = true };
         FakeKeySlot slot = new(store);
-        UserAdminService service = new(
-            store, new StubActorProvider(Admin), slot, new StubHasher(), new RecordingUnit(store));
+        UserAdminService service = Service(store, slot);
 
         await Assert.ThrowsAsync<IOException>(() =>
-            service.ResetPasswordAsync(7, "New-passw0rd!"));
+            service.ResetPasswordAsync(7, Request()));
 
-        Assert.Equal(["unit:begin", "store:reset", "unit:end"], store.Calls);
+        Assert.Equal(["store:reset"], store.Calls);
         Assert.Equal(0, store.ResetId);
     }
 
@@ -174,14 +175,11 @@ public sealed class UserAdminPasswordResetTests
     {
         FakeStore store = new();
         FakeKeySlot slot = new(store) { FailPromote = true };
-        UserAdminService service = new(
-            store, new StubActorProvider(Admin), slot, new StubHasher(), new RecordingUnit(store));
+        UserAdminService service = Service(store, slot);
 
-        PasswordResetResult result = await service.ResetPasswordAsync(7, "New-passw0rd!");
+        PasswordResetResult result = await service.ResetPasswordAsync(7, Request());
 
-        Assert.Equal(
-            ["unit:begin", "store:reset", "slot:stage", "unit:end", "slot:promote"],
-            store.Calls);
+        Assert.Equal(["store:reset", "slot:stage", "slot:promote"], store.Calls);
         Assert.False(result.KeySlotRewrapped);
         Assert.Equal(7, store.ResetId);
     }
@@ -191,18 +189,17 @@ public sealed class UserAdminPasswordResetTests
     {
         FakeStore store = new();
         FakeKeySlot slot = new(store) { Owner = 0 };
-        UserAdminService service = new(
-            store, new StubActorProvider(Admin), slot, new StubHasher(), new RecordingUnit(store));
+        UserAdminService service = Service(store, slot);
 
-        PasswordResetResult result = await service.ResetPasswordAsync(7, "New-passw0rd!");
+        PasswordResetResult result = await service.ResetPasswordAsync(7, Request());
 
-        Assert.Equal(["unit:begin", "store:reset", "unit:end"], store.Calls);
+        Assert.Equal(["store:reset"], store.Calls);
         Assert.False(result.KeySlotRewrapped);
         Assert.False(result.KeySlotOwnerMismatch);
     }
 
     [Fact]
-    public async Task AdminResetReportsPromotionFailure()
+    public async Task ResetReportsPromotionFailure()
     {
         FakeStore store = new();
         FakeKeySlot slot = new(store) { Owner = 7, FailPromote = true };
@@ -213,12 +210,9 @@ public sealed class UserAdminPasswordResetTests
             reportedEx = ex;
             reportedUserId = uid;
         };
+        UserAdminService service = Service(store, slot, reportPromotionFailure: reporter);
 
-        UserAdminService service = new(
-            store, new StubActorProvider(Admin), slot, new StubHasher(), new RecordingUnit(store),
-            reportPromotionFailure: reporter);
-
-        PasswordResetResult result = await service.ResetPasswordAsync(7, "New-passw0rd!");
+        PasswordResetResult result = await service.ResetPasswordAsync(7, Request());
 
         Assert.False(result.KeySlotRewrapped);
         Assert.NotNull(reportedEx);
@@ -230,13 +224,11 @@ public sealed class UserAdminPasswordResetTests
     public async Task ResetWorksWithoutAKeySlotPort()
     {
         FakeStore store = new();
-        UserAdminService service = new(
-            store, new StubActorProvider(Admin), hasher: new StubHasher(),
-            unit: new RecordingUnit(store));
+        UserAdminService service = Service(store);
 
-        PasswordResetResult result = await service.ResetPasswordAsync(7, "New-passw0rd!");
+        PasswordResetResult result = await service.ResetPasswordAsync(7, Request());
 
-        Assert.Equal(["unit:begin", "store:reset", "unit:end"], store.Calls);
+        Assert.Equal(["store:reset"], store.Calls);
         Assert.False(result.KeySlotRewrapped);
         Assert.False(result.KeySlotOwnerMismatch);
     }
@@ -246,28 +238,41 @@ public sealed class UserAdminPasswordResetTests
     {
         FakeStore store = new();
         FakeKeySlot slot = new(store);
-        UserAdminService service = new(
-            store, new StubActorProvider(Admin), slot, new StubHasher(), new RecordingUnit(store));
+        UserAdminService service = Service(store, slot);
 
         await Assert.ThrowsAsync<ApplicationValidationException>(() =>
-            service.ResetPasswordAsync(7, "short"));
+            service.ResetPasswordAsync(7, Request("short")));
 
         Assert.Empty(store.Calls);
     }
 
     [Fact]
-    public async Task UnknownUserIsReportedAsUserNotFound()
+    public async Task ResetIsForbiddenForNonDirecteurActors()
+    {
+        FakeStore store = new();
+        FakeKeySlot slot = new(store);
+        UserAdminService service = Service(
+            store, slot, new ActorContext(2, "C", new HashSet<string> { Roles.Censeur }));
+
+        await Assert.ThrowsAsync<AuthorizationException>(
+            () => service.ResetPasswordAsync(7, Request()));
+
+        Assert.Empty(store.Calls);
+    }
+
+    [Fact]
+    public async Task UnknownUserIsReportedAsUserNotFoundWithoutPromotion()
     {
         FakeStore store = new();
         store.Users.Clear();
-        UserAdminService service = new(
-            store, new StubActorProvider(Admin), hasher: new StubHasher(),
-            unit: new RecordingUnit(store));
+        FakeKeySlot slot = new(store);
+        UserAdminService service = Service(store, slot);
 
-        UserAdminException error = await Assert.ThrowsAsync<UserAdminException>(() =>
-            service.ResetPasswordAsync(7, "New-passw0rd!"));
+        UserAdminException error = await Assert.ThrowsAsync<UserAdminException>(
+            () => service.ResetPasswordAsync(7, Request()));
 
         Assert.Equal(UserAdminException.UserNotFoundCode, error.Code);
         Assert.Equal(0, store.ResetId);
+        Assert.Equal(["store:reset"], store.Calls);
     }
 }

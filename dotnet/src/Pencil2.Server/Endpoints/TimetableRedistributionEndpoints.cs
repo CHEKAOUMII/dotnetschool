@@ -80,7 +80,6 @@ public static class TimetableRedistributionEndpoints
 
         await ServerPageAccessGuard.RequireAcademicPageAsync(
             requestContextAccessor,
-            dbFactory,
             resolvedYear,
             RedistributionPageKey,
             ct).ConfigureAwait(false);
@@ -221,7 +220,6 @@ public static class TimetableRedistributionEndpoints
 
         await ServerPageAccessGuard.RequireAcademicPageAsync(
             requestContextAccessor,
-            dbFactory,
             resolvedYear,
             RedistributionPageKey,
             ct).ConfigureAwait(false);
@@ -333,7 +331,6 @@ public static class TimetableRedistributionEndpoints
 
         ServerRequestContext requestContext = await ServerPageAccessGuard.RequireAcademicPageAsync(
             requestContextAccessor,
-            dbFactory,
             resolvedYear,
             RedistributionPageKey,
             ct).ConfigureAwait(false);

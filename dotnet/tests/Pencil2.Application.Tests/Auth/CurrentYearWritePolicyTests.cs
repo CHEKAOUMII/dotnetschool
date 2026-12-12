@@ -12,7 +12,7 @@ public sealed class CurrentYearWritePolicyTests
     [InlineData("2026/2028", AcademicWriteGuardErrorCodes.InvalidSchoolYear)]
     public void OpenCalendarCannotAuthorizeNonCurrentOrMalformedYears(string year, string expectedCode)
     {
-        var actor = new StubActorProvider(new ActorContext(1, "C", new HashSet<string> { Roles.Principal }));
+        var actor = new StubActorProvider(new ActorContext(1, "C", new HashSet<string> { Roles.Directeur }));
         var guard = new AcademicWriteGuard(actor, new OpenSnapshot(), new FixedClock());
         AcademicWriteDecision decision = guard.Evaluate(AcademicWriteIntent.ForYear(Capability.StudentsWrite, year));
         Assert.False(decision.IsAllowed);
@@ -22,7 +22,7 @@ public sealed class CurrentYearWritePolicyTests
     [Fact]
     public void CurrentYearWriteRespectsCalendarClosure()
     {
-        var actor = new StubActorProvider(new ActorContext(1, "C", new HashSet<string> { Roles.Principal }));
+        var actor = new StubActorProvider(new ActorContext(1, "C", new HashSet<string> { Roles.Directeur }));
         var guard = new AcademicWriteGuard(actor, new OpenSnapshot(), new FixedClock());
         Assert.True(guard.Evaluate(AcademicWriteIntent.ForYear(Capability.StudentsWrite, "2026/2027")).IsAllowed);
         var closedGuard = new AcademicWriteGuard(actor, new ClosedSnapshot(), new FixedClock());
@@ -35,7 +35,7 @@ public sealed class CurrentYearWritePolicyTests
     [InlineData(2026, 8, 1, "2026/2027")]
     public void BoundaryUsesClockRatherThanSelectedYear(int year, int month, int day, string currentYear)
     {
-        var actor = new StubActorProvider(new ActorContext(1, "C", new HashSet<string> { Roles.Principal }));
+        var actor = new StubActorProvider(new ActorContext(1, "C", new HashSet<string> { Roles.Directeur }));
         var guard = new AcademicWriteGuard(actor, new OpenSnapshot(), new DateClock(year, month, day));
         Assert.True(guard.Evaluate(AcademicWriteIntent.ForYear(Capability.StudentsWrite, currentYear)).IsAllowed);
     }

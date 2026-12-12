@@ -592,18 +592,22 @@ public sealed class ImportCenterEndpointsTests : IAsyncLifetime
         UserAccount principal = new()
         {
             Name = "principal",
+            FullName = "principal",
             Email = "principal@school.local",
-            Role = Roles.Principal,
+            Role = Roles.Directeur,
             PasswordHash = hash,
             Disabled = false,
             MustChangePassword = false,
             CreatedAt = DateTime.UtcNow,
         };
+        // The former read-only viewer now holds the Spécialiste placeholder role:
+        // still denied import state, because Spécialiste has no ImportWrite.
         UserAccount viewer = new()
         {
             Name = "viewer",
+            FullName = "viewer",
             Email = "viewer@school.local",
-            Role = Roles.Viewer,
+            Role = Roles.Specialiste,
             PasswordHash = hash,
             Disabled = false,
             MustChangePassword = false,
@@ -611,10 +615,6 @@ public sealed class ImportCenterEndpointsTests : IAsyncLifetime
         };
         db.Users.AddRange(principal, viewer);
         await db.SaveChangesAsync();
-
-        db.UserCycleAccess.AddRange(
-            new UserCycleAccessRow { UserId = principal.Id, CycleCode = CycleCodes.Collegial },
-            new UserCycleAccessRow { UserId = viewer.Id, CycleCode = CycleCodes.Collegial });
 
         db.Students.AddRange(
             new Student

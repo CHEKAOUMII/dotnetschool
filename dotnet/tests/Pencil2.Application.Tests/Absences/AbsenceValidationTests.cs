@@ -40,7 +40,7 @@ public sealed class AbsenceValidationTests
     {
         var repo = new BareAbsenceRepository();
         var students = new FakeResolver();
-        var actor = new StubActorProvider(new ActorContext(1, "C", new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin }));
+        var actor = new StubActorProvider(new ActorContext(1, "C", new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur }));
         var fixedTime = new FixedTimeProvider(new DateTimeOffset(2025, 10, 15, 10, 0, 0, TimeSpan.Zero));
         var service = new AbsenceService(repo, students, new StubUnitOfWork(), actor, fixedTime);
 
@@ -63,7 +63,7 @@ public sealed class AbsenceValidationTests
     {
         var repo = new BareAbsenceRepository();
         var foreignResolver = new FakeResolver(new AbsenceStudentOwner(1, "FOREIGN-1", "OTHER", ForeignCycle: true));
-        var actor = new StubActorProvider(new ActorContext(1, "C", new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin }));
+        var actor = new StubActorProvider(new ActorContext(1, "C", new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur }));
         var fixedTime = new FixedTimeProvider(new DateTimeOffset(2025, 10, 15, 10, 0, 0, TimeSpan.Zero));
         var service = new AbsenceService(repo, foreignResolver, new StubUnitOfWork(), actor, fixedTime);
 
@@ -86,7 +86,7 @@ public sealed class AbsenceValidationTests
     {
         var repo = new BareAbsenceRepository();
         var students = new FakeResolver();
-        var actor = new StubActorProvider(new ActorContext(1, "C", new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin }));
+        var actor = new StubActorProvider(new ActorContext(1, "C", new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur }));
         var fixedTime = new FixedTimeProvider(new DateTimeOffset(2025, 10, 20, 10, 0, 0, TimeSpan.Zero));
         DateOnly holiday = new(2025, 10, 14);
         var service = new AbsenceService(repo, students, new StubUnitOfWork(), actor, fixedTime, new ConfiguredHolidayProvider([holiday]));
@@ -119,7 +119,7 @@ public sealed class AbsenceValidationTests
         var repo = new RecordingAbsenceRepository();
         var unit = new RecordingUnitOfWork();
         var students = new FakeResolver();
-        var actor = new StubActorProvider(new ActorContext(1, "C", new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin }));
+        var actor = new StubActorProvider(new ActorContext(1, "C", new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur }));
         var fixedTime = new FixedTimeProvider(new DateTimeOffset(2025, 10, 20, 10, 0, 0, TimeSpan.Zero));
         var service = new AbsenceService(repo, students, unit, actor, fixedTime, new ThrowingHolidayProvider());
 

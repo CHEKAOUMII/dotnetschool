@@ -21,7 +21,7 @@ public sealed class DailyAbsencesViewModelClosedYearTests
     private const string ActorCycle = "C";
 
     private static readonly ActorContext Principal =
-        new(10, ActorCycle, new HashSet<string>(StringComparer.Ordinal) { Roles.Principal });
+        new(10, ActorCycle, new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur });
 
     private sealed class ClosedCalendarSnapshot : ISchoolYearCalendarSnapshot
     {

@@ -21,4 +21,10 @@ public enum AuditAction
 
     /// <summary>The roster row was archived. The stored name is "Archived" and fits the 16-character action column.</summary>
     Archived = 7,
+
+    /// <summary>
+    /// A Directeur ended every session of one account. The stored name is
+    /// "SessionsRevoked" (15 characters) and fits the existing action column.
+    /// </summary>
+    SessionsRevoked = 8,
 }

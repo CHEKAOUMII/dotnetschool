@@ -21,7 +21,7 @@ public sealed class StudentCommandServiceClosedYearTests
     private const string ActorCycle = CycleCodes.Collegial;
 
     private static readonly ActorContext Principal =
-        new(10, ActorCycle, new HashSet<string>(StringComparer.Ordinal) { Roles.Principal });
+        new(10, ActorCycle, new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur });
 
     private sealed class ClosedCalendarSnapshot : ISchoolYearCalendarSnapshot
     {

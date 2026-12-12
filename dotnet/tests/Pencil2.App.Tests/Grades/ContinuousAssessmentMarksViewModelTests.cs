@@ -403,7 +403,7 @@ public sealed class ContinuousAssessmentMarksViewModelTests
 
     private sealed class ActorDouble(string cycle = CycleCodes.Collegial) : IActorProvider
     {
-        public ActorContext Current { get; } = new(1, cycle, new HashSet<string> { Roles.Teacher });
+        public ActorContext Current { get; } = new(1, cycle, new HashSet<string> { Roles.Censeur });
     }
 
     private sealed class MultiLevelSectionDouble : ISectionStore

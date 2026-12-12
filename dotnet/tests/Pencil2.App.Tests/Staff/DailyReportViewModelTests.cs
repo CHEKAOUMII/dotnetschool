@@ -114,10 +114,10 @@ public sealed class DailyReportViewModelTests
     }
 
     private static ActorStub Admin() => new(new ActorContext(
-        1, CycleCodes.Collegial, new HashSet<string> { Roles.Admin }));
+        1, CycleCodes.Collegial, new HashSet<string> { Roles.Directeur }));
 
     private static ActorStub Viewer() => new(new ActorContext(
-        2, CycleCodes.Collegial, new HashSet<string> { Roles.Viewer }));
+        2, CycleCodes.Collegial, new HashSet<string> { Roles.Specialiste }));
 
     private static DailyReportDto Report(DateOnly day, bool withData = true)
     {

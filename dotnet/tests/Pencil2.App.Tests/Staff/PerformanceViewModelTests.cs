@@ -132,7 +132,7 @@ public sealed class PerformanceViewModelTests
     }
 
     private static ActorStub Admin() => new(new ActorContext(
-        1, CycleCodes.Collegial, new HashSet<string> { Roles.Admin }));
+        1, CycleCodes.Collegial, new HashSet<string> { Roles.Directeur }));
 
     private static TeacherPerformanceRow Row(
         string key,

@@ -171,7 +171,7 @@ public sealed class StudentProfileQueryTests
         public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
     }
 
-    private static StubActorProvider Actor() => new(new ActorContext(1, "C", new HashSet<string> { Roles.Admin }));
+    private static StubActorProvider Actor() => new(new ActorContext(1, "C", new HashSet<string> { Roles.Directeur }));
     private static Student Student(string year, string cycle) => new() { Code = "M1", FullName = "A", SchoolYear = year, CycleCode = cycle, Level = "1", SchoolName = "S" };
     private static GradeRecord Grade(string subject, double grade, string semester) => new() { StudentCode = "M1", SchoolYear = "2025/2026", CycleCode = "C", Subject = subject, Grade = grade, Semester = semester };
     private static AbsenceDto Absence(string month, AbsenceType type, double hours) => new(1, null, "M1", null, null, null, month, type, hours, 0, null, "2025/2026", "C");

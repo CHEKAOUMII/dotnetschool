@@ -22,8 +22,9 @@ public sealed class EfUserCredentialStoreTests
         UserAccount user = new()
         {
             Name = name,
+            FullName = name,
             Email = name + "@Example.Test",
-            Role = "teacher",
+            Role = Roles.Specialiste,
             PasswordHash = "x",
         };
         db.Users.Add(user);
@@ -55,9 +56,9 @@ public sealed class EfUserCredentialStoreTests
             await SeedUserAsync(factory, "Legacy.Admin");
             var store = new EfUserCredentialStore(factory, TimeProvider.System);
 
-            Assert.NotNull(await store.FindByNameAsync("legacy.admin"));
-            Assert.NotNull(await store.FindByNameAsync("LEGACY.ADMIN@EXAMPLE.TEST"));
-            Assert.Null(await store.FindByNameAsync("other"));
+            Assert.Single(await store.FindByNameAsync("legacy.admin"));
+            Assert.Single(await store.FindByNameAsync("LEGACY.ADMIN@EXAMPLE.TEST"));
+            Assert.Empty(await store.FindByNameAsync("other"));
         }
         finally
         {

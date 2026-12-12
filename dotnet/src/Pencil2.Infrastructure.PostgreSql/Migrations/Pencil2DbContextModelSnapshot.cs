@@ -1285,6 +1285,11 @@ namespace Pencil2.Infrastructure.PostgreSql.Migrations
                         .HasColumnType("text")
                         .HasColumnName("email");
 
+                    b.Property<string>("FullName")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("full_name");
+
                     b.Property<string>("LastLoginAt")
                         .HasColumnType("TEXT")
                         .HasColumnName("last_login_at");
@@ -1304,6 +1309,10 @@ namespace Pencil2.Infrastructure.PostgreSql.Migrations
                         .HasColumnName("password_hash")
                         .HasAnnotation("Audit:Redacted", true);
 
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
                     b.Property<string>("Role")
                         .IsRequired()
                         .HasColumnType("text")
@@ -1317,7 +1326,10 @@ namespace Pencil2.Infrastructure.PostgreSql.Migrations
                     b.HasIndex("Name")
                         .IsUnique();
 
-                    b.ToTable("users", (string)null);
+                    b.ToTable("users", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_users_role", "role IN ('directeur', 'censeur', 'surveillant', 'specialiste')");
+                        });
                 });
 
             modelBuilder.Entity("Pencil2.Domain.Identity.UserCycleAccessRow", b =>

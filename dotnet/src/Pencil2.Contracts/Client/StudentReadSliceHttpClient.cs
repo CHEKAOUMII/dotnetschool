@@ -26,7 +26,7 @@ public sealed class StudentReadSliceHttpClient
 
     public string? SelectedSchoolYear { get; set; }
 
-    public string AppVersion { get; set; } = "0.1.0";
+    public string AppVersion { get; set; } = Pencil2HttpPilotClient.CurrentAppVersion;
 
     public Task<StudentDashboardSummaryResponse> GetDashboardSummaryAsync(
         string schoolYear,

@@ -379,7 +379,7 @@ public sealed class StudentsListViewModelTests
             new ResxLocalizer(),
             new PageRegistry(),
             FakeModuleAvailability.AllAvailable(),
-            TestActorProvider.ForRole(Roles.Viewer));
+            TestActorProvider.ForRole(Roles.Specialiste));
         int viewerFactoryCalls = 0;
         using StudentsListViewModel viewer = Create(
             [],
@@ -414,7 +414,7 @@ public sealed class StudentsListViewModelTests
             new ResxLocalizer(),
             new PageRegistry(),
             FakeModuleAvailability.AllAvailable(),
-            TestActorProvider.ForRole(Roles.Principal));
+            TestActorProvider.ForRole(Roles.Directeur));
         int principalFactoryCalls = 0;
         using StudentsListViewModel principal = Create(
             [],
@@ -732,7 +732,7 @@ public sealed class StudentsListViewModelTests
         using StudentsListViewModel vm = Create(
             roster, out _, out FakeFilterStore? store, out _, out _, out _,
             saved,
-            actor: new ActorContext(7, "secondary_collegial", new HashSet<string> { "admin" }),
+            actor: new ActorContext(7, "secondary_collegial", new HashSet<string> { "directeur" }),
             ageRisk: ageService,
             ageRiskExcel: exporter,
             documentOutput: documents);
@@ -792,7 +792,7 @@ public sealed class StudentsListViewModelTests
             using StudentsListViewModel vm = Create(
                 roster, out _, out FakeFilterStore? store, out _, out _, out _,
                 saved,
-                actor: new ActorContext(7, "secondary_collegial", new HashSet<string> { "admin" }),
+                actor: new ActorContext(7, "secondary_collegial", new HashSet<string> { "directeur" }),
                 ageRisk: ageService,
                 ageRiskExcel: exporter,
                 documentOutput: documents);
@@ -1147,7 +1147,7 @@ public sealed class StudentsListViewModelTests
     private sealed class FakeActor : IActorProvider
     {
         public FakeActor(ActorContext? actor = null) =>
-            Current = actor ?? new(7, "C", new HashSet<string> { "admin" });
+            Current = actor ?? new(7, "C", new HashSet<string> { "directeur" });
 
         public ActorContext Current { get; }
     }

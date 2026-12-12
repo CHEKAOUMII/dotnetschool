@@ -161,8 +161,9 @@ public sealed class AuthDefenseTests : IClassFixture<Pencil2ServerTestFactory>
         UserAccount user = new()
         {
             Name = userName,
+            FullName = userName,
             Email = userName + "@school.local",
-            Role = Roles.Principal,
+            Role = Roles.Directeur,
             PasswordHash = hasher.Hash(Pencil2ServerTestFactory.TestPassword),
             Disabled = false,
             MustChangePassword = mustChangePassword,

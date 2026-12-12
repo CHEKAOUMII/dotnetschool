@@ -56,7 +56,9 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
         }
     }
 
-    public string AppVersion { get; set; } = "0.1.0";
+    public static string CurrentAppVersion { get; } = typeof(Pencil2HttpPilotClient).Assembly.GetName().Version?.ToString(3) ?? "0.2.0";
+
+    public string AppVersion { get; set; } = CurrentAppVersion;
 
     public long LastObservedConfigVersion => Volatile.Read(ref _lastObservedConfigVersion);
 
@@ -305,6 +307,17 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
     public Task<IReadOnlyList<UserAdminDto>> GetUserDirectoryAsync(CancellationToken ct = default) =>
         SendGetAsync<IReadOnlyList<UserAdminDto>>("/api/v1/admin/users", ct);
 
+    public Task<UserAdminDto?> GetUserByIdAsync(long userId, CancellationToken ct = default) =>
+        SendGetOptionalAsync<UserAdminDto>(
+            $"/api/v1/admin/users/{userId.ToString(CultureInfo.InvariantCulture)}", ct);
+
+    public Task<UserAccountHistoryPage> GetUserHistoryAsync(
+        long userId, int page = 1, int pageSize = UserAdminService.DefaultHistoryPageSize, CancellationToken ct = default) =>
+        SendGetAsync<UserAccountHistoryPage>(
+            $"/api/v1/admin/users/{userId.ToString(CultureInfo.InvariantCulture)}/history"
+                + $"?page={page.ToString(CultureInfo.InvariantCulture)}"
+                + $"&pageSize={pageSize.ToString(CultureInfo.InvariantCulture)}", ct);
+
     public Task<bool> RecordStudentAccessOutputAsync(StudentAccessOutputNotice[] notices, string operationId, CancellationToken ct = default) =>
         SendWithBodyAsync<StudentAccessOutputNotice[], bool>(HttpMethod.Post, "/api/v1/students/access-codes/output-audit", notices, operationId, ct);
 
@@ -446,27 +459,39 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
         SendWithBodyAsync<CreateUserRequest, AdminCreateUserResponse>(
             HttpMethod.Post, "/api/v1/admin/users", request, operationId, ct);
 
-    public Task<bool> SetUserRoleAsync(long userId, string role, string operationId, CancellationToken ct = default) =>
-        SendWithBodyAsync<AdminSetRoleRequest, bool>(
+    public Task<UserAdminDto> UpdateUserProfileAsync(
+        long userId, UpdateUserProfileRequest request, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<UpdateUserProfileRequest, UserAdminDto>(
+            HttpMethod.Put, $"/api/v1/admin/users/{userId.ToString(CultureInfo.InvariantCulture)}/profile",
+            request, operationId, ct);
+
+    public Task<UserAdminDto> SetUserRoleAsync(
+        long userId, ChangeUserRoleRequest request, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<ChangeUserRoleRequest, UserAdminDto>(
             HttpMethod.Put, $"/api/v1/admin/users/{userId.ToString(CultureInfo.InvariantCulture)}/role",
-            new AdminSetRoleRequest(role), operationId, ct);
+            request, operationId, ct);
 
-    public Task<bool> SetUserDisabledAsync(long userId, bool disabled, string operationId, CancellationToken ct = default) =>
-        SendWithBodyAsync<AdminSetDisabledRequest, bool>(
+    public Task<UserAdminDto> SetUserDisabledAsync(
+        long userId, SetUserDisabledRequest request, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<SetUserDisabledRequest, UserAdminDto>(
             HttpMethod.Put, $"/api/v1/admin/users/{userId.ToString(CultureInfo.InvariantCulture)}/disabled",
-            new AdminSetDisabledRequest(disabled), operationId, ct);
-
-    public Task<bool> SetUserCycleAccessAsync(
-        long userId, IReadOnlyList<string> cycleCodes, string operationId, CancellationToken ct = default) =>
-        SendWithBodyAsync<AdminSetCycleAccessRequest, bool>(
-            HttpMethod.Put, $"/api/v1/admin/users/{userId.ToString(CultureInfo.InvariantCulture)}/cycles",
-            new AdminSetCycleAccessRequest(cycleCodes), operationId, ct);
+            request, operationId, ct);
 
     public Task<PasswordResetResult> ResetUserPasswordAsync(
-        long userId, string newPassword, string operationId, CancellationToken ct = default) =>
-        SendWithBodyAsync<AdminResetPasswordRequest, PasswordResetResult>(
+        long userId, ResetUserPasswordRequest request, string operationId, CancellationToken ct = default) =>
+        SendWithBodyAsync<ResetUserPasswordRequest, PasswordResetResult>(
             HttpMethod.Post, $"/api/v1/admin/users/{userId.ToString(CultureInfo.InvariantCulture)}/reset-password",
-            new AdminResetPasswordRequest(newPassword), operationId, ct);
+            request, operationId, ct);
+
+    public async Task<RevokeUserSessionsResponse> RevokeUserSessionsAsync(
+        long userId, string operationId, CancellationToken ct = default)
+    {
+        using HttpRequestMessage request = CreateRequest(
+            HttpMethod.Post,
+            $"/api/v1/admin/users/{userId.ToString(CultureInfo.InvariantCulture)}/revoke-sessions",
+            operationId);
+        return await SendCoreAsync<RevokeUserSessionsResponse>(request, ct).ConfigureAwait(false);
+    }
 
     public Task<SettingKeyValueDto> GetSettingValueAsync(string key, CancellationToken ct = default) =>
         SendGetAsync<SettingKeyValueDto>($"/api/v1/settings/kv/{Uri.EscapeDataString(key)}", ct, includeDestination: false);

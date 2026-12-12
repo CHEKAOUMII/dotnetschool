@@ -18,6 +18,7 @@ public static class PostgresAdvisoryLocks
 {
     private const string YearLockPrefix = "pencil2:year:";
     private const string AbsenceMonthLockPrefix = "pencil2:absence-month:";
+    private const string AccountLockPrefix = "pencil2:user-accounts";
 
     /// <summary>
     /// Computes a deterministic 64-bit advisory lock key for a school year.
@@ -75,6 +76,19 @@ public static class PostgresAdvisoryLocks
         ArgumentNullException.ThrowIfNull(db);
         long key = ComputeAbsenceMonthLockKey(studentCode, schoolYear, month);
         return AcquireLockAsync(db, key, shared: false, ct);
+    }
+
+    /// <summary>
+    /// Acquires the transaction-scoped advisory lock that serializes every account
+    /// write across server instances. Holders re-read actor and target inside the
+    /// transaction, so the active Directeur count and identifier reservation are
+    /// evaluated against committed state. No-op on non-PostgreSQL providers; throws
+    /// <see cref="InvalidOperationException"/> outside an active PostgreSQL transaction.
+    /// </summary>
+    public static Task AcquireAccountLockAsync(DbContext db, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        return AcquireLockAsync(db, ComputeLockKey(AccountLockPrefix), shared: false, ct);
     }
 
     private static long ComputeLockKey(string domainInput)

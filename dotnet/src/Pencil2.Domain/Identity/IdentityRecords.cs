@@ -1,8 +1,9 @@
-// M0 persistence records: users, per-cycle access, key/value settings, school identity,
-// page-role overrides and login-attempt state. Reference/config tables: plain POCOs
-// (no soft delete); the five access-control tables are audited (Task 7). Users are
-// disabled via `Disabled`, never deleted; login-attempt state is transient and
-// deliberately not audited.
+// M0 persistence records: users, key/value settings, school identity, and
+// login-attempt state. Reference/config tables: plain POCOs (no soft delete); the
+// access-control tables are audited (Task 7). Users are disabled via `Disabled`,
+// never deleted; login-attempt state is transient and deliberately not audited.
+// `page_role_access` and `user_cycle_access` are retained as inert history: the
+// fixed role matrix (ADR 0004) neither reads nor writes them.
 
 using Pencil2.Domain.Common;
 
@@ -11,16 +12,38 @@ namespace Pencil2.Domain.Identity;
 public sealed class UserAccount : IAudited
 {
     public long Id { get; set; }
+
+    /// <summary>Sign-in username (<c>users.name</c>). The login identifier, distinct from the display name.</summary>
     public string Name { get; set; } = string.Empty;
+
+    /// <summary>Display name. An account created without one uses its username.</summary>
+    public string FullName { get; set; } = string.Empty;
+
+    /// <summary>Optional second sign-in identifier. Blank is stored as null.</summary>
     public string? Email { get; set; }
-    public string Role { get; set; } = "viewer";
+
+    /// <summary>One of the four stored role slugs. There is no default: a role is always chosen.</summary>
+    public string Role { get; set; } = string.Empty;
+
     public string? PasswordHash { get; set; }
+
     public bool Disabled { get; set; }
+
     public bool MustChangePassword { get; set; }
+
     public DateTime? LastLoginAt { get; set; }
+
+    /// <summary>
+    /// Advanced by every administrative edit. A client sends back the revision it
+    /// loaded so a stale save is refused instead of overwriting newer data. Ordinary
+    /// sign-in stamps do not touch it.
+    /// </summary>
+    public long Revision { get; set; }
+
     public DateTime CreatedAt { get; set; }
 }
 
+/// <summary>Retired per-account cycle grant. Kept unread as history (ADR 0004).</summary>
 public sealed class UserCycleAccessRow : IAudited
 {
     public long UserId { get; set; }
@@ -39,6 +62,7 @@ public sealed class SchoolIdentityRow : IAudited
     public string Value { get; set; } = string.Empty;
 }
 
+/// <summary>Retired per-page role override. Kept unread as history (ADR 0004).</summary>
 public sealed class PageRoleAccessRow : IAudited
 {
     public string PageKey { get; set; } = string.Empty;

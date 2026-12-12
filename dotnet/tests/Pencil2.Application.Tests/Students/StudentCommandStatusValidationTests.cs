@@ -82,7 +82,7 @@ public sealed class StudentCommandStatusValidationTests
     private static (StudentCommandService Service, FakeStudentRepository Repo) CreateService()
     {
         FakeStudentRepository repo = new();
-        ActorContext actor = new(1, CycleCodes.Collegial, new HashSet<string>(StringComparer.Ordinal) { Roles.Principal });
+        ActorContext actor = new(1, CycleCodes.Collegial, new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur });
         // The fake student belongs to 2025/2026, so the injected clock must sit
         // inside that year; otherwise the current-year guard runs before the
         // status validation under test.

@@ -102,7 +102,7 @@ public sealed class AbsenceAnalyticsSnapshotTests
     private sealed class StubActorProvider : IActorProvider
     {
         public ActorContext Current { get; } = new(
-            1, Cycle, new HashSet<string>(StringComparer.Ordinal) { Roles.Principal });
+            1, Cycle, new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur });
     }
 
     private sealed class StubUnitOfWork : IUnitOfWork

@@ -383,7 +383,7 @@ public sealed class CorrespondenceReadSliceAppTests
 
     private sealed class StubActorProvider(string cycleCode) : IActorProvider
     {
-        public ActorContext Current { get; } = new(1, cycleCode, new HashSet<string> { Roles.Principal }, "principal");
+        public ActorContext Current { get; } = new(1, cycleCode, new HashSet<string> { Roles.Directeur }, "principal");
     }
 
     private sealed class StubUnitOfWork : IUnitOfWork
@@ -551,7 +551,7 @@ public sealed class CorrespondenceReadSliceAppTests
                     1,
                     request.UserName,
                     $"{request.UserName}@school.ma",
-                    Roles.Principal,
+                    Roles.Directeur,
                     false,
                     [CycleCodes.Collegial, CycleCodes.Qualifiant],
                     "2026/2027",

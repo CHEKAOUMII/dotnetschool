@@ -120,6 +120,55 @@ public static class PostgresSchemaApplicator
         }
 
         List<string> pending = Pending(operations.MigrationIds, applied);
+
+        // A non-dry-run upgrade that includes the four-roles migration first repeats
+        // the read-only account preflight against the populated users table, so a
+        // blocked mapping stops before any migration is attempted. The dry run
+        // deliberately does not validate user data (see account-preflight), and a
+        // fresh database without a users table yet migrates empty. Migration 0007
+        // re-validates inside its own transaction regardless.
+        if (!dryRun
+            && pending.Contains(SqlMigrationCatalog.FourSchoolRolesMigration)
+            && catalog.Any(static obj => obj.Kind == SchemaObjectKind.Table && obj.Name == "users"))
+        {
+            AccountPreflightResult preflight;
+            try
+            {
+                await context.Database.OpenConnectionAsync(ct).ConfigureAwait(false);
+                try
+                {
+                    preflight = await AccountPreflight
+                        .RunAsync((NpgsqlConnection)context.Database.GetDbConnection(), ct)
+                        .ConfigureAwait(false);
+                }
+                finally
+                {
+                    await context.Database.CloseConnectionAsync().ConfigureAwait(false);
+                }
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                return Failed(
+                    dryRun,
+                    head,
+                    applied,
+                    pending,
+                    ["Account preflight could not be read before applying the four-school-roles upgrade: " + Sanitize(ex)]);
+            }
+
+            if (!preflight.Passed)
+            {
+                return Failed(
+                    dryRun,
+                    head,
+                    applied,
+                    pending,
+                    preflight.Problems
+                        .Select(static problem => "Account preflight blocked the four-school-roles upgrade: " + problem)
+                        .ToArray());
+            }
+        }
+
         if (dryRun || pending.Count == 0)
         {
             return new SchemaApplyResult(

@@ -105,7 +105,7 @@ public sealed class FetTeacherMappingServiceTests
             timetable,
             new FakeAuditSink(),
             new FakeUnitOfWork(),
-            new FakeActorProvider(Roles.Teacher));
+            new FakeActorProvider(Roles.Specialiste));
 
         AuthorizationException error = await Assert.ThrowsAsync<AuthorizationException>(
             () => service.GetUnresolvedAsync());
@@ -140,7 +140,7 @@ public sealed class FetTeacherMappingServiceTests
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.GetUnresolvedAsync(snapshot with { CycleCode = CycleCodes.Qualifiant }));
         FetTeacherMappingService unauthorized = CreateService(
-            teachers, timetable, new FakeAuditSink(), new FakeUnitOfWork(), new FakeActorProvider(Roles.Teacher));
+            teachers, timetable, new FakeAuditSink(), new FakeUnitOfWork(), new FakeActorProvider(Roles.Specialiste));
         await Assert.ThrowsAsync<AuthorizationException>(() => unauthorized.GetUnresolvedAsync(snapshot));
     }
 
@@ -615,7 +615,7 @@ public sealed class FetTeacherMappingServiceTests
 
     private sealed class FakeActorProvider : IActorProvider
     {
-        public FakeActorProvider(string role = Roles.Admin)
+        public FakeActorProvider(string role = Roles.Directeur)
         {
             Current = new ActorContext(
                 4,

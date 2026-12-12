@@ -24,9 +24,9 @@ public sealed class StaffAttendanceServiceTests
     private static readonly DateOnly Today = new(2025, 10, 14);
 
     private static readonly ActorContext Writer =
-        new(1, "collegial", new HashSet<string> { Roles.Principal });
+        new(1, "collegial", new HashSet<string> { Roles.Directeur });
     private static readonly ActorContext Viewer =
-        new(2, "collegial", new HashSet<string> { Roles.Viewer });
+        new(2, "collegial", new HashSet<string> { Roles.Specialiste });
 
     private sealed class FixedClock : TimeProvider
     {

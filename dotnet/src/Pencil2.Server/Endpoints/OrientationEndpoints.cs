@@ -78,11 +78,9 @@ public static class OrientationEndpoints
         CancellationToken ct)
     {
         ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory,
+        ServerPageAccessGuard.RequirePageAccess(
             requestContext.Session.Role,
-            OrientationService.OrientationPageId,
-            ct).ConfigureAwait(false);
+            OrientationService.OrientationPageId);
 
         string? resolvedSchoolYear = ResolveSchoolYear(schoolYear, requestContext);
         if (string.IsNullOrWhiteSpace(resolvedSchoolYear))
@@ -206,7 +204,10 @@ public static class OrientationEndpoints
     {
         ArgumentNullException.ThrowIfNull(request);
         await ServerPageAccessGuard.RequireAcademicPageAsync(
-            requestContextAccessor, dbFactory, request.SchoolYear, OrientationService.OrientationPageId, ct).ConfigureAwait(false);
+            requestContextAccessor,
+            request.SchoolYear,
+            OrientationService.OrientationPageId,
+            ct).ConfigureAwait(false);
         OrientationService service = ResolveOrientationService(httpContext.RequestServices);
         OrientationOperationOutcome outcome = await service.SaveChoicesAsync(request, ct).ConfigureAwait(false);
         return Results.Ok(outcome);
@@ -221,7 +222,10 @@ public static class OrientationEndpoints
     {
         ArgumentNullException.ThrowIfNull(request);
         await ServerPageAccessGuard.RequireAcademicPageAsync(
-            requestContextAccessor, dbFactory, request.SchoolYear, OrientationService.OrientationPageId, ct).ConfigureAwait(false);
+            requestContextAccessor,
+            request.SchoolYear,
+            OrientationService.OrientationPageId,
+            ct).ConfigureAwait(false);
         OrientationService service = ResolveOrientationService(httpContext.RequestServices);
         OrientationOperationOutcome outcome = await service.ApproveDecisionAsync(request, ct).ConfigureAwait(false);
         return Results.Ok(outcome);
@@ -236,7 +240,10 @@ public static class OrientationEndpoints
     {
         ArgumentNullException.ThrowIfNull(request);
         await ServerPageAccessGuard.RequireAcademicPageAsync(
-            requestContextAccessor, dbFactory, request.SchoolYear, OrientationService.OrientationPageId, ct).ConfigureAwait(false);
+            requestContextAccessor,
+            request.SchoolYear,
+            OrientationService.OrientationPageId,
+            ct).ConfigureAwait(false);
         OrientationService service = ResolveOrientationService(httpContext.RequestServices);
         OrientationOperationOutcome outcome = await service.ReopenDecisionAsync(request, ct).ConfigureAwait(false);
         return Results.Ok(outcome);

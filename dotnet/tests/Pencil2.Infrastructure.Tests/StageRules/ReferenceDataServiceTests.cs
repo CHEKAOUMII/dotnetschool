@@ -34,7 +34,7 @@ public sealed class ReferenceDataServiceTests
     {
         await using ReferenceDataFixture fixture = await ReferenceDataFixture.CreateAsync();
         fixture.Actor.Current = new ActorContext(
-            1, CycleCodes.Collegial, new HashSet<string> { Roles.Viewer });
+            1, CycleCodes.Collegial, new HashSet<string> { Roles.Specialiste });
         EfReferenceDataService service = fixture.CreateService();
 
         RuleEditResult result = await service.UpsertCustomCoefficientAsync(
@@ -1141,7 +1141,7 @@ public sealed class ReferenceDataServiceTests
         }
 
         public void UseCycle(string cycle) =>
-            Actor.Current = new ActorContext(1, cycle, new HashSet<string> { Roles.Admin });
+            Actor.Current = new ActorContext(1, cycle, new HashSet<string> { Roles.Directeur });
 
         public ValueTask DisposeAsync()
         {
@@ -1175,7 +1175,7 @@ public sealed class ReferenceDataServiceTests
     private sealed class StubActorProvider : IActorProvider
     {
         public ActorContext Current { get; set; } = new(
-            1, CycleCodes.Qualifiant, new HashSet<string> { Roles.Admin });
+            1, CycleCodes.Qualifiant, new HashSet<string> { Roles.Directeur });
     }
 
     private sealed class ThrowingActorProvider : IActorProvider

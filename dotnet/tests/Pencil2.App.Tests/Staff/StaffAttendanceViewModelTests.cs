@@ -626,7 +626,7 @@ public sealed class StaffAttendanceViewModelTests
         service.QueryHandler = _ => new StaffAttendancePage(
             1, [new StaffAttendanceRow(record, [])]);
         var viewer = new TestActorProvider(new ActorContext(
-            99, CycleCodes.Collegial, new HashSet<string> { Roles.Viewer }));
+            99, CycleCodes.Collegial, new HashSet<string> { Roles.Specialiste }));
         StaffAttendanceViewModel vm = CreateViewModel(
             service, new FakeUserPrompts(), new RecordingErrorSink(), viewer,
             new FakeSchoolYearProvider());

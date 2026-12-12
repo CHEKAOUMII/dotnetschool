@@ -2,12 +2,11 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="urn:pencil2-ui"
-             xmlns:vm="clr-namespace:Pencil2.App.Settings"
              DataContextChanged="OnDataContextChanged"
              FlowDirection="RightToLeft"
              FontFamily="{DynamicResource Pencil.FontMain}">
   <ui:PageScaffold Title="إدارة المستخدمين"
-                   Subtitle="إدارة حسابات المستخدمين وأدوارهم وتعطيل الحسابات غير المستخدمة">
+                   Subtitle="إدارة حسابات المستخدمين وأدوارهم وحالاتها">
     <ui:PageScaffold.Actions>
       <Button Style="{StaticResource Ui.Button.Toolbar}"
               Command="{Binding LoadCommand}"
@@ -26,28 +25,37 @@
       <StackPanel Margin="0,0,0,24">
         <ui:StateView IsBusy="{Binding IsBusy}"
                       BusyText="جارٍ تحميل المستخدمين…">
-          <DataGrid ItemsSource="{Binding Users}"
-                    SelectedItem="{Binding Selected}"
-                    AutoGenerateColumns="False"
-                    IsReadOnly="True"
-                    Height="220"
-                    AutomationProperties.Name="جدول المستخدمين">
-            <DataGrid.Columns>
-              <DataGridTextColumn Header="الرقم" Binding="{Binding Id}" Width="60"
-                                  ElementStyle="{StaticResource Ui.Cell.Number}" />
-              <DataGridTextColumn Header="الاسم" Binding="{Binding Name}" Width="*"
-                                  ElementStyle="{StaticResource Ui.Text.Body}" />
-              <DataGridTextColumn Header="البريد الإلكتروني" Binding="{Binding Email}" Width="*"
-                                  ElementStyle="{StaticResource Ui.Text.Body}" />
-              <DataGridTextColumn Header="الدور" Binding="{Binding Role}" Width="140"
-                                  ElementStyle="{StaticResource Ui.Text.Body}" />
-              <DataGridCheckBoxColumn Header="معطل" Binding="{Binding Disabled}" Width="60" />
-              <DataGridCheckBoxColumn Header="يجب تغيير كلمة المرور"
-                                      Binding="{Binding MustChangePassword}" Width="160" />
-              <DataGridTextColumn Header="آخر دخول" Binding="{Binding LastLoginAt}" Width="140"
-                                  ElementStyle="{StaticResource Ui.Cell.Number}" />
-            </DataGrid.Columns>
-          </DataGrid>
+          <StackPanel>
+            <ui:FormField Label="بحث بالاسم الكامل أو اسم المستخدم أو البريد الإلكتروني"
+                          Margin="0,0,0,16">
+              <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
+                       AutomationProperties.Name="بحث في المستخدمين" />
+            </ui:FormField>
+
+            <DataGrid ItemsSource="{Binding Users}"
+                      SelectedItem="{Binding Selected}"
+                      AutoGenerateColumns="False"
+                      IsReadOnly="True"
+                      Height="220"
+                      AutomationProperties.Name="جدول المستخدمين">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="الاسم الكامل" Binding="{Binding FullName}" Width="*"
+                                    ElementStyle="{StaticResource Ui.Text.Body}" />
+                <DataGridTextColumn Header="اسم المستخدم" Binding="{Binding Name}" Width="*"
+                                    ElementStyle="{StaticResource Ui.Text.Body}" />
+                <DataGridTextColumn Header="البريد الإلكتروني" Binding="{Binding Email}" Width="*"
+                                    ElementStyle="{StaticResource Ui.Text.Body}" />
+                <DataGridTextColumn Header="الدور" Binding="{Binding RoleLabel}" Width="140"
+                                    ElementStyle="{StaticResource Ui.Text.Body}" />
+                <DataGridTextColumn Header="الحالة" Binding="{Binding StatusLabel}" Width="100"
+                                    ElementStyle="{StaticResource Ui.Text.Body}" />
+                <DataGridCheckBoxColumn Header="يجب تغيير كلمة المرور"
+                                        Binding="{Binding MustChangePassword, Mode=OneWay}" Width="160" />
+                <DataGridTextColumn Header="آخر دخول" Binding="{Binding LastLoginAt}" Width="140"
+                                    ElementStyle="{StaticResource Ui.Cell.Number}" />
+              </DataGrid.Columns>
+            </DataGrid>
+          </StackPanel>
         </ui:StateView>
 
         <Border Style="{StaticResource Ui.Card}" Margin="0,16,0,0"
@@ -65,39 +73,51 @@
               <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
               </Grid.RowDefinitions>
 
               <ui:FormField Grid.Row="0" Grid.Column="0"
-                            Label="الاسم"
+                            Label="الاسم الكامل"
                             IsRequired="True"
                             Margin="0,0,12,12">
-                <TextBox Text="{Binding NewName, UpdateSourceTrigger=PropertyChanged}"
-                         AutomationProperties.Name="اسم المستخدم الجديد" />
+                <TextBox Text="{Binding NewFullName, UpdateSourceTrigger=PropertyChanged}"
+                         AutomationProperties.Name="الاسم الكامل للمستخدم الجديد" />
               </ui:FormField>
 
               <ui:FormField Grid.Row="0" Grid.Column="1"
-                            Label="البريد الإلكتروني"
+                            Label="اسم المستخدم"
                             IsRequired="True"
                             Margin="0,0,0,12">
+                <TextBox Text="{Binding NewUserName, UpdateSourceTrigger=PropertyChanged}"
+                         AutomationProperties.Name="اسم مستخدم الحساب الجديد" />
+              </ui:FormField>
+
+              <ui:FormField Grid.Row="1" Grid.Column="0"
+                            Label="البريد الإلكتروني (اختياري)"
+                            Margin="0,0,12,12">
                 <TextBox Text="{Binding NewEmail, UpdateSourceTrigger=PropertyChanged}"
                          FlowDirection="LeftToRight"
                          AutomationProperties.Name="البريد الإلكتروني للمستخدم الجديد" />
               </ui:FormField>
 
-              <ui:FormField Grid.Row="1" Grid.Column="0"
+              <ui:FormField Grid.Row="1" Grid.Column="1"
                             Label="الدور"
-                            Margin="0,0,12,0">
-                <ComboBox ItemsSource="{Binding Source={x:Static vm:UsersAdminViewModel.AvailableRoles}}"
-                          SelectedItem="{Binding NewRole}"
+                            IsRequired="True"
+                            Margin="0,0,0,12">
+                <ComboBox ItemsSource="{Binding RoleOptions}"
+                          DisplayMemberPath="Label"
+                          SelectedValuePath="Slug"
+                          SelectedValue="{Binding NewRole}"
                           AutomationProperties.Name="دور المستخدم الجديد" />
               </ui:FormField>
 
-              <ui:FormField Grid.Row="1" Grid.Column="1"
-                            Label="كلمة المرور"
-                            Margin="0,0,0,0">
+              <ui:FormField Grid.Row="2" Grid.Column="0"
+                            Label="كلمة المرور المؤقتة"
+                            IsRequired="True"
+                            Margin="0,0,12,0">
                 <PasswordBox x:Name="NewPasswordBox"
                              ui:Placeholder.Text="كلمة المرور المؤقتة"
-                             PasswordChanged="OnPasswordChanged"
+                             PasswordChanged="OnNewPasswordChanged"
                              AutomationProperties.Name="كلمة مرور المستخدم الجديد" />
               </ui:FormField>
             </Grid>
@@ -106,12 +126,162 @@
                     Command="{Binding CreateCommand}"
                     HorizontalAlignment="Left"
                     Margin="0,16,0,0"
-                    AutomationProperties.Name="إنشاء المستخدم">
+                    AutomationProperties.Name="إضافة مستخدم">
               <StackPanel Orientation="Horizontal">
                 <TextBlock Text="{x:Static ui:Icons.Add}" Style="{StaticResource Ui.Icon}"
                            Margin="0,0,8,0" />
-                <TextBlock Text="إنشاء المستخدم" VerticalAlignment="Center" />
+                <TextBlock Text="إضافة مستخدم" VerticalAlignment="Center" />
               </StackPanel>
+            </Button>
+          </StackPanel>
+        </Border>
+
+        <Border Style="{StaticResource Ui.Card}" Margin="0,16,0,0"
+                Visibility="{Binding HasSelection, Converter={StaticResource Ui.BoolToVisibility}}">
+          <StackPanel>
+            <TextBlock Text="الحساب المحدد"
+                       Style="{StaticResource Ui.Text.Subtitle}"
+                       Margin="0,0,0,4" />
+            <TextBlock Text="{Binding SelectedAccountLabel}"
+                       Style="{StaticResource Ui.Text.Body}"
+                       Margin="0,0,0,12" />
+
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="*" />
+              </Grid.ColumnDefinitions>
+              <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+              </Grid.RowDefinitions>
+
+              <ui:FormField Grid.Row="0" Grid.Column="0"
+                            Label="الاسم الكامل"
+                            IsRequired="True"
+                            Margin="0,0,12,12">
+                <TextBox Text="{Binding EditFullName, UpdateSourceTrigger=PropertyChanged}"
+                         AutomationProperties.Name="الاسم الكامل للحساب المحدد" />
+              </ui:FormField>
+
+              <ui:FormField Grid.Row="0" Grid.Column="1"
+                            Label="اسم المستخدم"
+                            IsRequired="True"
+                            Margin="0,0,12,12">
+                <TextBox Text="{Binding EditUserName, UpdateSourceTrigger=PropertyChanged}"
+                         AutomationProperties.Name="اسم مستخدم الحساب المحدد" />
+              </ui:FormField>
+
+              <ui:FormField Grid.Row="0" Grid.Column="2"
+                            Label="البريد الإلكتروني (اختياري)"
+                            Margin="0,0,0,12">
+                <TextBox Text="{Binding EditEmail, UpdateSourceTrigger=PropertyChanged}"
+                         FlowDirection="LeftToRight"
+                         AutomationProperties.Name="البريد الإلكتروني للحساب المحدد" />
+              </ui:FormField>
+
+              <ui:FormField Grid.Row="1" Grid.Column="0"
+                            Label="الدور"
+                            Margin="0,0,12,0">
+                <ComboBox ItemsSource="{Binding RoleOptions}"
+                          DisplayMemberPath="Label"
+                          SelectedValuePath="Slug"
+                          SelectedValue="{Binding SelectedRole}"
+                          AutomationProperties.Name="دور الحساب المحدد" />
+              </ui:FormField>
+
+              <ui:FormField Grid.Row="1" Grid.Column="1"
+                            Label="كلمة المرور المؤقتة الجديدة"
+                            Margin="0,0,12,0">
+                <PasswordBox x:Name="ResetPasswordBox"
+                             ui:Placeholder.Text="كلمة مرور مؤقتة جديدة"
+                             PasswordChanged="OnResetPasswordChanged"
+                             AutomationProperties.Name="كلمة المرور المؤقتة الجديدة" />
+              </ui:FormField>
+            </Grid>
+
+            <WrapPanel Margin="0,16,0,0">
+              <Button Style="{StaticResource Ui.Button.Primary}"
+                      Command="{Binding SaveProfileCommand}"
+                      Margin="0,0,8,8"
+                      AutomationProperties.Name="تعديل المعلومات">
+                <TextBlock Text="تعديل المعلومات" />
+              </Button>
+              <Button Style="{StaticResource Ui.Button.Secondary}"
+                      Command="{Binding ChangeRoleCommand}"
+                      Visibility="{Binding SelectedIsEnabled, Converter={StaticResource Ui.BoolToVisibility}}"
+                      Margin="0,0,8,8"
+                      AutomationProperties.Name="تغيير الدور">
+                <TextBlock Text="تغيير الدور" />
+              </Button>
+              <Button Style="{StaticResource Ui.Button.Secondary}"
+                      Command="{Binding ResetPasswordCommand}"
+                      Margin="0,0,8,8"
+                      AutomationProperties.Name="إعادة تعيين كلمة المرور">
+                <TextBlock Text="إعادة تعيين كلمة المرور" />
+              </Button>
+              <Button Style="{StaticResource Ui.Button.DangerOutline}"
+                      Command="{Binding DisableCommand}"
+                      Visibility="{Binding SelectedIsEnabled, Converter={StaticResource Ui.BoolToVisibility}}"
+                      Margin="0,0,8,8"
+                      AutomationProperties.Name="تعطيل الحساب">
+                <TextBlock Text="تعطيل الحساب" />
+              </Button>
+              <Button Style="{StaticResource Ui.Button.Primary}"
+                      Command="{Binding ReactivateCommand}"
+                      Visibility="{Binding SelectedIsDisabled, Converter={StaticResource Ui.BoolToVisibility}}"
+                      Margin="0,0,8,8"
+                      AutomationProperties.Name="تفعيل الحساب">
+                <TextBlock Text="تفعيل الحساب" />
+              </Button>
+              <Button Style="{StaticResource Ui.Button.Secondary}"
+                      Command="{Binding RevokeSessionsCommand}"
+                      Margin="0,0,8,8"
+                      AutomationProperties.Name="إنهاء جميع الجلسات">
+                <TextBlock Text="إنهاء جميع الجلسات" />
+              </Button>
+              <Button Style="{StaticResource Ui.Button.Secondary}"
+                      Command="{Binding LoadHistoryCommand}"
+                      Margin="0,0,8,8"
+                      AutomationProperties.Name="سجل العمليات">
+                <TextBlock Text="سجل العمليات" />
+              </Button>
+              <Button Style="{StaticResource Ui.Button.Ghost}"
+                      Command="{Binding CancelActionsCommand}"
+                      Margin="0,0,0,8"
+                      AutomationProperties.Name="إلغاء التعديلات">
+                <TextBlock Text="إلغاء" />
+              </Button>
+            </WrapPanel>
+
+            <DataGrid ItemsSource="{Binding HistoryEntries}"
+                      AutoGenerateColumns="False"
+                      IsReadOnly="True"
+                      Height="160"
+                      Margin="0,8,0,0"
+                      AutomationProperties.Name="سجل عمليات الحساب">
+              <DataGrid.Columns>
+                <DataGridTextColumn Header="التاريخ" Binding="{Binding At}" Width="140"
+                                    ElementStyle="{StaticResource Ui.Cell.Number}" />
+                <DataGridTextColumn Header="العملية" Binding="{Binding Action}" Width="*"
+                                    ElementStyle="{StaticResource Ui.Text.Body}" />
+                <DataGridTextColumn Header="بواسطة" Binding="{Binding Actor}" Width="100"
+                                    ElementStyle="{StaticResource Ui.Cell.Number}" />
+                <DataGridTextColumn Header="السبب" Binding="{Binding Reason}" Width="*"
+                                    ElementStyle="{StaticResource Ui.Text.Body}" />
+                <DataGridTextColumn Header="التغييرات" Binding="{Binding Changes}" Width="*"
+                                    ElementStyle="{StaticResource Ui.Cell.Wrap}" />
+              </DataGrid.Columns>
+            </DataGrid>
+
+            <Button Style="{StaticResource Ui.Button.Secondary}"
+                    Command="{Binding LoadMoreHistoryCommand}"
+                    Visibility="{Binding HistoryHasMore, Converter={StaticResource Ui.BoolToVisibility}}"
+                    HorizontalAlignment="Left"
+                    Margin="0,8,0,0"
+                    AutomationProperties.Name="تحميل مزيد من السجل">
+              <TextBlock Text="المزيد" />
             </Button>
           </StackPanel>
         </Border>

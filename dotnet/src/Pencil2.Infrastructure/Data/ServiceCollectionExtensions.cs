@@ -173,8 +173,8 @@ public static class Pencil2ServiceCollectionExtensions
         services.AddTransient<EfUserCredentialStore>();
         services.AddTransient<IUserCredentialStore>(sp => sp.GetRequiredService<EfUserCredentialStore>());
         services.AddTransient<IUserAdminStore, EfUserAdminStore>();
-        services.AddTransient<EfPageRoleAccessRepository>();
         services.AddTransient<IAuditReader, AuditReader>();
+        services.AddTransient<IUserAccountHistoryReader, EfUserAccountHistoryReader>();
         services.AddTransient<IImportAuditSink, EfImportAuditSink>();
         services.AddTransient<IImportLifecycleAuditSink, EfImportAuditSink>();
         services.AddTransient<EfImportBatchStore>();

@@ -29,10 +29,10 @@ public sealed class AbsenceImpactParityTests
     private static readonly DateOnly Monday = new(2025, 10, 13);
 
     private static readonly ActorContext Writer =
-        new(1, CycleCodes.Collegial, new HashSet<string> { Roles.Principal });
+        new(1, CycleCodes.Collegial, new HashSet<string> { Roles.Directeur });
 
     private static readonly ActorContext Viewer =
-        new(2, CycleCodes.Collegial, new HashSet<string> { Roles.Viewer });
+        new(2, CycleCodes.Collegial, new HashSet<string> { Roles.Specialiste });
 
     // ── Shared fixture ──
 

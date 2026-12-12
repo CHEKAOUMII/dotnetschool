@@ -64,7 +64,7 @@ public sealed class SidebarTests
     [Fact]
     public void AbsenceSidebarNamesTheRebuiltPagesByTheirExactService()
     {
-        ShellViewModel shell = NewShell("admin", out _);
+        ShellViewModel shell = NewShell("directeur", out _);
         SidebarGroup absences = Assert.Single(shell.Groups, group => group.Id == "absences");
 
         SidebarItem weekly = Assert.Single(
@@ -82,11 +82,7 @@ public sealed class SidebarTests
     public void SidebarListsOnlyRegisteredPagesForEveryRole()
     {
         string[] registered = [.. PageRegistrations.All.Select(e => e.PageId)];
-        string[] roles =
-        [
-            "admin", "developer", "principal", "director", "staff", "supervisor", "teacher", "viewer",
-            "external-guardian", "internal-guardian", "admin-assistant", "educational-specialist", "social-specialist",
-        ];
+        string[] roles = ["directeur", "censeur", "surveillant", "specialiste"];
 
         foreach (string role in roles)
         {
@@ -104,11 +100,11 @@ public sealed class SidebarTests
     [Fact]
     public void UnregisteredRegistryPagesAreHiddenFromTheSidebar()
     {
-        ShellViewModel shell = NewShell("admin", out PageRegistry registry);
+        ShellViewModel shell = NewShell("directeur", out PageRegistry registry);
 
         string[] reachable = [.. shell.Groups.SelectMany(g => g.Items).Select(i => i.PageId)
             .Distinct(StringComparer.OrdinalIgnoreCase)];
-        string[] hidden = [.. registry.GetAllowedPages("admin")
+        string[] hidden = [.. registry.GetAllowedPages("directeur")
             .Where(id => !reachable.Contains(id, StringComparer.OrdinalIgnoreCase))];
 
         Assert.Equal(23, hidden.Length);
@@ -124,8 +120,8 @@ public sealed class SidebarTests
     }
 
     [Theory]
-    [InlineData("admin")]
-    [InlineData("principal")]
+    [InlineData("directeur")]
+    [InlineData("censeur")]
     public void UnavailablePagesAreHiddenFromTheSidebar(string role)
     {
         ShellViewModel shell = NewShell(role, out _);
@@ -140,9 +136,10 @@ public sealed class SidebarTests
         Assert.Contains("absence-daily", pages);
 
         SidebarGroup students = Assert.Single(shell.Groups, group => group.Id == "students");
-        Assert.Equal(
-            ["students-list", "students-movement", "students-arrivals", "students-departures", "students-access-codes"],
-            students.Items.Select(item => item.PageId));
+        string[] expectedPages = role == "directeur"
+            ? ["students-list", "students-movement", "students-arrivals", "students-departures", "students-access-codes"]
+            : ["students-list", "students-movement", "students-arrivals", "students-departures"];
+        Assert.Equal(expectedPages, students.Items.Select(item => item.PageId));
         Assert.Contains("teachers-list", pages);
         Assert.Contains("inspectors", pages);
         // IStaffAttendanceService is real now, so the attendance page is visible.
@@ -160,7 +157,7 @@ public sealed class SidebarTests
     [Fact]
     public void TeachersListRestoresTheStaffSection()
     {
-        ShellViewModel shell = NewShell("admin", out _);
+        ShellViewModel shell = NewShell("directeur", out _);
 
         SidebarGroup staff = Assert.Single(shell.Groups, group => group.Id == "staff");
         Assert.Contains(staff.Items, item => item.PageId == "teachers-list");
@@ -183,7 +180,7 @@ public sealed class SidebarTests
         ShellViewModel shell = new(
             registry, navigation, messages, new ThemeManager(), localizer,
             new Pencil2.App.Common.Mvvm.CommandErrorSink(messages, localizer),
-            availability, null, schoolYears: null, role: "admin");
+            availability, null, schoolYears: null, role: "directeur");
 
         List<string> toasts = [];
         messages.ToastRaised += (_, toast) => toasts.Add(toast.Message);
@@ -212,7 +209,7 @@ public sealed class SidebarTests
         ShellViewModel shell = new(
             registry, navigation, messages, new ThemeManager(), localizer,
             new Pencil2.App.Common.Mvvm.CommandErrorSink(messages, localizer),
-            availability, null, schoolYears: null, role: "admin");
+            availability, null, schoolYears: null, role: "directeur");
 
         List<string> toasts = [];
         messages.ToastRaised += (_, toast) => toasts.Add(toast.Message);
@@ -226,7 +223,7 @@ public sealed class SidebarTests
     [Fact]
     public void StaffAttendanceIsVisibleOnceItsPortAdapterIsRegistered()
     {
-        ShellViewModel shell = NewShell("admin", out _, FakeModuleAvailability.AllAvailable());
+        ShellViewModel shell = NewShell("directeur", out _, FakeModuleAvailability.AllAvailable());
         string[] pages = [.. shell.Groups.SelectMany(g => g.Items).Select(i => i.PageId)];
 
         Assert.Contains("staff-attendance", pages);
@@ -237,7 +234,7 @@ public sealed class SidebarTests
     [Fact]
     public void AccordionOpensOneSectionAndCollapsedRailExpandsOnClick()
     {
-        ShellViewModel shell = NewShell("admin", out _);
+        ShellViewModel shell = NewShell("directeur", out _);
         SidebarGroup students = shell.Groups.First(g => g.Id == "students");
         SidebarGroup absences = shell.Groups.First(g => g.Id == "absences");
 
@@ -263,7 +260,7 @@ public sealed class SidebarTests
     {
         WpfTestApp.Run(() =>
         {
-            ShellViewModel shell = NewShell("admin", out _);
+            ShellViewModel shell = NewShell("directeur", out _);
             if (collapsed)
             {
                 shell.ToggleSidebarCommand.Execute(null);
@@ -294,7 +291,7 @@ public sealed class SidebarTests
     {
         WpfTestApp.Run(() =>
         {
-            ShellViewModel shell = NewShell("admin", out _);
+            ShellViewModel shell = NewShell("directeur", out _);
             ShellWindow window = new() { DataContext = shell, ShowInTaskbar = false };
             try
             {

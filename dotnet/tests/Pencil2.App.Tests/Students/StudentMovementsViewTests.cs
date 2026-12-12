@@ -263,7 +263,7 @@ public sealed class StudentMovementsViewTests
     private static StudentMovementsViewModel CreateViewModel(StubStudentRepository repo, FakeTimeProvider? clock = null)
     {
         clock ??= new FakeTimeProvider(FixedNow);
-        var actor = new StubActorProvider(new ActorContext(1, "collegial", new HashSet<string> { Roles.Admin }));
+        var actor = new StubActorProvider(new ActorContext(1, "collegial", new HashSet<string> { Roles.Directeur }));
         var queries = new StudentQueryService(repo, actor);
         var commands = new StudentCommandService(repo, actor, new StubUnitOfWork(), clock: clock);
         return new StudentMovementsViewModel(queries, commands, new StubPrompts(), new FakeErrorSink(), schoolYears: null, clock: clock)

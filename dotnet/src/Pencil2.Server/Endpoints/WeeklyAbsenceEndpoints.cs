@@ -37,7 +37,10 @@ internal static class WeeklyAbsenceEndpoints
         IDbContextFactory<Pencil2DbContext> dbFactory, AbsenceService absences, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, dbFactory, schoolYear, AnnualPageId, ct).ConfigureAwait(false);
+            accessor,
+            schoolYear,
+            AnnualPageId,
+            ct).ConfigureAwait(false);
         return Results.Ok(await absences.ListByYearAsync(context.SelectedSchoolYear!, ct).ConfigureAwait(false));
     }
 
@@ -47,7 +50,10 @@ internal static class WeeklyAbsenceEndpoints
     {
         ArgumentNullException.ThrowIfNull(row);
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, dbFactory, row.SchoolYear, AnnualPageId, ct).ConfigureAwait(false);
+            accessor,
+            row.SchoolYear,
+            AnnualPageId,
+            ct).ConfigureAwait(false);
         row.SchoolYear = context.SelectedSchoolYear!;
         row.CycleCode = context.ActiveCycleCode!;
         var result = await absences.SaveOneAsync(row, ct).ConfigureAwait(false);
@@ -59,7 +65,10 @@ internal static class WeeklyAbsenceEndpoints
         AbsenceService absences, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, dbFactory, schoolYear, AnnualPageId, ct).ConfigureAwait(false);
+            accessor,
+            schoolYear,
+            AnnualPageId,
+            ct).ConfigureAwait(false);
         int affected = await absences.DeleteByIdAsync(
             id, context.SelectedSchoolYear!, ct).ConfigureAwait(false);
         return Results.Ok(new AnnualAbsenceMutationResponse(affected));
@@ -72,7 +81,10 @@ internal static class WeeklyAbsenceEndpoints
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, dbFactory, request.SchoolYear, AnnualPageId, ct).ConfigureAwait(false);
+            accessor,
+            request.SchoolYear,
+            AnnualPageId,
+            ct).ConfigureAwait(false);
         guard.Require(AcademicWriteIntent.ForYear(Capability.AbsencesWrite, context.SelectedSchoolYear!));
         int affected = await repo.DeleteByYearAsync(context.SelectedSchoolYear!, context.ActiveCycleCode!, ct).ConfigureAwait(false);
         return Results.Ok(new AnnualAbsenceMutationResponse(affected));
@@ -82,7 +94,10 @@ internal static class WeeklyAbsenceEndpoints
         IDbContextFactory<Pencil2DbContext> dbFactory, IStudentRepository students, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, dbFactory, schoolYear, PageId, ct).ConfigureAwait(false);
+            accessor,
+            schoolYear,
+            PageId,
+            ct).ConfigureAwait(false);
         string cycle = context.ActiveCycleCode!;
         string year = context.SelectedSchoolYear!;
         var catalog = await students.ListSectionLevelsAsync(year, cycle, ct).ConfigureAwait(false);
@@ -95,7 +110,10 @@ internal static class WeeklyAbsenceEndpoints
         IStudentRepository students, IAbsenceRepository absences, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, dbFactory, schoolYear, PageId, ct).ConfigureAwait(false);
+            accessor,
+            schoolYear,
+            PageId,
+            ct).ConfigureAwait(false);
         string cycle = context.ActiveCycleCode!;
         string year = context.SelectedSchoolYear!;
         section = section.Trim();

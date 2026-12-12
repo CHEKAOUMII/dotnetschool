@@ -26,6 +26,15 @@ public sealed class LoginViewModelTests
         return host;
     }
 
+    private static async Task ResetToTemporaryPasswordAsync(
+        TestHost host, long userId, string temporaryPassword)
+    {
+        UserAdminService userAdmin = host.Services.GetRequiredService<UserAdminService>();
+        UserAdminDto account = (await userAdmin.ListAsync()).Single(user => user.Id == userId);
+        await userAdmin.ResetPasswordAsync(userId,
+            new ResetUserPasswordRequest(temporaryPassword, account.Revision));
+    }
+
     [Fact]
     public async Task TemporaryPasswordShowsTheChangeStepAndOnlyThenSucceeds()
     {
@@ -33,8 +42,7 @@ public sealed class LoginViewModelTests
         LoginService login = host.Services.GetRequiredService<LoginService>();
         LoginResult signedIn = await login.LoginAsync("admin", Password);
         Assert.True(signedIn.Succeeded);
-        await host.Services.GetRequiredService<UserAdminService>()
-            .ResetPasswordAsync(signedIn.User!.Id, "Temp-passw0rd!");
+        await ResetToTemporaryPasswordAsync(host, signedIn.User!.Id, "Temp-passw0rd!");
 
         LoginViewModel vm = new(login, remembered: null, new RecordingErrorSink())
         {
@@ -183,8 +191,7 @@ public sealed class LoginViewModelTests
         using TestHost host = await CreateSignedInHostAsync();
         LoginService login = host.Services.GetRequiredService<LoginService>();
         LoginResult signedIn = await login.LoginAsync("admin", Password);
-        await host.Services.GetRequiredService<UserAdminService>()
-            .ResetPasswordAsync(signedIn.User!.Id, "Temp-passw0rd!");
+        await ResetToTemporaryPasswordAsync(host, signedIn.User!.Id, "Temp-passw0rd!");
 
         ResxLocalizer localizer = new();
         WpfMessageService messages = new(localizer);

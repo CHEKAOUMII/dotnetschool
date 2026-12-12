@@ -58,7 +58,7 @@ public sealed class PprTeachersCommitTests
     public async Task CommitMergesByPprSeedsAliasesAndReplacesOnlyMinistryAffiliations()
     {
         await using TestDatabase db = await TestDatabase.CreateAsync();
-        var actor = ImportActor(Roles.Admin);
+        var actor = ImportActor(Roles.Directeur);
         var store = new EfTeacherImportStore(db.Factory, db.Scope);
         var affiliationRepository = new EfAffiliationRepository(db.Factory, db.Scope);
         var affiliations = CreateAffiliations(actor, db);
@@ -309,7 +309,7 @@ public sealed class PprTeachersCommitTests
     public async Task EmptyCycleListDoesNotDeactivateMinistryAffiliations()
     {
         await using TestDatabase db = await TestDatabase.CreateAsync();
-        var actor = ImportActor(Roles.Admin);
+        var actor = ImportActor(Roles.Directeur);
         var store = new EfTeacherImportStore(db.Factory, db.Scope);
         var affiliationRepository = new EfAffiliationRepository(db.Factory, db.Scope);
         var affiliations = CreateAffiliations(actor, db);
@@ -323,8 +323,14 @@ public sealed class PprTeachersCommitTests
             Ppr = "00000127",
             Source = "agent_xml",
         });
-        Assert.Null(await affiliations.ApplyMinistryImportAsync(
-            new MinistryAffiliationImport(teacherId, SchoolYear, ["C", "D"], "ministry_primary")));
+        foreach (string cycle in new[] { "C", "D" })
+        {
+            await affiliationRepository.UpsertAsync(new TeacherCycleAffiliation
+            {
+                TeacherId = teacherId, SchoolYear = SchoolYear, CycleCode = cycle,
+                Source = AffiliationSource.Ministry, Reason = "ministry_primary", IsActive = true,
+            });
+        }
 
         ImportRow row = Row(1, ("ppr", "00000127"), ("full_name", "Affiliated Teacher"));
         await committer.CommitAsync([row], Review([row]), Context());
@@ -384,7 +390,7 @@ public sealed class PprTeachersCommitTests
         var readOnlyActor = new StubActorProvider(new ActorContext(
             7,
             "C",
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Viewer }));
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Specialiste }));
         var committer = new PprTeachersCommitter(
             store,
             CreateAffiliations(readOnlyActor, db),
@@ -503,7 +509,7 @@ public sealed class PprTeachersCommitTests
     public async Task AffiliationOnlyChangeIsCommittedAndRepeatedImportIsNoOp()
     {
         await using TestDatabase db = await TestDatabase.CreateAsync();
-        var actor = ImportActor(Roles.Admin);
+        var actor = ImportActor(Roles.Directeur);
         var store = new EfTeacherImportStore(db.Factory, db.Scope);
         var affiliationRepository = new EfAffiliationRepository(db.Factory, db.Scope);
         var affiliations = CreateAffiliations(actor, db);
@@ -520,8 +526,14 @@ public sealed class PprTeachersCommitTests
             ScopeType = "teaching_assignment",
         });
         await store.UpsertAliasAsync(teacherId, SchoolYear, "TeacherOne", "agent_xml");
-        Assert.Null(await affiliations.ApplyMinistryImportAsync(
-            new MinistryAffiliationImport(teacherId, SchoolYear, ["D"], "ministry_primary")));
+        foreach (string cycle in new[] { "D" })
+        {
+            await affiliationRepository.UpsertAsync(new TeacherCycleAffiliation
+            {
+                TeacherId = teacherId, SchoolYear = SchoolYear, CycleCode = cycle,
+                Source = AffiliationSource.Ministry, Reason = "ministry_primary", IsActive = true,
+            });
+        }
 
         ImportRow row = Row(1,
             ("ppr", "00000130"),
@@ -592,7 +604,7 @@ public sealed class PprTeachersCommitTests
     public async Task CommitNormalizesMinistryCycleAliasesButRetainsConfiguredCustomCodes()
     {
         await using TestDatabase db = await TestDatabase.CreateAsync();
-        var actor = ImportActor(Roles.Admin);
+        var actor = ImportActor(Roles.Directeur);
         var store = new EfTeacherImportStore(db.Factory, db.Scope);
         var affiliationRepository = new EfAffiliationRepository(db.Factory, db.Scope);
         var committer = new PprTeachersCommitter(
@@ -638,7 +650,7 @@ public sealed class PprTeachersCommitTests
     public async Task InstitutionCycleChecksAreCachedWithinOneCommit()
     {
         await using TestDatabase db = await TestDatabase.CreateAsync();
-        var actor = ImportActor(Roles.Admin);
+        var actor = ImportActor(Roles.Directeur);
         var store = new EfTeacherImportStore(db.Factory, db.Scope);
         var countingRepository = new CountingAffiliationRepository(
             new EfAffiliationRepository(db.Factory, db.Scope));
@@ -666,6 +678,26 @@ public sealed class PprTeachersCommitTests
             entry => entry.EntityType == "TeacherCycleAffiliation");
     }
 
+    [Theory]
+    [InlineData(Roles.Censeur)]
+    [InlineData(Roles.Surveillant)]
+    public async Task CycleScopedImportCannotReconcileAnotherCycle(string role)
+    {
+        await using TestDatabase db = await TestDatabase.CreateAsync();
+        var actor = ImportActor(role);
+        var committer = new PprTeachersCommitter(
+            new EfTeacherImportStore(db.Factory, db.Scope), CreateAffiliations(actor, db),
+            new EfAffiliationRepository(db.Factory, db.Scope), db.Unit, actor);
+        ImportRow row = Row(1, ("ppr", "00000135"), ("full_name", "Shared"), ("cycle_codes", "C,D"));
+
+        await Assert.ThrowsAsync<AuthorizationException>(() =>
+            committer.CommitAsync([row], Review([row]), Context()));
+
+        await using Pencil2DbContext check = db.Factory.CreateDbContext();
+        Assert.False(await check.Teachers.AnyAsync(x => x.Ppr == "00000135"));
+        Assert.False(await check.TeacherCycleAffiliations.AnyAsync());
+    }
+
     [Fact]
     public async Task CommitChecksTheYearEvenWhenTheRowHasNoAffiliation()
     {
@@ -685,7 +717,7 @@ public sealed class PprTeachersCommitTests
         Assert.Empty(await store.ListByYearAsync(SchoolYear));
     }
 
-    private static StubActorProvider ImportActor(string role = Roles.Supervisor) =>
+    private static StubActorProvider ImportActor(string role = Roles.Censeur) =>
 
         new(new ActorContext(
             ActorId,

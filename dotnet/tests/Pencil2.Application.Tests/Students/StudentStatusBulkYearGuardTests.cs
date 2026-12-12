@@ -116,10 +116,10 @@ public sealed class StudentStatusBulkYearGuardTests
 
         StudentCommandService viewer = new(
             repo,
-            new ActorStub(new ActorContext(9, "C", new HashSet<string>(StringComparer.Ordinal) { Roles.Viewer })),
+            new ActorStub(new ActorContext(9, "C", new HashSet<string>(StringComparer.Ordinal) { "viewer" })),
             unit,
             new AcademicWriteGuard(
-                new ActorStub(new ActorContext(9, "C", new HashSet<string>(StringComparer.Ordinal) { Roles.Viewer })),
+                new ActorStub(new ActorContext(9, "C", new HashSet<string>(StringComparer.Ordinal) { "viewer" })),
                 new ClosedHistoricalSnapshot(),
                 Clock()),
             Clock());
@@ -177,7 +177,7 @@ public sealed class StudentStatusBulkYearGuardTests
     private static StudentCommandService Service(YearRepository repo, RecordingUnit unit)
     {
         ActorStub actor = new(new ActorContext(
-            1, "C", new HashSet<string>(StringComparer.Ordinal) { Roles.Principal }));
+            1, "C", new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur }));
         AcademicWriteGuard guard = new(actor, new ClosedHistoricalSnapshot(), Clock());
         return new StudentCommandService(repo, actor, unit, guard, Clock());
     }

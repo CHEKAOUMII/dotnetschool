@@ -9,9 +9,9 @@ namespace Pencil2.Application.Tests.Settings;
 
 public sealed class SchoolIdentityServiceTests
 {
-    private static readonly ActorContext Admin = new(1, "admin", new HashSet<string> { Roles.Admin });
-    private static readonly ActorContext Principal = new(2, "principal", new HashSet<string> { Roles.Principal });
-    private static readonly ActorContext Teacher = new(3, "teacher", new HashSet<string> { Roles.Teacher });
+    private static readonly ActorContext Admin = new(1, "collegial", new HashSet<string> { Roles.Directeur }, "directeur");
+    private static readonly ActorContext Principal = new(2, "collegial", new HashSet<string> { Roles.Directeur }, "directeur2");
+    private static readonly ActorContext Teacher = new(3, "collegial", new HashSet<string> { Roles.Specialiste }, "specialiste");
 
     private sealed class InMemorySchoolIdentityStore : ISchoolIdentityStore
     {
@@ -175,7 +175,7 @@ public sealed class SchoolIdentityServiceTests
     }
 
     [Fact]
-    public async Task SaveEnforcesSchoolSettingsWriteAndAllowsPrincipal()
+    public async Task SaveEnforcesSchoolSettingsWriteAndAllowsDirecteur()
     {
         var store = new InMemorySchoolIdentityStore();
         var teacherService = new SchoolIdentityService(store, new StubActorProvider(Teacher), UnusedNormalizer);

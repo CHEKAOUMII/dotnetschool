@@ -385,11 +385,8 @@ public sealed class TeacherService
             throw new BusinessRuleException("تم تعديل بيانات الأستاذ في جلسة أخرى", "CONCURRENT_CHANGE");
         }
 
-        foreach (string cycle in snapshot.Cycles)
-        {
-            CycleAccess.RequireActorCycle(actor, cycle);
-        }
-
+        // The teacher record is shared. Membership above limits access to this cycle,
+        // and the complete affiliation snapshot is checked again before saving.
         return snapshot;
     }
 

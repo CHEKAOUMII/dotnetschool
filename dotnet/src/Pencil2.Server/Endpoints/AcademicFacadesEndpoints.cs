@@ -49,8 +49,9 @@ public static partial class AcademicFacadesEndpoints
         CancellationToken ct)
     {
         ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContext.Session.Role, "teachers-list", ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContext.Session.Role,
+            "teachers-list");
 
         string cycleCode = requestContext.ActiveCycleCode!.Trim();
         string? resolvedSchoolYear = ResolveSchoolYear(schoolYear, requestContext);
@@ -164,8 +165,9 @@ public static partial class AcademicFacadesEndpoints
         CancellationToken ct)
     {
         ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContext.Session.Role, "staff-attendance", ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContext.Session.Role,
+            "staff-attendance");
 
         string cycleCode = requestContext.ActiveCycleCode!.Trim();
         string? resolvedSchoolYear = ResolveSchoolYear(schoolYear, requestContext);
@@ -286,8 +288,9 @@ public static partial class AcademicFacadesEndpoints
         CancellationToken ct)
     {
         ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContext.Session.Role, "grades-sheets", ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContext.Session.Role,
+            "grades-sheets");
 
         string cycleCode = requestContext.ActiveCycleCode!.Trim();
         string? resolvedSchoolYear = ResolveSchoolYear(schoolYear, requestContext);

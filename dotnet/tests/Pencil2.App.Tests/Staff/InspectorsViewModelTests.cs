@@ -702,7 +702,7 @@ public sealed class InspectorsViewModelTests
         RecordingErrorSink errors = new();
         FakeSchoolYearProvider schoolYears = new() { ActiveYear = "2024/2025" };
 
-        TestActorProvider viewerActor = new(new ActorContext(99, CycleCodes.Collegial, new HashSet<string> { Roles.Viewer }));
+        TestActorProvider viewerActor = new(new ActorContext(99, CycleCodes.Collegial, new HashSet<string> { Roles.Specialiste }));
         InspectorsViewModel vmViewer = CreateViewModel(service, prompts, errors, viewerActor, schoolYears);
 
         InspectorRow sampleRow = new(MakeInspector(1, "العلمي", "أحمد"), 1);

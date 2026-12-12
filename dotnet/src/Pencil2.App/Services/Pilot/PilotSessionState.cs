@@ -268,6 +268,39 @@ public sealed class PilotSessionState : IDisposable
             .LoginAsync(new LoginRequest(userName.Trim(), password), ct)
             .ConfigureAwait(false);
 
+        return ApplyLoginResponse(serverUri, client, response);
+    }
+
+    /// <summary>
+    /// Establishes the shell session from a <see cref="LoginResponse"/> the
+    /// server already issued, without a second sign-in. Used after a forced
+    /// (temporary-password) change: the change response carries the one usable
+    /// session, and signing in again would mint a duplicate.
+    /// </summary>
+    public LoginResponse CompleteLoginAsync(Uri serverUri, LoginResponse response)
+    {
+        ArgumentNullException.ThrowIfNull(serverUri);
+        ArgumentNullException.ThrowIfNull(response);
+
+        if (!_options.IsAuthorizedServerUri(serverUri)
+            || !ServerPilotOptions.TryValidateAuthorizedBaseUrl(
+                serverUri.AbsoluteUri, _options, out Uri? authorizedUri, out _)
+            || authorizedUri is null)
+        {
+            throw new BusinessRuleException(
+                "عنوان الخادم غير مصرح به.",
+                "Pilot.ServerUrlNotAuthorized");
+        }
+
+        IPencil2PilotClient client = GetOrCreateClient(authorizedUri);
+        client.SessionToken = response.SessionToken;
+        client.SetDestination(null, null);
+
+        return ApplyLoginResponse(authorizedUri, client, response);
+    }
+
+    private LoginResponse ApplyLoginResponse(Uri serverUri, IPencil2PilotClient client, LoginResponse response)
+    {
         // M3: a 200 OK carrying MustChangePassword must not establish a shell session;
         // route through the temporary-password change flow instead.
         if (response.Session.MustChangePassword)
@@ -280,7 +313,14 @@ public sealed class PilotSessionState : IDisposable
                 "Password change required.");
         }
 
-        string resolvedRole = Roles.ResolveRole(response.Session.Role);
+        // ADR 0004: only the four stored roles may hold a session. Anything else
+        // (blank, unknown, retired or internal) fails closed at sign-in.
+        string resolvedRole = Roles.Normalize(response.Session.Role)
+            ?? throw new Pencil2ApiException(
+                HttpStatusCode.Forbidden,
+                "INVALID_ROLE",
+                "الدور غير صالح.");
+
         SessionUser user = new(
             response.Session.UserId,
             response.Session.UserName,
@@ -402,7 +442,11 @@ public sealed class PilotSessionState : IDisposable
                 "Password change required.");
         }
 
-        string resolvedRole = Roles.ResolveRole(me.Role);
+        string resolvedRole = Roles.Normalize(me.Role)
+            ?? throw new Pencil2ApiException(
+                HttpStatusCode.Forbidden,
+                "INVALID_ROLE",
+                "الدور غير صالح.");
         SessionUser updatedUser = new(me.UserId, me.UserName, me.Email, resolvedRole);
 
         lock (_sync)

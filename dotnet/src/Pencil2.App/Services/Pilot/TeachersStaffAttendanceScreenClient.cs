@@ -69,7 +69,7 @@ public sealed class TeachersStaffAttendanceScreenClient : ITeachersStaffAttendan
         set { lock (_scopeSync) { _selectedSchoolYear = value; } }
     }
 
-    public string AppVersion { get; set; } = "0.1.0";
+    public string AppVersion { get; set; } = Pencil2.App.Services.ServerPilotOptions.ResolveClientAppVersion();
 
     public Task<TeachersListPageResponse> GetTeachersListAsync(
         string schoolYear,

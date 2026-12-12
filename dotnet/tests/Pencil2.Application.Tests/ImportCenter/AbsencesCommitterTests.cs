@@ -21,7 +21,7 @@ public sealed class AbsencesCommitterTests
     private const string Hash = "SHA256HASH123";
 
     private static readonly ActorContext AdminActor =
-        new(42, CycleCodes.Collegial, new HashSet<string> { Roles.Admin });
+        new(42, CycleCodes.Collegial, new HashSet<string> { Roles.Directeur });
 
     private static readonly TimeProvider Clock = new ImportTestClock();
 
@@ -508,7 +508,7 @@ public sealed class AbsencesCommitterTests
     [Fact]
     public async Task ActorWithoutAbsencesWriteCapabilityIsRefused()
     {
-        var viewer = new ActorContext(7, CycleCodes.Collegial, new HashSet<string> { Roles.Viewer });
+        var viewer = new ActorContext(7, CycleCodes.Collegial, new HashSet<string> { Roles.Specialiste });
         (AbsencesCommitter committer, RecordingAbsenceRepo repo) = CreateCommitter(viewer);
         var rows = new[]
         {

@@ -106,32 +106,22 @@ public sealed class StaffOperationsEndpointsTests : IAsyncLifetime, IAsyncDispos
             principalClient.GetWorkCertificatesScreenAsync(_historicalSchoolYear));
         Assert.Equal("SESSION_SCHOOL_YEAR_MISMATCH", yearMismatch.ErrorCode);
 
-        // 4. Teacher role lacks page access to all 5 Staff pages -> 403
+        // 4. Spécialiste (former teacher account) lacks page access to all 5 Staff pages -> 403
         await AssertForbiddenAsync(() => teacherClient.GetCompensationScreenAsync(_currentSchoolYear, _workDate.AddDays(-7), _workDate));
         await AssertForbiddenAsync(() => teacherClient.GetDailyReportAsync(_currentSchoolYear, _workDate));
         await AssertForbiddenAsync(() => teacherClient.GetWorkCertificatesScreenAsync(_currentSchoolYear));
         await AssertForbiddenAsync(() => teacherClient.GetStaffMinutesScreenAsync(_currentSchoolYear));
         await AssertForbiddenAsync(() => teacherClient.GetTeacherPerformanceAsync(_currentSchoolYear));
 
-        // 5. Viewer can read all 5 staff screens (with WriteDecision.IsAllowed == false and daily-report/compensation skipping seeding),
-        //    but cannot perform any StaffWrite mutation -> 403!
-        CompensationScreenResponse viewerComp = await viewerClient.GetCompensationScreenAsync(
-            _currentSchoolYear, _workDate.AddDays(-7), _workDate, seed: true);
-        Assert.Equal(0, viewerComp.SeedOutcome.Inserted);
-        Assert.False(viewerComp.WriteDecision.IsAllowed);
-
-        DailyReportScreenResponse viewerReport = await viewerClient.GetDailyReportAsync(_currentSchoolYear, _workDate);
-        Assert.Equal(DailyReportPersistenceStatus.Skipped, viewerReport.Report.CompensationPersistence?.Status);
-        Assert.False(viewerReport.WriteDecision.IsAllowed);
-
-        TeacherPerformanceScreenResponse viewerPerf = await viewerClient.GetTeacherPerformanceAsync(_currentSchoolYear);
-        Assert.Single(viewerPerf.Analysis.Rows);
-
-        WorkCertificatesScreenResponse viewerCerts = await viewerClient.GetWorkCertificatesScreenAsync(_currentSchoolYear);
-        Assert.False(viewerCerts.WriteDecision.IsAllowed);
-
-        StaffMinutesScreenResponse viewerMinutes = await viewerClient.GetStaffMinutesScreenAsync(_currentSchoolYear);
-        Assert.False(viewerMinutes.WriteDecision.IsAllowed);
+        // 5. The former read-only viewer now holds Spécialiste: the fixed matrix
+        //    has no read-only staff role, so every staff screen and mutation is
+        //    denied (403) rather than read-only.
+        await AssertForbiddenAsync(() => viewerClient.GetCompensationScreenAsync(
+            _currentSchoolYear, _workDate.AddDays(-7), _workDate, seed: true));
+        await AssertForbiddenAsync(() => viewerClient.GetDailyReportAsync(_currentSchoolYear, _workDate));
+        await AssertForbiddenAsync(() => viewerClient.GetTeacherPerformanceAsync(_currentSchoolYear));
+        await AssertForbiddenAsync(() => viewerClient.GetWorkCertificatesScreenAsync(_currentSchoolYear));
+        await AssertForbiddenAsync(() => viewerClient.GetStaffMinutesScreenAsync(_currentSchoolYear));
 
         await AssertForbiddenAsync(() => viewerClient.ToggleCompensationAsync(
             new CompensationToggleRequest(_currentSchoolYear, [1], true), Guid.NewGuid().ToString("N")));
@@ -461,17 +451,12 @@ public sealed class StaffOperationsEndpointsTests : IAsyncLifetime, IAsyncDispos
             });
 
         string hash = hasher.Hash(TestPassword);
-        UserAccount principal = new() { Name = PrincipalUserName, Email = "p@test.local", Role = Roles.Principal, PasswordHash = hash, CreatedAt = DateTime.UtcNow };
-        UserAccount viewer = new() { Name = ViewerUserName, Email = "v@test.local", Role = Roles.Viewer, PasswordHash = hash, CreatedAt = DateTime.UtcNow };
-        UserAccount teacher = new() { Name = TeacherUserName, Email = "t@test.local", Role = Roles.Teacher, PasswordHash = hash, CreatedAt = DateTime.UtcNow };
+        // Usernames preserved; roles follow ADR 0004 (viewer/teacher -> Spécialiste).
+        UserAccount principal = new() { Name = PrincipalUserName, FullName = PrincipalUserName, Email = "p@test.local", Role = Roles.Directeur, PasswordHash = hash, CreatedAt = DateTime.UtcNow };
+        UserAccount viewer = new() { Name = ViewerUserName, FullName = ViewerUserName, Email = "v@test.local", Role = Roles.Specialiste, PasswordHash = hash, CreatedAt = DateTime.UtcNow };
+        UserAccount teacher = new() { Name = TeacherUserName, FullName = TeacherUserName, Email = "t@test.local", Role = Roles.Specialiste, PasswordHash = hash, CreatedAt = DateTime.UtcNow };
         db.Users.AddRange(principal, viewer, teacher);
         await db.SaveChangesAsync();
-
-        db.UserCycleAccess.AddRange(
-            new UserCycleAccessRow { UserId = principal.Id, CycleCode = CycleCodes.Collegial },
-            new UserCycleAccessRow { UserId = principal.Id, CycleCode = CycleCodes.Qualifiant },
-            new UserCycleAccessRow { UserId = viewer.Id, CycleCode = CycleCodes.Collegial },
-            new UserCycleAccessRow { UserId = teacher.Id, CycleCode = CycleCodes.Collegial });
 
         Teacher collegialTeacher = new()
         {

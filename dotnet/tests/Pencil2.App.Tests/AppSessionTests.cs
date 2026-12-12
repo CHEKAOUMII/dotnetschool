@@ -136,7 +136,7 @@ public sealed class AppSessionTests
 
         // Date in October 2026 -> 2026/2027
         SettableTimeProvider clock = new(new DateTimeOffset(2026, 10, 10, 12, 0, 0, TimeSpan.Zero));
-        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), null, clock);
+        AppSession appSession = new(session, null, clock);
 
         await appSession.InitializeAfterLoginAsync();
 
@@ -158,7 +158,7 @@ public sealed class AppSessionTests
 
         // Date in July 2026 -> 2025/2026
         SettableTimeProvider clock = new(new DateTimeOffset(2026, 7, 31, 12, 0, 0, TimeSpan.Zero));
-        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), null, clock);
+        AppSession appSession = new(session, null, clock);
 
         await appSession.InitializeAfterLoginAsync();
 
@@ -179,7 +179,7 @@ public sealed class AppSessionTests
 
         // Date in August 2026 -> 2026/2027
         SettableTimeProvider clock = new(new DateTimeOffset(2026, 8, 1, 0, 0, 0, TimeSpan.Zero));
-        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), null, clock);
+        AppSession appSession = new(session, null, clock);
 
         await appSession.InitializeAfterLoginAsync();
 
@@ -199,7 +199,7 @@ public sealed class AppSessionTests
         };
 
         SettableTimeProvider clock = new(new DateTimeOffset(2026, 10, 10, 12, 0, 0, TimeSpan.Zero));
-        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), null, clock);
+        AppSession appSession = new(session, null, clock);
 
         await appSession.InitializeAfterLoginAsync();
 
@@ -220,7 +220,7 @@ public sealed class AppSessionTests
         };
 
         SettableTimeProvider clock = new(new DateTimeOffset(2026, 10, 10, 12, 0, 0, TimeSpan.Zero));
-        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), null, clock);
+        AppSession appSession = new(session, null, clock);
 
         await appSession.InitializeAfterLoginAsync();
 
@@ -239,7 +239,7 @@ public sealed class AppSessionTests
             Current = SchoolIdentity.Defaults with { SchoolYear = "2025/2026" }
         };
 
-        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]));
+        AppSession appSession = new(session);
         ISchoolYearProvider provider = appSession;
 
         await provider.SetActiveAsync("2024/2025");
@@ -266,7 +266,7 @@ public sealed class AppSessionTests
             Current = SchoolIdentity.Defaults with { SchoolYear = "2025/2026" }
         };
 
-        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]));
+        AppSession appSession = new(session);
         ISchoolYearProvider provider = appSession;
 
         await provider.SetActiveAsync("2024/2025");
@@ -285,7 +285,7 @@ public sealed class AppSessionTests
         {
             Current = SchoolIdentity.Defaults with { SchoolYear = "2025/2026" }
         };
-        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]));
+        AppSession appSession = new(session);
         ISchoolYearProvider provider = appSession;
         await appSession.InitializeAfterLoginAsync();
 
@@ -304,7 +304,7 @@ public sealed class AppSessionTests
         SessionContext session = new();
         session.SignIn(new SessionUser(1, "admin", "admin@school.test", "admin"));
 
-        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]));
+        AppSession appSession = new(session);
         ISchoolYearProvider provider = appSession;
 
         string? receivedYear = null;
@@ -320,7 +320,7 @@ public sealed class AppSessionTests
     {
         SessionContext session = new();
         session.SignIn(new SessionUser(1, "admin", "admin@school.test", "admin"));
-        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]));
+        AppSession appSession = new(session);
         ISchoolYearProvider provider = appSession;
 
         var order = new List<string>();
@@ -347,7 +347,7 @@ public sealed class AppSessionTests
     {
         SessionContext session = new();
         session.SignIn(new SessionUser(1, "admin", "admin@school.test", "admin"));
-        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]));
+        AppSession appSession = new(session);
         ISchoolYearProvider provider = appSession;
 
         bool secondRan = false;
@@ -379,7 +379,7 @@ public sealed class AppSessionTests
         };
 
         SettableTimeProvider clock = new(new DateTimeOffset(2024, 10, 10, 12, 0, 0, TimeSpan.Zero));
-        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), null, clock);
+        AppSession appSession = new(session, null, clock);
         await appSession.InitializeAfterLoginAsync();
         Assert.Equal("2024/2025", appSession.ActiveSchoolYear);
 
@@ -404,7 +404,7 @@ public sealed class AppSessionTests
         };
 
         SettableTimeProvider clock = new(new DateTimeOffset(2024, 10, 10, 12, 0, 0, TimeSpan.Zero));
-        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), null, clock);
+        AppSession appSession = new(session, null, clock);
         await appSession.InitializeAfterLoginAsync();
         Assert.Equal("2024/2025", appSession.ActiveSchoolYear);
 
@@ -416,19 +416,23 @@ public sealed class AppSessionTests
         Assert.Equal("2024/2025", active);
     }
 
-    [Fact]
-    public async Task UserWithNoSupportedCycleHasNullActiveCycleWithoutCrash()
+    [Theory]
+    [InlineData(Roles.Directeur)]
+    [InlineData(Roles.Censeur)]
+    [InlineData(Roles.Surveillant)]
+    [InlineData(Roles.Specialiste)]
+    public async Task EachRoleStartsOnTheFirstSupportedCycleWithoutAssignments(string role)
     {
         SessionContext session = new();
-        session.SignIn(new SessionUser(2, "teacher", "teacher@school.test", "teacher"));
+        session.SignIn(new SessionUser(2, "user", null, role));
 
-        // User allowed only primary cycle (which is preview, not supported)
-        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([CycleCodes.Primary]));
+        AppSession appSession = new(session);
 
         await appSession.InitializeAfterLoginAsync();
 
-        Assert.Null(appSession.ActiveCycle);
-        Assert.Equal(string.Empty, appSession.Current.CycleCode);
+        Assert.Equal(CycleCodes.Collegial, appSession.ActiveCycle);
+        await appSession.SetActiveAsync(CycleCodes.Qualifiant);
+        Assert.Equal(CycleCodes.Qualifiant, appSession.Current.CycleCode);
         Assert.NotNull(appSession.ActiveSchoolYear);
     }
 
@@ -450,7 +454,7 @@ public sealed class AppSessionTests
 
         // Clock in 2026/2027: relative years ± 1 are 2025/2026, 2026/2027, 2027/2028
         SettableTimeProvider clock = new(new DateTimeOffset(2026, 10, 10, 12, 0, 0, TimeSpan.Zero));
-        AppSession appSession = new(session, _ => Task.FromResult<IReadOnlyList<string>>([]), () => repo, clock);
+        AppSession appSession = new(session, () => repo, clock);
 
         await appSession.InitializeAfterLoginAsync();
         ISchoolYearProvider provider = appSession;
@@ -485,7 +489,6 @@ public sealed class AppSessionTests
 
         AppSession appSession = new(
             session,
-            _ => Task.FromResult<IReadOnlyList<string>>([]),
 
             null,
             clock,
@@ -517,7 +520,6 @@ public sealed class AppSessionTests
 
         AppSession appSession = new(
             session,
-            _ => Task.FromResult<IReadOnlyList<string>>([]),
 
             null,
             clock,
@@ -546,7 +548,6 @@ public sealed class AppSessionTests
 
         AppSession appSession = new(
             session,
-            _ => Task.FromResult<IReadOnlyList<string>>([]),
 
             null,
             clock,
@@ -574,7 +575,6 @@ public sealed class AppSessionTests
 
         AppSession appSession = new(
             session,
-            _ => Task.FromResult<IReadOnlyList<string>>([]),
 
             null,
             clock,
@@ -595,7 +595,6 @@ public sealed class AppSessionTests
         SettableTimeProvider clock = new(new DateTimeOffset(2025, 10, 10, 12, 0, 0, TimeSpan.Zero));
         AppSession appSession = new(
             session,
-            _ => Task.FromResult<IReadOnlyList<string>>([CycleCodes.Collegial, CycleCodes.Qualifiant]),
             clock: clock);
 
         appSession.ContextChanged += () => stages.InvalidatePending();
@@ -634,7 +633,7 @@ public sealed class AppSessionTests
         session.SignIn(new SessionUser(1, "admin", null, "admin"));
         var calendar = new FakeSchoolCalendar();
         var stages = new ImportStageStore();
-        var appSession = new AppSession(session, _ => Task.FromResult<IReadOnlyList<string>>([]), calendar: calendar);
+        var appSession = new AppSession(session, calendar: calendar);
         // Preparation-start signal: pending previews are invalidated before the
         // calendar refresh is awaited, while the old destination is still published.
         appSession.DestinationPreparing += _ => stages.InvalidatePending();
@@ -660,7 +659,7 @@ public sealed class AppSessionTests
         SessionContext session = new();
         session.SignIn(new SessionUser(1, "admin", null, "admin"));
         var calendar = new FakeSchoolCalendar { RefreshResult = Task.FromException(new IOException("Calendar unavailable")) };
-        var appSession = new AppSession(session, _ => Task.FromResult<IReadOnlyList<string>>([]), calendar: calendar);
+        var appSession = new AppSession(session, calendar: calendar);
 
         await Assert.ThrowsAsync<IOException>(() => appSession.InitializeAfterLoginAsync());
 
@@ -676,7 +675,6 @@ public sealed class AppSessionTests
         SettableTimeProvider clock = new(new DateTimeOffset(2026, 10, 10, 12, 0, 0, TimeSpan.Zero));
         AppSession appSession = new(
             session,
-            _ => Task.FromResult<IReadOnlyList<string>>([CycleCodes.Collegial, CycleCodes.Qualifiant]),
             clock: clock);
 
         await appSession.InitializeAfterLoginAsync();
@@ -717,7 +715,6 @@ public sealed class AppSessionTests
     {
         AppSession appSession = new(
             session,
-            _ => Task.FromResult<IReadOnlyList<string>>(allowedCycles ?? [CycleCodes.Collegial, CycleCodes.Qualifiant]),
             clock: clock,
             calendar: calendar);
         return appSession;
@@ -878,7 +875,7 @@ public sealed class AppSessionTests
 
     [Theory]
     [InlineData("2025-26", null, "INVALID_SCHOOL_YEAR")]
-    [InlineData("2025/2026", "primary", "CYCLE_NOT_ALLOWED")]
+    [InlineData("2025/2026", "unsupported", "CYCLE_NOT_ALLOWED")]
     public async Task InvalidOrUnauthorizedDestinationIsRejectedBeforeThePrompt(
         string? year, string? cycle, string expectedCode)
     {

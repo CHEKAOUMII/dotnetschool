@@ -128,7 +128,7 @@ public sealed class StudentProfileViewModelTests
 
     private sealed class ChangingActor : IActorProvider
     {
-        public ActorContext Current { get; set; } = new(1, "secondary_qualifiant", new HashSet<string> { "admin" });
+        public ActorContext Current { get; set; } = new(1, "secondary_qualifiant", new HashSet<string> { "directeur" });
     }
 
     private sealed class CycleProfileQuery(ChangingActor actor) : IStudentProfileQuery

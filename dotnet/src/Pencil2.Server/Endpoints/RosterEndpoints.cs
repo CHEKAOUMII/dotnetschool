@@ -61,8 +61,9 @@ public static class RosterEndpoints
             return errorResult!;
         }
 
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContextAccessor.Current!.Session.Role, "students-list", ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContextAccessor.Current!.Session.Role,
+            "students-list");
 
         int page = Math.Max(1, request!.Page);
         int pageSize = Math.Clamp(request.PageSize, 1, MaxPageSize);
@@ -163,8 +164,9 @@ public static class RosterEndpoints
             return errorResult!;
         }
 
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContextAccessor.Current!.Session.Role, "students-list", ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContextAccessor.Current!.Session.Role,
+            "students-list");
 
         string query = request!.Query?.Trim() ?? string.Empty;
         string section = request.Section?.Trim() ?? string.Empty;
@@ -324,8 +326,9 @@ public static class RosterEndpoints
             return errorResult!;
         }
 
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContextAccessor.Current!.Session.Role, "students-list", ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContextAccessor.Current!.Session.Role,
+            "students-list");
 
         AgeRiskCohortSnapshot snapshot = await ageRisk.BuildAsync(resolvedYear, activeCycle, ct).ConfigureAwait(false);
         return Results.Ok(snapshot);
@@ -346,8 +349,9 @@ public static class RosterEndpoints
             return errorResult!;
         }
 
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContextAccessor.Current!.Session.Role, "students-list", ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContextAccessor.Current!.Session.Role,
+            "students-list");
 
         RosterListScope listScope = Enum.TryParse(scope, ignoreCase: true, out RosterListScope parsed)
             ? parsed
@@ -370,8 +374,9 @@ public static class RosterEndpoints
             return errorResult!;
         }
 
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContextAccessor.Current!.Session.Role, "teachers-list", ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContextAccessor.Current!.Session.Role,
+            "teachers-list");
 
         RosterListScope listScope = Enum.TryParse(scope, ignoreCase: true, out RosterListScope parsed)
             ? parsed
@@ -394,8 +399,9 @@ public static class RosterEndpoints
             return errorResult!;
         }
 
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContextAccessor.Current!.Session.Role, "students-list", ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContextAccessor.Current!.Session.Role,
+            "students-list");
 
         if (string.IsNullOrWhiteSpace(code))
         {
@@ -422,8 +428,9 @@ public static class RosterEndpoints
             return errorResult!;
         }
 
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContextAccessor.Current!.Session.Role, "students-list", ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContextAccessor.Current!.Session.Role,
+            "students-list");
 
         RosterArchiveResult result = await archive.ArchiveStudentAsync(
             request! with { SchoolYear = resolvedYear, CycleCode = activeCycle }, ct).ConfigureAwait(false);
@@ -444,8 +451,9 @@ public static class RosterEndpoints
             return errorResult!;
         }
 
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContextAccessor.Current!.Session.Role, "teachers-list", ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContextAccessor.Current!.Session.Role,
+            "teachers-list");
 
         RosterArchiveResult result = await archive.ArchiveTeacherAsync(
             request! with { SchoolYear = resolvedYear, CycleCode = activeCycle }, ct).ConfigureAwait(false);

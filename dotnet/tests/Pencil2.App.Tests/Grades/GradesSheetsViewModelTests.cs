@@ -21,7 +21,7 @@ public sealed class GradesSheetsViewModelTests
     {
         var context = new SessionContext();
         context.SignIn(new SessionUser(1, "admin", null, "admin"));
-        var session = new AppSession(context, _ => Task.FromResult<IReadOnlyList<string>>([]));
+        var session = new AppSession(context);
         await session.InitializeAfterLoginAsync();
         await session.SetActiveSchoolYearAsync("2026/2027");
         using var vm = new GradesSheetsViewModel(

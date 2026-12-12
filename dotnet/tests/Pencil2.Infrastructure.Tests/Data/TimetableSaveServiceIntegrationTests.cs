@@ -52,7 +52,7 @@ public sealed class TimetableSaveServiceIntegrationTests
         };
 
         var actorProvider = new StubActorProvider(new ActorContext(
-            1, CycleCodes.Qualifiant, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Principal }));
+            1, CycleCodes.Qualifiant, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur }));
         var auditSink = new EfTimetableAuditSink(db.Factory, db.Scope);
         var service = new TimetableSaveService(
             db.Unit,
@@ -85,7 +85,7 @@ public sealed class TimetableSaveServiceIntegrationTests
         var failingAuditSink = new ThrowingAuditSink();
 
         var actorProvider = new StubActorProvider(new ActorContext(
-            1, CycleCodes.Qualifiant, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Principal }));
+            1, CycleCodes.Qualifiant, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur }));
         var service = new TimetableSaveService(
             db.Unit,
             store,
@@ -127,7 +127,7 @@ public sealed class TimetableSaveServiceIntegrationTests
         var auditSink = new EfTimetableAuditSink(db.Factory, db.Scope);
 
         var actorProvider = new StubActorProvider(new ActorContext(
-            42, CycleCodes.Qualifiant, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Principal }));
+            42, CycleCodes.Qualifiant, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur }));
         var service = new TimetableSaveService(
             db.Unit,
             store,
@@ -180,7 +180,7 @@ public sealed class TimetableSaveServiceIntegrationTests
         var auditSink = new EfTimetableAuditSink(db.Factory, db.Scope);
 
         var actorProvider = new StubActorProvider(new ActorContext(
-            1, CycleCodes.Qualifiant, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Principal }));
+            1, CycleCodes.Qualifiant, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur }));
         var service = new TimetableSaveService(
             db.Unit,
             store,

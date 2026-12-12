@@ -90,7 +90,7 @@ public sealed class StudentAccessCodesTests
             Assert.Equal(2, viewModel.Rows.Count);
             Assert.All(viewModel.Rows, row => Assert.Equal(StudentAccessReport.MissingPassword, row.Password));
             Assert.False(viewModel.ShowPasswords);
-            Assert.True(new PageRegistry().CanAccess("principal", "students-access-codes"));
+            Assert.True(new PageRegistry().CanAccess("directeur", "students-access-codes"));
             Assert.False(new PageRegistry().CanAccess("viewer", "students-access-codes"));
             Assert.Equal(typeof(StudentAccessCodesView), PageRegistrations.Find("students-access-codes")?.ViewType);
         }

@@ -13,7 +13,7 @@ namespace Pencil2.Application.Tests.Students;
 
 public sealed class StudentCardQueryTests
 {
-    private static readonly ActorContext Actor = new(7, "C", new HashSet<string> { "admin" });
+    private static readonly ActorContext Actor = new(7, "C", new HashSet<string> { "directeur" });
 
     private static StudentDto Dto(string code = "M1", string section = "S1") =>
         new(1, code, "أحمد", null, "2015-03-10", "", "m", section,

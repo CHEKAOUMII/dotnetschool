@@ -16,7 +16,7 @@ public sealed class TeacherServiceClosedYearTests
     private const string ActorCycle = CycleCodes.Collegial;
 
     private static readonly ActorContext Admin =
-        new(1, ActorCycle, new HashSet<string>(StringComparer.Ordinal) { Roles.Admin });
+        new(1, ActorCycle, new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur });
 
     private sealed class ClosedCalendarSnapshot : ISchoolYearCalendarSnapshot
     {

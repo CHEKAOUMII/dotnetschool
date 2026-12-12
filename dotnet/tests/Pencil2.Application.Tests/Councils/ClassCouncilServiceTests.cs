@@ -658,7 +658,7 @@ public sealed class ClassCouncilServiceTests
     [Fact]
     public async Task TeacherRoleCannotReviewOrApproveClassCouncil()
     {
-        var teacherActor = new StubActorProvider(new ActorContext(5, Cycle, new HashSet<string> { Roles.Teacher }));
+        var teacherActor = new StubActorProvider(new ActorContext(5, Cycle, new HashSet<string> { Roles.Specialiste }));
         var repo = new InMemoryCouncilRepository();
         var grades = new MutableGradeList([Grade("S1", 15.0)]);
         var service = CreateService(teacherActor, repo, grades);
@@ -670,7 +670,7 @@ public sealed class ClassCouncilServiceTests
     }
 
     private static StubActorProvider PrincipalActor() =>
-        new(new ActorContext(1, Cycle, new HashSet<string> { Roles.Principal }, Username: "principal"));
+        new(new ActorContext(1, Cycle, new HashSet<string> { Roles.Directeur }, Username: "principal"));
 
     private static ClassCouncilService CreateService(
         IActorProvider actor,

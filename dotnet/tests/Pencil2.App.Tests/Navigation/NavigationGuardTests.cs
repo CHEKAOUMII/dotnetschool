@@ -128,7 +128,7 @@ public sealed class NavigationGuardTests
         public ActorContext Current { get; } = new(
             1,
             "C",
-            new HashSet<string> { "admin" });
+            new HashSet<string> { "directeur" });
     }
 
     private sealed class NoPrompts : IUserPrompts
@@ -161,21 +161,21 @@ public sealed class NavigationGuardTests
     {
         FakeMessages messages = new() { ConfirmAnswer = false };
         NavigationService navigation = CreateNavigation(messages);
-        navigation.RegisterFactory("previous", () => new object());
-        navigation.RegisterFactory("profile", () => new DirtyPage());
+        navigation.RegisterFactory("students-files", () => new object());
+        navigation.RegisterFactory("students-list", () => new DirtyPage());
         Assert.False(navigation.CanGoBack);
-        await navigation.NavigateAsync("previous");
+        await navigation.NavigateAsync("students-files");
         Assert.False(navigation.CanGoBack);
-        await navigation.NavigateAsync("profile");
+        await navigation.NavigateAsync("students-list");
         Assert.True(navigation.CanGoBack);
 
         Assert.False(await navigation.GoBackAsync());
-        Assert.Equal("profile", navigation.CurrentPageId);
+        Assert.Equal("students-list", navigation.CurrentPageId);
         Assert.Equal(1, messages.ConfirmCalls);
         Assert.True(navigation.CanGoBack);
         messages.ConfirmAnswer = true;
         Assert.True(await navigation.GoBackAsync());
-        Assert.Equal("previous", navigation.CurrentPageId);
+        Assert.Equal("students-files", navigation.CurrentPageId);
         Assert.Equal(2, messages.ConfirmCalls);
     }
 
@@ -186,18 +186,18 @@ public sealed class NavigationGuardTests
         ResxLocalizer localizer = new();
         NavigationService navigation = CreateNavigation(messages);
         DirtyPage dirty = new();
-        navigation.RegisterFactory("dirty", () => dirty);
-        navigation.RegisterFactory("clean", () => new object());
+        navigation.RegisterFactory("students-list", () => dirty);
+        navigation.RegisterFactory("students-files", () => new object());
 
         Assert.True(await navigation.CanLeaveAsync());
         Assert.Equal(0, messages.ConfirmCalls);
-        Assert.True(await navigation.NavigateAsync("dirty"));
+        Assert.True(await navigation.NavigateAsync("students-list"));
         Assert.True(await navigation.CanLeaveAsync());
         Assert.Equal(1, messages.ConfirmCalls);
 
         messages.ConfirmAnswer = false;
         Assert.False(await navigation.CanLeaveAsync());
-        Assert.Equal("dirty", navigation.CurrentPageId);
+        Assert.Equal("students-list", navigation.CurrentPageId);
         Assert.Same(dirty, navigation.CurrentViewModel);
         Assert.Equal(2, messages.ConfirmCalls);
         Assert.Equal(localizer.GetString("Nav.UnsavedTitle"), messages.LastRequest!.Title);
@@ -215,23 +215,23 @@ public sealed class NavigationGuardTests
         NavigationService navigation = CreateNavigation(messages);
         DirtyPage dirty = new();
         int cleanFactoryCalls = 0;
-        navigation.RegisterFactory("dirty", () => dirty);
-        navigation.RegisterFactory("clean", () =>
+        navigation.RegisterFactory("students-list", () => dirty);
+        navigation.RegisterFactory("students-files", () =>
         {
             cleanFactoryCalls++;
             return new object();
         });
 
-        Assert.True(await navigation.NavigateAsync("dirty"));
-        Assert.False(await navigation.NavigateAsync("clean"));
-        Assert.Equal("dirty", navigation.CurrentPageId);
+        Assert.True(await navigation.NavigateAsync("students-list"));
+        Assert.False(await navigation.NavigateAsync("students-files"));
+        Assert.Equal("students-list", navigation.CurrentPageId);
         Assert.Same(dirty, navigation.CurrentViewModel);
         Assert.Equal(1, messages.ConfirmCalls);
         Assert.Equal(0, cleanFactoryCalls);
 
         messages.ConfirmAnswer = true;
-        Assert.True(await navigation.NavigateAsync("clean"));
-        Assert.Equal("clean", navigation.CurrentPageId);
+        Assert.True(await navigation.NavigateAsync("students-files"));
+        Assert.Equal("students-files", navigation.CurrentPageId);
         Assert.Equal(2, messages.ConfirmCalls);
         Assert.Equal(1, cleanFactoryCalls);
     }
@@ -248,7 +248,7 @@ public sealed class NavigationGuardTests
             new RecordingErrorSink());
         await identity.ActivateAsync();
         navigation.RegisterFactory("settings-school", () => identity);
-        navigation.RegisterFactory("clean", () => new object());
+        navigation.RegisterFactory("students-files", () => new object());
 
         Assert.True(await navigation.NavigateAsync("settings-school"));
         Assert.False(identity.IsDirty);
@@ -266,9 +266,14 @@ public sealed class NavigationGuardTests
     public async Task NavigateAsyncChecksRequestedAliasBeforeResolvingToTimetable()
     {
         FakeMessages messages = new();
+        FakePageAccessStore store = new();
+        store.Rows["timetable-teachers"] = [];
+        store.Rows["timetable-rooms"] = [];
+        PageRegistry registry = new(store);
+        await registry.LoadOverridesAsync();
         NavigationService teacherNavigation = CreateNavigation(
-            messages,
-            actor: TestActorProvider.ForRole(Roles.Teacher));
+            messages, registry,
+            actor: TestActorProvider.ForRole(Roles.Censeur));
         var teacherPage = new TargetPage();
         int teacherFactoryCalls = 0;
         PageRegistrations.RegisterFactories(teacherNavigation, _ =>
@@ -293,7 +298,7 @@ public sealed class NavigationGuardTests
         FakeMessages principalMessages = new();
         NavigationService principalNavigation = CreateNavigation(
             principalMessages,
-            actor: TestActorProvider.ForRole(Roles.Principal));
+            actor: TestActorProvider.ForRole(Roles.Directeur));
         var principalPage = new TargetPage();
         PageRegistrations.RegisterFactories(principalNavigation, _ => principalPage);
 
@@ -312,7 +317,7 @@ public sealed class NavigationGuardTests
         NavigationService denied = CreateNavigation(
             deniedMessages,
             deniedRegistry,
-            actor: TestActorProvider.ForRole(Roles.Teacher));
+            actor: TestActorProvider.ForRole(Roles.Censeur));
         int deniedFactoryCalls = 0;
         denied.RegisterAlias("timetable-students", "timetable", "students");
         denied.RegisterFactory("timetable", () =>
@@ -329,13 +334,13 @@ public sealed class NavigationGuardTests
                 && toast.Severity == MessageSeverity.Warning);
 
         FakePageAccessStore grantedStore = new();
-        grantedStore.Rows["timetable-teachers"] = [Roles.Teacher];
+        grantedStore.Rows["timetable-teachers"] = [Roles.Censeur];
         PageRegistry grantedRegistry = new(grantedStore);
         await grantedRegistry.LoadOverridesAsync();
         NavigationService granted = CreateNavigation(
             new FakeMessages(),
             grantedRegistry,
-            actor: TestActorProvider.ForRole(Roles.Teacher));
+            actor: TestActorProvider.ForRole(Roles.Censeur));
         int grantedFactoryCalls = 0;
         granted.RegisterAlias("timetable-teachers", "timetable", "teachers");
         granted.RegisterFactory("timetable", () =>
@@ -364,7 +369,7 @@ public sealed class NavigationGuardTests
                 && toast.Severity == MessageSeverity.Warning);
 
         int setupFactoryCalls = 0;
-        foreach (string role in new[] { Roles.Viewer, Roles.Principal })
+        foreach (string role in new[] { Roles.Specialiste, Roles.Directeur })
         {
             FakeMessages messages = new();
             NavigationService navigation = CreateNavigation(
@@ -395,19 +400,19 @@ public sealed class NavigationGuardTests
             availability: FakeModuleAvailability.UnavailablePagePorts());
         DirtyPage dirty = new();
         int unavailableFactoryCalls = 0;
-        navigation.RegisterFactory("dirty", () => dirty);
+        navigation.RegisterFactory("students-list", () => dirty);
         navigation.RegisterFactory("exams-schedule", () =>
         {
             unavailableFactoryCalls++;
             return new object();
         });
 
-        Assert.True(await navigation.NavigateAsync("dirty"));
+        Assert.True(await navigation.NavigateAsync("students-list"));
         Assert.False(await navigation.NavigateAsync("exams-schedule"));
         Assert.False(await navigation.NavigateAsync("exams-tests"));
         Assert.Equal(0, messages.ConfirmCalls);
         Assert.Equal(0, unavailableFactoryCalls);
-        Assert.Equal("dirty", navigation.CurrentPageId);
+        Assert.Equal("students-list", navigation.CurrentPageId);
         Assert.Same(dirty, navigation.CurrentViewModel);
         Assert.Equal(
             2,
@@ -425,7 +430,7 @@ public sealed class NavigationGuardTests
         NavigationService navigation = CreateNavigation(
             messages,
             registry,
-            actor: TestActorProvider.ForRole(Roles.Principal));
+            actor: TestActorProvider.ForRole(Roles.Directeur));
         Type indexViewModelType = PageRegistrations.Find("index")!.ViewModelType;
         PageRegistrations.RegisterFactories(
             navigation,
@@ -452,8 +457,12 @@ public sealed class NavigationGuardTests
     public async Task SamePageNavigationChecksAliasAccessBeforeUpdatingParameterAndSkipsLeavePromptWhenAllowed()
     {
         FakeMessages messages = new();
-        MutableActorProvider actor = new(Roles.Teacher);
-        NavigationService navigation = CreateNavigation(messages, actor: actor);
+        MutableActorProvider actor = new(Roles.Censeur);
+        FakePageAccessStore store = new();
+        store.Rows["timetable-teachers"] = [Roles.Directeur];
+        PageRegistry registry = new(store);
+        await registry.LoadOverridesAsync();
+        NavigationService navigation = CreateNavigation(messages, registry, actor: actor);
         var page = new TargetPage();
         navigation.RegisterFactory("timetable", () => page);
         navigation.RegisterAlias("timetable-teachers", "timetable", "teachers");
@@ -467,7 +476,7 @@ public sealed class NavigationGuardTests
             toast => toast.Message == new ResxLocalizer().GetString("Nav.AccessDenied")
                 && toast.Severity == MessageSeverity.Warning);
 
-        actor.Role = Roles.Principal;
+        actor.Role = Roles.Directeur;
         Assert.True(await navigation.NavigateAsync("timetable-teachers"));
         Assert.Same(page, navigation.CurrentViewModel);
         Assert.Equal("teachers", page.NavigationParameter);
@@ -491,7 +500,7 @@ public sealed class NavigationGuardTests
             messages,
             registry,
             availability,
-            actor: TestActorProvider.ForRole(Roles.Viewer));
+            actor: TestActorProvider.ForRole(Roles.Specialiste));
         int creationCount = 0;
         navigation.RegisterFactory(
             "students-list",

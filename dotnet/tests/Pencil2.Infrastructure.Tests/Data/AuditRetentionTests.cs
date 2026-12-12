@@ -77,7 +77,7 @@ public sealed class AuditRetentionTests
             long userId;
             await using (Pencil2DbContext db = factory.CreateDbContext())
             {
-                var user = new UserAccount { Name = "Sara", Role = "teacher", Email = "sara@example.test" };
+                var user = new UserAccount { Name = "Sara", FullName = "Sara", Role = "specialiste", Email = "sara@example.test" };
                 db.Users.Add(user);
                 await db.SaveChangesAsync();
                 userId = user.Id;

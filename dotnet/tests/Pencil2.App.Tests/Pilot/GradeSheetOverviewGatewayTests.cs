@@ -145,7 +145,7 @@ public sealed class GradeSheetOverviewGatewayTests
             return Task.FromResult(new LoginResponse(
                 SessionToken,
                 DateTimeOffset.UtcNow.AddHours(1),
-                new SessionInfoDto(1, request.UserName, null, "principal", false, [CycleCodes.Collegial], "2026/2027", 3)));
+                new SessionInfoDto(1, request.UserName, null, "directeur", false, [CycleCodes.Collegial], "2026/2027", 3)));
         }
 
         public Task LogoutAsync(CancellationToken ct = default) => Task.CompletedTask;

@@ -350,7 +350,7 @@ public sealed class ViewSmokeTests
         {
             // Some command CanExecute checks read the signed-in actor while binding.
             host.Services.GetRequiredService<SessionContext>()
-                .SignIn(new SessionUser(1, "admin", null, WellKnownRoles.Admin));
+                .SignIn(new SessionUser(1, "admin", null, WellKnownRoles.Directeur));
             object viewModel = ActivatorUtilities.GetServiceOrCreateInstance(host.Services, entry.ViewModelType);
             FrameworkElement? view = null;
             try
@@ -1122,7 +1122,7 @@ public sealed class ViewSmokeTests
     private static void AssertImportCenterHeaderUsesViewModelText(TestHost host)
     {
         host.Services.GetRequiredService<SessionContext>()
-            .SignIn(new SessionUser(1, "admin", null, WellKnownRoles.Admin));
+            .SignIn(new SessionUser(1, "admin", null, WellKnownRoles.Directeur));
         ImportCenterViewModel viewModel =
             ActivatorUtilities.GetServiceOrCreateInstance<ImportCenterViewModel>(host.Services);
         var view = new ImportCenterView { DataContext = viewModel };

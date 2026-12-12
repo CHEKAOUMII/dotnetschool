@@ -385,8 +385,8 @@ public sealed class ShutdownCoordinatorTests
             new PageRegistry(),
             FakeModuleAvailability.AllAvailable(),
             TestActorProvider.Admin());
-        navigation.RegisterFactory("dirty", () => new DirtyPage());
-        Assert.True(await navigation.NavigateAsync("dirty"));
+        navigation.RegisterFactory("students-list", () => new DirtyPage());
+        Assert.True(await navigation.NavigateAsync("students-list"));
 
         WpfTestApp.Run(() =>
         {
@@ -458,8 +458,8 @@ public sealed class ShutdownCoordinatorTests
             new PageRegistry(),
             FakeModuleAvailability.AllAvailable(),
             TestActorProvider.Admin());
-        navigation.RegisterFactory("dirty", () => new DirtyPage());
-        Assert.True(await navigation.NavigateAsync("dirty"));
+        navigation.RegisterFactory("students-list", () => new DirtyPage());
+        Assert.True(await navigation.NavigateAsync("students-list"));
 
         var lifecycle = new DatabaseLifecycle();
         lifecycle.MarkOpen();
@@ -581,7 +581,7 @@ public sealed class ShutdownCoordinatorTests
         return new ShellViewModel(
             registry, navigation, messages, new ThemeManager(), localizer,
             new Pencil2.App.Common.Mvvm.CommandErrorSink(messages, localizer),
-            availability, null, schoolYears: null, role: "admin");
+            availability, null, schoolYears: null, role: "directeur");
     }
 
     private sealed class ConfirmMessages : IMessageService

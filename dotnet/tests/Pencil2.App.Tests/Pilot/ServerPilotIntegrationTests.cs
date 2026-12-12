@@ -96,9 +96,9 @@ public sealed class ServerPilotIntegrationTests
     {
         StubPilotClient stub = new()
         {
-            Role = Roles.Principal,
+            Role = Roles.Directeur,
             BootstrapOverride = new SettingsBootstrapResponse(
-                CycleCodes.Collegial, Roles.Principal, 1, null, null, null, null,
+                CycleCodes.Collegial, Roles.Directeur, 1, null, null, null, null,
                 permitsImportPage ? ["students-list", "settings-imports"] : ["students-list"],
                 grantsImportWrite ? [Capability.ImportWrite.Name] : []),
         };
@@ -112,20 +112,20 @@ public sealed class ServerPilotIntegrationTests
         PageRegistry registry = new(new PilotPageAccessStore(session));
         await registry.LoadOverridesAsync();
 
-        Assert.Equal(expectedAccess, registry.CanAccess(Roles.Principal, "students-roster-preview"));
+        Assert.Equal(expectedAccess, registry.CanAccess(Roles.Directeur, "students-roster-preview"));
         Assert.False(new PilotModuleAvailability(FakeModuleAvailability.AllAvailable()).IsPageAvailable("settings-imports"));
     }
 
     [Fact]
     public async Task SwitchingTheSchoolYearCancelsAndDiscardsAPendingRosterPreview()
     {
-        StubPilotClient stub = new() { Role = Roles.Principal };
+        StubPilotClient stub = new() { Role = Roles.Directeur };
         SessionContext actor = new();
         Uri server = new("https://staging.example.test/");
         PilotSessionState pilot = new(new ServerPilotOptions(Enabled: true, BaseUrl: server.AbsoluteUri), actor, _ => stub);
         await pilot.LoginAsync(server, "principal", "Pass123!");
         FakeTimeProvider clock = new(FixedNow);
-        AppSession session = new(actor, _ => Task.FromResult(pilot.AllowedCycles), clock: clock, pilotSession: pilot);
+        AppSession session = new(actor, clock: clock, pilotSession: pilot);
         await session.InitializeAfterLoginAsync();
         PendingRosterPreview client = new();
         using PilotMassarRosterPreviewViewModel viewModel = new(
@@ -360,7 +360,7 @@ public sealed class ServerPilotIntegrationTests
                     json),
                 "/pencil2/api/v1/settings/bootstrap" => JsonResponse(new SettingsBootstrapResponse(
                     "C",
-                    Roles.Admin,
+                    Roles.Directeur,
                     7,
                     "ثانوية الأمل",
                     "أكاديمية الرباط",
@@ -482,7 +482,7 @@ public sealed class ServerPilotIntegrationTests
     [Fact]
     public async Task AppSessionAndPilotCalendarInitializeSyncDestinationAndRevertOnSwitchFailure()
     {
-        StubPilotClient stub = new() { Role = Roles.Supervisor };
+        StubPilotClient stub = new() { Role = Roles.Censeur };
         SessionContext sessionContext = new();
         FakeTimeProvider clock = new(FixedNow);
         PilotSessionState pilotState = new(
@@ -496,7 +496,6 @@ public sealed class ServerPilotIntegrationTests
         PilotSchoolCalendar calendar = new(pilotState, holidays, clock);
         AppSession appSession = new(
             sessionContext,
-            _ => Task.FromResult(pilotState.AllowedCycles),
             studentRepoFactory: null,
             clock: clock,
             calendar: calendar,
@@ -530,7 +529,7 @@ public sealed class ServerPilotIntegrationTests
 
         // Unauthorized cycle rejected without mutating client headers
         DestinationSwitchOutcome unauthorized = await appSession.SwitchDestinationAsync(
-            new SessionDestination("2026/2027", CycleCodes.Primary),
+            new SessionDestination("2026/2027", "unsupported"),
             static _ => Task.FromResult(true));
         Assert.Equal(DestinationSwitchStatus.Rejected, unauthorized.Status);
         Assert.Equal(CycleCodes.Qualifiant, stub.ActiveCycleCode);
@@ -554,7 +553,7 @@ public sealed class ServerPilotIntegrationTests
         StubPilotClient stub = new()
         {
             BootstrapOverride = new SettingsBootstrapResponse(
-                CycleCodes.Collegial, Roles.Admin, 1, null, null, null, null, linkedPages, [])
+                CycleCodes.Collegial, Roles.Directeur, 1, null, null, null, null, linkedPages, [])
             {
                 SupportedPages = newServer ? linkedPages : [],
             },
@@ -571,7 +570,6 @@ public sealed class ServerPilotIntegrationTests
         PilotSchoolCalendar calendar = new(pilotState, holidays, clock);
         AppSession appSession = new(
             sessionContext,
-            _ => Task.FromResult(pilotState.AllowedCycles),
             clock: clock,
             calendar: calendar,
             pilotSession: pilotState);
@@ -597,7 +595,7 @@ public sealed class ServerPilotIntegrationTests
             availability,
             cycles: appSession,
             schoolYears: appSession,
-            role: Roles.Admin,
+            role: Roles.Directeur,
             timeProvider: clock,
             destinationCoordinator: appSession,
             pilotSession: pilotState,
@@ -691,7 +689,6 @@ public sealed class ServerPilotIntegrationTests
         PilotSchoolCalendar calendar = new(pilotState, holidays, new FakeTimeProvider(FixedNow));
         AppSession appSession = new(
             sessionContext,
-            _ => Task.FromResult(pilotState.AllowedCycles),
             clock: new FakeTimeProvider(FixedNow),
             calendar: calendar,
             pilotSession: pilotState);
@@ -755,7 +752,7 @@ public sealed class ServerPilotIntegrationTests
             () => repo.SoftDeleteByIdAsync(1, CycleCodes.Collegial));
         Assert.Equal("PILOT_WRITE_NOT_SUPPORTED", writeEx.Code);
         IReadOnlyDictionary<string, IReadOnlyList<string>> overrides = await pageAccess.GetAllAsync();
-        Assert.Equal([Roles.Admin], overrides["students-list"]);
+        Assert.Equal([Roles.Directeur], overrides["students-list"]);
         Assert.Empty(overrides["settings-imports"]);
         BusinessRuleException identityWriteEx = await Assert.ThrowsAsync<BusinessRuleException>(
             () => identityStore.SaveAsync(SchoolIdentity.Defaults));
@@ -778,7 +775,6 @@ public sealed class ServerPilotIntegrationTests
         PilotSchoolCalendar calendar = new(pilotState, holidays, clock);
         AppSession appSession = new(
             sessionContext,
-            _ => Task.FromResult(pilotState.AllowedCycles),
             clock: clock,
             calendar: calendar,
             pilotSession: pilotState);
@@ -890,7 +886,6 @@ public sealed class ServerPilotIntegrationTests
         PilotSchoolCalendar calendar = new(pilotState, holidays, clock);
         AppSession appSession = new(
             sessionContext,
-            _ => Task.FromResult(pilotState.AllowedCycles),
             clock: clock,
             calendar: calendar,
             pilotSession: pilotState);
@@ -1128,7 +1123,7 @@ public sealed class ServerPilotIntegrationTests
         public int RemainingHistoricalTransportFailures { get; set; }
         public int PrepareCallCount { get; private set; }
         public int HistoricalCorrectCallCount { get; private set; }
-        public string Role { get; set; } = Roles.Admin;
+        public string Role { get; set; } = Roles.Directeur;
         public bool ReturnHolidayScreen { get; set; }
         public Func<Exception>? LoginExceptionFactory { get; set; }
         public Func<Exception>? MeExceptionFactory { get; set; }
@@ -1334,7 +1329,7 @@ public sealed class ServerPilotIntegrationTests
         public Task<SettingsBootstrapResponse> GetSettingsBootstrapAsync(CancellationToken ct = default) =>
             Task.FromResult(BootstrapOverride ?? new SettingsBootstrapResponse(
                 ActiveCycleCode ?? CycleCodes.Collegial,
-                Roles.Admin,
+                Roles.Directeur,
                 ConfigVersion: 1,
                 "ثانوية الأمل",
                 "أكاديمية الرباط",
@@ -1399,7 +1394,7 @@ public sealed class ServerPilotIntegrationTests
 
     private sealed class NoOpCredentialStore : IUserCredentialStore
     {
-        public Task<UserCredential?> FindByNameAsync(string userName, CancellationToken ct = default) => Task.FromResult<UserCredential?>(null);
+        public Task<IReadOnlyList<UserCredential>> FindByNameAsync(string userName, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<UserCredential>>([]);
         public Task<UserCredential?> FindByIdAsync(long userId, CancellationToken ct = default) => Task.FromResult<UserCredential?>(null);
         public Task<LockoutPolicy.AttemptRecord?> GetAttemptsAsync(long userId, CancellationToken ct = default) => Task.FromResult<LockoutPolicy.AttemptRecord?>(null);
         public Task SaveAttemptsAsync(long userId, LockoutPolicy.AttemptRecord? record, CancellationToken ct = default) => Task.CompletedTask;

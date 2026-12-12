@@ -63,11 +63,9 @@ public static class ImportCenterEndpoints
         CancellationToken ct)
     {
         ServerRequestContext requestContext = RequireAuthorizedImportContext(requestContextAccessor, actorProvider);
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory,
+        ServerPageAccessGuard.RequirePageAccess(
             requestContext.Session.Role,
-            ImportCenterPageId,
-            ct).ConfigureAwait(false);
+            ImportCenterPageId);
 
         if (!TryResolveSchoolYear(httpContext, requestContext, schoolYear, out string resolvedYear, out IResult? error))
         {
@@ -89,11 +87,9 @@ public static class ImportCenterEndpoints
         CancellationToken ct)
     {
         ServerRequestContext requestContext = RequireAuthorizedImportContext(requestContextAccessor, actorProvider);
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory,
+        ServerPageAccessGuard.RequirePageAccess(
             requestContext.Session.Role,
-            ImportCenterPageId,
-            ct).ConfigureAwait(false);
+            ImportCenterPageId);
 
         if (!TryResolveSchoolYear(httpContext, requestContext, request?.SchoolYear, out string resolvedYear, out IResult? error))
         {
@@ -138,11 +134,9 @@ public static class ImportCenterEndpoints
         CancellationToken ct)
     {
         ServerRequestContext requestContext = RequireAuthorizedImportContext(requestContextAccessor, actorProvider);
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory,
+        ServerPageAccessGuard.RequirePageAccess(
             requestContext.Session.Role,
-            ImportCenterPageId,
-            ct).ConfigureAwait(false);
+            ImportCenterPageId);
 
         if (!TryResolveSchoolYear(httpContext, requestContext, request?.SchoolYear, out string resolvedYear, out IResult? error))
         {
@@ -196,11 +190,9 @@ public static class ImportCenterEndpoints
         CancellationToken ct)
     {
         ServerRequestContext requestContext = RequireAuthorizedImportContext(requestContextAccessor, actorProvider);
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory,
+        ServerPageAccessGuard.RequirePageAccess(
             requestContext.Session.Role,
-            ImportCenterPageId,
-            ct).ConfigureAwait(false);
+            ImportCenterPageId);
 
         if (batchId <= 0)
         {
@@ -227,11 +219,9 @@ public static class ImportCenterEndpoints
         CancellationToken ct)
     {
         ServerRequestContext requestContext = RequireAuthorizedImportContext(requestContextAccessor, actorProvider);
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory,
+        ServerPageAccessGuard.RequirePageAccess(
             requestContext.Session.Role,
-            ImportCenterPageId,
-            ct).ConfigureAwait(false);
+            ImportCenterPageId);
 
         if (request is null)
         {
@@ -351,19 +341,15 @@ public static class ImportCenterEndpoints
     {
         try
         {
-            await ServerPageAccessGuard.RequirePageAccessAsync(
-                dbFactory,
+            ServerPageAccessGuard.RequirePageAccess(
                 role,
-                MassarRosterPreviewPageId,
-                ct).ConfigureAwait(false);
+                MassarRosterPreviewPageId);
         }
         catch (AuthorizationException)
         {
-            await ServerPageAccessGuard.RequirePageAccessAsync(
-                dbFactory,
+            ServerPageAccessGuard.RequirePageAccess(
                 role,
-                ImportCenterPageId,
-                ct).ConfigureAwait(false);
+                ImportCenterPageId);
         }
     }
 

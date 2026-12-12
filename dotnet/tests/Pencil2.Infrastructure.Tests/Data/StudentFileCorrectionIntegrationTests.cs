@@ -80,7 +80,7 @@ public sealed class StudentFileCorrectionIntegrationTests
 
     private sealed class Session : ICorrectionSession
     {
-        public ActorContext Current { get; set; } = new(7, Cycle, new HashSet<string> { Roles.Admin });
+        public ActorContext Current { get; set; } = new(7, Cycle, new HashSet<string> { Roles.Directeur });
         public CorrectionSessionStamp CorrectionStamp { get; set; } = new(1, 1, Year);
     }
 
@@ -948,28 +948,28 @@ public sealed class StudentFileCorrectionIntegrationTests
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => harness.Commands.CorrectHistoricalStudentFileAsync(request));
 
-        harness.Actor.Current = new ActorContext(7, Cycle, new HashSet<string> { Roles.Teacher });
+        harness.Actor.Current = new ActorContext(7, Cycle, new HashSet<string> { Roles.Specialiste });
         Assert.Throws<AuthorizationException>(
             () => harness.Execution.Prepare(StudentFileCorrection.For(request, Cycle)));
-        harness.Actor.Current = new ActorContext(7, Cycle, new HashSet<string> { Roles.Admin });
+        harness.Actor.Current = new ActorContext(7, Cycle, new HashSet<string> { Roles.Directeur });
 
         harness.Actor.CorrectionStamp = new CorrectionSessionStamp(1, 1, "2023/2024");
         Assert.Throws<InvalidOperationException>(
             () => harness.Execution.Prepare(StudentFileCorrection.For(request, Cycle)));
         harness.Actor.CorrectionStamp = new CorrectionSessionStamp(1, 1, Year);
 
-        harness.Actor.Current = new ActorContext(7, "collegial", new HashSet<string> { Roles.Admin });
+        harness.Actor.Current = new ActorContext(7, "collegial", new HashSet<string> { Roles.Directeur });
         Assert.Throws<InvalidOperationException>(
             () => harness.Execution.Prepare(StudentFileCorrection.For(request, Cycle)));
-        harness.Actor.Current = new ActorContext(7, Cycle, new HashSet<string> { Roles.Admin });
+        harness.Actor.Current = new ActorContext(7, Cycle, new HashSet<string> { Roles.Directeur });
 
         using (PendingCorrection pending = harness.Execution.Prepare(StudentFileCorrection.For(request, Cycle)))
         {
             using ConfirmedCorrection confirmed = pending.Confirm(request.Reason);
-            harness.Actor.Current = new ActorContext(8, Cycle, new HashSet<string> { Roles.Admin });
+            harness.Actor.Current = new ActorContext(8, Cycle, new HashSet<string> { Roles.Directeur });
             await Assert.ThrowsAsync<InvalidOperationException>(
                 () => confirmed.ExecuteAsync(ct => harness.Commands.CorrectHistoricalStudentFileAsync(request, ct)));
-            harness.Actor.Current = new ActorContext(7, Cycle, new HashSet<string> { Roles.Admin });
+            harness.Actor.Current = new ActorContext(7, Cycle, new HashSet<string> { Roles.Directeur });
         }
 
         using PendingCorrection replayPending = harness.Execution.Prepare(StudentFileCorrection.For(request, Cycle));

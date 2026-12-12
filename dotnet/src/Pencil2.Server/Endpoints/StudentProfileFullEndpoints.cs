@@ -524,7 +524,10 @@ public static class StudentProfileFullEndpoints
             ? current.SelectedSchoolYear?.Trim() ?? string.Empty
             : schoolYear.Trim();
         return await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, dbFactory, year, PageKey, ct).ConfigureAwait(false);
+            accessor,
+            year,
+            PageKey,
+            ct).ConfigureAwait(false);
     }
 
     private static Task<ServerRequestContext> RequireCurrentAcademicScopeAsync(

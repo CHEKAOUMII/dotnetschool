@@ -105,7 +105,7 @@ public sealed class TeacherYearCloseLateWriteDb01PostgresTests
             new FixedActorProvider(new ActorContext(
                 1,
                 CycleCodes.Collegial,
-                new HashSet<string> { Roles.Admin })),
+                new HashSet<string> { Roles.Directeur })),
             fixedClock);
 
         var lockHeld = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);

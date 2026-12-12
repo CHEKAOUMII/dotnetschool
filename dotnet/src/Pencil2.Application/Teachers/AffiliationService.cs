@@ -237,19 +237,24 @@ public sealed class AffiliationService
     {
         ArgumentNullException.ThrowIfNull(import);
         AccessPolicy.Require(_actor.Current, Capability.TeachersWrite);
-        return (await ApplyMinistryImportCoreAsync(import, auditUnchanged: true, ct).ConfigureAwait(false)).Failure;
+        return (await ApplyMinistryImportCoreAsync(import, institutionRoster: false, auditUnchanged: true, ct).ConfigureAwait(false)).Failure;
     }
 
-    internal Task<(AffiliationFailure? Failure, bool Changed)> ApplyMinistryImportAsync(
-        MinistryAffiliationImport import, bool auditUnchanged, CancellationToken ct)
+    internal Task<(AffiliationFailure? Failure, bool Changed)> ApplyPprRosterAsync(
+        MinistryAffiliationImport import, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(import);
         AccessPolicy.Require(_actor.Current, Capability.TeachersWrite);
-        return ApplyMinistryImportCoreAsync(import, auditUnchanged, ct);
+        AccessPolicy.Require(_actor.Current, Capability.ImportWrite);
+        AccessPolicy.RequireCycle(_actor.Current);
+        // Only the school-wide ministry file can reconcile all institution affiliations.
+        // Manual edits and ordinary imports remain bound to the selected cycle.
+        bool institutionRoster = AccessPolicy.IsAllowed(_actor.Current, Capability.SchoolSettingsWrite);
+        return ApplyMinistryImportCoreAsync(import, institutionRoster, auditUnchanged: false, ct);
     }
 
     private async Task<(AffiliationFailure? Failure, bool Changed)> ApplyMinistryImportCoreAsync(
-        MinistryAffiliationImport import, bool auditUnchanged, CancellationToken ct)
+        MinistryAffiliationImport import, bool institutionRoster, bool auditUnchanged, CancellationToken ct)
     {
         string year = (import.SchoolYear ?? string.Empty).Trim();
         RequireMinistryWriteYear(year);
@@ -257,13 +262,13 @@ public sealed class AffiliationService
         {
             var failure = await RequireTeacherInYearAsync(import.TeacherId, year, token)
                 .ConfigureAwait(false)
-                ?? await ValidateMinistryImportCyclesAsync(import.CycleCodes, token).ConfigureAwait(false);
+                ?? await ValidateMinistryImportCyclesAsync(import.CycleCodes, institutionRoster, token).ConfigureAwait(false);
             if (failure is not null)
             {
                 return (failure, false);
             }
 
-            bool changed = await SyncMinistryAffiliationsAsync(import, year, token).ConfigureAwait(false);
+            bool changed = await SyncMinistryAffiliationsAsync(import, year, institutionRoster, token).ConfigureAwait(false);
             if (changed || auditUnchanged)
             {
                 await _repo.AuditAsync("ministry_import", import.TeacherId, year, "ministry",
@@ -278,12 +283,15 @@ public sealed class AffiliationService
         _guard.Require(AcademicWriteIntent.ForYear(Capability.TeachersWrite, schoolYear));
 
     private async Task<AffiliationFailure?> ValidateMinistryImportCyclesAsync(
-        IEnumerable<string> cycleCodes, CancellationToken ct)
+        IEnumerable<string> cycleCodes, bool institutionRoster, CancellationToken ct)
     {
         foreach (string requested in cycleCodes)
         {
             string cycle = (requested ?? string.Empty).Trim();
-            CycleAccess.RequireActorCycle(_actor.Current, cycle);
+            if (!institutionRoster)
+            {
+                CycleAccess.RequireActorCycle(_actor.Current, cycle);
+            }
             AffiliationFailure? cycleFailure = await RequireInstitutionCycleAsync(cycle, ct).ConfigureAwait(false);
             if (cycleFailure is not null)
             {
@@ -295,7 +303,7 @@ public sealed class AffiliationService
     }
 
     private async Task<bool> SyncMinistryAffiliationsAsync(
-        MinistryAffiliationImport import, string year, CancellationToken ct)
+        MinistryAffiliationImport import, string year, bool institutionRoster, CancellationToken ct)
     {
         var current = await _repo.ListForTeacherAsync(import.TeacherId, year, ct).ConfigureAwait(false);
         var wanted = new HashSet<string>(
@@ -304,9 +312,12 @@ public sealed class AffiliationService
             .Where(a => a.Source == AffiliationSource.Ministry && a.IsActive && !wanted.Contains(a.CycleCode))
             .ToList();
 
-        foreach (var row in vanishedMinistry)
+        if (!institutionRoster)
         {
-            CycleAccess.RequireActorCycle(_actor.Current, row.CycleCode);
+            foreach (var row in vanishedMinistry)
+            {
+                CycleAccess.RequireActorCycle(_actor.Current, row.CycleCode);
+            }
         }
 
         bool changed = vanishedMinistry.Count > 0;

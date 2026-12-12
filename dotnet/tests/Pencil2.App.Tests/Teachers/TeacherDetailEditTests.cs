@@ -190,7 +190,7 @@ public sealed class TeacherDetailEditTests
         FakeTeacherRepository teachers, FakeAffiliationRepository affiliations,
         IMessageService? messages = null, AssignmentReviewService? assignmentReview = null)
     {
-        var actor = TestActorProvider.Admin();
+        var actor = TestActorProvider.Admin("C2");
         var guard = PermissiveGuard(actor);
         return new(
             new TeacherService(teachers, actor, Clock, guard: guard),
@@ -326,8 +326,8 @@ public sealed class TeacherDetailEditTests
             },
             "أحمد العلوي"));
         var review = new AssignmentReviewService(
-            assignmentRepo, TestActorProvider.Admin(), new FixedYear(), clock: Clock,
-            guard: new AcademicWriteGuard(TestActorProvider.Admin(), PermissiveSchoolYearCalendarSnapshot.Instance, Clock));
+            assignmentRepo, TestActorProvider.Admin("C"), new FixedYear(), clock: Clock,
+            guard: new AcademicWriteGuard(TestActorProvider.Admin("C"), PermissiveSchoolYearCalendarSnapshot.Instance, Clock));
         var affiliations = new FakeAffiliationRepository(repo);
         TeacherDetailViewModel vm = NewDetail(repo, affiliations, assignmentReview: review);
 

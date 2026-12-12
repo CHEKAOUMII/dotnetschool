@@ -203,7 +203,7 @@ public sealed class DailyAbsencesViewModelTests
         TimeProvider? timeProvider = null,
         IHolidayProvider? holidays = null)
     {
-        ActorContext actor = new(1, Cycle, new HashSet<string> { Roles.Admin });
+        ActorContext actor = new(1, Cycle, new HashSet<string> { Roles.Directeur });
         return new AbsenceService(
             repo, new FakeStudentResolver(), new StubUnitOfWork(), new StubActorProvider(actor),
             timeProvider ?? new FixtureClock(), holidays);

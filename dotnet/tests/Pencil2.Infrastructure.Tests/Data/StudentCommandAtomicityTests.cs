@@ -166,7 +166,7 @@ public sealed class StudentCommandAtomicityTests
         new(
             repo,
             new StubActorProvider(new ActorContext(
-                1, cycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin })),
+                1, cycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur })),
             db.Unit,
             clock: TestClock.Instance);
 
