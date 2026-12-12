@@ -625,9 +625,9 @@ public sealed class ServerPilotIntegrationTests
             visiblePageIds.Intersect(linkedPages).Order().ToArray());
         Assert.Equal(
             [
-                "index", "students-list", "timetable", "absence-daily",
-                "absence-correspondence", "absence-analytics", "grades-sheets", "class-council",
-                "students-orientation", "teachers-list", "staff-attendance",
+                "index", "students-list", "absence-daily", "absence-correspondence", "absence-analytics",
+                "teachers-list", "staff-attendance", "timetable",
+                "grades-sheets", "class-council", "students-orientation",
             ],
             visiblePageIds.Except(linkedPages));
 
