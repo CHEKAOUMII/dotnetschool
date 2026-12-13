@@ -34,6 +34,7 @@ public sealed class EfUnitOfWork : IUnitOfWork, IDataTransactionObservation
     public async Task ExecuteAsync(Func<CancellationToken, Task> work, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(work);
+        _scope.EnsureTenantAccess(ct);
         if (_scope.HasActiveUnit)
         {
             await work(ct).ConfigureAwait(false);
@@ -51,6 +52,7 @@ public sealed class EfUnitOfWork : IUnitOfWork, IDataTransactionObservation
         Func<CancellationToken, Task<T>> work, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(work);
+        _scope.EnsureTenantAccess(ct);
         if (_scope.HasActiveUnit)
         {
             return work(ct);
@@ -63,6 +65,7 @@ public sealed class EfUnitOfWork : IUnitOfWork, IDataTransactionObservation
         Func<CancellationToken, Task<T>> work, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(work);
+        _scope.EnsureTenantAccess(ct);
         if (_scope.HasActiveUnit)
         {
             return work(ct);
@@ -129,11 +132,17 @@ public sealed class EfUnitOfWork : IUnitOfWork, IDataTransactionObservation
     private async Task<T> ExecuteInTransactionAsync<T>(
         Pencil2DbContext context, IDbContextTransaction transaction, Func<CancellationToken, Task<T>> work, CancellationToken ct)
     {
+        // Re-check right before publishing the ambient state: the operation may
+        // have been cancelled (or its tenant scope revoked) while the
+        // transaction was opening. In tenant mode CreateContext already
+        // validated the context for the active operation.
+        _scope.EnsureTenantAccess(ct);
         await using AmbientDbScope.UnitScope ambient = _scope.Enter(context, transaction);
         T result;
         try
         {
             result = await work(ct).ConfigureAwait(false);
+            _scope.EnsureTenantAccess(ct);
             context.RequireValidCorrections();
         }
         catch

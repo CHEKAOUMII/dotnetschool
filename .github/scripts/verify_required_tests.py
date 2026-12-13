@@ -1,0 +1,248 @@
+#!/usr/bin/env python3
+"""Mandatory multi-school test gate over VSTest TRX results (spec 2.3).
+
+CI (the PostgreSQL 19 job in .github/workflows/dotnet.yml) runs this after
+the multi-school test step. The gate fails when any required acceptance test
+is missing from the TRX files produced by that same run, was skipped
+(outcome NotExecuted) or failed -- even if `dotnet test` itself exited 0,
+which is exactly what happens for skipped tests. It never reads secrets or
+connection strings; it only inspects test names and outcomes.
+
+Usage:
+    python3 verify_required_tests.py <trx-glob-or-path> [<trx> ...]
+        [--required <fully-qualified-test-name> ...]
+        [--list-required]
+
+With no --required flags, DEFAULT_REQUIRED_TESTS (the wave-2 batches 02-04
+mandatory set, including MultiSchool.HostTests.ConcurrentSchools and
+MultiSchool.HostTests.T23ConcurrentRegistration) is enforced.
+"""
+
+from __future__ import annotations
+
+import argparse
+import glob
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+PASS_OUTCOME = "Passed"
+
+FIXTURE_TESTS = "Pencil2.Server.Tests.MultiSchool.FixtureTests"
+ARCHITECTURE_TESTS = "Pencil2.Server.Tests.MultiSchool.ArchitectureTests"
+HOST_TESTS = "Pencil2.Server.Tests.MultiSchool.HostTests"
+SCHOOL = "Pencil2.Server.Tests.MultiSchool"
+
+# VSTest writes one result per xUnit theory row. A single passing example
+# must not stand in for the full list of approved and rejected spellings.
+MINIMUM_CASES = {
+    f"{SCHOOL}.LoginCodeTests.NormalizeAcceptedSpellingsMapToCanonicalForm": 15,
+    f"{SCHOOL}.LoginCodeTests.NormalizeSpellingsThatDifferOnlyByCaseDigitsOrOuterSpacesCollide": 5,
+    f"{SCHOOL}.LoginCodeTests.NormalizeUnapprovedSpellingsThrowArgumentException": 32,
+}
+
+DEFAULT_REQUIRED_TESTS = (
+    # MultiSchoolFixture environment handling (no database needed).
+    f"{FIXTURE_TESTS}.LoopbackValidationAcceptsLoopbackHostsAndRejectsRemoteHosts",
+    f"{FIXTURE_TESTS}.MissingEnvironmentReturnsNullInOptionalModeAndThrowsWhenRequired",
+    f"{FIXTURE_TESTS}.RequiredModeFlagAcceptsOnlyOneOrTrue",
+    f"{FIXTURE_TESTS}.PostgreSql19RequirementAcceptsOnlyVersion19Range",
+    f"{FIXTURE_TESTS}.OwnedResourceNamesAreStrictlyValidated",
+    # MultiSchoolFixture provisioned environment + restricted roles (T29).
+    f"{FIXTURE_TESTS}.CreateAsyncExposesDistinctLimitedAndAdminConnectionStrings",
+    f"{FIXTURE_TESTS}.RegistryStartsEmptyAndRoutingViewIsReadableByRouter",
+    f"{FIXTURE_TESTS}.AuditAppenderInsertsAndSupportReadsWhileRouterCannotReadAudit",
+    f"{FIXTURE_TESTS}.T29SupportCannotUpdateDeleteOrTruncateAuditEvents",
+    f"{FIXTURE_TESTS}.T29AppenderCannotReadUpdateOrDeleteAuditEvents",
+    f"{FIXTURE_TESTS}.T29RouterCannotModifyAuditEventsOrTenants",
+    f"{FIXTURE_TESTS}.T29SchoolRoleCannotConnectToRegistryDatabase",
+    f"{FIXTURE_TESTS}.T29ReviewerRecordsDeniedChangesThroughTheAppendOnlyRole",
+    f"{FIXTURE_TESTS}.SchoolIdentityContainsExactlyOneRowMatchingFixtureTenant",
+    f"{FIXTURE_TESTS}.SchoolRoleCanSelectIdentityButCannotModifyIt",
+    f"{FIXTURE_TESTS}.SchoolRoleCanSelectMigrationHistoryAndPerformDataDmlInOwnDatabase",
+    f"{FIXTURE_TESTS}.SchoolRoleCannotPerformDdlOrModifyMigrationHistory",
+    f"{FIXTURE_TESTS}.SchoolRoleCannotConnectToOtherSchoolDatabase",
+    f"{FIXTURE_TESTS}.SecondFixtureProvisionsDisjointResourcesAndDisposingItLeavesFirstIntact",
+    # Architecture guards (spec 2.3).
+    f"{ARCHITECTURE_TESTS}.SchoolConnectionCreationIsConfinedToApprovedFactoriesAndTools",
+    f"{ARCHITECTURE_TESTS}.ProductionSourceDoesNotHardcodePostgreSqlCredentialsOutsideDesignTimeTools",
+    f"{ARCHITECTURE_TESTS}.EndpointHandlersDoNotOpenRawPostgreSqlConnections",
+    f"{ARCHITECTURE_TESTS}.TenantFactoriesResolveScopeBeforeBuildingContexts",
+    f"{ARCHITECTURE_TESTS}.TenantPathHasNoSharedMutableStaticSchoolState",
+    f"{ARCHITECTURE_TESTS}.RegistrySchemaExposesTheProvisioningContractUsedByTheFixture",
+    f"{ARCHITECTURE_TESTS}.MultiSchoolFixtureFailsClosedWithoutLoopbackSyntheticEnvironment",
+    # Host-level acceptance and live registry checks for batches 02-04.
+    f"{HOST_TESTS}.ConcurrentSchools",
+    f"{HOST_TESTS}.T23ConcurrentRegistration",
+    f"{HOST_TESTS}.FailedWorkRollsBackBothStores",
+    f"{HOST_TESTS}.NestedOperationIsRejectedBeforeResolvingAnotherSchool",
+    f"{HOST_TESTS}.SessionRevocationCommitsOnlyInItsOwnSchoolAndRollsBackWithTheUnit",
+    f"{HOST_TESTS}.RegistryFailureStopsNewWorkWithoutAffectingLiveness",
+    f"{SCHOOL}.RegistrySchemaTests.MigrateAsyncIsRepeatableAndCreatesTenantsRoutingAndAuditWithSpecColumns",
+    f"{SCHOOL}.RegistrySchemaTests.TenantInsertAppliesDefaultsAndRejectsConflictsAndInvalidValues",
+    f"{SCHOOL}.RegistrySchemaTests.RevisionProtectionStaleWriterLosesAndGuardedColumnsCannotRegressOrChange",
+    f"{SCHOOL}.RegistrySchemaTests.GrantAsyncGivesRouterAppenderAndSupportOnlyTheirSeparatedPrivileges",
+    f"{SCHOOL}.RegistrySchemaTests.AuditEventsAreInsertOnlyWithNullableErrorCodeAndDefaultTimestamp",
+    f"{SCHOOL}.RegistrySchemaTests.SchoolIdentityMigrationCreatesSingletonIdentityOutsidePublicAndIsImmutable",
+    *MINIMUM_CASES,
+    f"{SCHOOL}.RoutingTests.ResolveAsyncCredentialCancellationDoesNotExposeResolverDetails",
+    f"{SCHOOL}.RoutingTests.ResolveAsyncNonActiveTenantThrowsNotActiveWithoutResolvingCredentials",
+    f"{SCHOOL}.RoutingTests.ResolveAsyncCredentialPointingAtWrongDatabaseThrowsVerificationWithoutLeakingSecrets",
+    f"{SCHOOL}.RoutingTests.ResolveAsyncInvalidLoginCodeThrowsArgumentExceptionWithoutTouchingRegistryOrCredentials",
+    f"{SCHOOL}.RoutingTests.ResolveAsyncWrongTenantIdentityInSchoolDatabaseThrowsVerification",
+    f"{SCHOOL}.RoutingTests.ResolveAsyncMissingTenantIdentityInSchoolDatabaseThrowsVerification",
+    f"{SCHOOL}.RoutingTests.ResolveAsyncIncompleteMigrationHistoryThrowsVerification",
+    f"{SCHOOL}.RoutingTests.ResolveAsyncUnknownExtraMigrationInHistoryThrowsVerification",
+    f"{SCHOOL}.RoutingTests.ResolveAsyncLiveRegistryChangeIsObservedByNextResolve",
+    f"{SCHOOL}.RoutingTests.ResolveAsyncCredentialResolverFailureThrows503WithoutLeakingResolverMessage",
+    f"{SCHOOL}.TenantScopeTests.InheritedAsyncLocalFlowRefusesAccessAfterDisposal",
+    f"{SCHOOL}.TenantScopeTests.TenantAmbientRefusesEveryAccessWithoutAnEnteredOperation",
+    f"{SCHOOL}.TenantScopeTests.StampRejectsPostgreSqlContextTargetingAnotherDataSource",
+    f"{SCHOOL}.TenantScopeTests.ConcurrentFlowsKeepSeparateTenantOperations",
+    f"{SCHOOL}.TenantScopeTests.CancellationRevokesFactoryAccessAndAnotherHostCannotBorrowTheOperation",
+    f"{SCHOOL}.TenantFactoryTests.EscapedContextFromPreviousOperationFailsInNextOperation",
+    f"{SCHOOL}.TenantFactoryTests.CreateDbContextWithoutTenantScopeFailsClosedForBothFactories",
+    f"{ARCHITECTURE_TESTS}.TenantRegistrationDoesNotShareSchoolState",
+    "Pencil2.Server.Tests.OperationInventoryPostgreSqlTests.RegisteredMutationsHaveASingleCanonicalOperationOrAnExplicitException",
+    "Pencil2.Infrastructure.Tests.PostgreSql.PostgresMigrationTests.BlankInstallMigratesEmptyDatabaseToLatestWithHistoryAndConstraints",
+    "Pencil2.Infrastructure.Tests.PostgreSql.PostgresMigrationTests.RepeatMigrationRunAtLatestIsNoOp",
+)
+
+
+def test_key(test_name: str) -> str:
+    """Strip theory parameters so plain and data-driven results share a key."""
+    return test_name.split("(", 1)[0].strip()
+
+
+def matches(required: str, actual: str) -> bool:
+    return test_key(required) == test_key(actual)
+
+
+def expand_paths(patterns: list[str]) -> tuple[list[Path], list[str]]:
+    """Expand TRX paths/globs; returns (files, problems for unmatched patterns)."""
+    files: list[Path] = []
+    problems: list[str] = []
+    seen: set[Path] = set()
+    for pattern in patterns:
+        matched = sorted(glob.glob(pattern, recursive=True))
+        if not matched and Path(pattern).is_file():
+            matched = [pattern]
+        if not matched:
+            problems.append(f"no TRX file matched pattern: {pattern}")
+            continue
+        for candidate in matched:
+            path = Path(candidate)
+            if not path.is_file():
+                continue
+            resolved = path.resolve()
+            if resolved not in seen:
+                seen.add(resolved)
+                files.append(path)
+    return files, problems
+
+
+def collect_results(path: Path) -> list[tuple[str, str]]:
+    """Return (testName, outcome) pairs from one TRX document."""
+    tree = ET.parse(path)
+    results: list[tuple[str, str]] = []
+    summaries = [element for element in tree.getroot()
+                 if element.tag.rsplit("}", 1)[-1] == "ResultSummary"]
+    # VSTest reports class teardown failures at run level even when every case passed.
+    if len(summaries) != 1 or summaries[0].get("outcome") not in ("Completed", "Passed"):
+        raise ValueError("missing or unsuccessful TRX run summary")
+    for element in tree.iter():
+        if element.tag.rsplit("}", 1)[-1] != "UnitTestResult":
+            continue
+        name = element.get("testName") or ""
+        outcome = element.get("outcome") or ""
+        if name:
+            results.append((name, outcome))
+    return results
+
+
+def evaluate(patterns: list[str], required: list[str] | tuple[str, ...]) -> list[str]:
+    """Return gate failure messages; an empty list means the gate passes."""
+    failures: list[str] = []
+    files, problems = expand_paths(patterns)
+    failures.extend(problems)
+    if not files:
+        failures.append("no TRX files were provided or matched; required tests cannot be verified")
+
+    results: list[tuple[str, str]] = []
+    for path in files:
+        try:
+            results.extend(collect_results(path))
+        except (ET.ParseError, OSError, ValueError) as exc:
+            failures.append(f"could not parse TRX file {path}: {exc}")
+
+    for required_name in required:
+        matched = [(name, outcome) for name, outcome in results if matches(required_name, name)]
+        if not matched:
+            failures.append(f"missing required test: {required_name}")
+            continue
+        minimum = MINIMUM_CASES.get(required_name, 1)
+        distinct = len({name for name, _ in matched})
+        if distinct < minimum:
+            failures.append(f"incomplete required test: {required_name} ({distinct}/{minimum} distinct cases)")
+        for name, outcome in matched:
+            if outcome != PASS_OUTCOME:
+                failures.append(
+                    f"required test did not pass (outcome={outcome or 'unknown'}): {name}"
+                )
+    return failures
+
+
+def run(patterns: list[str], required: list[str] | tuple[str, ...]) -> int:
+    failures = evaluate(patterns, required)
+    if failures:
+        print("Mandatory multi-school test gate FAILED:", file=sys.stderr)
+        for failure in failures:
+            print(f"  - {failure}", file=sys.stderr)
+        return 1
+    print(
+        f"Mandatory multi-school test gate passed: "
+        f"{len(required)} required test(s) present and passing."
+    )
+    return 0
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Fail unless every mandatory multi-school test is present "
+        "and Passed in the given TRX file(s)."
+    )
+    parser.add_argument(
+        "trx",
+        nargs="*",
+        help="TRX file path(s) or glob pattern(s), e.g. "
+        "'tests/Pencil2.Server.Tests/**/TestResults/postgres19-multischool.trx'.",
+    )
+    parser.add_argument(
+        "--required",
+        action="append",
+        dest="required_tests",
+        metavar="TEST_NAME",
+        help="Required fully qualified test name (repeatable). "
+        "Overrides the default mandatory set when provided.",
+    )
+    parser.add_argument(
+        "--list-required",
+        action="store_true",
+        help="Print the default mandatory test list and exit.",
+    )
+    args = parser.parse_args(argv)
+
+    if args.list_required:
+        for name in DEFAULT_REQUIRED_TESTS:
+            print(name)
+        return 0
+
+    if not args.trx:
+        parser.error("at least one TRX path or glob pattern is required")
+
+    required = args.required_tests if args.required_tests else list(DEFAULT_REQUIRED_TESTS)
+    return run(args.trx, required)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

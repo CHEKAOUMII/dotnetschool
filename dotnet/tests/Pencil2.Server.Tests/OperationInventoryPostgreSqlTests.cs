@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Pencil2.Server.Endpoints;
 using Pencil2.Server.Reliability;
 using Xunit;
 using Xunit.Abstractions;
@@ -32,6 +33,8 @@ public sealed class OperationInventoryPostgreSqlTests(Phase2PostgreSqlAcceptance
         "/api/v1/imports/massar-roster/preview",
         "/api/v1/imports/preview",
         "/api/v1/imports/stage",
+        // Authenticated samples update in-memory office metrics only. No school mutation or replay receipt.
+        "/api/v1/office-telemetry",
         "/api/v1/roster/students/list",
         "/api/v1/roster/students/search",
         "/api/v1/staff/attendance/affected-sections",
@@ -67,6 +70,13 @@ public sealed class OperationInventoryPostgreSqlTests(Phase2PostgreSqlAcceptance
             string route = endpoint.RoutePattern.RawText!;
             var metadata = endpoint.Metadata.GetMetadata<IdempotencyMetadata>();
             var body = endpoint.Metadata.GetMetadata<IAcceptsMetadata>()?.RequestType;
+            if (route == "/api/v1/office-telemetry")
+            {
+                Assert.Equal(["POST"], methods);
+                Assert.Null(metadata);
+                Assert.Equal(((Delegate)OfficeTelemetryEndpoint.ReceiveAsync).Method,
+                    endpoint.Metadata.GetMetadata<System.Reflection.MethodInfo>());
+            }
             output.WriteLine($"{string.Join(',', methods)} {route} {metadata?.CanonicalOperation ?? "-"} {metadata?.TransactionMode.ToString() ?? "-"} {body?.Name ?? "-"}");
             if (metadata is null)
             {

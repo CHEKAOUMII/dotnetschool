@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+using Pencil2.Infrastructure.Data;
 
 namespace Pencil2.Server.Persistence;
 
@@ -18,6 +20,19 @@ public sealed class ServerOperationalDbContext(DbContextOptions<ServerOperationa
     public DbSet<ServerImportLeaseRow> ImportLeases => Set<ServerImportLeaseRow>();
     public DbSet<ServerImportAttemptFenceRow> ImportAttemptFences => Set<ServerImportAttemptFenceRow>();
     public DbSet<ServerStagedUploadRow> StagedUploads => Set<ServerStagedUploadRow>();
+
+    internal async Task JoinUnitAsync(AmbientDbScope ambient, TenantOperationScope? tenant, CancellationToken ct)
+    {
+        // Check both stamps before replacing the connection. A connection swap must never
+        // conceal a context that was created for a different operation.
+        tenant?.Validate(this);
+        await using var lease = ambient.Lease();
+        tenant?.Validate(lease.Context);
+        var transaction = lease.Context.Database.CurrentTransaction?.GetDbTransaction()
+            ?? throw new InvalidOperationException("An active school transaction is required.");
+        Database.SetDbConnection(lease.Context.Database.GetDbConnection());
+        await Database.UseTransactionAsync(transaction, ct).ConfigureAwait(false);
+    }
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

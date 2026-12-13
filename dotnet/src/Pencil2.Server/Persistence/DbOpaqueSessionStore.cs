@@ -21,7 +21,8 @@ public sealed class DbOpaqueSessionStore(
     IDbContextFactory<ServerOperationalDbContext> contextFactory,
     TimeProvider clock,
     IOptions<ServerOptions> options,
-    AmbientDbScope? ambient = null) : IOpaqueSessionStore, IUserSessionRevocation
+    AmbientDbScope? ambient = null,
+    TenantOperationScope? tenant = null) : IOpaqueSessionStore, IUserSessionRevocation
 {
     private readonly IDbContextFactory<ServerOperationalDbContext> _contextFactory =
         contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
@@ -291,7 +292,7 @@ public sealed class DbOpaqueSessionStore(
         await RevokeAllInTransactionAsync(db, userId, nowText, ct).ConfigureAwait(false);
     }
 
-    private static async Task RevokeAllInTransactionAsync(
+    private async Task RevokeAllInTransactionAsync(
         ServerOperationalDbContext db,
         long userId,
         string updatedAtUtc,
@@ -316,10 +317,7 @@ public sealed class DbOpaqueSessionStore(
                     "Session revocation must join an account change inside its unit of work.");
             }
 
-            await using DbContextLease lease = _ambient.Lease();
-            context.Database.SetDbConnection(lease.Context.Database.GetDbConnection());
-            await context.Database.UseTransactionAsync(
-                lease.Context.Database.CurrentTransaction!.GetDbTransaction(), ct).ConfigureAwait(false);
+            await context.JoinUnitAsync(_ambient, tenant, ct).ConfigureAwait(false);
             return context;
         }
         catch
@@ -329,12 +327,13 @@ public sealed class DbOpaqueSessionStore(
         }
     }
 
-    private static async Task<long> IncrementGenerationForCreateAsync(
+    private async Task<long> IncrementGenerationForCreateAsync(
         ServerOperationalDbContext db,
         long userId,
         string updatedAtUtc,
         CancellationToken ct)
     {
+        tenant?.Validate(db);
         await using DbCommand command = db.Database.GetDbConnection().CreateCommand();
         command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
         command.CommandText = """
@@ -357,12 +356,13 @@ public sealed class DbOpaqueSessionStore(
         return Convert.ToInt64(scalar, CultureInfo.InvariantCulture);
     }
 
-    private static async Task BumpMinValidGenerationAsync(
+    private async Task BumpMinValidGenerationAsync(
         ServerOperationalDbContext db,
         long userId,
         string updatedAtUtc,
         CancellationToken ct)
     {
+        tenant?.Validate(db);
         await using DbCommand command = db.Database.GetDbConnection().CreateCommand();
         command.Transaction = db.Database.CurrentTransaction?.GetDbTransaction();
         command.CommandText = """

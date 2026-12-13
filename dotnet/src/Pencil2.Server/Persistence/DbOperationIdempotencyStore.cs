@@ -13,7 +13,8 @@ namespace Pencil2.Server.Persistence;
 public sealed class DbOperationIdempotencyStore(
     IDbContextFactory<ServerOperationalDbContext> contextFactory,
     TimeProvider clock,
-    AmbientDbScope ambient) : IOperationIdempotencyStore
+    AmbientDbScope ambient,
+    TenantOperationScope? tenant = null) : IOperationIdempotencyStore
 {
     private readonly IDbContextFactory<ServerOperationalDbContext> _contextFactory =
         contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
@@ -166,17 +167,12 @@ public sealed class DbOperationIdempotencyStore(
     private async Task<ServerOperationalDbContext> CreateContextAsync(CancellationToken ct)
     {
         ServerOperationalDbContext context = await _contextFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        if (!_ambient.HasActiveUnit)
-        {
-            return context;
-        }
-
         try
         {
-            await using DbContextLease lease = _ambient.Lease();
-            context.Database.SetDbConnection(lease.Context.Database.GetDbConnection());
-            await context.Database.UseTransactionAsync(
-                lease.Context.Database.CurrentTransaction!.GetDbTransaction(), ct).ConfigureAwait(false);
+            if (_ambient.HasActiveUnit)
+            {
+                await context.JoinUnitAsync(_ambient, tenant, ct).ConfigureAwait(false);
+            }
             return context;
         }
         catch

@@ -15,7 +15,8 @@ namespace Pencil2.Server.Persistence;
 public sealed class DbConfigVersionService(
     IDbContextFactory<ServerOperationalDbContext> contextFactory,
     TimeProvider clock,
-    AmbientDbScope ambient) : IConfigVersionService
+    AmbientDbScope ambient,
+    TenantOperationScope? tenant = null) : IConfigVersionService
 {
     private const int SingletonRowId = 1;
 
@@ -42,6 +43,7 @@ public sealed class DbConfigVersionService(
 
             string nowText = FormatUtc(_clock.GetUtcNow());
             db.Database.OpenConnection();
+            tenant?.Validate(db);
 
             using (DbCommand command = db.Database.GetDbConnection().CreateCommand())
             {
@@ -68,16 +70,18 @@ public sealed class DbConfigVersionService(
         if (ambient.HasActiveUnit)
         {
             using DbContextLease lease = ambient.Lease();
-            return Bump(lease.Context.Database);
+            return Bump(lease.Context);
         }
 
         using ServerOperationalDbContext db = _contextFactory.CreateDbContext();
         db.Database.OpenConnection();
-        return Bump(db.Database);
+        return Bump(db);
     }
 
-    private long Bump(Microsoft.EntityFrameworkCore.Infrastructure.DatabaseFacade database)
+    private long Bump(DbContext context)
     {
+        tenant?.Validate(context);
+        var database = context.Database;
         using DbCommand command = database.GetDbConnection().CreateCommand();
         command.Transaction = database.CurrentTransaction?.GetDbTransaction();
         command.CommandText = """
