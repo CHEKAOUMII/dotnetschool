@@ -6,6 +6,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.Extensions.Primitives;
 using Pencil2.Application.Auth;
+using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Data;
 using Pencil2.Contracts;
 using Pencil2.Infrastructure.Data;

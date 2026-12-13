@@ -616,22 +616,31 @@ public sealed class TeachersViewModelListTests
         using TeachersViewModel vm = CreateViewModel(teachers, review: review);
 
         Task olderRefresh = vm.RefreshAsync();
-        await olderQueryStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        vm.SchoolYear = year.SchoolYear = "2026/2027";
-        await vm.RefreshAsync();
-        Assert.Equal("New year unresolved", Assert.Single(vm.UnresolvedGroups).TeacherName);
-
-        if (queryFails)
+        try
         {
-            olderGrades.SetException(new InvalidOperationException("Obsolete grade query failed."));
-        }
-        else
-        {
-            olderGrades.SetResult([new GradeRecord { TeacherName = "Old year unresolved", Subject = "Math" }]);
-        }
+            await Task.WhenAny(olderQueryStarted.Task, olderRefresh).WaitAsync(TimeSpan.FromSeconds(30));
+            Assert.True(olderQueryStarted.Task.IsCompletedSuccessfully,
+                "The older refresh finished before it requested unresolved grades.");
+            vm.SchoolYear = year.SchoolYear = "2026/2027";
+            await vm.RefreshAsync();
+            Assert.Equal("New year unresolved", Assert.Single(vm.UnresolvedGroups).TeacherName);
 
-        await olderRefresh;
-        Assert.Equal("New year unresolved", Assert.Single(vm.UnresolvedGroups).TeacherName);
+            if (queryFails)
+            {
+                olderGrades.SetException(new InvalidOperationException("Obsolete grade query failed."));
+            }
+            else
+            {
+                olderGrades.SetResult([new GradeRecord { TeacherName = "Old year unresolved", Subject = "Math" }]);
+            }
+
+            await olderRefresh;
+            Assert.Equal("New year unresolved", Assert.Single(vm.UnresolvedGroups).TeacherName);
+        }
+        finally
+        {
+            olderGrades.TrySetCanceled();
+        }
     }
 
     [Fact]
