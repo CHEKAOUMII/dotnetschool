@@ -37,7 +37,7 @@ public sealed class DailyAbsenceCorrectionUiTests
     private sealed class Session : ICorrectionSession, ICorrectionSessionEvents
     {
         public ActorContext Current { get; private set; } =
-            new(7, Cycle, new HashSet<string> { Roles.Admin });
+            new(7, Cycle, new HashSet<string> { Roles.Directeur });
         public CorrectionSessionStamp CorrectionStamp { get; private set; } = new(1, 1, Year);
         public event Action? ContextChanged;
 
@@ -237,7 +237,7 @@ public sealed class DailyAbsenceCorrectionUiTests
         Assert.Equal(0, harness.Store.Writes);
 
         await harness.OpenAsync();
-        harness.Session.ChangeActor(new ActorContext(7, Cycle, new HashSet<string> { Roles.Teacher }));
+        harness.Session.ChangeActor(new ActorContext(7, Cycle, new HashSet<string> { Roles.Censeur }));
         Assert.Null(harness.Vm.CorrectionEditor);
         await harness.Vm.ConfirmAbsenceCorrectionCommand.ExecuteAsync(null);
         Assert.Equal(0, harness.Store.Writes);

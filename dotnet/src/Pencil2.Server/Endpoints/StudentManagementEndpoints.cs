@@ -1,4 +1,3 @@
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Pencil2.Application.Auth;
@@ -7,7 +6,6 @@ using Pencil2.Application.Students;
 using Pencil2.Contracts;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Students;
-using Pencil2.Infrastructure.Data;
 using Pencil2.Server.Reliability;
 using Pencil2.Server.Security;
 
@@ -109,12 +107,11 @@ public static class StudentManagementEndpoints
         long? studentId,
         string? code,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IStudentRepository repository,
         CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard
-            .RequireAcademicPageAsync(accessor, dbFactory, schoolYear, RegisterPageId, ct)
+            .RequireAcademicPageAsync(accessor, schoolYear, RegisterPageId, ct)
             .ConfigureAwait(false);
         string activeCycle = context.ActiveCycleCode!.Trim();
         string validYear = StudentValidation.RequireSchoolYear(schoolYear);
@@ -158,12 +155,11 @@ public static class StudentManagementEndpoints
         string schoolYear,
         string? studentCode,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IStudentRepository repository,
         CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard
-            .RequireAcademicPageAsync(accessor, dbFactory, schoolYear, RegisterPageId, ct)
+            .RequireAcademicPageAsync(accessor, schoolYear, RegisterPageId, ct)
             .ConfigureAwait(false);
         string activeCycle = context.ActiveCycleCode!.Trim();
         string validYear = StudentValidation.RequireSchoolYear(schoolYear);
@@ -186,12 +182,11 @@ public static class StudentManagementEndpoints
         HttpContext httpContext,
         StudentCodeCycleLookupRequest request,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IStudentRepository repository,
         CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard
-            .RequireAcademicPageAsync(accessor, dbFactory, request.SchoolYear, RegisterPageId, ct)
+            .RequireAcademicPageAsync(accessor, request.SchoolYear, RegisterPageId, ct)
             .ConfigureAwait(false);
 
         string validYear = StudentValidation.RequireSchoolYear(request.SchoolYear);
@@ -229,7 +224,6 @@ public static class StudentManagementEndpoints
         StudentRegisterSaveRequest request,
         ServerRequestContextAccessor accessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IStudentRepository repository,
         IServerCorrectionTokenService correctionTokenService,
         IUnitOfWork unitOfWork,
@@ -239,7 +233,7 @@ public static class StudentManagementEndpoints
         AccessPolicy.Require(actorProvider.Current, Capability.StudentsWrite);
 
         ServerRequestContext requestContext = await ServerPageAccessGuard
-            .RequireAcademicPageAsync(accessor, dbFactory, request.SchoolYear, RegisterPageId, ct)
+            .RequireAcademicPageAsync(accessor, request.SchoolYear, RegisterPageId, ct)
             .ConfigureAwait(false);
         string activeCycle = requestContext.ActiveCycleCode!.Trim();
         string validYear = StudentValidation.RequireSchoolYear(request.SchoolYear);
@@ -407,7 +401,6 @@ public static class StudentManagementEndpoints
         StudentRegisterDeleteRequest request,
         ServerRequestContextAccessor accessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IStudentRepository repository,
         IUnitOfWork unitOfWork,
         CancellationToken ct)
@@ -416,7 +409,7 @@ public static class StudentManagementEndpoints
         AccessPolicy.Require(actorProvider.Current, Capability.StudentsWrite);
 
         ServerRequestContext requestContext = await ServerPageAccessGuard
-            .RequireAcademicPageAsync(accessor, dbFactory, request.SchoolYear, RegisterPageId, ct)
+            .RequireAcademicPageAsync(accessor, request.SchoolYear, RegisterPageId, ct)
             .ConfigureAwait(false);
         string activeCycle = requestContext.ActiveCycleCode!.Trim();
         string validYear = StudentValidation.RequireSchoolYear(request.SchoolYear);
@@ -454,11 +447,10 @@ public static class StudentManagementEndpoints
         HttpContext httpContext,
         string schoolYear,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         CancellationToken ct)
     {
         await ServerPageAccessGuard
-            .RequireAcademicPageAsync(accessor, dbFactory, schoolYear, MovementPageId, ct)
+            .RequireAcademicPageAsync(accessor, schoolYear, MovementPageId, ct)
             .ConfigureAwait(false);
         string validYear = StudentValidation.RequireSchoolYear(schoolYear);
 
@@ -473,11 +465,10 @@ public static class StudentManagementEndpoints
         HttpContext httpContext,
         string schoolYear,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard
-            .RequireAcademicPageAsync(accessor, dbFactory, schoolYear, MovementPageId, ct)
+            .RequireAcademicPageAsync(accessor, schoolYear, MovementPageId, ct)
             .ConfigureAwait(false);
         string validYear = StudentValidation.RequireSchoolYear(schoolYear);
 
@@ -494,7 +485,6 @@ public static class StudentManagementEndpoints
         StudentMovementRecordRequest request,
         ServerRequestContextAccessor accessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IUnitOfWork unitOfWork,
         CancellationToken ct)
     {
@@ -502,7 +492,7 @@ public static class StudentManagementEndpoints
         AccessPolicy.Require(actorProvider.Current, Capability.StudentsWrite);
 
         ServerRequestContext requestContext = await ServerPageAccessGuard
-            .RequireAcademicPageAsync(accessor, dbFactory, request.SchoolYear, MovementPageId, ct)
+            .RequireAcademicPageAsync(accessor, request.SchoolYear, MovementPageId, ct)
             .ConfigureAwait(false);
 
         StudentCommandService commands = ResolveCommandService(httpContext.RequestServices);
@@ -535,14 +525,13 @@ public static class StudentManagementEndpoints
         string schoolYear,
         ServerRequestContextAccessor accessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         CancellationToken ct)
     {
         AccessPolicy.Require(actorProvider.Current, Capability.StudentsWrite);
         AccessPolicy.Require(actorProvider.Current, Capability.YearReopen);
 
         ServerRequestContext context = await ServerPageAccessGuard
-            .RequireAcademicPageAsync(accessor, dbFactory, schoolYear, MovementPageId, ct)
+            .RequireAcademicPageAsync(accessor, schoolYear, MovementPageId, ct)
             .ConfigureAwait(false);
         string validYear = StudentValidation.RequireSchoolYear(schoolYear);
         string activeCycle = context.ActiveCycleCode!.Trim();
@@ -581,7 +570,6 @@ public static class StudentManagementEndpoints
         StudentMovementCorrectHttpRequest request,
         ServerRequestContextAccessor accessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IServerCorrectionTokenService correctionTokenService,
         IUnitOfWork unitOfWork,
         CancellationToken ct)
@@ -591,7 +579,7 @@ public static class StudentManagementEndpoints
         AccessPolicy.Require(actorProvider.Current, Capability.YearReopen);
 
         ServerRequestContext requestContext = await ServerPageAccessGuard
-            .RequireAcademicPageAsync(accessor, dbFactory, request.SchoolYear, MovementPageId, ct)
+            .RequireAcademicPageAsync(accessor, request.SchoolYear, MovementPageId, ct)
             .ConfigureAwait(false);
         string activeCycle = requestContext.ActiveCycleCode!.Trim();
 
@@ -689,13 +677,12 @@ public static class StudentManagementEndpoints
         HttpContext httpContext,
         StudentStatusQueryRequest request,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
 
         ServerRequestContext context = await ServerPageAccessGuard
-            .RequireAcademicPageAsync(accessor, dbFactory, request.SchoolYear, StatusPageId, ct)
+            .RequireAcademicPageAsync(accessor, request.SchoolYear, StatusPageId, ct)
             .ConfigureAwait(false);
         if (!string.IsNullOrWhiteSpace(request.CycleCode)
             && !string.Equals(request.CycleCode.Trim(), context.ActiveCycleCode!.Trim(), StringComparison.Ordinal))
@@ -724,7 +711,6 @@ public static class StudentManagementEndpoints
         StudentStatusBulkUpdateRequest request,
         ServerRequestContextAccessor accessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IStudentRepository repository,
         IUnitOfWork unitOfWork,
         CancellationToken ct)
@@ -733,7 +719,7 @@ public static class StudentManagementEndpoints
         AccessPolicy.Require(actorProvider.Current, Capability.StudentsWrite);
 
         ServerRequestContext context = await ServerPageAccessGuard
-            .RequireAcademicPageAsync(accessor, dbFactory, request.SchoolYear, StatusPageId, ct)
+            .RequireAcademicPageAsync(accessor, request.SchoolYear, StatusPageId, ct)
             .ConfigureAwait(false);
         string activeCycle = context.ActiveCycleCode!.Trim();
         string validYear = StudentValidation.RequireSchoolYear(request.SchoolYear);
@@ -785,11 +771,10 @@ public static class StudentManagementEndpoints
         HttpContext httpContext,
         string schoolYear,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         CancellationToken ct)
     {
         await ServerPageAccessGuard
-            .RequireAcademicPageAsync(accessor, dbFactory, schoolYear, FilesPageId, ct)
+            .RequireAcademicPageAsync(accessor, schoolYear, FilesPageId, ct)
             .ConfigureAwait(false);
         string validYear = StudentValidation.RequireSchoolYear(schoolYear);
 
@@ -803,7 +788,6 @@ public static class StudentManagementEndpoints
         StudentFileToggleRequest request,
         ServerRequestContextAccessor accessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IUnitOfWork unitOfWork,
         CancellationToken ct)
     {
@@ -811,7 +795,7 @@ public static class StudentManagementEndpoints
         AccessPolicy.Require(actorProvider.Current, Capability.StudentFilesWrite);
 
         ServerRequestContext requestContext = await ServerPageAccessGuard
-            .RequireAcademicPageAsync(accessor, dbFactory, request.SchoolYear, FilesPageId, ct)
+            .RequireAcademicPageAsync(accessor, request.SchoolYear, FilesPageId, ct)
             .ConfigureAwait(false);
 
         StudentCommandService commands = ResolveCommandService(httpContext.RequestServices);
@@ -836,7 +820,6 @@ public static class StudentManagementEndpoints
         StudentFileBulkUpsertRequest request,
         ServerRequestContextAccessor accessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IUnitOfWork unitOfWork,
         CancellationToken ct)
     {
@@ -844,7 +827,7 @@ public static class StudentManagementEndpoints
         AccessPolicy.Require(actorProvider.Current, Capability.StudentFilesWrite);
 
         ServerRequestContext requestContext = await ServerPageAccessGuard
-            .RequireAcademicPageAsync(accessor, dbFactory, request.SchoolYear, FilesPageId, ct)
+            .RequireAcademicPageAsync(accessor, request.SchoolYear, FilesPageId, ct)
             .ConfigureAwait(false);
         string validYear = StudentValidation.RequireSchoolYear(request.SchoolYear);
 
@@ -884,7 +867,6 @@ public static class StudentManagementEndpoints
         string docKey,
         ServerRequestContextAccessor accessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IStudentFileCorrectionStore fileCorrectionStore,
         CancellationToken ct)
     {
@@ -892,7 +874,7 @@ public static class StudentManagementEndpoints
         AccessPolicy.Require(actorProvider.Current, Capability.YearReopen);
 
         ServerRequestContext context = await ServerPageAccessGuard
-            .RequireAcademicPageAsync(accessor, dbFactory, schoolYear, FilesPageId, ct)
+            .RequireAcademicPageAsync(accessor, schoolYear, FilesPageId, ct)
             .ConfigureAwait(false);
         string validYear = StudentValidation.RequireSchoolYear(schoolYear);
 
@@ -923,7 +905,6 @@ public static class StudentManagementEndpoints
         StudentFileCorrectHttpRequest request,
         ServerRequestContextAccessor accessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IServerCorrectionTokenService correctionTokenService,
         IUnitOfWork unitOfWork,
         CancellationToken ct)
@@ -933,7 +914,7 @@ public static class StudentManagementEndpoints
         AccessPolicy.Require(actorProvider.Current, Capability.YearReopen);
 
         ServerRequestContext requestContext = await ServerPageAccessGuard
-            .RequireAcademicPageAsync(accessor, dbFactory, request.SchoolYear, FilesPageId, ct)
+            .RequireAcademicPageAsync(accessor, request.SchoolYear, FilesPageId, ct)
             .ConfigureAwait(false);
         string activeCycle = requestContext.ActiveCycleCode!.Trim();
 

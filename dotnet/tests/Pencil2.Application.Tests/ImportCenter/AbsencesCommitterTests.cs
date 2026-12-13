@@ -21,7 +21,7 @@ public sealed class AbsencesCommitterTests
     private const string Hash = "SHA256HASH123";
 
     private static readonly ActorContext AdminActor =
-        new(42, CycleCodes.Collegial, new HashSet<string> { Roles.Admin });
+        new(42, CycleCodes.Collegial, new HashSet<string> { Roles.Directeur });
 
     private static readonly TimeProvider Clock = new ImportTestClock();
 
@@ -47,6 +47,29 @@ public sealed class AbsencesCommitterTests
         public List<MonthlyAbsenceWrite> RecordedWrites { get; } = new();
         public List<AbsenceDto> StoredAbsences { get; } = new();
 
+        // Finding-1 lock-ordering probe: every AcquireMonthLocksAsync call in order,
+        // plus the shared "locks"/"list" call sequence, so tests can prove the
+        // committer locks before it reads stored totals.
+        public List<IReadOnlyList<(string StudentCode, string SchoolYear, string Month)>> LockCalls { get; } = new();
+        public List<string> CallOrder { get; } = new();
+
+        /// <summary>
+        /// Runs inside lock acquisition, after recording. Tests use it to simulate a
+        /// concurrent daily save committing while the importer waits on the lock:
+        /// under READ COMMITTED the importer's next read then sees the winner's rows.
+        /// </summary>
+        public Action? OnLockAcquired { get; set; }
+
+        public Task AcquireMonthLocksAsync(
+            IEnumerable<(string StudentCode, string SchoolYear, string Month)> lockKeys,
+            CancellationToken ct = default)
+        {
+            CallOrder.Add("locks");
+            LockCalls.Add(lockKeys.ToList());
+            OnLockAcquired?.Invoke();
+            return Task.CompletedTask;
+        }
+
         public Task<MonthlyAbsenceImportResult> ApplyMonthlyBatchAsync(
             string schoolYear,
             string cycleCode,
@@ -59,8 +82,11 @@ public sealed class AbsencesCommitterTests
             return Task.FromResult(new MonthlyAbsenceImportResult(applied, cleared, 0));
         }
 
-        public Task<IReadOnlyList<AbsenceDto>> ListByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default) =>
-            Task.FromResult<IReadOnlyList<AbsenceDto>>(StoredAbsences);
+        public Task<IReadOnlyList<AbsenceDto>> ListByYearAsync(string schoolYear, string cycleCode, CancellationToken ct = default)
+        {
+            CallOrder.Add("list");
+            return Task.FromResult<IReadOnlyList<AbsenceDto>>(StoredAbsences);
+        }
         public Task<IReadOnlyList<AbsenceDto>> GetByStudentIdAsync(long studentId, string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<AbsenceDto>> GetByStudentCodeAsync(string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<AbsenceDto>> GetBySectionAsync(string section, string schoolYear, string cycleCode, CancellationToken ct = default) => throw new NotImplementedException();
@@ -430,6 +456,8 @@ public sealed class AbsencesCommitterTests
         }
 
         ImportReviewReport previewReview = await validator.ValidateAsync(rows, FileName, Context);
+        Assert.Empty(repo.LockCalls);
+        repo.CallOrder.Clear();
 
         // Preview: 9 valid rows for student 1 (month 10 rejected), 0 valid rows for student 2.
         Assert.Equal(9, previewReview.ValidRows);
@@ -451,6 +479,8 @@ public sealed class AbsencesCommitterTests
 
         Assert.Null(failure);
         Assert.NotNull(result);
+        Assert.Equal("locks", repo.CallOrder[0]);
+        Assert.Equal("list", repo.CallOrder[1]);
         // Commit count must equal preview count!
         Assert.Equal(previewReview.ValidRows, result.CommittedRows);
         Assert.Equal(9, result.CommittedRows);
@@ -508,7 +538,7 @@ public sealed class AbsencesCommitterTests
     [Fact]
     public async Task ActorWithoutAbsencesWriteCapabilityIsRefused()
     {
-        var viewer = new ActorContext(7, CycleCodes.Collegial, new HashSet<string> { Roles.Viewer });
+        var viewer = new ActorContext(7, CycleCodes.Collegial, new HashSet<string> { Roles.Specialiste });
         (AbsencesCommitter committer, RecordingAbsenceRepo repo) = CreateCommitter(viewer);
         var rows = new[]
         {
@@ -601,5 +631,121 @@ public sealed class AbsencesCommitterTests
 
         MonthlyAbsenceWrite write = Assert.Single(repo.RecordedWrites);
         Assert.Equal(AbsenceType.Unjustified, write.AbsenceType);
+    }
+
+    // Finding 1 regression: blank-cell resolution must read stored totals only
+    // after acquiring the month locks. The OnLockAcquired hook stands in for a
+    // concurrent daily save that commits +2h while the importer waits on the
+    // lock; under READ COMMITTED the importer's locked read then sees 6h, so the
+    // blank hours resolve to 6 (not the stale 4) and the imported 2 days survive.
+    [Fact]
+    public async Task BlankCellResolvesFromTotalsReadAfterMonthLocks()
+    {
+        (AbsencesCommitter committer, RecordingAbsenceRepo repo) = CreateCommitter(AdminActor);
+        repo.StoredAbsences.Add(new AbsenceDto(
+            Id: 1, StudentId: 1, StudentCode: Code1, FullName: "تلميذ تجريبي", Section: "1APIC-1",
+            AbsenceDate: null, Month: "10", AbsenceType: AbsenceType.Unjustified, Hours: 4, Days: 1,
+            Reason: null, SchoolYear: Year, CycleCode: CycleCodes.Collegial));
+        repo.OnLockAcquired = () =>
+        {
+            // Concurrent daily save committed while the importer waited: 4h + 2h.
+            repo.StoredAbsences[0] = repo.StoredAbsences[0] with { Hours = 6 };
+        };
+        var rows = new[]
+        {
+            new ImportRow(11, new Dictionary<string, string?>
+            {
+                ["code"] = Code1,
+                ["month"] = "10",
+                ["justified_days"] = null,
+                ["justified_hours"] = null,
+                ["unjustified_days"] = "2",
+                ["unjustified_hours"] = null,
+            }),
+        };
+
+        await committer.CommitAsync(rows, EmptyReview(), Context);
+
+        // The committer locks before reading stored totals; ImportMonthlyAsync then
+        // re-acquires the same keys on the same transaction before applying the batch.
+        Assert.Equal(3, repo.CallOrder.Count);
+        Assert.Equal("locks", repo.CallOrder[0]);
+        Assert.Equal("list", repo.CallOrder[1]);
+        Assert.Equal("locks", repo.CallOrder[2]);
+        Assert.Equal(2, repo.LockCalls.Count);
+        Assert.All(repo.LockCalls, keys =>
+            Assert.Equal(new[] { (Code1, Year, "10") }, keys));
+        MonthlyAbsenceWrite write = Assert.Single(repo.RecordedWrites);
+        Assert.Equal(2, write.Days);
+        Assert.Equal(6, write.Hours);
+        Assert.False(write.IsCleared);
+    }
+
+    // Finding 1: overlapping batches entered in reverse input order must take the
+    // same distinct canonical keys in deterministic sorted order, so two imports
+    // serialize on identical lock sequences instead of deadlocking.
+    [Fact]
+    public async Task ReverseOrderOverlappingBatchLocksDistinctSortedKeys()
+    {
+        (AbsencesCommitter committer, RecordingAbsenceRepo repo) = CreateCommitter(AdminActor);
+        ImportRow Row(int number, string code, string month) => new(number, new Dictionary<string, string?>
+        {
+            ["code"] = code,
+            ["month"] = month,
+            ["justified_days"] = null,
+            ["justified_hours"] = null,
+            ["unjustified_days"] = "1",
+            ["unjustified_hours"] = "2",
+        });
+        var rows = new[]
+        {
+            Row(11, Code2, "11"),
+            Row(12, Code1, "10"),
+            Row(13, Code2, "10"),
+            Row(14, Code1, "11"),
+            Row(15, Code1, "10"), // duplicate bucket: locked once, written twice as before
+        };
+
+        await committer.CommitAsync(rows, EmptyReview(), Context);
+
+        var expectedKeys = new[]
+        {
+            (Code1, Year, "10"),
+            (Code1, Year, "11"),
+            (Code2, Year, "10"),
+            (Code2, Year, "11"),
+        };
+        // Committer locks once before reading totals; ImportMonthlyAsync re-acquires
+        // the same distinct sorted keys before applying. Both calls must agree.
+        Assert.Equal(2, repo.LockCalls.Count);
+        Assert.All(repo.LockCalls, keys => Assert.Equal(expectedKeys, keys));
+        Assert.Equal(5, repo.RecordedWrites.Count);
+    }
+
+    // Finding 1: with nothing stageable (fully blank entries), the committer must
+    // not lock or read totals at all, and must still report nothing saved.
+    [Fact]
+    public async Task FullyBlankImportTakesNoLocksAndWritesNothing()
+    {
+        (AbsencesCommitter committer, RecordingAbsenceRepo repo) = CreateCommitter(AdminActor);
+        var rows = new[]
+        {
+            new ImportRow(11, new Dictionary<string, string?>
+            {
+                ["code"] = Code1,
+                ["month"] = "10",
+                ["justified_days"] = null,
+                ["justified_hours"] = null,
+                ["unjustified_days"] = null,
+                ["unjustified_hours"] = null,
+            }),
+        };
+
+        ImportCommitResult result = await committer.CommitAsync(rows, EmptyReview(), Context);
+
+        Assert.Empty(repo.LockCalls);
+        Assert.Empty(repo.RecordedWrites);
+        Assert.Equal(0, result.CommittedRows);
+        Assert.Equal(ImportSaveState.NoneSaved, result.SaveState);
     }
 }

@@ -635,7 +635,7 @@ public sealed class FetSectionMappingServiceTests
         public ActorContext Current => new(
             7,
             Cycle,
-            new HashSet<string>(StringComparer.Ordinal) { Roles.Admin });
+            new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur });
     }
 
     private sealed class AllowingGuard : IAcademicWriteGuard

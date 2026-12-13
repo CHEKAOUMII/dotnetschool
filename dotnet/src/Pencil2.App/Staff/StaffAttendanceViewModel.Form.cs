@@ -424,12 +424,15 @@ public sealed partial class StaffAttendanceViewModel
         NotifyFormPropertiesChanged();
     }
 
+    private long _formRevision;
+
     private bool SetFormField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)
     {
         if (SetProperty(ref field, value, propertyName))
         {
             if (!_isUpdatingForm)
             {
+                _formRevision++;
                 MarkDirty();
             }
 
@@ -564,6 +567,7 @@ public sealed partial class StaffAttendanceViewModel
             return;
         }
 
+        long submitted = _formRevision;
         IsSaving = true;
         try
         {
@@ -606,7 +610,13 @@ public sealed partial class StaffAttendanceViewModel
                 Announce(message);
             }
 
-            ResetForm();
+            if (_formRevision == submitted) { ResetForm(); }
+            else
+            {
+                Announce(_localizer.CurrentCulture.TwoLetterISOLanguageName == "fr"
+                    ? "Enregistrement précédent confirmé. Vérifiez les nouvelles modifications."
+                    : "تم حفظ الطلب السابق. راجع التعديلات الأحدث.");
+            }
             Page = 1;
             await ReloadAsync(ct).ConfigureAwait(true);
         }

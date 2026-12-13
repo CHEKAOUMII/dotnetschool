@@ -1,12 +1,14 @@
 using System.Diagnostics;
+using System.Diagnostics.Metrics;
 using System.Globalization;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.Extensions.Primitives;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
 using Pencil2.Contracts;
+using Pencil2.Infrastructure.Data;
 using Pencil2.Server.Security;
 
 namespace Pencil2.Server.Reliability;
@@ -16,11 +18,10 @@ namespace Pencil2.Server.Reliability;
 /// Authorizes the active actor and academic scope BEFORE returning any cached replay.
 /// </summary>
 public sealed record IdempotencyMetadata(string CanonicalOperation, Capability RequiredCapability,
-    IdempotencyTransactionMode TransactionMode = IdempotencyTransactionMode.AfterHandler);
+    IdempotencyTransactionMode TransactionMode, bool Immediate = false, string? RequiredPage = null);
 
 public enum IdempotencyTransactionMode
 {
-    AfterHandler,
     Filter,
     Handler,
 }
@@ -30,8 +31,11 @@ public sealed class IdempotencyEndpointFilter(
     ServerRequestContextAccessor requestContext,
     IActorProvider actorProvider,
     TimeProvider clock,
-    IUnitOfWork unitOfWork) : IEndpointFilter
+    IUnitOfWork unitOfWork,
+    AmbientDbScope ambient) : IEndpointFilter
 {
+    private static readonly Meter Meter = new("Pencil2.Server.Idempotency");
+    private static readonly Counter<long> Lookups = Meter.CreateCounter<long>("pencil2.idempotency.lookups");
     private const int MaxOperationIdLength = 128;
     private const string JsonContentType = "application/json";
 
@@ -40,6 +44,7 @@ public sealed class IdempotencyEndpointFilter(
     private readonly IActorProvider _actorProvider = actorProvider ?? throw new ArgumentNullException(nameof(actorProvider));
     private readonly TimeProvider _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IUnitOfWork _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
+    private readonly AmbientDbScope _ambient = ambient ?? throw new ArgumentNullException(nameof(ambient));
 
     public ValueTask<object?> InvokeAsync(
         EndpointFilterInvocationContext context,
@@ -47,8 +52,9 @@ public sealed class IdempotencyEndpointFilter(
     {
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(next);
-        IdempotencyMetadata? metadata = context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<IdempotencyMetadata>();
-        return metadata is { TransactionMode: IdempotencyTransactionMode.Filter }
+        IdempotencyMetadata metadata = context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<IdempotencyMetadata>()
+            ?? throw new InvalidOperationException("A protected write must declare its operation and transaction mode.");
+        return metadata.TransactionMode == IdempotencyTransactionMode.Filter
             ? new ValueTask<object?>(ExecuteAtomicAsync(context, next, metadata))
             : InvokeCoreAsync(context, next, metadata);
     }
@@ -58,11 +64,16 @@ public sealed class IdempotencyEndpointFilter(
     {
         try
         {
-            return await _unitOfWork.ExecuteAsync(async _ =>
+            async Task<object?> WriteAsync(CancellationToken _)
             {
                 object? result = await InvokeCoreAsync(context, next, metadata).ConfigureAwait(false);
                 return ResolveStatusCode(result) is >= 200 and < 300 ? result : throw new RejectedWrite(result);
-            }, context.HttpContext.RequestAborted).ConfigureAwait(false);
+            }
+
+            CancellationToken ct = context.HttpContext.RequestAborted;
+            return metadata.Immediate
+                ? await _unitOfWork.ExecuteImmediateAsync(WriteAsync, ct).ConfigureAwait(false)
+                : await _unitOfWork.ExecuteAsync(WriteAsync, ct).ConfigureAwait(false);
         }
         catch (RejectedWrite rejected)
         {
@@ -71,7 +82,7 @@ public sealed class IdempotencyEndpointFilter(
     }
 
     private async ValueTask<object?> InvokeCoreAsync(EndpointFilterInvocationContext context,
-        EndpointFilterDelegate next, IdempotencyMetadata? metadata)
+        EndpointFilterDelegate next, IdempotencyMetadata metadata)
     {
         HttpContext httpContext = context.HttpContext;
         HttpRequest request = httpContext.Request;
@@ -93,14 +104,14 @@ public sealed class IdempotencyEndpointFilter(
             throw new AuthorizationException(AuthorizationErrorCodes.CycleRequired, "An active education cycle is required.");
         }
 
-        if (metadata is not null)
+        AccessPolicy.Require(_actorProvider.Current, metadata.RequiredCapability);
+        if (metadata.RequiredPage is { } page)
         {
-            // Authorize capability BEFORE returning any cached replay so revoked roles cannot replay cached responses.
-            AccessPolicy.Require(_actorProvider.Current, metadata.RequiredCapability);
+            ServerPageAccessGuard.RequirePageAccess(activeRequest.Session.Role, page);
         }
 
         long userId = activeRequest.Session.UserId;
-        string routeKey = metadata?.CanonicalOperation ?? BuildFallbackRouteKey(request);
+        string routeKey = metadata.CanonicalOperation;
         string requestHash = await ComputeRequestHashAsync(
             routeKey,
             activeRequest,
@@ -114,6 +125,9 @@ public sealed class IdempotencyEndpointFilter(
             requestHash,
             httpContext.RequestAborted).ConfigureAwait(false);
 
+        // Only bounded labels. Never record identifiers, query values, bodies or hashes.
+        Lookups.Add(1, new("operation", routeKey),
+            new("result", claim.Status.ToString()));
         switch (claim.Status)
         {
             case IdempotencyLookupStatus.Hit when claim.Outcome is not null:
@@ -131,19 +145,22 @@ public sealed class IdempotencyEndpointFilter(
                     GetTraceId(httpContext)));
 
             case IdempotencyLookupStatus.InFlight:
-                return Results.Conflict(new ApiErrorResponse(
-                    "OPERATION_IN_FLIGHT",
-                    "An operation with this X-Operation-Id is currently in flight.",
-                    "Conflict",
-                    GetTraceId(httpContext)));
+                return Unconfirmed();
         }
 
-        bool writeOutcomeInHandler = metadata?.TransactionMode == IdempotencyTransactionMode.Handler;
+        bool writeOutcomeInHandler = metadata.TransactionMode == IdempotencyTransactionMode.Handler;
         bool writtenInHandler = false;
+        bool invalidHandlerTransaction = false;
         if (writeOutcomeInHandler)
         {
             activeRequest.WriteIdempotencyOutcome = async (response, token) =>
             {
+                if (!_ambient.HasActiveUnit || ResolveStatusCode(response) is < 200 or >= 300)
+                {
+                    invalidHandlerTransaction = true;
+                    throw new InvalidOperationException("A successful outcome requires an active data transaction.");
+                }
+
                 await CompleteAsync(response, token).ConfigureAwait(false);
                 writtenInHandler = true;
             };
@@ -161,17 +178,18 @@ public sealed class IdempotencyEndpointFilter(
                 }
                 else if (!writtenInHandler)
                 {
-                    throw new InvalidOperationException("The handler did not record its idempotent response.");
+                    return Unconfirmed();
                 }
             }
-            else if (metadata?.TransactionMode != IdempotencyTransactionMode.Filter)
+            else if (statusCode is >= 400 and < 500 &&
+                writeOutcomeInHandler && !invalidHandlerTransaction)
             {
                 await _store.AbandonAsync(operationId, userId, routeKey, CancellationToken.None).ConfigureAwait(false);
             }
 
             return result;
         }
-        catch when (metadata?.TransactionMode != IdempotencyTransactionMode.Filter)
+        catch when (writeOutcomeInHandler && !invalidHandlerTransaction)
         {
             await _store.AbandonAsync(operationId, userId, routeKey, CancellationToken.None)
                 .ConfigureAwait(false);
@@ -181,6 +199,12 @@ public sealed class IdempotencyEndpointFilter(
         {
             activeRequest.WriteIdempotencyOutcome = null;
         }
+
+        IResult Unconfirmed() => Results.Conflict(new ApiErrorResponse(
+            "OPERATION_IN_FLIGHT",
+            "This operation is still running or its result is unconfirmed. Retry only with the same operation ID.",
+            "Conflict",
+            GetTraceId(httpContext)));
 
         Task CompleteAsync(object? result, CancellationToken token)
         {
@@ -223,22 +247,13 @@ public sealed class IdempotencyEndpointFilter(
         return true;
     }
 
-    private static string BuildFallbackRouteKey(HttpRequest request) =>
-        string.Concat(
-            request.Method.ToUpperInvariant(),
-            " ",
-            request.PathBase.Value,
-            request.Path.Value,
-            request.QueryString.Value);
-
     private static async Task<string> ComputeRequestHashAsync(
         string canonicalOperation,
         ServerRequestContext activeRequest,
         EndpointFilterInvocationContext context,
         CancellationToken cancellationToken)
     {
-        // Explicitly fingerprint ONLY canonical operation, academic scope (cycle + selected year),
-        // and the explicit request command DTO (never DI service instances).
+        // Use the bound body, never the endpoint's injected services.
         object? commandDto = FindCommandContractArgument(context);
         string commandJson = commandDto is not null
             ? JsonSerializer.Serialize(commandDto, JsonSerializerOptions.Web)
@@ -254,30 +269,23 @@ public sealed class IdempotencyEndpointFilter(
             }
         }
 
-        byte[] envelopeBytes = JsonSerializer.SerializeToUtf8Bytes(new
+        // Some writes bind the data school year from the query. Keep repeated values
+        // ordered, distinguish them from route parameters, and preserve query-free receipts.
+        foreach (var parameter in context.HttpContext.Request.Query)
         {
-            Operation = canonicalOperation,
-            CycleCode = activeRequest.ActiveCycleCode?.Trim() ?? string.Empty,
-            SelectedSchoolYear = activeRequest.SelectedSchoolYear?.Trim() ?? string.Empty,
-            RouteValues = routeValues,
-            CommandJson = commandJson,
-        }, JsonSerializerOptions.Web);
+            routeValues["?" + parameter.Key.ToLowerInvariant()] = JsonSerializer.Serialize(parameter.Value.ToArray());
+        }
 
-        return Convert.ToHexStringLower(SHA256.HashData(envelopeBytes));
+        return OperationDigest.Compute(canonicalOperation, activeRequest.ActiveCycleCode,
+            activeRequest.SelectedSchoolYear, commandJson, routeValues);
     }
 
     private static object? FindCommandContractArgument(EndpointFilterInvocationContext context)
     {
-        for (int i = 0; i < context.Arguments.Count; i++)
-        {
-            object? arg = context.Arguments[i];
-            if (arg is not null && arg.GetType().Assembly == typeof(Pencil2HttpHeaders).Assembly)
-            {
-                return arg;
-            }
-        }
-
-        return null;
+        // Minimal APIs consume the stream before endpoint filters run. The inferred
+        // body type also covers commands declared in Domain and Application.
+        Type? body = context.HttpContext.GetEndpoint()?.Metadata.GetMetadata<IAcceptsMetadata>()?.RequestType;
+        return body is null ? null : context.Arguments.FirstOrDefault(body.IsInstanceOfType);
     }
 
     private static async Task<byte[]> ReadBufferedRequestBodyAsync(

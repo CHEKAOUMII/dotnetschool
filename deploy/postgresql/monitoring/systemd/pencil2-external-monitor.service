@@ -1,0 +1,17 @@
+[Unit]
+Description=One-shot Pencil2 external health and backup monitor
+Documentation=file:/opt/pencil2/external-monitor/README.ar.md
+# Install this unit on a separate host inside Morocco, not on the primary Pencil2 server.
+
+[Service]
+Type=oneshot
+User=pencil2-monitor
+Group=pencil2-monitor
+WorkingDirectory=/opt/pencil2/external-monitor
+ExecStart=/usr/bin/python3 /opt/pencil2/external-monitor/monitor.py check --config /etc/pencil2/external-monitor.json
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/pencil2-external-monitor
+UMask=0077

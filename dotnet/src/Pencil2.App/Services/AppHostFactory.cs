@@ -174,7 +174,8 @@ public static class AppHostFactory
         services.AddSingleton<Navigation.INavigationService, Navigation.NavigationService>();
         services.AddSingleton(_ => new Pencil2.UI.Theming.ThemeManager(
             Path.Combine(options.DataDir, "settings.json"),
-            static (message, error) => Log.Warning(error, "{ThemeSettingsFailure}", message)));
+            static (message, error) => Log.Warning(error, "{ThemeSettingsFailure}", message),
+            initialPalette: Pencil2.UI.Theming.AppPalette.Atlas));
         services.AddSingleton<Students.IStudentListFilterStore>(
             _ => new Students.JsonStudentListFilterStore(Path.Combine(options.DataDir, "students-list-filters.json")));
         // Key provisioning: login/first-run unlocks via DatabaseKeyManager

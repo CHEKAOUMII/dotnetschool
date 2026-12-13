@@ -136,7 +136,7 @@ public partial class App : System.Windows.Application
                     services.GetRequiredService<IModuleAvailability>(),
                     session,
                     session,
-                    session.User?.Role ?? "viewer",
+                    session.User?.Role ?? string.Empty,
                     databaseLifecycle: null,
                     documentPreview: services.GetRequiredService<Common.Documents.IDocumentPreviewPresentation>(),
                     backupService: null,

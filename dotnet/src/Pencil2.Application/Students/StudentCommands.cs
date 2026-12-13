@@ -418,7 +418,12 @@ public sealed partial class StudentCommandService : IStudentYearClear
     /// studentMovements:add — ownership resolves from the student code; the resolved
     /// row id is authoritative. Unknown code throws; foreign-cycle owner throws.
     /// The movement insert and its student side-effect share one unit, so a failure
-    /// leaves neither the movement nor the section/status change.
+    /// leaves neither the movement nor the section/status change. Competing writes for
+    /// the same student record are serialized (per-record lock on PostgreSQL), and the
+    /// side-effect applies only when the new movement is the latest in its projection
+    /// under <see cref="StudentMovementChronology"/>: an older out-of-order entry stays
+    /// in history without overwriting a newer status or section, while status and
+    /// section effects are evaluated independently.
     /// </summary>
     public async Task AddMovementAsync(
         AddMovementRequest request, CancellationToken ct = default)
@@ -459,6 +464,24 @@ public sealed partial class StudentCommandService : IStudentYearClear
 
             movement.StudentId = student.Id;
             movement.CycleCode = student.CycleCode;
+
+            // Serialize against competing movement writes for this record, then re-read
+            // it under the lock so FromSection defaults and the chronology check below
+            // observe the committed state, not the pre-lock resolution.
+            await _repo.AcquireStudentMovementLockAsync(student.Id, year, student.CycleCode, token)
+                .ConfigureAwait(false);
+            Student? locked = await _repo.GetByIdAsync(student.Id, student.CycleCode, token)
+                .ConfigureAwait(false);
+            if (locked is null
+                || locked.SchoolYear != year
+                || !string.Equals(locked.Code, code, StringComparison.Ordinal)
+                || !string.Equals(locked.CycleCode, student.CycleCode, StringComparison.Ordinal))
+            {
+                throw new BusinessRuleException(
+                    "تم تعديل سجل التلميذ في جلسة أخرى؛ يرجى إعادة التحميل.", "CONCURRENT_CHANGE");
+            }
+
+            student = locked;
             if (type is MovementType.Departure or MovementType.Dropout && string.IsNullOrEmpty(movement.FromSection))
             {
                 movement.FromSection = student.Section;
@@ -466,15 +489,28 @@ public sealed partial class StudentCommandService : IStudentYearClear
 
             await _repo.InsertMovementAsync(movement, token).ConfigureAwait(false);
 
+            // The inserted movement now carries its Id, so the shared (date, Id)
+            // chronology decides whether it may move the roster: only the latest
+            // movement of the relevant projection (status or section) applies.
+            IReadOnlyList<StudentMovement> history = await _repo
+                .ListMovementsByStudentAsync(student.Id, year, student.CycleCode, token)
+                .ConfigureAwait(false);
+
             if (type == MovementType.Internal && movement.ToSection is not null)
             {
-                await _repo.UpdateSectionAsync(student.Id, student.CycleCode, movement.ToSection, token)
-                    .ConfigureAwait(false);
+                if (StudentMovementChronology.IsLatestSectionMovement(movement, history))
+                {
+                    await _repo.UpdateSectionAsync(student.Id, student.CycleCode, movement.ToSection, token)
+                        .ConfigureAwait(false);
+                }
             }
             else if (MovementTypeCodes.ResultingStatus(type) is StudentStatus status)
             {
-                await _repo.UpdateStatusAsync(student.Id, student.CycleCode, status, token)
-                    .ConfigureAwait(false);
+                if (StudentMovementChronology.IsLatestStatusMovement(movement, history))
+                {
+                    await _repo.UpdateStatusAsync(student.Id, student.CycleCode, status, token)
+                        .ConfigureAwait(false);
+                }
             }
         }, ct);
     }

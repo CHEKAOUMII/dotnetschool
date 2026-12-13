@@ -23,7 +23,7 @@ public sealed class UnresolvedWorklistAuthorizationTests
         await sink.UpsertAsync(PendingRow("grades", 1, "subject", "رياضيات", "MATH", 1.0));
 
         var writer = new RecordingAliasWriter();
-        var actor = new StubActor(new ActorContext(1, Qualifiant, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Viewer }, "viewer_user"));
+        var actor = new StubActor(new ActorContext(1, Qualifiant, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Specialiste }, "viewer_user"));
         var service = new UnresolvedWorklistService(sink, writer, new NoOpUnitOfWork(), actor);
 
         var ex = await Assert.ThrowsAsync<AuthorizationException>(() =>
@@ -38,7 +38,7 @@ public sealed class UnresolvedWorklistAuthorizationTests
         await sink.UpsertAsync(PendingRow("grades", 2, "subject", "رياضيات", "MATH", 1.0));
 
         var writer = new RecordingAliasWriter();
-        var actor = new StubActor(new ActorContext(1, Qualifiant, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Viewer }, "viewer_user"));
+        var actor = new StubActor(new ActorContext(1, Qualifiant, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Specialiste }, "viewer_user"));
         var service = new UnresolvedWorklistService(sink, writer, new NoOpUnitOfWork(), actor);
 
         var ex = await Assert.ThrowsAsync<AuthorizationException>(() =>
@@ -53,7 +53,7 @@ public sealed class UnresolvedWorklistAuthorizationTests
         await sink.UpsertAsync(PendingRow("grades", 3, "subject", "رياضيات", "MATH", 1.0));
 
         var writer = new RecordingAliasWriter();
-        var actor = new StubActor(new ActorContext(2, Qualifiant, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Principal }, "principal_john"));
+        var actor = new StubActor(new ActorContext(2, Qualifiant, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur }, "principal_john"));
         var service = new UnresolvedWorklistService(sink, writer, new NoOpUnitOfWork(), actor);
 
         await service.AcceptSuggestionAsync("grades", 3, "subject", scopeCycle: Qualifiant);
@@ -71,7 +71,7 @@ public sealed class UnresolvedWorklistAuthorizationTests
         await sink.UpsertAsync(PendingRow("grades", 4, "subject", "رياضيات", "MATH", 1.0));
 
         var writer = new RecordingAliasWriter();
-        var actor = new StubActor(new ActorContext(3, Qualifiant, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Supervisor }, "supervisor_jane"));
+        var actor = new StubActor(new ActorContext(3, Qualifiant, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Censeur }, "supervisor_jane"));
         var service = new UnresolvedWorklistService(sink, writer, new NoOpUnitOfWork(), actor);
 
         await service.RejectAsync("grades", 4, "subject");

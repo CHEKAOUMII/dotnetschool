@@ -14,7 +14,7 @@ public sealed class StudentAgeRiskQueryTests
 {
     private const string Year = "2024/2025";
     private static readonly StubActorProvider Actor =
-        new(new ActorContext(1, CycleCodes.Collegial, new HashSet<string> { Roles.Admin }));
+        new(new ActorContext(1, CycleCodes.Collegial, new HashSet<string> { Roles.Directeur }));
 
     [Fact]
     public async Task CohortUsesActiveRowsStableReferenceAndCanonicalHistoricalLevel()

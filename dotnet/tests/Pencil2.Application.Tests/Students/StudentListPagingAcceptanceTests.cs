@@ -21,7 +21,7 @@ public sealed class StudentListPagingAcceptanceTests
     private const string Year = "2025/2026";
     private const string Cycle = "C";
     private static readonly StubActorProvider Actor =
-        new(new ActorContext(7, Cycle, new HashSet<string> { Roles.Admin }));
+        new(new ActorContext(7, Cycle, new HashSet<string> { Roles.Directeur }));
 
     private static Student Row(int id, string code, string name, string section = "S1", string level = "الأولى") => new()
     {

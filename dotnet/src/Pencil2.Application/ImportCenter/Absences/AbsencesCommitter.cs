@@ -14,9 +14,12 @@ namespace Pencil2.Application.ImportCenter.Absences;
 /// silently redirected into the actor's cycle (audit F05). Entry parsing is
 /// shared with the validator via <see cref="AbsenceRowParser"/> (F08): blank
 /// cells stay blank, explicit zeros clear, and invalid/out-of-range cells are
-/// skipped from the fresh parse rather than trusted from preview data.
+/// skipped from the fresh parse rather than trusted from preview data. The
+/// ordered (student, data school year, month) locks shared with daily saves are
+/// taken before stored totals are read for blank-cell resolution, inside the
+/// same transaction that validates and persists the writes (finding 1).
 /// </summary>
-public sealed class AbsencesCommitter : IKindImportCommitter
+public sealed class AbsencesCommitter : IKindImportCommitter, IImportCommitLock
 {
     private static readonly IReadOnlyDictionary<string, string?> EmptyMetadata =
         new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
@@ -97,6 +100,21 @@ public sealed class AbsencesCommitter : IKindImportCommitter
         }
     }
 
+    Task IImportCommitLock.AcquireAsync(
+        IReadOnlyList<ImportRow> rows, ImportContext context,
+        IReadOnlyDictionary<string, string?> metadata, CancellationToken ct)
+    {
+        RequireActorDestination(context);
+        string? defaultMonth = Value(metadata, "absence.month") ?? Value(metadata, "month");
+        var keys = from row in rows
+                   let code = ImportNormalizer.NormalizeStudentCode(Value(row.Values, "code"))
+                   let month = Value(row.Values, "month") ?? defaultMonth
+                   where code.Length > 0 && !string.IsNullOrWhiteSpace(month) && AbsenceMonth.IsValid(month)
+                   where AbsenceRowParser.ExtractEntries(row.Values).Any(entry => !entry.IsBlank && entry.IsUsable)
+                   select (code, context.SchoolYear, AbsenceMonth.Canonicalize(month));
+        return _absences.AcquireMonthLocksAsync(keys, ct);
+    }
+
     private async Task<ImportCommitResult> CommitCoreAsync(
         IReadOnlyList<ImportRow> validRows,
         ImportReviewReport review,
@@ -133,19 +151,12 @@ public sealed class AbsencesCommitter : IKindImportCommitter
             .Select(r => (r.RowNumber, AbsenceMonth.Canonicalize(r.Field!)))
             .ToHashSet();
 
-        IReadOnlyList<AbsenceDto> storedAbsences = await _absences
-            .ListByYearAsync(context.SchoolYear, ct)
-            .ConfigureAwait(false);
-
-        var storedByKey = new Dictionary<string, AbsenceDto>(StringComparer.OrdinalIgnoreCase);
-        foreach (AbsenceDto stored in storedAbsences)
-        {
-            string m = AbsenceMonth.Canonicalize(stored.Month);
-            string key = AbsenceRowParser.StoredKey(stored.StudentCode, m, stored.AbsenceType);
-            storedByKey[key] = stored;
-        }
-
-        var writes = new List<MonthlyAbsenceWrite>();
+        // Stage usable entries first so the affected (student, data school year,
+        // canonical month) lock keys are known before any stored total is read.
+        // Blank cells stay unresolved at this point: they must resolve from rows
+        // read under the locks below, never from an unlocked snapshot that a
+        // concurrent daily save or monthly import could overwrite (finding 1).
+        var staged = new List<(string Code, string Month, AbsenceEntryParsed Entry)>();
         foreach (ImportRow row in validRows)
         {
             string code = ImportNormalizer.NormalizeStudentCode(Value(row.Values, "code"));
@@ -182,6 +193,41 @@ public sealed class AbsencesCommitter : IKindImportCommitter
                     continue;
                 }
 
+                staged.Add((code, month, entry));
+            }
+        }
+
+        var writes = new List<MonthlyAbsenceWrite>();
+        if (staged.Count > 0)
+        {
+            // Same ordered transaction locks as daily saves, acquired before reading
+            // totals for blank-cell resolution. The repository sorts keys
+            // deterministically, so overlapping batches in any input order serialize
+            // on the same first key instead of deadlocking. Preview reads stay
+            // independent: only this commit-time read is locked.
+            var lockKeys = staged
+                .Select(s => (StudentCode: s.Code, SchoolYear: context.SchoolYear, Month: s.Month))
+                .Distinct()
+                .OrderBy(k => k.StudentCode, StringComparer.Ordinal)
+                .ThenBy(k => k.SchoolYear, StringComparer.Ordinal)
+                .ThenBy(k => k.Month, StringComparer.Ordinal)
+                .ToList();
+            await _absences.AcquireMonthLocksAsync(lockKeys, ct).ConfigureAwait(false);
+
+            IReadOnlyList<AbsenceDto> storedAbsences = await _absences
+                .ListByYearAsync(context.SchoolYear, ct)
+                .ConfigureAwait(false);
+
+            var storedByKey = new Dictionary<string, AbsenceDto>(StringComparer.OrdinalIgnoreCase);
+            foreach (AbsenceDto stored in storedAbsences)
+            {
+                string m = AbsenceMonth.Canonicalize(stored.Month);
+                string key = AbsenceRowParser.StoredKey(stored.StudentCode, m, stored.AbsenceType);
+                storedByKey[key] = stored;
+            }
+
+            foreach ((string code, string month, AbsenceEntryParsed entry) in staged)
+            {
                 storedByKey.TryGetValue(
                     AbsenceRowParser.StoredKey(code, month, entry.Type),
                     out AbsenceDto? stored);

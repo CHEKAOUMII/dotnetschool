@@ -315,6 +315,7 @@
         <Button Style="{StaticResource Ui.Button.PreviewPdf}" Command="{Binding PdfPreviewCommand}"
                 Margin="0,0,8,0" AutomationProperties.Name="معاينة استعمال الزمن بصيغة PDF" />
         <Button Style="{StaticResource Ui.Button.ImportData}" Command="{Binding ImportCommand}"
+                Visibility="{Binding ShowImport, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Visible}"
                 AutomationProperties.Name="استيراد استعمال الزمن من FET" ToolTip="استيراد استعمال الزمن من FET" />
       </WrapPanel>
     </ui:PageScaffold.Actions>

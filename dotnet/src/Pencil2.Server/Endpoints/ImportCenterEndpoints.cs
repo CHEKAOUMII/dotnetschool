@@ -39,15 +39,18 @@ public static class ImportCenterEndpoints
             .AddEndpointFilter<IdempotencyEndpointFilter>();
 
         group.MapPost("/massar-roster/commit", CommitMassarRosterAsync)
-            .WithMetadata(new IdempotencyMetadata("imports.massar-roster.commit", Capability.ImportWrite))
+            .WithMetadata(new IdempotencyMetadata(
+                "imports.massar-roster.commit",
+                Capability.ImportWrite,
+                IdempotencyTransactionMode.Handler))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
 
         group.MapPost("/grades/{batchId:int}/undo", UndoGradeImportAsync)
-            .WithMetadata(new IdempotencyMetadata("imports.grades.undo", Capability.ImportWrite))
+            .WithMetadata(new IdempotencyMetadata("imports.grades.undo", Capability.ImportWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
 
         group.MapPost("/departed-status", UpdateDepartedStatusAsync)
-            .WithMetadata(new IdempotencyMetadata("imports.departed-status", Capability.ImportWrite))
+            .WithMetadata(new IdempotencyMetadata("imports.departed-status", Capability.ImportWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
 
         return group;
@@ -63,11 +66,9 @@ public static class ImportCenterEndpoints
         CancellationToken ct)
     {
         ServerRequestContext requestContext = RequireAuthorizedImportContext(requestContextAccessor, actorProvider);
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory,
+        ServerPageAccessGuard.RequirePageAccess(
             requestContext.Session.Role,
-            ImportCenterPageId,
-            ct).ConfigureAwait(false);
+            ImportCenterPageId);
 
         if (!TryResolveSchoolYear(httpContext, requestContext, schoolYear, out string resolvedYear, out IResult? error))
         {
@@ -89,11 +90,9 @@ public static class ImportCenterEndpoints
         CancellationToken ct)
     {
         ServerRequestContext requestContext = RequireAuthorizedImportContext(requestContextAccessor, actorProvider);
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory,
+        ServerPageAccessGuard.RequirePageAccess(
             requestContext.Session.Role,
-            ImportCenterPageId,
-            ct).ConfigureAwait(false);
+            ImportCenterPageId);
 
         if (!TryResolveSchoolYear(httpContext, requestContext, request?.SchoolYear, out string resolvedYear, out IResult? error))
         {
@@ -138,11 +137,9 @@ public static class ImportCenterEndpoints
         CancellationToken ct)
     {
         ServerRequestContext requestContext = RequireAuthorizedImportContext(requestContextAccessor, actorProvider);
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory,
+        ServerPageAccessGuard.RequirePageAccess(
             requestContext.Session.Role,
-            ImportCenterPageId,
-            ct).ConfigureAwait(false);
+            ImportCenterPageId);
 
         if (!TryResolveSchoolYear(httpContext, requestContext, request?.SchoolYear, out string resolvedYear, out IResult? error))
         {
@@ -196,11 +193,9 @@ public static class ImportCenterEndpoints
         CancellationToken ct)
     {
         ServerRequestContext requestContext = RequireAuthorizedImportContext(requestContextAccessor, actorProvider);
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory,
+        ServerPageAccessGuard.RequirePageAccess(
             requestContext.Session.Role,
-            ImportCenterPageId,
-            ct).ConfigureAwait(false);
+            ImportCenterPageId);
 
         if (batchId <= 0)
         {
@@ -227,11 +222,9 @@ public static class ImportCenterEndpoints
         CancellationToken ct)
     {
         ServerRequestContext requestContext = RequireAuthorizedImportContext(requestContextAccessor, actorProvider);
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory,
+        ServerPageAccessGuard.RequirePageAccess(
             requestContext.Session.Role,
-            ImportCenterPageId,
-            ct).ConfigureAwait(false);
+            ImportCenterPageId);
 
         if (request is null)
         {
@@ -258,20 +251,13 @@ public static class ImportCenterEndpoints
         ServerImportCenterService importService,
         CancellationToken ct)
     {
-        // Handler mode: Massar notes commits record the replay outcome inside the
-        // import data transaction via this delegate. When the service did not write
-        // it in-transaction (other kinds), the outcome is written here after the
-        // commit, preserving the previous post-commit behavior for those kinds.
-        bool outcomeWritten = false;
-        Func<IResult, CancellationToken, Task>? writeOutcome = null;
-        if (requestContext.WriteIdempotencyOutcome is { } endpointWriteOutcome)
-        {
-            writeOutcome = async (response, token) =>
-            {
-                await endpointWriteOutcome(response, token).ConfigureAwait(false);
-                outcomeWritten = true;
-            };
-        }
+        // Handler mode on both commit routes: the service records the complete
+        // replay response inside the import data transaction via this delegate,
+        // for every supported kind. There is deliberately no post-commit
+        // fallback here — a success that did not record its outcome in the
+        // transaction fails closed in the idempotency filter instead of being
+        // persisted after the data has already committed.
+        Func<IResult, CancellationToken, Task>? writeOutcome = requestContext.WriteIdempotencyOutcome;
 
         try
         {
@@ -294,13 +280,7 @@ public static class ImportCenterEndpoints
                     statusCode: StatusCodes.Status422UnprocessableEntity);
             }
 
-            IResult response = Results.Ok(work.Commit);
-            if (writeOutcome is not null && !outcomeWritten)
-            {
-                await writeOutcome(response, CancellationToken.None).ConfigureAwait(false);
-            }
-
-            return response;
+            return Results.Ok(work.Commit);
         }
         catch (StagedUploadAccessException ex)
         {
@@ -351,19 +331,15 @@ public static class ImportCenterEndpoints
     {
         try
         {
-            await ServerPageAccessGuard.RequirePageAccessAsync(
-                dbFactory,
+            ServerPageAccessGuard.RequirePageAccess(
                 role,
-                MassarRosterPreviewPageId,
-                ct).ConfigureAwait(false);
+                MassarRosterPreviewPageId);
         }
         catch (AuthorizationException)
         {
-            await ServerPageAccessGuard.RequirePageAccessAsync(
-                dbFactory,
+            ServerPageAccessGuard.RequirePageAccess(
                 role,
-                ImportCenterPageId,
-                ct).ConfigureAwait(false);
+                ImportCenterPageId);
         }
     }
 

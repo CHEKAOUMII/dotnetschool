@@ -29,7 +29,7 @@ public sealed class DailyAbsencesViewModelDateValidationTests
     private sealed class StubActorProvider : IActorProvider
     {
         public ActorContext Current { get; } =
-            new(1, Cycle, new HashSet<string>(StringComparer.Ordinal) { Roles.Admin });
+            new(1, Cycle, new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur });
     }
 
     private sealed class CallbackHolidayProvider(Func<DateOnly, bool> callback) : IHolidayProvider
@@ -393,7 +393,7 @@ public sealed class DailyAbsencesViewModelDateValidationTests
         ISchoolYearProvider? years = null)
     {
         FixtureClock clock = new();
-        ActorContext actor = new(1, Cycle, new HashSet<string>(StringComparer.Ordinal) { Roles.Admin });
+        ActorContext actor = new(1, Cycle, new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur });
         AbsenceService service = new(
             UnavailablePort.Create<IAbsenceRepository>(),
             UnavailablePort.Create<IAbsenceStudentResolver>(),

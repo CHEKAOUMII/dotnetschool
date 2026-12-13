@@ -18,7 +18,7 @@ public sealed class ImportPipelineAssessmentIdentityTests
     private const string Student = "G100000001";
 
     private static readonly ActorContext Writer =
-        new(1, "collegial", new HashSet<string> { "principal" });
+        new(1, "collegial", new HashSet<string> { "directeur" });
 
     private sealed class ScriptedGradesValidator(ImportReviewReport fresh) : IImportValidator
     {

@@ -329,6 +329,38 @@ public sealed class ElectronDbImporter : IElectronDbImporter
             }
 
             checksum = FoldRow(checksum, row);
+            // Apply the migration mapping after checksumming the original source.
+            // Dry runs and writes reject exactly the same unknown account roles.
+            if (table == "users")
+            {
+                var (role, disable) = LegacyAccountRole.ConvertRole(row.GetValueOrDefault("role") as string);
+                string? name = (row.GetValueOrDefault("name") as string)?.Trim();
+                if (role is null || string.IsNullOrWhiteSpace(name))
+                {
+                    rejected++;
+                    rejects.Add(new ImportReject(table,
+                        role is null ? "Unknown account role" : "Blank username",
+                        Convert.ToString(row.GetValueOrDefault("id"), CultureInfo.InvariantCulture),
+                        role is null ? "role" : "name"));
+                    continue;
+                }
+
+                row["role"] = role;
+                row["name"] = name;
+                row["email"] = Pencil2.Application.SettingsMin.AccountIdentifier.NormalizeOptional(
+                    row.GetValueOrDefault("email") as string);
+                if (string.IsNullOrWhiteSpace(row.GetValueOrDefault("full_name") as string))
+                {
+                    row["full_name"] = name;
+                }
+
+                row.TryAdd("revision", 0L);
+                if (disable)
+                {
+                    row["disabled"] = 1L;
+                }
+            }
+
             // RESOLVE-2B-START (step 2b owns this block: per-row lookup resolution;
             // the checksum above still covers the pristine source row).
             // D-SP1 resolves a missing profile cycle from the imported enrollment in the target.

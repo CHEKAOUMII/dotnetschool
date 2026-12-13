@@ -50,6 +50,12 @@ public partial class ShellWindow : Window
 
     private ShellViewModel? ViewModel => DataContext as ShellViewModel;
 
+    protected override void OnContentRendered(EventArgs e)
+    {
+        base.OnContentRendered(e);
+        _ = ViewModel?.MonitorPilotConnectionAsync();
+    }
+
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (e.NewValue is ShellViewModel vm)
@@ -220,6 +226,8 @@ public partial class ShellWindow : Window
 
     internal async Task CloseEndedSessionAsync()
     {
+        // Mask the expired session before document cleanup or any network wait.
+        if (IsVisible) { Hide(); }
         try
         {
             if (_documents is not null)

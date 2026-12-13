@@ -45,6 +45,20 @@ public sealed class AssignmentReviewServiceTests
 
         public List<TeacherTeachingAssignment> Suggestions { get; } = [];
 
+        public int ScopeCalls { get; private set; }
+
+        public HashSet<int>? TeachersInScope { get; set; }
+
+        public Task<IReadOnlySet<int>> FindSuggestionTeachersInScopeAsync(
+            IReadOnlyCollection<int> teacherIds, string schoolYear, string cycleCode, CancellationToken ct = default)
+        {
+            ScopeCalls++;
+            IEnumerable<int> matched = TeachersInScope is null
+                ? teacherIds
+                : teacherIds.Where(TeachersInScope.Contains);
+            return Task.FromResult<IReadOnlySet<int>>(matched.ToHashSet());
+        }
+
         public Task<int> AddSuggestionsAsync(
             IReadOnlyList<TeacherTeachingAssignment> suggestions, CancellationToken ct = default)
         {
@@ -162,7 +176,7 @@ public sealed class AssignmentReviewServiceTests
             Id = id,
             TeacherId = teacherId,
             SchoolYear = Year,
-            CycleCode = "C",
+            CycleCode = CycleCodes.Collegial,
             LevelCode = "1",
             Section = "A",
             SubjectCode = "MATH",
@@ -174,12 +188,12 @@ public sealed class AssignmentReviewServiceTests
 
     private static AssignmentReviewService CreateService(FakeAssignmentRepository repo, IActorProvider? actor = null)
     {
-        actor ??= Actor(Roles.Admin);
+        actor ??= Actor(Roles.Directeur);
         return new(repo, actor, new FakeSchoolYear(), clock: new FixedClock(), guard: Guard(actor));
     }
 
     [Fact]
-    public async Task AdminConfirmMarksConfirmedAndActive()
+    public async Task DirecteurConfirmMarksConfirmedAndActive()
     {
         FakeAssignmentRepository repo = new();
         repo.Rows.Add(Row());
@@ -193,17 +207,17 @@ public sealed class AssignmentReviewServiceTests
         TeacherTeachingAssignment row = result.Assignment!.Assignment;
         Assert.Equal(AssignmentConfidence.Confirmed, row.Confidence);
         Assert.True(row.IsActive);
-        Assert.Equal(AssignmentDecisionSource.AdminDecision, row.DecisionSource);
+        Assert.Equal(AssignmentDecisionSource.PrincipalDecision, row.DecisionSource);
         Assert.Equal(7, row.DecidedByUserId);
         Assert.Matches(@"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$", row.DecidedAt);
     }
 
     [Fact]
-    public async Task PrincipalRejectDeactivatesAndUsesPrincipalDecision()
+    public async Task DirecteurRejectDeactivatesAndUsesPrincipalDecision()
     {
         FakeAssignmentRepository repo = new();
         repo.Rows.Add(Row());
-        AssignmentReviewService service = CreateService(repo, Actor(Roles.Principal));
+        AssignmentReviewService service = CreateService(repo, Actor(Roles.Directeur));
 
         AssignmentReviewResult result = await service.ReviewAsync(
             new AssignmentDecisionRequest(1, AssignmentConfidence.Rejected));
@@ -222,11 +236,13 @@ public sealed class AssignmentReviewServiceTests
         repo.Rows.Add(Row());
         AssignmentReviewService service = CreateService(repo);
 
+        // The target cycle must be the session cycle (ADR 0004); surrounding
+        // whitespace is trimmed before it is applied.
         AssignmentReviewResult result = await service.ReviewAsync(
-            new AssignmentDecisionRequest(1, AssignmentConfidence.Confirmed, " C2 "));
+            new AssignmentDecisionRequest(1, AssignmentConfidence.Confirmed, " " + CycleCodes.Collegial + " "));
 
         Assert.Null(result.Error);
-        Assert.Equal("C2", result.Assignment!.Assignment.CycleCode);
+        Assert.Equal(CycleCodes.Collegial, result.Assignment!.Assignment.CycleCode);
         Assert.Equal(AssignmentConfidence.Confirmed, result.Assignment.Assignment.Confidence);
     }
 
@@ -235,7 +251,7 @@ public sealed class AssignmentReviewServiceTests
     {
         FakeAssignmentRepository repo = new();
         repo.Rows.Add(Row());
-        AssignmentReviewService service = CreateService(repo, Actor(Roles.Teacher));
+        AssignmentReviewService service = CreateService(repo, Actor(Roles.Specialiste));
 
         await Assert.ThrowsAsync<AuthorizationException>(() => service.ReviewAsync(
             new AssignmentDecisionRequest(1, AssignmentConfidence.Confirmed)));
@@ -263,7 +279,7 @@ public sealed class AssignmentReviewServiceTests
         repo.Rows.Add(Row(id: 1, confidence: AssignmentConfidence.ReviewRequired));
         repo.Rows.Add(Row(id: 2, confidence: AssignmentConfidence.Confirmed));
         repo.Rows.Add(Row(id: 3, confidence: AssignmentConfidence.Confirmed, active: false));
-        AssignmentReviewService service = CreateService(repo, Actor(Roles.Viewer));
+        AssignmentReviewService service = CreateService(repo, Actor(Roles.Specialiste));
 
         IReadOnlyList<AssignmentReviewRow> rows = await service.GetForTeacherAsync(3, Year);
         IReadOnlyList<AssignmentReviewRow> queue = await service.GetReviewQueueAsync();
@@ -280,7 +296,7 @@ public sealed class AssignmentReviewServiceTests
         FakeAssignmentRepository repo = new();
         repo.Rows.Add(Row(id: 1));
         repo.Rows.Add(Row(id: 2, confidence: AssignmentConfidence.Confirmed));
-        AssignmentReviewService service = CreateService(repo, Actor(Roles.Developer));
+        AssignmentReviewService service = CreateService(repo, Actor(Roles.Directeur));
 
         IReadOnlyList<AssignmentReviewRow> rows = await service.GetForTeacherAsync(3, Year);
         IReadOnlyList<AssignmentReviewRow> queue = await service.GetReviewQueueAsync();
@@ -296,7 +312,7 @@ public sealed class AssignmentReviewServiceTests
         Teacher? teacher = null,
         IActorProvider? actor = null)
     {
-        actor ??= Actor(Roles.Admin);
+        actor ??= Actor(Roles.Directeur);
         return new(repo, actor, new FakeSchoolYear(), grades, new FakeTeacherRepository(teacher),
             new FixedClock(), Guard(actor));
     }
@@ -356,13 +372,14 @@ public sealed class AssignmentReviewServiceTests
         Assert.Equal("manager_review", suggestion.Source);
         Assert.Equal(AssignmentConfidence.ReviewRequired, suggestion.Confidence);
         Assert.Equal(AssignmentDecisionSource.ImportSuggestion, suggestion.DecisionSource);
+        Assert.Equal(0, repo.ScopeCalls);
     }
 
     [Fact]
     public async Task NonManagerCannotResolveGrades()
     {
         AssignmentReviewService service = CreateResolveService(
-            new FakeAssignmentRepository(), new FakeGradeStore(), TeacherRow(), Actor(Roles.Teacher));
+            new FakeAssignmentRepository(), new FakeGradeStore(), TeacherRow(), Actor(Roles.Specialiste));
 
         await Assert.ThrowsAsync<AuthorizationException>(() => service.ResolveGradesAsync(
             new ResolveGradeRequest(7, "أ. العلمي", "رياضيات")));
@@ -403,7 +420,7 @@ public sealed class AssignmentReviewServiceTests
 
         IReadOnlyList<UnresolvedGradeGroup> groups = await service.GetUnresolvedGradesAsync();
         IReadOnlyList<UnresolvedGradeGroup> viewerGroups = await CreateResolveService(
-                new FakeAssignmentRepository(), grades, TeacherRow(), Actor(Roles.Viewer))
+                new FakeAssignmentRepository(), grades, TeacherRow(), Actor(Roles.Specialiste))
             .GetUnresolvedGradesAsync();
 
         Assert.Equal(2, groups.Count);
@@ -412,5 +429,125 @@ public sealed class AssignmentReviewServiceTests
         Assert.Equal("رياضيات", groups[0].Subject);
         Assert.Equal("1AS", groups[0].Section);
         Assert.Empty(viewerGroups);
+    }
+
+    [Fact]
+    public async Task ImportSuggestionsUseTheRequestContextAndCollapseTheExactIdentity()
+    {
+        FakeAssignmentRepository repo = new() { TeachersInScope = [7] };
+        AssignmentReviewService service = CreateResolveService(repo, new FakeGradeStore(), TeacherRow());
+        var first = new TeacherTeachingAssignment
+        {
+            TeacherId = 7,
+            SchoolYear = "1990/1991",
+            CycleCode = CycleCodes.Primary,
+            LevelCode = null,
+            Section = null,
+            SubjectCode = null,
+            SubjectLabel = "الأولى",
+            Source = "first-file",
+            SourceFileName = "a.xlsx",
+            DecisionSource = AssignmentDecisionSource.AdminDecision,
+            Confidence = AssignmentConfidence.Confirmed,
+            IsActive = false,
+        };
+        var repeated = new TeacherTeachingAssignment
+        {
+            TeacherId = 7,
+            SchoolYear = "1999/2000",
+            CycleCode = CycleCodes.Qualifiant,
+            SubjectLabel = "الثانية",
+            Source = "second-file",
+            Confidence = AssignmentConfidence.Rejected,
+        };
+        var differentCase = new TeacherTeachingAssignment
+        {
+            TeacherId = 7,
+            SubjectCode = "math",
+            Source = "case",
+        };
+        var differentWhitespace = new TeacherTeachingAssignment
+        {
+            TeacherId = 7,
+            SubjectCode = " math",
+            Source = "space",
+        };
+
+        AssignmentSuggestionBatchResult result = await service.AddImportSuggestionsAsync(
+            [first, repeated, differentCase, differentWhitespace], Year, CycleCodes.Collegial);
+
+        Assert.False(result.OutOfScope);
+        Assert.Equal(3, result.InsertedCount);
+        Assert.Equal(1, repo.ScopeCalls);
+        Assert.Equal(3, repo.Suggestions.Count);
+        TeacherTeachingAssignment kept = repo.Suggestions[0];
+        Assert.Equal(Year, kept.SchoolYear);
+        Assert.Equal(CycleCodes.Collegial, kept.CycleCode);
+        Assert.Equal("first-file", kept.Source);
+        Assert.Equal("a.xlsx", kept.SourceFileName);
+        Assert.Equal("الأولى", kept.SubjectLabel);
+        Assert.Equal(AssignmentDecisionSource.ImportSuggestion, kept.DecisionSource);
+        Assert.Equal(AssignmentConfidence.ReviewRequired, kept.Confidence);
+        Assert.True(kept.IsActive);
+        Assert.Equal(["case", "space"], repo.Suggestions.Skip(1).Select(row => row.Source).ToArray());
+    }
+
+    [Fact]
+    public async Task ImportSuggestionsRejectTheBatchBeforeWritingWhenATeacherIsOutOfScope()
+    {
+        FakeAssignmentRepository repo = new() { TeachersInScope = [7] };
+        AssignmentReviewService service = CreateResolveService(repo, new FakeGradeStore(), TeacherRow());
+
+        AssignmentSuggestionBatchResult result = await service.AddImportSuggestionsAsync(
+            [
+                new TeacherTeachingAssignment { TeacherId = 7, Source = "kept" },
+                new TeacherTeachingAssignment { TeacherId = 8, Source = "blocked" },
+            ],
+            Year,
+            CycleCodes.Collegial);
+
+        Assert.True(result.OutOfScope);
+        Assert.Equal(0, result.InsertedCount);
+        Assert.Empty(repo.Suggestions);
+        Assert.Equal(1, repo.ScopeCalls);
+    }
+
+    [Fact]
+    public async Task ImportSuggestionsRejectHistoricalYearBeforeReadingTheTeacherScope()
+    {
+        FakeAssignmentRepository repo = new() { TeachersInScope = [7] };
+        AssignmentReviewService service = CreateService(repo);
+        BusinessRuleException error = await Assert.ThrowsAsync<BusinessRuleException>(() => service.AddImportSuggestionsAsync(
+            [new TeacherTeachingAssignment { TeacherId = 7, Source = "file" }],
+            "2024/2025", CycleCodes.Collegial));
+        Assert.Equal(AcademicWriteGuardErrorCodes.NonCurrentYear, error.Code);
+        Assert.Equal(0, repo.ScopeCalls);
+        Assert.Empty(repo.Suggestions);
+    }
+
+    [Fact]
+    public async Task EmptyImportSuggestionsDoNotQueryTeachers()
+    {
+        FakeAssignmentRepository repo = new();
+        AssignmentReviewService service = CreateResolveService(repo, new FakeGradeStore(), TeacherRow());
+
+        AssignmentSuggestionBatchResult result = await service.AddImportSuggestionsAsync(
+            [], Year, CycleCodes.Collegial);
+
+        Assert.Equal(0, result.InsertedCount);
+        Assert.False(result.OutOfScope);
+        Assert.Equal(0, repo.ScopeCalls);
+    }
+
+    [Fact]
+    public async Task NonManagerCannotAddImportSuggestions()
+    {
+        AssignmentReviewService service = CreateResolveService(
+            new FakeAssignmentRepository(), new FakeGradeStore(), TeacherRow(), Actor(Roles.Specialiste));
+
+        await Assert.ThrowsAsync<AuthorizationException>(() => service.AddImportSuggestionsAsync(
+            [new TeacherTeachingAssignment { TeacherId = 7, Source = "file" }],
+            Year,
+            CycleCodes.Collegial));
     }
 }

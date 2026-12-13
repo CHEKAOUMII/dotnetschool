@@ -1,69 +1,147 @@
-// M0 minimum settings — users/roles administration (settings-users page).
-// Electron sources: main/repos/users.js, main/auth/permissions.js, user_cycle_access.
-// Role slugs preserved verbatim: 10 stored roles; 'developer' is never stored.
-// All operations are admin-only. Password hashing/verification and login belong to
-// the auth package (Application/Auth); this slice covers directory administration:
-// create/disable, role assignment, page access and cycle access, including the
-// last-usable-cycle guard (a user must keep at least one usable cycle).
+// User account administration (settings-users page). ADR 0004: only a Directeur
+// administers accounts, each account holds one of the four stored roles, and the
+// username (users.name) plus an optional email are the sign-in identifiers.
+// Password hashing and login belong to Auth; this slice covers the directory:
+// create, edit, role change, disable, reactivate, reset, sign-out and history.
+// Every write is persisted by IUserAdminStore inside one unit of work.
 
 using Pencil2.Application.Auth;
 using Pencil2.Application.Common;
-using Pencil2.Application.Data;
+using Pencil2.Domain.Common;
 
 namespace Pencil2.Application.SettingsMin;
 
 /// <summary>Stored role slugs. Delegates to <see cref="Auth.Roles"/> (one vocabulary).</summary>
 public static class WellKnownRoles
 {
-    public const string Admin = Roles.Admin;
-    public const string Principal = Roles.Principal;
-    public const string Supervisor = Roles.Supervisor;
-    public const string ExternalGuardian = Roles.ExternalGuardian;
-    public const string InternalGuardian = Roles.InternalGuardian;
-    public const string AdminAssistant = Roles.AdminAssistant;
-    public const string EducationalSpecialist = Roles.EducationalSpecialist;
-    public const string SocialSpecialist = Roles.SocialSpecialist;
-    public const string Teacher = Roles.Teacher;
-    public const string Viewer = Roles.Viewer;
+    public const string Directeur = Roles.Directeur;
+    public const string Censeur = Roles.Censeur;
+    public const string Surveillant = Roles.Surveillant;
+    public const string Specialiste = Roles.Specialiste;
 
-    /// <summary>Never stored in the DB; bypasses all checks in Electron.</summary>
-    public const string Developer = Roles.Developer;
+    /// <summary>Every role an account may hold, most to least privileged.</summary>
+    public static readonly IReadOnlyList<string> Allowed = Roles.All;
 
-    public static readonly IReadOnlyList<string> Allowed = Roles.AllowedRoles;
-
-    public static readonly IReadOnlyList<string> WriteRoles =
-        Allowed.Where(r => r != Viewer).ToList();
-
-    public static bool IsStorable(string? role) => Roles.IsAllowed(role);
+    public static bool IsStorable(string? role) => Roles.IsStored(role);
 }
 
+/// <summary>
+/// Login identifier rules shared by account administration and sign-in. Both the
+/// username and the optional email identify an account case-insensitively after
+/// trimming, so both are reserved under one comparison key.
+/// </summary>
+public static class AccountIdentifier
+{
+    public const int MaxLength = 128;
+
+    /// <summary>Trims an optional identifier; blank becomes null so it is never reserved.</summary>
+    public static string? NormalizeOptional(string? value)
+    {
+        string trimmed = (value ?? string.Empty).Trim();
+        return trimmed.Length == 0 ? null : trimmed;
+    }
+}
+
+/// <summary>One account as the directory shows it. Credentials never appear here.</summary>
 public sealed record UserAdminDto(
     long Id,
     string Name,
-    string Email,
+    string FullName,
+    string? Email,
     string Role,
     bool Disabled,
     bool MustChangePassword,
-    IReadOnlyList<string> CycleAccess,
-    string? LastLoginAt);
+    string? LastLoginAt,
+    long Revision);
 
+/// <summary>Creation input. The role must be chosen; nothing is selected by default.</summary>
 public sealed record CreateUserRequest(
-    string Name, string Email, string Role, string Password, IReadOnlyList<string> CycleAccess);
+    string FullName, string Name, string Role, string Password, string? Email = null);
+
+/// <summary>A validated account as the store persists it. The password travels only as a hash.</summary>
+public sealed record NewUserAccount(string FullName, string Name, string Role, string? Email);
+
+/// <summary>Edits full name, username and optional email. ID, role, password and state stay unchanged.</summary>
+public sealed record UpdateUserProfileRequest(string FullName, string Name, string? Email, long ExpectedRevision);
+
+/// <summary>Sets one canonical role. The expected revision rejects a stale save.</summary>
+public sealed record ChangeUserRoleRequest(string Role, long ExpectedRevision);
 
 /// <summary>
-/// User directory administration. Implemented by Infrastructure/Auth (auth package);
-/// defined here so the M0 settings-users viewmodels have a stable contract.
+/// Disables the account, or reactivates it. Reactivation requires the role chosen
+/// in the same request: a stored placeholder never enables an account on its own.
+/// </summary>
+public sealed record SetUserDisabledRequest(bool Disabled, long ExpectedRevision, string? Role = null);
+
+/// <summary>Replaces the password with a temporary one that must be changed at next sign-in.</summary>
+public sealed record ResetUserPasswordRequest(string NewPassword, long ExpectedRevision);
+
+/// <summary>One permitted change of one account field. Secret fields carry no values.</summary>
+public sealed record UserAccountChange(string Field, string? NewValue, string? OldValue);
+
+/// <summary>One account history entry, already reduced to permitted fields.</summary>
+public sealed record UserAccountHistoryEntry(
+    int Id,
+    DateTime UtcAt,
+    long? ActorUserId,
+    AuditAction Action,
+    string? Reason,
+    IReadOnlyList<UserAccountChange> Changes);
+
+/// <summary>One page of an account's history, newest first.</summary>
+public sealed record UserAccountHistoryPage(
+    long UserId,
+    int Page,
+    int PageSize,
+    IReadOnlyList<UserAccountHistoryEntry> Entries,
+    bool HasMore);
+
+/// <summary>
+/// User directory persistence. Implemented by Infrastructure; every write runs in
+/// one unit of work that re-reads actor and target, checks the expected revision,
+/// guards the last active Directeur, reserves identifiers, audits the change and
+/// revokes sessions together with it.
 /// </summary>
 public interface IUserAdminStore
 {
     Task<IReadOnlyList<UserAdminDto>> ListAsync(CancellationToken ct = default);
+
     Task<UserAdminDto?> GetByIdAsync(long id, CancellationToken ct = default);
-    Task<long> CreateAsync(CreateUserRequest request, CancellationToken ct = default);
-    Task SetRoleAsync(long id, string role, CancellationToken ct = default);
-    Task SetDisabledAsync(long id, bool disabled, CancellationToken ct = default);
-    Task SetCycleAccessAsync(long id, IReadOnlyList<string> cycleCodes, CancellationToken ct = default);
-    /// <summary>Stores a hash already computed outside the unit of work.</summary>
-    Task ResetPasswordAsync(long id, string passwordHash, bool mustChange, CancellationToken ct = default);
+
+    Task<long> CreateAsync(
+        NewUserAccount account, string passwordHash, long actorUserId, CancellationToken ct = default);
+
+    Task<UserAdminDto> UpdateProfileAsync(
+        long id, UpdateUserProfileRequest request, long actorUserId, CancellationToken ct = default);
+
+    Task<UserAdminDto> SetRoleAsync(
+        long id, ChangeUserRoleRequest request, long actorUserId, CancellationToken ct = default);
+
+    Task<UserAdminDto> SetDisabledAsync(
+        long id, SetUserDisabledRequest request, long actorUserId, CancellationToken ct = default);
+
+    /// <summary>
+    /// Stores a hash already computed outside the unit of work and flags it as temporary.
+    /// <paramref name="stageWithinUnit"/> runs inside the same transaction after the
+    /// password is saved, so a companion secret never drifts from it.
+    /// </summary>
+    Task<UserAdminDto> ResetPasswordAsync(
+        long id,
+        string passwordHash,
+        long expectedRevision,
+        long actorUserId,
+        Func<CancellationToken, Task>? stageWithinUnit = null,
+        CancellationToken ct = default);
+
+    Task RevokeSessionsAsync(long id, long actorUserId, CancellationToken ct = default);
+}
+
+/// <summary>Reads an account's audit history, projected to permitted fields only.</summary>
+public interface IUserAccountHistoryReader
+{
+    /// <summary>Returns up to pageSize entries plus one lookahead entry for HasMore.</summary>
+    Task<IReadOnlyList<UserAccountHistoryEntry>> ListAsync(
+        long userId, int page, int pageSize, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -98,31 +176,47 @@ public interface IUserAdminDirectory
 
 public interface IUserAdminOperations : IUserAdminDirectory
 {
+    Task<UserAdminDto?> GetByIdAsync(long id, CancellationToken ct = default);
+
     Task<long> CreateAsync(CreateUserRequest request, CancellationToken ct = default);
-    Task SetRoleAsync(long id, string role, CancellationToken ct = default);
-    Task SetDisabledAsync(long id, bool disabled, CancellationToken ct = default);
-    Task SetCycleAccessAsync(long id, IReadOnlyList<string> cycleCodes, CancellationToken ct = default);
-    Task<PasswordResetResult> ResetPasswordAsync(long id, string newPassword, CancellationToken ct = default);
+
+    Task<UserAdminDto> UpdateProfileAsync(
+        long id, UpdateUserProfileRequest request, CancellationToken ct = default);
+
+    Task<UserAdminDto> SetRoleAsync(long id, ChangeUserRoleRequest request, CancellationToken ct = default);
+
+    Task<UserAdminDto> SetDisabledAsync(
+        long id, SetUserDisabledRequest request, CancellationToken ct = default);
+
+    Task<PasswordResetResult> ResetPasswordAsync(
+        long id, ResetUserPasswordRequest request, CancellationToken ct = default);
+
+    Task RevokeSessionsAsync(long id, CancellationToken ct = default);
+
+    Task<UserAccountHistoryPage> GetHistoryAsync(
+        long id, int page = 1, int pageSize = UserAdminService.DefaultHistoryPageSize, CancellationToken ct = default);
 }
 
 public sealed class UserAdminService : IUserAdminOperations
 {
-    private static readonly SemaphoreSlim LastAdminGate = new(1, 1);
+    public const int MinPasswordLength = 8;
+    public const int MaxHistoryPageSize = 100;
+    public const int DefaultHistoryPageSize = 25;
 
     private readonly IUserAdminStore _store;
     private readonly IActorProvider _actor;
     private readonly IDatabaseKeyPasswordSlot? _keySlot;
     private readonly IPasswordHasher? _hasher;
-    private readonly IUnitOfWork? _unit;
     private readonly Action<Exception, long>? _reportPromotionFailure;
+    private readonly IUserAccountHistoryReader? _history;
 
     public UserAdminService(
         IUserAdminStore store,
         IActorProvider actor,
         IDatabaseKeyPasswordSlot? keySlot = null,
         IPasswordHasher? hasher = null,
-        IUnitOfWork? unit = null,
-        Action<Exception, long>? reportPromotionFailure = null)
+        Action<Exception, long>? reportPromotionFailure = null,
+        IUserAccountHistoryReader? history = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(actor);
@@ -130,153 +224,109 @@ public sealed class UserAdminService : IUserAdminOperations
         _actor = actor;
         _keySlot = keySlot;
         _hasher = hasher;
-        _unit = unit;
         _reportPromotionFailure = reportPromotionFailure;
+        _history = history;
     }
 
     public async Task<IReadOnlyList<UserAdminDto>> ListAsync(CancellationToken ct = default)
     {
         AccessPolicy.Require(_actor.Current, Capability.UserAdmin);
-        return await _store.ListAsync(ct);
+        return await _store.ListAsync(ct).ConfigureAwait(false);
     }
 
-    public async Task<long> CreateAsync(
-        CreateUserRequest request, CancellationToken ct = default)
+    public async Task<UserAdminDto?> GetByIdAsync(long id, CancellationToken ct = default)
     {
         AccessPolicy.Require(_actor.Current, Capability.UserAdmin);
-        if (string.IsNullOrWhiteSpace(request.Name) || string.IsNullOrWhiteSpace(request.Email))
-        {
-            throw new ApplicationValidationException("اسم المستخدم وبريده مطلوبان");
-        }
-
-        if (!WellKnownRoles.IsStorable(request.Role))
-        {
-            throw new ApplicationValidationException($"الدور غير صالح: {request.Role}");
-        }
-
-        if (string.IsNullOrWhiteSpace(request.Password) || request.Password.Length < 8)
-        {
-            throw new ApplicationValidationException("كلمة المرور مطلوبة (8 أحرف على الأقل)");
-        }
-
-        RequireUsableCycle(request.CycleAccess);
-        return await _store.CreateAsync(request with
-        {
-            Name = request.Name.Trim(),
-            Email = request.Email.Trim().ToLowerInvariant(),
-            Role = request.Role.Trim(),
-        }, ct);
+        return await _store.GetByIdAsync(id, ct).ConfigureAwait(false);
     }
 
-    public async Task SetRoleAsync(
-        long id, string role, CancellationToken ct = default)
+    public async Task<long> CreateAsync(CreateUserRequest request, CancellationToken ct = default)
     {
         AccessPolicy.Require(_actor.Current, Capability.UserAdmin);
-        if (id <= 0)
-        {
-            throw new ApplicationValidationException("معرف المستخدم غير صالح.");
-        }
+        ArgumentNullException.ThrowIfNull(request);
 
-        if (!WellKnownRoles.IsStorable(role))
-        {
-            throw new ApplicationValidationException($"الدور غير صالح: {role}");
-        }
+        string role = RequireRole(request.Role);
+        RequirePassword(request.Password);
 
-        string nextRole = role.Trim();
-        await LastAdminGate.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            await ExecuteAsync(async token =>
+        // The slow hash runs before the unit so no write lock is held during it.
+        return await _store.CreateAsync(
+            new NewUserAccount(
+                FullName: RequireFullName(request.FullName),
+                Name: RequireUserName(request.Name),
+                Role: role,
+                Email: NormalizeEmail(request.Email)),
+            Hash(request.Password),
+            _actor.Current.UserId,
+            ct).ConfigureAwait(false);
+    }
+
+    public async Task<UserAdminDto> UpdateProfileAsync(
+        long id, UpdateUserProfileRequest request, CancellationToken ct = default)
+    {
+        AccessPolicy.Require(_actor.Current, Capability.UserAdmin);
+        ArgumentNullException.ThrowIfNull(request);
+        RequireId(id);
+
+        return await _store.UpdateProfileAsync(
+            id,
+            request with
             {
-                UserAdminDto target = await RequireUserAsync(id, token).ConfigureAwait(false);
-                if (target is { Disabled: false }
-                    && IsAdmin(target.Role)
-                    && !IsAdmin(nextRole)
-                    && await CountActiveAdminsAsync(token).ConfigureAwait(false) <= 1)
-                {
-                    throw new ApplicationValidationException(
-                        "لا يمكن تغيير دور آخر مدير نشط في التطبيق", "LAST_ADMIN");
-                }
-
-                await _store.SetRoleAsync(id, nextRole, token).ConfigureAwait(false);
-            }, ct).ConfigureAwait(false);
-        }
-        finally
-        {
-            LastAdminGate.Release();
-        }
+                FullName = RequireFullName(request.FullName),
+                Name = RequireUserName(request.Name),
+                Email = NormalizeEmail(request.Email),
+            },
+            _actor.Current.UserId,
+            ct).ConfigureAwait(false);
     }
 
-    public async Task SetDisabledAsync(
-        long id, bool disabled, CancellationToken ct = default)
+    public async Task<UserAdminDto> SetRoleAsync(
+        long id, ChangeUserRoleRequest request, CancellationToken ct = default)
+    {
+        AccessPolicy.Require(_actor.Current, Capability.UserAdmin);
+        ArgumentNullException.ThrowIfNull(request);
+        RequireId(id);
+
+        return await _store.SetRoleAsync(
+            id, request with { Role = RequireRole(request.Role) }, _actor.Current.UserId, ct).ConfigureAwait(false);
+    }
+
+    public async Task<UserAdminDto> SetDisabledAsync(
+        long id, SetUserDisabledRequest request, CancellationToken ct = default)
     {
         ActorContext actor = _actor.Current;
         AccessPolicy.Require(actor, Capability.UserAdmin);
-        if (id <= 0)
+        ArgumentNullException.ThrowIfNull(request);
+        RequireId(id);
+
+        if (request.Disabled && id == actor.UserId)
         {
-            throw new ApplicationValidationException("معرف المستخدم غير صالح.");
+            throw new UserAdminException(UserAdminException.SelfDisableCode, "لا يمكن تعطيل الحساب الحالي");
         }
 
-        if (disabled && id == actor.UserId)
+        // A boolean-only request can never enable an account: the role is mandatory,
+        // and it is meaningless when disabling.
+        string? role = null;
+        if (request.Disabled)
         {
-            throw new ApplicationValidationException("لا يمكن تعطيل الحساب الحالي");
-        }
-
-        await LastAdminGate.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            await ExecuteAsync(async token =>
+            if (!string.IsNullOrWhiteSpace(request.Role))
             {
-                UserAdminDto target = await RequireUserAsync(id, token).ConfigureAwait(false);
-                if (disabled
-                    && target is { Disabled: false }
-                    && IsAdmin(target.Role)
-                    && await CountActiveAdminsAsync(token).ConfigureAwait(false) <= 1)
-                {
-                    throw new ApplicationValidationException(
-                        "لا يمكن تعطيل آخر مدير نشط في التطبيق", "LAST_ADMIN");
-                }
-
-                await _store.SetDisabledAsync(id, disabled, token).ConfigureAwait(false);
-            }, ct).ConfigureAwait(false);
+                throw new ApplicationValidationException(
+                    "لا يمكن تحديد الدور عند تعطيل الحساب", "ROLE_UNEXPECTED");
+            }
         }
-        finally
+        else
         {
-            LastAdminGate.Release();
-        }
-    }
+            if (string.IsNullOrWhiteSpace(request.Role))
+            {
+                throw new UserAdminException(
+                    UserAdminException.RoleRequiredCode, "اختر دور الحساب عند تفعيله");
+            }
 
-    private static bool IsAdmin(string? role) =>
-        string.Equals(role?.Trim(), WellKnownRoles.Admin, StringComparison.OrdinalIgnoreCase);
-
-    private async Task<int> CountActiveAdminsAsync(CancellationToken ct)
-    {
-        IReadOnlyList<UserAdminDto> users = await _store.ListAsync(ct).ConfigureAwait(false);
-        return users.Count(u => !u.Disabled && IsAdmin(u.Role));
-    }
-
-    private async Task<UserAdminDto> RequireUserAsync(long id, CancellationToken ct)
-    {
-        return await _store.GetByIdAsync(id, ct).ConfigureAwait(false)
-            ?? throw new UserAdminException(UserAdminException.UserNotFoundCode, "المستخدم غير موجود");
-    }
-
-    /// <summary>
-    /// Last-usable-cycle guard: a user must keep at least one cycle access row.
-    /// Removing the final cycle is refused rather than leaving an unusable login.
-    /// </summary>
-    public async Task SetCycleAccessAsync(
-        long id, IReadOnlyList<string> cycleCodes,
-        CancellationToken ct = default)
-    {
-        AccessPolicy.Require(_actor.Current, Capability.UserAdmin);
-        if (id <= 0)
-        {
-            throw new ApplicationValidationException("معرف المستخدم غير صالح.");
+            role = RequireRole(request.Role);
         }
 
-        RequireUsableCycle(cycleCodes);
-        await _store.SetCycleAccessAsync(id, cycleCodes, ct);
+        return await _store.SetDisabledAsync(
+            id, request with { Role = role }, actor.UserId, ct).ConfigureAwait(false);
     }
 
     /// <summary>
@@ -285,39 +335,28 @@ public sealed class UserAdminService : IUserAdminOperations
     /// after the commit, so a failed write never leaves the two secrets apart.
     /// </summary>
     public async Task<PasswordResetResult> ResetPasswordAsync(
-        long id, string newPassword, CancellationToken ct = default)
+        long id, ResetUserPasswordRequest request, CancellationToken ct = default)
     {
         AccessPolicy.Require(_actor.Current, Capability.UserAdmin);
-        if (id <= 0)
-        {
-            throw new ApplicationValidationException("معرف المستخدم غير صالح.");
-        }
-
-        if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < 8)
-        {
-            throw new ApplicationValidationException("كلمة المرور مطلوبة (8 أحرف على الأقل)");
-        }
-
-        IPasswordHasher hasher = _hasher
-            ?? throw new InvalidOperationException("Password hashing is not configured.");
-        string newHash = hasher.Hash(newPassword);
+        ArgumentNullException.ThrowIfNull(request);
+        RequireId(id);
+        RequirePassword(request.NewPassword);
 
         long owner = _keySlot is null
             ? 0
             : await _keySlot.GetOwnerUserIdAsync(ct).ConfigureAwait(false);
-        bool stageOwner = _keySlot is not null && owner == id;
         bool staged = false;
-        await ExecuteAsync(async token =>
+        Func<CancellationToken, Task>? stageWithinUnit = null;
+        if (_keySlot is not null && owner == id)
         {
-            await RequireUserAsync(id, token).ConfigureAwait(false);
-            await _store.ResetPasswordAsync(id, newHash, mustChange: true, token)
-                .ConfigureAwait(false);
-            if (stageOwner)
-            {
-                staged = await _keySlot!.StagePasswordAsync(id, newPassword, token)
-                    .ConfigureAwait(false);
-            }
-        }, ct).ConfigureAwait(false);
+            IDatabaseKeyPasswordSlot keySlot = _keySlot;
+            stageWithinUnit = async token => staged = await keySlot
+                .StagePasswordAsync(id, request.NewPassword, token).ConfigureAwait(false);
+        }
+
+        await _store.ResetPasswordAsync(
+            id, Hash(request.NewPassword), request.ExpectedRevision, _actor.Current.UserId, stageWithinUnit, ct)
+            .ConfigureAwait(false);
 
         bool promoted = false;
         if (staged)
@@ -340,23 +379,116 @@ public sealed class UserAdminService : IUserAdminOperations
             promoted, _keySlot is not null && owner > 0 && owner != id);
     }
 
-    private async Task ExecuteAsync(Func<CancellationToken, Task> work, CancellationToken ct)
+    public async Task RevokeSessionsAsync(long id, CancellationToken ct = default)
     {
-        if (_unit is null)
-        {
-            await work(ct).ConfigureAwait(false);
-            return;
-        }
-
-        await _unit.ExecuteAsync(work, ct).ConfigureAwait(false);
+        AccessPolicy.Require(_actor.Current, Capability.UserAdmin);
+        RequireId(id);
+        await _store.RevokeSessionsAsync(id, _actor.Current.UserId, ct).ConfigureAwait(false);
     }
 
-    private static void RequireUsableCycle(IReadOnlyList<string>? cycleCodes)
+    public async Task<UserAccountHistoryPage> GetHistoryAsync(
+        long id, int page = 1, int pageSize = DefaultHistoryPageSize, CancellationToken ct = default)
     {
-        if (cycleCodes is null || cycleCodes.Count == 0)
+        AccessPolicy.Require(_actor.Current, Capability.UserAdmin);
+        RequireId(id);
+        IUserAccountHistoryReader history = _history
+            ?? throw new InvalidOperationException("Account history is not configured.");
+
+        int resolvedPage = Math.Max(1, page);
+        int resolvedSize = Math.Clamp(pageSize, 1, MaxHistoryPageSize);
+        _ = await _store.GetByIdAsync(id, ct).ConfigureAwait(false)
+            ?? throw new UserAdminException(UserAdminException.UserNotFoundCode, "المستخدم غير موجود");
+
+        IReadOnlyList<UserAccountHistoryEntry> entries = await history
+            .ListAsync(id, resolvedPage, resolvedSize, ct).ConfigureAwait(false);
+        bool hasMore = entries.Count > resolvedSize;
+        return new UserAccountHistoryPage(
+            id,
+            resolvedPage,
+            resolvedSize,
+            hasMore ? entries.Take(resolvedSize).ToArray() : entries,
+            hasMore);
+    }
+
+    private string Hash(string password) =>
+        (_hasher ?? throw new InvalidOperationException("Password hashing is not configured."))
+        .Hash(password);
+
+    /// <summary>Accepts a stored role by its canonical slug; everything else is refused.</summary>
+    private static string RequireRole(string? role) =>
+        Roles.Normalize(role) is { } canonical
+            ? canonical
+            : throw new UserAdminException(
+                UserAdminException.InvalidRoleCode, "الدور غير صالح. اختر أحد الأدوار الأربعة.");
+
+    private static void RequireId(long id)
+    {
+        if (id <= 0)
+        {
+            throw new ApplicationValidationException("معرف المستخدم غير صالح.", "INVALID_USER_ID");
+        }
+    }
+
+    private static string RequireFullName(string? fullName)
+    {
+        string trimmed = (fullName ?? string.Empty).Trim();
+        if (trimmed.Length == 0)
+        {
+            throw new ApplicationValidationException("الاسم الكامل مطلوب", "FULL_NAME_REQUIRED");
+        }
+
+        if (trimmed.Length > AccountIdentifier.MaxLength)
+        {
+            throw new ApplicationValidationException("الاسم الكامل طويل جدًا", "FULL_NAME_TOO_LONG");
+        }
+
+        return trimmed;
+    }
+
+    private static string RequireUserName(string? userName)
+    {
+        string trimmed = (userName ?? string.Empty).Trim();
+        if (trimmed.Length == 0)
+        {
+            throw new ApplicationValidationException("اسم المستخدم مطلوب", "USERNAME_REQUIRED");
+        }
+
+        if (trimmed.Length > AccountIdentifier.MaxLength || trimmed.Any(char.IsWhiteSpace))
+        {
+            throw new ApplicationValidationException("اسم المستخدم غير صالح", "USERNAME_INVALID");
+        }
+
+        return trimmed;
+    }
+
+    private static string? NormalizeEmail(string? email)
+    {
+        string? trimmed = AccountIdentifier.NormalizeOptional(email);
+        if (trimmed is null)
+        {
+            return null;
+        }
+
+        int at = trimmed.IndexOf('@');
+        if (trimmed.Length > AccountIdentifier.MaxLength
+            || at <= 0
+            || at == trimmed.Length - 1
+            || at != trimmed.LastIndexOf('@')
+            || trimmed.Any(char.IsWhiteSpace))
+        {
+            throw new ApplicationValidationException("البريد الإلكتروني غير صالح", "EMAIL_INVALID");
+        }
+
+        // Sign-in matches the email case-insensitively; one stored spelling keeps it reserved.
+        return trimmed.ToLowerInvariant();
+    }
+
+    private static void RequirePassword(string? password)
+    {
+        if (string.IsNullOrWhiteSpace(password) || password.Length < MinPasswordLength)
         {
             throw new ApplicationValidationException(
-                "يجب أن يحتفظ المستخدم بسلك تعليمي واحد على الأقل", "LAST_USABLE_CYCLE");
+                "كلمة المرور مطلوبة (8 أحرف على الأقل)", "PASSWORD_TOO_SHORT");
         }
     }
 }

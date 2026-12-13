@@ -11,6 +11,7 @@
     <ui:PageScaffold.Actions>
       <WrapPanel>
         <Button Style="{StaticResource Ui.Button.ImportData}" Command="{Binding OpenImportCommand}"
+                Visibility="{Binding CanOpenImportCenter, Converter={StaticResource Ui.BoolToVisibility}}"
                 Margin="0,0,8,0" AutomationProperties.Name="استيراد نقط المراقبة المستمرة" />
         <Button Content="تصحيح النقطة المحددة" Command="{Binding BeginCorrectionCommand}"
                 IsEnabled="{Binding CanCorrect}" Margin="0,0,8,0"
@@ -184,7 +185,7 @@
                               IsReadOnly="True"
                               ElementStyle="{StaticResource Ui.Text.Body}" />
           <DataGridTextColumn Header="النقطة"
-                              Binding="{Binding Grade, UpdateSourceTrigger=PropertyChanged, ValidatesOnExceptions=True}"
+                              Binding="{Binding GradeText, UpdateSourceTrigger=PropertyChanged}"
                               IsReadOnly="False" Width="120"
                               ElementStyle="{StaticResource Ui.Cell.Number}">
             <DataGridTextColumn.EditingElementStyle>
@@ -210,6 +211,9 @@
                          GoToPageCommand="{Binding GoToPageCommand}"
                          Visibility="{Binding IsEmpty, Converter={StaticResource Ui.InverseBoolToVisibility}}"
                          AutomationProperties.Name="ترقيم صفحات كشف النقط" />
+        <ui:InfoBar Message="{Binding DraftStatus}"
+                    Visibility="{Binding DraftStatus, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
+                    AutomationProperties.LiveSetting="Polite" Margin="0" />
         <ui:InfoBar Message="{Binding StatusMessage}"
                     Visibility="{Binding StatusMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
                     AutomationProperties.LiveSetting="Polite"

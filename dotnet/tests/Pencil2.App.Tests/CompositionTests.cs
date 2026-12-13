@@ -101,9 +101,13 @@ public sealed class CompositionTests
         Assert.DoesNotContain(typeof(IStudentRepository), sessionParameters);
         Assert.DoesNotContain(typeof(ISchoolIdentityStore), sessionParameters);
 
-        Type[] pageAccessParameters = ConstructorParameterTypes(typeof(RepositoryPageAccessStore));
-        Assert.Single(pageAccessParameters);
-        Assert.Equal(typeof(Func<EfPageRoleAccessRepository>), pageAccessParameters[0]);
+        // ADR 0004: no local page-role store is registered. The fixed role
+        // matrix is the only local authority; only pilot mode adds the
+        // bootstrap-backed PilotPageAccessStore (which can only narrow it).
+        using TestHost host = new();
+        Assert.DoesNotContain(
+            host.Registrations,
+            descriptor => descriptor.ServiceType == typeof(IPageAccessStore));
     }
 
     private static Type[] ConstructorParameterTypes(Type type) =>

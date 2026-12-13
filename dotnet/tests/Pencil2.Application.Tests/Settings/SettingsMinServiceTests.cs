@@ -11,7 +11,7 @@ namespace Pencil2.Application.Tests.Settings;
 
 public sealed class SettingsMinServiceTests
 {
-    private static readonly ActorContext Admin = new(1, "C", new HashSet<string> { Roles.Admin });
+    private static readonly ActorContext Admin = new(1, "C", new HashSet<string> { Roles.Directeur });
 
     private sealed class InMemorySettingsStore : ISettingsStore
     {
@@ -66,8 +66,8 @@ public sealed class SettingsMinServiceTests
     public async Task LevelAgePoliciesRequireWriteCapabilityAndValidJson()
     {
         InMemorySettingsStore store = new();
-        var viewer = new ActorContext(1, CycleCodes.Collegial, new HashSet<string> { Roles.Teacher });
-        SettingsMinService denied = new(store, new StubActorProvider(viewer));
+        var specialiste = new ActorContext(1, CycleCodes.Collegial, new HashSet<string> { Roles.Specialiste });
+        SettingsMinService denied = new(store, new StubActorProvider(specialiste));
         await Assert.ThrowsAsync<AuthorizationException>(() =>
             denied.SetAsync(AllowedSettingsKeys.LevelAgePolicies, "{}"));
 

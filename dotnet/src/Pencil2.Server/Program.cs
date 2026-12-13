@@ -14,6 +14,7 @@ using Pencil2.Infrastructure.Data.StageRules;
 using Pencil2.Infrastructure.Repositories;
 using Pencil2.Server.Endpoints;
 using Pencil2.Server.ImportCenter;
+using Pencil2.Server.Monitoring;
 using Pencil2.Server.Persistence;
 using Pencil2.Server.Reliability;
 using Pencil2.Server.Security;
@@ -138,6 +139,8 @@ builder.Services.AddTransient<IdempotencyEndpointFilter>();
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddProblemDetails();
 AuthEndpointProtection.Add(builder);
+builder.Services.AddMonitoringAuth();
+builder.Services.AddMonitoringMetrics();
 
 WebApplication app = builder.Build();
 
@@ -167,8 +170,11 @@ catch (Exception ex) when (ex is not OperationCanceledException)
 }
 
 AuthEndpointProtection.Use(app);
+app.UseMonitoringMetrics();
 app.UseExceptionHandler();
-app.UseMiddleware<ServerContextMiddleware>();
+app.UseWhen(context => !context.Request.Path.StartsWithSegments("/monitor"),
+    school => school.UseMiddleware<ServerContextMiddleware>());
+app.MapMonitoringConsole();
 
 app.MapHealthEndpoints();
 app.MapAuthEndpoints();
@@ -178,6 +184,7 @@ app.MapStudentAccessOutputEndpoints();
 app.MapSchoolFileEndpoints();
 app.MapInspectorEndpoints();
 app.MapDailyAbsencesEndpoints();
+app.MapPost("/api/v1/drafts/access", DraftAccessEndpoint.OpenAsync);
 app.MapWeeklyAbsenceEndpoints();
 app.MapImportStagingEndpoints();
 app.MapMassarRosterPreviewEndpoints();

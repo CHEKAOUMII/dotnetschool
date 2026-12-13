@@ -20,7 +20,7 @@ public sealed class TimetableSaveServiceTests
     [Fact]
     public async Task MalformedStoredBaselineCannotBeReplacedByAnEditorSave()
     {
-        var fixture = new TestHarness(Roles.Principal, Cycle);
+        var fixture = new TestHarness(Roles.Directeur, Cycle);
         await fixture.DataStore.UpsertAsync(Year, Cycle, "{broken");
         var result = await fixture.Service.SaveAsync(new TimetableSaveRequest(Year, Cycle, CreateValidDocument()));
         Assert.Equal(TimetableSaveStatus.ValidationFailed, result.Status);
@@ -34,7 +34,7 @@ public sealed class TimetableSaveServiceTests
     public async Task StaleTargetOrUnrelatedOldTeacherCannotAuthorizeGradeChanges(string finalKey, int finalId, int claimedOldId)
     {
         var factory = new RecordingGradeFactory();
-        var fixture = new TestHarness(Roles.Principal, Cycle, gradeFactory: factory);
+        var fixture = new TestHarness(Roles.Directeur, Cycle, gradeFactory: factory);
         TimetableDocument baseline = CreateValidDocument();
         var source = baseline.Activities[0].WithTeacher("T1", new TeacherIdentity("T1", 1, "Old", "Old"));
         baseline.Activities = [source];
@@ -54,7 +54,7 @@ public sealed class TimetableSaveServiceTests
     [Fact]
     public async Task ExpectedActorAuthorizationFailureMapsToUnauthorized()
     {
-        var fixture = new TestHarness(Roles.Principal, Cycle,
+        var fixture = new TestHarness(Roles.Directeur, Cycle,
             actorProvider: new ThrowingActorProvider(
                 new AuthorizationException(AuthorizationErrorCodes.AuthRequired, string.Empty)));
 
@@ -70,7 +70,7 @@ public sealed class TimetableSaveServiceTests
     [Fact]
     public async Task UnexpectedActorProviderFailurePropagatesInsteadOfReportingUnauthorized()
     {
-        var fixture = new TestHarness(Roles.Principal, Cycle,
+        var fixture = new TestHarness(Roles.Directeur, Cycle,
             actorProvider: new ThrowingActorProvider(new InvalidOperationException("session store unavailable")));
 
         InvalidOperationException ex = await Assert.ThrowsAsync<InvalidOperationException>(
@@ -84,7 +84,7 @@ public sealed class TimetableSaveServiceTests
     [Fact]
     public async Task UnauthorizedWhenActorLacksTimetableWriteCapability()
     {
-        var fixture = new TestHarness(Roles.Viewer, Cycle);
+        var fixture = new TestHarness(Roles.Specialiste, Cycle);
         var doc = CreateValidDocument();
         var request = new TimetableSaveRequest(Year, Cycle, doc);
 
@@ -98,7 +98,8 @@ public sealed class TimetableSaveServiceTests
     [Fact]
     public async Task UnauthorizedWhenActorCycleMismatchesRequestCycle()
     {
-        var fixture = new TestHarness(Roles.Teacher, CycleCodes.Primary);
+        // Directeur holds TimetableWrite, so the refusal comes from the cycle check.
+        var fixture = new TestHarness(Roles.Directeur, CycleCodes.Primary);
         var doc = CreateValidDocument();
         var request = new TimetableSaveRequest(Year, CycleCodes.Collegial, doc);
 
@@ -110,23 +111,24 @@ public sealed class TimetableSaveServiceTests
     }
 
     [Fact]
-    public async Task AuthorizedWhenBypassActorSavesDifferentCycle()
+    public async Task DirecteurStillCannotSaveADifferentCycleWithoutSelectingIt()
     {
-        var fixture = new TestHarness(Roles.Admin, CycleCodes.Primary);
+        // ADR 0004: no role bypasses the selected cycle, Directeur included.
+        var fixture = new TestHarness(Roles.Directeur, CycleCodes.Primary);
         var doc = CreateValidDocument();
         var request = new TimetableSaveRequest(Year, CycleCodes.Collegial, doc);
 
         var result = await fixture.Service.SaveAsync(request);
 
-        Assert.Equal(TimetableSaveStatus.Saved, result.Status);
-        Assert.True(result.Success);
-        Assert.Equal(1, result.CommittedRevision);
+        Assert.Equal(TimetableSaveStatus.Unauthorized, result.Status);
+        Assert.False(result.Success);
     }
 
     [Fact]
-    public async Task UnauthorizedWhenRedistributionRequestedByTeacher()
+    public async Task UnauthorizedWhenRedistributionRequestedBySurveillant()
     {
-        var fixture = new TestHarness(Roles.Teacher, Cycle);
+        // Surveillant holds TimetableWrite but not the redistribution page.
+        var fixture = new TestHarness(Roles.Surveillant, Cycle);
         var doc = CreateValidDocument();
         var request = new TimetableSaveRequest(Year, Cycle, doc, IsRedistribution: true);
 
@@ -137,9 +139,8 @@ public sealed class TimetableSaveServiceTests
     }
 
     [Theory]
-    [InlineData(Roles.Principal)]
-    [InlineData(Roles.Supervisor)]
-    [InlineData(Roles.AdminAssistant)]
+    [InlineData(Roles.Directeur)]
+    [InlineData(Roles.Censeur)]
     public async Task AuthorizedWhenRedistributionRequestedByAuthorizedStaff(string role)
     {
         var fixture = new TestHarness(role, Cycle);
@@ -155,7 +156,7 @@ public sealed class TimetableSaveServiceTests
     [Fact]
     public async Task ClosedYearWhenAcademicYearIsClosed()
     {
-        var fixture = new TestHarness(Roles.Principal, Cycle, isYearClosed: true);
+        var fixture = new TestHarness(Roles.Directeur, Cycle, isYearClosed: true);
         var doc = CreateValidDocument();
         var request = new TimetableSaveRequest(Year, Cycle, doc);
 
@@ -168,7 +169,7 @@ public sealed class TimetableSaveServiceTests
     [Fact]
     public async Task StaleRevisionWhenExpectedRevisionMismatchesCurrent()
     {
-        var fixture = new TestHarness(Roles.Principal, Cycle);
+        var fixture = new TestHarness(Roles.Directeur, Cycle);
         var initialDoc = CreateValidDocument();
         await fixture.DataStore.UpsertAsync(Year, Cycle, TimetableDocumentCodec.Encode(initialDoc));
         var currentRow = await fixture.DataStore.GetAsync(Year, Cycle);
@@ -193,7 +194,7 @@ public sealed class TimetableSaveServiceTests
     [Fact]
     public async Task StaleRevisionWhenExpectedGenerationIdMismatchesAfterDeleteRecreate()
     {
-        var fixture = new TestHarness(Roles.Principal, Cycle);
+        var fixture = new TestHarness(Roles.Directeur, Cycle);
         var doc = CreateValidDocument();
 
         // 1. Initial save
@@ -218,7 +219,7 @@ public sealed class TimetableSaveServiceTests
     [Fact]
     public async Task ValidationFailedWhenCandidateDocumentHasBlockingViolations()
     {
-        var fixture = new TestHarness(Roles.Principal, Cycle);
+        var fixture = new TestHarness(Roles.Directeur, Cycle);
         var doc = new TimetableDocument();
         var span = TimetableSpan.Create("الاثنين", DayPeriod.Morning, "H1", 2);
         // Double-book teacher T1 at the same span
@@ -240,7 +241,7 @@ public sealed class TimetableSaveServiceTests
     [Fact]
     public async Task SavedAdvancesRevisionAndPreservesGenerationId()
     {
-        var fixture = new TestHarness(Roles.Principal, Cycle);
+        var fixture = new TestHarness(Roles.Directeur, Cycle);
         var doc1 = CreateValidDocument("TCSF-1");
 
         // First save -> revision 1
@@ -264,7 +265,7 @@ public sealed class TimetableSaveServiceTests
     [Fact]
     public async Task AuditFailedWhenAuditSinkThrows()
     {
-        var fixture = new TestHarness(Roles.Principal, Cycle, failAudit: true);
+        var fixture = new TestHarness(Roles.Directeur, Cycle, failAudit: true);
         var doc = CreateValidDocument();
         var request = new TimetableSaveRequest(Year, Cycle, doc);
 
@@ -281,7 +282,7 @@ public sealed class TimetableSaveServiceTests
     public async Task GradeRollbackAndEmptyAuthorizationMessagesReturnCleanArabicWithoutRawLeaks()
     {
         List<Exception> captured = [];
-        var actor = new ActorContext(1, Cycle, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Principal });
+        var actor = new ActorContext(1, Cycle, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur });
         var store = new MemoryTimetableStore();
         var service = new TimetableSaveService(
             new FakeUnitOfWork(),
@@ -315,7 +316,7 @@ public sealed class TimetableSaveServiceTests
     [Fact]
     public async Task ParticipantHookExecutesWithinSaveWorkflow()
     {
-        var fixture = new TestHarness(Roles.Principal, Cycle);
+        var fixture = new TestHarness(Roles.Directeur, Cycle);
         var doc = CreateValidDocument();
         var participant = new RecordingParticipant();
 
@@ -332,7 +333,7 @@ public sealed class TimetableSaveServiceTests
     [Fact]
     public async Task PendingGradeSyncWithoutConfiguredParticipantCannotBeSilentlySaved()
     {
-        var fixture = new TestHarness(Roles.Principal, Cycle);
+        var fixture = new TestHarness(Roles.Directeur, Cycle);
         TimetableGradeSyncIntent intent = TimetableGradeSyncIntent.Create(
             "TCSF-1", "MATH", "T1", "T2", [1], recordsCount: 1);
         var workspace = new TimetableWorkspace(new TimetableValidator(), Year, Cycle);
@@ -350,7 +351,8 @@ public sealed class TimetableSaveServiceTests
     [Fact]
     public async Task CallerCannotWeakenPersistedSchoolRulesThroughOrdinarySave()
     {
-        var fixture = new TestHarness(Roles.Teacher, Cycle);
+        // Surveillant holds TimetableWrite but not RuleEdit.
+        var fixture = new TestHarness(Roles.Surveillant, Cycle);
         TimetableValidationPolicy schoolPolicy = new(maxDailyPeriodsPerClass: 5);
         await fixture.DataStore.UpsertAsync(Year, Cycle, TimetableDocumentCodec.Encode(new TimetableDocument()),
             expectedRevision: null, policyJson: schoolPolicy.ToJson());
@@ -367,8 +369,8 @@ public sealed class TimetableSaveServiceTests
     }
 
     [Theory]
-    [InlineData(Roles.Teacher, TimetableSaveStatus.Unauthorized)]
-    [InlineData(Roles.Principal, TimetableSaveStatus.Saved)]
+    [InlineData(Roles.Specialiste, TimetableSaveStatus.Unauthorized)]
+    [InlineData(Roles.Directeur, TimetableSaveStatus.Saved)]
     public async Task ExplicitSchoolRuleChangeRequiresRuleEdit(string role, TimetableSaveStatus expected)
     {
         var fixture = new TestHarness(role, Cycle);
@@ -392,7 +394,7 @@ public sealed class TimetableSaveServiceTests
     [Fact]
     public async Task UnreadableSchoolRulesCannotFallBackToPermissiveDefaults()
     {
-        var fixture = new TestHarness(Roles.Principal, Cycle);
+        var fixture = new TestHarness(Roles.Directeur, Cycle);
         await fixture.DataStore.UpsertAsync(Year, Cycle, TimetableDocumentCodec.Encode(new TimetableDocument()),
             expectedRevision: null, policyJson: "{broken");
 
@@ -412,7 +414,7 @@ public sealed class TimetableSaveServiceTests
           "T3":{"الثلاثاء":{"morning":{"H1":{"subject":"Math","students":"C2","room":"R3","custom":{"keep":true}}}}}
         }}
         """;
-        var fixture = new TestHarness(Roles.Principal, Cycle);
+        var fixture = new TestHarness(Roles.Directeur, Cycle);
         await fixture.DataStore.UpsertAsync(Year, Cycle, legacy);
         TimetableDataRow stored = Assert.IsType<TimetableDataRow>(await fixture.DataStore.GetAsync(Year, Cycle));
         var workspace = new TimetableWorkspace(new TimetableValidator(), Year, Cycle);
@@ -432,7 +434,7 @@ public sealed class TimetableSaveServiceTests
     [Fact]
     public async Task EmptyWorkspaceCanCreateItsFirstSavedTimetableThroughTheExitGuard()
     {
-        var fixture = new TestHarness(Roles.Principal, Cycle);
+        var fixture = new TestHarness(Roles.Directeur, Cycle);
         var session = new TimetableWorkspaceSession(new TimetableValidator(), fixture.Service, fixture.DataStore);
         ITimetableWorkspace workspace = await session.GetOrLoadWorkspaceAsync(Year, Cycle);
         Assert.Equal(0, workspace.CurrentRevision);
@@ -450,7 +452,7 @@ public sealed class TimetableSaveServiceTests
     [Fact]
     public async Task NewlyIntroducedOtherCycleConflictCannotBeGrandfatheredAtSave()
     {
-        var fixture = new TestHarness(Roles.Principal, Cycle);
+        var fixture = new TestHarness(Roles.Directeur, Cycle);
         await fixture.DataStore.UpsertAsync(Year, Cycle, TimetableDocumentCodec.Encode(CreateValidDocument()));
         var session = new TimetableWorkspaceSession(new TimetableValidator(), fixture.Service, fixture.DataStore);
         ITimetableWorkspace workspace = await session.GetOrLoadWorkspaceAsync(Year, Cycle);
@@ -469,7 +471,7 @@ public sealed class TimetableSaveServiceTests
     [Fact]
     public async Task ActualPreexistingExternalConflictAllowsUnrelatedNonWorseningEdit()
     {
-        var fixture = new TestHarness(Roles.Principal, Cycle);
+        var fixture = new TestHarness(Roles.Directeur, Cycle);
         await fixture.DataStore.UpsertAsync(Year, Cycle, TimetableDocumentCodec.Encode(CreateValidDocument()));
         await fixture.DataStore.UpsertAsync(Year, CycleCodes.Collegial, TimetableDocumentCodec.Encode(CreateValidDocument("OtherCycleClass")));
         var session = new TimetableWorkspaceSession(new TimetableValidator(), fixture.Service, fixture.DataStore);
@@ -487,7 +489,7 @@ public sealed class TimetableSaveServiceTests
     [Fact]
     public async Task UnreadableOtherCycleBlocksNewBookingButPermitsDeletingAnExistingLesson()
     {
-        var fixture = new TestHarness(Roles.Principal, Cycle);
+        var fixture = new TestHarness(Roles.Directeur, Cycle);
         await fixture.DataStore.UpsertAsync(Year, CycleCodes.Collegial, "{broken");
         TimetableSaveResult newBooking = await fixture.Service.SaveAsync(new TimetableSaveRequest(Year, Cycle, CreateValidDocument()));
         Assert.Equal(TimetableSaveStatus.ValidationFailed, newBooking.Status);

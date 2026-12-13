@@ -64,25 +64,8 @@ public static class AppComposition
         services.AddSingleton<AppSession>(sp =>
         {
             PilotSessionState? pilotSession = sp.GetService<PilotSessionState>();
-            Func<long, Task<IReadOnlyList<string>>> loadCycleAccess;
-            if (pilotSession is { IsPilotMode: true })
-            {
-                loadCycleAccess = _ => Task.FromResult(pilotSession.AllowedCycles);
-            }
-            else
-            {
-                IDbContextFactory<Pencil2DbContext> factory = sp.GetRequiredService<IDbContextFactory<Pencil2DbContext>>();
-                loadCycleAccess = async userId =>
-                {
-                    await using Pencil2DbContext db = await factory.CreateDbContextAsync().ConfigureAwait(false);
-                    return await db.UserCycleAccess.AsNoTracking().Where(a => a.UserId == userId)
-                        .Select(a => a.CycleCode).ToListAsync().ConfigureAwait(false);
-                };
-            }
-
             var session = new AppSession(
                 sp.GetRequiredService<SessionContext>(),
-                loadCycleAccess,
                 () => sp.GetRequiredService<IStudentRepository>(),
                 sp.GetService<TimeProvider>() ?? TimeProvider.System,
                 sp.GetService<Pencil2.Application.Calendar.ISchoolCalendar>(),
@@ -125,8 +108,9 @@ public static class AppComposition
         services.AddTransient<Pencil2.Application.Calendar.SchoolCalendarService>();
         services.AddSingleton<StartupCoordinator>();
         services.AddSingleton<IFirstRunSetup, FirstRunSetupService>();
-        services.AddSingleton<IPageAccessStore>(sp =>
-            new RepositoryPageAccessStore(() => sp.GetRequiredService<EfPageRoleAccessRepository>()));
+        // No local IPageAccessStore: the fixed role matrix (ADR 0004) is the only
+        // local authority. Pilot mode registers PilotPageAccessStore, which
+        // narrows the matrix from the server bootstrap for the signed-in role.
 
         // Real, persistence-backed application services.
         services.AddTransient<StudentQueryService>();
@@ -224,7 +208,7 @@ public static class AppComposition
         services.AddTransient<Pencil2.Application.Teachers.TeacherProfileService>();
         services.AddTransient<Pencil2.Application.Teachers.TeacherTeachingDataService>();
 
-        // Reference-data reads/writes + the admin/principal edit gate (Tasks 6/7).
+        // Reference-data reads/writes and the RuleEdit gate.
         services.AddReferenceDataServices();
 
         // Services over ports with no adapter yet (fail closed).
@@ -341,6 +325,12 @@ public static class AppComposition
                 switchGate: sp.GetService<ISessionSwitchGate>());
         });
         services.AddTransient<Pencil2.App.ImportCenter.ImportCenterViewModel>();
+        services.AddSingleton(sp =>
+        {
+            var handoff = new Pencil2.App.ImportCenter.StudentAccessCodesHandoffStore();
+            sp.GetRequiredService<AppSession>().ContextChanged += handoff.ClearAll;
+            return handoff;
+        });
         services.AddTransient<Pencil2.App.ImportCenter.PilotMassarRosterPreviewViewModel>();
         services.AddTransient<Pencil2.App.Absences.DailyAbsencesViewModel>();
 
@@ -404,7 +394,11 @@ public static class AppComposition
                 sp.GetRequiredService<IUserAdminOperations>(),
                 sp.GetRequiredService<IUserPrompts>(),
                 sp.GetRequiredService<ICommandErrorSink>(),
-                sp.GetService<IMessageService>()));
+                sp.GetService<IMessageService>(),
+                sp.GetService<IActorProvider>(),
+                sp.GetService<PilotSessionState>(),
+                sp.GetService<SessionContext>(),
+                () => sp.GetService<PilotSessionState>()?.Bootstrap?.RoleLabels));
 
         services.AddSingleton<IPilotStudentManagementGateway, PilotStudentManagementGateway>();
         services.AddTransient<PilotStudentRepository>();

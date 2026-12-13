@@ -66,6 +66,105 @@ public static class MovementTypeCodes
 }
 
 /// <summary>
+/// The one chronology every student-movement writer uses: movements order by
+/// (<see cref="StudentMovement.MovementDate"/>, <see cref="StudentMovement.Id"/>) ascending and the
+/// latest movement is the maximum. The movement Id is the same-day tie-breaker, matching the
+/// historical movement-correction workflow, so a movement recorded later on the same day wins
+/// over an earlier same-day movement. Callers must scope the movement collection to one student
+/// record (same student, data school year and education cycle); <c>IsLatest*</c> additionally
+/// filters to the candidate's own scope. Soft-deleted movements never count.
+/// Status and section are separate projections: a status-bearing movement (one with a
+/// <see cref="MovementTypeCodes.ResultingStatus"/>) can only be superseded by a later
+/// status-bearing movement, and a section-bearing internal movement (one carrying a target
+/// section) only by a later section-bearing one. An unrelated later event therefore does not
+/// suppress a valid status or section change, and an older out-of-order entry is recorded in
+/// history without overwriting a newer roster state.
+/// </summary>
+public static class StudentMovementChronology
+{
+    public static int Compare(StudentMovement left, StudentMovement right)
+    {
+        ArgumentNullException.ThrowIfNull(left);
+        ArgumentNullException.ThrowIfNull(right);
+        int byDate = left.MovementDate.CompareTo(right.MovementDate);
+        return byDate != 0 ? byDate : left.Id.CompareTo(right.Id);
+    }
+
+    /// <summary>Latest live movement of any type in <paramref name="movements"/>, or null.</summary>
+    public static StudentMovement? LatestMovement(IEnumerable<StudentMovement> movements) =>
+        Latest(movements, static _ => true);
+
+    /// <summary>Latest live status-bearing movement, or null.</summary>
+    public static StudentMovement? LatestStatusMovement(IEnumerable<StudentMovement> movements) =>
+        Latest(movements, IsStatusBearing);
+
+    /// <summary>Latest live section-bearing movement, or null.</summary>
+    public static StudentMovement? LatestSectionMovement(IEnumerable<StudentMovement> movements) =>
+        Latest(movements, IsSectionBearing);
+
+    public static bool IsLatestMovement(StudentMovement candidate, IEnumerable<StudentMovement> movements) =>
+        IsLatest(candidate, movements, static _ => true);
+
+    public static bool IsLatestStatusMovement(StudentMovement candidate, IEnumerable<StudentMovement> movements) =>
+        IsLatest(candidate, movements, IsStatusBearing);
+
+    public static bool IsLatestSectionMovement(StudentMovement candidate, IEnumerable<StudentMovement> movements) =>
+        IsLatest(candidate, movements, IsSectionBearing);
+
+    public static bool IsStatusBearing(StudentMovement movement)
+    {
+        ArgumentNullException.ThrowIfNull(movement);
+        return MovementTypeCodes.ResultingStatus(movement.MovementType) is not null;
+    }
+
+    public static bool IsSectionBearing(StudentMovement movement)
+    {
+        ArgumentNullException.ThrowIfNull(movement);
+        return movement.MovementType == MovementType.Internal && movement.ToSection is not null;
+    }
+
+    private static StudentMovement? Latest(
+        IEnumerable<StudentMovement> movements, Func<StudentMovement, bool> predicate)
+    {
+        ArgumentNullException.ThrowIfNull(movements);
+        StudentMovement? latest = null;
+        foreach (StudentMovement movement in movements)
+        {
+            if (movement.DeletedAt is not null || !predicate(movement))
+            {
+                continue;
+            }
+
+            if (latest is null || Compare(movement, latest) > 0)
+            {
+                latest = movement;
+            }
+        }
+
+        return latest;
+    }
+
+    private static bool IsLatest(
+        StudentMovement candidate, IEnumerable<StudentMovement> movements, Func<StudentMovement, bool> predicate)
+    {
+        ArgumentNullException.ThrowIfNull(candidate);
+        ArgumentNullException.ThrowIfNull(movements);
+        if (candidate.DeletedAt is not null || !predicate(candidate))
+        {
+            return false;
+        }
+
+        StudentMovement? latest = Latest(
+            movements.Where(movement => movement.StudentId == candidate.StudentId
+                && string.Equals(movement.SchoolYear, candidate.SchoolYear, StringComparison.Ordinal)
+                && string.Equals(movement.CycleCode, candidate.CycleCode, StringComparison.Ordinal)),
+            predicate);
+        return latest is not null
+            && (ReferenceEquals(latest, candidate) || (candidate.Id > 0 && latest.Id == candidate.Id));
+    }
+}
+
+/// <summary>
 /// Student movement (arrival / departure / internal transfer / status change).
 /// Composite owner FK: (student_id, cycle_code) referencing the student row.
 /// </summary>

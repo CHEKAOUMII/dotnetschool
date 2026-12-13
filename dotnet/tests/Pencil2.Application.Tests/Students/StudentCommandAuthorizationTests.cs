@@ -7,13 +7,17 @@ using Xunit;
 
 namespace Pencil2.Application.Tests.Students;
 
-/// <summary>Task 9: every student write fails closed for a viewer before touching the repository.</summary>
+/// <summary>
+/// Task 9 + ADR 0004: every student write fails closed before touching the
+/// repository. Every stored role now holds StudentsWrite, so the fail-closed
+/// actors are retired slugs (<c>viewer</c>/<c>teacher</c>), which receive nothing.
+/// </summary>
 public sealed class StudentCommandAuthorizationTests
 {
     private static readonly StudentCommandService Viewer = new(
         new ThrowingStudentRepository(),
         new StubActorProvider(new ActorContext(
-            9, "C", new HashSet<string>(StringComparer.Ordinal) { Roles.Viewer })),
+            9, "C", new HashSet<string>(StringComparer.Ordinal) { "viewer" })),
         new StubUnitOfWork());
 
     private static CreateStudentRequest NewStudent() =>
@@ -37,12 +41,12 @@ public sealed class StudentCommandAuthorizationTests
     }
 
     [Fact]
-    public async Task TeacherCannotCreateAStudent()
+    public async Task RetiredTeacherRoleCannotCreateAStudent()
     {
         StudentCommandService teacher = new(
             new ThrowingStudentRepository(),
             new StubActorProvider(new ActorContext(
-                9, "C", new HashSet<string>(StringComparer.Ordinal) { Roles.Teacher })),
+                9, "C", new HashSet<string>(StringComparer.Ordinal) { "teacher" })),
             new StubUnitOfWork());
 
         await AssertForbidden(() => teacher.CreateAsync(NewStudent()));
@@ -54,7 +58,7 @@ public sealed class StudentCommandAuthorizationTests
         StudentCommandService viewer = new(
             new ThrowingStudentRepository(),
             new StubActorProvider(new ActorContext(
-                9, string.Empty, new HashSet<string>(StringComparer.Ordinal) { Roles.Viewer })),
+                9, string.Empty, new HashSet<string>(StringComparer.Ordinal) { "viewer" })),
             new StubUnitOfWork());
 
         AuthorizationException error = await Assert.ThrowsAsync<AuthorizationException>(

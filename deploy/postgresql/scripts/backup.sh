@@ -60,6 +60,48 @@ fi
 
 cd "${DEPLOY_DIR}"
 
+# Only aggregate status leaves the backup directory. The operator provisions a
+# separate private directory, never the archive volume, for read-only consumers.
+evidence_dir="${PENCIL2_MONITORING_DIR:-}"
+started_at="$(date -u +%FT%TZ)"
+stage=local
+publish_evidence() {
+    [[ -n "${evidence_dir}" ]] || return 0
+    local name="$1" status="$2" extra="" temp
+    if [[ "$name" == job ]]; then
+        extra=",\"startedAtUtc\":\"$started_at\""
+    fi
+    temp="$(mktemp "${evidence_dir}/.status.XXXXXXXX")" || return 1
+    if printf '{"status":"%s","measuredAtUtc":"%s"%s}\n' "$status" "$(date -u +%FT%TZ)" "$extra" > "$temp" &&
+        chmod 640 "$temp" && mv -fT "$temp" "${evidence_dir}/$name.json"; then
+        return 0
+    fi
+    rm -f -- "$temp"
+    return 1
+}
+
+record_evidence() {
+    publish_evidence "$@" || echo "WARNING: cannot publish $1 monitoring evidence." >&2
+}
+
+finish_backup() {
+    local result=$?
+    if (( result != 0 )); then
+        if [[ "$stage" == local || "$stage" == external ]]; then
+            record_evidence "$stage" failed
+        fi
+        record_evidence job failed
+    else
+        record_evidence job ok
+    fi
+    if [[ -n "$WORK_DIR" ]]; then
+        rm -rf -- "$WORK_DIR"
+    fi
+    return "$result"
+}
+WORK_DIR=""
+trap finish_backup EXIT
+
 : "${POSTGRES_DB:?POSTGRES_DB must be set}"
 : "${POSTGRES_USER:?POSTGRES_USER must be set}"
 : "${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}"
@@ -119,15 +161,14 @@ mkdir -p "${BACKUP_DIR}"
 chmod 700 "${BACKUP_DIR}"
 exec 9<"${BACKUP_DIR}"
 if ! flock -n 9; then
+    # A second invocation must not overwrite the active job's evidence.
+    trap - EXIT
     echo "ERROR: Another Pencil2 backup is already in progress." >&2
     exit 1
 fi
 
+record_evidence job running
 WORK_DIR="$(mktemp -d "${BACKUP_DIR}/.backup.XXXXXXXX")"
-cleanup() {
-    rm -rf "${WORK_DIR}"
-}
-trap cleanup EXIT
 
 TIMESTAMP="$(date -u +%Y%m%dT%H%M%S.%NZ)"
 ARCHIVE_NAME="pencil2_${POSTGRES_DB}_${TIMESTAMP}.dump.age"
@@ -155,6 +196,8 @@ fi
 )
 mv -T "${TMP_ARCHIVE}" "${FINAL_ARCHIVE}"
 mv -T "${TMP_ARCHIVE}.sha256" "${FINAL_MANIFEST}"
+record_evidence local ok
+stage=external
 
 echo "[$(date -u +%FT%TZ)] Created ${FINAL_ARCHIVE} ($(wc -c < "${FINAL_ARCHIVE}") bytes)"
 
@@ -234,6 +277,11 @@ sync_morocco_offsite() {
 }
 
 sync_morocco_offsite "${FINAL_ARCHIVE}" "${FINAL_MANIFEST}"
+stage=retention
+if [[ "${MOROCCO_SYNC_MODE}" != none ]]; then
+    record_evidence external ok
+    record_evidence last-external-success ok
+fi
 
 # Rotate local archives only after the selected off-host copy verifies. A failed
 # transfer leaves retention unchanged and the backup command exits non-zero.

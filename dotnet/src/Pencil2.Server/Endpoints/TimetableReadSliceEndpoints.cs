@@ -58,8 +58,9 @@ public static class TimetableReadSliceEndpoints
             return BadRequest(httpContext, "INVALID_VIEW_KIND", "The viewKind query parameter must be 'section', 'teacher', or 'room'.");
         }
 
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, role, TimetablePageKey, ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            role,
+            TimetablePageKey);
 
         string subPageKey = normalizedViewKind switch
         {
@@ -67,8 +68,9 @@ public static class TimetableReadSliceEndpoints
             TimetableReadScopeKinds.Room => TimetableRoomsPageKey,
             _ => TimetableStudentsPageKey,
         };
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, role, subPageKey, ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            role,
+            subPageKey);
 
         TimetableDataRow? row;
         await using (Pencil2DbContext db = await dbFactory.CreateDbContextAsync(ct).ConfigureAwait(false))

@@ -35,7 +35,7 @@ public sealed class GradeTeacherCorrectionUiTests
         public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
     }
 
-    private sealed class Session(string year = HistoricalYear, string role = Roles.Admin) : ICorrectionSession
+    private sealed class Session(string year = HistoricalYear, string role = Roles.Directeur) : ICorrectionSession
     {
         public ActorContext Current { get; set; } = new(10, Cycle, new HashSet<string> { role });
         public CorrectionSessionStamp CorrectionStamp { get; set; } = new(1, 1, year);
@@ -129,7 +129,7 @@ public sealed class GradeTeacherCorrectionUiTests
 
     private sealed class Harness : IDisposable
     {
-        public Harness(string year = HistoricalYear, string role = Roles.Admin)
+        public Harness(string year = HistoricalYear, string role = Roles.Directeur)
         {
             Clock = new FixedClock();
             Actor = new Session(year, role);
@@ -171,7 +171,7 @@ public sealed class GradeTeacherCorrectionUiTests
     [Fact]
     public async Task CanCorrectTeacherRequiresManagerAndHistoricalYearAndSelectedRow()
     {
-        using var harness = new Harness(HistoricalYear, Roles.Admin);
+        using var harness = new Harness(HistoricalYear, Roles.Directeur);
         await harness.InitializeAndSelectRowAsync();
 
         Assert.True(harness.Vm.CanCorrectTeacher);
@@ -181,12 +181,12 @@ public sealed class GradeTeacherCorrectionUiTests
         Assert.False(harness.Vm.CanCorrectTeacher);
 
         // Teacher role disables
-        using var teacherHarness = new Harness(HistoricalYear, Roles.Teacher);
+        using var teacherHarness = new Harness(HistoricalYear, Roles.Censeur);
         await teacherHarness.InitializeAndSelectRowAsync();
         Assert.False(teacherHarness.Vm.CanCorrectTeacher);
 
         // Current year disables
-        using var currentYearHarness = new Harness(CurrentYear, Roles.Admin);
+        using var currentYearHarness = new Harness(CurrentYear, Roles.Directeur);
         await currentYearHarness.InitializeAndSelectRowAsync();
         Assert.False(currentYearHarness.Vm.CanCorrectTeacher);
     }
@@ -194,7 +194,7 @@ public sealed class GradeTeacherCorrectionUiTests
     [Fact]
     public async Task BeginTeacherCorrectionLoadsEligibleTeachersAndOpensEditor()
     {
-        using var harness = new Harness(HistoricalYear, Roles.Admin);
+        using var harness = new Harness(HistoricalYear, Roles.Directeur);
         await harness.InitializeAndSelectRowAsync();
 
         await harness.Vm.BeginTeacherCorrectionCommand.ExecuteAsync(null);
@@ -211,7 +211,7 @@ public sealed class GradeTeacherCorrectionUiTests
     [Fact]
     public async Task ConfirmingWithReasonExecutesCorrectionAndReloads()
     {
-        using var harness = new Harness(HistoricalYear, Roles.Admin);
+        using var harness = new Harness(HistoricalYear, Roles.Directeur);
         await harness.InitializeAndSelectRowAsync();
         await harness.Vm.BeginTeacherCorrectionCommand.ExecuteAsync(null);
 
@@ -234,7 +234,7 @@ public sealed class GradeTeacherCorrectionUiTests
     [Fact]
     public async Task BlankReasonOrCancellationAbortsWithoutWrite()
     {
-        using var harness = new Harness(HistoricalYear, Roles.Admin);
+        using var harness = new Harness(HistoricalYear, Roles.Directeur);
         await harness.InitializeAndSelectRowAsync();
         await harness.Vm.BeginTeacherCorrectionCommand.ExecuteAsync(null);
 
@@ -262,7 +262,7 @@ public sealed class GradeTeacherCorrectionUiTests
     [Fact]
     public async Task ContextDriftDuringConfirmationModalAbortsCorrection()
     {
-        using var harness = new Harness(HistoricalYear, Roles.Admin);
+        using var harness = new Harness(HistoricalYear, Roles.Directeur);
         await harness.InitializeAndSelectRowAsync();
         await harness.Vm.BeginTeacherCorrectionCommand.ExecuteAsync(null);
 
@@ -284,7 +284,7 @@ public sealed class GradeTeacherCorrectionUiTests
     [Fact]
     public async Task ProposalDriftDuringConfirmationModalAbortsCorrection()
     {
-        using var harness = new Harness(HistoricalYear, Roles.Admin);
+        using var harness = new Harness(HistoricalYear, Roles.Directeur);
         await harness.InitializeAndSelectRowAsync();
         await harness.Vm.BeginTeacherCorrectionCommand.ExecuteAsync(null);
 
@@ -307,7 +307,7 @@ public sealed class GradeTeacherCorrectionUiTests
     [Fact]
     public async Task LogoutDuringConfirmationModalAbortsCorrection()
     {
-        using var harness = new Harness(HistoricalYear, Roles.Admin);
+        using var harness = new Harness(HistoricalYear, Roles.Directeur);
         await harness.InitializeAndSelectRowAsync();
         await harness.Vm.BeginTeacherCorrectionCommand.ExecuteAsync(null);
 
@@ -316,7 +316,7 @@ public sealed class GradeTeacherCorrectionUiTests
 
         harness.Messages.DuringDialog = () =>
         {
-            harness.Actor.Current = new ActorContext(99, Cycle, new HashSet<string> { Roles.Admin });
+            harness.Actor.Current = new ActorContext(99, Cycle, new HashSet<string> { Roles.Directeur });
         };
 
         await editor.ConfirmCommand.ExecuteAsync(null);
@@ -328,7 +328,7 @@ public sealed class GradeTeacherCorrectionUiTests
     [Fact]
     public async Task DisposalInvalidatesTeacherCorrection()
     {
-        var harness = new Harness(HistoricalYear, Roles.Admin);
+        var harness = new Harness(HistoricalYear, Roles.Directeur);
         await harness.InitializeAndSelectRowAsync();
         Assert.True(harness.Vm.CanCorrectTeacher);
 
@@ -357,7 +357,7 @@ public sealed class GradeTeacherCorrectionUiTests
     {
         WpfTestApp.Run(() =>
         {
-            var harness = new Harness(HistoricalYear, Roles.Admin);
+            var harness = new Harness(HistoricalYear, Roles.Directeur);
             harness.InitializeAndSelectRowAsync().GetAwaiter().GetResult();
             harness.Vm.BeginTeacherCorrectionCommand.ExecuteAsync(null).GetAwaiter().GetResult();
 

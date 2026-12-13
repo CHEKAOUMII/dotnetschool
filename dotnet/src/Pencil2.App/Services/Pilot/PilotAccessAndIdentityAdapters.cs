@@ -32,7 +32,7 @@ public sealed class PilotPageAccessStore(PilotSessionState sessionState) : IPage
                 new Dictionary<string, IReadOnlyList<string>>(StringComparer.OrdinalIgnoreCase));
         }
 
-        string resolvedRole = Roles.ResolveRole(bootstrap.Role);
+        string resolvedRole = Roles.Normalize(bootstrap.Role) ?? string.Empty;
         HashSet<string> allowedPages = new(
             bootstrap.AllowedPages.Select(PageRegistry.NormalizePageId),
             StringComparer.OrdinalIgnoreCase);

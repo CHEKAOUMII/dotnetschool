@@ -303,7 +303,7 @@ public sealed class StudentListFilteringTests
 
 public sealed class StudentListQueryServiceTests
 {
-    private static readonly ActorContext Actor = new(7, "C", new HashSet<string> { "admin" });
+    private static readonly ActorContext Actor = new(7, "C", new HashSet<string> { "directeur" });
     private static readonly StubActorProvider Provider = new(Actor);
 
     [Fact]

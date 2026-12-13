@@ -80,23 +80,17 @@ public sealed class TimetableSaveService : ITimetableSaveService
             return TimetableSaveResult.Unauthorized("ليست لديك صلاحية تعديل وحفظ جدول الحصص.");
         }
 
-        // 2. Enforce cycle binding unless in a bypass role
-        bool isBypass = actor.Roles.Any(r =>
-            string.Equals(r, Roles.Admin, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(r, Roles.Developer, StringComparison.OrdinalIgnoreCase));
-
-        if (!isBypass)
+        // 2. Enforce cycle binding for every role: no role may write outside its
+        // selected education cycle.
+        if (string.IsNullOrWhiteSpace(actor.CycleCode))
         {
-            if (string.IsNullOrWhiteSpace(actor.CycleCode))
-            {
-                return TimetableSaveResult.Unauthorized("يجب تحديد السلك التعليمي للمستخدم قبل حفظ جدول الحصص.");
-            }
+            return TimetableSaveResult.Unauthorized("يجب تحديد السلك التعليمي للمستخدم قبل حفظ جدول الحصص.");
+        }
 
-            if (!string.Equals(actor.CycleCode.Trim(), request.CycleCode.Trim(), StringComparison.OrdinalIgnoreCase))
-            {
-                return TimetableSaveResult.Unauthorized(
-                    $"سلك المستخدم '{actor.CycleCode}' لا يطابق السلك المستهدف '{request.CycleCode}'.");
-            }
+        if (!string.Equals(actor.CycleCode.Trim(), request.CycleCode.Trim(), StringComparison.OrdinalIgnoreCase))
+        {
+            return TimetableSaveResult.Unauthorized(
+                $"سلك المستخدم '{actor.CycleCode}' لا يطابق السلك المستهدف '{request.CycleCode}'.");
         }
 
         // 3. Enforce page permission for redistribution if applicable

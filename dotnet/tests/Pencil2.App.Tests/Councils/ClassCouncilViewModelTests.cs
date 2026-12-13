@@ -168,7 +168,7 @@ public sealed class ClassCouncilViewModelTests
     {
         sink = new RecordingErrorSink();
         var clock = new FixedClock();
-        var actor = new StubActor(new ActorContext(1, Cycle, new HashSet<string> { Roles.Principal }, Username: "principal"));
+        var actor = new StubActor(new ActorContext(1, Cycle, new HashSet<string> { Roles.Directeur }, Username: "principal"));
         var students = new[]
         {
             new Student { Id = 1, Code = "S1", FullName = "أحمد", Section = "2BACSPF-1", Level = "2BAC", SchoolYear = SchoolYear, CycleCode = Cycle, Status = StudentStatus.Active },

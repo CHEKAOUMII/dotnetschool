@@ -16,10 +16,10 @@ public sealed class SchoolCalendarServiceTests
     private static readonly DateTime Now = new(2026, 10, 28, 12, 0, 0, DateTimeKind.Utc);
 
     private static ActorContext PrincipalActor() =>
-        new(7, CycleCodes.Collegial, new HashSet<string>(StringComparer.Ordinal) { Roles.Principal });
+        new(7, CycleCodes.Collegial, new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur });
 
     private static ActorContext ViewerActor() =>
-        new(9, CycleCodes.Collegial, new HashSet<string>(StringComparer.Ordinal) { Roles.Viewer });
+        new(9, CycleCodes.Collegial, new HashSet<string>(StringComparer.Ordinal) { Roles.Specialiste });
 
     private sealed class FixedClock : TimeProvider
     {

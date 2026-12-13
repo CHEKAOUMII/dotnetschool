@@ -7,7 +7,7 @@
   <ui:PageScaffold Title="هوية المؤسسة"
                    Subtitle="بيانات المؤسسة والشعارات التي تظهر في الوثائق والتقارير الرسمية">
     <ui:PageScaffold.Actions>
-      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+      <WrapPanel VerticalAlignment="Center">
         <Border Style="{StaticResource Ui.Chip.Warning}"
                 Visibility="{Binding IsDirty, Converter={StaticResource Ui.BoolToVisibility}}"
                 Margin="0,0,8,0"
@@ -36,7 +36,7 @@
             <TextBlock Text="حفظ" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-      </StackPanel>
+      </WrapPanel>
     </ui:PageScaffold.Actions>
 
     <ui:StateView IsBusy="{Binding IsBusy}"

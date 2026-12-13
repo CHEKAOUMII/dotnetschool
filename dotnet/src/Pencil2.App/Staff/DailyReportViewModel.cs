@@ -151,7 +151,10 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
         PrintCommand = _printCommand;
         _saveNoteCommand = GuardedCommand(ct => SaveNoteAsync(ct), () => !IsBusy && CanWrite);
         SaveNoteCommand = _saveNoteCommand;
-        _cancelNoteCommand = GuardedSyncCommand(ResetNote, () => !IsBusy);
+        _cancelNoteCommand = GuardedCommand(async ct =>
+        {
+            if (await MayReplaceNoteAsync(ct)) { ResetNote(); }
+        }, () => !IsBusy);
         CancelNoteCommand = _cancelNoteCommand;
         _editNoteCommand = GuardedCommand<DailyReportTagRow>(
             (row, ct) => EditNoteAsync(row, ct), row => !IsBusy && CanWrite && row is not null);
@@ -184,6 +187,15 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
         get => _reportDate;
         set
         {
+            if (IsDirty && value != _reportDate)
+            {
+                NoteError = _localizer.CurrentCulture.TwoLetterISOLanguageName == "fr"
+                    ? "Enregistrez ou annulez la note avant de changer de date."
+                    : "احفظ الملاحظة أو ألغها قبل تغيير التاريخ.";
+                OnPropertyChanged(nameof(ReportDate));
+                OnPropertyChanged(nameof(SelectedDate));
+                return;
+            }
             if (SetProperty(ref _reportDate, value ?? string.Empty))
             {
                 OnPropertyChanged(nameof(SelectedDate));
@@ -723,12 +735,15 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
 
         try
         {
-            DailyReportDto report = await _service.BuildAsync(day, IsAdministrative, ct).ConfigureAwait(true);
+            bool administrative = IsAdministrative;
+            DailyReportDto report = await _service.BuildAsync(day, administrative, ct).ConfigureAwait(true);
+            if (ct.IsCancellationRequested || administrative != IsAdministrative
+                || !TryParseDate(ReportDate, out DateOnly current) || current != day) { return; }
             Report = report;
             HasTimetableData = report.HasTimetableData;
             Tags = report.Tags;
             ErrorMessage = null;
-            ResetNote();
+            if (!IsDirty) { ResetNote(); }
             OnPropertyChanged(nameof(ContextLabel));
         }
         catch (OperationCanceledException)
@@ -823,6 +838,7 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
         NoteError = null;
         try
         {
+            var submitted = (SelectedTagKey, NoteEventTime, NoteTitle, NoteText, EditingNoteGroup);
             var request = new TagNoteSaveRequest(
                 ParseDateOrDefault(),
                 SelectedTagKey,
@@ -840,6 +856,10 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
                 await _tagNotes.SaveAsync(request, ct).ConfigureAwait(true);
             }
 
+            if (submitted == (SelectedTagKey, NoteEventTime, NoteTitle, NoteText, EditingNoteGroup))
+            {
+                ResetNote();
+            }
             _prompts.Toast(_localizer.GetString(
                 editing ? "DailyReport.NoteUpdated" : "DailyReport.NoteSaved"));
             await LoadAsync(ct).ConfigureAwait(true);
@@ -859,11 +879,25 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
         }
     }
 
-    private Task EditNoteAsync(DailyReportTagRow? row, CancellationToken ct)
+    private async Task<bool> MayReplaceNoteAsync(CancellationToken ct)
     {
-        if (row is null || !CanWrite)
+        if (!IsDirty) { return true; }
+        bool french = _localizer.CurrentCulture.TwoLetterISOLanguageName == "fr";
+        string title = french ? "Note modifiée" : "ملاحظة غير محفوظة";
+        string message = french ? "Abandonner les modifications de cette note ?" : "هل تريد تجاهل تعديلات الملاحظة الحالية؟";
+        var before = (SelectedTagKey, NoteEventTime, NoteTitle, NoteText, EditingNoteGroup);
+        bool discard = _messages is not null
+            ? (await _messages.ConfirmAsync(new(title, message, ConfirmType.Warning), ct)).Confirmed
+            : await _prompts.ConfirmAsync(title, message, ct);
+        return discard && !ct.IsCancellationRequested
+            && before == (SelectedTagKey, NoteEventTime, NoteTitle, NoteText, EditingNoteGroup);
+    }
+
+    private async Task EditNoteAsync(DailyReportTagRow? row, CancellationToken ct)
+    {
+        if (row is null || !CanWrite || !await MayReplaceNoteAsync(ct))
         {
-            return Task.CompletedTask;
+            return;
         }
 
         _selectedTagKey = SystemTagTypes.Find(row.TagKey)?.Key ?? SystemTagTypes.All[0].Key;
@@ -883,7 +917,6 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
         OnPropertyChanged(nameof(NoteText));
         OnPropertyChanged(nameof(NoteError));
         MarkClean();
-        return Task.CompletedTask;
     }
 
     private async Task DeleteNoteAsync(DailyReportTagRow? row, CancellationToken ct)

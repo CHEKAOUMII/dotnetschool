@@ -110,7 +110,7 @@ public sealed class TimetableCandidateTeachersProviderTests
     public async Task EvaluateCandidateAsyncIneligibleTargetTeacherReturnsCannotSyncWithoutQueryingGrades()
     {
         var store = new ThrowingPreviewGradeStore(isEligible: false);
-        var actor = new ActorContext(1, CycleCode, new HashSet<string> { Roles.Principal, Capability.GradesWrite.Name });
+        var actor = new ActorContext(1, CycleCode, new HashSet<string> { Roles.Directeur, Capability.GradesWrite.Name });
         var guard = new AcademicWriteGuard(new StaticActorProvider(actor), () => PermissiveSchoolYearCalendarSnapshot.Instance);
         var service = new GradeReassignmentReviewService(store, guard);
 
@@ -145,7 +145,7 @@ public sealed class TimetableCandidateTeachersProviderTests
         var store = new EligiblePreviewGradeStore(
             isEligible: true,
             new GradeRecord { Id = 44, TeacherId = 1 });
-        var actor = new ActorContext(1, CycleCode, new HashSet<string> { Roles.Principal, Capability.GradesWrite.Name });
+        var actor = new ActorContext(1, CycleCode, new HashSet<string> { Roles.Directeur, Capability.GradesWrite.Name });
         var guard = new AcademicWriteGuard(new StaticActorProvider(actor), () => PermissiveSchoolYearCalendarSnapshot.Instance);
         var service = new GradeReassignmentReviewService(store, guard);
 

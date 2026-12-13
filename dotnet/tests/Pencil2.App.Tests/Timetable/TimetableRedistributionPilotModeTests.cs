@@ -110,7 +110,7 @@ public sealed class TimetableRedistributionPilotModeTests
         });
 
         PilotSessionState sessionState = await CreateAuthenticatedPilotSessionAsync(
-            Roles.Principal,
+            Roles.Directeur,
             ["timetable-redistribution"]);
         using HttpClient httpClient = new(handler) { BaseAddress = new Uri("https://staging.example.test/") };
         PilotIdempotentOperationRunner idempotency = new(maxTransientRetries: 0);
@@ -225,7 +225,7 @@ public sealed class TimetableRedistributionPilotModeTests
         });
 
         PilotSessionState sessionState = await CreateAuthenticatedPilotSessionAsync(
-            Roles.Principal,
+            Roles.Directeur,
             ["timetable-redistribution"]);
         using HttpClient httpClient = new(handler) { BaseAddress = new Uri("https://staging.example.test/") };
         using PilotTimetableRedistributionGateway gateway = new(
@@ -310,7 +310,7 @@ public sealed class TimetableRedistributionPilotModeTests
         });
 
         PilotSessionState sessionState = await CreateAuthenticatedPilotSessionAsync(
-            Roles.Principal,
+            Roles.Directeur,
             ["timetable-redistribution"]);
         using HttpClient httpClient = new(handler) { BaseAddress = new Uri("https://staging.example.test/") };
         using PilotTimetableRedistributionGateway gateway = new(
@@ -419,7 +419,7 @@ public sealed class TimetableRedistributionPilotModeTests
 
     private sealed class PrincipalActorProvider : IActorProvider
     {
-        public ActorContext Current { get; } = new(1, CycleCodes.Qualifiant, new HashSet<string> { Roles.Principal });
+        public ActorContext Current { get; } = new(1, CycleCodes.Qualifiant, new HashSet<string> { Roles.Directeur });
     }
 
     private sealed class FakeContextProvider : ISchoolYearProvider, ICycleProvider

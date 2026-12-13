@@ -15,7 +15,7 @@ public sealed class PasswordSlotStagingTests
     private sealed class AdminActor : IActorProvider
     {
         private static readonly ActorContext Admin =
-            new(1, "collegial", new HashSet<string> { Roles.Admin });
+            new(1, "collegial", new HashSet<string> { Roles.Directeur });
 
         public ActorContext Current => Admin;
     }
@@ -27,24 +27,31 @@ public sealed class PasswordSlotStagingTests
 
         public Task<UserAdminDto?> GetByIdAsync(long id, CancellationToken ct = default) =>
             Task.FromResult<UserAdminDto?>(new UserAdminDto(
-                id, "Owner", "owner@example.test", WellKnownRoles.Admin, false, false, [], null));
+                id, "owner", "Owner", "owner@example.test", WellKnownRoles.Directeur, false, false, null, 0));
 
-        public Task<long> CreateAsync(CreateUserRequest request, CancellationToken ct = default) =>
+        public Task<long> CreateAsync(
+            NewUserAccount account, string passwordHash, long actorUserId, CancellationToken ct = default) =>
             throw new NotImplementedException();
 
-        public Task SetRoleAsync(long id, string role, CancellationToken ct = default) =>
+        public Task<UserAdminDto> UpdateProfileAsync(
+            long id, UpdateUserProfileRequest request, long actorUserId, CancellationToken ct = default) =>
             throw new NotImplementedException();
 
-        public Task SetDisabledAsync(long id, bool disabled, CancellationToken ct = default) =>
+        public Task<UserAdminDto> SetRoleAsync(
+            long id, ChangeUserRoleRequest request, long actorUserId, CancellationToken ct = default) =>
             throw new NotImplementedException();
 
-        public Task SetCycleAccessAsync(
-            long id, IReadOnlyList<string> cycleCodes, CancellationToken ct = default) =>
+        public Task<UserAdminDto> SetDisabledAsync(
+            long id, SetUserDisabledRequest request, long actorUserId, CancellationToken ct = default) =>
             throw new NotImplementedException();
 
-        public Task ResetPasswordAsync(
-            long id, string passwordHash, bool mustChange, CancellationToken ct = default) =>
+        public Task<UserAdminDto> ResetPasswordAsync(
+            long id, string passwordHash, long expectedRevision, long actorUserId,
+            Func<CancellationToken, Task>? stageWithinUnit = null, CancellationToken ct = default) =>
             throw new IOException("simulated hash write failure");
+
+        public Task RevokeSessionsAsync(long id, long actorUserId, CancellationToken ct = default) =>
+            throw new NotImplementedException();
     }
 
     private static void CreateDatabase(string dbPath, byte[] key)
@@ -179,7 +186,7 @@ public sealed class PasswordSlotStagingTests
                 new PasswordHasher());
 
             await Assert.ThrowsAsync<IOException>(
-                () => service.ResetPasswordAsync(7, "New-passw0rd!"));
+                () => service.ResetPasswordAsync(7, new ResetUserPasswordRequest("New-passw0rd!", 0)));
 
             Assert.Equal(before, File.ReadAllBytes(keyPath));
             Assert.Equal(oldKey, keys.UnlockWithPassword("Old-passw0rd!"));

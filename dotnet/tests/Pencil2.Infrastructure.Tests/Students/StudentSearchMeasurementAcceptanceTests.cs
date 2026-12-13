@@ -92,7 +92,7 @@ public sealed class StudentSearchMeasurementAcceptanceTests(ITestOutputHelper ou
                 env.TotalStudentRows);
 
             var actor = new FixedActorProvider(new ActorContext(
-                7, TargetCycle, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Principal }));
+                7, TargetCycle, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur }));
             var repo = new EfStudentRepository(factory);
             var sectionLevels = new SectionLevelProvider(factory);
             var listService = new StudentListQueryService(repo, actor, sectionLevels);

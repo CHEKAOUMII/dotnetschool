@@ -119,7 +119,7 @@ public sealed class RulePackageUiTests
         await fixture.Panel.PublishAsync();
         fixture.Clock.Year = 2027;
         fixture.Services.GetRequiredService<SessionContext>()
-            .SignIn(new SessionUser(123, "viewer", null, Roles.Viewer));
+            .SignIn(new SessionUser(123, "viewer", null, Roles.Specialiste));
         await fixture.Panel.SetContextAsync(Year, fixture.Cycle);
         Assert.False(fixture.Panel.CanStage);
         Assert.Single(fixture.Panel.Revisions, row => row.IsActive);

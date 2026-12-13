@@ -8,10 +8,12 @@ using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Correspondence;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
+using Pencil2.App.Services.Pilot;
 using Pencil2.App.Tests.TestDoubles;
 using Pencil2.App.Timetable;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
+using Pencil2.Application.ImportCenter;
 using Pencil2.Application.Data;
 using Pencil2.Application.Students;
 using Pencil2.Application.Timetable;
@@ -45,6 +47,33 @@ public sealed class AbsenceViewModelTests
             ActiveYear = schoolYear;
             ActiveYearChanged?.Invoke(schoolYear);
             return Task.CompletedTask;
+        }
+    }
+
+    private sealed class RecordingNavigation : INavigationService
+    {
+        public string? CurrentPageId => "absence-students";
+        public object? CurrentViewModel => null;
+        public IReadOnlyCollection<string> RegisteredPageIds => ["absence-students", "settings-imports"];
+        public string? LastPageId { get; private set; }
+        public object? LastParameter { get; private set; }
+        public event EventHandler<string>? Navigated;
+
+        public void RegisterFactory(string pageId, Func<object> viewModelFactory) { }
+        public Task<bool> CanLeaveAsync(CancellationToken ct = default) => Task.FromResult(true);
+        public Task<bool> NavigateAsync(string pageId, CancellationToken ct = default)
+        {
+            LastPageId = pageId;
+            LastParameter = null;
+            Navigated?.Invoke(this, pageId);
+            return Task.FromResult(true);
+        }
+        public Task<bool> NavigateAsync(string pageId, object? parameter, CancellationToken ct = default)
+        {
+            LastPageId = pageId;
+            LastParameter = parameter;
+            Navigated?.Invoke(this, pageId);
+            return Task.FromResult(true);
         }
     }
 
@@ -383,13 +412,13 @@ public sealed class AbsenceViewModelTests
 
     private static AbsenceService AbsenceService(IAbsenceRepository repo, AbsenceStudentOwner? owner = null) =>
         new(repo, new FakeStudentResolver { Owner = owner }, new StubUnitOfWork(),
-            new StubActorProvider(new ActorContext(1, Cycle, new HashSet<string> { Roles.Admin })),
+            new StubActorProvider(new ActorContext(1, Cycle, new HashSet<string> { Roles.Directeur })),
             timeProvider: new AcademicYear2025Clock());
 
     private static CorrespondenceService CorrespondenceService(
         ICorrespondenceRepository repo, AbsenceStudentOwner? owner = null)
     {
-        var actor = new StubActorProvider(new ActorContext(1, Cycle, new HashSet<string> { Roles.Admin }));
+        var actor = new StubActorProvider(new ActorContext(1, Cycle, new HashSet<string> { Roles.Directeur }));
         var clock = new AcademicYear2025Clock();
         var guard = new AcademicWriteGuard(actor, Pencil2.Application.Calendar.PermissiveSchoolYearCalendarSnapshot.Instance, clock);
         return new(repo, new FakeStudentResolver { Owner = owner }, new StubUnitOfWork(), actor, guard);
@@ -420,6 +449,28 @@ public sealed class AbsenceViewModelTests
 
         Assert.Equal(Year, vm.SchoolYear);
         Assert.Single(vm.Rows);
+    }
+
+    [Fact]
+    public async Task AbsencesImportNavigatesToTypedCardLocallyAndIsDeniedInPilotWithoutBootstrap()
+    {
+        var navigation = new RecordingNavigation();
+        var local = new AbsencesViewModel(
+            AbsenceService(new FakeAbsenceRepository()), new RecordingErrorSink(), new FakeYearProvider(),
+            navigation: navigation);
+        Assert.True(local.OpenImportCommand.CanExecute(null));
+        await ((IAsyncRelayCommand)local.OpenImportCommand).ExecuteAsync(null);
+        Assert.Equal("settings-imports", navigation.LastPageId);
+        Assert.Equal(ImportKind.Absences, navigation.LastParameter);
+
+        // Pilot mode without a bootstrap (no Supported/Allowed/ImportWrite grant) fails closed.
+        using var pilotSession = new PilotSessionState(
+            new ServerPilotOptions(Enabled: true, BaseUrl: "https://staging.example.test/"),
+            new SessionContext());
+        var pilot = new AbsencesViewModel(
+            AbsenceService(new FakeAbsenceRepository()), new RecordingErrorSink(), new FakeYearProvider(),
+            navigation: navigation, pilotSession: pilotSession);
+        Assert.False(pilot.OpenImportCommand.CanExecute(null));
     }
 
     [Fact]

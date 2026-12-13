@@ -267,8 +267,8 @@ public sealed class DailyReportCompensationPersistenceIntegrationTests
             Attendance = new EfStaffAttendanceRepository(Factory, Ambient);
             Compensation = new EfCompensationRepository(Factory, Ambient);
             IActorProvider actor = mode == "viewer"
-                ? new Actor(new ActorContext(2, CycleCodes.Collegial, new HashSet<string> { Roles.Viewer }))
-                : new Actor(new ActorContext(1, CycleCodes.Collegial, new HashSet<string> { Roles.Principal }));
+                ? new Actor(new ActorContext(2, CycleCodes.Collegial, new HashSet<string> { Roles.Specialiste }))
+                : new Actor(new ActorContext(1, CycleCodes.Collegial, new HashSet<string> { Roles.Directeur }));
             ISchoolYearCalendarSnapshot snapshot = new ToggleSnapshot(mode == "closed");
             // "historical": the guard's clock says the current school year is 2026/2027.
             TimeProvider guardClock = mode == "historical" ? new FutureClock() : clock;
@@ -306,7 +306,7 @@ public sealed class DailyReportCompensationPersistenceIntegrationTests
             IAcademicWriteGuard? guard = null,
             TimeProvider? clock = null)
         {
-            actor ??= new Actor(new ActorContext(1, CycleCodes.Collegial, new HashSet<string> { Roles.Principal }));
+            actor ??= new Actor(new ActorContext(1, CycleCodes.Collegial, new HashSet<string> { Roles.Directeur }));
             clock ??= new Clock();
             guard ??= new AcademicWriteGuard(actor, () => new ToggleSnapshot(false), clock);
             var reader = new JsonStaffTimetableReader(Factory);
@@ -320,7 +320,7 @@ public sealed class DailyReportCompensationPersistenceIntegrationTests
 
         public CompensationService BuildCompensationService()
         {
-            var actor = new Actor(new ActorContext(1, CycleCodes.Collegial, new HashSet<string> { Roles.Principal }));
+            var actor = new Actor(new ActorContext(1, CycleCodes.Collegial, new HashSet<string> { Roles.Directeur }));
             return new CompensationService(
                 Compensation, Attendance, new JsonStaffTimetableReader(Factory),
                 new EfTeacherRepository(Factory, Ambient), actor, new SchoolYear(), clock: new Clock());

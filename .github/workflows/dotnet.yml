@@ -62,7 +62,7 @@ jobs:
       - name: Test PostgreSQL 19 infrastructure including DB-01
         run: dotnet test tests/Pencil2.Infrastructure.Tests/Pencil2.Infrastructure.Tests.csproj -c Release -p:EnableWindowsTargeting=true -p:UseAppHost=false --filter "FullyQualifiedName~Pencil2.Infrastructure.Tests.PostgreSql" --logger "trx;LogFileName=postgres19-infrastructure.trx"
       - name: Test PostgreSQL 19 server acceptance
-        run: dotnet test tests/Pencil2.Server.Tests/Pencil2.Server.Tests.csproj -c Release --filter "FullyQualifiedName~Phase2PostgreSqlAcceptanceTests" --logger "trx;LogFileName=postgres19-phase2.trx"
+        run: dotnet test tests/Pencil2.Server.Tests/Pencil2.Server.Tests.csproj -c Release --filter "FullyQualifiedName~Phase2PostgreSqlAcceptanceTests|FullyQualifiedName~PostgreSqlTests" --logger "trx;LogFileName=postgres19-phase2.trx"
       - name: Upload PostgreSQL test results
         if: always()
         uses: actions/upload-artifact@v4

@@ -200,6 +200,8 @@ public sealed class ImportCenterBatchTests : IDisposable
         Assert.Equal(2, committer.Calls.Count);
         Assert.All(committer.Calls, call => Assert.True(call.ChangesConfirmed));
         Assert.Equal(2, vm.BatchCommittedCount);
+        Assert.True(vm.IsImportComplete);
+        Assert.False(string.IsNullOrWhiteSpace(vm.ImportResultText));
         Assert.Equal(0, vm.BatchReadyCount);
         Assert.All(vm.BatchFiles, file => Assert.False(string.IsNullOrWhiteSpace(file.ResultText)));
         Assert.False(vm.ChangesConfirmed);

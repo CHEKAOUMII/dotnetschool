@@ -1,0 +1,11 @@
+[Unit]
+Description=Run the Pencil2 external monitor every five minutes
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=5min
+AccuracySec=30s
+Unit=pencil2-external-monitor.service
+
+[Install]
+WantedBy=timers.target

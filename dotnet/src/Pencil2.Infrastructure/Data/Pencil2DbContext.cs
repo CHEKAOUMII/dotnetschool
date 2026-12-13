@@ -14,6 +14,7 @@ using Pencil2.Application.Calendar;
 using Pencil2.Domain.Absences;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
+using Pencil2.Domain.Identity;
 using Pencil2.Infrastructure.Audit;
 using Pencil2.Infrastructure.Data.StageRules;
 
@@ -112,6 +113,12 @@ public partial class Pencil2DbContext : DbContext
         modelBuilder.ApplyRestrictDeleteBehavior();
         if (Database.IsNpgsql())
         {
+            modelBuilder.ApplyConfiguration(new PostgreSqlAssignmentScope());
+            modelBuilder.ApplyConfiguration(new PostgreSqlGradeKey());
+            modelBuilder.ApplyConfiguration(new PostgreSqlActiveRuleSet());
+            modelBuilder.ApplyConfiguration(new PostgreSqlAbsenceDayValues());
+            modelBuilder.ApplyConfiguration(new PostgreSqlAbsenceValues());
+            modelBuilder.ApplyConfiguration(new PostgreSqlStudentOwner());
             NormalizeModelForPostgreSql(modelBuilder);
         }
     }
@@ -285,6 +292,7 @@ public partial class Pencil2DbContext : DbContext
         Issuance.CalculationIssuanceGuard.ThrowIfBlocked(this);
         Councils.ClassCouncilDecisionGuard.ThrowIfBlocked(this);
         ValidateRequiredCycleCodes();
+        ApplyAccountRules();
         StampTimestamps();
         int written = base.SaveChanges(acceptAllChangesOnSuccess);
         CaptureConfirmedWrite();
@@ -325,6 +333,7 @@ public partial class Pencil2DbContext : DbContext
         Issuance.CalculationIssuanceGuard.ThrowIfBlocked(this);
         Councils.ClassCouncilDecisionGuard.ThrowIfBlocked(this);
         ValidateRequiredCycleCodes();
+        ApplyAccountRules();
         StampTimestamps();
         int written = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken).ConfigureAwait(false);
         CaptureConfirmedWrite();
@@ -349,6 +358,35 @@ public partial class Pencil2DbContext : DbContext
                         "السلك التعليمي مطلوب لهذا السجل.",
                         AuthorizationErrorCodes.CycleRequired);
                 }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Account invariants that hold for every writer, not only the administration
+    /// service: an account always carries one of the four stored roles, and an
+    /// account saved without a display name shows its username. The database check
+    /// constraint is the last line of defence for raw copies; this gives a clear error.
+    /// </summary>
+    private void ApplyAccountRules()
+    {
+        foreach (EntityEntry entry in ChangeTracker.Entries())
+        {
+            if (entry.Entity is not UserAccount account
+                || entry.State is not (EntityState.Added or EntityState.Modified))
+            {
+                continue;
+            }
+
+            if (Roles.Normalize(account.Role) is not { } canonical)
+            {
+                throw new BusinessRuleException("الدور غير صالح. اختر أحد الأدوار الأربعة.", "INVALID_ROLE");
+            }
+
+            account.Role = canonical;
+            if (string.IsNullOrWhiteSpace(account.FullName))
+            {
+                account.FullName = account.Name.Trim();
             }
         }
     }

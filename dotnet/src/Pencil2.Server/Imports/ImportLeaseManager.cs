@@ -562,6 +562,13 @@ public sealed class DbImportLeaseManager(
                     .ToListAsync(token)
                     .ConfigureAwait(false);
 
+                // A released lease belongs to a finished execution. Only an
+                // outstanding expired lease is eligible for interruption.
+                if (activeLeases.Count == 0)
+                {
+                    return false;
+                }
+
                 foreach (ServerImportLeaseRow lease in activeLeases)
                 {
                     if (ParseUtc(lease.ExpiresAtUtc) > now)
@@ -575,23 +582,9 @@ public sealed class DbImportLeaseManager(
                     staleLease.Status = StatusExpired;
                 }
 
-                if (fence is null)
-                {
-                    fence = new ServerImportAttemptFenceRow
-                    {
-                        AttemptId = attemptId,
-                        HighestFencingToken = 1L,
-                        MarkedInterrupted = true,
-                        UpdatedAtUtc = nowText,
-                    };
-                    db.ImportAttemptFences.Add(fence);
-                }
-                else
-                {
-                    fence.HighestFencingToken += 1L;
-                    fence.MarkedInterrupted = true;
-                    fence.UpdatedAtUtc = nowText;
-                }
+                fence.HighestFencingToken += 1L;
+                fence.MarkedInterrupted = true;
+                fence.UpdatedAtUtc = nowText;
 
                 await db.SaveChangesAsync(token).ConfigureAwait(false);
                 return true;

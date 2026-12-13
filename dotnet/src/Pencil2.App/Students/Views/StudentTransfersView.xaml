@@ -14,24 +14,7 @@
                    Subtitle="تحويلات مسار حسب القسم والمؤسسة."
                    Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
     <ui:PageScaffold.Actions>
-      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-        <Button Style="{StaticResource Ui.Button.Icon}"
-                Command="{Binding LoadCommand}"
-                Margin="0,0,8,0"
-                ToolTip="تحديث اللائحة"
-                AutomationProperties.Name="تحديث">
-          <TextBlock Text="{x:Static ui:Icons.Refresh}" Style="{StaticResource Ui.Icon}" />
-        </Button>
-        <Button Style="{StaticResource Ui.Button.Toolbar}"
-                Command="{Binding LinkCommand}"
-                Margin="0,0,8,0"
-                ToolTip="مطابقة التحويلات المنتظرة مع سجل الحركة"
-                AutomationProperties.Name="مطابقة السجلات المنتظرة">
-          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-            <TextBlock Text="{x:Static ui:Icons.Switch}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
-            <TextBlock Text="مطابقة السجلات المنتظرة" VerticalAlignment="Center" />
-          </StackPanel>
-        </Button>
+      <WrapPanel VerticalAlignment="Center">
         <Button Style="{StaticResource Ui.Button.PreviewPdf}" Command="{Binding ListCommand}"
                 AutomationProperties.Name="معاينة لائحة التحويلات" Margin="0,0,8,0">
           <Button.ContextMenu>
@@ -43,8 +26,25 @@
           </Button.ContextMenu>
         </Button>
         <Button Style="{StaticResource Ui.Button.ImportData}" Command="{Binding OpenImportCommand}"
-                AutomationProperties.Name="استيراد لائحة التحويلات من مسار" />
-      </StackPanel>
+                Visibility="{Binding ShowImport, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Visible}"
+                AutomationProperties.Name="استيراد لائحة التحويلات من مسار" Margin="0,0,8,0" />
+        <Button Style="{StaticResource Ui.Button.Toolbar}"
+                Command="{Binding LinkCommand}"
+                Margin="0,0,8,0"
+                ToolTip="مطابقة التحويلات المنتظرة مع سجل الحركة"
+                AutomationProperties.Name="مطابقة السجلات المنتظرة">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <TextBlock Text="{x:Static ui:Icons.Switch}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+            <TextBlock Text="مطابقة السجلات المنتظرة" VerticalAlignment="Center" />
+          </StackPanel>
+        </Button>
+        <Button Style="{StaticResource Ui.Button.Icon}"
+                Command="{Binding LoadCommand}"
+                ToolTip="تحديث اللائحة"
+                AutomationProperties.Name="تحديث">
+          <TextBlock Text="{x:Static ui:Icons.Refresh}" Style="{StaticResource Ui.Icon}" />
+        </Button>
+      </WrapPanel>
     </ui:PageScaffold.Actions>
 
     <ui:PageScaffold.Filters>

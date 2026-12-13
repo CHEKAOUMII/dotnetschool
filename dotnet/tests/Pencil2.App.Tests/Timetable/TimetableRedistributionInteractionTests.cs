@@ -746,7 +746,7 @@ public sealed class TimetableRedistributionInteractionTests
 
     private sealed class ViewerActorProvider : IActorProvider
     {
-        public ActorContext Current { get; } = new(2, CycleCodes.Qualifiant, new HashSet<string> { Roles.Viewer });
+        public ActorContext Current { get; } = new(2, CycleCodes.Qualifiant, new HashSet<string> { Roles.Specialiste });
     }
 
     private sealed class FixedSave(TimetableSaveResult result) : ITimetableSaveService
@@ -815,7 +815,7 @@ public sealed class TimetableRedistributionInteractionTests
 
     private sealed class ActorProvider : IActorProvider
     {
-        public ActorContext Current { get; } = new(1, CycleCodes.Qualifiant, new HashSet<string> { Roles.Principal });
+        public ActorContext Current { get; } = new(1, CycleCodes.Qualifiant, new HashSet<string> { Roles.Directeur });
     }
 
     private sealed class CandidateProvider(IReadOnlyList<RedistributionCandidateTeacher> initialCandidates) : ICandidateTeachersProvider

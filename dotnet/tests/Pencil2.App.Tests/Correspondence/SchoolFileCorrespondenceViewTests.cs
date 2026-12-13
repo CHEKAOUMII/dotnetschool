@@ -37,7 +37,7 @@ public sealed class SchoolFileCorrespondenceViewTests
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero));
         var context = new SessionContext();
         context.SignIn(new SessionUser(1, "admin", null, "admin"));
-        using var session = new AppSession(context, _ => Task.FromResult<IReadOnlyList<string>>([]), clock: clock);
+        using var session = new AppSession(context, clock: clock);
         await session.InitializeAfterLoginAsync();
         await session.SetActiveSchoolYearAsync(year);
         var transfer = SampleTransfer(1, "M123", "يونس", "العماري", true, "المؤسسة الأصلية", "1APIC-5");
@@ -96,7 +96,7 @@ public sealed class SchoolFileCorrespondenceViewTests
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 12, 9, 12, 0, 0, TimeSpan.Zero));
         var context = new SessionContext();
         context.SignIn(new SessionUser(1, "admin", null, "admin"));
-        using var session = new AppSession(context, _ => Task.FromResult<IReadOnlyList<string>>([]), clock: clock);
+        using var session = new AppSession(context, clock: clock);
         await session.InitializeAfterLoginAsync();
         await session.SetActiveSchoolYearAsync("2026/2027");
         var transfer = SampleTransfer(1, "M123", "يونس", "العماري", true, "المؤسسة الأصلية", "1APIC-5");

@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#e7edf2" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0e171f" media="(prefers-color-scheme: dark)">
+  <title>مراقبة نبراس</title>
+  <link rel="stylesheet" href="/monitor/styles.css">
+</head>
+<body class="page-dashboard">
+  <a class="skip" href="#main">تخطي إلى المحتوى</a>
+  <div class="shell">
+    <header class="top">
+      <div class="top-row">
+        <h1>مراقبة نبراس</h1>
+        <div class="actions">
+          <button type="button" class="button primary" id="refresh-button" aria-controls="main">تحديث</button>
+          <label class="auto" for="auto-refresh">
+            <input id="auto-refresh" type="checkbox" checked>
+            تحديث كل دقيقة
+          </label>
+          <a class="button" id="export-link" href="/monitor/export">تنزيل القراءة</a>
+          <button type="button" class="button" id="logout-button">خروج</button>
+        </div>
+      </div>
+      <p id="alert-banner" class="alert" aria-live="assertive" aria-atomic="true"></p>
+      <p id="status-sentence" class="status" aria-live="polite" aria-atomic="true" data-tone="loading">لم تُقرأ المؤشرات بعد. لا تُستنتج السلامة من هذه الصفحة وحدها.</p>
+    </header>
+    <main id="main" tabindex="-1">
+      <section aria-labelledby="evidence-heading">
+        <h2 id="evidence-heading">النسخ الاحتياطي والاستعادة</h2>
+        <p id="evidence-intro" class="intro">كل دليل مستقل بوقته. نجاح النسخ المحلي لا يثبت النسخة الخارجية ولا تجربة الاستعادة.</p>
+        <ul class="log log-evidence" id="evidence-log">
+          <li class="entry" data-status="unknown">
+            <h3>بانتظار القراءة</h3>
+            <p class="state">لا حالة</p>
+            <p class="time">لا وقت</p>
+            <p class="note">لا تُعرض أدلة قبل وصول القراءة.</p>
+          </li>
+        </ul>
+      </section>
+      <section aria-labelledby="readings-heading">
+        <h2 id="readings-heading">قراءات الخدمة</h2>
+        <p class="intro">القراءة تخص العملية الحالية على الخادم الأساسي.</p>
+        <ul class="log log-readings" id="readings-log">
+          <li class="entry" data-status="unknown">
+            <h3>بانتظار القراءة</h3>
+            <p class="value">لا قيمة</p>
+            <p class="note">لا تُعرض أرقام قبل وصول القراءة.</p>
+          </li>
+        </ul>
+      </section>
+      <dl class="times">
+        <div>
+          <dt>وقت هذه القراءة</dt>
+          <dd id="measured-at">بانتظار القراءة</dd>
+        </div>
+        <div>
+          <dt>بدء العملية</dt>
+          <dd id="started-at">بانتظار القراءة</dd>
+        </div>
+      </dl>
+      <p class="scope">تتم القراءة والكتابة على الخادم الأساسي وحده. لم يُجهّز بعد الخادم السحابي الثاني ولا الخادم المحلي.</p>
+      <noscript>
+        <p class="scope">تشغيل السكربت المحلي مطلوب لقراءة المؤشرات. لا تُعرض حالة افتراضية.</p>
+      </noscript>
+    </main>
+  </div>
+  <script src="/monitor/dashboard.js"></script>
+</body>
+</html>

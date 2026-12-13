@@ -183,22 +183,17 @@ public sealed class TimetableReadSliceTests(Pencil2ServerTestFactory factory)
         await using (Pencil2DbContext db = _factory.CreateUnguardedDbContext())
         {
             IPasswordHasher hasher = _factory.Services.GetRequiredService<IPasswordHasher>();
+            // Former teacher account now holds Spécialiste, which has no timetable pages.
             UserAccount teacherAccount = new()
             {
                 Name = teacherUserName,
+                FullName = teacherUserName,
                 Email = $"{teacherUserName}@pencil2.test",
                 PasswordHash = hasher.Hash(Pencil2ServerTestFactory.TestPassword),
-                Role = Roles.Teacher,
+                Role = Roles.Specialiste,
                 Disabled = false,
             };
             db.Users.Add(teacherAccount);
-            await db.SaveChangesAsync();
-
-            db.UserCycleAccess.Add(new UserCycleAccessRow
-            {
-                UserId = teacherAccount.Id,
-                CycleCode = CycleCodes.Collegial,
-            });
             await db.SaveChangesAsync();
         }
 
@@ -226,20 +221,35 @@ public sealed class TimetableReadSliceTests(Pencil2ServerTestFactory factory)
         Assert.Equal(HttpStatusCode.BadRequest, missingYear.StatusCode);
         Assert.Equal("SCHOOL_YEAR_REQUIRED", missingYear.ErrorCode);
 
-        // 3. Teacher role CAN view section timetable ("timetable" + "timetable-students")...
+        // 3. Spécialiste CANNOT view the section timetable (no timetable pages in
+        //    the fixed matrix), while the Censeur can.
         TimetableReadSliceCallScope teacherScope = new(
             teacherLogin.SessionToken,
             CycleCodes.Collegial,
             _factory.CurrentSchoolYear,
             "0.1.0");
+        Pencil2ApiException specialistSectionForbidden = await Assert.ThrowsAsync<Pencil2ApiException>(() =>
+            sliceClient.GetScreenAsync(
+                _factory.CurrentSchoolYear,
+                TimetableReadScopeKinds.Section,
+                "1AC-1",
+                teacherScope));
+        Assert.Equal(HttpStatusCode.Forbidden, specialistSectionForbidden.StatusCode);
+
+        LoginResponse supervisorLoginForSection = await LoginAsync(
+            http, Pencil2ServerTestFactory.SupervisorUserName, Pencil2ServerTestFactory.TestPassword);
         TimetableReadScreenResponse sectionAllowed = await sliceClient.GetScreenAsync(
             _factory.CurrentSchoolYear,
             TimetableReadScopeKinds.Section,
             "1AC-1",
-            teacherScope);
+            new TimetableReadSliceCallScope(
+                supervisorLoginForSection.SessionToken,
+                CycleCodes.Collegial,
+                _factory.CurrentSchoolYear,
+                "0.1.0"));
         Assert.Single(sectionAllowed.Activities);
 
-        // 4. ...but Teacher role CANNOT view teacher timetable ("timetable-teachers" denies Teacher).
+        // 4. ...and Spécialiste CANNOT view the teacher timetable either.
         Pencil2ApiException teacherTabForbidden = await Assert.ThrowsAsync<Pencil2ApiException>(() =>
             sliceClient.GetScreenAsync(
                 _factory.CurrentSchoolYear,
@@ -248,15 +258,23 @@ public sealed class TimetableReadSliceTests(Pencil2ServerTestFactory factory)
                 teacherScope));
         Assert.Equal(HttpStatusCode.Forbidden, teacherTabForbidden.StatusCode);
 
-        // 5. DB page_role_access override denying "timetable" blocks even section view.
+        // 5. Legacy page_role_access rows are inert: denying the Censeur and
+        //    granting the Spécialiste on "timetable" changes neither outcome.
         await using (Pencil2DbContext db = _factory.CreateUnguardedDbContext())
         {
-            db.PageRoleAccess.Add(new PageRoleAccessRow
-            {
-                PageKey = "timetable",
-                Role = Roles.Teacher,
-                Allowed = false,
-            });
+            db.PageRoleAccess.AddRange(
+                new PageRoleAccessRow
+                {
+                    PageKey = "timetable",
+                    Role = Roles.Censeur,
+                    Allowed = false,
+                },
+                new PageRoleAccessRow
+                {
+                    PageKey = "timetable",
+                    Role = Roles.Specialiste,
+                    Allowed = true,
+                });
             await db.SaveChangesAsync();
         }
 
@@ -269,12 +287,23 @@ public sealed class TimetableReadSliceTests(Pencil2ServerTestFactory factory)
                     "1AC-1",
                     teacherScope));
             Assert.Equal(HttpStatusCode.Forbidden, overrideDenied.StatusCode);
+
+            TimetableReadScreenResponse stillAllowed = await sliceClient.GetScreenAsync(
+                _factory.CurrentSchoolYear,
+                TimetableReadScopeKinds.Section,
+                "1AC-1",
+                new TimetableReadSliceCallScope(
+                    supervisorLoginForSection.SessionToken,
+                    CycleCodes.Collegial,
+                    _factory.CurrentSchoolYear,
+                    "0.1.0"));
+            Assert.Single(stillAllowed.Activities);
         }
         finally
         {
             await using Pencil2DbContext cleanup = _factory.CreateUnguardedDbContext();
             List<PageRoleAccessRow> rows = await cleanup.PageRoleAccess
-                .Where(r => r.PageKey == "timetable" && r.Role == Roles.Teacher)
+                .Where(r => r.PageKey == "timetable" && (r.Role == Roles.Censeur || r.Role == Roles.Specialiste))
                 .ToListAsync();
             cleanup.PageRoleAccess.RemoveRange(rows);
             await cleanup.SaveChangesAsync();
@@ -661,22 +690,17 @@ public sealed class TimetableReadSliceTests(Pencil2ServerTestFactory factory)
         await using (Pencil2DbContext db = _factory.CreateUnguardedDbContext())
         {
             IPasswordHasher hasher = _factory.Services.GetRequiredService<IPasswordHasher>();
+            // Former teacher account now holds Spécialiste (no timetable pages).
             UserAccount teacherAccount = new()
             {
                 Name = teacherUserName,
+                FullName = teacherUserName,
                 Email = $"{teacherUserName}@pencil2.test",
                 PasswordHash = hasher.Hash(Pencil2ServerTestFactory.TestPassword),
-                Role = Roles.Teacher,
+                Role = Roles.Specialiste,
                 Disabled = false,
             };
             db.Users.Add(teacherAccount);
-            await db.SaveChangesAsync();
-
-            db.UserCycleAccess.Add(new UserCycleAccessRow
-            {
-                UserId = teacherAccount.Id,
-                CycleCode = CycleCodes.Collegial,
-            });
             await db.SaveChangesAsync();
         }
 
@@ -704,10 +728,11 @@ public sealed class TimetableReadSliceTests(Pencil2ServerTestFactory factory)
             _factory.CurrentSchoolYear,
             "0.1.0");
 
-        // 1. Default permissions: Teacher has "timetable" but is denied "timetable-rooms"; Supervisor is allowed.
+        // 1. Fixed matrix: Spécialiste has neither "timetable" nor "timetable-rooms";
+        //    the Censeur has both.
         SettingsBootstrapResponse teacherBootstrap = await teacherPilot.GetSettingsBootstrapAsync();
         Assert.True(teacherBootstrap.SupportsTimetableRoomScope);
-        Assert.Contains("timetable", teacherBootstrap.AllowedPages);
+        Assert.DoesNotContain("timetable", teacherBootstrap.AllowedPages);
         Assert.DoesNotContain("timetable-rooms", teacherBootstrap.AllowedPages);
 
         Pencil2ApiException teacherDenied = await Assert.ThrowsAsync<Pencil2ApiException>(() =>
@@ -719,13 +744,13 @@ public sealed class TimetableReadSliceTests(Pencil2ServerTestFactory factory)
         Assert.Equal(HttpStatusCode.Forbidden, teacherDenied.StatusCode);
         Assert.Equal(AuthorizationErrorCodes.Forbidden, teacherDenied.ErrorCode);
 
-        TimetableReadScreenResponse teacherSection = await sliceClient.GetScreenAsync(
-            _factory.CurrentSchoolYear,
-            TimetableReadScopeKinds.Section,
-            "1AC-1",
-            teacherScope);
-        Assert.Single(teacherSection.Activities);
-        Assert.Empty(teacherSection.AvailableRooms);
+        Pencil2ApiException teacherSectionDenied = await Assert.ThrowsAsync<Pencil2ApiException>(() =>
+            sliceClient.GetScreenAsync(
+                _factory.CurrentSchoolYear,
+                TimetableReadScopeKinds.Section,
+                "1AC-1",
+                teacherScope));
+        Assert.Equal(HttpStatusCode.Forbidden, teacherSectionDenied.StatusCode);
 
         TimetableReadScreenResponse supervisorAllowed = await sliceClient.GetScreenAsync(
             _factory.CurrentSchoolYear,
@@ -737,45 +762,53 @@ public sealed class TimetableReadSliceTests(Pencil2ServerTestFactory factory)
 
         try
         {
-            // 2. Persisted page_role_access override on "timetable-rooms" grants Teacher and excludes Supervisor.
+            // 2. Legacy page_role_access rows are inert: granting "timetable-rooms"
+            //    to Spécialiste and excluding the Censeur changes neither outcome.
             await using (Pencil2DbContext db = _factory.CreateUnguardedDbContext())
             {
-                db.PageRoleAccess.Add(new PageRoleAccessRow
-                {
-                    PageKey = "timetable-rooms",
-                    Role = Roles.Teacher,
-                    Allowed = true,
-                });
+                db.PageRoleAccess.AddRange(
+                    new PageRoleAccessRow
+                    {
+                        PageKey = "timetable-rooms",
+                        Role = Roles.Specialiste,
+                        Allowed = true,
+                    },
+                    new PageRoleAccessRow
+                    {
+                        PageKey = "timetable-rooms",
+                        Role = Roles.Censeur,
+                        Allowed = false,
+                    });
                 await db.SaveChangesAsync();
             }
 
             SettingsBootstrapResponse teacherOverrideBootstrap = await teacherPilot.GetSettingsBootstrapAsync();
-            Assert.Contains("timetable-rooms", teacherOverrideBootstrap.AllowedPages);
+            Assert.DoesNotContain("timetable-rooms", teacherOverrideBootstrap.AllowedPages);
 
-            TimetableReadScreenResponse teacherGranted = await sliceClient.GetScreenAsync(
-                _factory.CurrentSchoolYear,
-                TimetableReadScopeKinds.Room,
-                "S1",
-                teacherScope);
-            Assert.Equal("s1", teacherGranted.ResolvedKey);
-            Assert.Equal("c-act-1", Assert.Single(teacherGranted.Activities).ActivityId);
-
-            Pencil2ApiException supervisorExcluded = await Assert.ThrowsAsync<Pencil2ApiException>(() =>
+            Pencil2ApiException teacherStillDenied = await Assert.ThrowsAsync<Pencil2ApiException>(() =>
                 sliceClient.GetScreenAsync(
                     _factory.CurrentSchoolYear,
                     TimetableReadScopeKinds.Room,
                     "S1",
-                    supervisorScope));
-            Assert.Equal(HttpStatusCode.Forbidden, supervisorExcluded.StatusCode);
-            Assert.Equal(AuthorizationErrorCodes.Forbidden, supervisorExcluded.ErrorCode);
+                    teacherScope));
+            Assert.Equal(HttpStatusCode.Forbidden, teacherStillDenied.StatusCode);
+            Assert.Equal(AuthorizationErrorCodes.Forbidden, teacherStillDenied.ErrorCode);
 
-            // 3. Denying parent "timetable" blocks room access even when "timetable-rooms" allows Teacher.
+            TimetableReadScreenResponse supervisorStillAllowed = await sliceClient.GetScreenAsync(
+                _factory.CurrentSchoolYear,
+                TimetableReadScopeKinds.Room,
+                "S1",
+                supervisorScope);
+            Assert.Equal("s1", supervisorStillAllowed.ResolvedKey);
+            Assert.Equal("c-act-1", Assert.Single(supervisorStillAllowed.Activities).ActivityId);
+
+            // 3. Denying parent "timetable" for Spécialiste is equally inert.
             await using (Pencil2DbContext db = _factory.CreateUnguardedDbContext())
             {
                 db.PageRoleAccess.Add(new PageRoleAccessRow
                 {
                     PageKey = "timetable",
-                    Role = Roles.Teacher,
+                    Role = Roles.Specialiste,
                     Allowed = false,
                 });
                 await db.SaveChangesAsync();

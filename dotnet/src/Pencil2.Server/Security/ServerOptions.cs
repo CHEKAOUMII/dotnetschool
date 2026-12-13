@@ -12,7 +12,7 @@ public sealed class ServerOptions
 
     private byte[]? _ephemeralSigningKey;
 
-    public string MinClientVersion { get; set; } = "0.1.0";
+    public string MinClientVersion { get; set; } = "0.2.0";
 
     public int SessionLifetimeHours { get; set; } = 12;
 

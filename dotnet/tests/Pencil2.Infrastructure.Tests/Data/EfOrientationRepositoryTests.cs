@@ -222,7 +222,7 @@ public sealed class EfOrientationRepositoryTests
         }
 
         // 8. Legacy sync methods scope by actor cycle when IActorProvider is provided.
-        var collegialActor = new Application.Auth.ActorContext(10, Collegial, new HashSet<string> { Application.Auth.Roles.Principal }, "principal");
+        var collegialActor = new Application.Auth.ActorContext(10, Collegial, new HashSet<string> { Application.Auth.Roles.Directeur }, "principal");
         var scopedRepo = new EfOrientationRepository(db.Factory, db.Scope, new FixedActorProvider(collegialActor));
         OrientationImportResult syncForeignReject = scopedRepo.BulkUpsert(Year,
         [

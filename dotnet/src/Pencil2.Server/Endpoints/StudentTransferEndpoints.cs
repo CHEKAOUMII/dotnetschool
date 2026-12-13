@@ -27,7 +27,7 @@ internal static class StudentTransferEndpoints
         ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> factory,
         IStudentTransferOperations transfers, CancellationToken ct)
     {
-        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, factory, schoolYear, PageId(direction), ct).ConfigureAwait(false);
+        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, schoolYear, PageId(direction), ct).ConfigureAwait(false);
         return Results.Ok(await transfers.ListAsync(schoolYear, direction, ct).ConfigureAwait(false));
     }
 
@@ -35,7 +35,7 @@ internal static class StudentTransferEndpoints
         ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> factory,
         IStudentTransferOperations transfers, CancellationToken ct)
     {
-        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, factory, request.SchoolYear, PageId(request.Direction), ct).ConfigureAwait(false);
+        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, request.SchoolYear, PageId(request.Direction), ct).ConfigureAwait(false);
         return Results.Ok(await transfers.LinkPendingAsync(request.SchoolYear, request.Direction, ct).ConfigureAwait(false));
     }
 
@@ -44,7 +44,10 @@ internal static class StudentTransferEndpoints
         IStudentTransferOperations transfers, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, factory, request.SchoolYear, PageId(request.Direction), ct).ConfigureAwait(false);
+            accessor,
+            request.SchoolYear,
+            PageId(request.Direction),
+            ct).ConfigureAwait(false);
         await using Pencil2DbContext db = await factory.CreateDbContextAsync(ct).ConfigureAwait(false);
         bool exists = await db.Set<StudentTransfer>().AnyAsync(transfer => transfer.Id == request.TransferId
             && transfer.Direction == request.Direction && transfer.SchoolYear == context.SelectedSchoolYear

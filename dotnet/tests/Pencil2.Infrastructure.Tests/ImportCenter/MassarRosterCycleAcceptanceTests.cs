@@ -455,7 +455,7 @@ public sealed class MassarRosterCycleAcceptanceTests
         public ActorContext Current { get; } = new(
             ActorId,
             cycle,
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Principal });
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur });
     }
 
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider

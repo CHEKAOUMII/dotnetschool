@@ -112,7 +112,25 @@ public sealed class PostgresTestEnvironment : IAsyncDisposable
         Func<ICurrentUser>? currentUserAccessor = null,
         Func<ISchoolYearCalendarSnapshot?>? snapshotAccessor = null,
         CancellationToken ct = default) =>
-        CreateAsync(clock, currentUserAccessor, snapshotAccessor, IsRequiredMode, ct);
+        CreateAsync(clock, currentUserAccessor, snapshotAccessor, IsRequiredMode, useMigrations: false, targetMigration: null, ct);
+
+    /// <summary>
+    /// Like <see cref="TryCreateAsync"/>, but provisions the schema through the real
+    /// PostgreSQL EF migrations assembly (<c>Pencil2.Infrastructure.PostgreSql</c>)
+    /// instead of <c>EnsureCreatedAsync</c>: migrates an empty database to
+    /// <paramref name="targetMigration"/>, or to the latest known migration when
+    /// <paramref name="targetMigration"/> is <c>null</c>. Unlike the
+    /// <c>EnsureCreated</c> path this creates the <c>__EFMigrationsHistory</c> table,
+    /// so migration-backed tests can assert applied/pending history and physical
+    /// catalog objects exactly as a deployed upgrade would leave them.
+    /// </summary>
+    public static Task<PostgresTestEnvironment?> TryCreateMigratedAsync(
+        TimeProvider? clock = null,
+        Func<ICurrentUser>? currentUserAccessor = null,
+        Func<ISchoolYearCalendarSnapshot?>? snapshotAccessor = null,
+        string? targetMigration = null,
+        CancellationToken ct = default) =>
+        CreateAsync(clock, currentUserAccessor, snapshotAccessor, IsRequiredMode, useMigrations: true, targetMigration, ct);
 
     /// <summary>
     /// Like <see cref="TryCreateAsync"/> but always required, regardless of
@@ -130,6 +148,8 @@ public sealed class PostgresTestEnvironment : IAsyncDisposable
             currentUserAccessor,
             snapshotAccessor,
             required: true,
+            useMigrations: false,
+            targetMigration: null,
             ct);
         return env ?? throw new InvalidOperationException(
             "The required PostgreSQL test environment was not created.");
@@ -140,6 +160,8 @@ public sealed class PostgresTestEnvironment : IAsyncDisposable
         Func<ICurrentUser>? currentUserAccessor,
         Func<ISchoolYearCalendarSnapshot?>? snapshotAccessor,
         bool required,
+        bool useMigrations,
+        string? targetMigration,
         CancellationToken ct)
     {
         string? baseConnectionString = ResolveBaseConnectionString(
@@ -183,7 +205,14 @@ public sealed class PostgresTestEnvironment : IAsyncDisposable
 
             await using (Pencil2DbContext db = factory.CreateDbContext())
             {
-                await db.Database.EnsureCreatedAsync(ct);
+                if (useMigrations)
+                {
+                    await db.Database.MigrateAsync(targetMigration, ct);
+                }
+                else
+                {
+                    await db.Database.EnsureCreatedAsync(ct);
+                }
             }
 
             return new PostgresTestEnvironment(

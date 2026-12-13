@@ -53,8 +53,9 @@ public static class StudentReadSliceEndpoints
             return error!;
         }
 
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContextAccessor.Current!.Session.Role, DashboardPageKey, ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContextAccessor.Current!.Session.Role,
+            DashboardPageKey);
 
         IReadOnlyList<Student> rows = await students.ListByYearAsync(resolvedYear, cycleCode, ct).ConfigureAwait(false);
         MovementStats movements = await students.GetMovementStatsAsync(resolvedYear, cycleCode, ct).ConfigureAwait(false);
@@ -86,8 +87,9 @@ public static class StudentReadSliceEndpoints
             return BadRequest(httpContext, "STUDENT_CODE_REQUIRED", "A student code is required.");
         }
 
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContextAccessor.Current!.Session.Role, ProfilePageKey, ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContextAccessor.Current!.Session.Role,
+            ProfilePageKey);
 
         StudentProfileQuery query = CreateProfileQuery(httpContext, actor, students);
         StudentProfileDto profile = await query.BuildAsync(code, resolvedYear, ct).ConfigureAwait(false);

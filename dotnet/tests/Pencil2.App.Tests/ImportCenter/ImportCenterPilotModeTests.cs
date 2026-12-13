@@ -41,7 +41,7 @@ public sealed class ImportCenterPilotModeTests
     [Fact]
     public async Task PilotMassarRosterPreviewCommitsViaGatewayAndReusesOperationIdOnRetry()
     {
-        StubPilotClient stub = new() { Role = Roles.Principal };
+        StubPilotClient stub = new() { Role = Roles.Directeur };
         Uri server = new("https://staging.example.test/");
         PilotSessionState pilot = new(
             new ServerPilotOptions(Enabled: true, BaseUrl: server.AbsoluteUri),
@@ -136,7 +136,7 @@ public sealed class ImportCenterPilotModeTests
     [Fact]
     public async Task PilotMassarRosterPreviewRequiresConfirmationOnInstitutionMismatchWarning()
     {
-        StubPilotClient stub = new() { Role = Roles.Principal };
+        StubPilotClient stub = new() { Role = Roles.Directeur };
         Uri server = new("https://staging.example.test/");
         PilotSessionState pilot = new(
             new ServerPilotOptions(Enabled: true, BaseUrl: server.AbsoluteUri),
@@ -188,6 +188,288 @@ public sealed class ImportCenterPilotModeTests
         Assert.True(vm.IsCommitted);
         Assert.Single(gateway.RecordedMassarCommits);
         Assert.True(gateway.RecordedMassarCommits[0].Request.ChangesConfirmed);
+    }
+
+    [Fact]
+    public async Task PilotMassarRosterPreviewReusesOperationIdAcrossTimeoutInFlightAndReplay()
+    {
+        StubPilotClient stub = new() { Role = Roles.Directeur };
+        Uri server = new("https://staging.example.test/");
+        PilotSessionState pilot = new(
+            new ServerPilotOptions(Enabled: true, BaseUrl: server.AbsoluteUri),
+            new SessionContext(),
+            _ => stub);
+        await pilot.LoginAsync(server, "principal", "Pass123!");
+        await pilot.RefreshBootstrapAsync();
+        pilot.SyncDestination(CycleCodes.Collegial, "2026/2027");
+
+        MassarRosterStagedPreviewResponse previewResponse = new(
+            MassarRosterStagedPreviewResponse.PreviewOutcome,
+            "upload-1",
+            "massar-roster.xlsx",
+            "sha-1",
+            CycleCodes.Collegial,
+            "2026/2027",
+            ImportTargetKinds.MassarRoster,
+            "stage-token-1",
+            TotalRows: 3,
+            AcceptedRows: 2,
+            RejectedRows: 1,
+            WarningCount: 0,
+            RejectsTruncated: false,
+            WarningsTruncated: false,
+            Rejects: [],
+            Warnings: [],
+            Scope: new MassarRosterPreviewScope(2, ["1AC-1"], []));
+
+        FakeImportCenterPilotGateway gateway = new();
+        int attempt = 0;
+        gateway.MassarCommitBehavior = (request, operationId) =>
+        {
+            attempt++;
+            return attempt switch
+            {
+                1 => throw new HttpRequestException("transient server timeout"),
+                2 => throw new Pencil2ApiException(
+                    HttpStatusCode.Conflict, "OPERATION_IN_FLIGHT", "Operation is still running."),
+                _ => new ImportCenterCommitOutcome(
+                    new ImportCenterCommitResponse(
+                        ImportCenterCommitResponse.CommittedOutcome,
+                        new ImportCommitResult(
+                            ImportKind.MassarStudents,
+                            "massar-roster.xlsx",
+                            CommittedRows: 2,
+                            SkippedRows: 1,
+                            Rejects: [],
+                            ImportSaveState.FullySaved),
+                        DepartedStudents: []),
+                    Failure: null),
+            };
+        };
+
+        using PilotMassarRosterPreviewViewModel vm = new(
+            new FakePilotPreviewClient(previewResponse),
+            pilot,
+            new RecordingErrorSink(),
+            localizer: new ResxLocalizer(),
+            filePicker: () => "massar-roster.xlsx",
+            openRead: _ => new MemoryStream([1, 2, 3]),
+            importGateway: gateway);
+
+        vm.ChooseFileCommand.Execute(null);
+        await ((IAsyncRelayCommand)vm.PreviewCommand).ExecuteAsync(null);
+        Assert.True(vm.CanCommit);
+
+        // Timeout: exactly one gateway call (no automatic second import),
+        // outcome uncertain, identity retained for a manual replay.
+        await ((IAsyncRelayCommand)vm.CommitCommand).ExecuteAsync(null);
+        Assert.Single(gateway.RecordedMassarCommits);
+        Assert.True(vm.IsCommitOutcomeUncertain);
+        Assert.False(vm.IsCommitted);
+        Assert.True(vm.CanCommit);
+
+        // 409 OPERATION_IN_FLIGHT: still retained and uncertain.
+        await ((IAsyncRelayCommand)vm.CommitCommand).ExecuteAsync(null);
+        Assert.Equal(2, gateway.RecordedMassarCommits.Count);
+        Assert.True(vm.IsCommitOutcomeUncertain);
+        Assert.True(vm.CanCommit);
+
+        // Replay succeeds with the same operation identity on every request.
+        await ((IAsyncRelayCommand)vm.CommitCommand).ExecuteAsync(null);
+        Assert.Equal(3, gateway.RecordedMassarCommits.Count);
+        Assert.True(vm.IsCommitted);
+        Assert.Equal(2, vm.CommitResult!.CommittedRows);
+        Assert.Equal(1, vm.CommitResult.SkippedRows);
+        Assert.Empty(vm.CommitResult.Rejects);
+        Assert.Equal(1, vm.Review!.RejectedRows);
+        Assert.False(vm.IsCommitOutcomeUncertain);
+        Assert.Null(vm.FailureMessage);
+
+        string operationId = gateway.RecordedMassarCommits[0].OperationId;
+        Assert.False(string.IsNullOrWhiteSpace(operationId));
+        foreach ((MassarRosterStagedCommitRequest request, string recordedId) in gateway.RecordedMassarCommits)
+        {
+            Assert.Equal(operationId, recordedId);
+            Assert.Equal("stage-token-1", request.StageToken);
+            Assert.Equal("upload-1", request.UploadId);
+            Assert.False(request.ChangesConfirmed);
+            Assert.Equal("2026/2027", request.SchoolYear);
+            Assert.Equal(CycleCodes.Collegial, request.CycleCode);
+        }
+    }
+
+    [Fact]
+    public async Task PilotMassarRosterPreviewClearsOperationIdOnPayloadMismatchButKeepsStage()
+    {
+        StubPilotClient stub = new() { Role = Roles.Directeur };
+        Uri server = new("https://staging.example.test/");
+        PilotSessionState pilot = new(
+            new ServerPilotOptions(Enabled: true, BaseUrl: server.AbsoluteUri),
+            new SessionContext(),
+            _ => stub);
+        await pilot.LoginAsync(server, "principal", "Pass123!");
+        await pilot.RefreshBootstrapAsync();
+        pilot.SyncDestination(CycleCodes.Collegial, "2026/2027");
+
+        MassarRosterStagedPreviewResponse previewResponse = new(
+            MassarRosterStagedPreviewResponse.PreviewOutcome,
+            "upload-mismatch",
+            "massar-roster.xlsx",
+            "sha-mismatch",
+            CycleCodes.Collegial,
+            "2026/2027",
+            ImportTargetKinds.MassarRoster,
+            "stage-token-mismatch",
+            TotalRows: 2,
+            AcceptedRows: 2,
+            RejectedRows: 0,
+            WarningCount: 0,
+            RejectsTruncated: false,
+            WarningsTruncated: false,
+            Rejects: [],
+            Warnings: [],
+            Scope: new MassarRosterPreviewScope(2, ["1AC-1"], []));
+
+        FakeImportCenterPilotGateway gateway = new();
+        int attempt = 0;
+        gateway.MassarCommitBehavior = (request, operationId) =>
+        {
+            attempt++;
+            if (attempt == 1)
+            {
+                throw new Pencil2ApiException(
+                    HttpStatusCode.Conflict,
+                    "OPERATION_ID_PAYLOAD_MISMATCH",
+                    "Operation id was used with a different payload.");
+            }
+
+            return new ImportCenterCommitOutcome(
+                new ImportCenterCommitResponse(
+                    ImportCenterCommitResponse.CommittedOutcome,
+                    new ImportCommitResult(
+                        ImportKind.MassarStudents,
+                        "massar-roster.xlsx",
+                        CommittedRows: 2,
+                        SkippedRows: 0,
+                        Rejects: [],
+                        ImportSaveState.FullySaved),
+                    DepartedStudents: []),
+                Failure: null);
+        };
+
+        using PilotMassarRosterPreviewViewModel vm = new(
+            new FakePilotPreviewClient(previewResponse),
+            pilot,
+            new RecordingErrorSink(),
+            localizer: new ResxLocalizer(),
+            filePicker: () => "massar-roster.xlsx",
+            openRead: _ => new MemoryStream([1, 2, 3]),
+            importGateway: gateway);
+
+        vm.ChooseFileCommand.Execute(null);
+        await ((IAsyncRelayCommand)vm.PreviewCommand).ExecuteAsync(null);
+
+        await ((IAsyncRelayCommand)vm.CommitCommand).ExecuteAsync(null);
+        // Mismatch is definitive for that id: cleared, not uncertain, and the
+        // staged preview survives for a replay under a fresh id.
+        Assert.False(vm.IsCommitOutcomeUncertain);
+        Assert.False(vm.IsCommitted);
+        Assert.True(vm.CanCommit);
+
+        await ((IAsyncRelayCommand)vm.CommitCommand).ExecuteAsync(null);
+        Assert.True(vm.IsCommitted);
+        Assert.Equal(2, gateway.RecordedMassarCommits.Count);
+        Assert.NotEqual(
+            gateway.RecordedMassarCommits[0].OperationId,
+            gateway.RecordedMassarCommits[1].OperationId);
+        Assert.Equal("stage-token-mismatch", gateway.RecordedMassarCommits[1].Request.StageToken);
+    }
+
+    [Fact]
+    public async Task PilotMassarRosterPreviewRotatesOperationIdWhenConfirmationChangesAfterTimeout()
+    {
+        StubPilotClient stub = new() { Role = Roles.Directeur };
+        Uri server = new("https://staging.example.test/");
+        PilotSessionState pilot = new(
+            new ServerPilotOptions(Enabled: true, BaseUrl: server.AbsoluteUri),
+            new SessionContext(),
+            _ => stub);
+        await pilot.LoginAsync(server, "principal", "Pass123!");
+        await pilot.RefreshBootstrapAsync();
+        pilot.SyncDestination(CycleCodes.Collegial, "2026/2027");
+
+        MassarRosterStagedPreviewResponse warningPreview = new(
+            MassarRosterStagedPreviewResponse.PreviewOutcome,
+            "upload-warn",
+            "massar-roster.xlsx",
+            "sha-warn",
+            CycleCodes.Collegial,
+            "2026/2027",
+            ImportTargetKinds.MassarRoster,
+            "stage-token-warn",
+            TotalRows: 2,
+            AcceptedRows: 2,
+            RejectedRows: 0,
+            WarningCount: 1,
+            RejectsTruncated: false,
+            WarningsTruncated: false,
+            Rejects: [],
+            Warnings: [new MassarRosterPreviewIssue(0, ImportErrorCodes.InstitutionCodeMismatch, "OTHER != 12345X")],
+            Scope: new MassarRosterPreviewScope(2, ["1AC-1"], []));
+
+        FakeImportCenterPilotGateway gateway = new();
+        int attempt = 0;
+        gateway.MassarCommitBehavior = (request, operationId) =>
+        {
+            attempt++;
+            if (attempt == 1)
+            {
+                throw new HttpRequestException("transient server timeout");
+            }
+
+            return new ImportCenterCommitOutcome(
+                new ImportCenterCommitResponse(
+                    ImportCenterCommitResponse.CommittedOutcome,
+                    new ImportCommitResult(
+                        ImportKind.MassarStudents,
+                        "massar-roster.xlsx",
+                        CommittedRows: 2,
+                        SkippedRows: 0,
+                        Rejects: [],
+                        ImportSaveState.FullySaved),
+                    DepartedStudents: []),
+                Failure: null);
+        };
+
+        using PilotMassarRosterPreviewViewModel vm = new(
+            new FakePilotPreviewClient(warningPreview),
+            pilot,
+            new RecordingErrorSink(),
+            localizer: new ResxLocalizer(),
+            filePicker: () => "massar-roster.xlsx",
+            openRead: _ => new MemoryStream([1, 2, 3]),
+            importGateway: gateway);
+
+        vm.ChooseFileCommand.Execute(null);
+        await ((IAsyncRelayCommand)vm.PreviewCommand).ExecuteAsync(null);
+        vm.ChangesConfirmed = true;
+
+        await ((IAsyncRelayCommand)vm.CommitCommand).ExecuteAsync(null);
+        Assert.True(vm.IsCommitOutcomeUncertain);
+        Assert.True(gateway.RecordedMassarCommits[0].Request.ChangesConfirmed);
+
+        // Changed confirmation input must not replay the old operation id.
+        vm.ChangesConfirmed = false;
+        vm.ChangesConfirmed = true;
+        Assert.False(vm.IsCommitOutcomeUncertain);
+
+        await ((IAsyncRelayCommand)vm.CommitCommand).ExecuteAsync(null);
+        Assert.True(vm.IsCommitted);
+        Assert.Equal(2, gateway.RecordedMassarCommits.Count);
+        Assert.NotEqual(
+            gateway.RecordedMassarCommits[0].OperationId,
+            gateway.RecordedMassarCommits[1].OperationId);
+        Assert.True(gateway.RecordedMassarCommits[1].Request.ChangesConfirmed);
     }
 
     [Fact]
@@ -373,6 +655,221 @@ public sealed class ImportCenterPilotModeTests
     }
 
     [Fact]
+    public async Task ImportCenterPilotCommitReusesOperationIdAcrossTimeoutInFlightAndReportsActualRejects()
+    {
+        (ImportCenterViewModel vm, FakeImportCenterPilotGateway gateway) =
+            await CreatePilotGradesVmWithCleanPreviewAsync();
+        try
+        {
+            Assert.NotNull(vm.Review);
+            Assert.Empty(vm.Review!.Rejects);
+            Assert.False(vm.ExportReportCommand.CanExecute(null));
+
+            int attempt = 0;
+            gateway.CommitBehavior = (request, operationId) =>
+            {
+                attempt++;
+                return attempt switch
+                {
+                    1 => throw new HttpRequestException("transient server timeout"),
+                    2 => throw new Pencil2ApiException(
+                        HttpStatusCode.Conflict, "OPERATION_IN_FLIGHT", "Operation is still running."),
+                    _ => new ImportCenterCommitOutcome(
+                        new ImportCenterCommitResponse(
+                            ImportCenterCommitResponse.CommittedOutcome,
+                            new ImportCommitResult(
+                                ImportKind.Grades,
+                                "notes.xlsx",
+                                CommittedRows: 1,
+                                SkippedRows: 1,
+                                Rejects: [new RowReject(9, "CYCLE_MISMATCH", "persisted reject")],
+                                ImportSaveState.PartiallySaved),
+                            DepartedStudents: []),
+                        Failure: null),
+                };
+            };
+
+            // Timeout: one gateway call only, outcome uncertain, stage retained.
+            await ((IAsyncRelayCommand)vm.CommitCommand).ExecuteAsync(null);
+            Assert.Single(gateway.RecordedCommits);
+            Assert.True(vm.IsCommitOutcomeUncertain);
+            Assert.True(vm.CanCommit);
+
+            // 409 OPERATION_IN_FLIGHT: distinct from a payload mismatch, retained.
+            await ((IAsyncRelayCommand)vm.CommitCommand).ExecuteAsync(null);
+            Assert.Equal(2, gateway.RecordedCommits.Count);
+            Assert.True(vm.IsCommitOutcomeUncertain);
+            Assert.True(vm.CanCommit);
+
+            // Replay succeeds; the clean preview gains a persistence-time
+            // reject that the dialog list and report commands must reflect.
+            await ((IAsyncRelayCommand)vm.CommitCommand).ExecuteAsync(null);
+            Assert.Equal(3, gateway.RecordedCommits.Count);
+            Assert.False(vm.IsCommitOutcomeUncertain);
+            Assert.Null(vm.FailureMessage);
+
+            string operationId = gateway.RecordedCommits[0].OperationId;
+            Assert.False(string.IsNullOrWhiteSpace(operationId));
+            foreach ((ImportCenterCommitRequest request, string recordedId) in gateway.RecordedCommits)
+            {
+                Assert.Equal(operationId, recordedId);
+                Assert.Equal("stage-grades-token", request.StageToken);
+                Assert.Equal("upload-grades-1", request.UploadId);
+                Assert.Equal(ImportKind.Grades, request.Kind);
+                Assert.False(request.ChangesConfirmed);
+                Assert.Equal("2026/2027", request.SchoolYear);
+                Assert.Equal(CycleCodes.Collegial, request.CycleCode);
+            }
+
+            Assert.Empty(vm.Review!.Rejects);
+            Assert.Equal(1, vm.ReportRejectCount);
+            RowReject reject = Assert.Single(vm.Rejects);
+            Assert.Equal("CYCLE_MISMATCH", reject.Code);
+            Assert.Equal(9, reject.RowNumber);
+            Assert.True(vm.ExportReportCommand.CanExecute(null));
+            Assert.True(vm.CopyReportCommand.CanExecute(null));
+
+            // Reset to a new file clears the committed report entirely.
+            vm.ResetImportCommand.Execute(null);
+            Assert.Null(vm.ImportResult);
+            Assert.Null(vm.Review);
+            Assert.Equal(0, vm.ReportRejectCount);
+            Assert.False(vm.ExportReportCommand.CanExecute(null));
+            Assert.False(vm.CopyReportCommand.CanExecute(null));
+            Assert.False(vm.IsCommitOutcomeUncertain);
+        }
+        finally
+        {
+            vm.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task ImportCenterPilotCommitWithZeroSavedRowsReportsActualRejects()
+    {
+        (ImportCenterViewModel vm, FakeImportCenterPilotGateway gateway) =
+            await CreatePilotGradesVmWithCleanPreviewAsync();
+        try
+        {
+            gateway.NextCommitOutcome = new ImportCenterCommitOutcome(
+                new ImportCenterCommitResponse(
+                    ImportCenterCommitResponse.CommittedOutcome,
+                    new ImportCommitResult(
+                        ImportKind.Grades,
+                        "notes.xlsx",
+                        CommittedRows: 0,
+                        SkippedRows: 0,
+                        Rejects: [new RowReject(4, "CYCLE_MISMATCH", "persisted reject")],
+                        ImportSaveState.NoneSaved),
+                    DepartedStudents: []),
+                Failure: null);
+
+            await ((IAsyncRelayCommand)vm.CommitCommand).ExecuteAsync(null);
+
+            Assert.Equal(1, vm.ReportRejectCount);
+            Assert.True(vm.ExportReportCommand.CanExecute(null));
+            Assert.False(vm.IsImportSaved);
+            Assert.False(vm.IsCommitOutcomeUncertain);
+        }
+        finally
+        {
+            vm.Dispose();
+        }
+    }
+
+    [Fact]
+    public async Task ImportCenterPilotCommitFullySavedWithoutRejectsDisablesExport()
+    {
+        (ImportCenterViewModel vm, FakeImportCenterPilotGateway gateway) =
+            await CreatePilotGradesVmWithCleanPreviewAsync();
+        try
+        {
+            gateway.NextCommitOutcome = new ImportCenterCommitOutcome(
+                new ImportCenterCommitResponse(
+                    ImportCenterCommitResponse.CommittedOutcome,
+                    new ImportCommitResult(
+                        ImportKind.Grades,
+                        "notes.xlsx",
+                        CommittedRows: 10,
+                        SkippedRows: 0,
+                        Rejects: [],
+                        ImportSaveState.FullySaved),
+                    DepartedStudents: []),
+                Failure: null);
+
+            await ((IAsyncRelayCommand)vm.CommitCommand).ExecuteAsync(null);
+
+            Assert.Equal(0, vm.ReportRejectCount);
+            Assert.False(vm.ExportReportCommand.CanExecute(null));
+            Assert.True(vm.CopyReportCommand.CanExecute(null));
+            Assert.False(vm.IsCommitOutcomeUncertain);
+        }
+        finally
+        {
+            vm.Dispose();
+        }
+    }
+
+    private static async Task<(ImportCenterViewModel ViewModel, FakeImportCenterPilotGateway Gateway)>
+        CreatePilotGradesVmWithCleanPreviewAsync()
+    {
+        (ImportCenterViewModel vm, FakeImportCenterPilotGateway gateway, PilotSessionState _) =
+            await CreatePilotViewModelAsync(
+                schoolYear: "2026/2027",
+                initialState: new ImportCenterStateResponse(
+                    CycleCodes.Collegial,
+                    "2026/2027",
+                    "12345X",
+                    "ثانوية الأمل",
+                    "active",
+                    ReopenUntilUtc: null,
+                    StudentsCount: 0,
+                    MinistryTeachersCount: 0,
+                    IsFetTimetableLoaded: false,
+                    FetTeacherCount: null,
+                    FetUnresolvedTeacherCount: 0,
+                    FetUnresolvedSubjectCount: 0,
+                    FetUnresolvedSectionCount: 0,
+                    GradesCount: 0,
+                    AbsencesCount: 0,
+                    AvailableKinds: [ImportKind.Grades],
+                    Attempts: [],
+                    AuditLogs: [],
+                    UndoableGradeBatchIds: []));
+
+        await vm.ActivateAsync();
+        vm.SelectedCard = vm.Cards.First(c => c.Kind == ImportKind.Grades);
+        vm.FilePath = @"C:\fake\notes.xlsx";
+        vm.OpenFileStream = _ => new MemoryStream([10, 20, 30]);
+
+        gateway.NextPreviewOutcome = new ImportCenterPreviewOutcome(
+            new ImportCenterStagedPreviewResponse(
+                ImportCenterStagedPreviewResponse.PreviewOutcome,
+                "upload-grades-1",
+                ImportKind.Grades,
+                "notes.xlsx",
+                "sha-grades",
+                CycleCodes.Collegial,
+                "2026/2027",
+                ImportTargetKinds.Grades,
+                "stage-grades-token",
+                new ImportReviewReport(
+                    ImportKind.Grades,
+                    "notes.xlsx",
+                    TotalRows: 10,
+                    ValidRows: 10,
+                    Rejects: [],
+                    UnmappableCodes: [],
+                    CanCommit: true)),
+            Failure: null);
+
+        await ((IAsyncRelayCommand)vm.PreviewCommand).ExecuteAsync(null);
+        Assert.NotNull(vm.Review);
+        Assert.True(vm.CanCommit);
+        return (vm, gateway);
+    }
+
+    [Fact]
     public async Task ImportCenterPilotModeCommitsMassarStudentsPopulatesDepartedStudentsAndTransitionsHistoricalYear()
     {
         (ImportCenterViewModel vm, FakeImportCenterPilotGateway gateway, PilotSessionState _) = await CreatePilotViewModelAsync(
@@ -414,6 +911,8 @@ public sealed class ImportCenterPilotModeTests
 
             // MassarStudents commit returns departed students from server and bulk update routes to server.
             vm.SelectedCard = vm.Cards.First(c => c.Kind == ImportKind.MassarStudents);
+            vm.SetNavigationParameter(ImportKind.MassarStudents);
+            Assert.True(vm.IsImportDialogOpen);
             vm.FilePath = @"C:\fake\massar.xlsx";
             vm.OpenFileStream = _ => new MemoryStream([1, 2, 3, 4]);
 
@@ -458,7 +957,10 @@ public sealed class ImportCenterPilotModeTests
 
             await ((IAsyncRelayCommand)vm.CommitCommand).ExecuteAsync(null);
 
+            Assert.True(vm.IsImportComplete);
+            Assert.Equal(2, vm.ImportResult?.CommittedRows);
             Assert.True(vm.HasDepartedStudents);
+            Assert.False(vm.OpenStudentListCommand.CanExecute(null));
             DepartedStudentItem item = Assert.Single(vm.DepartedStudents);
             Assert.Equal("STU-77", item.Code);
 
@@ -476,7 +978,7 @@ public sealed class ImportCenterPilotModeTests
     private static async Task<(ImportCenterViewModel ViewModel, FakeImportCenterPilotGateway Gateway, PilotSessionState Session)>
         CreatePilotViewModelAsync(string schoolYear, ImportCenterStateResponse initialState)
     {
-        StubPilotClient stub = new() { Role = Roles.Principal };
+        StubPilotClient stub = new() { Role = Roles.Directeur };
         Uri server = new("https://staging.example.test/");
         SessionContext actor = new();
         PilotSessionState pilot = new(
@@ -495,7 +997,7 @@ public sealed class ImportCenterPilotModeTests
         StaticActorProvider actorProvider = new(new ActorContext(
             1,
             CycleCodes.Collegial,
-            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Principal },
+            new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur },
             "principal"));
 
         ImportPipeline throwingPipeline = new(
@@ -560,6 +1062,7 @@ public sealed class ImportCenterPilotModeTests
         public ImportCenterPreviewOutcome? NextPreviewOutcome { get; set; }
         public ImportCenterCommitOutcome? NextCommitOutcome { get; set; }
         public Func<MassarRosterStagedCommitRequest, string, ImportCenterCommitOutcome>? MassarCommitBehavior { get; set; }
+        public Func<ImportCenterCommitRequest, string, ImportCenterCommitOutcome>? CommitBehavior { get; set; }
 
         public List<(ImportCenterCommitRequest Request, string OperationId)> RecordedCommits { get; } = [];
         public List<(MassarRosterStagedCommitRequest Request, string OperationId)> RecordedMassarCommits { get; } = [];
@@ -586,6 +1089,11 @@ public sealed class ImportCenterPilotModeTests
             CancellationToken ct = default)
         {
             RecordedCommits.Add((request, operationId));
+            if (CommitBehavior is not null)
+            {
+                return Task.FromResult(CommitBehavior(request, operationId));
+            }
+
             return Task.FromResult(NextCommitOutcome ?? new ImportCenterCommitOutcome(
                 new ImportCenterCommitResponse(
                     ImportCenterCommitResponse.CommittedOutcome,
@@ -719,7 +1227,7 @@ public sealed class ImportCenterPilotModeTests
         public string AppVersion { get; set; } = "0.1.0";
         public long LastObservedConfigVersion { get; private set; } = 1;
         public event Action<long>? ConfigVersionChanged { add { } remove { } }
-        public string Role { get; set; } = Roles.Principal;
+        public string Role { get; set; } = Roles.Directeur;
 
         public Task<HealthStatusResponse> GetHealthAsync(CancellationToken ct = default) =>
             Task.FromResult(new HealthStatusResponse("Healthy", "Sqlite", FixedNow, 1));

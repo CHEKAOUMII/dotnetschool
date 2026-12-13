@@ -172,11 +172,11 @@ public sealed class HistoricalCorrectionTests
         var fields = new Dictionary<string, object?> { ["full_name"] = "Not saved" };
         StudentCorrectionRequest request = new(db.HistoricalId, HistoricalYear, fields, null, "Reason");
 
-        db.Actor.Current = new ActorContext(8, Cycle, new HashSet<string> { Roles.Supervisor });
+        db.Actor.Current = new ActorContext(8, Cycle, new HashSet<string> { Roles.Censeur });
         await Assert.ThrowsAsync<AuthorizationException>(() => db.CorrectAsync(request));
-        db.Actor.Current = new ActorContext(7, "OTHER", new HashSet<string> { Roles.Principal });
+        db.Actor.Current = new ActorContext(7, "OTHER", new HashSet<string> { Roles.Directeur });
         await Assert.ThrowsAsync<BusinessRuleException>(() => db.CorrectAsync(request));
-        db.Actor.Current = new ActorContext(7, Cycle, new HashSet<string> { Roles.Principal });
+        db.Actor.Current = new ActorContext(7, Cycle, new HashSet<string> { Roles.Directeur });
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             db.CorrectAsync(request with { SchoolYear = "2024/2025" }));
         await Assert.ThrowsAsync<ArgumentException>(() =>
@@ -572,7 +572,7 @@ public sealed class HistoricalCorrectionTests
 
     private sealed class Actor : ICorrectionSession, ICurrentUser
     {
-        public ActorContext Current { get; set; } = new(7, Cycle, new HashSet<string> { Roles.Principal });
+        public ActorContext Current { get; set; } = new(7, Cycle, new HashSet<string> { Roles.Directeur });
         public CorrectionSessionStamp CorrectionStamp { get; set; } = new(1, 1, HistoricalYear);
         public long? UserId => Current.UserId;
         public string? UserName => Current.Username;

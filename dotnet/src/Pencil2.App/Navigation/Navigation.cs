@@ -32,8 +32,8 @@ public sealed record PageDescriptor(
 }
 
 /// <summary>
-/// Optional DB override source for page roles (ports the page_role_access
-/// table lookup in permissions.js). Returns null when no row exists for a page.
+/// Optional restrictions supplied by the current server session. Null means
+/// there is no additional restriction on the built-in roles for this page.
 /// </summary>
 public interface IPageAccessStore
 {
@@ -44,16 +44,16 @@ public interface IPageAccessStore
 }
 
 /// <summary>
-/// Static page registry with the exact role matrix from permissions.js.
-/// 'developer' and 'admin' bypass all checks; legacy aliases
-/// director/staff resolve to 'principal'. Empty role set = bypass-only page.
-/// The role lists live in <see cref="RoleCapabilities"/> (Application); this
-/// registry only adds App-specific cycle scopes and title keys.
+/// Static page registry over the fixed role matrix (ADR 0004). Only the four
+/// stored roles exist at runtime: there is no developer/admin bypass and no
+/// legacy alias. Unknown, blank or retired values resolve to empty and see
+/// nothing. The role lists live in <see cref="RoleCapabilities"/>
+/// (Application); this registry only adds App-specific cycle scopes and
+/// title keys. A pilot bootstrap may narrow the matrix through the override
+/// cache, but no database row can widen it.
 /// </summary>
 public sealed class PageRegistry
 {
-    public const string DeveloperRole = "developer";
-    public const string AdminRole = "admin";
 
     private static readonly HashSet<string> AllScopePages = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -76,7 +76,8 @@ public sealed class PageRegistry
 
     public IReadOnlyCollection<PageDescriptor> Pages => _pages.Values;
 
-    public static string ResolveRole(string role) => Roles.ResolveRole(role);
+    /// <summary>Canonical stored-role slug, or empty for blank, unknown, retired or internal values.</summary>
+    public static string ResolveRole(string? role) => Roles.Normalize(role) ?? string.Empty;
 
     public static string NormalizePageId(string pageId)
     {
@@ -89,13 +90,7 @@ public sealed class PageRegistry
     public bool CanAccess(string role, string pageId)
     {
         string r = ResolveRole(role);
-        if (string.Equals(r, DeveloperRole, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(r, AdminRole, StringComparison.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-
-        return GetEffectiveRoles(NormalizePageId(pageId)).Contains(r);
+        return r.Length > 0 && GetEffectiveRoles(NormalizePageId(pageId)).Contains(r);
     }
 
     public bool CanAccess(IReadOnlyCollection<string> roles, string pageId)
@@ -115,10 +110,9 @@ public sealed class PageRegistry
     public async Task<bool> CanAccessAsync(string role, string pageId, CancellationToken ct = default)
     {
         string r = ResolveRole(role);
-        if (string.Equals(r, DeveloperRole, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(r, AdminRole, StringComparison.OrdinalIgnoreCase))
+        if (r.Length == 0)
         {
-            return true;
+            return false;
         }
 
         var roles = await GetEffectiveRolesAsync(NormalizePageId(pageId), ct).ConfigureAwait(false);
@@ -128,10 +122,9 @@ public sealed class PageRegistry
     public IReadOnlyList<string> GetAllowedPages(string role)
     {
         string r = ResolveRole(role);
-        if (string.Equals(r, DeveloperRole, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(r, AdminRole, StringComparison.OrdinalIgnoreCase))
+        if (r.Length == 0)
         {
-            return _pages.Values.Where(p => !p.IsContextual).Select(p => p.Id).ToList();
+            return [];
         }
 
         return _pages.Values.Where(p => !p.IsContextual && CanAccess(r, p.Id)).Select(p => p.Id).ToList();
@@ -140,9 +133,10 @@ public sealed class PageRegistry
     public void InvalidateOverrideCache() => _overrideCache.Clear();
 
     /// <summary>
-    /// H5/D5: loads every <c>page_role_access</c> row once at startup so the
-    /// synchronous <see cref="CanAccess"/> / <see cref="GetAllowedPages"/> paths
-    /// enforce imported overrides (they previously never saw the table).
+    /// Refreshes the override cache from the pilot bootstrap so the synchronous
+    /// <see cref="CanAccess"/> / <see cref="GetAllowedPages"/> paths reflect the
+    /// server-computed allowed pages for the current identity. The cache only
+    /// narrows the fixed matrix; it is cleared on sign-out.
     /// </summary>
     public async Task LoadOverridesAsync(CancellationToken ct = default)
     {
@@ -156,14 +150,21 @@ public sealed class PageRegistry
         _overrideCache.Clear();
         foreach ((string pageId, IReadOnlyList<string> roles) in rows)
         {
-            _overrideCache[NormalizePageId(pageId)] = roles;
+            string id = NormalizePageId(pageId);
+            _overrideCache[id] = RestrictToMatrix(id, roles);
         }
     }
+
+    private string[] RestrictToMatrix(string pageId, IReadOnlyList<string> roles) =>
+        _pages.TryGetValue(pageId, out var page)
+            ? roles.Where(page.Roles.Contains).ToArray()
+            : [];
 
     private IReadOnlyCollection<string> GetEffectiveRoles(string pageId)
     {
         if (_overrideCache.TryGetValue(pageId, out var cached))
         {
+            // Both cache writers already intersect the grant with the fixed matrix.
             return cached;
         }
 
@@ -177,7 +178,7 @@ public sealed class PageRegistry
             var rows = await _store.GetPageRolesAsync(pageId, ct).ConfigureAwait(true);
             if (rows is not null)
             {
-                _overrideCache[pageId] = rows;
+                _overrideCache[pageId] = RestrictToMatrix(pageId, rows);
             }
         }
 
@@ -274,6 +275,7 @@ public interface INavigationService
 
     Task<bool> NavigateAsync(string pageId, CancellationToken ct = default);
     Task<bool> NavigateAsync(string pageId, object? parameter, CancellationToken ct = default) => NavigateAsync(pageId, ct);
+    Task<bool> RefreshAfterLeaveAsync(CancellationToken ct = default) => RefreshAsync(ct);
     Task<bool> RefreshAsync(CancellationToken ct = default) =>
         CurrentPageId is null ? Task.FromResult(false) : NavigateAsync(CurrentPageId, (CurrentViewModel as INavigationTarget)?.NavigationParameter, ct);
     Task<bool> GoBackAsync(CancellationToken ct = default) => Task.FromResult(false);
@@ -338,6 +340,9 @@ public sealed class NavigationService : INavigationService
     public void ResetSession()
     {
         _sessionGeneration++;
+        // Cached page grants belong to the previous identity; drop them so the
+        // next sign-in re-derives access from the fixed matrix and bootstrap.
+        _registry.InvalidateOverrideCache();
         IDisposable? previous = CurrentViewModel as IDisposable;
         CurrentViewModel = null;
         CurrentPageId = null;
@@ -395,6 +400,11 @@ public sealed class NavigationService : INavigationService
             }
         }
 
+        if (CurrentViewModel is InputProtection.IProtectedPage protectedPage)
+        {
+            return await protectedPage.TryLeaveAsync(ct).ConfigureAwait(true);
+        }
+
         if (CurrentViewModel is IDirtyAware { IsDirty: true } dirty)
         {
             var answer = await _messages.ConfirmAsync(new Services.ConfirmRequest(
@@ -407,7 +417,11 @@ public sealed class NavigationService : INavigationService
         return true;
     }
 
-    public Task<bool> RefreshAsync(CancellationToken ct = default)
+    public async Task<bool> RefreshAsync(CancellationToken ct = default) =>
+        await CanLeaveAsync(ct).ConfigureAwait(true)
+        && await RefreshAfterLeaveAsync(ct).ConfigureAwait(true);
+
+    public Task<bool> RefreshAfterLeaveAsync(CancellationToken ct = default)
     {
         if (CurrentPageId is null)
         {

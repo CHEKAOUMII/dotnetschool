@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Options;
 using Pencil2.Application.Auth;
+using Pencil2.Infrastructure.Data;
 using Pencil2.Server.Security;
 
 namespace Pencil2.Server.Persistence;
@@ -19,20 +20,33 @@ namespace Pencil2.Server.Persistence;
 public sealed class DbOpaqueSessionStore(
     IDbContextFactory<ServerOperationalDbContext> contextFactory,
     TimeProvider clock,
-    IOptions<ServerOptions> options) : IOpaqueSessionStore
+    IOptions<ServerOptions> options,
+    AmbientDbScope? ambient = null) : IOpaqueSessionStore, IUserSessionRevocation
 {
     private readonly IDbContextFactory<ServerOperationalDbContext> _contextFactory =
         contextFactory ?? throw new ArgumentNullException(nameof(contextFactory));
     private readonly TimeProvider _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IOptions<ServerOptions> _options = options ?? throw new ArgumentNullException(nameof(options));
+    private readonly AmbientDbScope? _ambient = ambient;
 
-    public async Task<(string RawToken, OpaqueSessionRecord Session)> CreateAsync(
+    public Task<(string RawToken, OpaqueSessionRecord Session)> CreateAsync(
+        long userId, string userName, string? email, string role, IReadOnlyList<string> allowedCycles,
+        CancellationToken ct = default) =>
+        IssueAsync(userId, userName, email, role, allowedCycles, replace: false, ct);
+
+    public Task<(string RawToken, OpaqueSessionRecord Session)> ReplaceAllAsync(
+        long userId, string userName, string? email, string role, IReadOnlyList<string> allowedCycles,
+        CancellationToken ct = default) =>
+        IssueAsync(userId, userName, email, role, allowedCycles, replace: true, ct);
+
+    private async Task<(string RawToken, OpaqueSessionRecord Session)> IssueAsync(
         long userId,
         string userName,
         string? email,
         string role,
         IReadOnlyList<string> allowedCycles,
-        CancellationToken ct = default)
+        bool replace,
+        CancellationToken ct)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(userId);
         ArgumentException.ThrowIfNullOrWhiteSpace(userName);
@@ -40,9 +54,10 @@ public sealed class DbOpaqueSessionStore(
         ArgumentNullException.ThrowIfNull(allowedCycles);
         ct.ThrowIfCancellationRequested();
 
+        string resolvedRole = Roles.Normalize(role)
+            ?? throw new ArgumentException("Invalid session role.", nameof(role));
         string rawToken = EncodeBase64Url(RandomNumberGenerator.GetBytes(32));
         string tokenHash = HashToken(rawToken);
-        string resolvedRole = Roles.ResolveRole(role);
         string[] cyclesSnapshot = allowedCycles
             .Where(static c => !string.IsNullOrWhiteSpace(c))
             .Select(static c => c.Trim())
@@ -64,8 +79,17 @@ public sealed class DbOpaqueSessionStore(
         string absoluteText = FormatUtc(absoluteExpiresAtUtc);
         string slidingText = FormatUtc(slidingExpiresAtUtc);
 
-        await using ServerOperationalDbContext db = await _contextFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        await using IDbContextTransaction tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+        bool enlisted = _ambient?.HasActiveUnit == true;
+        await using ServerOperationalDbContext db = enlisted
+            ? await CreateEnlistedContextAsync(ct).ConfigureAwait(false)
+            : await _contextFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        await using IDbContextTransaction? tx = enlisted
+            ? null
+            : await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
+        if (replace)
+        {
+            await RevokeAllInTransactionAsync(db, userId, nowText, ct).ConfigureAwait(false);
+        }
 
         long generation = await IncrementGenerationForCreateAsync(db, userId, nowText, ct).ConfigureAwait(false);
 
@@ -85,7 +109,10 @@ public sealed class DbOpaqueSessionStore(
 
         db.Sessions.Add(row);
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
-        await tx.CommitAsync(ct).ConfigureAwait(false);
+        if (tx is not null)
+        {
+            await tx.CommitAsync(ct).ConfigureAwait(false);
+        }
 
         OpaqueSessionRecord record = new(
             TokenHash: tokenHash,
@@ -233,14 +260,62 @@ public sealed class DbOpaqueSessionStore(
         await using ServerOperationalDbContext db = await _contextFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         await using IDbContextTransaction tx = await db.Database.BeginTransactionAsync(ct).ConfigureAwait(false);
 
-        await BumpMinValidGenerationAsync(db, userId, nowText, ct).ConfigureAwait(false);
+        await RevokeAllInTransactionAsync(db, userId, nowText, ct).ConfigureAwait(false);
 
+        await tx.CommitAsync(ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Revokes every session of the account inside the ambient unit of work, so an
+    /// account change and its session revocation commit or roll back together.
+    /// Throws when no unit is active: without one the revocation would not be atomic
+    /// with the change that requires it.
+    /// </summary>
+    async Task IUserSessionRevocation.RevokeAllForUserAsync(long userId, CancellationToken ct)
+    {
+        ct.ThrowIfCancellationRequested();
+        string nowText = FormatUtc(_clock.GetUtcNow().ToUniversalTime());
+
+        await using ServerOperationalDbContext db = await CreateEnlistedContextAsync(ct).ConfigureAwait(false);
+        await RevokeAllInTransactionAsync(db, userId, nowText, ct).ConfigureAwait(false);
+    }
+
+    private static async Task RevokeAllInTransactionAsync(
+        ServerOperationalDbContext db,
+        long userId,
+        string updatedAtUtc,
+        CancellationToken ct)
+    {
+        await BumpMinValidGenerationAsync(db, userId, updatedAtUtc, ct).ConfigureAwait(false);
         await db.Sessions
             .Where(x => x.UserId == userId)
             .ExecuteDeleteAsync(ct)
             .ConfigureAwait(false);
+    }
 
-        await tx.CommitAsync(ct).ConfigureAwait(false);
+    /// <summary>Borrows the ambient unit's connection and transaction for the operational tables.</summary>
+    private async Task<ServerOperationalDbContext> CreateEnlistedContextAsync(CancellationToken ct)
+    {
+        ServerOperationalDbContext context = await _contextFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (_ambient is null || !_ambient.HasActiveUnit)
+            {
+                throw new InvalidOperationException(
+                    "Session revocation must join an account change inside its unit of work.");
+            }
+
+            await using DbContextLease lease = _ambient.Lease();
+            context.Database.SetDbConnection(lease.Context.Database.GetDbConnection());
+            await context.Database.UseTransactionAsync(
+                lease.Context.Database.CurrentTransaction!.GetDbTransaction(), ct).ConfigureAwait(false);
+            return context;
+        }
+        catch
+        {
+            await context.DisposeAsync().ConfigureAwait(false);
+            throw;
+        }
     }
 
     private static async Task<long> IncrementGenerationForCreateAsync(

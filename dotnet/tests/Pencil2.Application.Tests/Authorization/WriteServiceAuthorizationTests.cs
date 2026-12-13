@@ -17,17 +17,20 @@ namespace Pencil2.Application.Tests.Authorization;
 
 public sealed class WriteServiceAuthorizationTests
 {
+    // ADR 0004 has no read-only stored role: every stored role holds profile
+    // writes, so the fail-closed actor here is a retired slug, which must
+    // receive nothing. Censeur is the writer without delete/settings/admin rights.
     private static readonly ActorContext Viewer =
-        new(10, CycleCodes.Collegial, new HashSet<string> { Roles.Viewer });
+        new(10, CycleCodes.Collegial, new HashSet<string> { "viewer" });
 
     private static readonly ActorContext Writer =
-        new(11, CycleCodes.Collegial, new HashSet<string> { Roles.Teacher });
+        new(11, CycleCodes.Collegial, new HashSet<string> { Roles.Censeur });
 
     private static readonly ActorContext Principal =
-        new(13, CycleCodes.Collegial, new HashSet<string> { Roles.Principal });
+        new(13, CycleCodes.Collegial, new HashSet<string> { Roles.Directeur });
 
     private static readonly ActorContext CyclelessWriter =
-        new(12, " ", new HashSet<string> { Roles.Teacher });
+        new(12, " ", new HashSet<string> { Roles.Censeur });
 
     private static void Forbidden(Action act)
     {
@@ -84,7 +87,7 @@ public sealed class WriteServiceAuthorizationTests
     }
 
     [Fact]
-    public void TeacherDeleteStaysAdminOnly()
+    public void TeacherDeleteIsDirecteurOnly()
     {
         var repo = new CountingTeacherRepository();
         var service = new TeacherService(repo, new StubActorProvider(Writer));
@@ -280,37 +283,47 @@ public sealed class WriteServiceAuthorizationTests
         {
             Calls++;
             return Task.FromResult<UserAdminDto?>(new UserAdminDto(
-                id, "Target", "target@example.test", WellKnownRoles.Teacher,
-                false, false, [CycleCodes.Collegial], null));
+                id, "target", "Target", "target@example.test", WellKnownRoles.Specialiste,
+                false, false, null, 0));
         }
 
-        public Task<long> CreateAsync(CreateUserRequest request, CancellationToken ct = default)
+        public Task<long> CreateAsync(
+            NewUserAccount account, string passwordHash, long actorUserId, CancellationToken ct = default)
         {
             Calls++;
             return Task.FromResult(2L);
         }
 
-        public Task SetRoleAsync(long id, string role, CancellationToken ct = default)
+        public Task<UserAdminDto> UpdateProfileAsync(
+            long id, UpdateUserProfileRequest request, long actorUserId, CancellationToken ct = default)
         {
             Calls++;
-            return Task.CompletedTask;
+            return Task.FromResult(GetByIdAsync(id, ct).GetAwaiter().GetResult()!);
         }
 
-        public Task SetDisabledAsync(long id, bool disabled, CancellationToken ct = default)
+        public Task<UserAdminDto> SetRoleAsync(
+            long id, ChangeUserRoleRequest request, long actorUserId, CancellationToken ct = default)
         {
             Calls++;
-            return Task.CompletedTask;
+            return Task.FromResult(GetByIdAsync(id, ct).GetAwaiter().GetResult()!);
         }
 
-        public Task SetCycleAccessAsync(
-            long id, IReadOnlyList<string> cycleCodes, CancellationToken ct = default)
+        public Task<UserAdminDto> SetDisabledAsync(
+            long id, SetUserDisabledRequest request, long actorUserId, CancellationToken ct = default)
         {
             Calls++;
-            return Task.CompletedTask;
+            return Task.FromResult(GetByIdAsync(id, ct).GetAwaiter().GetResult()!);
         }
 
-        public Task ResetPasswordAsync(
-            long id, string newPassword, bool mustChange, CancellationToken ct = default)
+        public Task<UserAdminDto> ResetPasswordAsync(
+            long id, string passwordHash, long expectedRevision, long actorUserId,
+            Func<CancellationToken, Task>? stageWithinUnit = null, CancellationToken ct = default)
+        {
+            Calls++;
+            return Task.FromResult(GetByIdAsync(id, ct).GetAwaiter().GetResult()!);
+        }
+
+        public Task RevokeSessionsAsync(long id, long actorUserId, CancellationToken ct = default)
         {
             Calls++;
             return Task.CompletedTask;
@@ -325,12 +338,16 @@ public sealed class WriteServiceAuthorizationTests
 
         await ForbiddenAsync(() => service.ListAsync());
         await ForbiddenAsync(() => service.CreateAsync(new CreateUserRequest(
-            "new", "new@example.test", WellKnownRoles.Teacher, "ValidPass123!",
-            [CycleCodes.Collegial])));
-        await ForbiddenAsync(() => service.SetRoleAsync(1, WellKnownRoles.Teacher));
-        await ForbiddenAsync(() => service.SetDisabledAsync(2, true));
-        await ForbiddenAsync(() => service.SetCycleAccessAsync(1, [CycleCodes.Collegial]));
-        await ForbiddenAsync(() => service.ResetPasswordAsync(1, "ValidPass123!"));
+            "New User", "new-user", WellKnownRoles.Specialiste, "ValidPass123!")));
+        await ForbiddenAsync(() => service.UpdateProfileAsync(
+            1, new UpdateUserProfileRequest("Renamed", "renamed", null, 0)));
+        await ForbiddenAsync(() => service.SetRoleAsync(
+            1, new ChangeUserRoleRequest(WellKnownRoles.Censeur, 0)));
+        await ForbiddenAsync(() => service.SetDisabledAsync(
+            2, new SetUserDisabledRequest(true, 0)));
+        await ForbiddenAsync(() => service.ResetPasswordAsync(
+            1, new ResetUserPasswordRequest("ValidPass123!", 0)));
+        await ForbiddenAsync(() => service.RevokeSessionsAsync(1));
 
         Assert.Equal(0, store.Calls);
     }

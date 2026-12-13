@@ -9,7 +9,6 @@ using Npgsql;
 using NpgsqlTypes;
 using Pencil2.Domain.Common;
 using Pencil2.Infrastructure.Data;
-using Pencil2.Infrastructure.PostgreSql;
 
 namespace Pencil2.Migrator;
 
@@ -137,29 +136,32 @@ public sealed partial class SqliteToPostgresMigrator
             await using NpgsqlConnection pgConn = new(normalizedPgConnectionString);
             await pgConn.OpenAsync(ct).ConfigureAwait(false);
 
+            // Pending migrations must run even when every table already exists.
+            // 0002_GradeRecordConcurrencyToken has no DDL, so a missing-table check would skip it.
+            // Dry-run stays no-write and does not apply schema.
+            if (options.ApplyMigrations && !options.DryRun && isDefaultPencil2Model)
+            {
+                SchemaApplyResult schemaResult = await PostgresSchemaApplicator
+                    .ApplyAsync(normalizedPgConnectionString, dryRun: false, ct)
+                    .ConfigureAwait(false);
+                if (!schemaResult.Succeeded)
+                {
+                    return FailureResult(wasDryRun: false, schemaResult.Errors);
+                }
+            }
+
             List<string> missingPgTables = await FindMissingPostgresTablesAsync(pgConn, tables, ct)
                 .ConfigureAwait(false);
-
             if (missingPgTables.Count > 0)
             {
-                if (options.ApplyMigrations && !options.DryRun && isDefaultPencil2Model)
-                {
-                    await ApplyPencil2PostgresMigrationsAsync(normalizedPgConnectionString, ct)
-                        .ConfigureAwait(false);
-                    missingPgTables = await FindMissingPostgresTablesAsync(pgConn, tables, ct)
-                        .ConfigureAwait(false);
-                }
-
-                if (missingPgTables.Count > 0)
-                {
-                    return FailureResult(
-                        options.DryRun,
-                        [
-                            $"Target PostgreSQL database is missing {missingPgTables.Count} expected table(s): " +
-                            $"{string.Join(", ", missingPgTables)}. Provision schema migrations under the migration-owner role " +
-                            "(or pass --apply-migrations on a non-dry-run with owner privileges)."
-                        ]);
-                }
+                return FailureResult(
+                    options.DryRun,
+                    [
+                        $"Target PostgreSQL database is missing {missingPgTables.Count} expected table(s): " +
+                        $"{string.Join(", ", missingPgTables)}. Provision the schema with " +
+                        "Pencil2.Migrator apply-schema under the migration-owner role " +
+                        "(or pass --apply-migrations on a non-dry-run with owner privileges)."
+                    ]);
             }
 
             await using NpgsqlTransaction pgTx = await pgConn.BeginTransactionAsync(ct).ConfigureAwait(false);
@@ -336,16 +338,6 @@ public sealed partial class SqliteToPostgresMigrator
         }
 
         return lookup;
-    }
-
-    private static async Task ApplyPencil2PostgresMigrationsAsync(string connectionString, CancellationToken ct)
-    {
-        DbContextOptions<Pencil2DbContext> options = new DbContextOptionsBuilder<Pencil2DbContext>()
-            .UseNpgsql(connectionString, npgsql => npgsql.AddPostgreSqlMigrationsAssembly())
-            .Options;
-
-        await using Pencil2DbContext context = new(options, TimeProvider.System, SystemCurrentUser.Instance);
-        await context.Database.MigrateAsync(ct).ConfigureAwait(false);
     }
 
     private static async Task<List<string>> FindMissingPostgresTablesAsync(

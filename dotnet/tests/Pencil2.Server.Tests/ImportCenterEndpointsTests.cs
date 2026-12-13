@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -52,6 +53,7 @@ public sealed class ImportCenterEndpointsTests : IAsyncLifetime
     private string _dbPath = string.Empty;
     private string _stagedUploadsDir = string.Empty;
     private bool _failNextOutcomeWrite;
+    private bool _fenceNextLease;
     private WebApplication? _app;
     private string _currentYear = SchoolYearCalendar.FromDateTime(DateTimeOffset.UtcNow);
     private string _historicalYear = SchoolYearCalendar.GetPreviousYear(
@@ -128,7 +130,12 @@ public sealed class ImportCenterEndpointsTests : IAsyncLifetime
             new FailNextCompletion(
                 sp.GetRequiredService<DbOperationIdempotencyStore>(),
                 () => _failNextOutcomeWrite));
-        builder.Services.AddSingleton<IImportLeaseManager, DbImportLeaseManager>();
+        builder.Services.AddSingleton<IImportLeaseManager>(sp => new FenceNextLeaseOnce(
+            new DbImportLeaseManager(
+                sp.GetRequiredService<IDbContextFactory<ServerOperationalDbContext>>(),
+                sp.GetService<TimeProvider>() ?? TimeProvider.System),
+            sp.GetRequiredService<IDbContextFactory<ServerOperationalDbContext>>(),
+            () => _fenceNextLease));
         builder.Services.AddSingleton<IServerStagedUploadStore, FileSystemStagedUploadStore>();
         builder.Services.AddMassarRosterStagedPreview();
         builder.Services.AddImportCenterServerServices();
@@ -362,6 +369,102 @@ public sealed class ImportCenterEndpointsTests : IAsyncLifetime
         Assert.True(histCommit.Commit!.Result.CommittedRows >= 1);
     }
 
+    [Theory]
+    [InlineData(ImportKind.Absences)]
+    [InlineData(ImportKind.StudentStatus)]
+    [InlineData(ImportKind.StudentArrivals)]
+    [InlineData(ImportKind.StudentDepartures)]
+    [InlineData(ImportKind.PprTeachers)]
+    [InlineData(ImportKind.FetTimetable)]
+    public async Task StagedImportRollsBackOnOutcomeFailureAndReplaysExactlyOnce(ImportKind kind)
+    {
+        using HttpClient http = _app!.GetTestClient();
+        LoginResponse principal = await LoginAsync(http, "principal");
+        var client = new ImportCenterPilotClient(http);
+        var scope = new PilotImportCallScope(principal.SessionToken, CycleCodes.Collegial, _currentYear, "0.1.0")
+        {
+            InstitutionCode = SchoolCode,
+            InstitutionName = InstitutionName,
+        };
+
+        // Start at the staging boundary. The real HTTP route performs fresh
+        // validation, persistence, audit, lease checks and outcome recording.
+        var context = new ImportContext(_currentYear, SchoolCode, CycleCodes.Collegial, principal.Session.UserId);
+        var review = new ImportReviewReport(kind, "fixture.xlsx", 1, 1, [], [], true);
+        var token = _app!.Services.GetRequiredService<ImportStageStore>().Register(
+            kind, review.FileName, string.Empty, null, [SyntheticRow(kind)], review, context,
+            new Dictionary<string, string?> { ["school_code"] = SchoolCode });
+        var request = new ImportCenterCommitRequest(token.Id, kind, ChangesConfirmed: true);
+        string operationId = $"op-replay-{kind}";
+        int before = await CountImportedRowsAsync(kind);
+
+        _failNextOutcomeWrite = true;
+        var error = await Assert.ThrowsAsync<Pencil2ApiException>(() => client.TryCommitAsync(request, operationId, scope));
+        Assert.Equal(HttpStatusCode.InternalServerError, error.StatusCode);
+        Assert.True(Assert.IsType<FailNextCompletion>(
+            _app.Services.GetRequiredService<IOperationIdempotencyStore>()).FaultConsumed);
+        var rolledBack = await client.GetStateAsync(_currentYear, scope);
+        Assert.Contains(rolledBack.Attempts, row => row.Kind == kind.ToString() && row.Status == ImportBatchStatus.Failed);
+        Assert.Equal(before, await CountImportedRowsAsync(kind));
+        Assert.DoesNotContain(rolledBack.AuditLogs, row => row.Action == AuditAction.Imported && row.EntityId == kind.ToString());
+
+        var saved = await client.TryCommitAsync(request, operationId, scope);
+        Assert.Null(saved.Failure);
+        Assert.NotNull(saved.Commit);
+        Assert.True(saved.Commit.Result.CommittedRows > 0);
+        var replay = await client.TryCommitAsync(request, operationId, scope);
+        Assert.Equal(JsonSerializer.Serialize(saved.Commit, JsonOptions), JsonSerializer.Serialize(replay.Commit, JsonOptions));
+        var after = await client.GetStateAsync(_currentYear, scope);
+        Assert.Single(after.Attempts, row => row.Kind == kind.ToString() && row.Status == ImportBatchStatus.Succeeded);
+        Assert.Single(after.AuditLogs, row => row.Action == AuditAction.Imported && row.EntityId == kind.ToString());
+        Assert.Equal(before + 1, await CountImportedRowsAsync(kind));
+    }
+
+    private async Task<int> CountImportedRowsAsync(ImportKind kind)
+    {
+        var options = new DbContextOptionsBuilder<Pencil2DbContext>().UseSqlite($"Data Source={_dbPath}").Options;
+        await using var db = new Pencil2DbContext(options, TimeProvider.System, SystemCurrentUser.Instance);
+        return kind switch
+        {
+            ImportKind.Absences => await db.Absences.CountAsync(),
+            ImportKind.StudentStatus => await db.Students.CountAsync(s => s.Status != StudentStatus.Active),
+            ImportKind.StudentArrivals or ImportKind.StudentDepartures => await db.StudentTransfers.CountAsync(),
+            ImportKind.PprTeachers => await db.Teachers.CountAsync(),
+            ImportKind.FetTimetable => await db.TimetableData.CountAsync(),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+        };
+    }
+
+    private ImportRow SyntheticRow(ImportKind kind) => new(1, kind switch
+    {
+        ImportKind.Absences => new Dictionary<string, string?>
+        {
+            ["code"] = GradesStudentCode, ["month"] = "10", ["justified_days"] = "2", ["justified_hours"] = "6",
+        },
+        ImportKind.StudentStatus => new Dictionary<string, string?>
+        {
+            ["code"] = GradesStudentCode, ["status"] = "dropout",
+        },
+        ImportKind.StudentArrivals or ImportKind.StudentDepartures => new Dictionary<string, string?>
+        {
+            ["code"] = GradesStudentCode, ["family"] = "تجريبي", ["given"] = "تلميذ",
+            ["date"] = $"{_currentYear[..4]}-09-04", ["type"] = "تحويل فردي",
+            ["origin"] = "المؤسسة الأخرى", ["receiving"] = InstitutionName, ["level"] = "الأولى إعدادي",
+        },
+        ImportKind.PprTeachers => new Dictionary<string, string?>
+        {
+            ["ppr"] = "12345", ["full_name"] = "مريم العلمي", ["full_name_fr"] = "Meriem Alami",
+            ["cycle_codes"] = CycleCodes.Collegial, ["function_code"] = "A001",
+        },
+        ImportKind.FetTimetable => new Dictionary<string, string?>
+        {
+            ["teacher_raw"] = "مريم العلمي", ["day_ar"] = "الاثنين", ["period"] = "morning",
+            ["slot_key"] = "H1", ["class_cycle"] = CycleCodes.Collegial, ["subject_raw"] = "0019",
+            ["subject"] = "الرياضيات", ["class"] = SectionCode,
+        },
+        _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+    });
+
     [Fact]
     public async Task GradesCommitRollsBackWhenRecordingTheOutcomeFailsAndCanRetryWithTheSameOperation()
     {
@@ -447,11 +550,412 @@ public sealed class ImportCenterEndpointsTests : IAsyncLifetime
                 && attempt.Status == ImportBatchStatus.Succeeded);
     }
 
+    [Fact]
+    public async Task MassarRosterCommitRollsBackWhenRecordingTheOutcomeFailsAndCanRetryWithTheSameOperation()
+    {
+        using HttpClient http = _app!.GetTestClient();
+        LoginResponse principal = await LoginAsync(http, "principal");
+        ImportCenterPilotClient client = new(http);
+        PilotImportCallScope scope = new(principal.SessionToken, CycleCodes.Collegial, _currentYear, "0.1.0")
+        {
+            InstitutionCode = SchoolCode,
+            InstitutionName = InstitutionName,
+        };
+
+        PilotMassarRosterPreviewClient previewClient = new(http);
+        using MemoryStream rosterStream = new(CreateRosterWorkbook(_currentYear, includeDepartedMissingStudent: true));
+        MassarRosterStagedPreviewResponse preview = await previewClient.PreviewAsync(
+            rosterStream,
+            "massar-roster.xlsx",
+            new PilotMassarRosterPreviewScope(principal.SessionToken, CycleCodes.Collegial, _currentYear, "0.1.0")
+            {
+                InstitutionCode = SchoolCode,
+                InstitutionName = InstitutionName,
+            });
+
+        MassarRosterStagedCommitRequest commitRequest = new(
+            preview.StageToken,
+            preview.UploadId,
+            ChangesConfirmed: true);
+        const string operationId = "op-massar-roster-commit-durable-replay";
+
+        ImportCenterStateResponse initial = await client.GetStateAsync(_currentYear, scope);
+        Assert.Equal(2, initial.StudentsCount);
+
+        _failNextOutcomeWrite = true;
+        Pencil2ApiException failed = await Assert.ThrowsAsync<Pencil2ApiException>(() =>
+            client.TryCommitMassarRosterAsync(commitRequest, operationId, scope));
+        Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
+
+        // The failed outcome write must roll the roster transaction back with
+        // it: no new students, no succeeded attempt, one failed attempt, and
+        // the stage/upload survive so the same operation can retry.
+        ImportCenterStateResponse afterFault = await client.GetStateAsync(_currentYear, scope);
+        Assert.Equal(2, afterFault.StudentsCount);
+        Assert.Contains(
+            afterFault.Attempts,
+            attempt => attempt.Kind == nameof(ImportKind.MassarStudents)
+                && attempt.Status == ImportBatchStatus.Failed);
+        Assert.DoesNotContain(
+            afterFault.Attempts,
+            attempt => attempt.Kind == nameof(ImportKind.MassarStudents)
+                && attempt.Status == ImportBatchStatus.Succeeded);
+
+        ImportCenterCommitOutcome commitOutcome = await client.TryCommitMassarRosterAsync(
+            commitRequest,
+            operationId,
+            scope);
+
+        Assert.Null(commitOutcome.Failure);
+        Assert.NotNull(commitOutcome.Commit);
+        Assert.True(commitOutcome.Commit!.Result.CommittedRows >= 1);
+        Assert.Contains(commitOutcome.Commit.DepartedStudents, s => s.Code == "DEP-001");
+
+        ImportCenterStateResponse afterRetry = await client.GetStateAsync(_currentYear, scope);
+        Assert.True(afterRetry.StudentsCount > 2);
+        Assert.Single(
+            afterRetry.Attempts,
+            attempt => attempt.Kind == nameof(ImportKind.MassarStudents)
+                && attempt.Status == ImportBatchStatus.Succeeded);
+        Assert.Single(
+            afterRetry.AuditLogs,
+            log => log.EntityType == "ImportRun" && log.EntityId == nameof(ImportKind.MassarStudents));
+
+        // A retry with the same operation id after a lost response replays the
+        // complete recorded response — departed students included — instead of
+        // committing the staged roster a second time.
+        ImportCenterCommitOutcome replayOutcome = await client.TryCommitMassarRosterAsync(
+            commitRequest,
+            operationId,
+            scope);
+
+        Assert.Null(replayOutcome.Failure);
+        Assert.NotNull(replayOutcome.Commit);
+        Assert.Equal(
+            commitOutcome.Commit.Result.CommittedRows,
+            replayOutcome.Commit!.Result.CommittedRows);
+        Assert.Contains(replayOutcome.Commit.DepartedStudents, s => s.Code == "DEP-001");
+
+        ImportCenterStateResponse afterReplay = await client.GetStateAsync(_currentYear, scope);
+        Assert.Equal(afterRetry.StudentsCount, afterReplay.StudentsCount);
+        Assert.Single(
+            afterReplay.Attempts,
+            attempt => attempt.Kind == nameof(ImportKind.MassarStudents)
+                && attempt.Status == ImportBatchStatus.Succeeded);
+        Assert.Single(
+            afterReplay.AuditLogs,
+            log => log.EntityType == "ImportRun" && log.EntityId == nameof(ImportKind.MassarStudents));
+    }
+
+    [Fact]
+    public async Task ImportCenterRouteMassarStudentsCommitRollsBackWhenRecordingTheOutcomeFails()
+    {
+        using HttpClient http = _app!.GetTestClient();
+        LoginResponse principal = await LoginAsync(http, "principal");
+        ImportCenterPilotClient client = new(http);
+        PilotImportCallScope scope = new(principal.SessionToken, CycleCodes.Collegial, _currentYear, "0.1.0")
+        {
+            InstitutionCode = SchoolCode,
+            InstitutionName = InstitutionName,
+        };
+
+        using MemoryStream rosterStream = new(CreateRosterWorkbook(_currentYear, includeDepartedMissingStudent: true));
+        ImportCenterPreviewOutcome previewOutcome = await client.TryPreviewAsync(
+            rosterStream,
+            "massar-roster.xlsx",
+            ImportKind.MassarStudents,
+            scope);
+
+        Assert.Null(previewOutcome.Failure);
+        Assert.NotNull(previewOutcome.Preview);
+
+        ImportCenterCommitRequest commitRequest = new(
+            previewOutcome.Preview!.StageToken,
+            ImportKind.MassarStudents,
+            previewOutcome.Preview.UploadId,
+            ChangesConfirmed: false);
+        const string operationId = "op-import-center-massar-commit-durable-replay";
+
+        _failNextOutcomeWrite = true;
+        Pencil2ApiException failed = await Assert.ThrowsAsync<Pencil2ApiException>(() =>
+            client.TryCommitAsync(commitRequest, operationId, scope));
+        Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
+
+        ImportCenterStateResponse afterFault = await client.GetStateAsync(_currentYear, scope);
+        Assert.Equal(2, afterFault.StudentsCount);
+        Assert.DoesNotContain(
+            afterFault.Attempts,
+            attempt => attempt.Kind == nameof(ImportKind.MassarStudents)
+                && attempt.Status == ImportBatchStatus.Succeeded);
+
+        ImportCenterCommitOutcome commitOutcome = await client.TryCommitAsync(
+            commitRequest,
+            operationId,
+            scope);
+
+        Assert.Null(commitOutcome.Failure);
+        Assert.NotNull(commitOutcome.Commit);
+        Assert.Contains(commitOutcome.Commit!.DepartedStudents, s => s.Code == "DEP-001");
+
+        ImportCenterCommitOutcome replayOutcome = await client.TryCommitAsync(
+            commitRequest,
+            operationId,
+            scope);
+        Assert.Null(replayOutcome.Failure);
+        Assert.NotNull(replayOutcome.Commit);
+        Assert.Equal(
+            commitOutcome.Commit.Result.CommittedRows,
+            replayOutcome.Commit!.Result.CommittedRows);
+        Assert.Contains(replayOutcome.Commit.DepartedStudents, s => s.Code == "DEP-001");
+
+        ImportCenterStateResponse afterReplay = await client.GetStateAsync(_currentYear, scope);
+        Assert.Single(
+            afterReplay.Attempts,
+            attempt => attempt.Kind == nameof(ImportKind.MassarStudents)
+                && attempt.Status == ImportBatchStatus.Succeeded);
+    }
+
+    [Fact]
+    public async Task FencedLeaseCannotCommitAndTheSameOperationCanRetryAfterFencing()
+    {
+        using HttpClient http = _app!.GetTestClient();
+        LoginResponse principal = await LoginAsync(http, "principal");
+        ImportCenterPilotClient client = new(http);
+        PilotImportCallScope scope = new(principal.SessionToken, CycleCodes.Collegial, _currentYear, "0.1.0")
+        {
+            InstitutionCode = SchoolCode,
+            InstitutionName = InstitutionName,
+        };
+
+        byte[] gradesBytes = CreateNotesCcWorkbook(_currentYear, mark1: 12, mark2: 14, mark3: 16);
+        using MemoryStream gradesStream = new(gradesBytes);
+        ImportCenterPreviewOutcome previewOutcome = await client.TryPreviewAsync(
+            gradesStream,
+            "NotesCC.xlsx",
+            ImportKind.Grades,
+            scope);
+
+        Assert.Null(previewOutcome.Failure);
+        Assert.NotNull(previewOutcome.Preview);
+
+        ImportCenterCommitRequest commitRequest = new(
+            previewOutcome.Preview!.StageToken,
+            ImportKind.Grades,
+            previewOutcome.Preview.UploadId,
+            ChangesConfirmed: false);
+        const string operationId = "op-fenced-grades-commit";
+
+        // Simulate a paused worker whose lease expires and is fenced by
+        // recovery before it resumes and tries to commit.
+        _fenceNextLease = true;
+        Pencil2ApiException fenced = await Assert.ThrowsAsync<Pencil2ApiException>(() =>
+            client.TryCommitAsync(commitRequest, operationId, scope));
+        Assert.Equal(HttpStatusCode.Conflict, fenced.StatusCode);
+        Assert.Equal(ImportLeaseFencedException.DefaultErrorCode, fenced.ErrorCode);
+
+        // The fenced worker must not commit: no grades, no succeeded attempt,
+        // and the original attempt stays Started (unresolved) rather than
+        // being overwritten with a terminal outcome.
+        ImportCenterStateResponse afterFence = await client.GetStateAsync(_currentYear, scope);
+        Assert.Equal(0, afterFence.GradesCount);
+        Assert.Contains(
+            afterFence.Attempts,
+            attempt => attempt.Kind == nameof(ImportKind.Grades)
+                && attempt.Status == ImportBatchStatus.Started);
+        Assert.DoesNotContain(
+            afterFence.Attempts,
+            attempt => attempt.Kind == nameof(ImportKind.Grades)
+                && attempt.Status == ImportBatchStatus.Succeeded);
+
+        ImportCenterCommitOutcome commitOutcome = await client.TryCommitAsync(
+            commitRequest,
+            operationId,
+            scope);
+
+        Assert.Null(commitOutcome.Failure);
+        Assert.NotNull(commitOutcome.Commit);
+        int batchId = Assert.IsType<int>(commitOutcome.Commit!.Result.BatchId);
+
+        ImportCenterCommitOutcome replayOutcome = await client.TryCommitAsync(
+            commitRequest,
+            operationId,
+            scope);
+        Assert.Null(replayOutcome.Failure);
+        Assert.NotNull(replayOutcome.Commit);
+        Assert.Equal(batchId, replayOutcome.Commit!.Result.BatchId);
+
+        ImportCenterStateResponse afterRetry = await client.GetStateAsync(_currentYear, scope);
+        Assert.True(afterRetry.GradesCount >= 3);
+        Assert.Single(
+            afterRetry.Attempts,
+            attempt => attempt.Kind == nameof(ImportKind.Grades)
+                && attempt.Status == ImportBatchStatus.Succeeded);
+    }
+
+    [Fact]
+    public async Task LeasedBatchStoreRenewsLeaseDuringLongExecutionAndCompletesInTransaction()
+    {
+        using HttpClient http = _app!.GetTestClient();
+        LoginResponse principal = await LoginAsync(http, "principal");
+        long actorId = principal.Session.UserId;
+
+        IImportBatchStore inner = _app!.Services.GetRequiredService<IImportBatchStore>();
+        IImportLeaseManager leaseManager = _app.Services.GetRequiredService<IImportLeaseManager>();
+        AmbientDbScope ambient = _app.Services.GetRequiredService<AmbientDbScope>();
+        IUnitOfWork unitOfWork = _app.Services.GetRequiredService<IUnitOfWork>();
+
+        ImportBatch batch = new()
+        {
+            ActorUserId = actorId,
+            Kind = nameof(ImportKind.MassarStudents),
+            SchoolYear = _currentYear,
+            CycleCode = CycleCodes.Collegial,
+            SourceFileName = "long-roster.xlsx",
+            ExecutorInstanceId = "heartbeat-test",
+            StartedAtUtc = DateTime.UtcNow,
+        };
+
+        long batchId;
+        long fencingToken;
+        await using (LeasedImportBatchStore leased = new(
+            inner,
+            leaseManager,
+            ambient,
+            TimeProvider.System,
+            actorId,
+            CycleCodes.Collegial,
+            _currentYear,
+            "massar-roster",
+            leaseDuration: TimeSpan.FromSeconds(2),
+            heartbeatInterval: TimeSpan.FromMilliseconds(400)))
+        {
+            batchId = await leased.CreateStartedAsync(batch);
+            fencingToken = Assert.IsType<ImportLeaseResponse>(leased.ActiveLease).FencingToken;
+            Assert.True(await leaseManager.VerifyFencingTokenAsync(batchId, fencingToken));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => leased.CompleteAsync(
+                batchId, new ImportBatchCompletion(ImportBatchStatus.Succeeded, DateTime.UtcNow, CommittedCount: 1)));
+            Assert.Equal(ImportBatchStatus.Started, (await inner.FindAsync(batchId))!.Status);
+
+            // Wait beyond the original 2-second expiry: heartbeat renewal must
+            // keep the lease alive for a long-running healthy import.
+            await Task.Delay(TimeSpan.FromSeconds(3));
+            Assert.True(await leaseManager.VerifyFencingTokenAsync(batchId, fencingToken));
+
+            bool completed = false;
+            await unitOfWork.ExecuteAsync(async token =>
+            {
+                completed = await leased.CompleteAsync(
+                    batchId,
+                    new ImportBatchCompletion(
+                        ImportBatchStatus.Succeeded,
+                        DateTime.UtcNow,
+                        CommittedCount: 1),
+                    token);
+            });
+            Assert.True(completed);
+        }
+
+        ImportBatch? persisted = await inner.FindAsync(batchId);
+        Assert.NotNull(persisted);
+        Assert.Equal(ImportBatchStatus.Succeeded, persisted!.Status);
+
+        // Disposal stopped renewal and released the lease.
+        Assert.False(await leaseManager.VerifyFencingTokenAsync(batchId, fencingToken));
+        Assert.False(await leaseManager.FenceAndMarkExpiredAttemptInterruptedAsync(batchId));
+    }
+
+    private sealed class FenceNextLeaseOnce(
+        IImportLeaseManager inner,
+        IDbContextFactory<ServerOperationalDbContext> operationalFactory,
+        Func<bool> armed) : IImportLeaseManager
+    {
+        private int _faultConsumed;
+
+        public async Task<ImportLeaseResponse> AcquireLeaseAsync(
+            long attemptId,
+            long actorUserId,
+            string cycleCode,
+            string schoolYear,
+            string targetKind,
+            TimeSpan leaseDuration,
+            CancellationToken ct = default)
+        {
+            ImportLeaseResponse lease = await inner.AcquireLeaseAsync(
+                attemptId,
+                actorUserId,
+                cycleCode,
+                schoolYear,
+                targetKind,
+                leaseDuration,
+                ct);
+
+            if (armed() && Interlocked.Exchange(ref _faultConsumed, 1) == 0)
+            {
+                await using ServerOperationalDbContext operational =
+                    await operationalFactory.CreateDbContextAsync(ct);
+                ServerImportLeaseRow row = await operational.ImportLeases
+                    .SingleAsync(x => x.LeaseId == lease.LeaseId, ct);
+                row.ExpiresAtUtc = DateTimeOffset.UtcNow.AddMinutes(-1)
+                    .ToString("O", CultureInfo.InvariantCulture);
+                await operational.SaveChangesAsync(ct);
+                await inner.FenceAndMarkExpiredAttemptInterruptedAsync(lease.AttemptId, ct);
+            }
+
+            return lease;
+        }
+
+        public Task<ImportLeaseResponse> HeartbeatAsync(
+            string leaseId,
+            long fencingToken,
+            long actorUserId,
+            TimeSpan extension,
+            CancellationToken ct = default) =>
+            inner.HeartbeatAsync(leaseId, fencingToken, actorUserId, extension, ct);
+
+        public Task<bool> VerifyFencingTokenAsync(
+            long attemptId,
+            long fencingToken,
+            CancellationToken ct = default) =>
+            inner.VerifyFencingTokenAsync(attemptId, fencingToken, ct);
+
+        public Task<bool> VerifyAndLockFencingTokenInTransactionAsync(
+            System.Data.Common.DbConnection connection,
+            System.Data.Common.DbTransaction transaction,
+            long attemptId,
+            long fencingToken,
+            long actorUserId,
+            string cycleCode,
+            string schoolYear,
+            CancellationToken ct = default) =>
+            inner.VerifyAndLockFencingTokenInTransactionAsync(
+                connection,
+                transaction,
+                attemptId,
+                fencingToken,
+                actorUserId,
+                cycleCode,
+                schoolYear,
+                ct);
+
+        public Task ReleaseLeaseAsync(
+            string leaseId,
+            long fencingToken,
+            long actorUserId,
+            CancellationToken ct = default) =>
+            inner.ReleaseLeaseAsync(leaseId, fencingToken, actorUserId, ct);
+
+        public Task<bool> FenceAndMarkExpiredAttemptInterruptedAsync(
+            long attemptId,
+            CancellationToken ct = default) =>
+            inner.FenceAndMarkExpiredAttemptInterruptedAsync(attemptId, ct);
+    }
+
     private sealed class FailNextCompletion(
         Pencil2.Server.Reliability.IOperationIdempotencyStore inner,
         Func<bool> armed) : Pencil2.Server.Reliability.IOperationIdempotencyStore
     {
         private int _faultConsumed;
+        public bool FaultConsumed => _faultConsumed != 0;
 
         public Task<Pencil2.Server.Reliability.IdempotencyClaimResult> TryBeginAsync(
             string operationId, long userId, string routeKey, string requestHash, CancellationToken ct = default) =>
@@ -592,18 +1096,22 @@ public sealed class ImportCenterEndpointsTests : IAsyncLifetime
         UserAccount principal = new()
         {
             Name = "principal",
+            FullName = "principal",
             Email = "principal@school.local",
-            Role = Roles.Principal,
+            Role = Roles.Directeur,
             PasswordHash = hash,
             Disabled = false,
             MustChangePassword = false,
             CreatedAt = DateTime.UtcNow,
         };
+        // The former read-only viewer now holds the Spécialiste placeholder role:
+        // still denied import state, because Spécialiste has no ImportWrite.
         UserAccount viewer = new()
         {
             Name = "viewer",
+            FullName = "viewer",
             Email = "viewer@school.local",
-            Role = Roles.Viewer,
+            Role = Roles.Specialiste,
             PasswordHash = hash,
             Disabled = false,
             MustChangePassword = false,
@@ -611,10 +1119,6 @@ public sealed class ImportCenterEndpointsTests : IAsyncLifetime
         };
         db.Users.AddRange(principal, viewer);
         await db.SaveChangesAsync();
-
-        db.UserCycleAccess.AddRange(
-            new UserCycleAccessRow { UserId = principal.Id, CycleCode = CycleCodes.Collegial },
-            new UserCycleAccessRow { UserId = viewer.Id, CycleCode = CycleCodes.Collegial });
 
         db.Students.AddRange(
             new Student

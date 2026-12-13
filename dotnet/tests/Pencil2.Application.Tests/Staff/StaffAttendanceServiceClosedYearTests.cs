@@ -20,7 +20,7 @@ public sealed class StaffAttendanceServiceClosedYearTests
     private static readonly DateOnly Monday = new(2026, 10, 5);
 
     private static readonly ActorContext Writer =
-        new(1, CycleCodes.Collegial, new HashSet<string>(StringComparer.Ordinal) { Roles.Principal });
+        new(1, CycleCodes.Collegial, new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur });
 
     private sealed class ClosedCalendarSnapshot : ISchoolYearCalendarSnapshot
     {

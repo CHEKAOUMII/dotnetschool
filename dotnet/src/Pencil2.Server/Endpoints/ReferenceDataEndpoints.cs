@@ -18,28 +18,28 @@ internal static class ReferenceDataEndpoints
         RouteGroupBuilder group = app.MapGroup("/api/v1/settings/stage-rules");
         group.MapGet("/{section}", GetSectionAsync);
         group.MapPost("/coefficients/upsert", UpsertCoefficientAsync)
-            .WithMetadata(new IdempotencyMetadata("stage-rules.coeff.upsert", Capability.RuleEdit, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("stage-rules.coeff.upsert", Capability.RuleEdit, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/exam-counts/upsert", UpsertExamCountAsync)
-            .WithMetadata(new IdempotencyMetadata("stage-rules.exam-count.upsert", Capability.RuleEdit, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("stage-rules.exam-count.upsert", Capability.RuleEdit, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/weights/upsert", UpsertWeightAsync)
-            .WithMetadata(new IdempotencyMetadata("stage-rules.weight.upsert", Capability.RuleEdit, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("stage-rules.weight.upsert", Capability.RuleEdit, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/coefficients/reset", ResetCoefficientAsync)
-            .WithMetadata(new IdempotencyMetadata("stage-rules.coeff.reset", Capability.RuleEdit, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("stage-rules.coeff.reset", Capability.RuleEdit, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/exam-counts/reset", ResetExamCountAsync)
-            .WithMetadata(new IdempotencyMetadata("stage-rules.exam-count.reset", Capability.RuleEdit, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("stage-rules.exam-count.reset", Capability.RuleEdit, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/weights/reset", ResetWeightAsync)
-            .WithMetadata(new IdempotencyMetadata("stage-rules.weight.reset", Capability.RuleEdit, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("stage-rules.weight.reset", Capability.RuleEdit, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/labels/update", UpdateLabelAsync)
-            .WithMetadata(new IdempotencyMetadata("stage-rules.label.update", Capability.RuleEdit, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("stage-rules.label.update", Capability.RuleEdit, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/labels/reset", ResetLabelAsync)
-            .WithMetadata(new IdempotencyMetadata("stage-rules.label.reset", Capability.RuleEdit, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("stage-rules.label.reset", Capability.RuleEdit, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
     }
 
@@ -48,7 +48,7 @@ internal static class ReferenceDataEndpoints
         IReferenceDataService referenceData, IConfigVersionService configVersion, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
-        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, dbFactory, request.SchoolYear, PageId, ct).ConfigureAwait(false);
+        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, request.SchoolYear, PageId, ct).ConfigureAwait(false);
         RuleEditResult result = await referenceData.UpsertCustomCoefficientAsync(
             request.SchoolYear, request.Edit, request.Reason, request.MemoRef, ct).ConfigureAwait(false);
         if (result.Ok) { configVersion.Bump(); }
@@ -60,7 +60,7 @@ internal static class ReferenceDataEndpoints
         IReferenceDataService referenceData, IConfigVersionService configVersion, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
-        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, dbFactory, request.SchoolYear, PageId, ct).ConfigureAwait(false);
+        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, request.SchoolYear, PageId, ct).ConfigureAwait(false);
         RuleEditResult result = await referenceData.UpsertCustomExamCountAsync(
             request.SchoolYear, request.Edit, request.Reason, request.MemoRef, ct).ConfigureAwait(false);
         if (result.Ok) { configVersion.Bump(); }
@@ -72,7 +72,7 @@ internal static class ReferenceDataEndpoints
         IReferenceDataService referenceData, IConfigVersionService configVersion, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
-        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, dbFactory, request.SchoolYear, PageId, ct).ConfigureAwait(false);
+        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, request.SchoolYear, PageId, ct).ConfigureAwait(false);
         RuleEditResult result = await referenceData.UpsertCustomWeightAsync(
             request.SchoolYear, request.Edit, request.Reason, request.MemoRef, ct).ConfigureAwait(false);
         if (result.Ok) { configVersion.Bump(); }
@@ -84,7 +84,7 @@ internal static class ReferenceDataEndpoints
         IReferenceDataService referenceData, IConfigVersionService configVersion, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
-        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, dbFactory, request.SchoolYear, PageId, ct).ConfigureAwait(false);
+        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, request.SchoolYear, PageId, ct).ConfigureAwait(false);
         RuleEditResult result = await referenceData.ResetCoefficientToOfficialAsync(
             request.SchoolYear, request.CycleCode, request.LevelCode, request.StreamCode, request.SubjectCode,
             request.Reason, request.MemoRef, ct).ConfigureAwait(false);
@@ -97,7 +97,7 @@ internal static class ReferenceDataEndpoints
         IReferenceDataService referenceData, IConfigVersionService configVersion, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
-        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, dbFactory, request.SchoolYear, PageId, ct).ConfigureAwait(false);
+        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, request.SchoolYear, PageId, ct).ConfigureAwait(false);
         RuleEditResult result = await referenceData.ResetExamCountToOfficialAsync(
             request.SchoolYear, request.CycleCode, request.LevelCode, request.SubjectCode,
             request.Reason, request.MemoRef, ct).ConfigureAwait(false);
@@ -110,7 +110,7 @@ internal static class ReferenceDataEndpoints
         IReferenceDataService referenceData, IConfigVersionService configVersion, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
-        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, dbFactory, request.SchoolYear, PageId, ct).ConfigureAwait(false);
+        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, request.SchoolYear, PageId, ct).ConfigureAwait(false);
         RuleEditResult result = await referenceData.ResetWeightToOfficialAsync(
             request.SchoolYear, request.CycleCode, request.LevelCode, request.SubjectCode,
             request.Reason, request.MemoRef, ct).ConfigureAwait(false);
@@ -123,7 +123,7 @@ internal static class ReferenceDataEndpoints
         IReferenceDataService referenceData, IConfigVersionService configVersion, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
-        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, dbFactory, request.SchoolYear, PageId, ct).ConfigureAwait(false);
+        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, request.SchoolYear, PageId, ct).ConfigureAwait(false);
         RuleEditResult result = await referenceData.UpdateLabelAsync(
             request.SchoolYear, request.TableName, request.Code, request.CycleCode, request.LabelAr,
             request.Reason, request.MemoRef, ct).ConfigureAwait(false);
@@ -136,7 +136,7 @@ internal static class ReferenceDataEndpoints
         IReferenceDataService referenceData, IConfigVersionService configVersion, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
-        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, dbFactory, request.SchoolYear, PageId, ct).ConfigureAwait(false);
+        await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, request.SchoolYear, PageId, ct).ConfigureAwait(false);
         RuleEditResult result = await referenceData.ResetLabelAsync(
             request.SchoolYear, request.TableName, request.Code, request.CycleCode,
             request.Reason, request.MemoRef, ct).ConfigureAwait(false);
@@ -150,7 +150,10 @@ internal static class ReferenceDataEndpoints
         IReferenceDataService referenceData, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, dbFactory, schoolYear, PageId, ct).ConfigureAwait(false);
+            accessor,
+            schoolYear,
+            PageId,
+            ct).ConfigureAwait(false);
         string cycle = context.ActiveCycleCode!;
         return section switch
         {

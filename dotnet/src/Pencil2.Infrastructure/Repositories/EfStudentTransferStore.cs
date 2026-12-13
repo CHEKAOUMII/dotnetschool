@@ -137,12 +137,13 @@ internal sealed class EfStudentTransferStore(AmbientDbScope db, IUnitOfWork unit
         int[] ids = students.Values.Select(s => s.Id).ToArray();
         var movements = await context.StudentMovements.Where(
             m => m.SchoolYear == year && m.CycleCode == cycle && ids.Contains(m.StudentId))
+            .OrderBy(m => m.MovementDate).ThenBy(m => m.Id)
             .ToListAsync(ct).ConfigureAwait(false);
         var linkedMovementIds = await context.StudentTransfers
             .Where(t => t.SchoolYear == year && t.CycleCode == cycle && t.MovementId.HasValue)
             .Select(t => t.MovementId!.Value)
             .ToHashSetAsync(ct).ConfigureAwait(false);
-        var latest = movements.GroupBy(m => m.StudentId).ToDictionary(group => group.Key, group => group.Max(m => m.MovementDate));
+        var createdMovements = new HashSet<StudentMovement>(ReferenceEqualityComparer.Instance);
         var links = new List<(StudentTransfer Transfer, StudentMovement Movement)>();
         foreach (StudentTransfer transfer in pending.OrderBy(t => t.TransferDate))
         {
@@ -150,10 +151,14 @@ internal sealed class EfStudentTransferStore(AmbientDbScope db, IUnitOfWork unit
             {
                 continue;
             }
-            StudentMovement? movement = movements.FirstOrDefault(m => m.StudentId == student.Id
-                && m.MovementType == transfer.Direction && m.MovementDate == transfer.TransferDate);
-            if (movement is not null && !linkedMovementIds.Add(movement.Id))
+
+            var matching = movements.Where(m => m.StudentId == student.Id
+                && m.MovementType == transfer.Direction && m.MovementDate == transfer.TransferDate)
+                .ToList();
+            StudentMovement? movement = matching.FirstOrDefault(m => !linkedMovementIds.Contains(m.Id));
+            if (movement is null && matching.Count > 0)
             {
+                // Every matching movement is already linked to another transfer.
                 continue;
             }
 
@@ -168,22 +173,39 @@ internal sealed class EfStudentTransferStore(AmbientDbScope db, IUnitOfWork unit
                 };
                 context.StudentMovements.Add(movement);
                 movements.Add(movement);
-                if (!latest.TryGetValue(student.Id, out DateOnly latestDate) || transfer.TransferDate > latestDate)
-                {
-                    student.Status = transfer.Direction == MovementType.Arrival ? StudentStatus.Active : StudentStatus.Inactive;
-                    latest[student.Id] = transfer.TransferDate;
-                }
+                createdMovements.Add(movement);
+            }
+            else
+            {
+                linkedMovementIds.Add(movement.Id);
             }
             links.Add((transfer, movement));
         }
         if (links.Count > 0)
         {
+            // Assigns Ids to the created movements so the shared (date, Id) chronology
+            // can decide the roster effect below; the caller saves the student change
+            // in the same outer transaction.
             await context.SaveChangesAsync(ct).ConfigureAwait(false);
             foreach (var (transfer, movement) in links)
             {
                 transfer.MovementId = movement.Id;
             }
         }
+
+        // Only newly inserted movements can change status. A later internal
+        // section change has no bearing on an arrival or departure.
+        var timelines = movements.ToLookup(m => m.StudentId);
+        foreach (Student student in students.Values)
+        {
+            StudentMovement? latest = StudentMovementChronology.LatestStatusMovement(timelines[student.Id]);
+            if (latest is not null && createdMovements.Contains(latest)
+                && MovementTypeCodes.ResultingStatus(latest.MovementType) is StudentStatus status)
+            {
+                student.Status = status;
+            }
+        }
+
         return links.Select(pair => pair.Transfer).ToList();
     }
 
@@ -208,10 +230,22 @@ internal sealed class EfStudentTransferStore(AmbientDbScope db, IUnitOfWork unit
             .Where(group => codes.Contains(group.Key) && group.Count() == 1)
             .Select(group => group.Single().Id)
             .ToArray();
+        // Lock in a stable order before materializing tracked records. The
+        // second query reads all current roster values in one round trip.
+        if (track)
+        {
+            foreach (int studentId in uniqueMatches.Order())
+            {
+                await PostgresAdvisoryLocks.AcquireStudentRecordLockAsync(
+                    context, studentId, year, cycle, ct).ConfigureAwait(false);
+            }
+        }
+
         var matches = roster.Where(s => uniqueMatches.Contains(s.Id));
-        return await (track ? matches : matches.AsNoTracking())
-            .ToDictionaryAsync(s => ImportNormalizer.NormalizeStudentCode(s.Code), StringComparer.Ordinal, ct)
-            .ConfigureAwait(false);
+        var current = await (track ? matches : matches.AsNoTracking()).ToListAsync(ct).ConfigureAwait(false);
+        return current.GroupBy(s => ImportNormalizer.NormalizeStudentCode(s.Code), StringComparer.Ordinal)
+            .Where(group => codes.Contains(group.Key) && group.Count() == 1)
+            .ToDictionary(group => group.Key, group => group.Single(), StringComparer.Ordinal);
     }
 
     private static void CopyDetails(StudentTransfer current, StudentTransfer incoming)

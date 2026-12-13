@@ -175,7 +175,7 @@ public sealed class ReferenceDataEndToEndTests
     private sealed class AdminActor : IActorProvider
     {
         public ActorContext Current { get; } = new(
-            1, CycleCodes.Qualifiant, new HashSet<string> { Roles.Admin });
+            1, CycleCodes.Qualifiant, new HashSet<string> { Roles.Directeur });
     }
 
     private sealed class TestCurrentUser : ICurrentUser

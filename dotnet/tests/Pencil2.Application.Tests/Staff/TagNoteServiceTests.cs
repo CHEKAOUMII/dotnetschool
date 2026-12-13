@@ -117,7 +117,7 @@ public sealed class TagNoteServiceTests
         IReadOnlyList<MentionCandidate> mentions,
         IActorProvider? actor = null,
         IInspectorRepository? inspectors = null) =>
-        new(repo, new FakeMentions(mentions), actor ?? Actor(Roles.Admin), new FakeSchoolYear(), inspectors);
+        new(repo, new FakeMentions(mentions), actor ?? Actor(Roles.Directeur), new FakeSchoolYear(), inspectors);
 
     private static TagNoteSaveRequest Request(
         string text = "ملاحظة حول @أحمد العلمي",
@@ -223,7 +223,7 @@ public sealed class TagNoteServiceTests
     public async Task ViewerIsDeniedOnEveryWrite()
     {
         TagNoteService service = CreateService(
-            new FakeTagNoteRepository(), [], Actor(Roles.Viewer));
+            new FakeTagNoteRepository(), [], Actor(Roles.Specialiste));
 
         await Assert.ThrowsAsync<AuthorizationException>(() => service.SaveAsync(Request()));
         await Assert.ThrowsAsync<AuthorizationException>(

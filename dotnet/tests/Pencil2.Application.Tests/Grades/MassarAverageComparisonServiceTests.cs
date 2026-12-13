@@ -327,7 +327,7 @@ public sealed class MassarAverageComparisonServiceTests
         var service = new MassarAverageComparisonService(
             reader,
             results,
-            Actor(Roles.AdminAssistant));
+            Actor(Roles.Specialiste));
 
         await Assert.ThrowsAsync<AuthorizationException>(() =>
             service.CompareAsync(
@@ -614,7 +614,7 @@ public sealed class MassarAverageComparisonServiceTests
         ],
     };
 
-    private static FakeActorProvider Actor(string role = Roles.Principal) =>
+    private static FakeActorProvider Actor(string role = Roles.Directeur) =>
         new FakeActorProvider(new ActorContext(
             7,
             Cycle,

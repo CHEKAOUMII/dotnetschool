@@ -29,6 +29,7 @@
           </Button.ContextMenu>
         </Button>
         <Button Style="{StaticResource Ui.Button.ImportData}" Command="{Binding OpenImportCommand}"
+                Visibility="{Binding ShowImport, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Visible}"
                 Margin="0,0,8,0" AutomationProperties.Name="استيراد استعمال الزمن من FET" />
         <Button Style="{StaticResource Ui.Button.Toolbar}"
                 Command="{Binding UndoCommand}"
@@ -79,7 +80,7 @@
             <TextBlock Text="حفظ التغييرات" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-        <Button Command="{Binding CancelChangesCommand}" Content="إلغاء التغييرات" Margin="4" />
+        <Button Style="{StaticResource Ui.Button.Toolbar}" Command="{Binding CancelChangesCommand}" Content="إلغاء التغييرات" Margin="4" />
       </WrapPanel>
     </ui:PageScaffold.Actions>
 

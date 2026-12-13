@@ -327,5 +327,5 @@ public sealed class QuirkVerificationTests
     private static AbsenceService CreateService(IAbsenceRepository repo) =>
         new(repo, new FakeStudentResolver(), new StubUnitOfWork(),
             new StubActorProvider(new ActorContext(
-                1, "C", new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin })));
+                1, "C", new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur })));
 }

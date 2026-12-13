@@ -29,7 +29,7 @@ public sealed class GradeImportCommitTests
     private const string FileName = "grades.xlsx";
 
     private static readonly ActorContext Admin =
-        new(1, CycleCodes.Collegial, new HashSet<string> { Roles.Admin });
+        new(1, CycleCodes.Collegial, new HashSet<string> { Roles.Directeur });
 
     private sealed class TestClock : TimeProvider
     {

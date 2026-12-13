@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Pencil2.Application.Auth;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Infrastructure.Encryption;
 using Pencil2.Server.Reliability;
@@ -58,6 +59,7 @@ public static class ServerOperationalServiceExtensions
 
         services.AddSingleton<DbOpaqueSessionStore>();
         services.AddSingleton<IOpaqueSessionStore>(sp => sp.GetRequiredService<DbOpaqueSessionStore>());
+        services.AddSingleton<IUserSessionRevocation>(sp => sp.GetRequiredService<DbOpaqueSessionStore>());
 
         services.AddSingleton<DbOperationIdempotencyStore>();
         services.AddSingleton<IOperationIdempotencyStore>(sp => sp.GetRequiredService<DbOperationIdempotencyStore>());

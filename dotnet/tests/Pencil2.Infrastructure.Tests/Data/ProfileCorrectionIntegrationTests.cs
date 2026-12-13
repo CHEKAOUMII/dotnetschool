@@ -59,7 +59,7 @@ public sealed class ProfileCorrectionIntegrationTests
 
     private sealed class Session : ICorrectionSession
     {
-        public ActorContext Current { get; set; } = new(7, Cycle, new HashSet<string> { Roles.Admin });
+        public ActorContext Current { get; set; } = new(7, Cycle, new HashSet<string> { Roles.Directeur });
         public CorrectionSessionStamp CorrectionStamp { get; set; } = new(1, 1, Year);
     }
 

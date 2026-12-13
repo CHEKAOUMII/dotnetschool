@@ -35,7 +35,7 @@ public sealed class AssignmentCorrectionIntegrationTests
 
     private sealed class Session : ICorrectionSession, ICurrentUser
     {
-        public ActorContext Current { get; set; } = new(1, SourceCycle, new HashSet<string> { Roles.Admin });
+        public ActorContext Current { get; set; } = new(1, SourceCycle, new HashSet<string> { Roles.Directeur });
         public CorrectionSessionStamp CorrectionStamp { get; set; } = new(1, 1, Year);
         public long? UserId => Current.UserId;
         public string? UserName => "relationship-correction-test";
@@ -159,7 +159,7 @@ public sealed class AssignmentCorrectionIntegrationTests
             .SingleOrDefaultAsync(a => a.Id == assignmentId);
         Assert.NotNull(updated);
         Assert.Equal(AssignmentConfidence.Confirmed, updated.Confidence);
-        Assert.Equal("admin_decision", updated.DecisionSource);
+        Assert.Equal(AssignmentDecisionSource.PrincipalDecision, updated.DecisionSource);
         Assert.Equal(1, updated.DecidedByUserId);
         Assert.True(updated.IsActive);
 
@@ -171,7 +171,7 @@ public sealed class AssignmentCorrectionIntegrationTests
     }
 
     [Fact]
-    public async Task MoveAssignmentToTargetCycleUpdatesCycleCode()
+    public async Task MoveAssignmentToAnotherCycleIsRefusedInASingleRequest()
     {
         await using ImportBatchTestDatabase database = await ImportBatchTestDatabase.CreateAsync();
         (int teacherId, int assignmentId) = await SeedAssignmentAsync(database);
@@ -189,14 +189,16 @@ public sealed class AssignmentCorrectionIntegrationTests
             AssignmentConfidence.Confirmed,
             "Moved to qualifiant");
 
-        await harness.CorrectAsync(request);
+        // ADR 0004: a request acts only inside the session cycle, so a
+        // cross-cycle move cannot be applied in the same request.
+        await Assert.ThrowsAsync<AuthorizationException>(() => harness.CorrectAsync(request));
 
         await using Pencil2DbContext verify = database.Open();
         TeacherTeachingAssignment? updated = await verify.Set<TeacherTeachingAssignment>()
             .SingleOrDefaultAsync(a => a.Id == assignmentId);
         Assert.NotNull(updated);
-        Assert.Equal(TargetCycle, updated.CycleCode);
-        Assert.Equal(AssignmentConfidence.Confirmed, updated.Confidence);
+        Assert.Equal(SourceCycle, updated.CycleCode);
+        Assert.NotEqual(AssignmentConfidence.Confirmed, updated.Confidence);
     }
 
     [Fact]
@@ -239,7 +241,7 @@ public sealed class AssignmentCorrectionIntegrationTests
         Assert.NotNull(snapshot);
 
         // A review opened by a manager cannot be executed after losing that role.
-        harness.Actor.Current = new ActorContext(2, SourceCycle, new HashSet<string> { Roles.Teacher });
+        harness.Actor.Current = new ActorContext(2, SourceCycle, new HashSet<string> { Roles.Specialiste });
 
         var request = new AssignmentCorrectionRequest(
             assignmentId,
@@ -272,7 +274,9 @@ public sealed class AssignmentCorrectionIntegrationTests
             AssignmentConfidence.Confirmed,
             "Attempt to move to unknown cycle");
 
-        await Assert.ThrowsAsync<BusinessRuleException>(() => harness.CorrectAsync(request));
+        // The target is not the session cycle, so the request is refused before
+        // any institution-cycle validation can apply.
+        await Assert.ThrowsAsync<AuthorizationException>(() => harness.CorrectAsync(request));
     }
 
     [Fact]
@@ -288,10 +292,10 @@ public sealed class AssignmentCorrectionIntegrationTests
         var req1 = new AssignmentCorrectionRequest(assignmentId, Year, SourceCycle, SourceCycle, s1.StateHash, AssignmentConfidence.Confirmed, "Reason 1");
         await harness.CorrectAsync(req1);
 
-        // 2nd correction under same clock: move
+        // 2nd correction under same clock: change the decision again within the session cycle
         AssignmentCorrectionSnapshot? s2 = await harness.Service.CaptureCorrectionAsync(assignmentId);
         Assert.NotNull(s2);
-        var req2 = new AssignmentCorrectionRequest(assignmentId, Year, SourceCycle, TargetCycle, s2.StateHash, AssignmentConfidence.Confirmed, "Reason 2");
+        var req2 = new AssignmentCorrectionRequest(assignmentId, Year, SourceCycle, SourceCycle, s2.StateHash, AssignmentConfidence.Rejected, "Reason 2");
         await harness.CorrectAsync(req2);
 
         await using Pencil2DbContext verify = database.Open();

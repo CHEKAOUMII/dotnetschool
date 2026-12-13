@@ -1,0 +1,19 @@
+{
+  "baseUrl": "https://nibras.example.invalid",
+  "stateDir": "/var/lib/pencil2-external-monitor",
+  "evidenceDir": null,
+  "webhookUrl": null,
+  "dryRun": true,
+  "repeatMinutes": 30,
+  "schedule": {
+    "hourUtc": 2,
+    "minuteUtc": 15,
+    "jitterMinutes": 20,
+    "graceMinutes": 15
+  },
+  "externalMaxAgeHours": 24,
+  "maxRunningMinutes": 120,
+  "evidenceMaxAgeHours": 26,
+  "diskWarnPercent": 80,
+  "timeoutSeconds": 10
+}

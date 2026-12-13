@@ -17,7 +17,12 @@ using Xunit;
 
 namespace Pencil2.Infrastructure.Tests.Data;
 
-/// <summary>Task 7: identity, access and settings changes are audited with secrets redacted.</summary>
+/// <summary>
+/// Task 7 + ADR 0004: identity, access and settings changes are audited with
+/// secrets redacted. Account writes go through <see cref="EfUserAdminStore"/>
+/// as a seeded active Directeur; the retired per-account cycle table is never
+/// written by account administration.
+/// </summary>
 public sealed class IdentityAuditTests
 {
     private sealed class FixedUser(long id) : ICurrentUser
@@ -27,8 +32,38 @@ public sealed class IdentityAuditTests
         public string? UserName => "tester";
     }
 
-    private static readonly string[] Collegial = { CycleCodes.Collegial };
-    private static readonly string[] Qualifiant = { CycleCodes.Qualifiant };
+    private static async Task<long> SeedDirecteurAsync(Pencil2DbContextFactory factory)
+    {
+        await using Pencil2DbContext db = factory.CreateDbContext();
+        var directeur = new UserAccount
+        {
+            Name = "directeur",
+            FullName = "Directeur",
+            Email = null,
+            Role = Roles.Directeur,
+            PasswordHash = "seed-hash",
+            Disabled = false,
+            MustChangePassword = false,
+            Revision = 0,
+        };
+        db.Users.Add(directeur);
+        await db.SaveChangesAsync();
+        return directeur.Id;
+    }
+
+    private static async Task<long> CreateSpecialisteAsync(
+        EfUserAdminStore store, long directeurId, string name = "teacher-user")
+    {
+        long userId = await store.CreateAsync(
+            new NewUserAccount("Teacher One", name, Roles.Specialiste, name + "@example.com"),
+            new PasswordHasher().Hash("Secret123!"),
+            directeurId);
+        UserAdminDto created = await store.GetByIdAsync(userId)
+            ?? throw new InvalidOperationException("created user missing");
+        Assert.Equal(0, created.Revision);
+        Assert.True(created.MustChangePassword);
+        return userId;
+    }
 
     private static string NewDbPath() =>
         Path.Combine(Path.GetTempPath(), "pencil2-identity-audit-" + Guid.NewGuid().ToString("N") + ".db");
@@ -81,9 +116,10 @@ public sealed class IdentityAuditTests
         try
         {
             await MigrateAsync(factory);
-            var store = new EfUserAdminStore(factory, new PasswordHasher());
-            long userId = await store.CreateAsync(new CreateUserRequest(
-                "Teacher One", "teacher@example.com", "teacher", "Secret123!", Collegial));
+            long directeurId = await SeedDirecteurAsync(factory);
+            factory = Factory(dbPath, directeurId);
+            var store = new EfUserAdminStore(factory, TimeProvider.System);
+            long userId = await CreateSpecialisteAsync(store, directeurId);
 
             int watermark;
             await using (Pencil2DbContext db = factory.CreateDbContext())
@@ -91,7 +127,10 @@ public sealed class IdentityAuditTests
                 watermark = await LastAuditIdAsync(db);
             }
 
-            await store.SetRoleAsync(userId, "principal");
+            UserAdminDto before = await store.GetByIdAsync(userId)
+                ?? throw new InvalidOperationException("user missing");
+            await store.SetRoleAsync(
+                userId, new ChangeUserRoleRequest(Roles.Surveillant, before.Revision), directeurId);
 
             await using Pencil2DbContext verify = factory.CreateDbContext();
             AuditLogEntry row = await verify.AuditLog.AsNoTracking().SingleAsync(
@@ -99,9 +138,9 @@ public sealed class IdentityAuditTests
 
             Assert.Equal(AuditAction.Updated, row.Action);
             Assert.Equal(userId.ToString(CultureInfo.InvariantCulture), row.EntityId);
-            Assert.Equal(7L, row.ActorUserId);
-            Assert.Equal("teacher", Property(row.BeforeJson!, "Role").GetString());
-            Assert.Equal("principal", Property(row.AfterJson!, "Role").GetString());
+            Assert.Equal(directeurId, row.ActorUserId);
+            Assert.Equal("specialiste", Property(row.BeforeJson!, "Role").GetString());
+            Assert.Equal("surveillant", Property(row.AfterJson!, "Role").GetString());
         }
         finally
         {
@@ -117,9 +156,10 @@ public sealed class IdentityAuditTests
         try
         {
             await MigrateAsync(factory);
-            var store = new EfUserAdminStore(factory, new PasswordHasher());
-            long userId = await store.CreateAsync(new CreateUserRequest(
-                "Teacher One", "teacher@example.com", "teacher", "Secret123!", Collegial));
+            long directeurId = await SeedDirecteurAsync(factory);
+            factory = Factory(dbPath, directeurId);
+            var store = new EfUserAdminStore(factory, TimeProvider.System);
+            long userId = await CreateSpecialisteAsync(store, directeurId);
 
             int watermark;
             await using (Pencil2DbContext db = factory.CreateDbContext())
@@ -127,8 +167,10 @@ public sealed class IdentityAuditTests
                 watermark = await LastAuditIdAsync(db);
             }
 
+            UserAdminDto before = await store.GetByIdAsync(userId)
+                ?? throw new InvalidOperationException("user missing");
             await store.ResetPasswordAsync(
-                userId, new PasswordHasher().Hash("NewSecret456!"), mustChange: true);
+                userId, new PasswordHasher().Hash("NewSecret456!"), before.Revision, directeurId);
 
             await using Pencil2DbContext verify = factory.CreateDbContext();
             AuditLogEntry row = await verify.AuditLog.AsNoTracking().SingleAsync(
@@ -151,16 +193,17 @@ public sealed class IdentityAuditTests
     }
 
     [Fact]
-    public async Task CycleAccessChangeAuditsTheRemovedAndAddedRows()
+    public async Task ProfileUpdateAuditsTheChangedFieldsAndWritesNoCycleRows()
     {
         string dbPath = NewDbPath();
         Pencil2DbContextFactory factory = Factory(dbPath);
         try
         {
             await MigrateAsync(factory);
-            var store = new EfUserAdminStore(factory, new PasswordHasher());
-            long userId = await store.CreateAsync(new CreateUserRequest(
-                "Teacher One", "teacher@example.com", "teacher", "Secret123!", Collegial));
+            long directeurId = await SeedDirecteurAsync(factory);
+            factory = Factory(dbPath, directeurId);
+            var store = new EfUserAdminStore(factory, TimeProvider.System);
+            long userId = await CreateSpecialisteAsync(store, directeurId);
 
             int watermark;
             await using (Pencil2DbContext db = factory.CreateDbContext())
@@ -168,21 +211,26 @@ public sealed class IdentityAuditTests
                 watermark = await LastAuditIdAsync(db);
             }
 
-            await store.SetCycleAccessAsync(userId, Qualifiant);
+            UserAdminDto before = await store.GetByIdAsync(userId)
+                ?? throw new InvalidOperationException("user missing");
+            await store.UpdateProfileAsync(
+                userId,
+                new UpdateUserProfileRequest("Teacher Two", "teacher-two", "teacher2@example.com", before.Revision),
+                directeurId);
 
             await using Pencil2DbContext verify = factory.CreateDbContext();
-            List<AuditLogEntry> rows = await verify.AuditLog.AsNoTracking()
-                .Where(a => a.Id > watermark && a.EntityType == nameof(UserCycleAccessRow))
-                .OrderBy(a => a.Id)
-                .ToListAsync();
+            AuditLogEntry row = await verify.AuditLog.AsNoTracking().SingleAsync(
+                a => a.Id > watermark && a.EntityType == nameof(UserAccount));
+            Assert.Equal(AuditAction.Updated, row.Action);
+            Assert.Equal("Teacher One", Property(row.BeforeJson!, "FullName").GetString());
+            Assert.Equal("Teacher Two", Property(row.AfterJson!, "FullName").GetString());
 
-            Assert.Equal(2, rows.Count);
-            Assert.Contains(rows, r => r.Action == AuditAction.Deleted
-                && r.EntityId == $"{userId}|{CycleCodes.Collegial}");
-            Assert.Contains(rows, r => r.Action == AuditAction.Created
-                && r.EntityId == $"{userId}|{CycleCodes.Qualifiant}");
-            Assert.Contains(rows, r => r.Action == AuditAction.Created
-                && Property(r.AfterJson!, "CycleCode").GetString() == CycleCodes.Qualifiant);
+            // ADR 0004: per-account cycle grants are retired history; an account
+            // edit must not write any user_cycle_access rows.
+            Assert.Equal(0, await verify.AuditLog.AsNoTracking()
+                .CountAsync(a => a.Id > watermark && a.EntityType == nameof(UserCycleAccessRow)));
+            Assert.Equal(0, await verify.UserCycleAccess.AsNoTracking()
+                .CountAsync(r => r.UserId == userId));
         }
         finally
         {
@@ -203,7 +251,7 @@ public sealed class IdentityAuditTests
                 db.PageRoleAccess.Add(new PageRoleAccessRow
                 {
                     PageKey = "settings",
-                    Role = "principal",
+                    Role = "directeur",
                     Allowed = true,
                 });
                 await db.SaveChangesAsync();
@@ -212,7 +260,7 @@ public sealed class IdentityAuditTests
             await using (Pencil2DbContext db = factory.CreateDbContext())
             {
                 PageRoleAccessRow row = await db.PageRoleAccess.SingleAsync(
-                    p => p.PageKey == "settings" && p.Role == "principal");
+                    p => p.PageKey == "settings" && p.Role == "directeur");
                 row.Allowed = false;
                 await db.SaveChangesAsync();
             }
@@ -225,9 +273,9 @@ public sealed class IdentityAuditTests
 
             Assert.Equal(2, rows.Count);
             Assert.Equal(AuditAction.Created, rows[0].Action);
-            Assert.Equal("settings|principal", rows[0].EntityId);
+            Assert.Equal("settings|directeur", rows[0].EntityId);
             Assert.Equal(AuditAction.Updated, rows[1].Action);
-            Assert.Equal("settings|principal", rows[1].EntityId);
+            Assert.Equal("settings|directeur", rows[1].EntityId);
             Assert.True(Property(rows[1].BeforeJson!, "Allowed").GetBoolean());
             Assert.False(Property(rows[1].AfterJson!, "Allowed").GetBoolean());
         }

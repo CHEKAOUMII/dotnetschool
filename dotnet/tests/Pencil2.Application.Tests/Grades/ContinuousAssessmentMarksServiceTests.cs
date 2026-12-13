@@ -597,7 +597,8 @@ public sealed class ContinuousAssessmentMarksServiceTests
     [Fact]
     public async Task AnUnauthorizedRoleCannotReadTheSheet()
     {
-        var world = new World { Role = Roles.AdminAssistant };
+        // Spécialiste has no GradesWrite, so the sheet read is refused.
+        var world = new World { Role = Roles.Specialiste };
         world.AddSection("1APIC-1", level: "1AC");
         world.AddStudent("M1", "سلمى", "1APIC-1");
 
@@ -608,7 +609,7 @@ public sealed class ContinuousAssessmentMarksServiceTests
     [Fact]
     public async Task ARequestForAnotherEducationCycleIsRejected()
     {
-        var world = new World { Role = Roles.Principal };
+        var world = new World { Role = Roles.Directeur };
         world.AddSection("1APIC-1", level: "1AC");
         world.AddStudent("M1", "سلمى", "1APIC-1");
 
@@ -732,7 +733,7 @@ public sealed class ContinuousAssessmentMarksServiceTests
     {
         public string Year { get; set; } = CurrentYear;
         public string Cycle { get; set; } = CycleCodes.Collegial;
-        public string Role { get; set; } = Roles.Teacher;
+        public string Role { get; set; } = Roles.Directeur;
         public GradeDouble Grades { get; } = new();
         public List<Student> Students { get; } = [];
         public List<Section> Sections { get; } = [];

@@ -9,7 +9,7 @@
                    Subtitle="ملخص شامل لحضور الأساتذة، غياب التلاميذ، الحصص التعويضية، وسجل الأنشطة والزيارات"
                    Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
     <ui:PageScaffold.Actions>
-      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+      <WrapPanel VerticalAlignment="Center">
         <CheckBox Content="طابع المؤسسة"
                   IsChecked="{Binding ShowSeal, Mode=TwoWay}"
                   VerticalAlignment="Center"
@@ -35,7 +35,7 @@
             <TextBlock Text="تحديث" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-      </StackPanel>
+      </WrapPanel>
     </ui:PageScaffold.Actions>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">

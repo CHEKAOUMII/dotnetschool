@@ -56,7 +56,8 @@ public static class TimetableRedistributionEndpoints
         group.MapGet("/workspace", GetWorkspaceAsync);
         group.MapPost("/grade-impact", EvaluateGradeImpactAsync);
         group.MapPost("/save", SaveRedistributionAsync)
-            .WithMetadata(new IdempotencyMetadata(SaveCanonicalOperation, Capability.TimetableWrite, IdempotencyTransactionMode.Filter))
+            .WithMetadata(new IdempotencyMetadata(SaveCanonicalOperation, Capability.TimetableWrite,
+                IdempotencyTransactionMode.Filter, RequiredPage: RedistributionPageKey))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
 
         return group;
@@ -80,7 +81,6 @@ public static class TimetableRedistributionEndpoints
 
         await ServerPageAccessGuard.RequireAcademicPageAsync(
             requestContextAccessor,
-            dbFactory,
             resolvedYear,
             RedistributionPageKey,
             ct).ConfigureAwait(false);
@@ -221,7 +221,6 @@ public static class TimetableRedistributionEndpoints
 
         await ServerPageAccessGuard.RequireAcademicPageAsync(
             requestContextAccessor,
-            dbFactory,
             resolvedYear,
             RedistributionPageKey,
             ct).ConfigureAwait(false);
@@ -333,7 +332,6 @@ public static class TimetableRedistributionEndpoints
 
         ServerRequestContext requestContext = await ServerPageAccessGuard.RequireAcademicPageAsync(
             requestContextAccessor,
-            dbFactory,
             resolvedYear,
             RedistributionPageKey,
             ct).ConfigureAwait(false);

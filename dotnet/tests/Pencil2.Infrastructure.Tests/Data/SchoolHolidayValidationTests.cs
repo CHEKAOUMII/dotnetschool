@@ -114,7 +114,7 @@ public sealed class SchoolHolidayValidationTests
             var repo = new EfAbsenceRepository(factory);
             var studentResolver = new EfAbsenceStudentResolver(factory);
             var unit = new EfUnitOfWork(new AmbientDbScope(factory));
-            var actor = new StubActor(new ActorContext(1, CycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Principal }, "admin"));
+            var actor = new StubActor(new ActorContext(1, CycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur }, "admin"));
             var service = new AbsenceService(
                 repo,
                 studentResolver,
@@ -229,7 +229,7 @@ public sealed class SchoolHolidayValidationTests
             var repo = new EfAbsenceRepository(factory, ambient);
             var studentResolver = new EfAbsenceStudentResolver(factory, ambient);
             var unit = new CountingUnitOfWork(new EfUnitOfWork(ambient));
-            var actor = new StubActor(new ActorContext(1, CycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Principal }, "admin"));
+            var actor = new StubActor(new ActorContext(1, CycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur }, "admin"));
             var service = new AbsenceService(repo, studentResolver, unit, actor, TestClock.Instance, provider);
 
             var day = new AbsenceDay
@@ -309,7 +309,7 @@ public sealed class SchoolHolidayValidationTests
         var repo = new EfAbsenceRepository(factory);
         var studentResolver = new EfAbsenceStudentResolver(factory);
         var unit = new CountingUnitOfWork(new EfUnitOfWork(new AmbientDbScope(factory)));
-        var actor = new StubActor(new ActorContext(1, CycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Principal }, "admin"));
+        var actor = new StubActor(new ActorContext(1, CycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur }, "admin"));
         var service = new AbsenceService(repo, studentResolver, unit, actor, TestClock.Instance, provider);
 
         var day = new AbsenceDay

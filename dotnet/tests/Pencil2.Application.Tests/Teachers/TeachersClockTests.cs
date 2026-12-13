@@ -13,7 +13,7 @@ public sealed class TeachersClockTests
 {
     private static readonly DateTimeOffset FixedNow = new(2030, 1, 2, 3, 4, 5, TimeSpan.Zero);
     private static readonly ActorContext Writer =
-        new(1, "collegial", new HashSet<string> { "principal" });
+        new(1, "collegial", new HashSet<string> { "directeur" });
 
     private static FixedTestClock FixedClock() => new(FixedNow);
 

@@ -18,7 +18,7 @@ public sealed class ImportPipelineTests
     }
 
     private static readonly ActorContext Writer =
-        new(1, "collegial", new HashSet<string> { "principal" });
+        new(1, "collegial", new HashSet<string> { "directeur" });
     private static readonly ActorContext Viewer =
         new(1, "collegial", new HashSet<string> { "viewer" });
     private static readonly ActorContext NoRole =
@@ -122,6 +122,7 @@ public sealed class ImportPipelineTests
 
     private sealed class FakeCommitter : IImportCommitter
     {
+        public ImportCommitResult? Outcome { get; init; }
         public int Calls;
         public Exception? Throw;
         public IReadOnlyList<ImportRow>? SeenRows;
@@ -138,7 +139,7 @@ public sealed class ImportPipelineTests
                 throw Throw;
             }
 
-            return Task.FromResult(new ImportCommitResult(
+            return Task.FromResult(Outcome ?? new ImportCommitResult(
                 Kind, review.FileName, validRows.Count, 0, Array.Empty<RowReject>(), ImportSaveState.FullySaved));
         }
     }
@@ -224,6 +225,46 @@ public sealed class ImportPipelineTests
 
     private static ImportReviewReport GoodReview() =>
         new(ImportKind.MassarStudents, "f.csv", 1, 1, Array.Empty<RowReject>(), Array.Empty<string>(), true);
+
+    [Theory]
+    [InlineData(ImportKind.MassarStudents)]
+    [InlineData(ImportKind.Grades)]
+    [InlineData(ImportKind.Absences)]
+    [InlineData(ImportKind.StudentStatus)]
+    [InlineData(ImportKind.PprTeachers)]
+    [InlineData(ImportKind.FetTimetable)]
+    [InlineData(ImportKind.StudentArrivals)]
+    [InlineData(ImportKind.StudentDepartures)]
+    public async Task ReplayWriterReceivesEachOutcomeAndItsFailureAbortsCommit(ImportKind kind)
+    {
+        ImportCommitResult saved = new(kind, "f.csv", 1, 0, [], ImportSaveState.FullySaved);
+        var partial = saved with { SaveState = ImportSaveState.PartiallySaved, Rejects = [new RowReject(2, "SKIP", "Skipped")] };
+        var unchanged = saved with { CommittedRows = 0, SaveState = ImportSaveState.NoneSaved, IsNoOp = true };
+        foreach (var outcome in new[] { saved, partial, unchanged })
+        {
+            var recorded = new List<ImportCommitResult>();
+            var failure = new InvalidOperationException("Replay store unavailable");
+            var pipeline = new ImportPipeline(
+                [], [new FakeValidator { Kind = kind }], [new FakeCommitter { Kind = kind, Outcome = outcome }],
+                new StubActorProvider(Writer), unitOfWork: new ImmediateUnitOfWork(), clock: new ImportTestClock(),
+                beforeDataCommitCallback: (result, _) =>
+                {
+                    recorded.Add(result);
+                    return recorded.Count == 1 ? Task.FromException(failure) : Task.CompletedTask;
+                });
+            ImportStageToken Stage() => pipeline.RegisterStageForTesting(
+                kind, "f.csv", [new ImportRow(1, new Dictionary<string, string?>())],
+                GoodReview() with { Kind = kind }, Context());
+
+            var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                pipeline.CommitAsync(Stage(), changesConfirmed: true));
+            Assert.Same(failure, thrown);
+            var (result, error) = await pipeline.CommitAsync(Stage(), changesConfirmed: true);
+            Assert.Null(error);
+            Assert.Equal(outcome, result);
+            Assert.Equal([outcome, outcome], recorded);
+        }
+    }
 
     [Fact]
     public async Task PreviewPassesKindToReaderAndReturnsTheValidatedRowCount()
@@ -811,7 +852,7 @@ public sealed class ImportPipelineTests
                 new IImportReader[] { reader },
                 new[] { new FakeValidator { Kind = ImportKind.Grades } },
                 new[] { committer },
-                actor: new ActorContext(1, "secondary_collegial", new HashSet<string> { "principal" }));
+                actor: new ActorContext(1, "secondary_collegial", new HashSet<string> { "directeur" }));
 
             ImportPreview preview = await pipeline.PreviewAsync(
                 ImportKind.Grades, path, NotesCcPreflightFixtures.Context());

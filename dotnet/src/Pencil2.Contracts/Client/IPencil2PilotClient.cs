@@ -89,6 +89,9 @@ public interface IPencil2PilotClient
 
     Task<StudentSearchResponse> SearchStudentsAsync(StudentSearchRequest request, CancellationToken ct = default);
 
+    Task<DraftAccessResponse> GetDraftAccessAsync(DraftAccessRequest request, CancellationToken ct = default) =>
+        throw new NotSupportedException();
+
     Task<DailyAbsencesScreenResponse> GetDailyAbsencesScreenAsync(
         string schoolYear,
         string section,
@@ -137,6 +140,10 @@ public interface IPencil2PilotClient
 
     Task<InspectorPage> QueryInspectorsAsync(InspectorFilter filter, CancellationToken ct = default) => throw new NotSupportedException();
     Task<IReadOnlyList<UserAdminDto>> GetUserDirectoryAsync(CancellationToken ct = default) => throw new NotSupportedException();
+    Task<UserAdminDto?> GetUserByIdAsync(long userId, CancellationToken ct = default) => throw new NotSupportedException();
+    Task<UserAccountHistoryPage> GetUserHistoryAsync(
+        long userId, int page = 1, int pageSize = UserAdminService.DefaultHistoryPageSize, CancellationToken ct = default) =>
+        throw new NotSupportedException();
     Task<bool> RecordStudentAccessOutputAsync(StudentAccessOutputNotice[] notices, string operationId, CancellationToken ct = default) =>
         throw new NotSupportedException();
     Task<InspectorStats> GetInspectorStatsAsync(string year, CancellationToken ct = default) => throw new NotSupportedException();
@@ -220,16 +227,24 @@ public interface IPencil2PilotClient
     Task<AdminCreateUserResponse> CreateUserAsync(CreateUserRequest request, string operationId, CancellationToken ct = default) =>
         throw new NotSupportedException();
 
-    Task<bool> SetUserRoleAsync(long userId, string role, string operationId, CancellationToken ct = default) =>
+    Task<UserAdminDto> UpdateUserProfileAsync(
+        long userId, UpdateUserProfileRequest request, string operationId, CancellationToken ct = default) =>
         throw new NotSupportedException();
 
-    Task<bool> SetUserDisabledAsync(long userId, bool disabled, string operationId, CancellationToken ct = default) =>
+    Task<UserAdminDto> SetUserRoleAsync(
+        long userId, ChangeUserRoleRequest request, string operationId, CancellationToken ct = default) =>
         throw new NotSupportedException();
 
-    Task<bool> SetUserCycleAccessAsync(long userId, IReadOnlyList<string> cycleCodes, string operationId, CancellationToken ct = default) =>
+    Task<UserAdminDto> SetUserDisabledAsync(
+        long userId, SetUserDisabledRequest request, string operationId, CancellationToken ct = default) =>
         throw new NotSupportedException();
 
-    Task<PasswordResetResult> ResetUserPasswordAsync(long userId, string newPassword, string operationId, CancellationToken ct = default) =>
+    Task<PasswordResetResult> ResetUserPasswordAsync(
+        long userId, ResetUserPasswordRequest request, string operationId, CancellationToken ct = default) =>
+        throw new NotSupportedException();
+
+    Task<RevokeUserSessionsResponse> RevokeUserSessionsAsync(
+        long userId, string operationId, CancellationToken ct = default) =>
         throw new NotSupportedException();
 
     Task<SettingKeyValueDto> GetSettingValueAsync(string key, CancellationToken ct = default) =>

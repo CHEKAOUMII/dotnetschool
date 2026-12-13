@@ -281,16 +281,16 @@ public sealed class LoginViewModel : PageViewModel
                     return false;
                 }
 
-                await ChangePilotPasswordAsync(
+                // The change response already carries the one usable session:
+                // hand it to the normal session setup instead of signing in again.
+                LoginResponse login = await ChangePilotPasswordAsync(
                     serverUri!,
                     new ChangePasswordRequest(
                         userName,
                         request.CurrentPassword,
                         request.NewPassword),
                     ct).ConfigureAwait(true);
-                await _pilotSession!
-                    .LoginAsync(serverUri!, userName, request.NewPassword, ct)
-                    .ConfigureAwait(true);
+                _pilotSession!.CompleteLoginAsync(serverUri!, login);
                 _rememberedPilot?.Save(
                     RememberMe ? serverUri!.AbsoluteUri : null,
                     RememberMe ? userName : null);
@@ -335,7 +335,7 @@ public sealed class LoginViewModel : PageViewModel
         }
     }
 
-    private async Task ChangePilotPasswordAsync(
+    private async Task<LoginResponse> ChangePilotPasswordAsync(
         Uri serverUri,
         ChangePasswordRequest request,
         CancellationToken ct)
@@ -374,6 +374,8 @@ public sealed class LoginViewModel : PageViewModel
                 "EMPTY_RESPONSE",
                 "Server returned an empty JSON response.");
         }
+
+        return login;
     }
 
     private static async Task<Pencil2ApiException> CreateApiExceptionAsync(

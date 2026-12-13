@@ -70,8 +70,7 @@ public static class ClassCouncilOverviewEndpoints
         CancellationToken ct)
     {
         ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
-        await RequireClassCouncilPageAccessAsync(
-            dbFactory, requestContext.Session.Role, ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(requestContext.Session.Role, PageKey);
 
         string cycleCode = requestContext.ActiveCycleCode!.Trim();
         if (!TryResolveAndValidateSchoolYear(httpContext, schoolYear, requestContext, out string resolvedSchoolYear, out IResult? errorResult))
@@ -152,8 +151,7 @@ public static class ClassCouncilOverviewEndpoints
         CancellationToken ct)
     {
         ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
-        await RequireClassCouncilPageAccessAsync(
-            dbFactory, requestContext.Session.Role, ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(requestContext.Session.Role, PageKey);
 
         string cycleCode = requestContext.ActiveCycleCode!.Trim();
         if (!TryResolveAndValidateSchoolYear(httpContext, schoolYear, requestContext, out string resolvedSchoolYear, out IResult? errorResult))
@@ -248,8 +246,7 @@ public static class ClassCouncilOverviewEndpoints
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
-        await RequireClassCouncilPageAccessAsync(
-            dbFactory, requestContext.Session.Role, ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(requestContext.Session.Role, PageKey);
         AccessPolicy.Require(actorProvider.Current, Capability.ClassCouncilReview);
 
         if (!TryResolveAndValidateSchoolYear(httpContext, request.SchoolYear, requestContext, out string resolvedYear, out IResult? errorResult))
@@ -282,8 +279,7 @@ public static class ClassCouncilOverviewEndpoints
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
-        await RequireClassCouncilPageAccessAsync(
-            dbFactory, requestContext.Session.Role, ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(requestContext.Session.Role, PageKey);
         AccessPolicy.Require(actorProvider.Current, Capability.ClassCouncilApprove);
 
         if (!TryResolveAndValidateSchoolYear(httpContext, request.SchoolYear, requestContext, out string resolvedYear, out IResult? errorResult))
@@ -316,8 +312,7 @@ public static class ClassCouncilOverviewEndpoints
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
-        await RequireClassCouncilPageAccessAsync(
-            dbFactory, requestContext.Session.Role, ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(requestContext.Session.Role, PageKey);
         AccessPolicy.Require(actorProvider.Current, Capability.ClassCouncilApprove);
 
         if (!TryResolveAndValidateSchoolYear(httpContext, request.SchoolYear, requestContext, out string resolvedYear, out IResult? errorResult))
@@ -398,37 +393,6 @@ public static class ClassCouncilOverviewEndpoints
             .ThenBy(s => s.Code, StringComparer.OrdinalIgnoreCase)
             .Select(s => new ClassCouncilSectionOptionDto(s.Code, s.LabelAr, s.LabelFr, s.StudentCount))
             .ToList();
-    }
-
-    private static async Task RequireClassCouncilPageAccessAsync(
-        IDbContextFactory<Pencil2DbContext> dbFactory,
-        string? role,
-        CancellationToken ct)
-    {
-        string resolvedRole = Roles.ResolveRole(role);
-        if (string.Equals(resolvedRole, Roles.Developer, StringComparison.Ordinal)
-            || string.Equals(resolvedRole, Roles.Admin, StringComparison.Ordinal))
-        {
-            return;
-        }
-
-        await using Pencil2DbContext db = await dbFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        List<Domain.Identity.PageRoleAccessRow> rows = await db.PageRoleAccess
-            .AsNoTracking()
-            .Where(row => row.PageKey == PageKey)
-            .ToListAsync(ct)
-            .ConfigureAwait(false);
-
-        bool allowed = rows.Count == 0
-            ? RoleCapabilities.CanViewPage(resolvedRole, PageKey)
-            : rows.Any(r => r.Allowed && string.Equals(Roles.ResolveRole(r.Role), resolvedRole, StringComparison.Ordinal));
-
-        if (!allowed)
-        {
-            throw new AuthorizationException(
-                AuthorizationErrorCodes.Forbidden,
-                $"Role '{resolvedRole}' is not authorized to access '{PageKey}'.");
-        }
     }
 
     private static ServerRequestContext RequireActiveContext(ServerRequestContextAccessor accessor)

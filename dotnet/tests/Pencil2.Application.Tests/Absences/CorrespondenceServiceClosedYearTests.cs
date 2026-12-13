@@ -21,7 +21,10 @@ public sealed class CorrespondenceServiceClosedYearTests
     private const string ActorCycle = CycleCodes.Collegial;
 
     private static readonly ActorContext Principal =
-        new(10, ActorCycle, new HashSet<string>(StringComparer.Ordinal) { Roles.Principal });
+        new(10, ActorCycle, new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur });
+
+    private static readonly ActorContext Specialiste =
+        new(11, ActorCycle, new HashSet<string>(StringComparer.Ordinal) { Roles.Specialiste });
 
     private sealed class ClosedCalendarSnapshot : ISchoolYearCalendarSnapshot
     {
@@ -100,11 +103,12 @@ public sealed class CorrespondenceServiceClosedYearTests
         }
     }
 
-    private static (CorrespondenceService Service, FakeCorrespondenceRepository Repo) CreateService()
+    private static (CorrespondenceService Service, FakeCorrespondenceRepository Repo) CreateService(
+        ActorContext? actorContext = null)
     {
         var repo = new FakeCorrespondenceRepository();
         var resolver = new StubResolver();
-        var actor = new StubActorProvider(Principal);
+        var actor = new StubActorProvider(actorContext ?? Principal);
         var guard = new AcademicWriteGuard(actor, new ClosedCalendarSnapshot());
         var service = new CorrespondenceService(repo, resolver, new StubUnitOfWork(), actor, guard);
         return (service, repo);
@@ -209,5 +213,48 @@ public sealed class CorrespondenceServiceClosedYearTests
         Assert.Equal(newDate, inserted.LetterDate);
         Assert.Equal(ActorCycle, inserted.CycleCode);
         Assert.False(inserted.Printed);
+    }
+
+    [Fact]
+    public async Task SpecialisteCanCreateBatchAndMarkParentLetters()
+    {
+        // ADR 0004: Spécialiste holds AbsenceLettersWrite, not CorrespondenceWrite.
+        var (service, repo) = CreateService(Specialiste);
+
+        var letter = new CorrespondenceLetter
+        {
+            StudentCode = "ST-10",
+            LetterType = "convocation",
+            LetterDate = new DateOnly(2026, 10, 2),
+            TotalHours = 3,
+            SchoolYear = ActiveYear,
+        };
+
+        long id = await service.SaveAsync(letter);
+        Assert.True(id > 0);
+        Assert.Single(repo.Inserted);
+
+        await service.MarkPrintedAsync(101, ActiveYear);
+        Assert.Contains(repo.MarkedPrinted, call => call.Id == 101 && call.Year == ActiveYear);
+    }
+
+    [Fact]
+    public async Task RetiredRoleCannotWriteParentLetters()
+    {
+        var retired = new ActorContext(
+            12, ActorCycle, new HashSet<string>(StringComparer.Ordinal) { "teacher" });
+        var (service, repo) = CreateService(retired);
+
+        var letter = new CorrespondenceLetter
+        {
+            StudentCode = "ST-10",
+            LetterType = "convocation",
+            LetterDate = new DateOnly(2026, 10, 2),
+            TotalHours = 3,
+            SchoolYear = ActiveYear,
+        };
+
+        await Assert.ThrowsAsync<AuthorizationException>(() => service.SaveAsync(letter));
+        Assert.Empty(repo.Inserted);
     }
 }

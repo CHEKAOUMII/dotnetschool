@@ -51,13 +51,13 @@ public static class OrientationEndpoints
         RouteGroupBuilder group = app.MapGroup("/api/v1/orientation");
         group.MapGet("/screen", GetOrientationScreenAsync);
         group.MapPost("/choices", SaveChoicesAsync)
-            .WithMetadata(new IdempotencyMetadata("orientation.choices", Capability.OrientationWrite, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("orientation.choices", Capability.OrientationWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/approve", ApproveDecisionAsync)
-            .WithMetadata(new IdempotencyMetadata("orientation.approve", Capability.OrientationApprove, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("orientation.approve", Capability.OrientationApprove, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/reopen", ReopenDecisionAsync)
-            .WithMetadata(new IdempotencyMetadata("orientation.reopen", Capability.OrientationApprove, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("orientation.reopen", Capability.OrientationApprove, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         return group;
     }
@@ -78,11 +78,9 @@ public static class OrientationEndpoints
         CancellationToken ct)
     {
         ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory,
+        ServerPageAccessGuard.RequirePageAccess(
             requestContext.Session.Role,
-            OrientationService.OrientationPageId,
-            ct).ConfigureAwait(false);
+            OrientationService.OrientationPageId);
 
         string? resolvedSchoolYear = ResolveSchoolYear(schoolYear, requestContext);
         if (string.IsNullOrWhiteSpace(resolvedSchoolYear))
@@ -206,7 +204,10 @@ public static class OrientationEndpoints
     {
         ArgumentNullException.ThrowIfNull(request);
         await ServerPageAccessGuard.RequireAcademicPageAsync(
-            requestContextAccessor, dbFactory, request.SchoolYear, OrientationService.OrientationPageId, ct).ConfigureAwait(false);
+            requestContextAccessor,
+            request.SchoolYear,
+            OrientationService.OrientationPageId,
+            ct).ConfigureAwait(false);
         OrientationService service = ResolveOrientationService(httpContext.RequestServices);
         OrientationOperationOutcome outcome = await service.SaveChoicesAsync(request, ct).ConfigureAwait(false);
         return Results.Ok(outcome);
@@ -221,7 +222,10 @@ public static class OrientationEndpoints
     {
         ArgumentNullException.ThrowIfNull(request);
         await ServerPageAccessGuard.RequireAcademicPageAsync(
-            requestContextAccessor, dbFactory, request.SchoolYear, OrientationService.OrientationPageId, ct).ConfigureAwait(false);
+            requestContextAccessor,
+            request.SchoolYear,
+            OrientationService.OrientationPageId,
+            ct).ConfigureAwait(false);
         OrientationService service = ResolveOrientationService(httpContext.RequestServices);
         OrientationOperationOutcome outcome = await service.ApproveDecisionAsync(request, ct).ConfigureAwait(false);
         return Results.Ok(outcome);
@@ -236,7 +240,10 @@ public static class OrientationEndpoints
     {
         ArgumentNullException.ThrowIfNull(request);
         await ServerPageAccessGuard.RequireAcademicPageAsync(
-            requestContextAccessor, dbFactory, request.SchoolYear, OrientationService.OrientationPageId, ct).ConfigureAwait(false);
+            requestContextAccessor,
+            request.SchoolYear,
+            OrientationService.OrientationPageId,
+            ct).ConfigureAwait(false);
         OrientationService service = ResolveOrientationService(httpContext.RequestServices);
         OrientationOperationOutcome outcome = await service.ReopenDecisionAsync(request, ct).ConfigureAwait(false);
         return Results.Ok(outcome);

@@ -27,6 +27,7 @@ using Pencil2.App.Timetable;
 using Pencil2.App.Timetable.Views;
 using Pencil2.App.UnresolvedWorklist;
 using Pencil2.Application.Auth;
+using Pencil2.Application.ImportCenter;
 using Pencil2.Application.ImportCenter.Fet;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Timetable;
@@ -295,6 +296,37 @@ public sealed class ViewSmokeTests
     }
 
     [Fact]
+    public void WideArabicPageHeaderPlacesPdfBetweenImportAndTitle()
+    {
+        InBothThemes(() =>
+        {
+            var resources = global::System.Windows.Application.Current;
+            var preview = new Button { Style = (Style)resources.FindResource("Ui.Button.PreviewPdf") };
+            var import = new Button { Style = (Style)resources.FindResource("Ui.Button.ImportData") };
+            var actions = new WrapPanel { Children = { preview, import } };
+            var scaffold = new PageScaffold
+            {
+                Title = "لوائح التلاميذ",
+                FlowDirection = FlowDirection.RightToLeft,
+                Actions = actions,
+            };
+            var host = new Grid { FlowDirection = FlowDirection.LeftToRight, Children = { scaffold } };
+            Layout(host);
+
+            var title = Assert.Single(FindVisualChildren<TextBlock>(scaffold),
+                text => AutomationProperties.GetHeadingLevel(text) == AutomationHeadingLevel.Level1);
+            Rect titleBounds = title.TransformToAncestor(host).TransformBounds(new Rect(title.RenderSize));
+            Rect previewBounds = preview.TransformToAncestor(host).TransformBounds(new Rect(preview.RenderSize));
+            Rect importBounds = import.TransformToAncestor(host).TransformBounds(new Rect(import.RenderSize));
+            Assert.True(importBounds.Width > 0 && previewBounds.Width > 0 && titleBounds.Width > 0);
+            Assert.True(importBounds.Right <= previewBounds.Left + 0.1,
+                $"Import {importBounds}, preview {previewBounds}, title {titleBounds}");
+            Assert.True(previewBounds.Right < titleBounds.Left,
+                $"Preview {previewBounds}, title {titleBounds}");
+        });
+    }
+
+    [Fact]
     public void DetailDrawerDisablesBackgroundAndRestoresOpenerFocus()
     {
         InBothThemes(() =>
@@ -353,7 +385,7 @@ public sealed class ViewSmokeTests
         {
             // Some command CanExecute checks read the signed-in actor while binding.
             host.Services.GetRequiredService<SessionContext>()
-                .SignIn(new SessionUser(1, "admin", null, WellKnownRoles.Admin));
+                .SignIn(new SessionUser(1, "admin", null, WellKnownRoles.Directeur));
             object viewModel = ActivatorUtilities.GetServiceOrCreateInstance(host.Services, entry.ViewModelType);
             FrameworkElement? view = null;
             try
@@ -374,6 +406,80 @@ public sealed class ViewSmokeTests
 
                 (viewModel as IDisposable)?.Dispose();
             }
+        });
+    }
+
+    [Fact]
+    public void TeacherImportShowsOneCenteredCommitActionAndKeepsWarningsCollapsed()
+    {
+        WpfTestApp.Run(() =>
+        {
+            using TestHost host = new();
+            host.Services.GetRequiredService<SessionContext>()
+                .SignIn(new SessionUser(1, "admin", null, WellKnownRoles.Directeur));
+            using var vm = ActivatorUtilities.GetServiceOrCreateInstance<ImportCenterViewModel>(host.Services);
+            vm.SetNavigationParameter(ImportKind.PprTeachers);
+            var view = new ImportCenterView { DataContext = vm };
+            Layout(view, 900);
+            Assert.True(Assert.IsType<Button>(view.FindName("PickImportFileButton")).ActualHeight >= 50);
+            vm.SetPreviewForTesting(new ImportReviewReport(ImportKind.PprTeachers, "PPR.xlsx", 42, 42, [], [], true)
+            {
+                Warnings = [new RowReject(-1, ImportErrorCodes.InstitutionCodeMismatch, "OTHER")]
+            });
+            view.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Layout(view, 900);
+            var section = Assert.IsType<ContentControl>(view.FindName("ReviewSection"));
+            Button commit = Assert.Single(FindVisualChildren<Button>(section), button => button.Command == vm.CommitCommand);
+            Assert.Equal(HorizontalAlignment.Center, commit.HorizontalAlignment);
+            Assert.True(commit.ActualHeight >= 50);
+            Assert.False(commit.IsEnabled);
+            Assert.All(FindVisualChildren<Expander>(section), panel => Assert.False(panel.IsExpanded));
+        });
+    }
+
+    [Fact]
+    public void RosterReviewKeepsConfirmationVisibleAndExpandsOnlyRejectedRows()
+    {
+        WpfTestApp.Run(() =>
+        {
+            using TestHost host = new();
+            host.Services.GetRequiredService<SessionContext>()
+                .SignIn(new SessionUser(1, "admin", null, WellKnownRoles.Directeur));
+            using var vm = ActivatorUtilities.GetServiceOrCreateInstance<ImportCenterViewModel>(host.Services);
+            vm.SelectedCard = vm.Cards.Single(card => card.Kind == ImportKind.MassarStudents);
+            var review = new ImportReviewReport(ImportKind.MassarStudents, "ListEleve.xlsx", 811, 811, [], [], true)
+            {
+                StudentCoverage = new StudentRosterCoverage([], ["1AC-1", "1AC-2"]),
+                Warnings = [new RowReject(-1, ImportErrorCodes.InstitutionCodeMismatch, "OTHER")]
+            };
+            var view = new ImportCenterView { DataContext = vm };
+            vm.SelectCardCommand.Execute(vm.SelectedCard);
+
+            Assert.True(vm.IsImportDialogOpen);
+            Layout(view, 900);
+            Assert.True(Assert.IsType<Button>(view.FindName("PickImportFileButton")).ActualHeight >= 50);
+            vm.SetPreviewForTesting(review);
+            view.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Layout(view, 900);
+            var picker = Assert.IsType<ContentControl>(view.FindName("FileDropZone"));
+            var section = Assert.IsType<ContentControl>(view.FindName("ReviewSection"));
+            Assert.True(vm.IsImportDialogOpen);
+            Assert.Equal(Visibility.Collapsed, picker.Visibility);
+            Assert.Contains(FindVisualChildren<CheckBox>(section), box => box.ActualHeight > 0);
+            Assert.All(FindVisualChildren<Expander>(section), panel => Assert.False(panel.IsExpanded));
+
+            Assert.Contains("1AC-2", vm.RosterSections);
+            vm.ResetImportCommand.Execute(null);
+            view.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Layout(view, 900);
+            Assert.Equal(Visibility.Visible, picker.Visibility);
+            vm.SetPreviewForTesting(review with { Rejects = [new RowReject(2, "INVALID", "Invalid row")] });
+            view.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            Layout(view, 900);
+            Assert.True(vm.IsImportDialogOpen);
+            Assert.Contains(FindVisualChildren<Expander>(section), panel => panel.IsExpanded);
+            vm.CloseImportCommand.Execute(null);
+            Assert.False(vm.IsImportDialogOpen);
         });
     }
 
@@ -1032,6 +1138,7 @@ public sealed class ViewSmokeTests
     {
         public string SchoolYear { get; init; } = "2026/2027";
         public string ExportStatusLabel { get; init; } = "التصدير الرسمي: متاح";
+        public bool ShowImport { get; init; } = true;
     }
 
     private sealed class DashboardHeaderState
@@ -1103,6 +1210,7 @@ public sealed class ViewSmokeTests
     private sealed class ImportSectionsState : INotifyPropertyChanged
     {
         public event PropertyChangedEventHandler? PropertyChanged;
+        public bool IsImportDialogOpen => HasReview;
         public bool HasBatch { get; private set; }
         public bool HasAbsenceBatch { get; private set; }
         public bool HasReview { get; private set; }
@@ -1125,7 +1233,7 @@ public sealed class ViewSmokeTests
     private static void AssertImportCenterHeaderUsesViewModelText(TestHost host)
     {
         host.Services.GetRequiredService<SessionContext>()
-            .SignIn(new SessionUser(1, "admin", null, WellKnownRoles.Admin));
+            .SignIn(new SessionUser(1, "admin", null, WellKnownRoles.Directeur));
         ImportCenterViewModel viewModel =
             ActivatorUtilities.GetServiceOrCreateInstance<ImportCenterViewModel>(host.Services);
         var view = new ImportCenterView { DataContext = viewModel };

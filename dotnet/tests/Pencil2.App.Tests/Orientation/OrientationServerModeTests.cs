@@ -40,7 +40,7 @@ public sealed class OrientationServerModeTests
     {
         StubPilotClient pilot = new()
         {
-            Role = Roles.Viewer,
+            Role = Roles.Specialiste,
             AllowedPages = [OrientationService.OrientationPageId],
             ActiveCycleCode = CycleCodes.Collegial,
             SelectedSchoolYear = SchoolYear,
@@ -158,7 +158,7 @@ public sealed class OrientationServerModeTests
         {
             StubPilotClient pilot = new()
             {
-                Role = Roles.Principal,
+                Role = Roles.Directeur,
                 AllowedPages = [OrientationService.OrientationPageId],
                 ActiveCycleCode = CycleCodes.Collegial,
                 SelectedSchoolYear = SchoolYear,
@@ -249,7 +249,7 @@ public sealed class OrientationServerModeTests
         {
             StubPilotClient pilot = new()
             {
-                Role = Roles.Principal,
+                Role = Roles.Directeur,
                 AllowedPages = [OrientationService.OrientationPageId],
                 ActiveCycleCode = CycleCodes.Collegial,
                 SelectedSchoolYear = SchoolYear,
@@ -266,7 +266,6 @@ public sealed class OrientationServerModeTests
             PilotSchoolCalendar calendar = new(sessionState, holidays, clock);
             AppSession appSession = new(
                 sessionContext,
-                _ => Task.FromResult(sessionState.AllowedCycles),
                 studentRepoFactory: null,
                 clock: clock,
                 calendar: calendar,
@@ -533,7 +532,7 @@ public sealed class OrientationServerModeTests
         public string? SelectedSchoolYear { get; set; }
         public string AppVersion { get; set; } = "0.1.0";
         public long LastObservedConfigVersion => 1;
-        public string Role { get; set; } = Roles.Principal;
+        public string Role { get; set; } = Roles.Directeur;
         public IReadOnlyList<string> AllowedPages { get; set; } = [OrientationService.OrientationPageId];
 
         public event Action<long>? ConfigVersionChanged;
