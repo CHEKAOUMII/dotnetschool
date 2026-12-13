@@ -20,7 +20,7 @@ using StudentMovementType = Pencil2.Domain.Students.MovementType;
 
 namespace Pencil2.App.Students;
 
-public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActivation, IProtectedPage
+public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActivation, IProtectedPage, IOfficeWatchGrid
 {
     public const string OtherTypeFilterCode = "__other__";
     private static readonly string[] AcceptedDateFormats = ["yyyy-M-d", "d-M-yyyy"];
@@ -171,6 +171,7 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
         {
             if (SetProperty(ref _schoolYear, value))
             {
+                StopRealtime();
                 OnPropertyChanged(nameof(IsHistoricalYear));
                 OnPropertyChanged(nameof(CanAddMovement));
                 AddCommand.NotifyCanExecuteChanged();
@@ -331,9 +332,19 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
     private string? _notes = string.Empty;
     public string? Notes { get => _notes; set => SetProperty(ref _notes, value); }
 
-    public async Task LoadAsync(CancellationToken ct = default)
+    public Task LoadAsync(CancellationToken ct = default) => LoadMovementsAsync(ct);
+
+    private async Task<bool> LoadMovementsAsync(CancellationToken ct, Func<bool>? mayApply = null)
     {
-        using IDisposable busy = BeginBusy();
+        bool automatic = mayApply is not null;
+        if (automatic && !mayApply!()) { return false; }
+        using var load = CancellationTokenSource.CreateLinkedTokenSource(ct, PageToken);
+        int generation = ++_movementLoadGeneration;
+        string year = SchoolYear;
+        using IDisposable? busy = automatic ? null : BeginBusy();
+        ct = load.Token;
+        bool CanApply() => !ct.IsCancellationRequested && year == SchoolYear
+            && generation == _movementLoadGeneration && (mayApply?.Invoke() ?? true);
         try
         {
             IReadOnlyList<StudentMovementRow> loadedRows;
@@ -352,12 +363,37 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
                 loadedStats = await _queries.GetMovementStatsAsync(SchoolYear, ct);
             }
 
-            _canonicalSections = await LoadCanonicalSectionsBestEffortAsync(ct).ConfigureAwait(true);
-            Rows = loadedRows;
-            RebuildSectionAndScopeOptions();
+            if (!CanApply()) { return false; }
+            var sections = await LoadCanonicalSectionsBestEffortAsync(ct, throwOnFailure: automatic).ConfigureAwait(true);
+            if (!CanApply()) { return false; }
+
+            long? selection = SelectedRow?.Id;
+            Action restoreScroll = OfficeWatchGrid.CaptureScroll(automatic ? _realtimeGrid : null);
+            _canonicalSections = sections;
+            string? keptScope = automatic ? ScopeFilter : null;
+            _keepMovementScope = keptScope;
+            try
+            {
+                if (ReferenceEquals(Rows, loadedRows)) { RebuildSectionAndScopeOptions(); }
+                else { Rows = loadedRows; }
+            }
+            finally { _keepMovementScope = null; }
             Stats = loadedStats;
+            if (automatic && selection is { } id)
+            {
+                SelectedRow = FilteredRows.FirstOrDefault(row => row.Id == id);
+                if (SelectedRow is null) { _realtime?.SelectedRowRemoved(); }
+            }
+            restoreScroll();
+            StartRealtime(year);
+            return true;
         }
-        catch (Exception ex) { ReportError(ex); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { return false; }
+        catch (Exception ex) when (!automatic)
+        {
+            ReportError(ex);
+            return false;
+        }
     }
 
     public async Task AddAsync(CancellationToken ct = default)
@@ -537,7 +573,7 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
         }
     }
 
-    private async Task<IReadOnlyList<string>> LoadCanonicalSectionsBestEffortAsync(CancellationToken ct)
+    private async Task<IReadOnlyList<string>> LoadCanonicalSectionsBestEffortAsync(CancellationToken ct, bool throwOnFailure = false)
     {
         if (string.IsNullOrWhiteSpace(SchoolYear))
         {
@@ -562,13 +598,15 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
         {
             throw;
         }
-        catch
+        catch when (!throwOnFailure)
         {
             // Best-effort section lookup; fall back to sections present in loaded rows.
         }
 
         return [];
     }
+
+    private string? _keepMovementScope;
 
     private void RebuildSectionAndScopeOptions()
     {
@@ -582,7 +620,9 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
 
         SectionChoices = sections;
 
-        string[] scopes = sections
+        IEnumerable<string> scopeNames = !string.IsNullOrEmpty(_keepMovementScope)
+            ? sections.Append(_keepMovementScope) : sections;
+        string[] scopes = scopeNames
             .Concat(Rows.Select(row => row.Level).Where(text => !string.IsNullOrWhiteSpace(text)).Select(text => text!.Trim()))
             .Distinct(StringComparer.CurrentCulture)
             .Order(NaturalSectionComparer.Instance)

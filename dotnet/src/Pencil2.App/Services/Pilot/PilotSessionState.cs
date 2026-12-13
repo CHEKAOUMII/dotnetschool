@@ -32,6 +32,12 @@ public sealed class PilotSessionState : IDisposable
     private long _lastConfigVersion;
     private int _expiryNotified;
     private bool _disposed;
+    private OfficeMeasurements? _measurements;
+
+    internal OfficeMeasurements? Measurements
+    {
+        get { lock (_sync) { return _measurements; } }
+    }
 
     public PilotSessionState(
         ServerPilotOptions options,
@@ -340,6 +346,20 @@ public sealed class PilotSessionState : IDisposable
             Interlocked.Exchange(ref _lastConfigVersion, response.Session.ConfigVersion);
             Interlocked.Exchange(ref _expiryNotified, 0);
             _sessionContext.SignIn(user);
+            _measurements?.Dispose();
+            _measurements = null;
+            if (_options.Enabled && response.OfficeTelemetryEnabled && serverUri.Scheme == Uri.UriSchemeHttps)
+            {
+                string token = response.SessionToken;
+                _measurements = OfficeMeasurements.Start(_options, serverUri, token, client.AppVersion, () =>
+                {
+                    lock (_sync)
+                    {
+                        return !_disposed && ReferenceEquals(_client, client) && client.SessionToken == token
+                            && !IsIdleOrExpiredLocked() && _sessionContext.Current is not null;
+                    }
+                });
+            }
         }
 
         StateChanged?.Invoke();
@@ -530,6 +550,8 @@ public sealed class PilotSessionState : IDisposable
 
     private void ClearLocalSessionLocked()
     {
+        _measurements?.Dispose();
+        _measurements = null;
         if (_client is not null)
         {
             _client.SessionToken = null;
@@ -678,6 +700,8 @@ public sealed class PilotSessionState : IDisposable
         List<HttpClient> clientsToDispose;
         lock (_sync)
         {
+            _measurements?.Dispose();
+            _measurements = null;
             if (_client is not null)
             {
                 _client.ConfigVersionChanged -= OnClientConfigVersionChanged;

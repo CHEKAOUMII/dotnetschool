@@ -3,7 +3,11 @@
     <TargetFramework>net10.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="Pencil2.Server.Tests" />
     <EmbeddedResource Include="Monitoring/Web/*" />
+    <EmbeddedResource Include="../Pencil2.UI/Fonts/IBMPlexSansArabic-Regular.ttf" LogicalName="Pencil2.Server.Monitoring.Web.regular.ttf" />
+    <EmbeddedResource Include="../Pencil2.UI/Fonts/IBMPlexSansArabic-SemiBold.ttf" LogicalName="Pencil2.Server.Monitoring.Web.semibold.ttf" />
+    <EmbeddedResource Include="../Pencil2.UI/Fonts/OFL.txt" LogicalName="Pencil2.Server.Monitoring.Web.OFL.txt" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Serilog.Extensions.Hosting" />

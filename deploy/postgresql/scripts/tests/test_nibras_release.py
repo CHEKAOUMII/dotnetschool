@@ -135,6 +135,70 @@ class ReleaseTests(unittest.TestCase):
         release.execute("rollback", [review], self.recipient)
         self.assertEqual(self.calls, ["backup", self.new, "backup", self.old])
         self.assertEqual(self.env.read_bytes(), self.raw)
+        self.assertFalse((self.root / "release-history.json").exists())
+
+    def enable_evidence(self):
+        folder = self.root / "monitoring evidence"
+        folder.mkdir()
+        self.raw += f"PENCIL2_MONITORING_DIR='{folder.as_posix()}'\n".encode()
+        self.env.write_bytes(self.raw)
+        return folder / "release-history.json"
+
+    def test_only_verified_switches_publish_bounded_image_identifiers(self):
+        path = self.enable_evidence()
+        ticket = self.prepare()
+        self.assertFalse(path.exists())
+        release.execute("activate", [ticket], self.recipient)
+        review = release.execute("review", [], self.recipient)
+        self.assertEqual(len(json.loads(path.read_bytes())["events"]), 1)
+        release.execute("rollback", [review], self.recipient)
+        data = json.loads(path.read_bytes())
+        self.assertEqual(set(data), {"schema", "events"})
+        self.assertEqual(data["schema"], 1)
+        rollback, activation = data["events"]
+        self.assertGreater(rollback["atUtc"], activation["atUtc"])
+        for item, action, old, new in ((rollback, "rollback", "2", "1"), (activation, "activate", "1", "2")):
+            self.assertEqual(item, dict(action=action, outcome="healthy", atUtc=item["atUtc"],
+                                        fromImage=old * 12, toImage=new * 12))
+            self.assertRegex(item["atUtc"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{6}Z$")
+        if os.name != "nt":
+            self.assertEqual(path.stat().st_mode & 0o777, 0o640)
+
+    def test_failed_switch_and_failed_recovery_are_distinct(self):
+        path = self.enable_evidence()
+        self.unhealthy = True
+        with self.assertRaisesRegex(RuntimeError, "Previous server restored"):
+            release.execute("activate", [self.prepare()], self.recipient)
+        self.assertEqual(json.loads(path.read_bytes())["events"][0]["outcome"], "restored")
+        ticket = self.prepare()
+        with patch.object(release, "start", side_effect=RuntimeError("synthetic")):
+            with self.assertRaisesRegex(RuntimeError, "RECOVERY REQUIRED"):
+                release.execute("activate", [ticket], self.recipient)
+        self.assertEqual([e["outcome"] for e in json.loads(path.read_bytes())["events"]],
+                         ["recovery-required", "restored"])
+
+    def test_evidence_failure_cannot_trigger_an_image_rollback(self):
+        path = self.enable_evidence()
+        path.write_text('{"schema":1,"events":[],"events":[]}')
+        with patch.object(release, "info") as info:
+            self.assertEqual(release.execute("activate", [self.prepare()], self.recipient), "healthy")
+        self.assertEqual(self.calls, ["backup", self.new])
+        self.assertIn("WARNING", info.call_args.args[0])
+        self.assertEqual(path.read_text(), '{"schema":1,"events":[],"events":[]}')
+
+    def test_release_retention_drops_oldest_and_preserves_evidence_on_write_failure(self):
+        path = self.enable_evidence()
+        prior = [dict(atUtc=f"2020-01-01T00:00:{n:02d}Z", action="rollback", outcome="healthy",
+                      fromImage="2" * 12, toImage="1" * 12) for n in reversed(range(50))]
+        path.write_text(json.dumps(dict(schema=1, events=prior)))
+        release.execute("activate", [self.prepare()], self.recipient)
+        saved = path.read_bytes()
+        self.assertEqual(json.loads(saved)["events"][1:], prior[:49])
+        plan = dict(action="activate", old=dict(id=self.image_id(self.old)), new=dict(id=self.image_id(self.new)))
+        with patch.object(release.os, "replace", side_effect=OSError("synthetic")), patch.object(release, "info"):
+            release.record_release(plan, self.raw, "healthy")
+        self.assertEqual(path.read_bytes(), saved)
+        self.assertEqual(list(path.parent.iterdir()), [path])
 
     def test_unhealthy_server_restores_previous_image(self):
         self.unhealthy = True
@@ -144,11 +208,13 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(self.env.read_bytes(), self.raw)
 
     def test_no_switch_after_backup_failure(self):
+        path = self.enable_evidence()
         ticket = self.prepare()
         with patch.object(release, "backup", side_effect=RuntimeError("backup failed")):
             with self.assertRaisesRegex(RuntimeError, "backup failed"):
                 release.execute("activate", [ticket], self.recipient)
         self.assertEqual(self.calls, [])
+        self.assertFalse(path.exists())
 
     def test_reject_stale_approval_and_changed_migration_history(self):
         ticket = self.prepare()

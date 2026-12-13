@@ -8,7 +8,7 @@ param(
     [switch] $UseConnectionPooling,
     [ValidateSet('Debug', 'Release')]
     [string] $Configuration = 'Debug',
-    [ValidateSet('All', 'Stress', 'Regression')]
+    [ValidateSet('All', 'Stress', 'Regression', 'Drafts', 'Inventory', 'Purge', 'Monitoring')]
     [string] $Suite = 'All'
 )
 
@@ -97,14 +97,26 @@ try {
     $artifacts = Join-Path $root 'build'
 
     $filters = @{
+        Monitoring = 'FullyQualifiedName~Monitoring|FullyQualifiedName~OfficeRealtimePostgreSqlTests|FullyQualifiedName~StagedUploadPurge'
+        Purge = 'FullyQualifiedName~StagedUploadPurgePostgreSqlTests'
+        Inventory = 'FullyQualifiedName~OperationInventoryPostgreSqlTests'
+        Drafts = 'FullyQualifiedName~DraftPostgreSqlTests'
         Regression = 'FullyQualifiedName~OfficeWriteRacePostgreSqlTests'
         Stress = 'FullyQualifiedName~LocalOfficeSustainedLoadTests'
     }
+    # The full run already exercises this case in Drafts.
+    if ($Suite -eq 'Inventory') {
+        $filters.Inventory += '|FullyQualifiedName~MovementReceiptSurvivesLoginAndManualReplayCreatesOneRow'
+    }
     $failed = @()
-    foreach ($selected in @('Regression', 'Stress')) {
+    foreach ($selected in @('Regression', 'Stress', 'Drafts', 'Inventory', 'Purge', 'Monitoring')) {
         if ($Suite -in @('All', $selected)) {
+            # The monitoring probes have a two-second deadline. Do not compete with
+            # multiple simultaneous cold database migrations on the same test host.
+            $runnerOptions = @()
+            if ($selected -eq 'Monitoring') { $runnerOptions = @('--', 'xUnit.ParallelizeTestCollections=false') }
             & dotnet test (Join-Path $repo 'dotnet/tests/Pencil2.Server.Tests/Pencil2.Server.Tests.csproj') `
-                -c $Configuration --artifacts-path $artifacts --filter $filters[$selected] --logger 'console;verbosity=detailed'
+                -c $Configuration --artifacts-path $artifacts --filter $filters[$selected] --logger 'console;verbosity=detailed' @runnerOptions
             if ($LASTEXITCODE -ne 0) {
                 $failed += $selected
             }

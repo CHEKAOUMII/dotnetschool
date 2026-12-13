@@ -26,11 +26,56 @@ public static class MonitoringAuthExtensions
             var auth = http.RequestServices.GetRequiredService<MonitoringAuthState>();
             if (!http.Request.IsHttps || !auth.IsAuthorized(http.Request.Cookies[CookieName]))
             {
+                // Only a human opening the dashboard itself is sent to the login
+                // page. Data requests (snapshot, history, assets, ...) keep the
+                // plain 401 so fetch-based callers never follow a redirect.
+                if (http.Request.IsHttps && IsDashboardNavigation(http.Request))
+                {
+                    return Results.Redirect("/monitor/login");
+                }
+
                 return Results.Unauthorized();
             }
 
             return await next(context);
         });
+    }
+
+    private static bool IsDashboardNavigation(HttpRequest request)
+    {
+        if (!HttpMethods.IsGet(request.Method))
+        {
+            return false;
+        }
+
+        string? path = request.Path.Value;
+        if (!string.Equals(path, "/monitor", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(path, "/monitor/", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        string fetchMode = request.Headers["Sec-Fetch-Mode"].ToString();
+        if (fetchMode.Length != 0 && !string.Equals(fetchMode, "navigate", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        string fetchDest = request.Headers["Sec-Fetch-Dest"].ToString();
+        if (string.Equals(fetchDest, "document", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        foreach (string? accept in request.Headers.Accept)
+        {
+            if (accept?.Contains("text/html", StringComparison.OrdinalIgnoreCase) == true)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static IResult Login(HttpContext http, MonitoringAuthState auth, LoginRequest request)

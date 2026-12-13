@@ -1,4 +1,5 @@
 <UserControl x:Class="Pencil2.App.Students.Views.StudentMovementsView"
+             xmlns:realtime="clr-namespace:Pencil2.App.Services"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:students="clr-namespace:Pencil2.App.Students"
@@ -71,6 +72,12 @@
           <views:StudentMovementCorrectionEditorView DataContext="{Binding Editor}" />
         </Border>
 
+        <StackPanel Orientation="Horizontal"
+                    Visibility="{Binding RealtimeStatus, Converter={StaticResource Ui.NullOrEmptyToVisibility}}">
+          <TextBlock Text="{Binding RealtimeStatus}" VerticalAlignment="Center"
+                     AutomationProperties.LiveSetting="Polite" />
+          <Button Content="مراجعة التحديث" Command="{Binding ReviewRealtimeCommand}" Margin="8,0" />
+        </StackPanel>
         <ui:InfoBar Message="{Binding DraftStatus}" IsClosable="False"
                     Visibility="{Binding DraftStatus, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
                     AutomationProperties.LiveSetting="Polite" Margin="0,0,0,8" />
@@ -331,7 +338,7 @@
                       HorizontalAlignment="Center" />
             </ui:StateView.EmptyAction>
 
-            <DataGrid Style="{StaticResource Ui.DataGrid.Embedded}"
+            <DataGrid realtime:OfficeWatchGrid.Watch="True" Style="{StaticResource Ui.DataGrid.Embedded}"
                       ItemsSource="{Binding FilteredRows}"
                       SelectedItem="{Binding SelectedRow, Mode=TwoWay}"
                       SelectionMode="Single"

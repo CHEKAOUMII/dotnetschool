@@ -116,6 +116,8 @@ public sealed partial class GradesSheetsViewModel
         using IDisposable busy = BeginBusy();
         _saving = true;
         RaisePagingCommandsChanged();
+        var measurements = _pilotSession?.Measurements;
+        long saveStartedAt = clock.GetTimestamp();
         var draft = _draft;
         try
         {
@@ -141,6 +143,8 @@ public sealed partial class GradesSheetsViewModel
             StatusMessage = IsDirty
                 ? Local("تم حفظ الدفعة السابقة على الخادم. بقيت تعديلات أحدث.", "Envoi précédent confirmé. Modifications récentes non enregistrées.")
                 : _pilotSession is null ? $"{batch.Records.Count} نتيجة محفوظة" : Local("تم الحفظ على الخادم", "Enregistré sur le serveur");
+            measurements?.Record(OfficeScreen.Grades, OfficeMetric.SaveConfirmed,
+                OfficeMeasurements.ElapsedMs(clock, saveStartedAt));
             if (draft is not null) { await draft.CompleteAsync(IsDirty); }
         }
         catch (Exception ex) when (ex is OperationCanceledException or JsonException
@@ -151,6 +155,8 @@ public sealed partial class GradesSheetsViewModel
             MarkDirty();
             StatusMessage = Local("تعذّر تأكيد الحفظ. الحفظ التالي يعيد الطلب السابق فقط.",
                 "Enregistrement non confirmé. Le prochain essai reprend uniquement la demande précédente.");
+            measurements?.Record(OfficeScreen.Grades, OfficeMetric.SaveUnconfirmed,
+                OfficeMeasurements.ElapsedMs(clock, saveStartedAt));
         }
         catch (Exception ex)
         {
@@ -165,8 +171,15 @@ public sealed partial class GradesSheetsViewModel
                     StatusMessage = Local("تعارض في النقطة. احتفظ بالمسودة وأعد تحميل الكشف لمقارنة القيم.",
                         "Conflit de note. Conservez le brouillon puis rechargez pour comparer.");
                 }
+                measurements?.Record(OfficeScreen.Grades, OfficeMetric.SaveConflict,
+                    OfficeMeasurements.ElapsedMs(clock, saveStartedAt));
             }
-            else { StatusMessage = DescribeError(ex).Message; }
+            else
+            {
+                StatusMessage = DescribeError(ex).Message;
+                measurements?.Record(OfficeScreen.Grades, OfficeMetric.SaveFailed,
+                    OfficeMeasurements.ElapsedMs(clock, saveStartedAt));
+            }
         }
         finally
         {
@@ -174,4 +187,5 @@ public sealed partial class GradesSheetsViewModel
             RaisePagingCommandsChanged();
         }
     }
+
 }

@@ -17,7 +17,7 @@ internal static class DraftAccessEndpoint
     {
         http.Response.Headers.CacheControl = "no-store";
         if (request.Target is not { } target || string.IsNullOrWhiteSpace(target.Section)
-            || target.PageNumber < 1 || target.Page is not ("grades-sheets" or "absence-daily" or "students-movement"))
+            || target.PageNumber < 1 || target.Page is not ("grades-sheets" or "absence-daily" or "students-movement" or "staff-daily-report"))
         {
             return Results.BadRequest();
         }
@@ -29,7 +29,17 @@ internal static class DraftAccessEndpoint
         }
 
         string operation;
-        if (target.Page == "students-movement")
+        if (target.Page == "staff-daily-report")
+        {
+            if (target.Section != "new" || target.Date is not { } day || SchoolYearCalendar.FromDate(day) != target.Year
+                || target.PageNumber != 1 || target.Subject is not null || target.Semester is not null)
+            {
+                return Results.BadRequest();
+            }
+            guard.Require(AcademicWriteIntent.ForYear(Capability.StaffWrite, target.Year));
+            operation = "staff.daily-report.notes.create";
+        }
+        else if (target.Page == "students-movement")
         {
             if (target.Section != "new" || target.Date is not null || target.PageNumber != 1)
             {

@@ -138,11 +138,14 @@ def remember(state: MonitorState, finding: Finding) -> None:
     current.reason = finding.reason
 
 
-def close_unannounced(state: MonitorState, active_names: set[str]) -> None:
+def close_unannounced(state: MonitorState, active_names: set[str]) -> list[str]:
+    closed = []
     for name, current in state.incidents.items():
         if name in active_names or not current.active or current.last_sent_at is not None:
             continue
         current.active = False
+        closed.append(name)
+    return closed
 
 
 def hold_open(state: MonitorState, notice: Notice) -> None:

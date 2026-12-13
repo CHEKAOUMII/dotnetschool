@@ -32,6 +32,13 @@ public interface IStudentRepository
     Task<IReadOnlyList<Student>> ListByYearAsync(
         string schoolYear, string cycleCode, CancellationToken ct = default);
 
+    async Task<IReadOnlyList<StudentDashboardRow>> ListDashboardRowsAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        var rows = await ListByYearAsync(schoolYear, cycleCode, ct).ConfigureAwait(false);
+        return rows.Select(StudentDashboardRow.FromStudent).ToArray();
+    }
+
     /// <summary>Display names for requested codes in the live, unarchived roster.</summary>
     async Task<IReadOnlyList<(string Code, string Name)>> ListDisplayNamesAsync(
         IReadOnlyCollection<string> codes, string schoolYear, string cycleCode, CancellationToken ct = default)

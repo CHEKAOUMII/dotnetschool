@@ -158,6 +158,26 @@ public sealed class SchoolCalendarServiceTests
     }
 
     [Fact]
+    public async Task DeferredRefreshPreservesAuthorizationAndDoesNotChangeTheOriginalService()
+    {
+        var (viewer, deniedRepo, deniedCalendar) = CreateService(ViewerActor());
+        await Assert.ThrowsAsync<AuthorizationException>(() =>
+            viewer.WithDeferredRefresh().ReopenYearAsync(ClosedYear, "Review"));
+        Assert.Equal(0, deniedRepo.ReopenCalls);
+        Assert.Equal(0, deniedCalendar.RefreshCalls);
+
+        var (service, repo, calendar) = CreateService();
+        repo.Seed(ClosedCalendar());
+        var deferred = service.WithDeferredRefresh();
+        Assert.Equal(0, repo.ReopenCalls);
+        await deferred.ReopenYearAsync(ClosedYear, "Review");
+        Assert.Equal(1, repo.ReopenCalls);
+        Assert.Equal(0, calendar.RefreshCalls);
+        await service.CloseYearAsync(ClosedYear);
+        Assert.Equal(1, calendar.RefreshCalls);
+    }
+
+    [Fact]
     public async Task ReopenRequiresReason()
     {
         var (service, repo, calendar) = CreateService();

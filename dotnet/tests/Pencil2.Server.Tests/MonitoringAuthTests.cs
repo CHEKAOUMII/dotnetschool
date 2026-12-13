@@ -80,6 +80,42 @@ public sealed class MonitoringAuthTests
     }
 
     [Fact]
+    public async Task AnonymousHtmlNavigationToTheDashboardRedirectsButDataRequestsStayUnauthorized()
+    {
+        await using WebApplication app = await StartAsync();
+        using HttpClient client = CreateClient(app);
+
+        foreach (string path in new[] { "/monitor", "/monitor/" })
+        {
+            using var navigation = new HttpRequestMessage(HttpMethod.Get, path);
+            navigation.Headers.Add("Accept", "text/html,application/xhtml+xml");
+            using HttpResponseMessage response = await client.SendAsync(navigation);
+            Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+            Assert.Equal("/monitor/login", response.Headers.Location?.OriginalString);
+        }
+
+        foreach (string path in new[] { "/monitor/snapshot", "/monitor/dashboard.js", "/monitor/export" })
+        {
+            using var data = new HttpRequestMessage(HttpMethod.Get, path);
+            data.Headers.Add("Accept", "text/html");
+            using HttpResponseMessage response = await client.SendAsync(data);
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+            Assert.Null(response.Headers.Location);
+        }
+
+        using var jsonNavigation = new HttpRequestMessage(HttpMethod.Get, "/monitor/");
+        jsonNavigation.Headers.Add("Accept", "application/json");
+        using HttpResponseMessage jsonResponse = await client.SendAsync(jsonNavigation);
+        Assert.Equal(HttpStatusCode.Unauthorized, jsonResponse.StatusCode);
+
+        await UseValidCookieAsync(client);
+        using var authenticated = new HttpRequestMessage(HttpMethod.Get, "/monitor/");
+        authenticated.Headers.Add("Accept", "text/html");
+        using HttpResponseMessage dashboard = await client.SendAsync(authenticated);
+        Assert.Equal(HttpStatusCode.OK, dashboard.StatusCode);
+    }
+
+    [Fact]
     public async Task FreshTotpReplacesAnActiveSessionAndEarlierStepCannotSignInAgain()
     {
         TestClock clock = new();

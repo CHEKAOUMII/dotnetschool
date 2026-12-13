@@ -1,4 +1,5 @@
 <UserControl x:Class="Pencil2.App.Absences.Views.DailyAbsencesView"
+             xmlns:realtime="clr-namespace:Pencil2.App.Services"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="urn:pencil2-ui"
@@ -249,7 +250,7 @@
                     IsEmpty="{Binding IsEmpty}"
                     EmptyIcon="{x:Static ui:Icons.Calendar}"
                     EmptyTitle="{Binding EmptySectionText}">
-        <DataGrid x:Name="DailyAbsenceGrid"
+        <DataGrid realtime:OfficeWatchGrid.Watch="True" x:Name="DailyAbsenceGrid"
                   SizeChanged="ResizeNotesColumn"
                   ItemsSource="{Binding Students}"
                   Visibility="{Binding CanShowRoster, Converter={StaticResource Ui.BoolToVisibility}}"
@@ -449,6 +450,12 @@
 
     <ui:PageScaffold.Footer>
       <StackPanel>
+        <StackPanel Orientation="Horizontal"
+                    Visibility="{Binding RealtimeStatus, Converter={StaticResource Ui.NullOrEmptyToVisibility}}">
+          <TextBlock Text="{Binding RealtimeStatus}" VerticalAlignment="Center"
+                     AutomationProperties.LiveSetting="Polite" />
+          <Button Content="مراجعة التحديث" Command="{Binding ReviewRealtimeCommand}" Margin="8,0" />
+        </StackPanel>
         <ui:InfoBar Message="{Binding DraftStatus}"
                     Visibility="{Binding DraftStatus, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
                     AutomationProperties.LiveSetting="Polite" Margin="0" />

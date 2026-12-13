@@ -39,6 +39,7 @@ internal sealed class DraftSession<T>(
 
     private DraftFile<T>? _file;
     private long _revision;
+    private long _editVersion;
     private DateTimeOffset _edited;
     private DateTimeOffset? _burst;
     private CancellationTokenSource? _timer;
@@ -50,6 +51,7 @@ internal sealed class DraftSession<T>(
     internal bool IsCurrent => !_disposed && current();
     internal string NewOperationId() => _file?.NewOperationId() ?? Guid.NewGuid().ToString("N");
     internal bool Durable => _file is not null;
+    internal bool BlocksRealtime => _opening || _deferred || _leaving || Pending is not null;
     internal bool CanEdit => !_opening && !_deferred && IsCurrent;
     private string Text(string ar, string fr) => localizer.CurrentCulture.TwoLetterISOLanguageName == "fr" ? fr : ar;
     private string MemoryOnly => Text("التعديلات الأخيرة في الذاكرة فقط. تعذّر حفظ المسودة على الجهاز.",
@@ -118,10 +120,11 @@ internal sealed class DraftSession<T>(
                     "Enregistrement non confirmé. Rechargez pour vérifier. Si le doute persiste, demandez à un responsable de vérifier le registre avant tout nouvel envoi."));
                 return;
             }
-            if (item.Pending is not null && check.Outcome == DraftOutcome.Unknown && target.Page == "students-movement")
+            if (item.Pending is not null && check.Outcome == DraftOutcome.Unknown
+                && target.Page is "students-movement" or "staff-daily-report")
             {
-                report(Text("تعذّر تأكيد الحركة. راجع السجل وأعد فتح الصفحة للتحقق، أو احذف المسودة بعد التحقق.",
-                    "Mouvement non confirmé. Vérifiez le registre puis rouvrez la page ou supprimez le brouillon après vérification."));
+                report(Text("تعذّر تأكيد الحفظ. راجع السجل وأعد فتح الصفحة للتحقق، أو احذف المسودة بعد التحقق.",
+                    "Enregistrement non confirmé. Vérifiez le registre puis rouvrez la page ou supprimez le brouillon après vérification."));
                 return;
             }
             if (item.Pending is not null && check.Outcome == DraftOutcome.Unknown)
@@ -163,6 +166,7 @@ internal sealed class DraftSession<T>(
     internal void Changed()
     {
         if (!CanEdit) { return; }
+        _editVersion++;
         _edited = clock.GetUtcNow();
         _revision++;
         if (_file is null) { report(MemoryOnly); return; }
@@ -193,6 +197,14 @@ internal sealed class DraftSession<T>(
 
     internal Task<bool> FlushAsync() => CommitAsync(false);
     private Task<bool> DeleteAsync() => CommitAsync(true);
+
+    internal async Task<bool> DiscardAsync()
+    {
+        if (!CanEdit || (_file is not null && !await DeleteAsync())) { return false; }
+        Pending = null;
+        report(null);
+        return true;
+    }
 
     private async Task<bool> CommitAsync(bool delete)
     {
@@ -253,6 +265,10 @@ internal sealed class DraftSession<T>(
         _leaving = true;
         try
         {
+            // A delayed dialog answer only applies to the edits visible when it opened.
+            // A timer flush advances the file revision without changing those edits.
+            long shownVersion = _editVersion;
+            bool StillCurrent() => IsCurrent && !ct.IsCancellationRequested && shownVersion == _editVersion;
             List<string> buttons = [];
             int saveIndex = -1, keepIndex = -1;
             if (canSave)
@@ -271,15 +287,15 @@ internal sealed class DraftSession<T>(
             int choice = await messages.ActionAsync(new ActionRequest(
                 Text("تعديلات غير محفوظة", "Modifications non enregistrées"),
                 Pending is not null ? Unconfirmed : Text("كيف تريد المتابعة؟", "Comment poursuivre ?"), buttons), ct);
-            if (choice < 0 || ct.IsCancellationRequested || !IsCurrent) { return false; }
+            if (choice < 0 || !StillCurrent()) { return false; }
             if (choice == saveIndex)
             {
                 await save(ct);
                 return IsCurrent && !dirty();
             }
             if (choice == keepIndex) { return await FlushAsync(); }
-            return choice == discard && await ConfirmDiscardAsync(Pending is not null, ct) && IsCurrent
-                && (_file is null || await DeleteAsync());
+            return choice == discard && await ConfirmDiscardAsync(Pending is not null, ct) && StillCurrent()
+                && await DiscardAsync();
         }
         finally { _leaving = false; }
     }

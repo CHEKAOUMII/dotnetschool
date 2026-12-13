@@ -57,10 +57,10 @@ public static class StudentReadSliceEndpoints
             requestContextAccessor.Current!.Session.Role,
             DashboardPageKey);
 
-        IReadOnlyList<Student> rows = await students.ListByYearAsync(resolvedYear, cycleCode, ct).ConfigureAwait(false);
+        var rows = await students.ListDashboardRowsAsync(resolvedYear, cycleCode, ct).ConfigureAwait(false);
         MovementStats movements = await students.GetMovementStatsAsync(resolvedYear, cycleCode, ct).ConfigureAwait(false);
         DateOnly today = DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
-        StudentDashboardSummary summary = StudentDashboardSummaryBuilder.Build(cycleCode, resolvedYear, rows, movements, today);
+        StudentDashboardSummary summary = StudentDashboardSummaryBuilder.BuildFromRows(cycleCode, resolvedYear, rows, movements, today);
         IReadOnlyList<StudentDashboardSubjectRatioDto> ratios = await BuildDashboardSubjectRatiosAsync(
             httpContext.RequestServices, resolvedYear, cycleCode, rows, ct).ConfigureAwait(false);
         return Results.Ok(ToResponse(summary, ratios));
@@ -127,7 +127,7 @@ public static class StudentReadSliceEndpoints
         IServiceProvider services,
         string schoolYear,
         string cycleCode,
-        IReadOnlyList<Student> rows,
+        IReadOnlyList<StudentDashboardRow> rows,
         CancellationToken ct)
     {
         if (rows.Count == 0)
@@ -166,7 +166,7 @@ public static class StudentReadSliceEndpoints
         }
 
         var sectionCounts = new Dictionary<string, (int Total, int Males, int Females)>(StringComparer.OrdinalIgnoreCase);
-        foreach (Student student in rows)
+        foreach (StudentDashboardRow student in rows)
         {
             string? sec = student.Section?.Trim();
             if (string.IsNullOrEmpty(sec))
@@ -187,9 +187,16 @@ public static class StudentReadSliceEndpoints
         }
 
         var assignments = new Dictionary<string, (HashSet<string> Sections, HashSet<string> Teachers)>(StringComparer.OrdinalIgnoreCase);
+        // Alias mappings belong to this cycle and can change on the next request.
+        var subjectNames = new Dictionary<SubjectIdentity, string>();
         foreach (TimetableActivity activity in doc.Activities)
         {
-            string subject = ResolveCanonicalSubjectName(activity.Subject, aliases);
+            if (!subjectNames.TryGetValue(activity.Subject, out string? subject))
+            {
+                subject = ResolveCanonicalSubjectName(activity.Subject, aliases);
+                subjectNames.Add(activity.Subject, subject);
+            }
+
             if (string.IsNullOrWhiteSpace(subject) || ExcludedRatioSubjects.Contains(subject))
             {
                 continue;

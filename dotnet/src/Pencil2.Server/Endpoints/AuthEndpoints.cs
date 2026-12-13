@@ -95,7 +95,7 @@ public static class AuthEndpoints
         LoginResponse response = new(
             rawToken,
             session.AbsoluteExpiresAtUtc,
-            sessionInfo);
+            sessionInfo) { OfficeTelemetryEnabled = OfficeTelemetryEndpoint.Enabled(httpContext) };
 
         return Results.Ok(response);
     }
@@ -163,7 +163,8 @@ public static class AuthEndpoints
         LoginResponse response = new(
             rawToken,
             session.AbsoluteExpiresAtUtc,
-            BuildSessionInfo(session, calendar, clock, configVersion));
+            BuildSessionInfo(session, calendar, clock, configVersion))
+            { OfficeTelemetryEnabled = OfficeTelemetryEndpoint.Enabled(httpContext) };
         return Results.Ok(response);
     }
 

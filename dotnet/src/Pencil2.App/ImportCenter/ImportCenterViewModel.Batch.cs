@@ -118,6 +118,11 @@ public sealed partial class ImportCenterViewModel
         get => _changesConfirmed;
         set
         {
+            if (!CanEditPilotQueueConfirmation)
+            {
+                return;
+            }
+
             if (SetProperty(ref _changesConfirmed, value))
             {
                 // A changed confirmation is changed input: abandon any
@@ -230,10 +235,27 @@ public sealed partial class ImportCenterViewModel
 
         if (IsPilotMode)
         {
+            if (!CanEditPilotQueueConfirmation || _committingSingle)
+            {
+                return;
+            }
+
+            if (paths.Count > 1 && IsPilotQueueCard)
+            {
+                await LoadPilotQueueAsync(paths, ct).ConfigureAwait(true);
+                return;
+            }
+
             if (paths.Count > 1)
             {
                 FailUnsupportedPilotOperation("استيراد الدفعات متعددة الملفات غير مدعوم في الوضع التجريبي للخادم المركزي.");
                 return;
+            }
+
+            if (HasPilotQueue)
+            {
+                ClearPilotQueue();
+                ClearActivePilotPreview();
             }
 
             FilePath = paths[0];
@@ -1155,6 +1177,7 @@ public sealed partial class ImportCenterViewModel
     public override void Dispose()
     {
         ClearStudentAccessHandoffOnDispose();
+        CancelPilotQueueOnDispose();
         InvalidatePendingPreview();
         _batchCts?.Cancel();
         _batchCts?.Dispose();
