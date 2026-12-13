@@ -233,6 +233,12 @@ public sealed class ProductionHealthDisclosureTests
         Assert.Equal(HttpStatusCode.OK, ready.StatusCode);
         Assert.False(live.Headers.Contains(Pencil2HttpHeaders.ConfigVersion));
         Assert.False(ready.Headers.Contains(Pencil2HttpHeaders.ConfigVersion));
+        foreach (HttpResponseMessage probe in new[] { live, ready })
+        {
+            using JsonDocument json = JsonDocument.Parse(await probe.Content.ReadAsStringAsync());
+            Assert.Equal(["configVersion", "provider", "serverTimeUtc", "status"],
+                json.RootElement.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
+        }
 
         HealthStatusResponse? liveness = await live.Content.ReadFromJsonAsync<HealthStatusResponse>(JsonOptions);
         HealthStatusResponse? readiness = await ready.Content.ReadFromJsonAsync<HealthStatusResponse>(JsonOptions);

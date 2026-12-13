@@ -1,6 +1,6 @@
 # Four school roles and Directeur-only account management
 
-Status: accepted. Date: 2026-12-12. Implemented for 0.2.0. Deployment pending.
+Status: accepted. Date: 2026-12-12. Implementation pending.
 
 ## Decision
 

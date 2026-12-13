@@ -70,6 +70,14 @@ public sealed class DbOperationIdempotencyStore(
 
                 if (existing is null)
                 {
+                    // A unique index sees concurrent commits that a fixed snapshot
+                    // cannot read. Only a fresh transaction can resolve that claim.
+                    if (db.Database.CurrentTransaction?.GetDbTransaction().IsolationLevel is
+                        System.Data.IsolationLevel.Serializable or System.Data.IsolationLevel.RepeatableRead)
+                    {
+                        return new IdempotencyClaimResult(IdempotencyLookupStatus.InFlight, null);
+                    }
+
                     // A concurrent AbandonAsync removed the in-flight row before we could read it; retry claim.
                     continue;
                 }
@@ -119,10 +127,10 @@ public sealed class DbOperationIdempotencyStore(
         await using ServerOperationalDbContext db = await CreateContextAsync(ct).ConfigureAwait(false);
 
         int updated = await db.IdempotencyOutcomes
-            .Where(x => x.UserId == userId && x.RouteKey == routeKey && x.OperationId == operationId)
+            .Where(x => x.UserId == userId && x.RouteKey == routeKey && x.OperationId == operationId &&
+                x.IsInFlight && x.RequestHash == outcome.RequestHash)
             .ExecuteUpdateAsync(
                 setters => setters
-                    .SetProperty(x => x.RequestHash, outcome.RequestHash)
                     .SetProperty(x => x.IsInFlight, false)
                     .SetProperty(x => x.StatusCode, outcome.StatusCode)
                     .SetProperty(x => x.ContentType, outcome.ContentType)
@@ -131,46 +139,9 @@ public sealed class DbOperationIdempotencyStore(
                 ct)
             .ConfigureAwait(false);
 
-        if (updated > 0)
+        if (updated != 1)
         {
-            return;
-        }
-
-        ServerIdempotencyRow row = new()
-        {
-            UserId = userId,
-            RouteKey = routeKey,
-            OperationId = operationId,
-            RequestHash = outcome.RequestHash,
-            IsInFlight = false,
-            StatusCode = outcome.StatusCode,
-            ContentType = outcome.ContentType,
-            ResponseBodyJson = outcome.ResponseBodyJson,
-            RecordedAtUtc = recordedAtText,
-        };
-
-        db.IdempotencyOutcomes.Add(row);
-
-        try
-        {
-            await db.SaveChangesAsync(ct).ConfigureAwait(false);
-        }
-        catch (DbUpdateException ex) when (DbFailureClassifier.ClassifyChain(ex) == DbFailure.Duplicate)
-        {
-            db.ChangeTracker.Clear();
-
-            await db.IdempotencyOutcomes
-                .Where(x => x.UserId == userId && x.RouteKey == routeKey && x.OperationId == operationId)
-                .ExecuteUpdateAsync(
-                    setters => setters
-                        .SetProperty(x => x.RequestHash, outcome.RequestHash)
-                        .SetProperty(x => x.IsInFlight, false)
-                        .SetProperty(x => x.StatusCode, outcome.StatusCode)
-                        .SetProperty(x => x.ContentType, outcome.ContentType)
-                        .SetProperty(x => x.ResponseBodyJson, outcome.ResponseBodyJson)
-                        .SetProperty(x => x.RecordedAtUtc, recordedAtText),
-                    ct)
-                .ConfigureAwait(false);
+            throw new InvalidOperationException("The matching operation reservation is unavailable for completion.");
         }
     }
 

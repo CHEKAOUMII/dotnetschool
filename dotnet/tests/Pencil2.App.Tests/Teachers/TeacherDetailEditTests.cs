@@ -218,6 +218,10 @@ public sealed class TeacherDetailEditTests
         public Task<AssignmentReviewRow?> FindAsync(int id, CancellationToken ct = default) =>
             Task.FromResult(Rows.FirstOrDefault(row => row.Assignment.Id == id));
 
+        public Task<IReadOnlySet<int>> FindSuggestionTeachersInScopeAsync(
+            IReadOnlyCollection<int> teacherIds, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlySet<int>>(teacherIds.ToHashSet());
+
         public Task<int> AddSuggestionsAsync(
             IReadOnlyList<TeacherTeachingAssignment> suggestions, CancellationToken ct = default) =>
             Task.FromResult(0);

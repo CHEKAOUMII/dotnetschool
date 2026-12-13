@@ -187,7 +187,7 @@ public sealed class ImportCenterViewModelTests
 
         Assert.NotNull(vm);
         var importVm = Assert.IsType<ImportCenterViewModel>(vm);
-        Assert.Equal(9, importVm.Cards.Count);
+        Assert.Equal(10, importVm.Cards.Count);
     }
 
     [Theory]

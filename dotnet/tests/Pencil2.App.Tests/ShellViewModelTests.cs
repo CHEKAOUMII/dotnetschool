@@ -3,6 +3,7 @@ using Pencil2.App.Common.Documents;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
+using Pencil2.App.Services.Pilot;
 using Pencil2.App.Shell;
 using Pencil2.App.Tests.TestSupport;
 using Pencil2.Application.Auth;
@@ -44,6 +45,25 @@ public sealed class ShellViewModelTests
             IsPreviewVisible = false;
             PropertyChanged?.Invoke(this, new(nameof(IsPreviewVisible)));
         }
+    }
+
+    [Fact]
+    public async Task LocalShellKeepsItsLocalModeWhenConnectionMonitoringStarts()
+    {
+        ResxLocalizer localizer = new();
+        WpfMessageService messages = new(localizer);
+        using PilotSessionState pilot = new(new ServerPilotOptions(Enabled: false, BaseUrl: "https://school.example/"), new SessionContext());
+        using ShellViewModel shell = new(new PageRegistry(), new TrackingNavigationService(), messages,
+            new ThemeManager(), localizer, new CommandErrorSink(messages, localizer),
+            FakeModuleAvailability.AllAvailable(), pilotSession: pilot);
+
+        Task monitor = shell.MonitorPilotConnectionAsync();
+
+        Assert.True(monitor.IsCompletedSuccessfully);
+        await monitor;
+        Assert.True(shell.IsLocalMode);
+        Assert.False(shell.IsPilotConnected);
+        Assert.False(shell.IsPilotUnavailable);
     }
 
     [Theory]

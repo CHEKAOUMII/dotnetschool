@@ -23,13 +23,13 @@ internal static class WeeklyAbsenceEndpoints
         group.MapGet("/section", SectionAsync);
         app.MapGet("/api/v1/absences/students/register", AnnualRegisterAsync);
         app.MapPost("/api/v1/absences/students/save", SaveAnnualAbsenceAsync)
-            .WithMetadata(new IdempotencyMetadata("absences.annual.save", Capability.AbsencesWrite, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("absences.annual.save", Capability.AbsencesWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         app.MapDelete("/api/v1/absences/students/{id:long}", DeleteAnnualAbsenceAsync)
-            .WithMetadata(new IdempotencyMetadata("absences.annual.delete", Capability.AbsencesWrite, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("absences.annual.delete", Capability.AbsencesWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         app.MapPost("/api/v1/absences/students/delete-year", DeleteAnnualAbsencesByYearAsync)
-            .WithMetadata(new IdempotencyMetadata("absences.annual.delete-year", Capability.AbsencesWrite, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("absences.annual.delete-year", Capability.AbsencesWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
     }
 
@@ -131,11 +131,14 @@ internal static class WeeklyAbsenceEndpoints
         }
 
         var days = await absences.ListDaysInRangeAsync(year, cycle, section, weekStart, weekEnd, ct).ConfigureAwait(false);
-        var legacy = await absences.GetBySectionAsync(section, year, cycle, ct).ConfigureAwait(false);
+        // Week-scoped SQL projection: year, cycle, section, roster membership
+        // and Mon–Sat are filtered in the database, so only this week's legacy
+        // marks are read instead of every total for the cycle and year.
+        var legacy = await absences.GetWeeklyLegacyMarksAsync(section, year, cycle, weekStart, weekEnd, ct).ConfigureAwait(false);
         HashSet<string> codes = names.Select(student => student.Code).ToHashSet(StringComparer.Ordinal);
         WeeklyLegacyAbsenceMark[] marks = legacy
-            .Where(row => row.AbsenceDate >= weekStart && row.AbsenceDate <= weekEnd && codes.Contains(row.StudentCode))
-            .Select(row => new WeeklyLegacyAbsenceMark(row.StudentCode, row.AbsenceDate!.Value, row.AbsenceType)).ToArray();
+            .Where(row => codes.Contains(row.StudentCode))
+            .Select(row => new WeeklyLegacyAbsenceMark(row.StudentCode, row.AbsenceDate, row.AbsenceType)).ToArray();
         WeeklyDailyAbsenceMark[] dailyMarks = days.Where(day => codes.Contains(day.StudentCode))
             .Select(day => new WeeklyDailyAbsenceMark(day.StudentCode, day.AbsenceDate, day.AbsenceType, day.IsFullDay, day.Slots)).ToArray();
         return Results.Ok(new WeeklyAbsenceSectionResponse(year, cycle, section, weekStart, names, dailyMarks, marks));

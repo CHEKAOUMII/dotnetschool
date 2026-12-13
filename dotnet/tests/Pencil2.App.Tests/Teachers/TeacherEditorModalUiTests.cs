@@ -387,10 +387,14 @@ public sealed class TeacherEditorModalUiTests
         Assert.Equal(new ResxLocalizer().GetString("Nav.UnsavedMessage"), messages.LastRequest?.Message);
 
         editor.CloseCommand.Execute(null);
-
+        Assert.True(vm.IsEditorOpen);
+        Assert.True(editor.IsDirty);
+        Assert.Equal(2, messages.ConfirmCalls);
+        messages.ConfirmAnswer = true;
+        editor.CloseCommand.Execute(null);
         Assert.False(((IDirtyAware)vm).IsDirty);
         Assert.True(await navigation.CanLeaveAsync());
-        Assert.Equal(1, messages.ConfirmCalls);
+        Assert.Equal(3, messages.ConfirmCalls);
     }
 
     [Fact]

@@ -6,6 +6,7 @@ using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
+using Pencil2.App.InputProtection;
 using Pencil2.App.Services;
 using Pencil2.App.Services.Pilot;
 using Pencil2.Application.Auth;
@@ -19,7 +20,7 @@ using StudentMovementType = Pencil2.Domain.Students.MovementType;
 
 namespace Pencil2.App.Students;
 
-public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActivation
+public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActivation, IProtectedPage
 {
     public const string OtherTypeFilterCode = "__other__";
     private static readonly string[] AcceptedDateFormats = ["yyyy-M-d", "d-M-yyyy"];
@@ -70,7 +71,8 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
         TimeProvider? clock = null,
         INavigationService? navigation = null,
         StudentMovementReports? reports = null,
-        IPilotStudentManagementGateway? pilotGateway = null)
+        IPilotStudentManagementGateway? pilotGateway = null,
+        PilotSessionState? pilotSession = null, ILocalizer? localizer = null)
         : base(errors)
     {
         _queries = queries;
@@ -80,6 +82,8 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
         _navigation = navigation;
         _reports = reports;
         _pilotGateway = pilotGateway;
+        _draftPilot = pilotSession;
+        _draftLocalizer = localizer ?? new ResxLocalizer();
         _clock = clock ?? TimeProvider.System;
         _studentLookupDebouncer = new Debouncer(TimeSpan.FromMilliseconds(250), timeProvider: _clock);
         DateTime today = _clock.GetLocalNow().DateTime.Date;
@@ -93,6 +97,11 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
         SelectTypeFilterCommand = GuardedSyncCommand<string?>(SelectTypeFilter);
         PropertyChanged += (_, args) =>
         {
+            if (args.PropertyName is nameof(StudentCode) or nameof(MovementType) or nameof(MovementDate)
+                or nameof(FromSection) or nameof(ToSection) or nameof(Notes))
+            {
+                MovementEdited();
+            }
             if (args.PropertyName == nameof(IsBusy))
             {
                 OnPropertyChanged(nameof(CanAddMovement));
@@ -112,12 +121,14 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
 
     public async Task ActivateAsync(CancellationToken ct = default)
     {
+        using IDisposable busy = BeginBusy();
         if (_schoolYears != null)
         {
             SchoolYear = await _schoolYears.GetActiveAsync(ct).ConfigureAwait(true) ?? string.Empty;
         }
 
         await LoadAsync(ct).ConfigureAwait(true);
+        await OpenMovementDraftAsync(ct);
     }
 
     public IAsyncRelayCommand LoadCommand { get; }
@@ -147,7 +158,10 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
 
     public bool IsHistoricalYear => CorrectionEligibility.IsHistoricalSchoolYear(SchoolYear, _clock);
 
-    public bool CanAddMovement => !IsHistoricalYear && !IsBusy;
+    public bool CanAddMovement => !IsBusy && MovementTargetWritable;
+
+    private bool MovementTargetWritable => !IsHistoricalYear && (_movementDraft?.CanEdit ?? true)
+        && (_movementTarget is null || _movementTarget.Year == SchoolYear);
 
     private string _schoolYear = string.Empty;
     public string SchoolYear
@@ -348,6 +362,7 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
 
     public async Task AddAsync(CancellationToken ct = default)
     {
+        if (_movementDraft is not null && !MovementTargetWritable) { return; }
         using IDisposable busy = BeginBusy();
         try
         {
@@ -372,7 +387,7 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
                 StudentValidation.RequireSchoolYear(request.SchoolYear);
                 MovementTypeCodes.Parse(request.MovementType);
                 StudentValidation.RequireDate("movement_date", request.MovementDate);
-                await _pilotGateway.RecordMovementAsync(request, ct).ConfigureAwait(true);
+                if (!await SubmitMovementAsync(request, ct)) { return; }
             }
             else
             {
@@ -383,6 +398,7 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
                 ? "تم تسجيل الحركة"
                 : $"تم تسجيل حركة «{ResolvedStudentName}» بنجاح.";
             _prompts.Toast(toast);
+            _resettingMovement = true;
             StudentCode = string.Empty;
             FromSection = string.Empty;
             ToSection = string.Empty;
@@ -390,6 +406,9 @@ public sealed partial class StudentMovementsViewModel : PageViewModel, IPageActi
             ResolvedStudentName = string.Empty;
             IsUnknownStudentCode = false;
             _resolvedStudentSection = null;
+            _resettingMovement = false;
+            ClearDirty();
+            if (_movementDraft is not null) { await _movementDraft.CompleteAsync(false); }
             await LoadAsync(ct);
         }
         catch (Exception ex) { ReportError(ex); }

@@ -9,6 +9,7 @@ using Microsoft.Extensions.Time.Testing;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
+using Pencil2.App.Services.Pilot;
 using Pencil2.App.StudentProfile;
 using Pencil2.App.StudentProfile.Views;
 using Pencil2.App.Students;
@@ -20,6 +21,8 @@ using Pencil2.Application.Data;
 using Pencil2.Application.Profile;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
+using Pencil2.Contracts;
+using Pencil2.Contracts.Client;
 using Pencil2.Domain.Students;
 using Pencil2.UI.Controls;
 using Xunit;
@@ -64,7 +67,8 @@ public sealed class StudentsListViewModelTests
         ISchoolIdentityStore? identityStore = null,
         INavigationService? navigationOverride = null,
         IStudentAgeRiskQueryService? ageRisk = null,
-        IAgeRiskExcelExporter? ageRiskExcel = null)
+        IAgeRiskExcelExporter? ageRiskExcel = null,
+        PilotSessionState? pilotSession = null)
     {
         queries = new FakeListQueries(roster, listThrows, derivedLevels);
         store = new FakeFilterStore(saved ?? new StudentListFilterState());
@@ -89,7 +93,8 @@ public sealed class StudentsListViewModelTests
             documentOutput: documentOutput,
             identityStore: identityStore,
             ageRisk: ageRisk,
-            ageRiskExcel: ageRiskExcel)
+            ageRiskExcel: ageRiskExcel,
+            pilotSession: pilotSession)
         {
             SchoolYear = schoolYear,
         };
@@ -368,6 +373,101 @@ public sealed class StudentsListViewModelTests
         using StudentsListViewModel vm = Create([], out _, out _, out _, out FakeNavigation navigation, out _);
         await vm.OpenImportCenterAsync();
         Assert.Equal(["settings-imports"], navigation.Pages);
+        Assert.True(vm.ShowImport);
+        Assert.False(vm.ShowRosterPreviewFallback);
+        Assert.False(vm.OpenRosterPreviewCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task PilotRosterPreviewOnlyShowsFallbackAndStrictImportDoesNotNavigate()
+    {
+        using PilotSessionState session = await OpenPilotSessionAsync(Bootstrap(importsSupported: false));
+        using StudentsListViewModel vm = Create(
+            [], out _, out _, out _, out FakeNavigation navigation, out _, pilotSession: session);
+
+        Assert.False(vm.ShowImport);
+        Assert.True(vm.ShowRosterPreviewFallback);
+        Assert.False(vm.OpenImportCommand.CanExecute(null));
+        Assert.True(vm.OpenRosterPreviewCommand.CanExecute(null));
+
+        await vm.OpenImportCenterAsync();
+        Assert.Empty(navigation.Pages);
+
+        await vm.OpenRosterPreviewAsync();
+        Assert.Equal(["students-roster-preview"], navigation.Pages);
+    }
+
+    [Fact]
+    public async Task PilotImportCenterAvailableShowsStrictImportAndHidesRosterPreviewFallback()
+    {
+        using PilotSessionState session = await OpenPilotSessionAsync(Bootstrap(importsSupported: true));
+        using StudentsListViewModel vm = Create(
+            [], out _, out _, out _, out FakeNavigation navigation, out _, pilotSession: session);
+
+        Assert.True(vm.ShowImport);
+        Assert.False(vm.ShowRosterPreviewFallback);
+        Assert.True(vm.OpenImportCommand.CanExecute(null));
+        Assert.False(vm.OpenRosterPreviewCommand.CanExecute(null));
+
+        await vm.OpenImportCenterAsync();
+        Assert.Equal(["settings-imports"], navigation.Pages);
+    }
+
+    [Fact]
+    public void ImportRequiresSupportedPageAllowedPageAndWriteCapability()
+    {
+        var granted = Bootstrap(importsSupported: true);
+        Assert.True(PilotImportAccess.AllowsImport(granted));
+        Assert.False(PilotImportAccess.AllowsImport(null));
+        Assert.False(PilotImportAccess.AllowsImport(granted with { AllowedPages = [] }));
+        Assert.False(PilotImportAccess.AllowsImport(granted with { SupportedPages = [] }));
+        Assert.False(PilotImportAccess.AllowsImport(granted with { GrantedCapabilities = [] }));
+    }
+
+    [Fact]
+    public Task ImportHeaderRefreshesCommandsUntilPageDisposal() =>
+        WpfTestApp.Run(async () =>
+        {
+            using PilotSessionState session = await OpenPilotSessionAsync(Bootstrap(importsSupported: true));
+            using StudentsListViewModel vm = Create(
+                [], out _, out _, out _, out _, out _, pilotSession: session);
+            int changes = 0;
+            vm.OpenImportCommand.CanExecuteChanged += (_, _) => changes++;
+            var client = Assert.IsType<StubPilotClient>(session.RequireClient());
+            client.Bootstrap = Bootstrap(importsSupported: false);
+            await session.RefreshBootstrapAsync();
+            await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+            Assert.True(changes > 0);
+            Assert.False(vm.ShowImport);
+            Assert.True(vm.ShowRosterPreviewFallback);
+            Assert.True(vm.OpenRosterPreviewCommand.CanExecute(null));
+
+            vm.Dispose();
+            changes = 0;
+            client.Bootstrap = Bootstrap(importsSupported: true);
+            await session.RefreshBootstrapAsync();
+            await Dispatcher.Yield(DispatcherPriority.ContextIdle);
+            Assert.Equal(0, changes);
+        });
+
+    private static SettingsBootstrapResponse Bootstrap(bool importsSupported) => new(
+        "C", Roles.Directeur, 1, null, null, null, null,
+        AllowedPages: ["settings-imports"],
+        GrantedCapabilities: [Capability.ImportWrite.Name])
+    {
+        SupportedPages = importsSupported ? ["settings-imports"] : [],
+    };
+
+    private static async Task<PilotSessionState> OpenPilotSessionAsync(SettingsBootstrapResponse bootstrap)
+    {
+        var stub = new StubPilotClient { Bootstrap = bootstrap };
+        var session = new PilotSessionState(
+            new ServerPilotOptions(Enabled: true, BaseUrl: "https://pilot.example.test/"),
+            new SessionContext(),
+            _ => stub);
+        await session.LoginAsync(new Uri("https://pilot.example.test/"), "principal", "secret");
+        await session.RefreshBootstrapAsync();
+        return session;
     }
 
     [Fact]
@@ -1335,6 +1435,79 @@ public sealed class StudentsListViewModelTests
 
         public Task<bool> NavigateAsync(string pageId, object? parameter, CancellationToken ct = default) =>
             NavigateAsync(pageId, ct);
+    }
+
+    private sealed class StubPilotClient : IPencil2PilotClient
+    {
+        public SettingsBootstrapResponse Bootstrap { get; set; } = null!;
+
+        public string? SessionToken { get; set; }
+
+        public string? ActiveCycleCode { get; set; }
+
+        public string? SelectedSchoolYear { get; set; }
+
+        public string AppVersion { get; set; } = "0.1.0";
+
+        public long LastObservedConfigVersion => 1;
+
+        public event Action<long>? ConfigVersionChanged
+        {
+            add { }
+            remove { }
+        }
+
+        public Task<HealthStatusResponse> GetHealthAsync(CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<LoginResponse> LoginAsync(LoginRequest request, CancellationToken ct = default)
+        {
+            SessionToken = "token-1";
+            return Task.FromResult(new LoginResponse(
+                SessionToken,
+                DateTimeOffset.UtcNow.AddHours(1),
+                new SessionInfoDto(1, request.UserName, null, Roles.Directeur, false, ["C"], "2025/2026", 1)));
+        }
+
+        public Task LogoutAsync(CancellationToken ct = default) => Task.CompletedTask;
+
+        public Task<SessionInfoDto> GetMeAsync(CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<StudentListResponse> ListStudentsAsync(StudentListRequest request, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<StudentSearchResponse> SearchStudentsAsync(StudentSearchRequest request, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<DailyAbsencesScreenResponse> GetDailyAbsencesScreenAsync(
+            string schoolYear, string section, DateOnly absenceDate, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<SaveDailyAbsencesResponse> SaveDailyAbsencesAsync(
+            SaveDailyAbsencesRequest request, string? operationId = null, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<HistoricalAbsenceSnapshotDto> GetHistoricalAbsenceSnapshotAsync(
+            long studentId, string schoolYear, DateOnly absenceDate, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<HistoricalAbsenceCorrectResponse> CorrectHistoricalAbsenceAsync(
+            HistoricalAbsenceCorrectRequest request, string? operationId = null, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<AbsenceAnalyticsResponse> GetAbsenceAnalyticsAsync(string schoolYear, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<CorrectionPrepareResponse> PrepareCorrectionAsync(
+            CorrectionPrepareRequest request, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<CalendarYearsOverviewResponse> GetCalendarYearsAsync(CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task<SettingsBootstrapResponse> GetSettingsBootstrapAsync(CancellationToken ct = default) =>
+            Task.FromResult(Bootstrap);
     }
 
         private sealed class FakeAgeRiskService(

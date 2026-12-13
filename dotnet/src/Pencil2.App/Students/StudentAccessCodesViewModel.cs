@@ -7,18 +7,28 @@ using Microsoft.Win32;
 using Pencil2.App.Common.Documents;
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
+using Pencil2.App.ImportCenter;
+using Pencil2.App.Navigation;
 using Pencil2.App.Services;
+using Pencil2.App.Services.Pilot;
 using Pencil2.App.Students.Documents;
+using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
 
 namespace Pencil2.App.Students;
 
-public sealed partial class StudentAccessCodesViewModel : PageViewModel
+public sealed partial class StudentAccessCodesViewModel : PageViewModel, INavigationTarget
 {
     private static readonly ScopeOption AllSections = new(null, "كل الأقسام");
     private readonly IStudentAccessWorkbook _workbook;
     private readonly StudentAccessOutput _output;
     private readonly IMessageService _messages;
+    private readonly INavigationService? _navigation;
+    private readonly StudentAccessCodesHandoffStore? _handoffStore;
+    private readonly IActorProvider? _actorProvider;
+    private readonly AppSession? _session;
+    private readonly PilotSessionState? _pilotSession;
+    private Guid? _pendingHandoffId;
     private StudentAccessEntry[] _entries = [];
     private NumberedEntry[] _filtered = [];
     private Dictionary<string, byte[]> _photos = new(StringComparer.OrdinalIgnoreCase);
@@ -41,14 +51,20 @@ public sealed partial class StudentAccessCodesViewModel : PageViewModel
     [ObservableProperty] private IReadOnlyList<DisplayRow> _rows = [];
 
     public StudentAccessCodesViewModel(
-        IStudentAccessWorkbook workbook, StudentAccessOutput output, IMessageService messages, ICommandErrorSink errors)
+        IStudentAccessWorkbook workbook, StudentAccessOutput output, IMessageService messages, ICommandErrorSink errors,
+        INavigationService? navigation = null, StudentAccessCodesHandoffStore? handoffStore = null,
+        IActorProvider? actorProvider = null, AppSession? session = null, PilotSessionState? pilotSession = null)
         : base(errors)
     {
         _workbook = workbook;
         _output = output;
         _messages = messages;
-        LoadCommand = GuardedCommand(PickAndLoadAsync, () => !IsBusy);
-        LoadFolderCommand = GuardedCommand(PickAndLoadFolderAsync, () => !IsBusy);
+        _navigation = navigation;
+        _handoffStore = handoffStore;
+        _actorProvider = actorProvider;
+        _session = session;
+        _pilotSession = pilotSession;
+        OpenImportCenterCommand = GuardedCommand(OpenImportCenterAsync, () => CanOpenImportCenter && !IsBusy);
         LoadPhotosCommand = GuardedCommand(PickAndLoadPhotosAsync, () => HasWorkbook && CardLayout && !IsBusy);
         ClearCommand = GuardedSyncCommand(Clear, () => HasWorkbook && !IsBusy);
         ClearFiltersCommand = GuardedSyncCommand(ClearFilters, () => HasWorkbook && !IsBusy);
@@ -60,8 +76,7 @@ public sealed partial class StudentAccessCodesViewModel : PageViewModel
         SelectedCodeFilter = CodeFilters[0];
     }
 
-    public IAsyncRelayCommand LoadCommand { get; }
-    public IAsyncRelayCommand LoadFolderCommand { get; }
+    public IAsyncRelayCommand OpenImportCenterCommand { get; }
     public IAsyncRelayCommand LoadPhotosCommand { get; }
     public IRelayCommand ClearCommand { get; }
     public IRelayCommand ClearFiltersCommand { get; }
@@ -97,10 +112,87 @@ public sealed partial class StudentAccessCodesViewModel : PageViewModel
         StudentAccessExportFormat.Word => "تصدير Word",
         _ => "تصدير نص",
     };
+    /// <summary>
+    /// True when this session may open the Import Center access-codes card.
+    /// Page access to both pages is enough; the card is local-only, so no
+    /// ImportWrite capability is required.
+    /// </summary>
+    public bool CanOpenImportCenter =>
+        _navigation is not null && StudentAccessCodesAccess.CanUse(_actorProvider, _pilotSession);
+
+    /// <summary>Opens the access-codes card in the Import Center, which loads the workbooks locally.</summary>
+    public async Task OpenImportCenterAsync(CancellationToken ct = default)
+    {
+        if (_navigation is null || !CanOpenImportCenter)
+        {
+            return;
+        }
+
+        _pendingHandoffId = Guid.NewGuid();
+        bool opened = await _navigation.NavigateAsync(
+            StudentAccessCodesAccess.ImportCenterPageId,
+            new StudentAccessCodesNavigationRequest(_pendingHandoffId.Value), ct).ConfigureAwait(true);
+        if (!opened)
+        {
+            _pendingHandoffId = null;
+        }
+    }
+
+    public object? NavigationParameter =>
+        _pendingHandoffId is Guid id ? new StudentAccessCodesNavigationRequest(id) : null;
+
+    public void SetNavigationParameter(object? parameter)
+    {
+        if (parameter is StudentAccessCodesNavigationRequest request)
+        {
+            ConsumeHandoff(request.HandoffId);
+        }
+    }
+
+    private void ConsumeHandoff(Guid handoffId)
+    {
+        // One-time hand-off: back-stack replays and return visits find nothing.
+        _pendingHandoffId = null;
+        if (_handoffStore is null)
+        {
+            Error = "تعذر تحميل بيانات القن السري: انتهت الجلسة أو تغيّر سياق البيانات. أعد تحميل الملفات من مركز الاستيراد.";
+            return;
+        }
+
+        if (!_handoffStore.Contains(handoffId))
+        {
+            // Cancelled (back without viewing), already handed off, or superseded:
+            // the page simply opens empty, as it would from the sidebar.
+            return;
+        }
+
+        ActorContext? actor = StudentAccessCodesAccess.CurrentOrNull(_actorProvider);
+        if (actor is null || !StudentAccessCodesAccess.CanUse(actor, _pilotSession))
+        {
+            _handoffStore.Clear(handoffId);
+            Error = "تعذر تحميل بيانات القن السري: لا يملك حسابك الحالي صلاحية الوصول إلى هذه الصفحة.";
+            return;
+        }
+
+        if (!_handoffStore.TryTake(handoffId, CaptureCurrentStamp(actor), out StudentAccessCodesPayload? payload)
+            || payload is null)
+        {
+            Error = "تعذر تحميل بيانات القن السري: انتهت الجلسة أو تغيّر سياق البيانات. أعد تحميل الملفات من مركز الاستيراد.";
+            return;
+        }
+
+        Error = "";
+        ApplyLoadedEntries(payload.Entries, payload.FileLabel);
+    }
+
+    private StudentAccessCodesContextStamp CaptureCurrentStamp(ActorContext actor) =>
+        new(actor.UserId, actor.CycleCode, _session?.ActiveSchoolYear?.Trim() ?? string.Empty,
+            (_actorProvider as ICorrectionSession)?.CorrectionStamp);
+
     public string EmptyTitle => HasWorkbook ? "لا توجد نتائج مطابقة" : "افتح ملف الرموز السرية من مسار";
     public string EmptyText => HasWorkbook
         ? "غيّر القسم أو رقم التلميذ أو عبارة البحث أو حالة الرمز."
-        : "صدّر Excel من صفحة القن السري للتلاميذ في مسار، ثم افتح الملف أو استورد مجلد الملفات.";
+        : "صدّر Excel من صفحة القن السري للتلاميذ في مسار، ثم استخدم زر «استيراد» في الأعلى لاختيار الملفات من مركز الاستيراد.";
     public string Summary => HasWorkbook
         ? $"المعروض: {_filtered.Length} من {_entries.Length}   |   بلا رمز: {MissingCount}"
         : "";
@@ -110,40 +202,76 @@ public sealed partial class StudentAccessCodesViewModel : PageViewModel
     internal async Task LoadAsync(string[] paths, CancellationToken ct)
     {
         Error = "";
+        WorkbookLoadOutcome outcome = await ReadWorkbookEntriesAsync(_workbook, paths, ct);
+        if (paths.Length > 1 && outcome.UnreadableCount > 0)
+        {
+            Error = $"تعذر استيراد {outcome.UnreadableCount} من {paths.Length} ملفات Excel.";
+        }
+        else if (outcome.LastReadError is not null)
+        {
+            Error = outcome.LastReadError;
+        }
+
+        if (outcome.Entries.Length == 0)
+        {
+            return;
+        }
+
+        ApplyLoadedEntries(outcome.Entries, DescribeWorkbookFileLabel(paths, outcome.UnreadableCount));
+    }
+
+    internal sealed record WorkbookLoadOutcome(StudentAccessEntry[] Entries, int UnreadableCount, string? LastReadError);
+
+    /// <summary>
+    /// Reads every workbook with the shared Massar reader, newest file last so
+    /// refreshed exports win, and de-duplicates by (school year, student code).
+    /// Shared with the Import Center card, which stores the result for the
+    /// one-time hand-off to this page instead of holding it in either VM.
+    /// </summary>
+    internal static async Task<WorkbookLoadOutcome> ReadWorkbookEntriesAsync(
+        IStudentAccessWorkbook workbook, IReadOnlyList<string> paths, CancellationToken ct)
+    {
         var entries = new Dictionary<(string SchoolYear, string Code), StudentAccessEntry>();
         int unreadable = 0;
+        string? lastError = null;
         foreach (string path in paths.OrderBy(File.GetLastWriteTimeUtc).ThenBy(path => path, StringComparer.OrdinalIgnoreCase))
         {
             try
             {
-                foreach (StudentAccessEntry student in await _workbook.ReadAsync(path, ct))
+                foreach (StudentAccessEntry student in await workbook.ReadAsync(path, ct))
                 {
                     entries[(student.Scope.SchoolYear, student.Code.ToUpperInvariant())] = student;
                 }
             }
             catch (InvalidDataException)
             {
-                Error = "تعذرت قراءة بيانات التلاميذ. اختر ملف Excel الخاص بالأقنان السرية المصدّر من مسار.";
+                lastError = "تعذرت قراءة بيانات التلاميذ. اختر ملف Excel الخاص بالأقنان السرية المصدّر من مسار.";
                 unreadable++;
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                Error = "تعذر فتح الملف. تحقّق من إمكانية قراءته ثم أعد المحاولة.";
+                lastError = "تعذر فتح الملف. تحقّق من إمكانية قراءته ثم أعد المحاولة.";
                 unreadable++;
             }
         }
-        ct.ThrowIfCancellationRequested();
-        if (paths.Length > 1 && unreadable > 0)
-        {
-            Error = $"تعذر استيراد {unreadable} من {paths.Length} ملفات Excel.";
-        }
-        if (entries.Count == 0)
-        {
-            return;
-        }
 
-        _entries = entries.Values.ToArray();
-        FileName = paths.Length == 1 ? Path.GetFileName(paths[0]) : $"ملفات Excel المستوردة: {paths.Length - unreadable}";
+        ct.ThrowIfCancellationRequested();
+        return new WorkbookLoadOutcome(entries.Values.ToArray(), unreadable, lastError);
+    }
+
+    internal static string DescribeWorkbookFileLabel(IReadOnlyList<string> paths, int unreadableCount) =>
+        paths.Count == 1 ? Path.GetFileName(paths[0]) : $"ملفات Excel المستوردة: {paths.Count - unreadableCount}";
+
+    internal static string[] EnumerateWorkbookFiles(string folderName) =>
+        Directory.EnumerateFiles(folderName)
+            .Where(path => !Path.GetFileName(path).StartsWith("~$", StringComparison.Ordinal)
+                && Path.GetExtension(path).ToLowerInvariant() is ".xlsx" or ".xls")
+            .ToArray();
+
+    private void ApplyLoadedEntries(IReadOnlyList<StudentAccessEntry> entries, string fileLabel)
+    {
+        _entries = entries.ToArray();
+        FileName = fileLabel;
         _photos.Clear();
         IncludePhotos = false;
         PhotoStatus = "";
@@ -159,50 +287,6 @@ public sealed partial class StudentAccessCodesViewModel : PageViewModel
             .Select(scope => new ScopeOption(scope, DescribeScope(scope)))];
         SelectedSection = Sections.Count == 2 ? Sections[1] : AllSections;
         RefreshRows();
-    }
-
-    private async Task PickAndLoadAsync(CancellationToken ct)
-    {
-        var dialog = new OpenFileDialog
-        {
-            Title = "اختيار ملف القن السري للتلاميذ",
-            Filter = "Excel (*.xlsx;*.xls)|*.xlsx;*.xls",
-            CheckFileExists = true,
-            Multiselect = true,
-        };
-        if (dialog.ShowDialog() == true)
-        {
-            await LoadAsync(dialog.FileNames, ct);
-        }
-    }
-
-    private async Task PickAndLoadFolderAsync(CancellationToken ct)
-    {
-        var dialog = new OpenFolderDialog { Title = "اختيار مجلد ملفات الرموز السرية من مسار" };
-        if (dialog.ShowDialog() != true)
-        {
-            return;
-        }
-
-        string[] files;
-        try
-        {
-            files = Directory.EnumerateFiles(dialog.FolderName)
-                .Where(path => !Path.GetFileName(path).StartsWith("~$", StringComparison.Ordinal)
-                    && Path.GetExtension(path).ToLowerInvariant() is ".xlsx" or ".xls")
-                .ToArray();
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            Error = "تعذرت قراءة المجلد المحدد.";
-            return;
-        }
-        if (files.Length == 0)
-        {
-            Error = "لا توجد ملفات Excel في المجلد المحدد.";
-            return;
-        }
-        await LoadAsync(files, ct);
     }
 
     private async Task PickAndLoadPhotosAsync(CancellationToken ct)
@@ -341,6 +425,12 @@ public sealed partial class StudentAccessCodesViewModel : PageViewModel
 
     public override void Dispose()
     {
+        if (_pendingHandoffId is Guid id)
+        {
+            _handoffStore?.Clear(id);
+            _pendingHandoffId = null;
+        }
+
         base.Dispose();
         // Keep no loaded rows when a navigation, context switch, or sign-out discards the page.
         Clear();
@@ -351,8 +441,7 @@ public sealed partial class StudentAccessCodesViewModel : PageViewModel
         base.OnPropertyChanged(e);
         if (e.PropertyName == nameof(IsBusy))
         {
-            LoadCommand.NotifyCanExecuteChanged();
-            LoadFolderCommand.NotifyCanExecuteChanged();
+            OpenImportCenterCommand.NotifyCanExecuteChanged();
             NotifyCommands();
         }
     }

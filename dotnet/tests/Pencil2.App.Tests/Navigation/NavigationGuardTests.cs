@@ -60,6 +60,35 @@ public sealed class NavigationGuardTests
         }
     }
 
+    private sealed class DraftPage : IDirtyAware, Pencil2.App.InputProtection.IProtectedPage
+    {
+        public bool IsDirty => true;
+        public string DirtyMessageKey => "Nav.UnsavedMessage";
+        public int Calls { get; private set; }
+        public Task<bool> TryLeaveAsync(CancellationToken ct)
+        {
+            Calls++;
+            return Task.FromResult(false);
+        }
+    }
+
+    [Fact]
+    public async Task DraftPageRejectsForcedRefreshAndNavigationWithOneDecisionPerGesture()
+    {
+        var messages = new FakeMessages();
+        var navigation = CreateNavigation(messages);
+        var page = new DraftPage();
+        navigation.RegisterFactory("grades-sheets", () => page);
+        navigation.RegisterFactory("students-list", () => new object());
+        Assert.True(await navigation.NavigateAsync("grades-sheets"));
+        Assert.False(await navigation.RefreshAsync());
+        Assert.Equal(1, page.Calls);
+        Assert.False(await navigation.NavigateAsync("students-list"));
+        Assert.Equal(2, page.Calls);
+        Assert.Same(page, navigation.CurrentViewModel);
+        Assert.Equal(0, messages.ConfirmCalls);
+    }
+
     private sealed class DirtyPage : IDirtyAware
     {
         public bool IsDirty { get; set; } = true;
@@ -490,7 +519,25 @@ public sealed class NavigationGuardTests
     }
 
     [Fact]
-    public async Task RefreshAsyncSkipsLeaveGuardWhileEnforcingAccessAndAvailability()
+    public async Task DirectRefreshProtectsAnUnsavedMemoryOnlyPage()
+    {
+        var messages = new FakeMessages { ConfirmAnswer = false };
+        var navigation = CreateNavigation(messages);
+        navigation.RegisterFactory("students-list", () => new TargetPage());
+        Assert.True(await navigation.NavigateAsync("students-list"));
+        var original = Assert.IsType<TargetPage>(navigation.CurrentViewModel);
+        Assert.False(await navigation.RefreshAsync());
+        Assert.Same(original, navigation.CurrentViewModel);
+        Assert.False(original.IsDisposed);
+        Assert.Equal(1, messages.ConfirmCalls);
+        messages.ConfirmAnswer = true;
+        Assert.True(await navigation.RefreshAsync());
+        Assert.Equal(2, messages.ConfirmCalls);
+        Assert.True(original.IsDisposed);
+    }
+
+    [Fact]
+    public async Task RefreshAfterLeaveAsyncSkipsLeaveGuardWhileEnforcingAccessAndAvailability()
     {
         FakePageAccessStore store = new();
         PageRegistry registry = new(store);
@@ -520,7 +567,7 @@ public sealed class NavigationGuardTests
 
         Assert.True(await navigation.NavigateAsync("students-list", "filters"));
         TargetPage first = Assert.IsType<TargetPage>(navigation.CurrentViewModel);
-        Assert.True(await navigation.RefreshAsync());
+        Assert.True(await navigation.RefreshAfterLeaveAsync());
         TargetPage refreshed = Assert.IsType<TargetPage>(navigation.CurrentViewModel);
         Assert.NotSame(first, refreshed);
         Assert.True(first.IsDisposed);
@@ -530,7 +577,7 @@ public sealed class NavigationGuardTests
 
         store.Rows["students-list"] = [];
         await registry.LoadOverridesAsync();
-        Assert.False(await navigation.RefreshAsync());
+        Assert.False(await navigation.RefreshAfterLeaveAsync());
         Assert.Same(refreshed, navigation.CurrentViewModel);
         Assert.Equal("students-list", navigation.CurrentPageId);
         Assert.Equal(2, creationCount);
@@ -557,7 +604,7 @@ public sealed class NavigationGuardTests
         TargetPage examPage = Assert.IsType<TargetPage>(adminNav.CurrentViewModel);
         availability.UnavailablePorts.Add(typeof(Pencil2.Application.Exams.IExamScheduleService));
 
-        Assert.False(await adminNav.RefreshAsync());
+        Assert.False(await adminNav.RefreshAfterLeaveAsync());
         Assert.Same(examPage, adminNav.CurrentViewModel);
         Assert.Equal("exams-schedule", adminNav.CurrentPageId);
         Assert.Equal(1, examCreationCount);

@@ -36,13 +36,13 @@ internal static class StaffAttendanceAndTeachersEndpoints
         attendance.MapPost("/schedulable-dates", GetSchedulableDatesAsync);
         attendance.MapPost("/impact", PreviewAbsenceImpactAsync);
         attendance.MapPost("/save", SaveAttendanceAsync)
-            .WithMetadata(new IdempotencyMetadata("staff.attendance.save", Capability.StaffWrite, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("staff.attendance.save", Capability.StaffWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         attendance.MapPut("/update", UpdateAttendanceAsync)
-            .WithMetadata(new IdempotencyMetadata("staff.attendance.update", Capability.StaffWrite, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("staff.attendance.update", Capability.StaffWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         attendance.MapDelete("/{id:int}", DeleteAttendanceAsync)
-            .WithMetadata(new IdempotencyMetadata("staff.attendance.delete", Capability.StaffWrite, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("staff.attendance.delete", Capability.StaffWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
 
         RouteGroupBuilder teachers = app.MapGroup("/api/v1/teachers/manage");
@@ -50,40 +50,40 @@ internal static class StaffAttendanceAndTeachersEndpoints
         teachers.MapGet("/list-cycle", ListActiveTeachersForCycleAsync);
         teachers.MapGet("/{id:int}", FindTeacherByIdAsync);
         teachers.MapPost("/add", AddTeacherAsync)
-            .WithMetadata(new IdempotencyMetadata("teachers.add", Capability.TeachersWrite, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("teachers.add", Capability.TeachersWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         teachers.MapPut("/update", UpdateTeacherAsync)
-            .WithMetadata(new IdempotencyMetadata("teachers.update", Capability.TeachersWrite, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("teachers.update", Capability.TeachersWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         teachers.MapDelete("/{id:int}", SoftDeleteTeacherAsync)
-            .WithMetadata(new IdempotencyMetadata("teachers.delete", Capability.TeachersDelete, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("teachers.delete", Capability.TeachersDelete, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         teachers.MapPost("/delete-year", SoftDeleteTeachersByYearAsync)
-            .WithMetadata(new IdempotencyMetadata("teachers.delete-year", Capability.TeachersDelete, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("teachers.delete-year", Capability.TeachersDelete, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         teachers.MapGet("/roster-sections", ListTeacherRosterSectionsAsync);
         teachers.MapGet("/profile/{teacherId:int}", GetTeacherProfileDetailsAsync);
         teachers.MapPut("/profile", SaveTeacherProfileDetailsAsync)
-            .WithMetadata(new IdempotencyMetadata("teachers.profile.save", Capability.TeachersWrite, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("teachers.profile.save", Capability.TeachersWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         teachers.MapGet("/affiliations/{teacherId:int}", ListTeacherAffiliationsAsync);
         teachers.MapGet("/affiliations/find", FindTeacherAffiliationAsync);
         teachers.MapGet("/affiliations/cycle-status", GetAffiliationCycleStatusAsync);
         teachers.MapPost("/affiliations/upsert", UpsertTeacherAffiliationAsync)
-            .WithMetadata(new IdempotencyMetadata("teachers.affiliations.upsert", Capability.TeachersWrite, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("teachers.affiliations.upsert", Capability.TeachersWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         teachers.MapDelete("/affiliations", DeleteManualTeacherAffiliationAsync)
-            .WithMetadata(new IdempotencyMetadata("teachers.affiliations.delete", Capability.TeachersWrite, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("teachers.affiliations.delete", Capability.TeachersWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         teachers.MapPost("/affiliations/audit", AuditTeacherAffiliationAsync);
         teachers.MapGet("/assignments/teacher/{teacherId:int}", ListTeacherAssignmentsAsync);
         teachers.MapGet("/assignments/queue", ListAssignmentReviewQueueAsync);
         teachers.MapGet("/assignments/{id:int}", FindAssignmentReviewAsync);
         teachers.MapPut("/assignments/decision", UpdateAssignmentDecisionAsync)
-            .WithMetadata(new IdempotencyMetadata("teachers.assignments.decision", Capability.TeachersWrite, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("teachers.assignments.decision", Capability.TeachersWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         teachers.MapPost("/assignments/suggestions", AddAssignmentSuggestionsAsync)
-            .WithMetadata(new IdempotencyMetadata("teachers.assignments.suggestions", Capability.TeachersWrite, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("teachers.assignments.suggestions", Capability.TeachersWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
     }
 
@@ -552,7 +552,8 @@ internal static class StaffAttendanceAndTeachersEndpoints
 
     private static async Task<IResult> AuditTeacherAffiliationAsync(
         AffiliationAuditRequest request, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        IActorProvider actor, IAcademicWriteGuard guard, IAffiliationRepository repo, ITeacherRepository teachers, CancellationToken ct)
+        IActorProvider actor, IAcademicWriteGuard guard, IAffiliationRepository repo, ITeacherRepository teachers,
+        IUnitOfWork unit, AmbientDbScope ambient, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext context =
@@ -574,6 +575,7 @@ internal static class StaffAttendanceAndTeachersEndpoints
             .Where(code => !string.IsNullOrWhiteSpace(code))
             .Select(code => code.Trim())
             .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
             .ToArray();
         if (cycles.Length == 0)
         {
@@ -609,20 +611,26 @@ internal static class StaffAttendanceAndTeachersEndpoints
             }
         }
 
-        if (!await AffiliationAuditAlreadyRecordedAsync(
-                dbFactory, request.TeacherId, request.Kind, context.SelectedSchoolYear!, request.Source, cycles, ct)
-            .ConfigureAwait(false))
+        await unit.ExecuteAsync(async token =>
         {
-            await repo.AuditAsync(
-                request.Kind, request.TeacherId, context.SelectedSchoolYear!, request.Source, cycles, ct)
+            await using var lease = ambient.Lease();
+            await PostgresAdvisoryLocks.AcquireAffiliationAuditLockAsync(lease.Context, request.TeacherId, token)
                 .ConfigureAwait(false);
-        }
+            if (!await AffiliationAuditAlreadyRecordedAsync(
+                    lease.Context, request.TeacherId, request.Kind, context.SelectedSchoolYear!, request.Source, cycles, token)
+                .ConfigureAwait(false))
+            {
+                await repo.AuditAsync(
+                    request.Kind, request.TeacherId, context.SelectedSchoolYear!, request.Source, cycles, token)
+                    .ConfigureAwait(false);
+            }
+        }, ct).ConfigureAwait(false);
 
         return Results.Ok(true);
     }
 
     private static async Task<bool> AffiliationAuditAlreadyRecordedAsync(
-        IDbContextFactory<Pencil2DbContext> dbFactory, int teacherId, string kind, string schoolYear,
+        Pencil2DbContext db, int teacherId, string kind, string schoolYear,
         string source, string[] cycles, CancellationToken ct)
     {
         string expectedJson = JsonSerializer.Serialize(new SortedDictionary<string, object?>(StringComparer.Ordinal)
@@ -633,7 +641,6 @@ internal static class StaffAttendanceAndTeachersEndpoints
         });
         string entityId = teacherId.ToString(CultureInfo.InvariantCulture);
         string? cycleCode = cycles.Length == 1 ? cycles[0] : null;
-        await using Pencil2DbContext db = await dbFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
         return await db.AuditLog.AsNoTracking().AnyAsync(entry =>
             entry.EntityType == "TeacherCycleAffiliation"
             && entry.EntityId == entityId
@@ -714,8 +721,7 @@ internal static class StaffAttendanceAndTeachersEndpoints
     private static async Task<IResult> AddAssignmentSuggestionsAsync(
         IReadOnlyList<TeacherTeachingAssignment> suggestions, ServerRequestContextAccessor accessor,
         IDbContextFactory<Pencil2DbContext> dbFactory, IActorProvider actor,
-        IAssignmentReviewRepository repo, ITeacherRepository teachers,
-        IAffiliationRepository affiliations, CancellationToken ct)
+        AssignmentReviewService review, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(suggestions);
         ServerRequestContext context =
@@ -727,33 +733,11 @@ internal static class StaffAttendanceAndTeachersEndpoints
                 AuthorizationErrorCodes.Forbidden, "لا تملك صلاحية إضافة تعيينات الأساتذة");
         }
 
-        foreach (TeacherTeachingAssignment suggestion in suggestions)
-        {
-            if (!await IsTeacherInScopeAsync(
-                    suggestion.TeacherId, context, teachers, affiliations, ct).ConfigureAwait(false))
-            {
-                return Results.NotFound();
-            }
-        }
-
-        IReadOnlyList<TeacherTeachingAssignment> scoped = suggestions.Select(suggestion =>
-            new TeacherTeachingAssignment
-            {
-                TeacherId = suggestion.TeacherId,
-                SchoolYear = context.SelectedSchoolYear!,
-                CycleCode = context.ActiveCycleCode!,
-                LevelCode = suggestion.LevelCode,
-                Section = suggestion.Section,
-                SubjectCode = suggestion.SubjectCode,
-                SubjectLabel = suggestion.SubjectLabel,
-                Source = suggestion.Source,
-                SourceFileName = suggestion.SourceFileName,
-                DecisionSource = AssignmentDecisionSource.ImportSuggestion,
-                Confidence = AssignmentConfidence.ReviewRequired,
-                IsActive = true,
-            }).ToList();
-        int count = await repo.AddSuggestionsAsync(scoped, ct).ConfigureAwait(false);
-        return Results.Ok(new AssignmentAddSuggestionsResponse(count));
+        AssignmentSuggestionBatchResult result = await review.AddImportSuggestionsAsync(
+            suggestions, context.SelectedSchoolYear!, context.ActiveCycleCode!, ct).ConfigureAwait(false);
+        return result.OutOfScope
+            ? Results.NotFound()
+            : Results.Ok(new AssignmentAddSuggestionsResponse(result.InsertedCount));
     }
 
     private static async Task<ServerRequestContext> RequireStaffAttendanceAccessAsync(

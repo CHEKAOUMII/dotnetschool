@@ -7,6 +7,7 @@
 // Role policy lives in Pencil2.Application.Auth.AccessPolicy; repositories trust the
 // cycle already authorized and resolved by the calling service.
 
+using System.Globalization;
 using Pencil2.Application.Levels;
 using Pencil2.Domain.Students;
 
@@ -179,6 +180,44 @@ public interface IStudentRepository
 
     Task<MovementStats> GetMovementStatsAsync(
         string schoolYear, string cycleCode, CancellationToken ct = default);
+
+    /// <summary>
+    /// Serializes competing movement writes for one student record. Implementations on
+    /// PostgreSQL acquire the transaction-scoped per-student-record advisory lock; other
+    /// providers default to a no-op. Must be called inside the unit of work, before the
+    /// student record or its movements are read for a movement write. The default keeps
+    /// remote/desktop adapters compiling unchanged (the server applies the real lock).
+    /// </summary>
+    Task AcquireStudentMovementLockAsync(
+        long studentId, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+        Task.CompletedTask;
+
+    /// <summary>
+    /// Live movements of one student record, scoped by data school year and education
+    /// cycle. The default reconstructs them from <see cref="ListMovementsAsync"/> so
+    /// existing adapters keep working; the EF store overrides it with a scoped query.
+    /// </summary>
+    async Task<IReadOnlyList<StudentMovement>> ListMovementsByStudentAsync(
+        long studentId, string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        IReadOnlyList<StudentMovementRow> rows = await ListMovementsAsync(schoolYear, cycleCode, ct)
+            .ConfigureAwait(false);
+        return rows
+            .Where(row => row.StudentId == studentId)
+            .Select(row => new StudentMovement
+            {
+                Id = checked((int)row.Id),
+                StudentId = checked((int)row.StudentId),
+                MovementType = MovementTypeCodes.Parse(row.MovementType),
+                FromSection = row.FromSection,
+                ToSection = row.ToSection,
+                MovementDate = DateOnly.ParseExact(row.MovementDate, "yyyy-MM-dd", CultureInfo.InvariantCulture),
+                Notes = row.Notes,
+                SchoolYear = row.SchoolYear,
+                CycleCode = cycleCode,
+            })
+            .ToArray();
+    }
 
     /// <summary>
     /// Inserts one movement row. The caller resolves and stamps StudentId/CycleCode

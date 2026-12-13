@@ -44,9 +44,23 @@ public interface IAssignmentReviewRepository
         bool isActive,
         CancellationToken ct = default);
 
-    /// <summary>Inserts manager-review assignment suggestions, ignoring existing rows.</summary>
+    /// <summary>
+    /// Inserts missing teaching assignments. An existing six-field identity is left
+    /// unchanged, including a confirmed decision. Returns the number inserted.
+    /// </summary>
     Task<int> AddSuggestionsAsync(
         IReadOnlyList<TeacherTeachingAssignment> suggestions, CancellationToken ct = default);
+
+    /// <summary>
+    /// Teachers in <paramref name="teacherIds"/> that can receive a suggestion in this
+    /// data school year and education cycle: active, not archived, and affiliated.
+    /// An inactive affiliation still counts.
+    /// </summary>
+    Task<IReadOnlySet<int>> FindSuggestionTeachersInScopeAsync(
+        IReadOnlyCollection<int> teacherIds,
+        string schoolYear,
+        string cycleCode,
+        CancellationToken ct = default);
 }
 
 /// <summary>One manager decision request.</summary>
@@ -70,6 +84,9 @@ public sealed record ResolveGradeRequest(
 
 /// <summary>Resolution outcome: updated grade rows, created suggestions, or an error.</summary>
 public sealed record ResolveGradeResult(int Updated, int SuggestionsCreated, string? Error);
+
+/// <summary>How many teaching-assignment suggestions were inserted for one request.</summary>
+public sealed record AssignmentSuggestionBatchResult(int InsertedCount, bool OutOfScope);
 
 public sealed class AssignmentReviewService
 {
@@ -379,7 +396,74 @@ public sealed class AssignmentReviewService
                 IsActive = true,
             })
             .ToList();
-        int created = await _repo.AddSuggestionsAsync(suggestions, ct).ConfigureAwait(false);
+        int created = await InsertUniqueSuggestionsAsync(suggestions, ct).ConfigureAwait(false);
         return new ResolveGradeResult(resolved.Count, created, null);
     }
+
+    /// <summary>
+    /// Saves import suggestions for the caller's data school year and education cycle.
+    /// Client-supplied year, cycle, and decision fields are replaced. The whole batch
+    /// is rejected before any write when a teacher is outside that scope.
+    /// </summary>
+    public async Task<AssignmentSuggestionBatchResult> AddImportSuggestionsAsync(
+        IReadOnlyList<TeacherTeachingAssignment> suggestions,
+        string schoolYear,
+        string cycleCode,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(suggestions);
+        ArgumentNullException.ThrowIfNull(schoolYear);
+        ArgumentNullException.ThrowIfNull(cycleCode);
+        if (!IsManager(_actor.Current))
+        {
+            throw new AuthorizationException(
+                AuthorizationErrorCodes.Forbidden, "لا تملك صلاحية إضافة تعيينات الأساتذة");
+        }
+
+        _guard.Require(AcademicWriteIntent.ForYear(Capability.TeachersWrite, schoolYear));
+        CycleAccess.RequireActorCycle(_actor.Current, cycleCode);
+
+        if (suggestions.Count == 0)
+        {
+            return new AssignmentSuggestionBatchResult(0, false);
+        }
+
+        var stamped = new List<TeacherTeachingAssignment>(suggestions.Count);
+        foreach (TeacherTeachingAssignment suggestion in suggestions)
+        {
+            ArgumentNullException.ThrowIfNull(suggestion);
+            stamped.Add(new TeacherTeachingAssignment
+            {
+                TeacherId = suggestion.TeacherId,
+                SchoolYear = schoolYear,
+                CycleCode = cycleCode,
+                LevelCode = suggestion.LevelCode,
+                Section = suggestion.Section,
+                SubjectCode = suggestion.SubjectCode,
+                SubjectLabel = suggestion.SubjectLabel,
+                Source = suggestion.Source,
+                SourceFileName = suggestion.SourceFileName,
+                DecisionSource = AssignmentDecisionSource.ImportSuggestion,
+                Confidence = AssignmentConfidence.ReviewRequired,
+                IsActive = true,
+            });
+        }
+
+        int[] teacherIds = stamped.Select(row => row.TeacherId).Distinct().ToArray();
+        IReadOnlySet<int> inScope = await _repo.FindSuggestionTeachersInScopeAsync(
+            teacherIds, schoolYear, cycleCode, ct).ConfigureAwait(false);
+        if (teacherIds.Any(id => !inScope.Contains(id)))
+        {
+            return new AssignmentSuggestionBatchResult(0, true);
+        }
+
+        int inserted = await InsertUniqueSuggestionsAsync(stamped, ct).ConfigureAwait(false);
+        return new AssignmentSuggestionBatchResult(inserted, false);
+    }
+
+    private Task<int> InsertUniqueSuggestionsAsync(
+        List<TeacherTeachingAssignment> suggestions, CancellationToken ct) =>
+        suggestions.Count == 0
+            ? Task.FromResult(0)
+            : _repo.AddSuggestionsAsync(TeachingAssignmentIdentity.Dedupe(suggestions), ct);
 }

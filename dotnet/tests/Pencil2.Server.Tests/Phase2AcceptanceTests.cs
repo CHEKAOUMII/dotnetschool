@@ -377,7 +377,7 @@ internal static class Phase2AcceptanceScenarios
         return response;
     }
 
-    private static async Task AssertCommittedOutcomeAsync(
+    internal static async Task AssertCommittedOutcomeAsync(
         Phase2AcceptanceSession session,
         string operationId,
         long userId,
@@ -395,7 +395,7 @@ internal static class Phase2AcceptanceScenarios
         Assert.Equal(expected, ReadSaveResponse(stored.ResponseBodyJson));
     }
 
-    private static async Task AssertSingleAbsenceMutationAsync(
+    internal static async Task AssertSingleAbsenceMutationAsync(
         Phase2AcceptanceSession session,
         DateOnly absenceDate,
         string studentCode,
@@ -446,7 +446,7 @@ internal static class Phase2AcceptanceScenarios
         Assert.Equal(cycleCode, audit.CycleCode);
     }
 
-    private sealed class LostDailySaveResponseHandler : DelegatingHandler
+    internal sealed class LostDailySaveResponseHandler : DelegatingHandler
     {
         private int _remaining = 1;
 

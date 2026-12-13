@@ -57,6 +57,8 @@ public sealed class PilotSessionState : IDisposable
         }
     }
 
+    internal string? DraftDirectory { get; init; }
+
     public bool IsPilotMode => _options.Enabled;
 
     public ServerPilotOptions Options => _options;
@@ -345,6 +347,17 @@ public sealed class PilotSessionState : IDisposable
     }
 
     internal sealed record RequestScope(IPencil2PilotClient Client, string? Token, string? CycleCode, string? SchoolYear);
+
+    internal bool IsCurrentDraftScope(RequestScope scope, long? userId)
+    {
+        lock (_sync)
+        {
+            return !_disposed && userId is > 0 && _sessionInfo?.UserId == userId && IsAuthenticated
+                && !IsIdleOrExpiredLocked() && ReferenceEquals(scope.Client, _client)
+                && scope.Client.SessionToken == scope.Token && scope.Client.ActiveCycleCode == scope.CycleCode
+                && scope.Client.SelectedSchoolYear == scope.SchoolYear;
+        }
+    }
 
     internal RequestScope CaptureScope()
     {

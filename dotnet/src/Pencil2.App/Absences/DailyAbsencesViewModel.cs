@@ -1,12 +1,14 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
+using System.Text.Json;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
+using Pencil2.App.InputProtection;
 using Pencil2.App.Services;
 using Pencil2.App.Services.Pilot;
 using Pencil2.App.Timetable;
@@ -15,6 +17,7 @@ using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
 using Pencil2.Application.Timetable;
 using Pencil2.Contracts;
+using Pencil2.Contracts.Client;
 using Pencil2.Domain.Absences;
 using Pencil2.Domain.Students;
 using Serilog;
@@ -179,7 +182,6 @@ public sealed class DailyAbsenceStudentRow : ObservableObject
         if (!_suppressDirty)
         {
             IsDirty = true;
-            _onEdited?.Invoke();
         }
     }
 
@@ -191,10 +193,13 @@ public sealed class DailyAbsenceStudentRow : ObservableObject
             SetProperty(ref _isDirty, value);
             if (value && !_suppressDirty)
             {
+                EditVersion++;
                 _onEdited?.Invoke();
             }
         }
     }
+
+    internal int EditVersion { get; private set; }
 
     public AbsenceType AbsenceType
     {
@@ -204,7 +209,6 @@ public sealed class DailyAbsenceStudentRow : ObservableObject
             if (SetProperty(ref _absenceType, value) && !_suppressDirty)
             {
                 IsDirty = true;
-                _onEdited?.Invoke();
             }
         }
     }
@@ -217,7 +221,6 @@ public sealed class DailyAbsenceStudentRow : ObservableObject
             if (SetProperty(ref _reason, value) && !_suppressDirty)
             {
                 IsDirty = true;
-                _onEdited?.Invoke();
             }
         }
     }
@@ -233,7 +236,6 @@ public sealed class DailyAbsenceStudentRow : ObservableObject
                 if (!_suppressDirty)
                 {
                     IsDirty = true;
-                    _onEdited?.Invoke();
                 }
             }
         }
@@ -256,7 +258,6 @@ public sealed class DailyAbsenceStudentRow : ObservableObject
                         if (cellArgs.PropertyName == nameof(DailySlotCell.IsChecked) && !_suppressDirty)
                         {
                             IsDirty = true;
-                            _onEdited?.Invoke();
                         }
                     };
                 }
@@ -301,7 +302,7 @@ public sealed class DailyAbsenceStudentRow : ObservableObject
 /// session status tracking (تتبع الحصص) for 11 slots, timetable integration,
 /// full-day lock toggle, and single unit-of-work save.
 /// </summary>
-public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivation
+public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivation, IProtectedPage
 {
     public static readonly IReadOnlyList<string> SlotKeys =
     [
@@ -325,7 +326,7 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
     private string? _statusMessage;
 
     private IReadOnlyList<(string Section, string? Level)> _sectionCatalog = [];
-    private readonly HashSet<string> _previouslyAbsentCodes = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, DailyAbsenceRowDto> _openedDays = new(StringComparer.OrdinalIgnoreCase);
     private readonly IAsyncRelayCommand _saveCommand;
 
     private readonly IMessageService? _messages;
@@ -336,6 +337,15 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
     private int _loadGeneration;
     private int _filterGeneration;
     private CancellationTokenSource? _loadCts;
+    private int _editVersion;
+    private PendingPilotSave? _pendingPilotSave;
+
+    private sealed record PendingPilotSave(
+        SaveDailyAbsencesRequest Request,
+        string Sessions,
+        string OperationId,
+        int EditVersion,
+        IReadOnlyDictionary<DailyAbsenceStudentRow, int> RowVersions);
 
     public DailyAbsencesViewModel(
         AbsenceService service,
@@ -380,12 +390,15 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
 
         _saveCommand = GuardedCommand(SaveAsync, () => !IsBusy && CanSave);
         SaveCommand = _saveCommand;
-        OpenImportCommand = GuardedCommand(
+        var openImport = GuardedCommand(
             ct => navigation?.NavigateAsync("settings-imports", Pencil2.Application.ImportCenter.ImportKind.Absences, ct) ?? Task.CompletedTask,
-            () => navigation is not null
-                && (!IsPilotMode
-                    || (_pilotSession?.Bootstrap?.SupportedPages.Contains("settings-imports", StringComparer.OrdinalIgnoreCase) == true
-                        && _pilotSession.Bootstrap.AllowedPages.Contains("settings-imports", StringComparer.OrdinalIgnoreCase))));
+            () => navigation is not null && CanOpenImportCenter);
+        OpenImportCommand = openImport;
+        PilotImportAccess.Observe(_pilotSession, () =>
+        {
+            OnPropertyChanged(nameof(CanOpenImportCenter));
+            openImport.NotifyCanExecuteChanged();
+        }, PageToken);
         RefreshCommand = GuardedCommand(
             RefreshWithDirtyGuardAsync,
             () => CanLoadRoster || _dateValidationFailed || _filterLoadFailed,
@@ -415,6 +428,8 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
     }
 
     public bool IsPilotMode => _pilotGateway is not null || _pilotSession is { IsPilotMode: true };
+    public bool CanOpenImportCenter => !IsPilotMode
+        || PilotImportAccess.AllowsImport(_pilotSession?.Bootstrap);
 
     public IAsyncRelayCommand SaveCommand { get; }
     public ICommand OpenImportCommand { get; }
@@ -526,6 +541,11 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
 
     private void GuardDirtyChange(Action apply, Action revert)
     {
+        if (_draft is not null && (IsDirty || _sending))
+        {
+            _ = ChangeAfterLeaveAsync(apply, revert);
+            return;
+        }
         if (IsDirty && _messages is not null)
         {
             int generation = _loadGeneration;
@@ -636,7 +656,7 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
                 OnPropertyChanged(nameof(CanSave));
                 foreach (DailyAbsenceStudentRow row in Students)
                 {
-                    row.IsEditable = !value;
+                    row.IsEditable = !IsRosterReadOnly;
                 }
             }
         }
@@ -645,6 +665,8 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
     public bool HasSelectedSection => !string.IsNullOrWhiteSpace(SelectedSection);
 
     public bool CanLoadRoster => HasSelectedSection && IsDateValid && !string.IsNullOrWhiteSpace(SchoolYear);
+
+    public bool IsRosterReadOnly => IsReadOnly || _draft is { CanEdit: false };
 
     public bool IsDailyEntryEnabled => CanSave && !IsBusy;
 
@@ -655,7 +677,7 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
         private set => SetProperty(ref _readOnlyReason, value);
     }
 
-    public bool CanSave => !IsReadOnly && CanLoadRoster && _hasLoadedRoster;
+    public bool CanSave => !IsReadOnly && CanLoadRoster && _hasLoadedRoster && (_draft?.CanEdit ?? true);
 
     internal void RefreshWriteAccess()
     {
@@ -701,6 +723,11 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
             OnPropertyChanged(nameof(CanSave));
             RefreshCommand?.NotifyCanExecuteChanged();
         }
+        if (e.PropertyName == nameof(CanSave))
+        {
+            OnPropertyChanged(nameof(IsRosterReadOnly));
+            foreach (var row in Students) { row.IsEditable = !IsRosterReadOnly; }
+        }
         if (e.PropertyName is nameof(CanSave) or nameof(IsBusy))
         {
             OnPropertyChanged(nameof(IsDailyEntryEnabled));
@@ -716,6 +743,7 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
         }
 
         _correctionDisposed = true;
+        _draft?.Dispose();
         if (_correctionSessionEvents is not null)
         {
             _correctionSessionEvents.ContextChanged -= OnCorrectionSessionChanged;
@@ -874,13 +902,17 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
 
     private void ClearRoster()
     {
+        _draft?.Dispose();
+        _draft = null;
+        DraftStatus = null;
         _hasLoadedRoster = false;
+        _pendingPilotSave = null;
         _filterLoadFailed = false;
         ReadError = null;
         OnPropertyChanged(nameof(CanSave));
         SelectedCorrectionStudent = null;
         Students.Clear();
-        _previouslyAbsentCodes.Clear();
+        _openedDays.Clear();
         ResetSessionSlots();
         ClearDirty();
         StatusMessage = ReadOnlyReason;
@@ -899,6 +931,7 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
 
     private async Task RefreshWithDirtyGuardAsync(CancellationToken ct)
     {
+        if (_sending && _draft is not null) { return; }
         if (_filterLoadFailed)
         {
             await LoadFiltersAsync(ct).ConfigureAwait(true);
@@ -906,7 +939,12 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
         }
 
         int generation = _loadGeneration;
-        if (IsDirty && _messages is not null)
+        if (IsDirty && _draft is not null)
+        {
+            if (!await TryLeaveAsync(ct) || generation != _loadGeneration) { return; }
+            ClearDirty();
+        }
+        else if (IsDirty && _messages is not null)
         {
             ConfirmResult answer = await _messages.ConfirmAsync(new ConfirmRequest(
                 "تأكيد",
@@ -932,6 +970,7 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
 
     public async Task LoadRosterAsync(CancellationToken ct = default)
     {
+        if (_draft is not null && (_sending || IsDirty && !await TryLeaveAsync(ct))) { return; }
         InvalidateAbsenceCorrection();
         CancelRosterLoad();
         ClearRoster();
@@ -1074,10 +1113,10 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
                 .GroupBy(d => d.StudentCode, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.First(), StringComparer.OrdinalIgnoreCase);
 
-            _previouslyAbsentCodes.Clear();
-            foreach (string code in dayRowByCode.Keys)
+            _openedDays.Clear();
+            foreach (var day in dayRowByCode.Values)
             {
-                _previouslyAbsentCodes.Add(code);
+                _openedDays[day.StudentCode] = PilotAbsenceRepository.MapRowDto(day);
             }
 
             Students.Clear();
@@ -1093,7 +1132,7 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
                     legacyHours = existingDay.Hours;
                 }
 
-                DailyAbsenceStudentRow row = new(() => MarkDirty())
+                DailyAbsenceStudentRow row = new(MarkDailyEdit)
                 {
                     Rank = rank++,
                     StudentId = student.Id,
@@ -1134,6 +1173,8 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
             }
 
             ClearDirty();
+            await OpenDailyDraftAsync(year, section, date, loadToken);
+            if (loadToken.IsCancellationRequested || myGen != _loadGeneration) { return; }
             _hasLoadedRoster = true;
             OnPropertyChanged(nameof(CanSave));
             OnPropertyChanged(nameof(IsEmpty));
@@ -1157,11 +1198,12 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
 
     public async Task SaveAsync(CancellationToken ct = default)
     {
-        if (!CanSave)
+        if (!CanSave || _sending)
         {
             return;
         }
 
+        ct.ThrowIfCancellationRequested();
         using IDisposable busy = BeginBusy();
 
         int scopeGeneration = _loadGeneration;
@@ -1216,7 +1258,7 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
             }
             else
             {
-                if (_previouslyAbsentCodes.Contains(student.StudentCode))
+                if (_openedDays.ContainsKey(student.StudentCode))
                 {
                     deleteCodes.Add(student.StudentCode);
                 }
@@ -1250,19 +1292,56 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
             }
         }
 
+        // The gateway fingerprints the request. Replay the original payload even if the draft has changed.
+        PendingPilotSave? pilotSave = _pendingPilotSave;
+        if (_pilotGateway is not null && pilotSave is null)
+        {
+            string sessions = CaptureSessions();
+            List<DailySessionStatusChangeDto> sessionChanges = [];
+            for (int i = 0; i < sessions.Length; i++)
+            {
+                if (_sessionBaseline[i] != sessions[i])
+                {
+                    sessionChanges.Add(new DailySessionStatusChangeDto(
+                        SessionSlots[i].Slot, SessionStatus(_sessionBaseline[i]), SessionStatus(sessions[i])));
+                }
+            }
+
+            pilotSave = new PendingPilotSave(new SaveDailyAbsencesRequest(
+                year,
+                section,
+                date,
+                dayRows.Select(PilotAbsenceRepository.MapRowDto).ToList(),
+                deleteCodes,
+                CycleCode: _cycleCode)
+            {
+                ExpectedDayRows = dayRows.Select(day => day.StudentCode).Concat(deleteCodes)
+                    .Select(code => _openedDays.GetValueOrDefault(code)).OfType<DailyAbsenceRowDto>().ToArray(),
+                SessionStatusChanges = sessionChanges.Count == 0 ? null : sessionChanges,
+            }, sessions, _draft?.NewOperationId() ?? Guid.NewGuid().ToString("N"), _editVersion,
+                Students.Where(row => row.IsDirty).ToDictionary(row => row, row => row.EditVersion));
+        }
+
+        var draft = _draft;
+        _sending = true;
         try
         {
-            if (_pilotGateway is not null)
+            if (pilotSave is not null)
             {
-                SaveDailyAbsencesRequest pilotRequest = new(
-                    year,
-                    section,
-                    date,
-                    dayRows.Select(PilotAbsenceRepository.MapRowDto).ToList(),
-                    deleteCodes,
-                    sessionStatuses.Select(s => new DailySessionStatusDto(s.Slot, s.Status)).ToList(),
-                    CycleCode: _cycleCode);
-                await _pilotGateway.SaveDailyAbsencesAsync(pilotRequest, ct).ConfigureAwait(true);
+                const string route = PilotDailyAbsencesGateway.DailySaveOperationKey;
+                if (draft is not null && !await draft.PrepareAsync(route, pilotSave.OperationId, pilotSave.Request))
+                {
+                    if (_pendingPilotSave is null) { await draft.CompleteAsync(true); }
+                    return;
+                }
+                // Older servers without durable checkpoints retain the gateway's
+                // bounded retries within this explicit save, never a reconnect queue.
+                if (draft is { Durable: true })
+                {
+                    await PilotIdempotentOperationRunner.SendCheckpointAsync(route, pilotSave.OperationId,
+                        () => _pilotGateway!.SaveDailyAbsencesAsync(pilotSave.Request, ct));
+                }
+                else { await _pilotGateway!.SaveDailyAbsencesAsync(pilotSave.Request, ct); }
             }
             else
             {
@@ -1275,29 +1354,105 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
             LogStaleSaveFailure(ex, scopeGeneration);
             return;
         }
+        catch (Exception ex) when (pilotSave is not null && IsUnconfirmedPilotSave(ex))
+        {
+            _pendingPilotSave = pilotSave;
+            MarkDirty();
+            StatusMessage = _localizer.CurrentCulture.TwoLetterISOLanguageName == "fr"
+                ? "L’enregistrement des absences reste à confirmer. Vos modifications sont conservées ici. Cliquez de nouveau sur Enregistrer pour réessayer."
+                : "لم يتم تأكيد حفظ الغياب. تعديلاتك ما زالت في هذه الصفحة. اضغط على حفظ مرة أخرى لإعادة المحاولة.";
+            return;
+        }
+        catch (Pencil2ApiException ex) when (pilotSave is not null &&
+            ex.ErrorCode is "ABSENCE_DAY_CONFLICT" or "ABSENCE_SESSION_CONFLICT")
+        {
+            _pendingPilotSave = null;
+            MarkDirty();
+            if (draft is not null) { await draft.CompleteAsync(true); }
+            if (scopeGeneration == _loadGeneration)
+            {
+                StatusMessage = ex.ErrorCode == "ABSENCE_SESSION_CONFLICT"
+                    ? French
+                        ? "Une autre session a modifié l’état d’un cours. Votre saisie est conservée ici. Vérifiez l’état actualisé avant d’enregistrer."
+                        : "تغيّرت حالة إحدى الحصص في جلسة أخرى. تعديلاتك باقية هنا. راجع الحالة المحدّثة قبل إعادة الحفظ."
+                    : French
+                        ? "Une autre session a modifié les absences. Aucun changement enregistré. Conservez votre saisie et vérifiez la feuille actualisée."
+                        : "تغيّر الغياب في جلسة أخرى. لم تُحفظ تعديلاتك وهي باقية هنا. احتفظ بها وراجع اللائحة المحدّثة قبل الحفظ.";
+            }
+            return;
+        }
+        catch (Exception) when (pilotSave is not null)
+        {
+            _pendingPilotSave = null;
+            if (draft is not null) { await draft.CompleteAsync(true); }
+            StatusMessage = null;
+            throw;
+        }
+        finally { _sending = false; }
 
-        if (scopeGeneration != _loadGeneration)
+        if (scopeGeneration != _loadGeneration || draft is { IsCurrent: false })
         {
             return;
         }
 
+        if (draft?.Pending is { } submitted) { AdvanceDailyBaseline(submitted.Sent); }
+        if (pilotSave is not null) { _sessionBaseline = pilotSave.Sessions; }
+        _pendingPilotSave = null;
+        foreach (string code in pilotSave?.Request.DeleteStudentCodes ?? deleteCodes)
+        {
+            _openedDays.Remove(code);
+        }
+        foreach (var row in pilotSave?.Request.DayRows ?? dayRows.Select(PilotAbsenceRepository.MapRowDto))
+        {
+            _openedDays[row.StudentCode] = row;
+        }
+
         foreach (DailyAbsenceStudentRow student in Students)
         {
-            student.MarkClean();
+            if (pilotSave is null || (pilotSave.RowVersions.TryGetValue(student, out int sentVersion)
+                && sentVersion == student.EditVersion))
+            {
+                student.MarkClean();
+            }
         }
 
-        foreach (string code in deleteCodes)
+        if (pilotSave is not null && pilotSave.EditVersion != _editVersion)
         {
-            _previouslyAbsentCodes.Remove(code);
-        }
-
-        foreach (AbsenceDay row in dayRows)
-        {
-            _previouslyAbsentCodes.Add(row.StudentCode);
+            MarkDirty();
+            if (draft is not null) { await draft.CompleteAsync(true); }
+            StatusMessage = _localizer.CurrentCulture.TwoLetterISOLanguageName == "fr"
+                ? "L’enregistrement précédent est confirmé. Cliquez sur Enregistrer pour appliquer les modifications plus récentes."
+                : "تم تأكيد الحفظ السابق. اضغط على حفظ لتطبيق التعديلات الأحدث.";
+            return;
         }
 
         ClearDirty();
-        StatusMessage = "تم حفظ الغياب بنجاح";
+        if (draft is not null) { await draft.CompleteAsync(false); }
+        StatusMessage = _localizer.CurrentCulture.TwoLetterISOLanguageName == "fr"
+            ? "Absences enregistrées sur le serveur" : "تم حفظ الغياب بنجاح";
+    }
+
+    private static string? SessionStatus(char state) => state switch
+    {
+        'N' => ClassSessionStatus.NotHeld,
+        'A' => ClassSessionStatus.NoAbsence,
+        _ => null,
+    };
+
+    private static bool IsUnconfirmedPilotSave(Exception exception) => exception switch
+    {
+        Pencil2ApiException apiException =>
+            PilotIdempotentOperationRunner.ClassifyApiException(apiException) == PilotOperationFailureKind.Retryable,
+        OperationCanceledException or JsonException => true,
+        _ => PilotIdempotentOperationRunner.IsTransientTransportException(exception, callerCancelled: false),
+    };
+
+    private void MarkDailyEdit()
+    {
+        _editVersion++;
+        if (_pendingPilotSave is null) { StatusMessage = null; }
+        MarkDirty();
+        _draft?.Changed();
     }
 
     private void LogStaleSaveFailure(Exception exception, int scopeGeneration)
@@ -1326,7 +1481,7 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
             {
                 if (!_suppressDirty && (e.PropertyName == nameof(ClassSessionSlotItem.NotHeld) || e.PropertyName == nameof(ClassSessionSlotItem.NoAbsence)))
                 {
-                    MarkDirty();
+                    MarkDailyEdit();
                 }
             };
             SessionSlots.Add(item);

@@ -35,6 +35,7 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
     private readonly ProfileTabService _tabs;
     private readonly Dictionary<string, ProfileTabViewModel> _tabViewModels;
     private readonly Dictionary<string, DateTime?> _tabUpdatedAts = new(StringComparer.Ordinal);
+    private long _profileEditVersion;
     private readonly HashSet<string> _dirtyTabs = new(StringComparer.Ordinal);
     private readonly HashSet<string> _invalidTabs = new(StringComparer.Ordinal);
     private readonly IActorProvider _actor;
@@ -144,6 +145,7 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
         {
             tab.Changed += (_, _) =>
             {
+                _profileEditVersion++;
                 MarkDirty();
                 _dirtyTabs.Add(tabKey);
                 HasUnsavedChanges = true;
@@ -316,10 +318,12 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
                 return;
             }
         }
+        long version = _profileEditVersion;
         if (!string.IsNullOrWhiteSpace(SchoolYear))
         {
             await LoadPickerStudentsAsync(ct).ConfigureAwait(true);
         }
+        if (version != _profileEditVersion) { return; }
         CancelCorrection();
         _riskTimer.Stop();
         _request = null;
@@ -600,15 +604,27 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
 
     public async Task LoadAsync(CancellationToken ct = default)
     {
+        if (HasUnsavedChanges && _messages is not null
+            && !(await _messages.ConfirmAsync(new("تغييرات غير محفوظة",
+                "هل تريد تجاهل تعديلات الملف وإعادة تحميله؟", Pencil2.App.Services.ConfirmType.Warning), ct)).Confirmed)
+        {
+            return;
+        }
+        long openedVersion = _profileEditVersion;
         long loadGeneration = ++_profileLoadGeneration;
         using var loading = CancellationTokenSource.CreateLinkedTokenSource(ct, PageToken);
         using IDisposable busy = BeginBusy();
         StatusMessage = null;
-        _loadedStudentCode = null;
-        _loadedSchoolYear = null;
-        _loadedCycle = null;
         _riskTimer.Stop();
-        _guidanceProfile = null;
+        // Keep the open record and its revisions usable if a same-record refresh fails
+        // or the user types during the read. Never carry them across a destination.
+        if (!IsLoadedForSave(CaptureSaveContext()))
+        {
+            _loadedStudentCode = null;
+            _loadedSchoolYear = null;
+            _loadedCycle = null;
+            _guidanceProfile = null;
+        }
         OnPropertyChanged(nameof(Profile));
         OnPropertyChanged(nameof(HasProfile));
         OnPropertyChanged(nameof(ProfileError));
@@ -623,6 +639,11 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
             return;
         }
 
+        if (openedVersion != _profileEditVersion)
+        {
+            StatusMessage = "تغيّر الملف أثناء التحميل. بقيت التعديلات في الذاكرة.";
+            return;
+        }
         if (context != new ProfileLoadContext(StudentCode, SchoolYear, _actor.Current.CycleCode, ReferenceDate))
         {
             StatusMessage = "تغير سياق التلميذ أثناء التحميل؛ يرجى إعادة التحميل.";
@@ -631,6 +652,9 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
         _guidanceProfile = profile;
         if (_guidanceProfile is { Student: null })
         {
+            _loadedStudentCode = null;
+            _loadedSchoolYear = null;
+            _loadedCycle = null;
             OnPropertyChanged(nameof(Profile));
             OnPropertyChanged(nameof(HasProfile));
             OnPropertyChanged(nameof(ProfileError));
@@ -1102,10 +1126,16 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
         }
 
         using IDisposable busy = BeginBusy();
-        string studentCode = StudentCode;
-        string schoolYear = SchoolYear;
-        string cycleCode = _actor.Current.CycleCode ?? string.Empty;
-        var rows = await _tabs.GetAllTabsAsync(studentCode, schoolYear, cycleCode, ct).ConfigureAwait(true);
+        ProfileSaveContext context = CaptureSaveContext();
+        string opened = tab.ToJson();
+        var rows = await _tabs.GetAllTabsAsync(context.StudentCode, context.SchoolYear, context.Scope.CycleCode, ct)
+            .ConfigureAwait(true);
+        if (!CanApplySaveResult(context)) { return; }
+        if (tab.ToJson() != opened)
+        {
+            StatusMessage = "تغيّر التبويب أثناء التحميل. بقيت التعديلات في الذاكرة.";
+            return;
+        }
         ProfileTabRow? matching = rows.FirstOrDefault(r => r.TabKey == tabKey);
         tab.Load(matching?.DataJson ?? "{}");
         _tabUpdatedAts[tabKey] = matching?.UpdatedAt;
@@ -1134,10 +1164,13 @@ public sealed partial class StudentProfileViewModel : PageViewModel, IDirtyAware
         }
 
         using IDisposable busy = BeginBusy();
+        string reviewed = tab.ToJson();
         var rows = await _tabs.GetAllTabsAsync(
             context.StudentCode, context.SchoolYear, context.Scope.CycleCode, ct).ConfigureAwait(true);
-        if (!CanApplySaveResult(context))
+        if (!CanApplySaveResult(context)) { return false; }
+        if (tab.ToJson() != reviewed)
         {
+            StatusMessage = "تغيّر التبويب أثناء مراجعة التعارض. راجع التعديلات قبل الحفظ.";
             return false;
         }
 

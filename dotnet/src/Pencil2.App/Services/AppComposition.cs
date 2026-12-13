@@ -325,6 +325,12 @@ public static class AppComposition
                 switchGate: sp.GetService<ISessionSwitchGate>());
         });
         services.AddTransient<Pencil2.App.ImportCenter.ImportCenterViewModel>();
+        services.AddSingleton(sp =>
+        {
+            var handoff = new Pencil2.App.ImportCenter.StudentAccessCodesHandoffStore();
+            sp.GetRequiredService<AppSession>().ContextChanged += handoff.ClearAll;
+            return handoff;
+        });
         services.AddTransient<Pencil2.App.ImportCenter.PilotMassarRosterPreviewViewModel>();
         services.AddTransient<Pencil2.App.Absences.DailyAbsencesViewModel>();
 

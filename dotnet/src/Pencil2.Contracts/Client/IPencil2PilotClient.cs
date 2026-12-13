@@ -89,6 +89,9 @@ public interface IPencil2PilotClient
 
     Task<StudentSearchResponse> SearchStudentsAsync(StudentSearchRequest request, CancellationToken ct = default);
 
+    Task<DraftAccessResponse> GetDraftAccessAsync(DraftAccessRequest request, CancellationToken ct = default) =>
+        throw new NotSupportedException();
+
     Task<DailyAbsencesScreenResponse> GetDailyAbsencesScreenAsync(
         string schoolYear,
         string section,

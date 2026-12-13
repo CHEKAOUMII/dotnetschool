@@ -17,16 +17,9 @@ internal sealed class PilotSchoolFileWorkflows(
             return false;
         }
 
-        if (capability == Capability.ImportWrite)
+        if (capability == Capability.ImportWrite && !PilotImportAccess.AllowsImport(session.Bootstrap))
         {
-            SettingsBootstrapResponse? bootstrap = session.Bootstrap;
-            bool importsSupported = bootstrap is not null
-                && bootstrap.SupportedPages.Contains("settings-imports", StringComparer.OrdinalIgnoreCase)
-                && bootstrap.AllowedPages.Contains("settings-imports", StringComparer.OrdinalIgnoreCase);
-            if (!importsSupported)
-            {
-                return false;
-            }
+            return false;
         }
 
         return !guard.Evaluate(AcademicWriteIntent.ForYear(capability, year)).IsRefused;

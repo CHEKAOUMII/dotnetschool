@@ -5,6 +5,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\Shared\SolutionDirectory.cs" Link="TestSupport\SolutionDirectory.cs" />
+    <Compile Include="..\Shared\ConcurrentOfficeWrites.cs" Link="TestSupport\ConcurrentOfficeWrites.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.NET.Test.Sdk" />

@@ -308,6 +308,11 @@ public sealed class PilotStudentManagementGateway : IPilotStudentManagementGatew
             ct);
     }
 
+    internal static StudentMovementRecordRequest MovementPayload(AddMovementRequest request) => new(
+        RequireYear(request.SchoolYear), request.StudentCode?.Trim() ?? string.Empty,
+        request.MovementType?.Trim() ?? string.Empty, request.FromSection?.Trim(), request.ToSection?.Trim(),
+        request.MovementDate?.Trim() ?? string.Empty, request.Notes?.Trim());
+
     public Task RecordMovementAsync(
         AddMovementRequest request,
         CancellationToken ct = default)
@@ -317,14 +322,7 @@ public sealed class PilotStudentManagementGateway : IPilotStudentManagementGatew
         PilotSessionState.RequestScope scope = PilotAcademicScope.Capture(_sessionState, year);
         StudentManagementCallScope callScope = BuildCallScope(scope);
 
-        StudentMovementRecordRequest payload = new(
-            year,
-            request.StudentCode?.Trim() ?? string.Empty,
-            request.MovementType?.Trim() ?? string.Empty,
-            request.FromSection?.Trim(),
-            request.ToSection?.Trim(),
-            request.MovementDate?.Trim() ?? string.Empty,
-            request.Notes?.Trim());
+        StudentMovementRecordRequest payload = MovementPayload(request);
 
         return ExecuteIdempotentAsync(
             MovementRecordOperationKey,

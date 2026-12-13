@@ -15,7 +15,7 @@
                    Subtitle="تسجيل غياب وتأخر الموظفين ومتابعة السجل الشهري"
                    Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
     <ui:PageScaffold.Actions>
-      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+      <WrapPanel VerticalAlignment="Center">
         <Button x:Name="RefreshButton"
                 Style="{StaticResource Ui.Button.Toolbar}"
                 Command="{Binding RefreshCommand}"
@@ -41,7 +41,7 @@
             <TextBlock Text="{Binding ToggleFormLabel}" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-      </StackPanel>
+      </WrapPanel>
     </ui:PageScaffold.Actions>
 
     <Grid>

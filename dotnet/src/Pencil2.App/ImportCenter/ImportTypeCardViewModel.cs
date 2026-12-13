@@ -19,6 +19,7 @@ public sealed class ImportTypeCardViewModel : ObservableObject
     private int _recordCount;
     private DateTime? _lastImportDate;
     private bool _isEnabled = true;
+    private bool _isVisible = true;
     private string? _disabledReason;
     private bool _isSelected;
     private string _recordCountLabel;
@@ -26,7 +27,7 @@ public sealed class ImportTypeCardViewModel : ObservableObject
     private readonly ILocalizer? _localizer;
 
     public ImportTypeCardViewModel(
-        ImportKind kind,
+        ImportKind? kind,
         int order,
         string title,
         string description,
@@ -35,7 +36,8 @@ public sealed class ImportTypeCardViewModel : ObservableObject
         ILocalizer? localizer = null,
         string? recordCountLabel = null,
         bool showStatus = false,
-        string? displayText = null)
+        string? displayText = null,
+        bool isStudentAccessCodes = false)
     {
         Kind = kind;
         Order = order;
@@ -47,9 +49,24 @@ public sealed class ImportTypeCardViewModel : ObservableObject
         _recordCountLabel = string.IsNullOrWhiteSpace(recordCountLabel) ? "مسجل" : recordCountLabel;
         ShowStatus = showStatus;
         _displayText = displayText;
+        IsStudentAccessCodes = isStudentAccessCodes;
     }
 
-    public ImportKind Kind { get; }
+    /// <summary>
+    /// Import pipeline kind, or null for the desktop-local student access
+    /// codes card, which reads Massar workbooks on this machine and hands the
+    /// result to its page instead of importing into the database.
+    /// </summary>
+    public ImportKind? Kind { get; }
+
+    /// <summary>True for the local-only student access codes card (no pipeline kind).</summary>
+    public bool IsStudentAccessCodes { get; }
+    public bool IsVisible
+    {
+        get => _isVisible;
+        set => SetProperty(ref _isVisible, value);
+    }
+
     public int Order { get; }
     public string Title { get; }
     public string Description { get; }

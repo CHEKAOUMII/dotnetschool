@@ -44,6 +44,7 @@
     <ui:PageScaffold.Actions>
       <WrapPanel>
         <Button Style="{StaticResource Ui.Button.ImportData}" Command="{Binding OpenImportCommand}"
+                Visibility="{Binding CanOpenImportCenter, Converter={StaticResource Ui.BoolToVisibility}}"
                 Margin="0,0,8,0" AutomationProperties.Name="استيراد سجل الغياب" />
         <Button Style="{StaticResource Ui.Button.Toolbar}"
                 Command="{Binding BeginAbsenceCorrectionCommand}"
@@ -254,7 +255,7 @@
                   Visibility="{Binding CanShowRoster, Converter={StaticResource Ui.BoolToVisibility}}"
                   ui:FocusRecovery.FallbackTarget="{Binding ElementName=AbsenceSectionPicker}"
                   SelectedItem="{Binding SelectedCorrectionStudent, Mode=TwoWay}"
-                  IsReadOnly="{Binding IsReadOnly}"
+                  IsReadOnly="{Binding IsRosterReadOnly}"
                   AutoGenerateColumns="False"
                   CanUserAddRows="False"
                   CanUserDeleteRows="False"
@@ -447,10 +448,15 @@
     </Grid>
 
     <ui:PageScaffold.Footer>
-      <ui:InfoBar Message="{Binding StatusMessage}"
+      <StackPanel>
+        <ui:InfoBar Message="{Binding DraftStatus}"
+                    Visibility="{Binding DraftStatus, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
+                    AutomationProperties.LiveSetting="Polite" Margin="0" />
+        <ui:InfoBar Message="{Binding StatusMessage}"
                   Visibility="{Binding StatusMessage, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
                   AutomationProperties.LiveSetting="Polite"
                   Margin="0" />
+      </StackPanel>
     </ui:PageScaffold.Footer>
   </ui:PageScaffold>
 </UserControl>

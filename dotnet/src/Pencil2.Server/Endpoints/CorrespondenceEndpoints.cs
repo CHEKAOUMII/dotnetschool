@@ -31,16 +31,16 @@ public static class CorrespondenceEndpoints
         RouteGroupBuilder group = app.MapGroup("/api/v1/correspondence");
         group.MapGet("/letters", ListLettersAsync);
         group.MapPost("/letters", SaveLetterAsync)
-            .WithMetadata(new IdempotencyMetadata("correspondence.save", Capability.AbsenceLettersWrite, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("correspondence.save", Capability.AbsenceLettersWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/letters/batch", SaveBatchAsync)
-            .WithMetadata(new IdempotencyMetadata("correspondence.save-batch", Capability.AbsenceLettersWrite, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("correspondence.save-batch", Capability.AbsenceLettersWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/letters/{id:long}/mark-printed", MarkPrintedAsync)
-            .WithMetadata(new IdempotencyMetadata("correspondence.mark-printed", Capability.AbsenceLettersWrite, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("correspondence.mark-printed", Capability.AbsenceLettersWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/letters/mark-printed-batch", MarkPrintedBatchAsync)
-            .WithMetadata(new IdempotencyMetadata("correspondence.mark-printed-batch", Capability.AbsenceLettersWrite, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("correspondence.mark-printed-batch", Capability.AbsenceLettersWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         return group;
     }

@@ -168,8 +168,70 @@ public sealed class AbsenceService
 
         return await _unit.ExecuteAsync(async unitCt =>
         {
+            // Own the locks inside this guarded workflow: canonicalize, deduplicate and
+            // order the (student, data school year, month) keys and acquire them before
+            // ApplyMonthlyBatchAsync reads or writes any stored total, so a direct caller
+            // cannot race a concurrent daily save or monthly import on stale totals.
+            // Import callers that already hold the same locks (AbsencesCommitter) simply
+            // re-acquire them re-entrantly on the same transaction.
+            await AcquireMonthLocksAsync(
+                writes.Select(w => (StudentCode: w.StudentCode, SchoolYear: year, Month: w.Month)),
+                unitCt).ConfigureAwait(false);
             return await _repo.ApplyMonthlyBatchAsync(year, cycle, writes, unitCt).ConfigureAwait(false);
         }, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Acquires the ordered per-(student, data school year, canonical month) transaction
+    /// locks shared with daily saves, inside the current unit of work. Monthly import
+    /// callers take these before reading stored totals so blank cells resolve from rows
+    /// no concurrent daily save or monthly import can change underneath; validation and
+    /// persistence then stay in the same transaction. No-op on SQLite, where the ambient
+    /// transaction serializes writers instead.
+    /// </summary>
+    /// <remarks>
+    /// Internal to the guarded absence workflow (the import committer and
+    /// <see cref="ImportMonthlyAsync"/>): it is not a public forwarding surface. Keys are
+    /// canonicalized (student code and data school year trimmed, month canonicalized),
+    /// blank keys dropped, duplicates collapsed, and the remainder sorted deterministically
+    /// by student, data school year, then month — the same order the repository applies —
+    /// so overlapping batches in any input order serialize instead of deadlocking. Every
+    /// distinct data school year is re-checked through the academic write guard
+    /// (capability, actor cycle, closed/non-current year) before any lock is taken; monthly
+    /// locks carry no confirmed-correction bypass, matching <see cref="ImportMonthlyAsync"/>.
+    /// Historical single-day corrections go through <see cref="CorrectHistoricalDayAsync"/>
+    /// and never take monthly locks here.
+    /// </remarks>
+    internal Task AcquireMonthLocksAsync(
+        IEnumerable<(string StudentCode, string SchoolYear, string Month)> lockKeys,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(lockKeys);
+        AccessPolicy.Require(_actor.Current, Capability.AbsencesWrite);
+
+        List<(string StudentCode, string SchoolYear, string Month)> keys = lockKeys
+            .Select(k => (
+                StudentCode: (k.StudentCode ?? string.Empty).Trim(),
+                SchoolYear: (k.SchoolYear ?? string.Empty).Trim(),
+                Month: AbsenceMonth.Canonicalize(k.Month)))
+            .Where(k => k.StudentCode.Length > 0 && k.SchoolYear.Length > 0 && k.Month.Length > 0)
+            .Distinct()
+            .OrderBy(k => k.StudentCode, StringComparer.Ordinal)
+            .ThenBy(k => k.SchoolYear, StringComparer.Ordinal)
+            .ThenBy(k => k.Month, StringComparer.Ordinal)
+            .ToList();
+
+        if (keys.Count == 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        foreach (string year in keys.Select(k => k.SchoolYear).Distinct(StringComparer.Ordinal))
+        {
+            _guard.Require(AcademicWriteIntent.ForYear(Capability.AbsencesWrite, year));
+        }
+
+        return _repo.AcquireMonthLocksAsync(keys, ct);
     }
 
     public async Task<int> CountAsync(string schoolYear, CancellationToken ct = default)
@@ -326,21 +388,45 @@ public sealed class AbsenceService
         CancellationToken ct = default) =>
         RecordDailySaveAsync(schoolYear, section, absenceDate, dayRows, deleteStudentCodes, sessionStatuses: null, ct);
 
-    public async Task<int> RecordDailySaveAsync(
+    public Task<int> RecordDailySaveAsync(
         string schoolYear,
         string section,
         DateOnly absenceDate,
         IReadOnlyList<AbsenceDay> dayRows,
         IReadOnlyList<string> deleteStudentCodes,
         IReadOnlyList<ClassSessionStatus>? sessionStatuses = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default) =>
+        RecordDailySaveAsync(schoolYear, section, absenceDate, dayRows, deleteStudentCodes, sessionStatuses, null, ct);
+
+    public async Task<int> RecordDailySaveAsync(
+        string schoolYear,
+        string section,
+        DateOnly absenceDate,
+        IReadOnlyList<AbsenceDay> dayRows,
+        IReadOnlyList<string> deleteStudentCodes,
+        IReadOnlyList<ClassSessionStatus>? sessionStatuses,
+        IReadOnlyList<AbsenceDay>? expectedDays,
+        CancellationToken ct,
+        IReadOnlyList<ClassSessionStatusChange>? sessionStatusChanges = null)
     {
         ArgumentNullException.ThrowIfNull(dayRows);
         ArgumentNullException.ThrowIfNull(deleteStudentCodes);
+        if (sessionStatuses is not null && sessionStatusChanges is not null)
+        {
+            throw new ArgumentException("Specify either session status changes or a full replacement.");
+        }
+
         string year = RequireSchoolYear(schoolYear);
         string cycle = _guard.Require(AcademicWriteIntent.ForAbsenceDate(year, absenceDate, section));
 
         ValidateDailyDate(absenceDate);
+
+        Task SaveStatusesAsync(CancellationToken token) =>
+            sessionStatusChanges is not null
+                ? _repo.SaveSessionStatusChangesAsync(year, cycle, section, absenceDate, sessionStatusChanges, token)
+                : sessionStatuses is not null
+                    ? _repo.SaveSessionStatusesAsync(year, cycle, section, absenceDate, sessionStatuses, token)
+                    : Task.CompletedTask;
 
         return await _unit.ExecuteAsync(async unitCt =>
         {
@@ -388,11 +474,7 @@ public sealed class AbsenceService
 
             if (affectedCodes.Count == 0)
             {
-                if (sessionStatuses is not null)
-                {
-                    await _repo.SaveSessionStatusesAsync(
-                        year, cycle, section, absenceDate, sessionStatuses, unitCt).ConfigureAwait(false);
-                }
+                await SaveStatusesAsync(unitCt).ConfigureAwait(false);
 
                 return await _repo.SaveDailyAbsencesAsync(
                     year, cycle, section, absenceDate, dayRows, deleteStudentCodes, unitCt).ConfigureAwait(false);
@@ -408,13 +490,34 @@ public sealed class AbsenceService
 
             IReadOnlyList<AbsenceDay> oldDays = await _repo.GetDaysByStudentCodesAsync(
                 affectedList, year, cycle, unitCt).ConfigureAwait(false);
+            if (expectedDays is not null)
+            {
+                // Compare under the monthly locks before changing any row in the batch.
+                // Identical concurrent submissions converge without a spurious conflict.
+                var opened = expectedDays.ToDictionary(day => day.StudentCode, StringComparer.Ordinal);
+                var current = oldDays.Where(day => day.AbsenceDate == absenceDate)
+                    .ToDictionary(day => day.StudentCode, StringComparer.Ordinal);
+                var proposed = dayRows.ToDictionary(day => day.StudentCode.Trim(), StringComparer.Ordinal);
+                foreach (string code in affectedCodes)
+                {
+                    var stored = current.GetValueOrDefault(code);
+                    if (!SameDailyEntry(stored, opened.GetValueOrDefault(code)) &&
+                        !SameDailyEntry(stored, proposed.GetValueOrDefault(code)))
+                    {
+                        throw new BusinessRuleException(
+                            "تغيّر غياب أحد التلاميذ في جلسة أخرى. راجع الغياب قبل إعادة الحفظ.",
+                            "ABSENCE_DAY_CONFLICT");
+                    }
+                }
+            }
             var oldDaysForMonth = oldDays
                 .Where(d => d.AbsenceDate.Year == absenceDate.Year && d.AbsenceDate.Month == absenceDate.Month)
                 .ToList();
 
-            // D-SF14: SaveDailyAbsencesAsync writes to absence_days first, upgrading the SQLite transaction
-            // to an exclusive write lock. Reading storedTotals afterward guarantees it is read under the
-            // exclusive write lock so concurrent monthly imports/daily saves cannot overwrite each other.
+            // D-SF14: the ordered per-(student, year, month) locks acquired above are held for the
+            // whole unit, so storedTotals is read under the same locks monthly imports take before
+            // resolving blank cells. On PostgreSQL (READ COMMITTED) a lock wait exposes the winner's
+            // committed totals to the next read; on SQLite the ambient transaction serializes writers.
             int saved = await _repo.SaveDailyAbsencesAsync(
                 year, cycle, section, absenceDate, dayRows, deleteStudentCodes, unitCt).ConfigureAwait(false);
 
@@ -506,14 +609,23 @@ public sealed class AbsenceService
                 await _repo.ApplyMonthlyBatchAsync(year, cycle, monthlyWrites, unitCt).ConfigureAwait(false);
             }
 
-            if (sessionStatuses is not null)
-            {
-                await _repo.SaveSessionStatusesAsync(
-                    year, cycle, section, absenceDate, sessionStatuses, unitCt).ConfigureAwait(false);
-            }
+            await SaveStatusesAsync(unitCt).ConfigureAwait(false);
 
             return saved;
         }, ct).ConfigureAwait(false);
+    }
+
+    private static bool SameDailyEntry(AbsenceDay? left, AbsenceDay? right)
+    {
+        if (left is null || right is null)
+        {
+            return left is null && right is null;
+        }
+
+        return left.IsFullDay == right.IsFullDay && left.Hours == right.Hours &&
+            left.AbsenceType == right.AbsenceType &&
+            (left.IsFullDay || (left.Slots ?? "").Trim() == (right.Slots ?? "").Trim()) &&
+            (left.Reason ?? "").Trim() == (right.Reason ?? "").Trim();
     }
 
     public async Task<IReadOnlyList<ClassSessionStatus>> GetSessionStatusesAsync(

@@ -71,6 +71,12 @@ public sealed class CorrespondenceViewModel : PageViewModel, IPageActivation
     private bool _isHistoryExpanded;
     private IReadOnlyList<CorrespondenceLetterDto> _letters = [];
     private string? _statusMessage;
+    private string? _pilotWriteToken;
+    private string? _pilotPrintFingerprint;
+    private IReadOnlyList<long>? _pilotPrintIds;
+    private bool _pilotPrintAccepted;
+    private bool _pilotPrintUnconfirmed;
+    private int _mutationGate;
 
     public CorrespondenceViewModel(
         CorrespondenceService service,
@@ -118,10 +124,10 @@ public sealed class CorrespondenceViewModel : PageViewModel, IPageActivation
         RefreshCommand = GuardedCommand(RefreshAsync);
         SaveCommand = GuardedCommand<CorrespondenceLetter>(
             (letter, ct) => SaveAsync(letter!, ct),
-            _ => !IsPilotWriteBlocked && !IsReadOnly);
+            _ => !IsPilotWriteBlocked && !IsReadOnly && !IsBusy);
         MarkPrintedCommand = GuardedCommand<long>(
             (id, ct) => MarkPrintedAsync(id, ct),
-            _ => !IsPilotWriteBlocked && !IsReadOnly);
+            _ => !IsPilotWriteBlocked && !IsReadOnly && !IsBusy);
         PreviewCommand = GuardedCommand(PreviewAsync, () => !IsPilotWriteBlocked && !IsBusy && CanOutput);
         PrintCommand = GuardedCommand(PrintAsync, () => !IsPilotWriteBlocked && !IsBusy && !IsReadOnly && CanOutput);
         ClearFiltersCommand = GuardedSyncCommand(ClearFilters, () => HasActiveFilters);
@@ -523,23 +529,50 @@ public sealed class CorrespondenceViewModel : PageViewModel, IPageActivation
             throw UnsupportedPilotWrite();
         }
 
-        using IDisposable busy = BeginBusy();
-        letter.SchoolYear = SchoolYear;
-        long id;
-        if (IsPilotMode && _pilotReader is not null)
+        if (!TryEnterMutation())
         {
-            id = await _pilotReader.SaveLetterAsync(letter, ct).ConfigureAwait(true);
-            StatusMessage = "تم حفظ المراسلة";
-            await RefreshAsync(ct).ConfigureAwait(true);
-        }
-        else
-        {
-            id = await _service!.SaveAsync(letter, ct).ConfigureAwait(true);
-            StatusMessage = "تم حفظ المراسلة";
-            Letters = await _service.ListByYearAsync(SchoolYear, ct).ConfigureAwait(true);
+            return 0;
         }
 
-        return id;
+        try
+        {
+            using IDisposable busy = BeginBusy();
+            letter.SchoolYear = SchoolYear;
+            long id;
+            if (IsPilotMode && _pilotReader is not null)
+            {
+                AdoptPilotWriteToken();
+                try
+                {
+                    id = await _pilotReader.SaveLetterAsync(letter, ct).ConfigureAwait(true);
+                }
+                catch (BusinessRuleException ex) when (ex.Code == "OPERATION_UNCONFIRMED")
+                {
+                    StatusMessage = ex.Message;
+                    throw;
+                }
+                catch (Exception ex) when (PilotIdempotentOperationRunner.IsUnresolvedOutcome(ex, ct.IsCancellationRequested))
+                {
+                    StatusMessage = "لم يتأكد حفظ المراسلة. أعد المحاولة بنفس البيانات.";
+                    throw;
+                }
+
+                StatusMessage = "تم حفظ المراسلة";
+                await RefreshAsync(ct).ConfigureAwait(true);
+            }
+            else
+            {
+                id = await _service!.SaveAsync(letter, ct).ConfigureAwait(true);
+                StatusMessage = "تم حفظ المراسلة";
+                Letters = await _service.ListByYearAsync(SchoolYear, ct).ConfigureAwait(true);
+            }
+
+            return id;
+        }
+        finally
+        {
+            ExitMutation();
+        }
     }
 
     public async Task MarkPrintedAsync(long id, CancellationToken ct = default)
@@ -549,19 +582,46 @@ public sealed class CorrespondenceViewModel : PageViewModel, IPageActivation
             throw UnsupportedPilotWrite();
         }
 
-        using IDisposable busy = BeginBusy();
-        if (IsPilotMode && _pilotReader is not null)
+        if (!TryEnterMutation())
         {
-            await _pilotReader.MarkPrintedAsync(id, SchoolYear, ct).ConfigureAwait(true);
-            StatusMessage = "تم تسجيل المراسلة كمطبوعة.";
-            await RefreshAsync(ct).ConfigureAwait(true);
+            return;
         }
-        else
+
+        try
         {
-            await _service!.MarkPrintedAsync(id, SchoolYear, ct).ConfigureAwait(true);
-            StatusMessage = "تم تسجيل المراسلة كمطبوعة.";
-            Letters = await _service.ListByYearAsync(SchoolYear, ct).ConfigureAwait(true);
-            RebuildCandidates();
+            using IDisposable busy = BeginBusy();
+            if (IsPilotMode && _pilotReader is not null)
+            {
+                AdoptPilotWriteToken();
+                try
+                {
+                    await _pilotReader.MarkPrintedAsync(id, SchoolYear, ct).ConfigureAwait(true);
+                }
+                catch (BusinessRuleException ex) when (ex.Code == "OPERATION_UNCONFIRMED")
+                {
+                    StatusMessage = ex.Message;
+                    throw;
+                }
+                catch (Exception ex) when (PilotIdempotentOperationRunner.IsUnresolvedOutcome(ex, ct.IsCancellationRequested))
+                {
+                    StatusMessage = "لم يتأكد تسجيل الطباعة. أعد المحاولة دون إرسال أمر طباعة جديد.";
+                    throw;
+                }
+
+                StatusMessage = "تم تسجيل المراسلة كمطبوعة.";
+                await RefreshAsync(ct).ConfigureAwait(true);
+            }
+            else
+            {
+                await _service!.MarkPrintedAsync(id, SchoolYear, ct).ConfigureAwait(true);
+                StatusMessage = "تم تسجيل المراسلة كمطبوعة.";
+                Letters = await _service.ListByYearAsync(SchoolYear, ct).ConfigureAwait(true);
+                RebuildCandidates();
+            }
+        }
+        finally
+        {
+            ExitMutation();
         }
     }
 
@@ -598,29 +658,43 @@ public sealed class CorrespondenceViewModel : PageViewModel, IPageActivation
             return;
         }
 
-        using IDisposable busy = BeginBusy();
-        using CancellationTokenSource linked =
-            CancellationTokenSource.CreateLinkedTokenSource(ct, PageToken);
-        CancellationToken token = linked.Token;
-        List<CorrespondenceLetter> drafts = batch.Letters
-            .Select(letter => new CorrespondenceLetter
-            {
-                StudentId = letter.StudentId,
-                StudentCode = letter.StudentCode,
-                LetterType = letter.LetterType,
-                LetterDate = letter.LetterDate,
-                TotalHours = letter.TotalHours,
-                SchoolYear = letter.SchoolYear,
-            })
-            .ToList();
-
-        if (IsPilotMode && _pilotReader is not null)
+        if (!TryEnterMutation())
         {
-            IReadOnlyList<long> ids = await _pilotReader.SaveBatchAsync(drafts, token).ConfigureAwait(true);
-            bool submitted = await _documents.PrintCorrespondenceAsync(batch, token).ConfigureAwait(true);
-            if (submitted)
+            return;
+        }
+
+        try
+        {
+            using IDisposable busy = BeginBusy();
+            using CancellationTokenSource linked =
+                CancellationTokenSource.CreateLinkedTokenSource(ct, PageToken);
+            CancellationToken token = linked.Token;
+            List<CorrespondenceLetter> drafts = batch.Letters
+                .Select(letter => new CorrespondenceLetter
+                {
+                    StudentId = letter.StudentId,
+                    StudentCode = letter.StudentCode,
+                    LetterType = letter.LetterType,
+                    LetterDate = letter.LetterDate,
+                    TotalHours = letter.TotalHours,
+                    SchoolYear = letter.SchoolYear,
+                })
+                .ToList();
+
+            if (IsPilotMode && _pilotReader is not null)
             {
-                await _pilotReader.MarkPrintedBatchAsync(SchoolYear, ids, token).ConfigureAwait(true);
+                await PrintPilotBatchAsync(drafts, batch, token).ConfigureAwait(true);
+                return;
+            }
+
+            IReadOnlyList<long> localIds = await _service!.SaveBatchAsync(drafts, token)
+                .ConfigureAwait(true);
+            bool localSubmitted = await _documents
+                .PrintCorrespondenceAsync(batch, token)
+                .ConfigureAwait(true);
+            if (localSubmitted)
+            {
+                await _service.MarkPrintedBatchAsync(localIds, SchoolYear, token).ConfigureAwait(true);
                 StatusMessage = $"تمت طباعة وتسجيل {batch.Letters.Count} مراسلة.";
             }
             else
@@ -628,27 +702,158 @@ public sealed class CorrespondenceViewModel : PageViewModel, IPageActivation
                 StatusMessage = $"حفظت {batch.Letters.Count} مراسلة كمسودة لأن الطباعة أُلغيت.";
             }
 
-            await RefreshAsync(token).ConfigureAwait(true);
+            Letters = await _service.ListByYearAsync(SchoolYear, token).ConfigureAwait(true);
+            RebuildCandidates();
+        }
+        finally
+        {
+            ExitMutation();
+        }
+    }
+
+    private bool TryEnterMutation() => Interlocked.CompareExchange(ref _mutationGate, 1, 0) == 0;
+
+    private void ExitMutation() => Interlocked.Exchange(ref _mutationGate, 0);
+
+    private async Task PrintPilotBatchAsync(
+        List<CorrespondenceLetter> drafts,
+        AbsenceCorrespondenceDocumentData batch,
+        CancellationToken token)
+    {
+        AdoptPilotWriteToken();
+        var client = _pilotSession?.RequireClient();
+        string? sessionToken = client?.SessionToken;
+        string? sessionYear = client?.SelectedSchoolYear;
+        string? sessionCycle = client?.ActiveCycleCode;
+        string year = SchoolYear;
+        void RequirePrintScope()
+        {
+            var current = _pilotSession?.RequireClient();
+            if (current?.SessionToken != sessionToken || current?.ActiveCycleCode != sessionCycle
+                || current?.SelectedSchoolYear != sessionYear || SchoolYear != year)
+            {
+                StatusMessage = "تغيرت الجلسة أو السنة أو السلك. تحقق من حالة الدفعة قبل متابعة الطباعة.";
+                throw new BusinessRuleException(StatusMessage, "PRINT_SCOPE_CHANGED");
+            }
+        }
+
+        string fingerprint = PilotIdempotentOperationRunner.ComputeFingerprint(
+            "correspondence.save-batch",
+            sessionCycle ?? Cycle ?? string.Empty,
+            year,
+            drafts);
+        if (_pilotPrintAccepted
+            && _pilotPrintIds is not null
+            && !string.Equals(_pilotPrintFingerprint, fingerprint, StringComparison.Ordinal))
+        {
+            throw new BusinessRuleException(
+                "لم يتأكد تسجيل طباعة الدفعة السابقة. أعد تسجيلها قبل طباعة دفعة أخرى.",
+                "OPERATION_UNCONFIRMED");
+        }
+
+        if (!string.Equals(_pilotPrintFingerprint, fingerprint, StringComparison.Ordinal))
+        {
+            _pilotPrintFingerprint = fingerprint;
+            _pilotPrintIds = null;
+            _pilotPrintAccepted = false;
+            _pilotPrintUnconfirmed = false;
+        }
+
+        if (_pilotPrintUnconfirmed)
+        {
+            throw new BusinessRuleException(
+                "لم تتأكد الطباعة ولن يُعاد إرسال أمرها تلقائيًا.",
+                "PRINT_UNCONFIRMED");
+        }
+
+        if (_pilotPrintIds is null)
+        {
+            try
+            {
+                _pilotPrintIds = await _pilotReader!.SaveBatchAsync(drafts, token).ConfigureAwait(true);
+            }
+            catch (BusinessRuleException ex) when (ex.Code == "OPERATION_UNCONFIRMED")
+            {
+                StatusMessage = ex.Message;
+                throw;
+            }
+            catch (Exception ex) when (PilotIdempotentOperationRunner.IsUnresolvedOutcome(ex, token.IsCancellationRequested))
+            {
+                StatusMessage = "لم يتأكد حفظ المراسلات. أعد المحاولة بنفس البيانات قبل الطباعة.";
+                throw;
+            }
+        }
+
+        RequirePrintScope();
+        if (!_pilotPrintAccepted)
+        {
+            bool submitted;
+            try
+            {
+                submitted = await _documents!.PrintCorrespondenceAsync(batch, token).ConfigureAwait(true);
+            }
+            catch (Exception ex)
+            {
+                _pilotPrintUnconfirmed = true;
+                StatusMessage = "لم تتأكد الطباعة ولن يُعاد إرسال أمرها تلقائيًا.";
+                throw new BusinessRuleException(StatusMessage, "PRINT_UNCONFIRMED", ex);
+            }
+
+            _pilotPrintAccepted = submitted;
+            RequirePrintScope();
+            if (!submitted)
+            {
+                StatusMessage = $"حفظت {batch.Letters.Count} مراسلة لأن الطباعة أُلغيت. لم يُسجَّل خروج ورق.";
+                await RefreshAsync(token).ConfigureAwait(true);
+                return;
+            }
+        }
+
+        try
+        {
+            await _pilotReader!.MarkPrintedBatchAsync(year, _pilotPrintIds, token).ConfigureAwait(true);
+        }
+        catch (BusinessRuleException ex) when (ex.Code == "OPERATION_UNCONFIRMED")
+        {
+            StatusMessage = ex.Message;
+            throw;
+        }
+        catch (Exception ex) when (PilotIdempotentOperationRunner.IsUnresolvedOutcome(ex, token.IsCancellationRequested))
+        {
+            StatusMessage = "سُلّم أمر الطباعة ولم يتأكد تسجيلها. أعد المحاولة لتسجيل الطباعة دون إعادة الإرسال.";
+            throw;
+        }
+
+        _pilotPrintFingerprint = null;
+        _pilotPrintIds = null;
+        _pilotPrintAccepted = false;
+        _pilotPrintUnconfirmed = false;
+        StatusMessage = $"سُجّلت طباعة {batch.Letters.Count} مراسلة بعد تأكيد مربع الحوار. خروج الورق من الطابعة غير مؤكد هنا.";
+        await RefreshAsync(token).ConfigureAwait(true);
+    }
+
+    private void AdoptPilotWriteToken()
+    {
+        if (_pilotSession is null)
+        {
             return;
         }
 
-        IReadOnlyList<long> localIds = await _service!.SaveBatchAsync(drafts, token)
-            .ConfigureAwait(true);
-        bool localSubmitted = await _documents
-            .PrintCorrespondenceAsync(batch, token)
-            .ConfigureAwait(true);
-        if (localSubmitted)
+        string? token = _pilotSession.RequireClient().SessionToken;
+        if (string.Equals(_pilotWriteToken, token, StringComparison.Ordinal))
         {
-            await _service.MarkPrintedBatchAsync(localIds, SchoolYear, token).ConfigureAwait(true);
-            StatusMessage = $"تمت طباعة وتسجيل {batch.Letters.Count} مراسلة.";
-        }
-        else
-        {
-            StatusMessage = $"حفظت {batch.Letters.Count} مراسلة كمسودة لأن الطباعة أُلغيت.";
+            return;
         }
 
-        Letters = await _service.ListByYearAsync(SchoolYear, token).ConfigureAwait(true);
-        RebuildCandidates();
+        if (_pilotWriteToken is not null)
+        {
+            _pilotPrintFingerprint = null;
+            _pilotPrintIds = null;
+            _pilotPrintAccepted = false;
+            _pilotPrintUnconfirmed = false;
+        }
+
+        _pilotWriteToken = token;
     }
 
     private void PopulateLevels()

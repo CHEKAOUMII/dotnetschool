@@ -56,7 +56,8 @@ public static class TimetableRedistributionEndpoints
         group.MapGet("/workspace", GetWorkspaceAsync);
         group.MapPost("/grade-impact", EvaluateGradeImpactAsync);
         group.MapPost("/save", SaveRedistributionAsync)
-            .WithMetadata(new IdempotencyMetadata(SaveCanonicalOperation, Capability.TimetableWrite, IdempotencyTransactionMode.Filter))
+            .WithMetadata(new IdempotencyMetadata(SaveCanonicalOperation, Capability.TimetableWrite,
+                IdempotencyTransactionMode.Filter, RequiredPage: RedistributionPageKey))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
 
         return group;

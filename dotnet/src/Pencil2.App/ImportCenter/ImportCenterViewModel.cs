@@ -83,7 +83,7 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
     private ImportCenterStateResponse? _lastServerState;
     private string? _pilotStageToken;
     private string? _pilotUploadId;
-    private string? _pendingCommitOperationId;
+    private readonly PilotImportCommitCoordinator _pilotCommitCoordinator = new();
 
     private readonly IAsyncRelayCommand _previewCommand;
     private readonly IAsyncRelayCommand _commitCommand;
@@ -157,7 +157,9 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         ISchoolCalendar? schoolCalendar = null,
         IMassarAbsenceIdentityProbe? absenceIdentityProbe = null,
         IImportCenterPilotGateway? pilotGateway = null,
-        PilotSessionState? pilotSession = null)
+        PilotSessionState? pilotSession = null,
+        IStudentAccessWorkbook? studentAccessWorkbook = null,
+        StudentAccessCodesHandoffStore? studentAccessHandoffStore = null)
         : base(errors)
     {
         _pipeline = pipeline;
@@ -194,12 +196,17 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         _schoolCalendar = schoolCalendar;
         _pilotGateway = pilotGateway;
         _pilotSession = pilotSession;
+        _studentAccessWorkbook = studentAccessWorkbook;
+        if (studentAccessHandoffStore is not null)
+        {
+            _studentAccessHandoff.ReplaceStore(studentAccessHandoffStore);
+        }
         ReopenSchoolYearCommand = GuardedCommand(ct => ChangeHistoricalYearStateAsync(reopen: true, ct));
         CloseSchoolYearCommand = GuardedCommand(ct => ChangeHistoricalYearStateAsync(reopen: false, ct));
 
         _previewCommand = GuardedCommand(
             ct => PreviewAsync(ct),
-            () => !IsBusy && (FilePath.Length > 0 || HasBatch || HasAbsenceBatch)
+            () => !IsBusy && !IsStudentAccessCodesCard && (FilePath.Length > 0 || HasBatch || HasAbsenceBatch)
                 && SelectedCard?.IsEnabled == true);
         PreviewCommand = _previewCommand;
         // H4: the view binds SelectCardCommand on every card; without it only the
@@ -210,12 +217,18 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
                 if (parameter is ImportTypeCardViewModel { IsEnabled: true } card)
                 {
                     SelectedCard = card;
+                    IsImportDialogOpen = card.IsEnabled;
                 }
 
                 return Task.CompletedTask;
             },
             parameter => !IsBusy && parameter is ImportTypeCardViewModel { IsEnabled: true });
         SelectCardCommand = _selectCardCommand;
+        OpenImportCommand = GuardedSyncCommand(
+            () => IsImportDialogOpen = true, () => !IsBusy && SelectedCard?.IsEnabled == true);
+        CloseImportCommand = GuardedSyncCommand(CloseImportDialog, () => !IsBusy);
+        ResetImportCommand = GuardedSyncCommand(ResetImportFile, () => !IsBusy && !IsBatchRunning && !IsAbsenceBatchRunning);
+        OpenStudentListCommand = GuardedCommand(OpenStudentListAsync, () => !IsBusy && !HasDepartedStudents);
         _commitCommand = GuardedCommand(ct => CommitAsync(ct), () => CanCommit);
         CommitCommand = _commitCommand;
         _pickFileCommand = GuardedSyncCommand(PickFile, () => !IsBusy && SelectedCard?.IsEnabled == true);
@@ -225,9 +238,9 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
             () => !IsBusy && CanClearSelectedCard);
         ClearCommand = _clearCommand;
         _exportReportCommand = GuardedSyncCommand(
-            ExportReport, () => Review is not null && Review.Rejects.Count > 0);
+            ExportReport, () => BuildCurrentReport()?.HasRejects == true);
         ExportReportCommand = _exportReportCommand;
-        _copyReportCommand = GuardedSyncCommand(CopyReport, () => Review is not null);
+        _copyReportCommand = GuardedSyncCommand(CopyReport, () => BuildCurrentReport() is not null);
         CopyReportCommand = _copyReportCommand;
         _applyDepartedStatusCommand = GuardedCommand(
             ct => ApplyDepartedStatusAsync(ct), () => !IsBusy && DepartedStudents.Count > 0);
@@ -244,6 +257,7 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         InitializeAbsenceBatchCommands();
         InitializeFetMappingCommands();
         InitializeCards();
+        InitializeStudentAccessCodesCommands();
     }
 
     /// <summary>Called by the shell each time the page is shown.</summary>
@@ -252,8 +266,11 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         await RefreshStateAsync(ct).ConfigureAwait(true);
     }
 
-    public object? NavigationParameter => _requestedKind;
-    public bool IsContextualImport => _requestedKind.HasValue;
+    public object? NavigationParameter =>
+        _isStudentAccessContextual && _studentAccessHandoff.CurrentId is Guid id
+            ? new StudentAccessCodesNavigationRequest(id)
+            : _requestedKind;
+    public bool IsContextualImport => _requestedKind.HasValue || _isStudentAccessContextual;
     public string PageTitle => IsContextualImport && SelectedCard is { } card
         ? _localizer.GetString("Import_ContextTitle", card.Title)
         : _localizer.GetString("Nav.settings-imports");
@@ -261,16 +278,33 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
 
     public void SetNavigationParameter(object? parameter)
     {
+        if (parameter is StudentAccessCodesNavigationRequest request)
+        {
+            _requestedKind = null;
+            _isStudentAccessContextual = true;
+            _studentAccessHandoff.Adopt(request.HandoffId);
+            FilePath = string.Empty;
+            SelectedCard = StudentAccessCodesCard;
+            IsImportDialogOpen = StudentAccessCodesCard is not null;
+            OnPropertyChanged(nameof(IsContextualImport));
+            OnPropertyChanged(nameof(PageTitle));
+            OnPropertyChanged(nameof(IsClearVisible));
+            _returnToSourceCommand.NotifyCanExecuteChanged();
+            return;
+        }
+
         ImportKind? kind = parameter is ImportKind requested ? requested : null;
-        if (_requestedKind == kind)
+        if (!_isStudentAccessContextual && _requestedKind == kind)
         {
             return;
         }
 
+        ResetStudentAccessContext();
         var card = kind.HasValue ? Cards.FirstOrDefault(c => c.Kind == kind.Value) : null;
         _requestedKind = kind;
         FilePath = string.Empty;
         SelectedCard = kind.HasValue ? card : Cards.FirstOrDefault();
+        IsImportDialogOpen = card?.IsEnabled == true;
         OnPropertyChanged(nameof(IsContextualImport));
         OnPropertyChanged(nameof(PageTitle));
         OnPropertyChanged(nameof(IsClearVisible));
@@ -281,6 +315,8 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
     {
         if (_navigation?.CurrentViewModel == this)
         {
+            // Going back without viewing cancels a pending access-codes hand-off.
+            ClearStudentAccessLoad();
             await _navigation.GoBackAsync(ct).ConfigureAwait(true);
         }
     }
@@ -297,16 +333,34 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         switch (e.PropertyName)
         {
             case nameof(SelectedCard):
+                OpenImportCommand.NotifyCanExecuteChanged();
                 _previewCommand.NotifyCanExecuteChanged();
                 _pickFileCommand.NotifyCanExecuteChanged();
                 _clearCommand.NotifyCanExecuteChanged();
                 _loadFilesCommand.NotifyCanExecuteChanged();
                 _chooseFolderCommand.NotifyCanExecuteChanged();
+                NotifyStudentAccessCommands();
                 break;
             case nameof(FilePath):
             case nameof(HasBatch):
             case nameof(HasAbsenceBatch):
                 _previewCommand.NotifyCanExecuteChanged();
+                NotifyImportCompletionChanged();
+                break;
+            case nameof(IsBatchRunning):
+            case nameof(IsAbsenceBatchRunning):
+                ResetImportCommand.NotifyCanExecuteChanged();
+                NotifyImportCompletionChanged();
+                break;
+            case nameof(BatchNotice):
+            case nameof(BatchReadyCount):
+            case nameof(BatchPendingCount):
+            case nameof(BatchCommittedCount):
+            case nameof(AbsenceBatchToast):
+            case nameof(AbsenceBatchSummary):
+            case nameof(HasStudentAccessResult):
+            case nameof(StudentAccessResultText):
+                NotifyImportCompletionChanged();
                 break;
             case nameof(CanCommit):
                 _commitCommand.NotifyCanExecuteChanged();
@@ -319,6 +373,7 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
                 _copyReportCommand.NotifyCanExecuteChanged();
                 break;
             case nameof(HasDepartedStudents):
+                OpenStudentListCommand.NotifyCanExecuteChanged();
                 _applyDepartedStatusCommand.NotifyCanExecuteChanged();
                 _skipDepartedCommand.NotifyCanExecuteChanged();
                 break;
@@ -334,6 +389,10 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         _returnToSourceCommand.NotifyCanExecuteChanged();
         _previewCommand.NotifyCanExecuteChanged();
         _selectCardCommand.NotifyCanExecuteChanged();
+        OpenImportCommand.NotifyCanExecuteChanged();
+        CloseImportCommand.NotifyCanExecuteChanged();
+        ResetImportCommand.NotifyCanExecuteChanged();
+        OpenStudentListCommand.NotifyCanExecuteChanged();
         _commitCommand.NotifyCanExecuteChanged();
         _pickFileCommand.NotifyCanExecuteChanged();
         _clearCommand.NotifyCanExecuteChanged();
@@ -346,6 +405,7 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         _loadAbsencesBatchCommand?.NotifyCanExecuteChanged();
         _clearAbsenceBatchCommand?.NotifyCanExecuteChanged();
         NotifyFetMappingCommands();
+        NotifyStudentAccessCommands();
     }
 
     public ObservableCollection<ImportTypeCardViewModel> Cards { get; } = new();
@@ -376,6 +436,9 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         {
             if (SetProperty(ref _selectedCard, value))
             {
+                IsImportDialogOpen = false;
+                FilePath = string.Empty;
+                RejectFilter = string.Empty;
                 foreach (var c in Cards)
                 {
                     c.IsSelected = (c == value);
@@ -394,6 +457,8 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
                 OnPropertyChanged(nameof(IsAbsencesCard));
                 OnPropertyChanged(nameof(CanBatchAbsences));
                 OnPropertyChanged(nameof(IsClearVisible));
+                OnPropertyChanged(nameof(IsStudentAccessCodesCard));
+                ClearStudentAccessResultOnly();
                 NotifyStudentRosterScopeChanged();
             }
         }
@@ -439,6 +504,11 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         {
             if (SetProperty(ref _review, value))
             {
+                if (value is null)
+                {
+                    ImportResult = null;
+                    _committedImportResult = null;
+                }
                 OnPropertyChanged(nameof(HasReview));
                 // The single-file commit button binds to IsSingleReview, which derives from Review.
                 OnPropertyChanged(nameof(IsSingleReview));
@@ -488,7 +558,9 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         bool hadPilotStage = !string.IsNullOrWhiteSpace(_pilotStageToken);
         _pilotStageToken = null;
         _pilotUploadId = null;
-        _pendingCommitOperationId = null;
+        _pilotCommitCoordinator.ClearPending();
+        IsCommitOutcomeUncertain = false;
+        _committedImportResult = null;
         ImportStageToken? token = _stageToken;
         _stageToken = null;
         if (token is not null)
@@ -701,7 +773,7 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
 
     public bool CanCommit => !IsBusy && CanCommitCore;
 
-    private bool CanCommitCore => !HasBatch &&
+    private bool CanCommitCore => !HasBatch && SelectedCard?.Kind is not null &&
                                   (IsPilotMode ? !string.IsNullOrWhiteSpace(_pilotStageToken) : _stageToken is not null) &&
                                   CanWrite &&
                                   Review?.CanCommit == true &&
@@ -709,6 +781,10 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
                                   (!IsStaleFileWarningVisible || AcknowledgeStaleFile);
 
     public ICommand PreviewCommand { get; }
+    public IRelayCommand OpenImportCommand { get; }
+    public IRelayCommand CloseImportCommand { get; }
+    public IRelayCommand ResetImportCommand { get; }
+    public IAsyncRelayCommand OpenStudentListCommand { get; }
     public ICommand SelectCardCommand { get; }
     public ICommand CommitCommand { get; }
     public ICommand PickFileCommand { get; }
@@ -815,7 +891,20 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
             fileFilter: "Excel (*.xlsx;*.xls)|*.xlsx;*.xls",
             localizer: _localizer));
 
+        Cards.Add(new ImportTypeCardViewModel(
+            kind: null,
+            order: 10,
+            title: LocalizeCardText("Import_Card_StudentAccessCodes_Title", "القنّ السري للتلاميذ"),
+            description: LocalizeCardText("Import_Card_StudentAccessCodes_Desc",
+                "تحميل ملفات مسار الخاصة بأقنان ولوج التلاميذ لعرض لوائحها وبطاقاتها"),
+            iconKey: "AccountKey",
+            fileFilter: "Excel (*.xlsx;*.xls)|*.xlsx;*.xls",
+            localizer: _localizer,
+            recordCountLabel: " تلميذ",
+            isStudentAccessCodes: true));
+
         ApplyCommitterAvailability();
+        RefreshStudentAccessCardState();
         SelectedCard = Cards.FirstOrDefault();
     }
 
@@ -832,7 +921,12 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
     {
         foreach (ImportTypeCardViewModel card in Cards)
         {
-            if (!HasCommitter(card.Kind))
+            if (card.IsStudentAccessCodes)
+            {
+                continue;
+            }
+
+            if (!HasCommitter(card.Kind!.Value))
             {
                 card.IsEnabled = false;
                 card.DisabledReason ??= _localizer.GetString("Import_Error_IMPORT_UNAVAILABLE");
@@ -849,6 +943,10 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         if (!await TryBuildDestinationContextAsync(revision, ct).ConfigureAwait(true)
             || revision != _destinationRevision)
         {
+            if (revision == _destinationRevision && _studentAccessWorkbook is not null)
+            {
+                RefreshStudentAccessCardState();
+            }
             return;
         }
 
@@ -886,6 +984,7 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
     {
         _pipeline.InvalidatePendingStages();
         DiscardSingleStage();
+        ClearStudentAccessResultOnly();
         ClearBatch();
         ClearAbsenceBatch();
 
@@ -1217,6 +1316,7 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         }
 
         ApplyCommitterAvailability();
+        RefreshStudentAccessCardState();
 
         RecommendedCard = Cards.FirstOrDefault(card =>
             card.IsEnabled && card.Status == ImportCardStatus.NotImported
@@ -1338,6 +1438,7 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         }
 
         ApplyCommitterAvailability();
+        RefreshStudentAccessCardState();
 
         RecommendedCard = Cards.FirstOrDefault(card =>
             card.IsEnabled && card.Status == ImportCardStatus.NotImported
@@ -1757,6 +1858,12 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
 
     private void PickFile()
     {
+        if (IsStudentAccessCodesCard)
+        {
+            _pickStudentAccessFilesCommand.Execute(null);
+            return;
+        }
+
         bool batch = !IsPilotMode && (CanBatchGrades || IsAbsencesCard);
         var dlg = new OpenFileDialog
         {
@@ -1802,6 +1909,12 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
     {
         if (files is null || files.Length == 0 || SelectedCard?.IsEnabled != true)
         {
+            return;
+        }
+
+        if (IsStudentAccessCodesCard)
+        {
+            HandleStudentAccessFileDrop(files);
             return;
         }
 
@@ -1858,9 +1971,16 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
             return;
         }
 
+        if (selectedCard.IsStudentAccessCodes)
+        {
+            await LoadStudentAccessFilesAsync(
+                filePath.Length > 0 ? [filePath] : [], ct).ConfigureAwait(true);
+            return;
+        }
+
         if (IsPilotMode)
         {
-            await PreviewPilotAsync(selectedCard.Kind, filePath, ct).ConfigureAwait(true);
+            await PreviewPilotAsync(selectedCard.Kind!.Value, filePath, ct).ConfigureAwait(true);
             return;
         }
 
@@ -1894,7 +2014,7 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
             ClearAbsenceBatch();
         }
 
-        ImportKind previewKind = selectedCard.Kind;
+        ImportKind previewKind = selectedCard.Kind!.Value;
         ImportContext previewContext = Context;
         DiscardSingleStage();
         long previewRevision = _singlePreviewRevision;
@@ -2100,7 +2220,8 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
             {
                 _pilotStageToken = review.CanCommit ? preview.StageToken : null;
                 _pilotUploadId = review.CanCommit ? preview.UploadId : null;
-                _pendingCommitOperationId = null;
+                _pilotCommitCoordinator.ClearPending();
+                IsCommitOutcomeUncertain = false;
                 Review = review;
 
                 foreach (RowReject r in review.Rejects)
@@ -2131,7 +2252,8 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
             {
                 _pilotStageToken = null;
                 _pilotUploadId = null;
-                _pendingCommitOperationId = null;
+                _pilotCommitCoordinator.ClearPending();
+                IsCommitOutcomeUncertain = false;
                 Review = null;
                 StatusKey = "Import_Failed";
                 FailureMessage = LocalizeFailure(failure);
@@ -2143,7 +2265,8 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
             {
                 _pilotStageToken = null;
                 _pilotUploadId = null;
-                _pendingCommitOperationId = null;
+                _pilotCommitCoordinator.ClearPending();
+                IsCommitOutcomeUncertain = false;
                 if (ex is Pencil2ApiException apiEx)
                 {
                     StatusKey = "Import_Failed";
@@ -2210,12 +2333,12 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
             return;
         }
 
-        if (_committingSingle || SelectedCard is null || Review is null || _stageToken is null || !CanCommitCore)
+        if (_committingSingle || SelectedCard?.Kind is null || Review is null || _stageToken is null || !CanCommitCore)
         {
             return;
         }
 
-        ImportKind committedKind = SelectedCard.Kind;
+        ImportKind committedKind = SelectedCard.Kind!.Value;
         ImportReviewReport committedReview = Review;
         ImportStageToken stageToken = _stageToken;
         string committedFilePath = FilePath;
@@ -2248,7 +2371,15 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
                 ChangesConfirmed = false;
                 StatusKey = "Import_Committed";
                 FailureMessage = null;
-                _prompts.Toast(_localizer.GetString("Import_Committed"));
+                RecordCommittedResult(result);
+                if (IsImportDialogOpen)
+                {
+                    ImportResult = result;
+                }
+                else
+                {
+                    _prompts.Toast(_localizer.GetString("Import_Committed"));
+                }
 
                 // The import is already saved: a failed count/mapping refresh must
                 // never turn the success into a failure message.
@@ -2257,7 +2388,7 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
                 {
                     StatusKey = "Import_Committed";
                     FailureMessage = null;
-                    returnToSource = IsContextualImport
+                    returnToSource = IsContextualImport && !IsImportDialogOpen
                         && !ReviewHasStudentRosterExclusions(committedReview)
                         && result.SaveState == ImportSaveState.FullySaved
                         && result.Rejects.Count == 0
@@ -2313,9 +2444,61 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         }
     }
 
+    /// <summary>
+    /// Request identity for a staged pilot commit. The coordinator reuses
+    /// the pending operation id only while this fingerprint is unchanged, so
+    /// changed input, a different confirmation, another destination, or
+    /// another session scope always gets a fresh id.
+    /// </summary>
+    private string BuildPilotCommitFingerprint(
+        string stageToken,
+        string? uploadId,
+        ImportKind kind,
+        bool changesConfirmed,
+        bool acknowledgeStaleFile,
+        ImportContext context)
+    {
+        string sessionStamp = string.Empty;
+        try
+        {
+            PilotSessionState.RequestScope? scope = _pilotSession?.CaptureScope();
+            if (scope is not null)
+            {
+                sessionStamp = PilotImportCommitCoordinator.Fingerprint(
+                    scope.Token, scope.CycleCode, scope.SchoolYear);
+            }
+        }
+        catch (AuthorizationException)
+        {
+            // No pilot session scope: the actor/context parts still apply.
+        }
+
+        long actorId = 0;
+        try
+        {
+            actorId = _actorProvider.Current.UserId;
+        }
+        catch (AuthorizationException)
+        {
+            // No session yet: the remaining parts still scope the identity.
+        }
+
+        return PilotImportCommitCoordinator.Fingerprint(
+            stageToken,
+            uploadId,
+            kind.ToString(),
+            changesConfirmed ? "1" : "0",
+            acknowledgeStaleFile ? "1" : "0",
+            context.SchoolYear,
+            context.CycleCode,
+            context.InstitutionCode,
+            actorId.ToString(CultureInfo.InvariantCulture),
+            sessionStamp);
+    }
+
     private async Task CommitPilotAsync(CancellationToken ct)
     {
-        if (_committingSingle || SelectedCard is null || Review is null || string.IsNullOrWhiteSpace(_pilotStageToken) || !CanCommitCore)
+        if (_committingSingle || SelectedCard?.Kind is null || Review is null || string.IsNullOrWhiteSpace(_pilotStageToken) || !CanCommitCore)
         {
             return;
         }
@@ -2326,7 +2509,7 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
             return;
         }
 
-        ImportKind committedKind = SelectedCard.Kind;
+        ImportKind committedKind = SelectedCard.Kind!.Value;
         ImportReviewReport committedReview = Review;
         string stageToken = _pilotStageToken!;
         string? uploadId = _pilotUploadId;
@@ -2339,7 +2522,8 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         bool returnToSource = false;
         _committingSingle = true;
         using IDisposable busy = BeginBusy();
-        string operationId = _pendingCommitOperationId ??= Guid.NewGuid().ToString("N");
+        string operationId = _pilotCommitCoordinator.GetOrCreateOperationId(
+            BuildPilotCommitFingerprint(stageToken, uploadId, committedKind, ChangesConfirmed, AcknowledgeStaleFile, committedContext));
         try
         {
             ImportCenterCommitOutcome outcome = await _pilotGateway.CommitAsync(
@@ -2361,7 +2545,8 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
             if (outcome.Commit is { } commitResponse)
             {
                 ImportCommitResult result = commitResponse.Result;
-                _pendingCommitOperationId = null;
+                _pilotCommitCoordinator.MarkDefinitiveOutcome();
+                IsCommitOutcomeUncertain = false;
                 _pilotStageToken = null;
                 _pilotUploadId = null;
                 if (Review is not null)
@@ -2372,7 +2557,15 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
                 ChangesConfirmed = false;
                 StatusKey = "Import_Committed";
                 FailureMessage = null;
-                _prompts.Toast(_localizer.GetString("Import_Committed"));
+                RecordCommittedResult(result);
+                if (IsImportDialogOpen)
+                {
+                    ImportResult = result;
+                }
+                else
+                {
+                    _prompts.Toast(_localizer.GetString("Import_Committed"));
+                }
 
                 _lastServerState = null;
                 try
@@ -2407,7 +2600,7 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
 
                     StatusKey = "Import_Committed";
                     FailureMessage = null;
-                    returnToSource = IsContextualImport
+                    returnToSource = IsContextualImport && !IsImportDialogOpen
                         && !ReviewHasStudentRosterExclusions(committedReview)
                         && result.SaveState == ImportSaveState.FullySaved
                         && result.Rejects.Count == 0
@@ -2419,15 +2612,23 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
             }
             else if (outcome.Failure is { } failure)
             {
-                _pendingCommitOperationId = null;
-                _pilotStageToken = null;
-                _pilotUploadId = null;
-                if (Review is not null)
+                // An outcome the server could not decide keeps the operation
+                // id, stage, and confirmation flags for a manual replay.
+                PilotCommitFailureDisposition disposition =
+                    _pilotCommitCoordinator.ApplyFailureOutcome(failure.OutcomeConfirmed);
+                IsCommitOutcomeUncertain = disposition == PilotCommitFailureDisposition.RetainedUncertain;
+                if (disposition == PilotCommitFailureDisposition.ClearedDefinitive)
                 {
-                    Review = Review with { CanCommit = false };
+                    _pilotStageToken = null;
+                    _pilotUploadId = null;
+                    if (Review is not null)
+                    {
+                        Review = Review with { CanCommit = false };
+                    }
+
+                    ChangesConfirmed = false;
                 }
 
-                ChangesConfirmed = false;
                 ImportBatchStatus? batchStatus = await ReadAttemptStatusAsync(failure, ct).ConfigureAwait(true);
                 if (!IsCurrentCommit() || ct.IsCancellationRequested)
                 {
@@ -2448,9 +2649,16 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
             {
                 if (ex is Pencil2ApiException apiEx)
                 {
-                    if ((int)apiEx.StatusCode is >= 400 and < 500)
+                    // Shared runner classification: retryable failures (5xx,
+                    // 408, 409 OPERATION_IN_FLIGHT, DB_BUSY) retain the
+                    // operation id, stage, and confirmations as uncertain;
+                    // a payload mismatch clears only the id; a permanent
+                    // failure clears the staged preview as before.
+                    PilotCommitFailureDisposition disposition =
+                        _pilotCommitCoordinator.ApplyException(apiEx);
+                    IsCommitOutcomeUncertain = disposition == PilotCommitFailureDisposition.RetainedUncertain;
+                    if (disposition == PilotCommitFailureDisposition.ClearedDefinitive)
                     {
-                        _pendingCommitOperationId = null;
                         _pilotStageToken = null;
                         _pilotUploadId = null;
                         if (Review is not null)
@@ -2467,6 +2675,9 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
                 }
                 else
                 {
+                    PilotCommitFailureDisposition disposition =
+                        _pilotCommitCoordinator.ApplyException(ex);
+                    IsCommitOutcomeUncertain = disposition == PilotCommitFailureDisposition.RetainedUncertain;
                     UserError error = DescribeError(ex);
                     if (error.Kind != ErrorKind.Cancelled)
                     {
@@ -2712,6 +2923,43 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         UnmappableCodes.Clear();
     }
 
+    /// <summary>
+    /// The one effective report for the current review: preview data before a
+    /// commit, the authoritative commit result after one (a selected committed
+    /// batch file contributes its own result). Dialog list, clipboard, CSV,
+    /// and command availability all read this.
+    /// </summary>
+    private ImportReportData? BuildCurrentReport() =>
+        ImportReportBuilder.From(Review, SelectedBatchFile?.Result ?? _committedImportResult);
+
+    /// <summary>
+    /// Records a successful commit outcome and switches the on-screen reject
+    /// list to the actual rejects (including persistence-time rejects that
+    /// followed a clean preview). Preview warnings stay in
+    /// <see cref="ReviewWarnings"/> untouched.
+    /// </summary>
+    private void RecordCommittedResult(ImportCommitResult result)
+    {
+        _committedImportResult = result;
+        RefreshReportRejectList();
+    }
+
+    private void RefreshReportRejectList()
+    {
+        Rejects.Clear();
+        ImportReportData? report = BuildCurrentReport();
+        if (report is not null)
+        {
+            foreach (RowReject reject in report.Rejects)
+            {
+                Rejects.Add(reject);
+            }
+        }
+
+        ApplyRejectFilter();
+        NotifyImportCompletionChanged();
+    }
+
     private void ApplyRejectFilter()
     {
         FilteredRejects.Clear();
@@ -2731,7 +2979,8 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
 
     private void ExportReport()
     {
-        if (Review is null)
+        ImportReportData? report = BuildCurrentReport();
+        if (report is null)
         {
             return;
         }
@@ -2742,44 +2991,10 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
 
         if (!string.IsNullOrEmpty(fileName))
         {
-            var sb = new StringBuilder();
-            sb.AppendLine(string.Join(
-                ",",
-                CsvField(_localizer.GetString("Import_Report_Header_Row")),
-                CsvField(_localizer.GetString("Import_Report_Header_Assessment")),
-                CsvField(_localizer.GetString("Import_Report_Header_Code")),
-                CsvField(_localizer.GetString("Import_Report_Header_Detail"))));
-            foreach (var r in Review.Rejects.Concat(Review.Warnings))
-            {
-                sb.AppendLine(string.Join(
-                    ",",
-                    r.RowNumber.ToString(CultureInfo.InvariantCulture),
-                    CsvField(AssessmentLabel(r)),
-                    CsvField(r.Code),
-                    CsvField(r.Detail)));
-            }
-            File.WriteAllText(fileName, sb.ToString(), Encoding.UTF8);
+            File.WriteAllText(fileName, report.ToCsv(_localizer.GetString), Encoding.UTF8);
             _prompts.Toast("تم حفظ التقرير بنجاح.");
         }
     }
-
-    /// <summary>
-    /// Excel row numbers are already carried by <see cref="RowReject.RowNumber"/>;
-    /// the assessment column names the cell's assessment for grade rejects (R8.5).
-    /// </summary>
-    private static string AssessmentLabel(RowReject reject)
-    {
-        string field = (reject.Field ?? string.Empty).Trim();
-        if (field.Length == 0)
-        {
-            return string.Empty;
-        }
-
-        return NotesCcAssessments.ResolveCode(field)?.HeaderAr ?? field;
-    }
-
-    private static string CsvField(string? value) =>
-        $"\"{(value ?? string.Empty).Replace("\"", "\"\"")}\"";
 
     private static string? PromptSaveFilePath()
     {
@@ -2793,45 +3008,15 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
 
     private void CopyReport()
     {
-        if (Review is null)
+        ImportReportData? report = BuildCurrentReport();
+        if (report is null)
         {
             return;
         }
 
-        var sb = new StringBuilder();
-        sb.AppendLine(CultureInfo.InvariantCulture, $"ملف الاستيراد: {Review.FileName}");
-        sb.AppendLine(CultureInfo.InvariantCulture, $"إجمالي الصفوف: {Review.TotalRows}");
-        sb.AppendLine(CultureInfo.InvariantCulture, $"الصفوف الصالحة: {Review.ValidRows}");
-        sb.AppendLine(CultureInfo.InvariantCulture, $"الصفوف المرفوضة: {Review.Rejects.Count}");
-        sb.AppendLine(CultureInfo.InvariantCulture, $"التنبيهات: {Review.Warnings.Count}");
-        if (StudentRosterExclusionMessages is { Count: > 0 } exclusions)
-        {
-            sb.AppendLine();
-            foreach (string message in exclusions)
-            {
-                sb.AppendLine(message);
-            }
-        }
-
-        sb.AppendLine();
-        sb.AppendLine("الأخطاء والصفوف المرفوضة:");
-        foreach (var r in Review.Rejects)
-        {
-            string assessment = AssessmentLabel(r);
-            string tag = assessment.Length > 0 ? $" [{assessment}]" : string.Empty;
-            sb.AppendLine(CultureInfo.InvariantCulture, $"الصف {r.RowNumber}{tag}: [{r.Code}] {r.Detail}");
-        }
-
-        sb.AppendLine();
-        sb.AppendLine("التنبيهات:");
-        foreach (var warning in Review.Warnings)
-        {
-            sb.AppendLine(CultureInfo.InvariantCulture, $"[{warning.Code}] {warning.Detail}");
-        }
-
         try
         {
-            Clipboard.SetText(sb.ToString());
+            Clipboard.SetText(report.ToClipboardText(StudentRosterExclusionMessages));
             _prompts.Toast("تم نسخ ملخص التقرير للحافظة.");
         }
         catch (System.Runtime.InteropServices.COMException)

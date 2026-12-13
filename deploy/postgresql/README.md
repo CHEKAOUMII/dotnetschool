@@ -9,6 +9,8 @@ Deployment scaffold for **Pencil2** targeting **Ubuntu Server in Oracle Cloud In
 
 ## 1. Architecture Overview
 
+See the [Arabic technical monitoring guide](monitoring.ar.md) for the separate operator login, read-only evidence, and independent outage monitor. Monitoring is optional for school operations.
+
 | Component | Container | Network(s) | Purpose |
 | :--- | :--- | :--- | :--- |
 | PostgreSQL 19 (`postgres:19.0-alpine`) | `pencil2-postgres` | `pencil2_internal` (`internal: true`) | Primary database initialized with `--locale=C --encoding=UTF8` (`LC_COLLATE=C` for deterministic roster ordering) |
@@ -212,6 +214,21 @@ recipient only. Run `verify-restore.sh` on an isolated host with the private
 key mounted transiently, and remove that host access/key material when the
 drill completes.
 
+For the recovery drill's local inventory, run this on the backup host from the
+deployment directory as an operator with read access to the backup directory.
+
+```bash
+sudo bash scripts/check-backup.sh --database pencil2
+```
+
+Supply the deployed database name and use `--backup-dir` if it differs from
+`/var/backups/pencil2`. The check reports timer state and next run, the service
+result, and the newest local archive's age and SHA-256 match. The default local
+age limit is 25 hours to allow for daily timer jitter. Set `--max-age-hours` to
+override it. Exit codes are `0` for a local pass, `1` for a failed check, and `2`
+for unavailable evidence or invalid usage. The check reads no deployment secrets.
+A local pass cannot prove a recent offsite copy or a successful restore.
+
 ---
 
 ## 6. RPO Trade-offs: `pg_dump` (24h) vs. WAL Archiving (Minute-Level)
@@ -226,6 +243,11 @@ When ready for minute-level RPO, add `pgBackRest` with `archive_mode=on` pushing
 ---
 
 ## 7. OCI Always Free Precautions & Outage Runbook
+
+See the [Arabic office connectivity check and standby onboarding guide](standby-onboarding.ar.md)
+for the planned second cloud host and school LAN host. Both are pending provisioning.
+The [PowerShell 7 probe](Test-NibrasAvailability.ps1) reads the existing HTTPS
+endpoints without changing routing. It cannot authorize a promotion.
 
 Oracle Cloud Always Free resources carry operational risks (idle compute reclamation policies, unexpected host reboots, or tenancy suspension). Mitigations:
 

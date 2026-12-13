@@ -101,6 +101,132 @@ public sealed class StudentMovementCommandTests
         Assert.Empty(repo.Movements);
     }
 
+    /// <summary>Existing history for student 5, as if recorded earlier in prior sessions.</summary>
+    private static StudentMovement Existing(
+        int id, MovementType type, string date, string? toSection = null,
+        string schoolYear = "2025/2026", string cycleCode = "C") => new()
+    {
+        Id = id,
+        StudentId = 5,
+        MovementType = type,
+        ToSection = toSection,
+        MovementDate = DateOnly.Parse(date, System.Globalization.CultureInfo.InvariantCulture),
+        SchoolYear = schoolYear,
+        CycleCode = cycleCode,
+    };
+
+    private static StudentCommandService CreateCommands(RecordingStudentRepository repo) =>
+        new(repo, new StubActorProvider(Admin), new RecordingUnitOfWork(), clock: CurrentYearClock());
+
+    [Fact]
+    public async Task OlderDepartureAfterNewerArrivalStaysInHistoryWithoutDeactivatingTheStudent()
+    {
+        RecordingStudentRepository repo = new();
+        repo.ExistingMovements.Add(Existing(1, MovementType.Arrival, "2025-11-10"));
+        StudentCommandService commands = CreateCommands(repo);
+
+        await commands.AddMovementAsync(
+            new AddMovementRequest("M1", "departure", null, null, "2025-10-05", null, "2025/2026"));
+
+        Assert.Single(repo.Movements);
+        Assert.Empty(repo.StatusUpdates);
+    }
+
+    [Fact]
+    public async Task NewerDepartureAfterOlderArrivalDeactivatesTheStudent()
+    {
+        RecordingStudentRepository repo = new();
+        repo.ExistingMovements.Add(Existing(1, MovementType.Arrival, "2025-10-05"));
+        StudentCommandService commands = CreateCommands(repo);
+
+        await commands.AddMovementAsync(
+            new AddMovementRequest("M1", "departure", null, null, "2025-11-10", null, "2025/2026"));
+
+        Assert.Equal([(5L, "C", StudentStatus.Inactive)], repo.StatusUpdates);
+    }
+
+    [Fact]
+    public async Task SameDayDepartureRecordedAfterArrivalWinsThroughItsHigherId()
+    {
+        RecordingStudentRepository repo = new();
+        repo.ExistingMovements.Add(Existing(7, MovementType.Arrival, "2025-11-10"));
+        StudentCommandService commands = CreateCommands(repo);
+
+        await commands.AddMovementAsync(
+            new AddMovementRequest("M1", "departure", null, null, "2025-11-10", null, "2025/2026"));
+
+        Assert.Equal([(5L, "C", StudentStatus.Inactive)], repo.StatusUpdates);
+    }
+
+    [Fact]
+    public async Task SameDayArrivalRecordedAfterDepartureWinsThroughItsHigherId()
+    {
+        RecordingStudentRepository repo = new();
+        repo.ExistingMovements.Add(Existing(7, MovementType.Departure, "2025-11-10"));
+        StudentCommandService commands = CreateCommands(repo);
+
+        await commands.AddMovementAsync(
+            new AddMovementRequest("M1", "arrival", null, null, "2025-11-10", null, "2025/2026"));
+
+        Assert.Equal([(5L, "C", StudentStatus.Active)], repo.StatusUpdates);
+    }
+
+    [Fact]
+    public async Task OlderInternalMoveAfterNewerInternalMoveKeepsTheLaterSection()
+    {
+        RecordingStudentRepository repo = new();
+        repo.ExistingMovements.Add(Existing(1, MovementType.Internal, "2025-11-10", toSection: "S3"));
+        StudentCommandService commands = CreateCommands(repo);
+
+        await commands.AddMovementAsync(
+            new AddMovementRequest("M1", "internal", "S3", "S2", "2025-10-05", null, "2025/2026"));
+
+        Assert.Single(repo.Movements);
+        Assert.Empty(repo.SectionUpdates);
+    }
+
+    [Fact]
+    public async Task OlderInternalMoveStillAppliesWhenOnlyALaterStatusEventExists()
+    {
+        RecordingStudentRepository repo = new();
+        repo.ExistingMovements.Add(Existing(1, MovementType.Arrival, "2025-11-10"));
+        StudentCommandService commands = CreateCommands(repo);
+
+        await commands.AddMovementAsync(
+            new AddMovementRequest("M1", "internal", "S1", "S2", "2025-10-05", null, "2025/2026"));
+
+        Assert.Equal([(5L, "C", "S2")], repo.SectionUpdates);
+        Assert.Empty(repo.StatusUpdates);
+    }
+
+    [Fact]
+    public async Task OlderDepartureStillAppliesWhenOnlyALaterInternalMoveExists()
+    {
+        RecordingStudentRepository repo = new();
+        repo.ExistingMovements.Add(Existing(1, MovementType.Internal, "2025-11-10", toSection: "S3"));
+        StudentCommandService commands = CreateCommands(repo);
+
+        await commands.AddMovementAsync(
+            new AddMovementRequest("M1", "departure", null, null, "2025-10-05", null, "2025/2026"));
+
+        Assert.Equal([(5L, "C", StudentStatus.Inactive)], repo.StatusUpdates);
+        Assert.Empty(repo.SectionUpdates);
+    }
+
+    [Fact]
+    public async Task LaterMovementsInAnotherSchoolYearOrCycleDoNotSuppressThisRecordsStatusChange()
+    {
+        RecordingStudentRepository repo = new();
+        repo.ExistingMovements.Add(Existing(1, MovementType.Arrival, "2026-11-10", schoolYear: "2026/2027"));
+        repo.ExistingMovements.Add(Existing(2, MovementType.Arrival, "2026-10-10", cycleCode: "other"));
+        StudentCommandService commands = CreateCommands(repo);
+
+        await commands.AddMovementAsync(
+            new AddMovementRequest("M1", "departure", null, null, "2025-10-05", null, "2025/2026"));
+
+        Assert.Equal([(5L, "C", StudentStatus.Inactive)], repo.StatusUpdates);
+    }
+
     [Fact]
     public async Task YearClearRunsInsideTheUnit()
     {
@@ -162,6 +288,8 @@ public sealed class StudentMovementCommandTests
 
         public List<StudentMovement> Movements { get; } = [];
 
+        public List<StudentMovement> ExistingMovements { get; } = [];
+
         public List<(long Id, string Cycle, string Section)> SectionUpdates { get; } = [];
 
         public List<(long Id, string Cycle, StudentStatus Status)> StatusUpdates { get; } = [];
@@ -187,8 +315,18 @@ public sealed class StudentMovementCommandTests
             string studentCode, string schoolYear, CancellationToken ct = default) =>
             Task.FromResult(ForeignCycle);
 
+        public Task<IReadOnlyList<StudentMovement>> ListMovementsByStudentAsync(
+            long studentId, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            // Deliberately unfiltered by year/cycle: the domain chronology owns the
+            // scope filter, exactly as it would for an in-memory history list.
+            Task.FromResult<IReadOnlyList<StudentMovement>>(
+                ExistingMovements.Concat(Movements).Where(m => m.StudentId == studentId).ToList());
+
         public Task InsertMovementAsync(StudentMovement movement, CancellationToken ct = default)
         {
+            // Simulate the store assigning the next movement Id (always above every
+            // existing Id), which the same-day chronology tie-breaker relies on.
+            movement.Id = ExistingMovements.Concat(Movements).Select(m => m.Id).DefaultIfEmpty(0).Max() + 1;
             Movements.Add(movement);
             return Task.CompletedTask;
         }
@@ -224,7 +362,18 @@ public sealed class StudentMovementCommandTests
             string schoolYear, string cycleCode, CancellationToken ct = default) =>
             throw new NotImplementedException();
         public Task<Student?> GetByIdAsync(long id, string cycleCode, CancellationToken ct = default) =>
-            throw new NotImplementedException();
+            Task.FromResult(FoundInCycle && id == 5
+                ? new Student
+                {
+                    Id = 5,
+                    Code = "M1",
+                    FullName = "Student One",
+                    SchoolYear = "2025/2026",
+                    CycleCode = cycleCode,
+                    Section = "S1",
+                    Status = StudentStatus.Active,
+                }
+                : null);
         public Task<IReadOnlyList<Student>> SearchAsync(
             string schoolYear, string cycleCode, string name, string className, string code,
             CancellationToken ct = default) =>

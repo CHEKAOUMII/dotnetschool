@@ -2,6 +2,7 @@ using System.Net;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Pencil2.Application.Auth;
@@ -18,6 +19,8 @@ using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Students;
 using Pencil2.Domain.Teachers;
 using Pencil2.Infrastructure.Data;
+using Pencil2.Server.ImportCenter;
+using Pencil2.Server.Persistence;
 using Xunit;
 
 namespace Pencil2.Server.Tests;
@@ -37,6 +40,52 @@ public sealed class Phase2PostgreSqlAcceptanceTests : IClassFixture<Phase2Postgr
     public Phase2PostgreSqlAcceptanceTests(Phase2PostgreSqlAcceptanceFixture fixture)
     {
         _fixture = fixture;
+    }
+
+    [PostgreSql19Fact]
+    public async Task ImportFenceStaysLockedUntilCommitAndRejectsAnExpiredWorker()
+    {
+        var session = Assert.IsType<Phase2AcceptanceSession>(_fixture.Session);
+        var clock = new LeaseClock();
+        var manager = new DbImportLeaseManager(new LeaseContextFactory(session), clock);
+        const long attemptId = 70001;
+        ImportLeaseResponse lease = await manager.AcquireLeaseAsync(
+            attemptId, session.PrincipalUserId, CycleCodes.Collegial, session.CurrentSchoolYear,
+            "massar-roster", TimeSpan.FromMinutes(2));
+        await using var data = session.CreateDbContext();
+        await using (var transaction = await data.Database.BeginTransactionAsync())
+        {
+            Assert.True(await manager.VerifyAndLockFencingTokenInTransactionAsync(
+                data.Database.GetDbConnection(), transaction.GetDbTransaction(), attemptId,
+                lease.FencingToken, session.PrincipalUserId, CycleCodes.Collegial, session.CurrentSchoolYear));
+
+            // A second connection cannot take the fence even after wall-clock expiry.
+            clock.Advance(TimeSpan.FromMinutes(3));
+            await using var recovery = session.CreateOperationalDbContext();
+            PostgresException blocked = await Assert.ThrowsAsync<PostgresException>(() =>
+                recovery.Database.ExecuteSqlInterpolatedAsync(
+                    $"SELECT 1 FROM public.server_import_attempt_fences WHERE attempt_id = {attemptId} FOR UPDATE NOWAIT"));
+            Assert.Equal(PostgresErrorCodes.LockNotAvailable, blocked.SqlState);
+            await transaction.CommitAsync();
+        }
+
+        Assert.True(await manager.FenceAndMarkExpiredAttemptInterruptedAsync(attemptId));
+        await using var retry = await data.Database.BeginTransactionAsync();
+        Assert.False(await manager.VerifyAndLockFencingTokenInTransactionAsync(
+            data.Database.GetDbConnection(), retry.GetDbTransaction(), attemptId, lease.FencingToken,
+            session.PrincipalUserId, CycleCodes.Collegial, session.CurrentSchoolYear));
+    }
+
+    private sealed class LeaseContextFactory(Phase2AcceptanceSession session) : IDbContextFactory<ServerOperationalDbContext>
+    {
+        public ServerOperationalDbContext CreateDbContext() => session.CreateOperationalDbContext();
+    }
+
+    private sealed class LeaseClock : TimeProvider
+    {
+        private DateTimeOffset _now = DateTimeOffset.UtcNow;
+        public override DateTimeOffset GetUtcNow() => _now;
+        public void Advance(TimeSpan elapsed) => _now += elapsed;
     }
 
     [PostgreSql19Fact]
@@ -407,7 +456,7 @@ public sealed class Phase2PostgreSqlAcceptanceFixture : IAsyncLifetime, IDisposa
             Pencil2DbContextFactory schemaFactory = Pencil2DbContextFactory.CreatePostgreSql(testConnectionString);
             await using (Pencil2DbContext schema = schemaFactory.CreateDbContext())
             {
-                await schema.Database.EnsureCreatedAsync();
+                await schema.Database.MigrateAsync();
             }
 
             _factory = new Phase2PostgreSqlServerFactory(testConnectionString);

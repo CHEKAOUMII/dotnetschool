@@ -53,7 +53,7 @@ public static class StudentProfileFullEndpoints
         group.MapPost("/issuance/prepare", PrepareIssuanceAsync)
             .WithMetadata(new IdempotencyMetadata(
                 "student-profile.issuance.prepare",
-                Capability.ProfileWrite))
+                Capability.ProfileWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/issuance/{id:int}/submitted", MarkIssuanceSubmittedAsync);
         group.MapPost("/issuance/{id:int}/cancelled", MarkIssuanceCancelledAsync);
@@ -156,16 +156,18 @@ public static class StudentProfileFullEndpoints
         var writeOutcome = context.WriteIdempotencyOutcome
             ?? throw new InvalidOperationException("Student profile tab saves require an idempotency claim.");
 
-        if (!sanitized.Ok)
-        {
-            IResult invalid = Results.Ok(new StudentProfileSaveTabResponse(
-                sanitized.Ok, sanitized.Error, sanitized.Code, sanitized.UpdatedAt));
-            await writeOutcome(invalid, ct).ConfigureAwait(false);
-            return invalid;
-        }
-
         return await unitOfWork.ExecuteAsync(async writeCt =>
         {
+            // Validation failures are 200 responses in this contract. Store their
+            // receipt in a transaction too, without writing a profile row.
+            if (!sanitized.Ok)
+            {
+                IResult invalid = Results.Ok(new StudentProfileSaveTabResponse(
+                    sanitized.Ok, sanitized.Error, sanitized.Code, sanitized.UpdatedAt));
+                await writeOutcome(invalid, writeCt).ConfigureAwait(false);
+                return invalid;
+            }
+
             SaveTabOutcome outcome = await repository.SaveTabAsync(
                 RequireStudentCode(request.StudentCode),
                 context.SelectedSchoolYear!,

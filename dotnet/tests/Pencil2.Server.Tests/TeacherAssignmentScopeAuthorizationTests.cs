@@ -148,6 +148,103 @@ public sealed class TeacherAssignmentScopeAuthorizationTests(Pencil2ServerTestFa
         Assert.Equal(afterMutation, await db.AuditLog.CountAsync());
     }
 
+    [Fact]
+    public async Task AssignmentSuggestionsUseTheActiveScopeAndKeepConfirmedRows()
+    {
+        ScopeFixture scope = await SeedAsync();
+        string subjectCode = "SUB" + Guid.NewGuid().ToString("N")[..12];
+        await using (Pencil2DbContext db = _factory.CreateDbContext())
+        {
+            db.Set<EducationSubject>().Add(new EducationSubject
+            {
+                SubjectCode = subjectCode,
+                LabelAr = "مادة الاقتراح",
+                IsActive = true,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        Pencil2HttpPilotClient client = await LoginAsync(CycleCodes.Collegial);
+        await client.UpdateAssignmentDecisionAsync(
+            new AssignmentUpdateDecisionRequest(
+                scope.CollegialAssignmentId, AssignmentConfidence.Confirmed, CycleCodes.Collegial),
+            $"suggest-confirm-{Guid.NewGuid():N}");
+
+        await using Pencil2DbContext before = _factory.CreateDbContext();
+        TeacherTeachingAssignment confirmed = await before.Set<TeacherTeachingAssignment>()
+            .SingleAsync(row => row.Id == scope.CollegialAssignmentId);
+        string? decidedAt = confirmed.DecidedAt;
+        int? decidedBy = confirmed.DecidedByUserId;
+
+        AssignmentAddSuggestionsResponse preserved = await client.AddAssignmentSuggestionsAsync(
+            [
+                new TeacherTeachingAssignment
+                {
+                    TeacherId = scope.CollegialTeacherId,
+                    SchoolYear = "1990/1991",
+                    CycleCode = CycleCodes.Qualifiant,
+                    Source = "should-not-replace",
+                    Confidence = AssignmentConfidence.Rejected,
+                    DecisionSource = AssignmentDecisionSource.AdminDecision,
+                    IsActive = false,
+                },
+            ],
+            $"suggest-preserve-{Guid.NewGuid():N}");
+        Assert.Equal(0, preserved.AddedCount);
+
+        AssignmentAddSuggestionsResponse added = await client.AddAssignmentSuggestionsAsync(
+            [
+                Suggestion(scope.CollegialTeacherId, subjectCode, "first-file"),
+                Suggestion(scope.CollegialTeacherId, subjectCode, "second-file"),
+            ],
+            $"suggest-add-{Guid.NewGuid():N}");
+        Assert.Equal(1, added.AddedCount);
+
+        AssignmentAddSuggestionsResponse repeat = await client.AddAssignmentSuggestionsAsync(
+            [Suggestion(scope.CollegialTeacherId, subjectCode, "third-file")],
+            $"suggest-repeat-{Guid.NewGuid():N}");
+        Assert.Equal(0, repeat.AddedCount);
+
+        Pencil2ApiException missing = await Assert.ThrowsAsync<Pencil2ApiException>(() =>
+            client.AddAssignmentSuggestionsAsync(
+                [Suggestion(scope.QualifiantTeacherId, subjectCode, "cross-cycle")],
+                $"suggest-scope-{Guid.NewGuid():N}"));
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+
+        await using Pencil2DbContext verify = _factory.CreateDbContext();
+        TeacherTeachingAssignment stored = await verify.Set<TeacherTeachingAssignment>().SingleAsync(row =>
+            row.TeacherId == scope.CollegialTeacherId && row.SubjectCode == subjectCode);
+        Assert.Equal(_factory.CurrentSchoolYear, stored.SchoolYear);
+        Assert.Equal(CycleCodes.Collegial, stored.CycleCode);
+        Assert.Equal("first-file", stored.Source);
+        Assert.Equal(AssignmentConfidence.ReviewRequired, stored.Confidence);
+        Assert.Equal(AssignmentDecisionSource.ImportSuggestion, stored.DecisionSource);
+        Assert.True(stored.IsActive);
+
+        TeacherTeachingAssignment unchanged = await verify.Set<TeacherTeachingAssignment>()
+            .SingleAsync(row => row.Id == scope.CollegialAssignmentId);
+        Assert.Equal(AssignmentConfidence.Confirmed, unchanged.Confidence);
+        Assert.Equal(AssignmentDecisionSource.PrincipalDecision, unchanged.DecisionSource);
+        Assert.Equal(decidedBy, unchanged.DecidedByUserId);
+        Assert.Equal(decidedAt, unchanged.DecidedAt);
+        Assert.Equal(1, await verify.Set<TeacherTeachingAssignment>().CountAsync(row =>
+            row.TeacherId == scope.QualifiantTeacherId));
+    }
+
+    private static TeacherTeachingAssignment Suggestion(int teacherId, string subjectCode, string source) => new()
+    {
+        TeacherId = teacherId,
+        SchoolYear = "1990/1991",
+        CycleCode = CycleCodes.Qualifiant,
+        SubjectCode = subjectCode,
+        SubjectLabel = "تسمية العميل",
+        Source = source,
+        SourceFileName = "import.xlsx",
+        Confidence = AssignmentConfidence.Confirmed,
+        DecisionSource = AssignmentDecisionSource.AdminDecision,
+        IsActive = false,
+    };
+
     private async Task<ScopeFixture> SeedAsync()
     {
         Teacher collegial = NewTeacher(CycleCodes.Collegial);

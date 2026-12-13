@@ -275,6 +275,7 @@ public interface INavigationService
 
     Task<bool> NavigateAsync(string pageId, CancellationToken ct = default);
     Task<bool> NavigateAsync(string pageId, object? parameter, CancellationToken ct = default) => NavigateAsync(pageId, ct);
+    Task<bool> RefreshAfterLeaveAsync(CancellationToken ct = default) => RefreshAsync(ct);
     Task<bool> RefreshAsync(CancellationToken ct = default) =>
         CurrentPageId is null ? Task.FromResult(false) : NavigateAsync(CurrentPageId, (CurrentViewModel as INavigationTarget)?.NavigationParameter, ct);
     Task<bool> GoBackAsync(CancellationToken ct = default) => Task.FromResult(false);
@@ -399,6 +400,11 @@ public sealed class NavigationService : INavigationService
             }
         }
 
+        if (CurrentViewModel is InputProtection.IProtectedPage protectedPage)
+        {
+            return await protectedPage.TryLeaveAsync(ct).ConfigureAwait(true);
+        }
+
         if (CurrentViewModel is IDirtyAware { IsDirty: true } dirty)
         {
             var answer = await _messages.ConfirmAsync(new Services.ConfirmRequest(
@@ -411,7 +417,11 @@ public sealed class NavigationService : INavigationService
         return true;
     }
 
-    public Task<bool> RefreshAsync(CancellationToken ct = default)
+    public async Task<bool> RefreshAsync(CancellationToken ct = default) =>
+        await CanLeaveAsync(ct).ConfigureAwait(true)
+        && await RefreshAfterLeaveAsync(ct).ConfigureAwait(true);
+
+    public Task<bool> RefreshAfterLeaveAsync(CancellationToken ct = default)
     {
         if (CurrentPageId is null)
         {

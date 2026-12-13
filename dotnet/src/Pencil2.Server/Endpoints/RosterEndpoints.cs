@@ -33,10 +33,10 @@ public static class RosterEndpoints
         archive.MapGet("/teachers", ListArchivedTeachersAsync);
         archive.MapGet("/students/by-code", FindArchivedStudentByCodeAsync);
         archive.MapPost("/students", ArchiveStudentAsync)
-            .WithMetadata(new IdempotencyMetadata("roster.archive.student", Capability.StudentsWrite, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("roster.archive.student", Capability.StudentsWrite, IdempotencyTransactionMode.Filter, Immediate: true))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         archive.MapPost("/teachers", ArchiveTeacherAsync)
-            .WithMetadata(new IdempotencyMetadata("roster.archive.teacher", Capability.TeachersWrite, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("roster.archive.teacher", Capability.TeachersWrite, IdempotencyTransactionMode.Filter, Immediate: true))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         return group;
     }
@@ -83,8 +83,9 @@ public static class RosterEndpoints
         }
 
         IStudentListPageStore? pageStore = httpContext.RequestServices.GetService<IStudentListPageStore>();
-        if (pageStore is not null && search.Length == 0 && statusFilter.Length == 0)
+        if (pageStore is not null)
         {
+            bool rosterFiltered = search.Length > 0 || statusFilter.Length > 0;
             StudentListScopeReadResult pageResult = await pageStore
                 .ReadAsync(
                     new StudentListScopeRead(
@@ -93,7 +94,10 @@ public static class RosterEndpoints
                         section,
                         page,
                         pageSize,
-                        DatabasePage: true),
+                        DatabasePage: true,
+                        Status: statusFilter,
+                        Search: search,
+                        IncludeChoices: !rosterFiltered),
                     ct)
                 .ConfigureAwait(false);
 
@@ -101,9 +105,14 @@ public static class RosterEndpoints
                 ? []
                 : pageResult.Rows.Select(MapDto).ToList();
 
-            return Results.Ok(new StudentListResponse(pagedItems, pageResult.Total, page, pageSize,
-                pageResult.Choices.StoredPairs.Select(pair => new StudentSectionLevelDto(pair.Section, pair.Level)).ToArray(),
-                pageResult.Choices.FirstStoredLevelBySection));
+            if (!rosterFiltered)
+            {
+                return Results.Ok(new StudentListResponse(pagedItems, pageResult.Total, page, pageSize,
+                    pageResult.Choices.StoredPairs.Select(pair => new StudentSectionLevelDto(pair.Section, pair.Level)).ToArray(),
+                    pageResult.Choices.FirstStoredLevelBySection));
+            }
+
+            return Results.Ok(new StudentListResponse(pagedItems, pageResult.Total, page, pageSize));
         }
 
         IReadOnlyList<Student> students = await studentRepository
@@ -284,27 +293,14 @@ public static class RosterEndpoints
             : requestContext.SelectedSchoolYear.Trim();
     }
 
-    private static bool MatchesSearch(Student student, string query, string normalizedQuery)
-    {
-        if (student.Code.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || student.FullName.Contains(query, StringComparison.OrdinalIgnoreCase)
-            || (!string.IsNullOrEmpty(student.FamilyName)
-                && student.FamilyName.Contains(query, StringComparison.OrdinalIgnoreCase)))
-        {
-            return true;
-        }
-
-        if (normalizedQuery.Length == 0)
-        {
-            return false;
-        }
-
-        string normalizedName = !string.IsNullOrEmpty(student.NormalizedFullName)
-            ? student.NormalizedFullName
-            : LookupNormalizer.Normalize(student.FullName);
-
-        return normalizedName.Contains(normalizedQuery, StringComparison.OrdinalIgnoreCase);
-    }
+    private static bool MatchesSearch(Student student, string query, string normalizedQuery) =>
+        RosterSearchMatch.IsMatch(
+            student.Code,
+            student.FullName,
+            student.FamilyName,
+            student.NormalizedFullName,
+            query,
+            normalizedQuery);
 
     private static async Task<IResult> GetAgeRiskCohortAsync(
         HttpContext httpContext,

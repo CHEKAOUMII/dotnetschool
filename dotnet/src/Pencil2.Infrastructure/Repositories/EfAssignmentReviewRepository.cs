@@ -9,7 +9,7 @@ using Pencil2.Infrastructure.Data;
 
 namespace Pencil2.Infrastructure.Repositories;
 
-public sealed class EfAssignmentReviewRepository : IAssignmentReviewRepository
+public sealed partial class EfAssignmentReviewRepository : IAssignmentReviewRepository
 {
     private readonly AmbientDbScope _db;
 
@@ -61,42 +61,6 @@ public sealed class EfAssignmentReviewRepository : IAssignmentReviewRepository
                       where assignment.Id == id
                       select new AssignmentReviewRow(assignment, teacher.FullName))
             .FirstOrDefaultAsync(ct).ConfigureAwait(false);
-    }
-
-    public async Task<int> AddSuggestionsAsync(
-        IReadOnlyList<TeacherTeachingAssignment> suggestions, CancellationToken ct = default)
-    {
-        ArgumentNullException.ThrowIfNull(suggestions);
-        if (suggestions.Count == 0)
-        {
-            return 0;
-        }
-
-        using DbContextLease lease = _db.Lease();
-        Pencil2DbContext context = lease.Context;
-        int created = 0;
-        foreach (TeacherTeachingAssignment suggestion in suggestions)
-        {
-            bool exists = await context.Set<TeacherTeachingAssignment>()
-                .AnyAsync(row => row.TeacherId == suggestion.TeacherId
-                    && row.SchoolYear == suggestion.SchoolYear
-                    && row.CycleCode == suggestion.CycleCode
-                    && row.LevelCode == suggestion.LevelCode
-                    && row.Section == suggestion.Section
-                    && row.SubjectCode == suggestion.SubjectCode, ct).ConfigureAwait(false);
-            if (!exists)
-            {
-                context.Set<TeacherTeachingAssignment>().Add(suggestion);
-                created++;
-            }
-        }
-
-        if (created > 0)
-        {
-            await context.SaveChangesAsync(ct).ConfigureAwait(false);
-        }
-
-        return created;
     }
 
     public async Task UpdateDecisionAsync(

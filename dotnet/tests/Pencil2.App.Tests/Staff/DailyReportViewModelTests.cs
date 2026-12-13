@@ -377,6 +377,20 @@ public sealed class DailyReportViewModelTests
     }
 
     [Fact]
+    public async Task DailyReportDraftSurvivesReloadAndCannotMoveToAnotherDate()
+    {
+        using var vm = CreateViewModel(new FakeDailyReportService(), new FakeTagNoteService(),
+            new FakeMentionIndex(), new FakePrintService(), new FakeUserPrompts(), new RecordingErrorSink());
+        await vm.ActivateAsync();
+        vm.NoteText = "unsaved";
+        vm.ReportDate = "2025-10-14";
+        await vm.RefreshAsync();
+        Assert.Equal("2025-10-15", vm.ReportDate);
+        Assert.Equal("unsaved", vm.NoteText);
+        Assert.True(vm.IsDirty);
+    }
+
+    [Fact]
     public async Task SaveNoteSendsTheRequestAndReloadsTheReport()
     {
         FakeDailyReportService service = new();
@@ -629,6 +643,28 @@ public sealed class DailyReportViewModelTests
         Assert.Equal("1APIC-10", studentRow.Source.Section);
         Assert.Contains("حصص غير منجزة: 14-15", studentRow.HighlightsText, StringComparison.Ordinal);
         Assert.Contains("يوم كامل: سارة العلمي", studentRow.HighlightsText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task DecliningNoteDiscardPreservesTextAcrossCancelRefreshAndDaySwitch()
+    {
+        var prompts = new FakeUserPrompts { ConfirmResult = false };
+        using var vm = CreateViewModel(new FakeDailyReportService(), new FakeTagNoteService(), new FakeMentionIndex(),
+            new FakePrintService(), prompts, new RecordingErrorSink(), timeProvider: new FakeTimeProvider(Now));
+        await vm.ActivateAsync();
+        string date = vm.ReportDate;
+        await ExecuteAsync(vm.OpenQuickNoteCommand, "inspection");
+        vm.NoteText = "unfinished synthetic text";
+        await ExecuteAsync(vm.CancelNoteCommand);
+        await ExecuteAsync(vm.NextDayCommand);
+        await ExecuteAsync(vm.RefreshCommand);
+        Assert.Equal(date, vm.ReportDate);
+        Assert.True(vm.IsDirty);
+        Assert.True(vm.IsNoteEditorOpen);
+        Assert.Equal("unfinished synthetic text", vm.NoteText);
+        prompts.ConfirmResult = true;
+        await ExecuteAsync(vm.CancelNoteCommand);
+        Assert.False(vm.IsDirty);
     }
 
     [Fact]

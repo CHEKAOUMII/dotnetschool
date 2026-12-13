@@ -18,28 +18,28 @@ internal static class ReferenceDataEndpoints
         RouteGroupBuilder group = app.MapGroup("/api/v1/settings/stage-rules");
         group.MapGet("/{section}", GetSectionAsync);
         group.MapPost("/coefficients/upsert", UpsertCoefficientAsync)
-            .WithMetadata(new IdempotencyMetadata("stage-rules.coeff.upsert", Capability.RuleEdit, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("stage-rules.coeff.upsert", Capability.RuleEdit, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/exam-counts/upsert", UpsertExamCountAsync)
-            .WithMetadata(new IdempotencyMetadata("stage-rules.exam-count.upsert", Capability.RuleEdit, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("stage-rules.exam-count.upsert", Capability.RuleEdit, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/weights/upsert", UpsertWeightAsync)
-            .WithMetadata(new IdempotencyMetadata("stage-rules.weight.upsert", Capability.RuleEdit, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("stage-rules.weight.upsert", Capability.RuleEdit, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/coefficients/reset", ResetCoefficientAsync)
-            .WithMetadata(new IdempotencyMetadata("stage-rules.coeff.reset", Capability.RuleEdit, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("stage-rules.coeff.reset", Capability.RuleEdit, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/exam-counts/reset", ResetExamCountAsync)
-            .WithMetadata(new IdempotencyMetadata("stage-rules.exam-count.reset", Capability.RuleEdit, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("stage-rules.exam-count.reset", Capability.RuleEdit, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/weights/reset", ResetWeightAsync)
-            .WithMetadata(new IdempotencyMetadata("stage-rules.weight.reset", Capability.RuleEdit, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("stage-rules.weight.reset", Capability.RuleEdit, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/labels/update", UpdateLabelAsync)
-            .WithMetadata(new IdempotencyMetadata("stage-rules.label.update", Capability.RuleEdit, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("stage-rules.label.update", Capability.RuleEdit, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/labels/reset", ResetLabelAsync)
-            .WithMetadata(new IdempotencyMetadata("stage-rules.label.reset", Capability.RuleEdit, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("stage-rules.label.reset", Capability.RuleEdit, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
     }
 

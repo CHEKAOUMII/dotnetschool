@@ -135,6 +135,9 @@
   <data name="Import_RecommendedOrder" xml:space="preserve"><value>Ordre recommandé : Listes élèves → Fichier ministère → Emploi FET → Notes → Absences</value></data>
   <data name="Import_Card_Students_Title" xml:space="preserve"><value>Listes des élèves</value></data>
   <data name="Import_Card_Students_Desc" xml:space="preserve"><value>Importer les listes d'élèves et nouveaux inscrits</value></data>
+  <data name="Import_Card_StudentAccessCodes_Title" xml:space="preserve"><value>Mots de passe des élèves</value></data>
+  <data name="Import_Card_StudentAccessCodes_Desc" xml:space="preserve"><value>Charger les fichiers Massar pour préparer les listes et les cartes d’accès des élèves</value></data>
+  <data name="Import_Card_StudentAccessCodes_Forbidden" xml:space="preserve"><value>Cette carte est indisponible pour votre compte.</value></data>
   <data name="Import_Card_Teachers_Title" xml:space="preserve"><value>Fichier du ministère (PPR)</value></data>
   <data name="Import_Card_Teachers_Desc" xml:space="preserve"><value>Données des enseignants et du personnel administratif</value></data>
   <data name="Import_Card_Teachers_CountUnit" xml:space="preserve"><value> enseignant(s)</value></data>
@@ -223,6 +226,13 @@
   <data name="Import_ReviewBlocked" xml:space="preserve"><value>Erreurs bloquantes détectées</value></data>
   <data name="Import_ReviewWarningsCount" xml:space="preserve"><value>Avertissements à vérifier : {0}</value></data>
   <data name="Import_Committed" xml:space="preserve"><value>Importation réussie</value></data>
+  <data name="Import_OutcomeUncertain" xml:space="preserve"><value>Le serveur n’a pas encore confirmé le résultat. Réessayez d’enregistrer depuis cet aperçu pour vérifier le résultat sans relancer l’importation.</value></data>
+  <data name="Import_Result_Unchanged" xml:space="preserve"><value>Les données sont identiques. Aucune modification effectuée.</value></data>
+  <data name="Import_Result_Students" xml:space="preserve"><value>Élèves importés : {0}.</value></data>
+  <data name="Import_Result_Saved" xml:space="preserve"><value>Enregistrements importés : {0}.</value></data>
+  <data name="Import_Result_Skipped" xml:space="preserve"><value>Enregistrements importés : {0}. Enregistrements ignorés : {1}.</value></data>
+  <data name="Import_Result_Partial" xml:space="preserve"><value>Importation partielle. Enregistrements sauvegardés : {0}. Consultez le rapport d’importation.</value></data>
+  <data name="Import_Result_None" xml:space="preserve"><value>Aucun enregistrement sauvegardé. Consultez le rapport d’importation.</value></data>
   <data name="Import_Failed" xml:space="preserve"><value>Échec de l'importation</value></data>
   <data name="Import_Btn_ChooseFile" xml:space="preserve"><value>Choisir un fichier...</value></data>
   <data name="Import_Btn_ChooseFolder" xml:space="preserve"><value>Importer un dossier...</value></data>
@@ -447,7 +457,7 @@
   <data name="Error.Reference" xml:space="preserve"><value>(Référence : {0})</value></data>
   <data name="Error.Fatal" xml:space="preserve"><value>Une erreur inattendue est survenue et l’application va se fermer. Les détails ont été journalisés.</value></data>
   <data name="Error.StartupFailed" xml:space="preserve"><value>Impossible de démarrer l’application.</value></data>
-  <data name="Error.DatabaseBusy" xml:space="preserve"><value>La base de données est occupée. Réessayez dans quelques instants.</value></data>
+  <data name="Error.DatabaseBusy" xml:space="preserve"><value>Le service est occupé. Si vous enregistriez des modifications, leur sauvegarde reste à confirmer. Vérifiez la fiche avant de réessayer.</value></data>
   <data name="Error.DatabaseReadOnly" xml:space="preserve"><value>Enregistrement impossible : la base est en lecture seule ou l’écriture est refusée.</value></data>
   <data name="Error.DatabaseDamaged" xml:space="preserve"><value>Lecture de la base impossible : fichier endommagé ou clé de chiffrement incorrecte.</value></data>
   <data name="Error.DiskFull" xml:space="preserve"><value>Espace disque insuffisant.</value></data>
@@ -709,9 +719,9 @@
   <data name="Report_ClassList" xml:space="preserve"><value>Liste de classe</value></data>
   <data name="Report_TimetableTeacher" xml:space="preserve"><value>Emploi du temps de l’enseignant</value></data>
   <data name="Report_TimetableClass" xml:space="preserve"><value>Emploi du temps de la classe</value></data>
-  <data name="Error.ServerConnectionFailed" xml:space="preserve"><value>Impossible de joindre le serveur central. Vérifiez le réseau et l’adresse HTTPS puis réessayez.</value></data>
-  <data name="Error.ServerTimeout" xml:space="preserve"><value>Le serveur central n’a pas répondu dans le délai imparti. Les écritures idempotentes peuvent être réessayées en toute sécurité.</value></data>
-  <data name="Error.ServerUnavailable" xml:space="preserve"><value>Le serveur central est temporairement indisponible. Réessayez dans un instant.</value></data>
+  <data name="Error.ServerConnectionFailed" xml:space="preserve"><value>Connexion impossible. Si vous enregistriez des modifications, leur sauvegarde reste à confirmer. Vérifiez la fiche au retour de la connexion avant de réessayer.</value></data>
+  <data name="Error.ServerTimeout" xml:space="preserve"><value>Délai dépassé. Si vous enregistriez des modifications, leur sauvegarde reste à confirmer. Vérifiez la fiche avant de réessayer.</value></data>
+  <data name="Error.ServerUnavailable" xml:space="preserve"><value>Service temporairement indisponible. Si vous enregistriez des modifications, leur sauvegarde reste à confirmer. Vérifiez la fiche au retour du service avant de réessayer.</value></data>
   <data name="Errors.UNAUTHENTICATED" xml:space="preserve"><value>Votre session a expiré ou n’est plus valide. Veuillez vous reconnecter.</value></data>
   <data name="Errors.ACCOUNT_DISABLED" xml:space="preserve"><value>Ce compte utilisateur est désactivé sur le serveur central.</value></data>
   <data name="Errors.INVALID_CREDENTIALS" xml:space="preserve"><value>Nom d’utilisateur ou mot de passe incorrect.</value></data>
@@ -755,7 +765,9 @@
   <data name="Pilot.ServerUrlLabel" xml:space="preserve"><value>Adresse du serveur (HTTPS)</value></data>
   <data name="Pilot.UsernameAndPasswordRequired" xml:space="preserve"><value>Saisissez le nom d’utilisateur et le mot de passe.</value></data>
   <data name="Pilot.PasswordChangeUnsupported" xml:space="preserve"><value>Le changement du mot de passe temporaire n’est pas encore pris en charge par le serveur pilote. Contactez l’administrateur.</value></data>
-  <data name="Pilot.StatusBanner" xml:space="preserve"><value>Mode pilote serveur central actif</value></data>
+  <data name="Pilot.Connection.Checking" xml:space="preserve"><value>Vérification de la connexion</value></data>
+  <data name="Pilot.Connection.Connected" xml:space="preserve"><value>Connecté au serveur</value></data>
+  <data name="Pilot.Connection.Unavailable" xml:space="preserve"><value>Serveur indisponible</value></data>
   <data name="Pilot.LogoutButton" xml:space="preserve"><value>Déconnexion</value></data>
   <data name="Pilot.LogoutTooltip" xml:space="preserve"><value>Fermer la session serveur et revenir à l’écran de connexion</value></data>
   <data name="Pilot.SessionExpired" xml:space="preserve"><value>La session serveur a expiré ou a été révoquée. Veuillez vous reconnecter.</value></data>

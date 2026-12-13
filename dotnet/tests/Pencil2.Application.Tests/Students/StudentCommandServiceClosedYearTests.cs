@@ -93,9 +93,15 @@ public sealed class StudentCommandServiceClosedYearTests
 
         public Task InsertMovementAsync(StudentMovement movement, CancellationToken ct = default)
         {
+            movement.Id = Movements.Select(m => m.Id).DefaultIfEmpty(0).Max() + 1;
             Movements.Add(movement);
             return Task.CompletedTask;
         }
+
+        public Task<IReadOnlyList<StudentMovement>> ListMovementsByStudentAsync(
+            long studentId, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<StudentMovement>>(
+                Movements.Where(m => m.StudentId == studentId).ToList());
 
         public Task<int> UpdateSectionAsync(
             long studentId, string cycleCode, string toSection, CancellationToken ct = default) =>
@@ -346,6 +352,15 @@ public sealed class StudentCommandServiceClosedYearTests
     public async Task AddMovementAsyncRefusesClosedYearAndAcceptsActiveYear()
     {
         var (service, repo) = CreateService();
+        // The under-lock re-read resolves the same record GetByCodeAsync synthesized.
+        repo.StudentById = new Student
+        {
+            Id = 42,
+            Code = "S1",
+            SchoolYear = ActiveYear,
+            CycleCode = ActorCycle,
+            FullName = "Test Student",
+        };
 
         var closedMovement = new AddMovementRequest("S1", "internal", "S1", "S2", "2025-10-01", null, ClosedYear);
         BusinessRuleException ex = await Assert.ThrowsAsync<BusinessRuleException>(() =>

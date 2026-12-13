@@ -217,7 +217,13 @@ public sealed class BatchFileItem : ObservableObject
     public ImportCommitResult? Result
     {
         get => _result;
-        private set => SetProperty(ref _result, value);
+        private set
+        {
+            if (SetProperty(ref _result, value))
+            {
+                NotifyCounts();
+            }
+        }
     }
 
     public ImportFailure? CommitFailure
@@ -231,7 +237,11 @@ public sealed class BatchFileItem : ObservableObject
     public int UnchangedCount => Review?.Diff?.Unchanged ?? 0;
     public int KeptCount => Review?.Diff?.Kept ?? 0;
     public int RejectedCount => Review?.Diff?.RejectedCells ?? 0;
-    public int RejectRows => Review?.Rejects.Count ?? 0;
+    /// <summary>
+    /// Actual rejected rows: the commit result's rejects once committed
+    /// (including persistence-time rejects), otherwise the preview rejects.
+    /// </summary>
+    public int RejectRows => Result?.Rejects.Count ?? Review?.Rejects.Count ?? 0;
 
     public bool CanCommit =>
         Status == BatchFileStatus.Ready && Review?.CanCommit == true && Token is not null;

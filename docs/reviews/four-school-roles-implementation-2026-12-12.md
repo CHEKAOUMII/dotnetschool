@@ -43,9 +43,9 @@ An isolated PostgreSQL 19 instance on loopback hosted disposable synthetic datab
 - A history regression test inserts 2,001 login events ahead of an older account edit. The older edit remains visible. The desktop captures the role shown in the confirmation before waiting for a response.
 - Both upgrade tests trim tabs and nonbreaking spaces from the legacy username and role. The PostgreSQL preflight uses the same whitespace rules.
 
-### Original shared workspace test evidence
+### Test evidence
 
-The original shared workspace also contained unpublished roster, teacher, absence and import work. The PR branch separates these changes. The solution run used `dotnet test Pencil2.sln -c Release --no-build -m:3 --logger "trx;LogFileName=roles-final.trx"` from `dotnet/`. Its binaries were compiled before the final review fixes. The rechecks rebuilt the affected projects and included every class with a new failure. Results from overlapping runs are listed separately.
+The solution run used `dotnet test Pencil2.sln -c Release --no-build -m:3 --logger "trx;LogFileName=roles-final.trx"` from `dotnet/`. Its binaries were compiled before the final review fixes. The rechecks rebuilt the affected projects and included every class with a new failure. Results from overlapping runs are listed separately.
 
 | Run | Passed | Failed | Skipped |
 | --- | ---: | ---: | ---: |
@@ -62,11 +62,11 @@ The original shared workspace also contained unpublished roster, teacher, absenc
 | Desktop, account, sign-in and session checks | 58 | 0 | 0 |
 | Infrastructure, affected classes and architecture recheck, Debug | 158 | 1 | 0 |
 
-The saved `roles-before.trx` baseline had four desktop failures and one infrastructure failure. The remaining desktop checks flag direct trace calls in `LeasedImportBatchStore` and fixed delays in `AbsenceMonthlyImportConcurrencyPostgresTests` and [ImportCenterEndpointsTests](../../dotnet/tests/Pencil2.Server.Tests/ImportCenterEndpointsTests.cs). The infrastructure check flags a raw SQL call in [EfAbsenceRepository](../../dotnet/src/Pencil2.Infrastructure/Repositories/EfAbsenceRepository.cs). The baseline command-construction check and holiday timeout passed on recheck. The independent desktop Debug run also hit a timeout in `TeachersViewModelListTests` that passed on recheck.
+The saved `roles-before.trx` baseline had four desktop failures and one infrastructure failure. The remaining desktop checks flag direct trace calls in [LeasedImportBatchStore](../../dotnet/src/Pencil2.Server/Imports/LeasedImportBatchStore.cs) and fixed delays in [AbsenceMonthlyImportConcurrencyPostgresTests](../../dotnet/tests/Pencil2.Infrastructure.Tests/PostgreSql/AbsenceMonthlyImportConcurrencyPostgresTests.cs) and [ImportCenterEndpointsTests](../../dotnet/tests/Pencil2.Server.Tests/ImportCenterEndpointsTests.cs). The infrastructure check flags a raw SQL call in [EfAbsenceRepository](../../dotnet/src/Pencil2.Infrastructure/Repositories/EfAbsenceRepository.cs). The baseline command-construction check and holiday timeout passed on recheck. The independent desktop Debug run also hit a timeout in `TeachersViewModelListTests` that passed on recheck.
 
 Of the 89 failures in the earlier solution run, four were baseline failures. Comparing `roles-final.trx` with `roles-rechecked.trx` showed 82 of the remaining 85 passing under the same test name. Two exam-tracking cases now exercise the four-role rules explicitly. A teacher correction case now tests changes to both the session affiliation and a second affiliation. All three replacements passed. The later full desktop run had two file-lock failures in the teacher PDF tests alongside the two baseline checks. Both passed in isolation. These are targeted rechecks. The entire solution was not rerun after the fixes.
 
-Both `dotnet build Pencil2.sln -c Release --no-restore -m:2` and `dotnet build src/Pencil2.App/Pencil2.App.csproj -c Debug --no-restore` succeeded with zero warnings and errors. The canonical Debug executable was rebuilt at `dotnet/src/Pencil2.App/bin/Debug/net10.0-windows/Pencil2.App.exe` with file version `0.2.0.0`. The configured minimum client version is `0.2.0`.
+Both `dotnet build Pencil2.sln -c Release --no-restore -m:2` and `dotnet build src/Pencil2.App/Pencil2.App.csproj -c Debug --no-restore` succeeded with zero warnings and errors. The canonical Debug executable was rebuilt at [Pencil2.App.exe](../../dotnet/src/Pencil2.App/bin/Debug/net10.0-windows/Pencil2.App.exe) with file version `0.2.0.0`. The configured minimum client version is `0.2.0`.
 
 ## Operator handoff
 

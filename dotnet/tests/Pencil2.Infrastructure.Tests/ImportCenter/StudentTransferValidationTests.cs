@@ -1,3 +1,4 @@
+using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Calendar;
 using Pencil2.Application.ImportCenter;
@@ -133,6 +134,64 @@ public sealed class StudentTransferValidationTests
     }
 
     [Fact]
+    public async Task OlderDepartureTransferAfterNewerArrivalMovementKeepsStudentActiveAndLinks()
+    {
+        await using Harness harness = await Harness.CreateAsync();
+        await harness.AddStudentAsync("T000000010", CycleCode);
+        await harness.SeedMovementAsync("T000000010", MovementType.Arrival, new DateOnly(2026, 11, 10));
+        await harness.SeedTransferAsync("T000000010", MovementType.Departure, new DateOnly(2026, 10, 4));
+
+        Assert.Equal(1, await harness.Store.LinkPendingAsync(Year, CycleCode, MovementType.Departure, CancellationToken.None));
+
+        Assert.Equal(StudentStatus.Active, (await harness.Students.GetByCodeAsync("T000000010", Year, CycleCode))!.Status);
+        Assert.Equal(2, (await harness.Students.ListMovementsAsync(Year, CycleCode)).Count);
+        var rows = await harness.Store.ListAsync(Year, CycleCode, MovementType.Departure, CancellationToken.None);
+        Assert.NotNull(Assert.Single(rows).Transfer.MovementId);
+    }
+
+    [Fact]
+    public async Task NewerDepartureTransferAfterOlderArrivalMovementDeactivatesStudent()
+    {
+        await using Harness harness = await Harness.CreateAsync();
+        await harness.AddStudentAsync("T000000011", CycleCode);
+        await harness.SeedMovementAsync("T000000011", MovementType.Arrival, new DateOnly(2026, 9, 1));
+        await harness.SeedTransferAsync("T000000011", MovementType.Departure, new DateOnly(2026, 10, 4));
+
+        Assert.Equal(1, await harness.Store.LinkPendingAsync(Year, CycleCode, MovementType.Departure, CancellationToken.None));
+
+        Assert.Equal(StudentStatus.Inactive, (await harness.Students.GetByCodeAsync("T000000011", Year, CycleCode))!.Status);
+    }
+
+    [Fact]
+    public async Task SameDayDepartureTransferAfterArrivalMovementDeactivatesStudentThroughHigherMovementId()
+    {
+        await using Harness harness = await Harness.CreateAsync();
+        await harness.AddStudentAsync("T000000012", CycleCode);
+        await harness.SeedMovementAsync("T000000012", MovementType.Arrival, new DateOnly(2026, 10, 4));
+        await harness.SeedTransferAsync("T000000012", MovementType.Departure, new DateOnly(2026, 10, 4));
+
+        Assert.Equal(1, await harness.Store.LinkPendingAsync(Year, CycleCode, MovementType.Departure, CancellationToken.None));
+
+        Assert.Equal(StudentStatus.Inactive, (await harness.Students.GetByCodeAsync("T000000012", Year, CycleCode))!.Status);
+        Assert.Equal(2, (await harness.Students.ListMovementsAsync(Year, CycleCode)).Count);
+    }
+
+    [Fact]
+    public async Task SameDayArrivalTransferAfterDepartureMovementReactivatesStudentThroughHigherMovementId()
+    {
+        await using Harness harness = await Harness.CreateAsync();
+        await harness.AddStudentAsync("T000000013", CycleCode);
+        await harness.SetStudentStatusAsync("T000000013", StudentStatus.Inactive);
+        await harness.SeedMovementAsync("T000000013", MovementType.Departure, new DateOnly(2026, 10, 4));
+        await harness.SeedTransferAsync("T000000013", MovementType.Arrival, new DateOnly(2026, 10, 4));
+
+        Assert.Equal(1, await harness.Store.LinkPendingAsync(Year, CycleCode, MovementType.Arrival, CancellationToken.None));
+
+        Assert.Equal(StudentStatus.Active, (await harness.Students.GetByCodeAsync("T000000013", Year, CycleCode))!.Status);
+        Assert.Equal(2, (await harness.Students.ListMovementsAsync(Year, CycleCode)).Count);
+    }
+
+    [Fact]
     public async Task ProvenForeignLevelIsRejectedSameCycleLevelIsAllowed()
     {
         await using Harness harness = await Harness.CreateAsync();
@@ -219,6 +278,43 @@ public sealed class StudentTransferValidationTests
                 Code = code, FullName = "تلميذ تجريبي", CycleCode = cycle, SchoolYear = Year,
                 Status = StudentStatus.Active,
                 ArchivedAt = archived ? new DateTime(2026, 10, 1, 12, 0, 0, DateTimeKind.Utc) : null,
+            });
+            await setup.SaveChangesAsync();
+        }
+
+        public async Task SetStudentStatusAsync(string code, StudentStatus status)
+        {
+            await using var setup = Database.Open();
+            var student = await setup.Students.SingleAsync(s => s.Code == code && s.SchoolYear == Year && s.CycleCode == CycleCode);
+            student.Status = status;
+            await setup.SaveChangesAsync();
+        }
+
+        public async Task SeedMovementAsync(string code, MovementType type, DateOnly date)
+        {
+            await using var setup = Database.Open();
+            var student = await setup.Students.SingleAsync(s => s.Code == code && s.SchoolYear == Year && s.CycleCode == CycleCode);
+            setup.StudentMovements.Add(new StudentMovement
+            {
+                StudentId = student.Id,
+                MovementType = type,
+                MovementDate = date,
+                SchoolYear = Year,
+                CycleCode = CycleCode,
+            });
+            await setup.SaveChangesAsync();
+        }
+
+        public async Task SeedTransferAsync(string code, MovementType direction, DateOnly date)
+        {
+            await using var setup = Database.Open();
+            setup.StudentTransfers.Add(new StudentTransfer
+            {
+                StudentCode = code,
+                Direction = direction,
+                TransferDate = date,
+                SchoolYear = Year,
+                CycleCode = CycleCode,
             });
             await setup.SaveChangesAsync();
         }

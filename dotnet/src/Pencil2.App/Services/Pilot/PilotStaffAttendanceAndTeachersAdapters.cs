@@ -400,6 +400,15 @@ public sealed class PilotAssignmentReviewRepository(
             ct);
     }
 
+    public Task<IReadOnlySet<int>> FindSuggestionTeachersInScopeAsync(
+        IReadOnlyCollection<int> teacherIds, string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(teacherIds);
+        // The desktop posts the batch. The server use case loads affiliations and rejects
+        // out-of-scope teachers before it writes.
+        throw new NotSupportedException("Teaching-assignment scope is checked by the server.");
+    }
+
     public async Task<int> AddSuggestionsAsync(
         IReadOnlyList<TeacherTeachingAssignment> suggestions, CancellationToken ct = default)
     {

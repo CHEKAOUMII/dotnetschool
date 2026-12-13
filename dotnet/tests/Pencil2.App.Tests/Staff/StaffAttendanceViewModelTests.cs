@@ -354,6 +354,28 @@ public sealed class StaffAttendanceViewModelTests
     }
 
     [Fact]
+    public async Task StaffAttendanceDraftKeepsChangesMadeDuringSave()
+    {
+        FakeStaffAttendanceService service = new() { TeacherOptions = [Teacher(1, "أستاذ")] };
+        using var vm = CreateViewModel(service, new FakeUserPrompts(), new RecordingErrorSink(),
+            schoolYears: new FakeSchoolYearProvider());
+        await vm.ActivateAsync();
+        vm.SelectedTeacher = service.TeacherOptions[0];
+        vm.FromDate = vm.ToDate = "2025-10-15";
+        vm.SelectedReason = "رخصة";
+        vm.Notes = "before";
+        service.SaveHandler = request =>
+        {
+            vm.Notes = "after";
+            return new(1, [request.From], [], [request.From], TimetableFiltered: true);
+        };
+        await ExecuteAsync(vm.SaveCommand);
+        Assert.Equal("before", Assert.Single(service.SaveCalls).Notes);
+        Assert.Equal("after", vm.Notes);
+        Assert.True(vm.IsDirty);
+    }
+
+    [Fact]
     public async Task AbsenceRangeSaveSendsTheWholeRangeAndReloads()
     {
         FakeStaffAttendanceService service = new()

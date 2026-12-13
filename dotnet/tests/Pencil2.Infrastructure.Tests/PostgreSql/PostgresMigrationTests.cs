@@ -508,6 +508,146 @@ public sealed class PostgresMigrationTests
             """));
     }
 
+    [Fact]
+    public async Task RulePublicationReplacesThePredecessorAtomicallyAndRejectsAStalePublisher()
+    {
+        await using PostgresTestEnvironment? env = await PostgresTestEnvironment.TryCreateMigratedAsync();
+        if (env is null)
+        {
+            return;
+        }
+
+        async Task<RuleSet> PublishAsync(RuleSet? previous, bool fail = false)
+        {
+            await using Pencil2DbContext db = env.Factory.CreateDbContext();
+            return await RuleRevisionPublisher.InTransactionAsync(db, async () =>
+            {
+                RuleSet draft = await RuleRevisionPublisher.CreateDraftAsync(db,
+                    new RuleSet { SchoolYear = Year, Reason = "test" }, CancellationToken.None);
+                await RuleRevisionPublisher.PublishAsync(db, draft, previous, CancellationToken.None);
+                if (fail)
+                {
+                    throw new OperationCanceledException();
+                }
+
+                return draft;
+            }, CancellationToken.None);
+        }
+
+        RuleSet first = await PublishAsync(null);
+        await Assert.ThrowsAsync<OperationCanceledException>(() => PublishAsync(first, fail: true));
+        await using Pencil2DbContext verify = env.Factory.CreateDbContext();
+        Assert.Equal(first.Id, await verify.RuleSets.Where(x => x.Status == "active").Select(x => x.Id).SingleAsync());
+        Task<RuleSet>[] contenders = [PublishAsync(first), PublishAsync(first)];
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Task.WhenAll(contenders));
+        RuleSet winner = await Assert.Single(contenders, task => task.IsCompletedSuccessfully);
+        Assert.Equal(2, winner.Revision);
+        Assert.Equal(2, await verify.RuleSets.CountAsync());
+        Assert.Equal(2, await verify.RuleSets.Where(x => x.Status == "active").Select(x => x.Revision).SingleAsync());
+    }
+
+    [Fact]
+    public async Task WeeklyMarksOnMigratedPostgresAreLimitedToOneSectionAndWeek()
+    {
+        await using PostgresTestEnvironment? env = await PostgresTestEnvironment.TryCreateMigratedAsync();
+        if (env is null)
+        {
+            return;
+        }
+
+        await SeedPopulatedBaselineAsync(env.Factory);
+        await ExecuteAsync(env, """
+            INSERT INTO education_levels(level_code,cycle_code,label_ar,sort_order,is_active,is_wildcard,created_at,updated_at)
+            SELECT 'L1',cycle_code,'L1',1,true,false,created_at,updated_at FROM students;
+            INSERT INTO sections(section_code,raw_name,normalized_name,cycle_code,level_code,school_year,
+                is_active,normalizer_version,created_at,updated_at)
+            SELECT 'T1','T1','T1',cycle_code,'L1',school_year,true,1,created_at,updated_at FROM students;
+            UPDATE students SET section='T1';
+            INSERT INTO absences(student_id,student_code,school_year,cycle_code,month,absence_date,absence_type,hours,days,created_at)
+            SELECT id,code,school_year,cycle_code,'10','2025-10-06','justified',2,1,created_at FROM students;
+            INSERT INTO absences(student_code,school_year,cycle_code,month,absence_date,absence_type,hours,days,created_at)
+            SELECT code,school_year,cycle_code,'10','2025-10-12','unjustified',2,1,created_at FROM students;
+            """);
+        var repository = new EfAbsenceRepository(env.Factory);
+        var monday = new DateOnly(2025, 10, 6);
+        var marks = await repository.GetWeeklyLegacyMarksAsync("T1", Year, CycleCodeValue, monday, monday.AddDays(5));
+        Assert.Equal("S1", Assert.Single(marks).StudentCode);
+        Assert.Empty(await repository.GetWeeklyLegacyMarksAsync("T2", Year, CycleCodeValue, monday, monday.AddDays(5)));
+    }
+
+    [Fact]
+    public async Task ConcurrentSuggestionBatchesInsertOneNullableIdentityAndPreserveTheDecision()
+    {
+        await using PostgresTestEnvironment? env = await PostgresTestEnvironment.TryCreateMigratedAsync();
+        if (env is null)
+        {
+            return;
+        }
+
+        await SeedPopulatedBaselineAsync(env.Factory);
+        await ExecuteAsync(env, """
+            INSERT INTO teachers(school_year,full_name,created_at,updated_at)
+            SELECT school_year,'Teacher',created_at,updated_at FROM students;
+            """);
+        int teacherId = checked((int)await ScalarCountAsync(env, "SELECT id::bigint FROM teachers"));
+        TeacherTeachingAssignment Suggestion() => new()
+        {
+            TeacherId = teacherId,
+            SchoolYear = Year,
+            CycleCode = CycleCodeValue,
+            Source = "manual",
+        };
+
+        Task<int> SubmitAsync() => new EfAssignmentReviewRepository(env.Factory)
+            .AddSuggestionsAsync([Suggestion(), Suggestion()]);
+        int[] counts = await Task.WhenAll(SubmitAsync(), SubmitAsync());
+        Assert.Equal([0, 1], counts.Order());
+        await ExecuteAsync(env, "UPDATE teacher_teaching_assignments SET is_active = false");
+        Assert.Equal(0, await SubmitAsync());
+        Assert.Equal(1, await ScalarCountAsync(env, "SELECT count(*) FROM teacher_teaching_assignments WHERE NOT is_active"));
+    }
+
+    [Fact]
+    public async Task RosterSearchCombinesStoredAndMissingNamesBeforePagingOnPostgres()
+    {
+        await using PostgresTestEnvironment? env = await PostgresTestEnvironment.TryCreateMigratedAsync();
+        if (env is null)
+        {
+            return;
+        }
+
+        await SeedPopulatedBaselineAsync(env.Factory);
+        await using (Pencil2DbContext db = env.Factory.CreateDbContext())
+        {
+            Student first = await db.Students.SingleAsync();
+            first.FamilyName = "ÉCOLE%_";
+            first.NormalizedFullName = LookupNormalizer.Normalize(first.FullName);
+            db.Students.Add(new Student
+            {
+                Code = "S2",
+                FullName = "تِلْمِيذ 2",
+                SchoolYear = Year,
+                CycleCode = CycleCodeValue,
+                Level = "1",
+                SchoolName = "ثانوية اختبار",
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await ExecuteAsync(env, "UPDATE students SET normalized_full_name=NULL WHERE code='S2'");
+        var store = new EfStudentListPageStore(env.Factory);
+        var query = new StudentListScopeRead(Year, CycleCodeValue, "", 1, 1,
+            DatabasePage: true, Status: "active", Search: "تلميذ", IncludeChoices: false);
+        StudentListScopeReadResult page = await store.ReadAsync(query);
+        Assert.Equal(2, page.Total);
+        StudentListScopeReadResult next = await store.ReadAsync(query with { Page = 2 });
+        Assert.NotEqual(Assert.Single(page.Rows).Code, Assert.Single(next.Rows).Code);
+        Assert.Empty((await store.ReadAsync(query with { Page = 1073741825, PageSize = 4 })).Rows);
+        Assert.Empty((await store.ReadAsync(query with { Status = "inactive" })).Rows);
+        Assert.Equal("S1", Assert.Single((await store.ReadAsync(query with { Search = "école" })).Rows).Code);
+        Assert.Equal("S1", Assert.Single((await store.ReadAsync(query with { Search = "%_" })).Rows).Code);
+    }
+
     private sealed record SeededRows(
         int StudentId,
         int GradeId,

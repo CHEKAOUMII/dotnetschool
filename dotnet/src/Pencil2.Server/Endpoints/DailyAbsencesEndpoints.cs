@@ -38,9 +38,13 @@ public static class DailyAbsencesEndpoints
 
         group.MapGet("/absences/daily-screen", GetDailyScreenAsync);
 
-        group.MapPost("/absences/daily-save", SaveDailyAbsencesAsync)
-            .WithMetadata(new IdempotencyMetadata("absences.daily-save", Capability.AbsencesWrite, IdempotencyTransactionMode.Filter))
-            .AddEndpointFilter<IdempotencyEndpointFilter>();
+        // Checked clients use a route that older servers cannot accept without applying the slot changes.
+        foreach (string route in new[] { "/absences/daily-save", "/absences/daily-save-checked" })
+        {
+            group.MapPost(route, SaveDailyAbsencesAsync)
+                .WithMetadata(new IdempotencyMetadata("absences.daily-save", Capability.AbsencesWrite, IdempotencyTransactionMode.Filter))
+                .AddEndpointFilter<IdempotencyEndpointFilter>();
+        }
 
         group.MapGet("/absences/historical-snapshot", GetHistoricalSnapshotAsync);
         group.MapPost("/absences/historical-correct", CorrectHistoricalDayAsync)
@@ -276,6 +280,16 @@ public static class DailyAbsencesEndpoints
             return BadRequest(httpContext, "INVALID_SESSION_STATUS", statusError!);
         }
 
+        List<ClassSessionStatusChange>? sessionStatusChanges = null;
+        if (request.SessionStatusChanges is { } changes)
+        {
+            if (sessionStatuses is not null || !TryMapSessionStatusChanges(changes, out sessionStatusChanges))
+            {
+                return BadRequest(httpContext, "INVALID_SESSION_STATUS",
+                    "Send either a full replacement or one valid change per session slot.");
+            }
+        }
+
         // Verify all targeted students belong to the submitted section in (schoolYear, cycleCode).
         HashSet<string> affectedCodes = new(StringComparer.Ordinal);
         foreach (AbsenceDay row in dayRows)
@@ -311,6 +325,22 @@ public static class DailyAbsencesEndpoints
             }
         }
 
+        List<AbsenceDay>? expectedDays = null;
+        if (request.ExpectedDayRows is { } opened)
+        {
+            if (!TryMapDayRows(opened, schoolYear, cycleCode, request.AbsenceDate, out expectedDays, out string? error))
+            {
+                return BadRequest(httpContext, "INVALID_ABSENCE_BASELINE", error!);
+            }
+
+            if (expectedDays.Any(row => !affectedCodes.Contains(row.StudentCode)) ||
+                expectedDays.Select(row => row.StudentCode).Distinct(StringComparer.Ordinal).Count() != expectedDays.Count ||
+                affectedCodes.Count != dayRows.Count + deleteCodes.Count)
+            {
+                return BadRequest(httpContext, "INVALID_ABSENCE_BASELINE", "Expected one change per targeted student.");
+            }
+        }
+
         int savedCount = await absenceService.RecordDailySaveAsync(
                 schoolYear,
                 section,
@@ -318,7 +348,9 @@ public static class DailyAbsencesEndpoints
                 dayRows,
                 deleteCodes,
                 sessionStatuses,
-                ct)
+                expectedDays,
+                ct,
+                sessionStatusChanges)
             .ConfigureAwait(false);
 
         string operationId = ResolveOperationId(httpContext, requestContext);
@@ -640,7 +672,7 @@ public static class DailyAbsencesEndpoints
         for (int i = 0; i < rows.Count; i++)
         {
             DailyAbsenceRowDto row = rows[i];
-            if (string.IsNullOrWhiteSpace(row.StudentCode))
+            if (row is null || string.IsNullOrWhiteSpace(row.StudentCode))
             {
                 error = $"DayRows[{i}]: StudentCode is required.";
                 return false;
@@ -702,7 +734,7 @@ public static class DailyAbsencesEndpoints
         for (int i = 0; i < statuses.Count; i++)
         {
             DailySessionStatusDto dto = statuses[i];
-            if (string.IsNullOrWhiteSpace(dto.SlotKey))
+            if (dto is null || string.IsNullOrWhiteSpace(dto.SlotKey))
             {
                 error = $"SessionStatuses[{i}]: SlotKey is required.";
                 return false;
@@ -729,6 +761,35 @@ public static class DailyAbsencesEndpoints
 
         return true;
     }
+
+    private static bool TryMapSessionStatusChanges(
+        IReadOnlyList<DailySessionStatusChangeDto> changes, out List<ClassSessionStatusChange> mapped)
+    {
+        mapped = new List<ClassSessionStatusChange>(changes.Count);
+        HashSet<string> slots = new(StringComparer.Ordinal);
+        foreach (DailySessionStatusChangeDto change in changes)
+        {
+            if (change is null || string.IsNullOrWhiteSpace(change.SlotKey))
+            {
+                return false;
+            }
+
+            string slot = change.SlotKey.Trim();
+            string? expected = change.ExpectedStatus?.Trim();
+            string? proposed = change.Status?.Trim();
+            if (!slots.Add(slot) || !IsOptionalSessionStatus(expected) || !IsOptionalSessionStatus(proposed))
+            {
+                return false;
+            }
+
+            mapped.Add(new ClassSessionStatusChange(slot, expected, proposed));
+        }
+
+        return true;
+    }
+
+    private static bool IsOptionalSessionStatus(string? status) =>
+        status is null or ClassSessionStatus.NotHeld or ClassSessionStatus.NoAbsence;
 
     private static bool TryParseCapability(string capabilityName, out Capability capability)
     {

@@ -236,6 +236,10 @@ public sealed class TeacherRelationshipCorrectionUiTests
             return Task.CompletedTask;
         }
 
+        public Task<IReadOnlySet<int>> FindSuggestionTeachersInScopeAsync(
+            IReadOnlyCollection<int> teacherIds, string schoolYear, string cycleCode, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlySet<int>>(teacherIds.ToHashSet());
+
         public Task<int> AddSuggestionsAsync(IReadOnlyList<TeacherTeachingAssignment> suggestions, CancellationToken ct = default) =>
             Task.FromResult(0);
     }

@@ -18,7 +18,11 @@ public static class PostgresAdvisoryLocks
 {
     private const string YearLockPrefix = "pencil2:year:";
     private const string AbsenceMonthLockPrefix = "pencil2:absence-month:";
+    private const string StudentRecordLockPrefix = "pencil2:student-record:";
     private const string AccountLockPrefix = "pencil2:user-accounts";
+
+    internal static Task AcquireRulePublicationLockAsync(DbContext db, string schoolYear, CancellationToken ct) =>
+        AcquireLockAsync(db, ComputeLockKey($"pencil2:rule-publication:{schoolYear.Trim()}"), shared: false, ct);
 
     /// <summary>
     /// Computes a deterministic 64-bit advisory lock key for a school year.
@@ -79,6 +83,33 @@ public static class PostgresAdvisoryLocks
     }
 
     /// <summary>
+    /// Computes a deterministic 64-bit advisory lock key for one student record
+    /// (one student in one data school year and education cycle).
+    /// </summary>
+    public static long ComputeStudentRecordLockKey(long studentId, string schoolYear, string cycleCode)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(schoolYear);
+        ArgumentException.ThrowIfNullOrWhiteSpace(cycleCode);
+        return ComputeLockKey(
+            $"{StudentRecordLockPrefix}{studentId}\0{schoolYear.Trim()}\0{cycleCode.Trim()}");
+    }
+
+    /// <summary>
+    /// Acquires a transaction-scoped exclusive advisory lock for one student record, serializing
+    /// competing student-movement writes (manual entry, transfer linking and movement
+    /// corrections) for that record. No-op on non-PostgreSQL providers; throws
+    /// <see cref="InvalidOperationException"/> if called outside an active PostgreSQL transaction.
+    /// Acquire it before reading the student record or its movements inside the transaction.
+    /// </summary>
+    public static Task AcquireStudentRecordLockAsync(
+        DbContext db, long studentId, string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        long key = ComputeStudentRecordLockKey(studentId, schoolYear, cycleCode);
+        return AcquireLockAsync(db, key, shared: false, ct);
+    }
+
+    /// <summary>
     /// Acquires the transaction-scoped advisory lock that serializes every account
     /// write across server instances. Holders re-read actor and target inside the
     /// transaction, so the active Directeur count and identifier reservation are
@@ -90,6 +121,19 @@ public static class PostgresAdvisoryLocks
         ArgumentNullException.ThrowIfNull(db);
         return AcquireLockAsync(db, ComputeLockKey(AccountLockPrefix), shared: false, ct);
     }
+
+    /// <summary>Serializes slot changes and full replacements for one section and date.</summary>
+    public static Task AcquireClassSessionStatusesLockAsync(
+        DbContext db, string schoolYear, string cycleCode, string section, DateOnly date,
+        CancellationToken ct = default) =>
+        AcquireLockAsync(db, ComputeLockKey(FormattableString.Invariant(
+            $"pencil2:class-session-statuses:{schoolYear}\0{cycleCode}\0{section}\0{date:yyyy-MM-dd}")),
+            shared: false, ct);
+
+    /// <summary>Serialize legacy ministry audit summaries for a teacher across server hosts.</summary>
+    public static Task AcquireAffiliationAuditLockAsync(DbContext db, int teacherId, CancellationToken ct) =>
+        AcquireLockAsync(db, ComputeLockKey(FormattableString.Invariant(
+            $"pencil2:affiliation-audit:{teacherId}")), shared: false, ct);
 
     private static long ComputeLockKey(string domainInput)
     {

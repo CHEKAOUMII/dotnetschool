@@ -51,13 +51,13 @@ public static class OrientationEndpoints
         RouteGroupBuilder group = app.MapGroup("/api/v1/orientation");
         group.MapGet("/screen", GetOrientationScreenAsync);
         group.MapPost("/choices", SaveChoicesAsync)
-            .WithMetadata(new IdempotencyMetadata("orientation.choices", Capability.OrientationWrite, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("orientation.choices", Capability.OrientationWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/approve", ApproveDecisionAsync)
-            .WithMetadata(new IdempotencyMetadata("orientation.approve", Capability.OrientationApprove, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("orientation.approve", Capability.OrientationApprove, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/reopen", ReopenDecisionAsync)
-            .WithMetadata(new IdempotencyMetadata("orientation.reopen", Capability.OrientationApprove, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("orientation.reopen", Capability.OrientationApprove, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         return group;
     }

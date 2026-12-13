@@ -1,8 +1,20 @@
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Grades;
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Json;
+using System.Windows.Controls;
+using System.Windows.Data;
+using Pencil2.Contracts.Client;
+using Pencil2.App.InputProtection;
+using Pencil2.Contracts;
+using Pencil2.App.Navigation;
+using Pencil2.App.Services.Pilot;
 using Pencil2.App.Tests.TestDoubles;
 using Pencil2.Application.Grades;
+using Pencil2.Application.ImportCenter;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
 using Pencil2.Application.Students;
@@ -37,10 +49,60 @@ public sealed class GradesSheetsViewModelTests
         Assert.Contains(nameof(vm.Filter), changed);
     }
 
+    [Fact]
+    public async Task GradesImportNavigatesToTypedCardLocallyAndIsDeniedInPilotWithoutBootstrap()
+    {
+        var navigation = new RecordingNavigation();
+        using var local = new GradesSheetsViewModel(
+            new GradeService(new RecordingGradeStore(), TestActorProvider.Admin()), new RecordingErrorSink(),
+            navigation: navigation);
+        Assert.True(local.OpenImportCommand.CanExecute(null));
+        await ((IAsyncRelayCommand)local.OpenImportCommand).ExecuteAsync(null);
+        Assert.Equal("settings-imports", navigation.LastPageId);
+        Assert.Equal(ImportKind.Grades, navigation.LastParameter);
+
+        // Pilot mode without a bootstrap (no Supported/Allowed/ImportWrite grant) fails closed.
+        using var pilotSession = new PilotSessionState(
+            new ServerPilotOptions(Enabled: true, BaseUrl: "https://staging.example.test/"),
+            new SessionContext());
+        using var pilot = new GradesSheetsViewModel(
+            new GradeService(new RecordingGradeStore(), TestActorProvider.Admin()), new RecordingErrorSink(),
+            navigation: navigation, pilotSession: pilotSession);
+        Assert.False(pilot.OpenImportCommand.CanExecute(null));
+    }
+
+    private sealed class RecordingNavigation : INavigationService
+    {
+        public string? CurrentPageId => "grades-sheets";
+        public object? CurrentViewModel => null;
+        public IReadOnlyCollection<string> RegisteredPageIds => ["grades-sheets", "settings-imports"];
+        public string? LastPageId { get; private set; }
+        public object? LastParameter { get; private set; }
+        public event EventHandler<string>? Navigated;
+
+        public void RegisterFactory(string pageId, Func<object> viewModelFactory) { }
+        public Task<bool> CanLeaveAsync(CancellationToken ct = default) => Task.FromResult(true);
+        public Task<bool> NavigateAsync(string pageId, CancellationToken ct = default)
+        {
+            LastPageId = pageId;
+            LastParameter = null;
+            Navigated?.Invoke(this, pageId);
+            return Task.FromResult(true);
+        }
+        public Task<bool> NavigateAsync(string pageId, object? parameter, CancellationToken ct = default)
+        {
+            LastPageId = pageId;
+            LastParameter = parameter;
+            Navigated?.Invoke(this, pageId);
+            return Task.FromResult(true);
+        }
+    }
+
     private sealed class RecordingGradeStore : IGradeStore
     {
         public List<(IReadOnlyList<GradeRecord> Records, string? Actor)> Batches { get; } = new();
         public Exception? Failure { get; init; }
+        public TaskCompletionSource<IReadOnlyList<GradeWriteResult>>? Delayed { get; set; }
         public GradePage Page { get; set; } = new();
         public IReadOnlyList<GradeWriteResult>? ResultsToReturn { get; set; }
 
@@ -77,6 +139,11 @@ public sealed class GradesSheetsViewModelTests
         public async Task<IReadOnlyList<GradeWriteResult>> SaveManyWithResultsAsync(
             IReadOnlyList<GradeRecord> records, string? actor, CancellationToken ct = default)
         {
+            if (Delayed is not null)
+            {
+                Batches.Add((records, actor));
+                return await Delayed.Task;
+            }
             if (ResultsToReturn is not null)
             {
                 Batches.Add((records, actor));
@@ -183,7 +250,12 @@ public sealed class GradesSheetsViewModelTests
 
         public void Toast(string message, MessageSeverity severity = MessageSeverity.Info) { }
         public ILoadingHandle Loading(string message) => throw new NotImplementedException();
-        public Task<int> ActionAsync(ActionRequest request, CancellationToken ct = default) => throw new NotImplementedException();
+        public ActionRequest? Conflict { get; private set; }
+        public Task<int> ActionAsync(ActionRequest request, CancellationToken ct = default)
+        {
+            Conflict = request;
+            return Task.FromResult(1);
+        }
         public void ReportValidation(IEnumerable<FieldValidation> issues) { }
         public event EventHandler<(string Message, MessageSeverity Severity)>? ToastRaised { add { } remove { } }
         public event EventHandler<IReadOnlyList<FieldValidation>>? ValidationReported { add { } remove { } }
@@ -193,14 +265,14 @@ public sealed class GradesSheetsViewModelTests
         IGradeStore store,
         ICommandErrorSink? errors = null,
         IStudentRepository? students = null,
-        IMessageService? messages = null)
+        IMessageService? messages = null, PilotSessionState? pilot = null)
     {
         var viewModel = new GradesSheetsViewModel(
             new GradeService(store, TestActorProvider.Admin(), clock: new AcademicYear2025Clock()),
             errors ?? new RecordingErrorSink(),
             null,
             students,
-            messages);
+            messages, pilotSession: pilot);
         viewModel.Filter.SchoolYear = "2025/2026";
         viewModel.Filter.CycleCode = CycleCodes.Collegial;
         viewModel.Filter.ClassName = "1A";
@@ -228,6 +300,155 @@ public sealed class GradesSheetsViewModelTests
         Subject = "Math",
         Grade = 15,
     };
+
+    private sealed class SyntheticDraftServer : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Assert.Equal("/api/v1/drafts/access", request.RequestUri?.AbsolutePath);
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = JsonContent.Create(new DraftAccessResponse(1, "synthetic", "school", new byte[32], DraftOutcome.Unknown)),
+            });
+        }
+    }
+
+    private static PilotSessionState SignIn(HttpClient http, string directory)
+    {
+        var uri = http.BaseAddress!;
+        var session = new PilotSessionState(new ServerPilotOptions(Enabled: true, BaseUrl: uri.AbsoluteUri),
+            new SessionContext(), _ => new Pencil2HttpPilotClient(http)) { DraftDirectory = directory };
+        session.CompleteLoginAsync(uri, new(Guid.NewGuid().ToString("N"), DateTimeOffset.UtcNow.AddHours(1),
+            new(1, "synthetic", null, Roles.Directeur, false, [CycleCodes.Collegial], "2025/2026", 1)));
+        session.SyncDestination(CycleCodes.Collegial, "2025/2026");
+        return session;
+    }
+
+    [Fact]
+    public async Task DraftSurvivesAbruptTerminationWithUncommittedGradeText()
+    {
+        using var http = new HttpClient(new SyntheticDraftServer()) { BaseAddress = new Uri("https://grades.example.test/") };
+        var store = new RecordingGradeStore { Page = new() { Rows = [Record(1)], Total = 1 } };
+        await InputProtection.AbruptEditorExit.VerifyAsync<GradesSheetsViewModelTests>(
+            nameof(DraftSurvivesAbruptTerminationWithUncommittedGradeText), async (directory, ready) =>
+            {
+                using var pilot = SignIn(http, directory);
+                using var editor = ViewModel(store, messages: new InputProtection.DraftTests.Dialogs(), pilot: pilot);
+                await editor.LoadAsync();
+                var written = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                editor.PropertyChanged += (_, e) =>
+                {
+                    if (e.PropertyName == nameof(editor.DraftStatus) && editor.DraftStatus?.StartsWith(
+                        "مسودة على هذا الجهاز", StringComparison.Ordinal) == true) { written.TrySetResult(); }
+                };
+                var cell = new TextBox { DataContext = Assert.Single(editor.Rows) };
+                cell.SetBinding(TextBox.TextProperty, new Binding("GradeText") { UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
+                cell.SetCurrentValue(TextBox.TextProperty, "16,");
+                await written.Task.WaitAsync(TimeSpan.FromSeconds(12));
+                Assert.Equal("16,", cell.Text);
+                Assert.Empty(store.Batches);
+                await ready();
+                GC.KeepAlive(cell);
+            }, async directory =>
+            {
+                using var pilot = SignIn(http, directory);
+                using var next = ViewModel(store, messages: new InputProtection.DraftTests.Dialogs(), pilot: pilot);
+                await next.LoadAsync();
+                Assert.True(next.IsDirty);
+                Assert.Equal("16,", Assert.Single(next.Rows).GradeText);
+                Assert.True(next.Rows[0].HasParseError);
+                Assert.Empty(store.Batches);
+            });
+    }
+
+    [Fact]
+    public async Task DelayedGradeBatchAcknowledgesOnlyTheSubmittedVersions()
+    {
+        var store = new RecordingGradeStore { Page = new() { Rows = [Record(1), Record(2)], Total = 2 },
+            Delayed = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+        using var vm = ViewModel(store);
+        await vm.LoadAsync();
+        vm.Rows[0].GradeText = "12";
+        Task save = vm.SaveAsync();
+        vm.Rows[0].GradeText = "17,";
+        vm.Rows[1].GradeText = "16";
+        var stamp = DateTime.UtcNow;
+        store.Delayed.SetResult([new(1, "update", 15, null, 12, null, stamp)]);
+        await save;
+        Assert.True(vm.IsDirty);
+        Assert.All(vm.Rows, row => Assert.True(row.IsDirty));
+        Assert.Equal("17,", vm.Rows[0].GradeText);
+        Assert.Equal(stamp, vm.Rows[0].OriginalUpdatedAt);
+        await vm.SaveAsync();
+        Assert.Single(store.Batches);
+        store.Delayed = null;
+        vm.Rows[0].GradeText = "17,5";
+        await vm.SaveAsync();
+        Assert.Equal(2, store.Batches.Count);
+        Assert.Equal(17.5, store.Batches[1].Records[0].Grade);
+        Assert.Equal(stamp, store.Batches[1].Records[0].ExpectedUpdatedAt);
+        Assert.False(vm.IsDirty);
+    }
+
+    [Fact]
+    public async Task LostGradeResponseRetriesOnlyTheFrozenBatchThenSavesNewEditsSeparately()
+    {
+        var store = new RecordingGradeStore { Page = new() { Rows = [Record(1), Record(2)], Total = 2 },
+            Delayed = new(TaskCreationOptions.RunContinuationsAsynchronously) };
+        using var vm = ViewModel(store);
+        await vm.LoadAsync();
+        vm.Rows[0].GradeText = "12";
+        Task send = vm.SaveAsync();
+        store.Delayed.SetException(new HttpRequestException("simulated transport failure"));
+        await send;
+        Assert.True(vm.IsDirty);
+        vm.Rows[0].GradeText = "14,5";
+        vm.Rows[1].GradeText = "11";
+        store.Delayed = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task retry = vm.SaveAsync();
+        var stamp = DateTime.UtcNow;
+        store.Delayed.SetResult([new(1, "update", 15, null, 12, null, stamp)]);
+        await retry;
+        Assert.Equal(2, store.Batches.Count);
+        Assert.All(store.Batches, batch => Assert.Equal(12, Assert.Single(batch.Records).Grade));
+        Assert.True(vm.IsDirty);
+        Assert.Equal("14,5", vm.Rows[0].GradeText);
+        store.Delayed = null;
+        await vm.SaveAsync();
+        Assert.Equal(3, store.Batches.Count);
+        var latest = store.Batches[2].Records;
+        Assert.Equal(14.5, latest[0].Grade);
+        Assert.Equal(stamp, latest[0].ExpectedUpdatedAt);
+        Assert.Equal(11, latest[1].Grade);
+        Assert.False(vm.IsDirty);
+    }
+
+    [Fact]
+    public async Task DraftConflictOffersThreeValuesAndPreservesOtherCellsForReview()
+    {
+        var dialogs = new FakeMessages();
+        var first = Record(1);
+        first.UpdatedAt = DateTime.UtcNow.AddHours(-1);
+        var store = new RecordingGradeStore { Page = new() { Rows = [first, Record(2)], Total = 2 } };
+        using var old = ViewModel(store);
+        await old.LoadAsync();
+        old.Rows[0].GradeText = "17";
+        old.Rows[1].GradeText = "13,";
+        var cells = old.CaptureCells();
+        first.UpdatedAt = DateTime.UtcNow;
+        first.Grade = 12;
+        using var fresh = ViewModel(store, messages: dialogs);
+        await fresh.LoadAsync();
+        Assert.True(await fresh.RestoreCellsAsync(new(1, 1, DateTimeOffset.UtcNow, cells, null), DraftOutcome.Unknown, default));
+        Assert.Contains("15", dialogs.Conflict!.Message);
+        Assert.Contains("12", dialogs.Conflict.Message);
+        Assert.Contains("17", dialogs.Conflict.Message);
+        Assert.Equal(17, fresh.Rows[0].Grade);
+        Assert.Equal("13,", fresh.Rows[1].GradeText);
+        Assert.True(fresh.Rows[1].HasParseError);
+        Assert.Equal(first.UpdatedAt, fresh.Rows[0].OriginalUpdatedAt);
+        Assert.Empty(store.Batches);
+    }
 
     [Fact]
     public async Task SaveWritesOneBatchWithTheCurrentActor()

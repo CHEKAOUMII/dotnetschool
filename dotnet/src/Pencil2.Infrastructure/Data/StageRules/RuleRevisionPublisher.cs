@@ -98,6 +98,12 @@ internal static class RuleRevisionPublisher
     internal static async Task<RuleSet> CreateDraftAsync(
         Pencil2DbContext db, RuleSet template, CancellationToken ct)
     {
+        if (db.Database.IsNpgsql())
+        {
+            // Serialize revision allocation and publication inside the existing transaction.
+            await PostgresAdvisoryLocks.AcquireRulePublicationLockAsync(db, template.SchoolYear, ct);
+        }
+
         int? maxRevision = await db.RuleSets.IgnoreQueryFilters()
             .Where(set => set.SchoolYear == template.SchoolYear)
             .MaxAsync(set => (int?)set.Revision, ct);
@@ -182,6 +188,13 @@ internal static class RuleRevisionPublisher
             }
 
             current.Status = RuleSetStatuses.Closed;
+            if (db.Database.IsNpgsql())
+            {
+                // A partial unique index is checked after each statement. Release the
+                // predecessor's key before activating the draft in this transaction.
+                await db.SaveChangesAsync(ct);
+            }
+
             List<CycleProfileAssignment> assignments = await db.CycleProfileAssignments
                 .Where(row => row.SchoolYear == draft.SchoolYear && row.RuleSetId == current.Id)
                 .ToListAsync(ct);

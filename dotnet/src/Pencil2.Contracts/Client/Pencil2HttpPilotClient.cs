@@ -127,6 +127,10 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
             ct);
     }
 
+    public Task<DraftAccessResponse> GetDraftAccessAsync(DraftAccessRequest request, CancellationToken ct = default) =>
+        SendWithBodyAsync<DraftAccessRequest, DraftAccessResponse>(
+            HttpMethod.Post, "/api/v1/drafts/access", request, operationId: null, ct);
+
     public Task<DailyAbsencesScreenResponse> GetDailyAbsencesScreenAsync(
         string schoolYear,
         string section,
@@ -154,7 +158,9 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
 
         return SendWithBodyAsync<SaveDailyAbsencesRequest, SaveDailyAbsencesResponse>(
             HttpMethod.Post,
-            "/api/v1/absences/daily-save",
+            request.SessionStatusChanges is null
+                ? "/api/v1/absences/daily-save"
+                : "/api/v1/absences/daily-save-checked",
             request,
             resolvedOperationId,
             ct);

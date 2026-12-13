@@ -582,10 +582,12 @@ public sealed class ClassCouncilOverviewTests(Pencil2ServerTestFactory factory)
             inner.AbandonAsync(operationId, userId, routeKey, ct);
     }
 
-    private async Task SeedCouncilDataAsync()
+    private Task SeedCouncilDataAsync() => SeedCouncilDataAsync(_factory);
+
+    internal static async Task SeedCouncilDataAsync(Pencil2ServerTestFactory factory)
     {
-        await using Pencil2DbContext db = _factory.CreateUnguardedDbContext();
-        if (await db.Set<ClassCouncilDecision>().AnyAsync(d => d.SchoolYear == _factory.CurrentSchoolYear))
+        await using Pencil2DbContext db = factory.CreateUnguardedDbContext();
+        if (await db.Set<ClassCouncilDecision>().AnyAsync(d => d.SchoolYear == factory.CurrentSchoolYear))
         {
             return;
         }
@@ -632,11 +634,11 @@ public sealed class ClassCouncilOverviewTests(Pencil2ServerTestFactory factory)
 
         await db.SaveChangesAsync();
 
-        if (!await db.RuleSets.AnyAsync(r => r.SchoolYear == _factory.CurrentSchoolYear && r.Status == RuleSetStatuses.Active))
+        if (!await db.RuleSets.AnyAsync(r => r.SchoolYear == factory.CurrentSchoolYear && r.Status == RuleSetStatuses.Active))
         {
             RuleSet ruleSet = new()
             {
-                SchoolYear = _factory.CurrentSchoolYear,
+                SchoolYear = factory.CurrentSchoolYear,
                 Revision = 1,
                 Status = "draft",
                 CreatedBy = "test-seed",
@@ -672,7 +674,7 @@ public sealed class ClassCouncilOverviewTests(Pencil2ServerTestFactory factory)
 
         RuleSet activeRuleSet = await db.RuleSets
             .AsNoTracking()
-            .Where(r => r.SchoolYear == _factory.CurrentSchoolYear && r.Status == RuleSetStatuses.Active)
+            .Where(r => r.SchoolYear == factory.CurrentSchoolYear && r.Status == RuleSetStatuses.Active)
             .OrderByDescending(r => r.Revision)
             .FirstAsync();
 
@@ -691,7 +693,7 @@ public sealed class ClassCouncilOverviewTests(Pencil2ServerTestFactory factory)
             {
                 StudentId = (int)collegialStudent1Id,
                 StudentCode = Pencil2ServerTestFactory.CollegialStudent1Code,
-                SchoolYear = _factory.CurrentSchoolYear,
+                SchoolYear = factory.CurrentSchoolYear,
                 CycleCode = CycleCodes.Collegial,
                 Section = Pencil2ServerTestFactory.CollegialSection,
                 Subject = "MATH",
@@ -704,7 +706,7 @@ public sealed class ClassCouncilOverviewTests(Pencil2ServerTestFactory factory)
             {
                 StudentId = (int)collegialStudent2Id,
                 StudentCode = Pencil2ServerTestFactory.CollegialStudent2Code,
-                SchoolYear = _factory.CurrentSchoolYear,
+                SchoolYear = factory.CurrentSchoolYear,
                 CycleCode = CycleCodes.Collegial,
                 Section = Pencil2ServerTestFactory.CollegialSection,
                 Subject = "MATH",
@@ -715,7 +717,7 @@ public sealed class ClassCouncilOverviewTests(Pencil2ServerTestFactory factory)
             });
 
         ClassCouncilSnapshotPayload payload = new(
-            SchoolYear: _factory.CurrentSchoolYear,
+            SchoolYear: factory.CurrentSchoolYear,
             CycleCode: CycleCodes.Collegial,
             TermCode: ClassCouncilTermCodes.Term1,
             StudentCode: Pencil2ServerTestFactory.CollegialStudent1Code,
@@ -757,7 +759,7 @@ public sealed class ClassCouncilOverviewTests(Pencil2ServerTestFactory factory)
 
         db.Set<ClassCouncilDecision>().Add(new ClassCouncilDecision
         {
-            SchoolYear = _factory.CurrentSchoolYear,
+            SchoolYear = factory.CurrentSchoolYear,
             CycleCode = CycleCodes.Collegial,
             TermCode = ClassCouncilTermCodes.Term1,
             StudentId = (int)collegialStudent1Id,

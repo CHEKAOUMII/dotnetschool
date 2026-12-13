@@ -32,7 +32,8 @@ public static class CalendarAndSettingsEndpoints
         group.MapGet("/calendar/years", GetCalendarYearsAsync);
 
         group.MapPost("/calendar/years/{year}/transition", TransitionSchoolYearAsync)
-            .WithMetadata(new IdempotencyMetadata("calendar.year-transition", Capability.SchoolSettingsWrite))
+            .WithMetadata(new IdempotencyMetadata("calendar.year-transition", Capability.SchoolSettingsWrite, IdempotencyTransactionMode.Filter))
+            .AddEndpointFilter(RefreshCalendarAfterCommitAsync)
             .AddEndpointFilter<IdempotencyEndpointFilter>();
 
         group.MapGet("/settings/bootstrap", GetSettingsBootstrapAsync);
@@ -65,7 +66,7 @@ public static class CalendarAndSettingsEndpoints
 
         group.MapGet("/settings/kv/{key}", GetSettingValueAsync);
         group.MapPut("/settings/kv/{key}", SetSettingValueAsync)
-            .WithMetadata(new IdempotencyMetadata("settings.kv.set", Capability.SchoolSettingsWrite, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("settings.kv.set", Capability.SchoolSettingsWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
 
         return group;
@@ -160,7 +161,8 @@ public static class CalendarAndSettingsEndpoints
         CalendarYearTransitionRequest request,
         ServerRequestContextAccessor requestContextAccessor,
         IActorProvider actorProvider,
-        ISchoolCalendar calendar,
+        AmbientDbScope ambient,
+        ISchoolYearCalendarRepository years,
         SchoolCalendarService calendarService,
         IConfigVersionService configVersion,
         CancellationToken ct)
@@ -194,11 +196,13 @@ public static class CalendarAndSettingsEndpoints
         TimeProvider clock = httpContext.RequestServices.GetService<TimeProvider>() ?? TimeProvider.System;
         DateTimeOffset localNow = clock.GetLocalNow();
 
-        // Read authoritative current state directly from the database (not potentially stale local cache).
-        IDbContextFactory<Pencil2DbContext> dbFactory =
-            httpContext.RequestServices.GetRequiredService<IDbContextFactory<Pencil2DbContext>>();
-        SchoolYearCalendar? persistedCalendar = await ReadAuthoritativeYearAsync(dbFactory, normalizedYear, ct)
-            .ConfigureAwait(false);
+        // Serialize decisions on the same year before reading its state. The filter
+        // keeps the lock until the transition, version and receipt commit together.
+        await using DbContextLease lease = ambient.Lease();
+        await PostgresAdvisoryLocks.AcquireExclusiveYearLockAsync(lease.Context, normalizedYear, ct).ConfigureAwait(false);
+        SchoolYearCalendar? persistedCalendar = await years.GetByYearAsync(normalizedYear, ct).ConfigureAwait(false);
+        SchoolCalendarService changes = calendarService.WithDeferredRefresh();
+        SchoolYearCalendar updated;
         SchoolYearState previousState = persistedCalendar is null
             ? SchoolYearStateEvaluator.EvaluateState(SchoolYearCalendar.CreateDefault(normalizedYear), localNow)
             : SchoolYearStateEvaluator.EvaluateState(persistedCalendar, localNow);
@@ -216,14 +220,14 @@ public static class CalendarAndSettingsEndpoints
                         httpContext.TraceIdentifier));
                 }
 
-                await calendarService
+                updated = await changes
                     .ReopenYearAsync(normalizedYear, request.Reason ?? string.Empty, until: null, ct)
                     .ConfigureAwait(false);
                 break;
 
             case SchoolYearState.Closed:
                 AccessPolicy.Require(actorProvider.Current, Capability.SchoolSettingsWrite);
-                await calendarService
+                updated = await changes
                     .CloseYearAsync(normalizedYear, ct)
                     .ConfigureAwait(false);
                 break;
@@ -242,7 +246,7 @@ public static class CalendarAndSettingsEndpoints
                 DateOnly today = DateOnly.FromDateTime(localNow.LocalDateTime);
                 DateOnly effectiveStart = today < currentCalendar.StartDate ? today : currentCalendar.StartDate;
 
-                await calendarService
+                updated = await changes
                     .UpdateYearDatesAsync(normalizedYear, effectiveStart, currentCalendar.EndDate, ct)
                     .ConfigureAwait(false);
                 break;
@@ -254,36 +258,31 @@ public static class CalendarAndSettingsEndpoints
                     $"Unsupported target state '{request.TargetState.Trim()}'.");
         }
 
-        // The transition has already committed in the database: do not fail the HTTP response (which would
-        // cause IdempotencyEndpointFilter to abandon the claim and allow duplicate execution) if local
-        // cache refresh or config-version bump hits a transient error.
-        SchoolYearState currentState = targetState;
-        try
-        {
-            await calendar.RefreshAsync(ct).ConfigureAwait(false);
-            currentState = calendar.Snapshot.GetState(normalizedYear, clock.GetLocalNow());
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            Serilog.Log.Warning(ex, "Post-commit SchoolCalendar.RefreshAsync failed for year {SchoolYear}.", normalizedYear);
-        }
-
-        long updatedConfigVersion;
-        try
-        {
-            updatedConfigVersion = configVersion.Bump();
-        }
-        catch (Exception ex) when (ex is not OperationCanceledException)
-        {
-            Serilog.Log.Warning(ex, "Post-commit ConfigVersion.Bump failed for year {SchoolYear}.", normalizedYear);
-            updatedConfigVersion = 0;
-        }
-
+        SchoolYearState currentState = SchoolYearStateEvaluator.EvaluateState(updated, clock.GetLocalNow());
         return Results.Ok(new CalendarYearTransitionResponse(
-            normalizedYear,
-            FormatState(previousState),
-            FormatState(currentState),
-            updatedConfigVersion));
+            normalizedYear, FormatState(previousState), FormatState(currentState), configVersion.Bump()));
+    }
+
+    private static async ValueTask<object?> RefreshCalendarAfterCommitAsync(
+        EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        object? result = await next(context).ConfigureAwait(false);
+        if (result is IStatusCodeHttpResult { StatusCode: >= 200 and < 300 })
+        {
+            // The inner transaction has committed. Reload from the database even on
+            // replay so an old response cannot replace a newer calendar snapshot.
+            try
+            {
+                var calendar = context.HttpContext.RequestServices.GetRequiredService<ISchoolCalendar>();
+                await calendar.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Serilog.Log.Warning(ex, "Post-commit calendar refresh failed.");
+            }
+        }
+
+        return result;
     }
 
     private static async Task<IResult> GetSettingsBootstrapAsync(
@@ -638,31 +637,6 @@ public static class CalendarAndSettingsEndpoints
 
     private static string? NullIfWhiteSpace(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-
-    private static async Task<SchoolYearCalendar?> ReadAuthoritativeYearAsync(
-        IDbContextFactory<Pencil2DbContext> dbFactory,
-        string normalizedYear,
-        CancellationToken ct)
-    {
-        await using Pencil2DbContext db = await dbFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        SchoolYearRow? row = await db.SchoolYears
-            .AsNoTracking()
-            .FirstOrDefaultAsync(y => y.SchoolYear == normalizedYear, ct)
-            .ConfigureAwait(false);
-        return row is null
-            ? null
-            : new SchoolYearCalendar(
-                SchoolYear: row.SchoolYear,
-                StartDate: row.StartDate,
-                EndDate: row.EndDate,
-                ClosedAt: row.ClosedAt,
-                ReopenedByUserId: row.ReopenedByUserId,
-                ReopenedAt: row.ReopenedAt,
-                ReopenUntil: row.ReopenUntil,
-                ReopenReason: row.ReopenReason,
-                Id: row.Id,
-                PersistedState: row.State);
-    }
 
     private static IResult BadRequest(HttpContext httpContext, string code, string message) =>
         Results.BadRequest(new ApiErrorResponse(code, message, "Validation", httpContext.TraceIdentifier));

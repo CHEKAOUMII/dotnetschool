@@ -33,18 +33,18 @@ public static class GradeStoreEndpoints
                 IdempotencyTransactionMode.Handler))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/save", SaveAsync)
-            .WithMetadata(new IdempotencyMetadata("grades.store.save", Capability.GradesWrite))
+            .WithMetadata(new IdempotencyMetadata("grades.store.save", Capability.GradesWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/save-many", SaveManyAsync)
-            .WithMetadata(new IdempotencyMetadata("grades.store.save-many", Capability.GradesWrite))
+            .WithMetadata(new IdempotencyMetadata("grades.store.save-many", Capability.GradesWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapDelete("/{id:int}", DeleteAsync)
-            .WithMetadata(new IdempotencyMetadata("grades.store.delete", Capability.GradesWrite))
+            .WithMetadata(new IdempotencyMetadata("grades.store.delete", Capability.GradesWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapGet("/{id:int}", FindByIdAsync);
         group.MapPost("/preview-reassignment", PreviewReassignmentAsync);
         group.MapPost("/reassign-teacher", ReassignTeacherAsync)
-            .WithMetadata(new IdempotencyMetadata("grades.store.reassign-teacher", Capability.GradesWrite))
+            .WithMetadata(new IdempotencyMetadata("grades.store.reassign-teacher", Capability.GradesWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapGet("/teacher-eligible", IsTeacherEligibleAsync);
 

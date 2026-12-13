@@ -120,7 +120,10 @@ public sealed partial class ImportCenterViewModel
         {
             if (SetProperty(ref _changesConfirmed, value))
             {
-                _pendingCommitOperationId = null;
+                // A changed confirmation is changed input: abandon any
+                // pending pilot operation id instead of replaying it.
+                _pilotCommitCoordinator.ClearPending();
+                IsCommitOutcomeUncertain = false;
                 OnPropertyChanged(nameof(CanCommit));
                 OnPropertyChanged(nameof(CanCommitBatch));
                 _commitCommand.NotifyCanExecuteChanged();
@@ -923,11 +926,6 @@ public sealed partial class ImportCenterViewModel
         UnmappableCodes.Clear();
         if (item.Review is not null)
         {
-            foreach (RowReject reject in item.Review.Rejects)
-            {
-                Rejects.Add(reject);
-            }
-
             foreach (RowReject warning in item.Review.Warnings)
             {
                 ReviewWarnings.Add(warning);
@@ -939,7 +937,9 @@ public sealed partial class ImportCenterViewModel
             }
         }
 
-        ApplyRejectFilter();
+        // For a committed file the shared report reads the item's actual
+        // commit rejects; before commit it reads the preview rejects.
+        RefreshReportRejectList();
         FailureMessage = item.Status is BatchFileStatus.Blocked or BatchFileStatus.Failed
             ? item.ErrorMessage
             : null;
@@ -1014,6 +1014,11 @@ public sealed partial class ImportCenterViewModel
                                 "Import_Batch_PerFileSaved",
                                 result.CommittedRows,
                                 result.SkippedRows), result.ImportBatchId));
+                        if (ReferenceEquals(SelectedBatchFile, item))
+                        {
+                            RefreshReportRejectList();
+                        }
+
                         committed++;
                     }
                     else if (failure is not null)
@@ -1149,6 +1154,7 @@ public sealed partial class ImportCenterViewModel
 
     public override void Dispose()
     {
+        ClearStudentAccessHandoffOnDispose();
         InvalidatePendingPreview();
         _batchCts?.Cancel();
         _batchCts?.Dispose();

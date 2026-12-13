@@ -314,6 +314,9 @@ public sealed class CorrespondenceReadSliceAppTests
                     Button previewBtn = Assert.Single(
                         FindVisualChildren<Button>(view),
                         b => System.Windows.Automation.AutomationProperties.GetName(b) == "معاينة مراسلات المتغيبين");
+                    // Shared header style (Ui.Button.PreviewPdf) supplies the label;
+                    // print-plus-record stays the separate primary action below.
+                    Assert.Equal("معاينة PDF", previewBtn.Content as string);
                     Assert.False(previewBtn.IsEnabled);
 
                     Button printBtn = Assert.Single(

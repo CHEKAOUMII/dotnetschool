@@ -64,13 +64,8 @@ public sealed class EfStudentMovementCorrectionStore : IStudentMovementCorrectio
             .ToListAsync(ct)
             .ConfigureAwait(false);
 
-        List<StudentMovement> liveMovements = allMovements
-            .Where(m => m.DeletedAt is null)
-            .OrderByDescending(m => m.MovementDate)
-            .ThenByDescending(m => m.Id)
-            .ToList();
-
-        bool isLatest = liveMovements.Count > 0 && liveMovements[0].Id == movement.Id;
+        StudentMovement? latestMovement = StudentMovementChronology.LatestMovement(allMovements);
+        bool isLatest = latestMovement is not null && latestMovement.Id == movement.Id;
 
         string timelineHash = StudentMovementCorrection.ComputeTimelineHash(allMovements);
         string movementStateHash = StudentMovementCorrection.ComputeMovementStateHash(movement);
@@ -139,6 +134,13 @@ public sealed class EfStudentMovementCorrectionStore : IStudentMovementCorrectio
         return _unitOfWork.ExecuteAsync(async token =>
         {
             await using DbContextLease lease = _ambientScope.Lease();
+            // Serialize against competing movement writes for this student record
+            // (manual entry and transfer linking take the same lock) before the
+            // trusted reads in ApplyAsync, and outside the nested savepoint below so
+            // a savepoint rollback does not release it. The existing state/timeline
+            // hashes remain the optimistic check once the lock is held.
+            await PostgresAdvisoryLocks.AcquireStudentRecordLockAsync(
+                lease.Context, request.StudentId, year, request.CycleCode, token).ConfigureAwait(false);
             await RuleRevisionPublisher.InTransactionAsync(
                 lease.Context, async () =>
                 {
@@ -237,7 +239,8 @@ public sealed class EfStudentMovementCorrectionStore : IStudentMovementCorrectio
             .ThenByDescending(m => m.Id)
             .ToList();
 
-        if (liveMovements.Count == 0 || liveMovements[0].Id != targetMovement.Id)
+        StudentMovement? latestMovement = StudentMovementChronology.LatestMovement(liveMovements);
+        if (latestMovement is null || latestMovement.Id != targetMovement.Id)
         {
             throw new BusinessRuleException("الحركة المحددة لم تعد أحدث حركة نشطة لهذا التلميذ؛ يرجى إعادة التحميل.", "CONCURRENT_CHANGE");
         }
