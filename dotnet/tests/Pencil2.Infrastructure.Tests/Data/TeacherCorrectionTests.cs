@@ -402,7 +402,7 @@ public sealed class TeacherCorrectionTests
             case "destination": db.Actor.CorrectionStamp = db.Actor.CorrectionStamp with { ContextGeneration = 2 }; break;
             case "actor": db.Actor.Current = db.Actor.Current with { UserId = 8 }; break;
             case "cycle": db.Actor.Current = db.Actor.Current with { CycleCode = "OTHER" }; break;
-            case "role": db.Actor.Current = db.Actor.Current with { Roles = new HashSet<string> { Roles.Viewer } }; break;
+            case "role": db.Actor.Current = db.Actor.Current with { Roles = new HashSet<string> { Roles.Specialiste } }; break;
         }
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => confirmed.ExecuteAsync(
@@ -471,7 +471,7 @@ public sealed class TeacherCorrectionTests
     {
         await using Database db = await Database.CreateAsync();
         TeacherCorrectionRequest request = await db.CaptureAsync();
-        db.Actor.Current = db.Actor.Current with { Roles = new HashSet<string> { Roles.Supervisor } };
+        db.Actor.Current = db.Actor.Current with { Roles = new HashSet<string> { Roles.Censeur } };
         Assert.Throws<AuthorizationException>(() => db.Execution.Prepare(TeacherCorrection.For(request, Cycle)));
         await db.AssertHistoricalUnchangedAsync();
     }
@@ -492,8 +492,10 @@ public sealed class TeacherCorrectionTests
         await db.AssertHistoricalUnchangedAsync();
     }
 
-    [Fact]
-    public async Task ScopeChangeAfterReviewRejectsTheCorrection()
+    [Theory]
+    [InlineData(Cycle)]
+    [InlineData("OTHER")]
+    public async Task ScopeChangeAfterReviewRejectsTheCorrection(string removedCycle)
     {
         await using Database db = await Database.CreateAsync();
         TeacherCorrectionRequest request = await db.CaptureAsync();
@@ -502,7 +504,7 @@ public sealed class TeacherCorrectionTests
         await using (Pencil2DbContext seed = db.SeedFactory.CreateDbContext())
         {
             TeacherCycleAffiliation affiliation = await seed.TeacherCycleAffiliations
-                .SingleAsync(row => row.TeacherId == db.TeacherId && row.CycleCode == "OTHER");
+                .SingleAsync(row => row.TeacherId == db.TeacherId && row.CycleCode == removedCycle);
             seed.TeacherCycleAffiliations.Remove(affiliation);
             await seed.SaveChangesAsync();
         }
@@ -705,7 +707,7 @@ public sealed class TeacherCorrectionTests
 
     private sealed class Actor : ICorrectionSession, ICurrentUser
     {
-        public ActorContext Current { get; set; } = new(7, Cycle, new HashSet<string> { Roles.Principal });
+        public ActorContext Current { get; set; } = new(7, Cycle, new HashSet<string> { Roles.Directeur });
         public CorrectionSessionStamp CorrectionStamp { get; set; } = new(1, 1, HistoricalYear);
         public long? UserId => Current.UserId;
         public string? UserName => Current.Username;

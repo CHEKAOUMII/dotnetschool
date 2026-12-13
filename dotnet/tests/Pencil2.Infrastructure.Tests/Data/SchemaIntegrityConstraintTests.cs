@@ -527,8 +527,8 @@ public sealed class SchemaIntegrityConstraintTests
                 INSERT INTO teachers (id, school_year, full_name, is_surplus, is_assigned, active, created_at, updated_at)
                 VALUES (1, '2026/2027', 'Teacher 1', 0, 1, 1, '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z');
 
-                INSERT INTO users (name, role, disabled, must_change_password, created_at)
-                VALUES ('AdminUser', 'principal', 0, 0, '2026-11-01T00:00:00.000Z');
+                INSERT INTO users (name, full_name, role, revision, disabled, must_change_password, created_at)
+                VALUES ('AdminUser', 'AdminUser', 'directeur', 0, 0, 0, '2026-11-01T00:00:00.000Z');
 
                 INSERT INTO teacher_teaching_assignments (teacher_id, school_year, cycle_code, level_code, section, subject_code, source, is_active)
                 VALUES (1, '2026/2027', 'secondary_collegial', NULL, NULL, NULL, 'manual', 1);
@@ -544,7 +544,7 @@ public sealed class SchemaIntegrityConstraintTests
 
             string[] uniqueViolations =
             [
-                "INSERT INTO users (name, role, disabled, must_change_password, created_at) VALUES ('adminuser', 'teacher', 0, 0, '2026-11-01T00:00:00.000Z');",
+                "INSERT INTO users (name, full_name, role, revision, disabled, must_change_password, created_at) VALUES ('adminuser', 'adminuser', 'specialiste', 0, 0, 0, '2026-11-01T00:00:00.000Z');",
                 "INSERT INTO teacher_teaching_assignments (teacher_id, school_year, cycle_code, level_code, section, subject_code, source, is_active) VALUES (1, '2026/2027', 'secondary_collegial', NULL, NULL, NULL, 'manual', 0);",
                 "INSERT INTO class_session_status (section, session_date, slot, status, school_year, cycle_code, created_at) VALUES ('1AC-1', '2026-10-05', 'S1', 'done', '2026/2027', 'secondary_collegial', '2026-11-01T00:00:00.000Z');",
                 "INSERT INTO grades (school_year, cycle_code, student_code, subject, subject_code, assessment, semester, grade, created_at, updated_at) VALUES ('2026/2027', 'secondary_collegial', 'S1', 'MATH', 'MATH', 'CC1', NULL, 18.0, '2026-11-01T00:00:00.000Z', '2026-11-01T00:00:00.000Z');",
@@ -943,13 +943,13 @@ public sealed class SchemaIntegrityConstraintTests
                 // Survivors keep their original IDs, names, roles, emails, credentials, and enabled state.
                 Assert.Equal("admin", await ScalarAsync(db, "SELECT name FROM users WHERE id = 3;"));
                 Assert.Equal(0L, await ScalarAsync(db, "SELECT disabled FROM users WHERE id = 3;"));
-                Assert.Equal(Roles.Admin, await ScalarAsync(db, "SELECT role FROM users WHERE id = 3;"));
+                Assert.Equal("admin", await ScalarAsync(db, "SELECT role FROM users WHERE id = 3;"));
                 Assert.Equal("admin@school.test", await ScalarAsync(db, "SELECT email FROM users WHERE id = 3;"));
                 Assert.Equal(adminHash, await ScalarAsync(db, "SELECT password_hash FROM users WHERE id = 3;"));
 
                 Assert.Equal("boss", await ScalarAsync(db, "SELECT name FROM users WHERE id = 11;"));
                 Assert.Equal(0L, await ScalarAsync(db, "SELECT disabled FROM users WHERE id = 11;"));
-                Assert.Equal(Roles.Admin, await ScalarAsync(db, "SELECT role FROM users WHERE id = 11;"));
+                Assert.Equal("admin", await ScalarAsync(db, "SELECT role FROM users WHERE id = 11;"));
                 Assert.Equal("boss.admin@school.test", await ScalarAsync(db, "SELECT email FROM users WHERE id = 11;"));
 
                 Assert.Equal("TeacherA", await ScalarAsync(db, "SELECT name FROM users WHERE id = 20;"));
@@ -1001,6 +1001,13 @@ public sealed class SchemaIntegrityConstraintTests
                 // Continue through 0026 and confirm clean foreign keys.
                 await db.Database.GetService<IMigrator>().MigrateAsync(Migration0026);
                 Assert.Empty(await GetForeignKeyViolationsAsync(db));
+
+                // Continue to the current schema: ADR 0004 maps the surviving
+                // legacy administrators to directeur and backfills full_name.
+                await db.Database.GetService<IMigrator>().MigrateAsync();
+                Assert.Equal("directeur", await ScalarAsync(db, "SELECT role FROM users WHERE id = 3;"));
+                Assert.Equal("directeur", await ScalarAsync(db, "SELECT role FROM users WHERE id = 11;"));
+                Assert.Equal("admin", await ScalarAsync(db, "SELECT full_name FROM users WHERE id = 3;"));
             }
 
             // Verify LoginService + EfUserCredentialStore can sign in as the surviving administrators.
@@ -1012,13 +1019,13 @@ public sealed class SchemaIntegrityConstraintTests
             Assert.True(adminLogin.Succeeded);
             Assert.NotNull(adminLogin.User);
             Assert.Equal(3L, adminLogin.User!.Id);
-            Assert.Equal(Roles.Admin, adminLogin.User.Role);
+            Assert.Equal(Roles.Directeur, adminLogin.User.Role);
 
             LoginResult bossLogin = await loginService.LoginAsync("Boss", bossPassword);
             Assert.True(bossLogin.Succeeded);
             Assert.NotNull(bossLogin.User);
             Assert.Equal(11L, bossLogin.User!.Id);
-            Assert.Equal(Roles.Admin, bossLogin.User.Role);
+            Assert.Equal(Roles.Directeur, bossLogin.User.Role);
         }
         finally
         {

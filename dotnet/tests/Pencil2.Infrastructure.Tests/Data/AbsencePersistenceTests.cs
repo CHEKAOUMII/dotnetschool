@@ -612,7 +612,7 @@ public sealed class AbsencePersistenceTests
     {
         var students = new EfAbsenceStudentResolver(db.Factory, db.Scope);
         var actor = new StubActorProvider(new ActorContext(
-            1, CycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin }));
+            1, CycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur }));
         return new AbsenceService(repo, students, db.Unit, actor, TestClock.Instance);
     }
 

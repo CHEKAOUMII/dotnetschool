@@ -17,6 +17,15 @@ public sealed class SchoolCalendarService
     private readonly ISchoolCalendar _calendar;
     private readonly IActorProvider _actor;
     private readonly TimeProvider _clock;
+    private bool DeferRefresh { get; init; }
+
+    /// <summary>The owner of the surrounding transaction must refresh the shared snapshot after commit.</summary>
+    [ReadOnlyOperation("Creates a service copy without accessing the repository. Each calendar change still authorizes the current actor.")]
+    public SchoolCalendarService WithDeferredRefresh() =>
+        new(_repo, _calendar, _actor, _clock) { DeferRefresh = true };
+
+    private Task RefreshAsync(CancellationToken ct) =>
+        DeferRefresh ? Task.CompletedTask : _calendar.RefreshAsync(ct);
 
     public SchoolCalendarService(
         ISchoolYearCalendarRepository repo,
@@ -62,7 +71,7 @@ public sealed class SchoolCalendarService
         string year = schoolYear.Trim();
         await _repo.ReopenAsync(year, actor.UserId, now, resolvedUntil, reason.Trim(), ct)
             .ConfigureAwait(false);
-        await _calendar.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        await RefreshAsync(CancellationToken.None).ConfigureAwait(false);
         return (await _repo.GetByYearAsync(year, CancellationToken.None).ConfigureAwait(false))!;
     }
 
@@ -81,7 +90,7 @@ public sealed class SchoolCalendarService
 
         DateTime now = _clock.GetUtcNow().UtcDateTime;
         await _repo.CloseAsync(year, now, ct).ConfigureAwait(false);
-        await _calendar.RefreshAsync(CancellationToken.None).ConfigureAwait(false);
+        await RefreshAsync(CancellationToken.None).ConfigureAwait(false);
         return (await _repo.GetByYearAsync(year, CancellationToken.None).ConfigureAwait(false))!;
     }
 
@@ -110,7 +119,7 @@ public sealed class SchoolCalendarService
             ? new SchoolYearCalendar(year, startDate, endDate)
             : existing with { StartDate = startDate, EndDate = endDate };
         SchoolYearCalendar saved = await _repo.SaveAsync(updated, ct).ConfigureAwait(false);
-        await _calendar.RefreshAsync(ct).ConfigureAwait(false);
+        await RefreshAsync(ct).ConfigureAwait(false);
         return saved;
     }
 }

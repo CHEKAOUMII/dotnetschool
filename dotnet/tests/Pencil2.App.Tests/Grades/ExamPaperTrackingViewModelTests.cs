@@ -1,7 +1,13 @@
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Data;
+using System.Windows.Media;
 using Pencil2.App.Common.Documents;
 using Pencil2.App.Common.Session;
 using Pencil2.App.Grades;
 using Pencil2.App.Grades.Documents;
+using Pencil2.App.Grades.Views;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Tests.TestDoubles;
@@ -13,10 +19,12 @@ using Pencil2.Application.StageRules;
 using Pencil2.Domain.Grades;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Lookups;
+using Pencil2.UI.Controls;
 using Xunit;
 
 namespace Pencil2.App.Tests.Grades;
 
+[Collection(WpfUiCollectionDefinition.Name)]
 public sealed class ExamPaperTrackingViewModelTests
 {
     private const string SchoolYear = "2025/2026";
@@ -31,7 +39,7 @@ public sealed class ExamPaperTrackingViewModelTests
             new ExamCountRuleRow { Id = 1, RuleSetId = 1, CycleCode = Cycle, LevelCode = "1AC", SubjectCode = "FR", ExamCount = 6 },
         ]);
         var clock = new AcademicYear2025Clock();
-        var actor = new FixedActor(Roles.Principal);
+        var actor = new FixedActor(Roles.Directeur);
         var guard = new AcademicWriteGuard(actor, new OpenCalendar(), clock);
         var service = new ExamPaperTrackingService(repo, rules, actor, guard);
         var nav = new FakeNavigation();
@@ -94,7 +102,92 @@ public sealed class ExamPaperTrackingViewModelTests
     }
 
     [Fact]
-    public async Task ReadOnlyWhenYearClosedOrViewerRole()
+    public void FilteredPdfPreviewButtonLivesInPageHeaderWithPendingListContextMenu()
+    {
+        var rules = new FakeRules([]);
+        var clock = new AcademicYear2025Clock();
+        var actor = new FixedActor(Roles.Directeur);
+        var guard = new AcademicWriteGuard(actor, new OpenCalendar(), clock);
+        var service = new ExamPaperTrackingService(new FakeRepo(), rules, actor, guard);
+
+        using var vm = new ExamPaperTrackingViewModel(
+            service,
+            new RecordingErrorSink(),
+            clock: clock);
+
+        WpfTestApp.Run(() =>
+        {
+            var view = new ExamPaperTrackingView { DataContext = vm };
+            view.Measure(new Size(1280, 800));
+            view.Arrange(new Rect(0, 0, 1280, 800));
+            view.UpdateLayout();
+
+            // Exactly one filtered-PDF action, bound to the filtered (not selected-row) command.
+            Button preview = Assert.Single(
+                Descendants(view).OfType<Button>(),
+                button => AutomationProperties.GetName(button) == "معاينة كشف تتبع الفروض");
+            Assert.Same(vm.PreviewPdfFilteredCommand, preview.Command);
+            Assert.Equal("معاينة PDF", preview.Content as string);
+
+            // Header placement: inside PageScaffold actions, not in the body/StateView content.
+            List<DependencyObject> ancestors = Ancestors(preview);
+            Assert.Contains(ancestors, ancestor => ancestor is PageScaffold);
+            Assert.DoesNotContain(ancestors, ancestor => ancestor is StateView);
+
+            // Pending-list preview stays on the same button's context menu.
+            Assert.NotNull(preview.ContextMenu);
+            MenuItem pendingItem = Assert.Single(
+                preview.ContextMenu.Items.OfType<MenuItem>(),
+                item => item.Header as string == "معاينة الفروض المنتظرة");
+            Assert.Equal(nameof(vm.PreviewPdfPendingCommand),
+                BindingOperations.GetBinding(pendingItem, MenuItem.CommandProperty)?.Path.Path);
+        });
+    }
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject parent)
+    {
+        for (int index = 0; index < VisualTreeHelper.GetChildrenCount(parent); index++)
+        {
+            DependencyObject child = VisualTreeHelper.GetChild(parent, index);
+            yield return child;
+            foreach (DependencyObject nested in Descendants(child))
+            {
+                yield return nested;
+            }
+        }
+    }
+
+    private static List<DependencyObject> Ancestors(DependencyObject node)
+    {
+        var ancestors = new List<DependencyObject>();
+        for (DependencyObject? parent = VisualTreeHelper.GetParent(node); parent is not null; parent = VisualTreeHelper.GetParent(parent))
+        {
+            ancestors.Add(parent);
+        }
+
+        return ancestors;
+    }
+
+    [Fact]
+    public async Task CenseurCanReadButCannotRecordReceiptsForClosedYear()
+    {
+        var actor = new FixedActor(Roles.Censeur);
+        var clock = new AcademicYear2025Clock();
+        var guard = new AcademicWriteGuard(actor, new ClosedCalendar(), clock);
+        var service = new ExamPaperTrackingService(new FakeRepo(), new FakeRules([]), actor, guard);
+        using var vm = new ExamPaperTrackingViewModel(service, new RecordingErrorSink(), clock: clock);
+        vm.SchoolYear = SchoolYear;
+        vm.CycleCode = Cycle;
+
+        await vm.LoadAsync();
+
+        Assert.True(vm.IsReadOnly);
+        Assert.False(vm.CanWrite);
+        Assert.False(string.IsNullOrWhiteSpace(vm.ReadOnlyReason));
+    }
+
+    [Fact]
+    public async Task SpecialisteCannotLoadExamTracking()
     {
         var repo = new FakeRepo();
         var rules = new FakeRules(
@@ -102,25 +195,22 @@ public sealed class ExamPaperTrackingViewModelTests
             new ExamCountRuleRow { Id = 1, RuleSetId = 1, CycleCode = Cycle, LevelCode = "1AC", SubjectCode = "FR", ExamCount = 4 },
         ]);
         var clock = new AcademicYear2025Clock();
-        var actor = new FixedActor(Roles.Viewer);
+        var actor = new FixedActor(Roles.Specialiste);
         var guard = new AcademicWriteGuard(actor, new OpenCalendar(), clock);
         var service = new ExamPaperTrackingService(repo, rules, actor, guard);
 
         using var vm = new ExamPaperTrackingViewModel(service, new RecordingErrorSink(), clock: clock);
         vm.SchoolYear = SchoolYear;
         vm.CycleCode = Cycle;
-        await vm.LoadAsync();
-
-        Assert.True(vm.IsReadOnly);
-        Assert.False(vm.CanWrite);
-        Assert.NotNull(vm.ReadOnlyReason);
+        var denied = await Assert.ThrowsAsync<AuthorizationException>(() => vm.LoadAsync());
+        Assert.Equal(AuthorizationErrorCodes.Forbidden, denied.Code);
     }
 
     [Fact]
-    public async Task OpenExamCountSettingsDeniedForViewerAndAllowedForPrincipalWithRealRouter()
+    public async Task OpenExamCountSettingsDeniedForCenseurAndAllowedForDirecteurWithRealRouter()
     {
-        await VerifySettingsNavigationAsync(Roles.Viewer, shouldNavigate: false);
-        await VerifySettingsNavigationAsync(Roles.Principal, shouldNavigate: true);
+        await VerifySettingsNavigationAsync(Roles.Censeur, shouldNavigate: false);
+        await VerifySettingsNavigationAsync(Roles.Directeur, shouldNavigate: true);
     }
 
     private static async Task VerifySettingsNavigationAsync(
@@ -193,7 +283,7 @@ public sealed class ExamPaperTrackingViewModelTests
             new ExamCountRuleRow { Id = 1, RuleSetId = 1, CycleCode = Cycle, LevelCode = "1AC", SubjectCode = "FR", ExamCount = 2 },
         ]);
         var clock = new AcademicYear2025Clock();
-        var actor = new FixedActor(Roles.Principal);
+        var actor = new FixedActor(Roles.Directeur);
         var guard = new AcademicWriteGuard(actor, new OpenCalendar(), clock);
         var service = new ExamPaperTrackingService(repo, rules, actor, guard);
         var years = new FakeSchoolYearProvider(SchoolYear);
@@ -276,6 +366,11 @@ public sealed class ExamPaperTrackingViewModelTests
     private sealed class OpenCalendar : ISchoolYearCalendarSnapshot
     {
         public bool IsClosed(string schoolYear) => false;
+    }
+
+    private sealed class ClosedCalendar : ISchoolYearCalendarSnapshot
+    {
+        public bool IsClosed(string schoolYear) => true;
     }
 
     private sealed class FakeRules(IReadOnlyList<ExamCountRuleRow> examCounts) : IStageRuleSetStore

@@ -212,7 +212,7 @@ public sealed class StudentFileCorrectionTests
         var actorProvider = new FakeActorProvider(new ActorContext(
             UserId: 7,
             Username: "admin",
-            Roles: new HashSet<string> { Roles.Admin },
+            Roles: new HashSet<string> { Roles.Directeur },
             CycleCode: Cycle));
 
         var request = new StudentFileCorrectionRequest(
@@ -273,7 +273,7 @@ public sealed class StudentFileCorrectionTests
         var actorProvider = new FakeActorProvider(new ActorContext(
             UserId: 7,
             Username: "admin",
-            Roles: new HashSet<string> { Roles.Admin },
+            Roles: new HashSet<string> { Roles.Directeur },
             CycleCode: Cycle));
 
         var service = new StudentCommandService(
@@ -312,7 +312,7 @@ public sealed class StudentFileCorrectionTests
         var otherCycleActor = new FakeActorProvider(new ActorContext(
             UserId: 7,
             Username: "admin",
-            Roles: new HashSet<string> { Roles.Admin },
+            Roles: new HashSet<string> { Roles.Directeur },
             CycleCode: "collegial"));
 
         var service = new StudentCommandService(

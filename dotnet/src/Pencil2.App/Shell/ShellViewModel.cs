@@ -2,6 +2,7 @@
 // stage switcher, theme toggle, toast area. ViewModels register their page
 // factories with INavigationService at module startup.
 using System.Collections.ObjectModel;
+using System.Net.Http;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -122,6 +123,8 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
     private readonly AppSession? _appSession;
     private readonly Dictionary<ToastItem, ITimer> _toastTimers = [];
     private CancellationTokenSource? _activationCts;
+    private CancellationTokenSource? _pilotConnectionLifetime;
+    private PilotConnectionStatus _pilotConnectionStatus;
     // Opt-in perf instrumentation only: request timestamp/page of the most
     // recent NavigateAsync, consumed by the next OnNavigated view-turn marker.
     private long _perfNavigationRequestedAt;
@@ -154,7 +157,7 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         IModuleAvailability availability,
         ICycleProvider? cycles = null,
         ISchoolYearProvider? schoolYears = null,
-        string role = "viewer",
+        string role = "",
         TimeProvider? timeProvider = null,
         DatabaseLifecycle? databaseLifecycle = null,
         IDocumentPreviewPresentation? documentPreview = null,
@@ -307,7 +310,40 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
 
     public bool CanLogout => IsPilotMode && (_pilotSession?.IsAuthenticated ?? false);
 
-    public string PilotStatusBanner => _localizer.GetString("Pilot.StatusBanner");
+    public string PilotStatusBanner => _localizer.GetString(_pilotConnectionStatus switch
+    {
+        PilotConnectionStatus.Connected => "Pilot.Connection.Connected",
+        PilotConnectionStatus.Unavailable => "Pilot.Connection.Unavailable",
+        _ => "Pilot.Connection.Checking",
+    });
+
+    public bool IsPilotConnected => _pilotConnectionStatus == PilotConnectionStatus.Connected;
+
+    public bool IsPilotUnavailable => _pilotConnectionStatus == PilotConnectionStatus.Unavailable;
+
+    internal async Task MonitorPilotConnectionAsync()
+    {
+        if (_pilotSession is not { IsPilotMode: true, ServerBaseUri: { } serverUri } pilot
+            || _pilotConnectionLifetime is not null)
+        {
+            return;
+        }
+
+        _pilotConnectionLifetime = new CancellationTokenSource();
+        using HttpClient client = PilotTransport.CreateHttpClient(pilot.Options, serverUri);
+        client.MaxResponseContentBufferSize = 4096;
+        await PilotConnectionMonitor.RunAsync(
+            client, _timeProvider, SetPilotConnectionStatus, _pilotConnectionLifetime.Token).ConfigureAwait(true);
+    }
+
+    private void SetPilotConnectionStatus(PilotConnectionStatus status)
+    {
+        if (SetProperty(ref _pilotConnectionStatus, status, nameof(PilotStatusBanner)))
+        {
+            OnPropertyChanged(nameof(IsPilotConnected));
+            OnPropertyChanged(nameof(IsPilotUnavailable));
+        }
+    }
 
     public string LogoutButtonLabel => _localizer.GetString("Pilot.LogoutButton");
 
@@ -809,7 +845,7 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
         // view-model is built for the new year/cycle. The old content stays on screen
         // until the new one replaces it. The caller already passed CanLeaveAsync, so
         // go straight to navigation instead of asking the dirty page a second time.
-        if (CurrentPageId is not null && !await _navigation.RefreshAsync(ct).ConfigureAwait(true))
+        if (CurrentPageId is not null && !await _navigation.RefreshAfterLeaveAsync(ct).ConfigureAwait(true))
         {
             throw new InvalidOperationException("The current page could not be refreshed for the selected destination.");
         }
@@ -817,6 +853,9 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
 
     public override void Dispose()
     {
+        _pilotConnectionLifetime?.Cancel();
+        _pilotConnectionLifetime?.Dispose();
+        _pilotConnectionLifetime = null;
         _navigation.Navigated -= OnNavigated;
         _messages.ToastRaised -= OnToastRaised;
         if (_schoolYears is not null)

@@ -47,7 +47,7 @@ public sealed class StartupFlowTests
         Assert.False((await login.LoginAsync("admin", "wrong-password")).Succeeded);
         LoginResult ok = await login.LoginAsync("admin", AdminPassword);
         Assert.True(ok.Succeeded);
-        Assert.Equal("admin", ok.User!.Role);
+        Assert.Equal(Roles.Directeur, ok.User!.Role);
 
         AppSession session = host.Services.GetRequiredService<AppSession>();
         await session.InitializeAfterLoginAsync();

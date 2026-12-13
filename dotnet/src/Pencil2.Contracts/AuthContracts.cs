@@ -13,7 +13,11 @@ public sealed record ChangePasswordRequest(
 public sealed record LoginResponse(
     string SessionToken,
     DateTimeOffset ExpiresAtUtc,
-    SessionInfoDto Session);
+    SessionInfoDto Session)
+{
+    // Older servers omit this capability. Never send a heartbeat to an unrecognised route.
+    public bool OfficeTelemetryEnabled { get; init; }
+}
 
 /// <summary>Active user session metadata and cycle/year scope.</summary>
 public sealed record SessionInfoDto(

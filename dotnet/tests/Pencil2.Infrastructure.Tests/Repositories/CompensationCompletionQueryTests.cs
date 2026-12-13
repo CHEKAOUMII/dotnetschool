@@ -181,7 +181,7 @@ public sealed class CompensationCompletionQueryTests
             EfCompensationRepository compensation = new(factory, scope, clock);
             EfStaffAttendanceRepository attendance = new(factory, scope, clock);
             ActorStub actor = new(new ActorContext(
-                1, CycleCodes.Collegial, new HashSet<string>(StringComparer.Ordinal) { Roles.Principal }));
+                1, CycleCodes.Collegial, new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur }));
             AcademicWriteGuard guard = new(actor, PermissiveSchoolYearCalendarSnapshot.Instance, clock);
             DailyReportService report = new(
                 attendance,

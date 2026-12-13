@@ -373,23 +373,19 @@ public sealed class MassarRosterStagedPreviewTests(Pencil2ServerTestFactory fact
         string userName = $"viewer-{Guid.NewGuid():N}";
         await using Pencil2DbContext db = _factory.CreateUnguardedDbContext();
         IPasswordHasher hasher = _factory.Services.GetRequiredService<IPasswordHasher>();
+        // Former viewer holds Spécialiste: no ImportWrite, so preview stays denied.
         UserAccount viewer = new()
         {
             Name = userName,
+            FullName = userName,
             Email = $"{userName}@pencil2.test",
             PasswordHash = hasher.Hash(Pencil2ServerTestFactory.TestPassword),
-            Role = Roles.Viewer,
+            Role = Roles.Specialiste,
             Disabled = false,
             MustChangePassword = false,
             CreatedAt = DateTime.UtcNow,
         };
         db.Users.Add(viewer);
-        await db.SaveChangesAsync();
-        db.UserCycleAccess.Add(new UserCycleAccessRow
-        {
-            UserId = viewer.Id,
-            CycleCode = CycleCodes.Collegial,
-        });
         await db.SaveChangesAsync();
         return userName;
     }
@@ -484,7 +480,7 @@ public sealed class MassarRosterStagedPreviewTests(Pencil2ServerTestFactory fact
         public ActorContext Current { get; } = new(
             1,
             CycleCodes.Collegial,
-            new HashSet<string>(StringComparer.Ordinal) { Roles.Principal },
+            new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur },
             "stub");
     }
 

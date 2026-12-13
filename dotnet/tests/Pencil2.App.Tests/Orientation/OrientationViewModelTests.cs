@@ -32,7 +32,7 @@ public sealed class OrientationViewModelTests
     {
         var clock = new FixedClock(Year2026Date);
         var repo = new FakeOrientationRepo();
-        var actor = new ActorContext(1, CycleCodes.Collegial, new HashSet<string> { Roles.Principal }, "principal");
+        var actor = new ActorContext(1, CycleCodes.Collegial, new HashSet<string> { Roles.Directeur }, "principal");
         var actorProvider = new StubActorProvider(actor);
         var service = new OrientationService(
             repo,
@@ -90,7 +90,7 @@ public sealed class OrientationViewModelTests
     {
         var clock = new FixedClock(Year2026Date);
         var repo = new FakeOrientationRepo();
-        var actor = new ActorContext(1, CycleCodes.Collegial, new HashSet<string> { Roles.Principal }, "principal");
+        var actor = new ActorContext(1, CycleCodes.Collegial, new HashSet<string> { Roles.Directeur }, "principal");
         var actorProvider = new StubActorProvider(actor);
         var service = new OrientationService(
             repo,
@@ -129,7 +129,7 @@ public sealed class OrientationViewModelTests
     {
         var clock = new FixedClock(Year2026Date);
         var repo = new FakeOrientationRepo();
-        var actor = new ActorContext(1, CycleCodes.Collegial, new HashSet<string> { Roles.Principal }, "principal");
+        var actor = new ActorContext(1, CycleCodes.Collegial, new HashSet<string> { Roles.Directeur }, "principal");
         var actorProvider = new StubActorProvider(actor);
         var service = new OrientationService(
             repo,

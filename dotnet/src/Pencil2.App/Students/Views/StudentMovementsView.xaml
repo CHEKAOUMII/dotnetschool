@@ -1,4 +1,5 @@
 <UserControl x:Class="Pencil2.App.Students.Views.StudentMovementsView"
+             xmlns:realtime="clr-namespace:Pencil2.App.Services"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:students="clr-namespace:Pencil2.App.Students"
@@ -14,17 +15,6 @@
   <ui:PageScaffold Title="حركة التلاميذ" Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
     <ui:PageScaffold.Actions>
       <WrapPanel VerticalAlignment="Center">
-        <Button Style="{StaticResource Ui.Button.Toolbar}"
-                Command="{Binding BeginHistoricalCorrectionCommand}"
-                Visibility="{Binding CanCorrectHistoricalMovement, Converter={StaticResource Ui.BoolToVisibility}}"
-                AutomationProperties.Name="تصحيح أحدث حركة للتلميذ المحدد"
-                Margin="0,0,8,0">
-          <StackPanel Orientation="Horizontal">
-            <TextBlock Text="{x:Static ui:Icons.Edit}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
-            <TextBlock Text="تصحيح أحدث حركة" VerticalAlignment="Center" />
-          </StackPanel>
-        </Button>
-
         <Button Style="{StaticResource Ui.Button.PreviewPdf}"
                 Command="{Binding ListReportCommand}"
                 AutomationProperties.Name="معاينة سجل الحركات"
@@ -36,6 +26,17 @@
               <MenuItem Header="معاينة إحصاء الحركات" Command="{Binding StatisticsReportCommand}" />
             </ContextMenu>
           </Button.ContextMenu>
+        </Button>
+
+        <Button Style="{StaticResource Ui.Button.Toolbar}"
+                Command="{Binding BeginHistoricalCorrectionCommand}"
+                Visibility="{Binding CanCorrectHistoricalMovement, Converter={StaticResource Ui.BoolToVisibility}}"
+                AutomationProperties.Name="تصحيح أحدث حركة للتلميذ المحدد"
+                Margin="0,0,8,0">
+          <StackPanel Orientation="Horizontal">
+            <TextBlock Text="{x:Static ui:Icons.Edit}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+            <TextBlock Text="تصحيح أحدث حركة" VerticalAlignment="Center" />
+          </StackPanel>
         </Button>
 
         <Button Style="{StaticResource Ui.Button.Toolbar}"
@@ -70,6 +71,16 @@
                 Margin="0,0,0,12">
           <views:StudentMovementCorrectionEditorView DataContext="{Binding Editor}" />
         </Border>
+
+        <StackPanel Orientation="Horizontal"
+                    Visibility="{Binding RealtimeStatus, Converter={StaticResource Ui.NullOrEmptyToVisibility}}">
+          <TextBlock Text="{Binding RealtimeStatus}" VerticalAlignment="Center"
+                     AutomationProperties.LiveSetting="Polite" />
+          <Button Content="مراجعة التحديث" Command="{Binding ReviewRealtimeCommand}" Margin="8,0" />
+        </StackPanel>
+        <ui:InfoBar Message="{Binding DraftStatus}" IsClosable="False"
+                    Visibility="{Binding DraftStatus, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
+                    AutomationProperties.LiveSetting="Polite" Margin="0,0,0,8" />
 
         <ui:InfoBar Severity="Info" Title="سنة دراسية سابقة"
                     Message="لتصحيح أحدث حركة لتلميذ، حددها من السجل ثم اضغط «تصحيح أحدث حركة»."
@@ -327,7 +338,7 @@
                       HorizontalAlignment="Center" />
             </ui:StateView.EmptyAction>
 
-            <DataGrid Style="{StaticResource Ui.DataGrid.Embedded}"
+            <DataGrid realtime:OfficeWatchGrid.Watch="True" Style="{StaticResource Ui.DataGrid.Embedded}"
                       ItemsSource="{Binding FilteredRows}"
                       SelectedItem="{Binding SelectedRow, Mode=TwoWay}"
                       SelectionMode="Single"

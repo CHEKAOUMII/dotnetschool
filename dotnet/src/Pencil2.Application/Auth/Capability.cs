@@ -4,8 +4,8 @@ namespace Pencil2.Application.Auth;
 /// One authorization capability. A C# enum cannot carry the page id needed by
 /// <see cref="PageView"/>, so this is a readonly record struct: fixed write
 /// capabilities are static instances and page visibility is a value created by
-/// the factory. Equality is structural, which lets the role matrix store and
-/// union capabilities without a separate key type.
+/// the factory. Equality is structural, which lets the role matrix store
+/// capabilities without a separate key type.
 /// </summary>
 public readonly record struct Capability
 {
@@ -28,6 +28,11 @@ public readonly record struct Capability
 
     public static Capability AbsencesWrite { get; } = new(nameof(AbsencesWrite), null);
 
+    /// <summary>Creating, editing and marking parent absence letters as printed, singly or in
+    /// batches. Held by every role that keeps parent-letter access, including the Spécialiste,
+    /// who does not hold <see cref="CorrespondenceWrite"/>.</summary>
+    public static Capability AbsenceLettersWrite { get; } = new(nameof(AbsenceLettersWrite), null);
+
     public static Capability CorrespondenceWrite { get; } = new(nameof(CorrespondenceWrite), null);
 
     public static Capability GradesWrite { get; } = new(nameof(GradesWrite), null);
@@ -48,8 +53,7 @@ public readonly record struct Capability
     public static Capability TimetableWrite { get; } = new(nameof(TimetableWrite), null);
 
     /// <summary>Inspectors page writes (add/update/delete). Granted to the roles that can
-    /// open the page (principal, supervisor, external-guardian — legacy "everyone but
-    /// viewer" on a page only those roles can open, rebuild plan §4.3).</summary>
+    /// open the page: Directeur, Censeur and Surveillant.</summary>
     public static Capability InspectorsWrite { get; } = new(nameof(InspectorsWrite), null);
 
     public static Capability ProfileWrite { get; } = new(nameof(ProfileWrite), null);
@@ -66,8 +70,7 @@ public readonly record struct Capability
 
     public static Capability RuleEdit { get; } = new(nameof(RuleEdit), null);
 
-    /// <summary>School-year close and reopen (D-SA1). Granted to the principal; admin and
-    /// developer hold every capability through <c>CapabilitiesFor</c>.</summary>
+    /// <summary>School-year close and reopen (D-SA1). Granted to the Directeur.</summary>
     public static Capability YearReopen { get; } = new(nameof(YearReopen), null);
 
     /// <summary>Visibility of one page. The id is trimmed, lower-cased and .html is stripped.</summary>

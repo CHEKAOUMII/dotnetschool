@@ -88,7 +88,7 @@ public sealed class GradeCorrectionUiTests
     }
     private sealed class Harness : IDisposable
     {
-        public Harness(string year = Year, string role = Roles.Admin)
+        public Harness(string year = Year, string role = Roles.Directeur)
         {
             Actor = new Session(year, role);
             Store = new Store(year);
@@ -195,10 +195,10 @@ public sealed class GradeCorrectionUiTests
     }
 
     [Theory]
-    [InlineData("2025/2026", Roles.Viewer)]
-    [InlineData("2025/2026", Roles.Teacher)]
-    [InlineData("2026/2027", Roles.Admin)]
-    [InlineData("2027/2028", Roles.Admin)]
+    [InlineData("2025/2026", Roles.Specialiste)]
+    [InlineData("2025/2026", Roles.Censeur)]
+    [InlineData("2026/2027", Roles.Directeur)]
+    [InlineData("2027/2028", Roles.Directeur)]
     public async Task ReadOnlyUsersAndNonHistoricalYearsCannotOpenCorrection(string year, string role)
     {
         using var h = new Harness(year, role);
@@ -260,7 +260,7 @@ public sealed class GradeCorrectionUiTests
             {
                 case "context": h.Actor.CorrectionStamp = new(1, 3, Year); break;
                 case "login": h.Actor.CorrectionStamp = new(2, 1, Year); break;
-                case "role": h.Actor.Current = new(7, Cycle, new HashSet<string> { Roles.Viewer }); break;
+                case "role": h.Actor.Current = new(7, Cycle, new HashSet<string> { Roles.Specialiste }); break;
                 case "selection": h.Vm.SelectedRow = null; break;
                 case "proposal": editor.ProposedGrade = 18; break;
                 case "dispose": h.Vm.Dispose(); break;

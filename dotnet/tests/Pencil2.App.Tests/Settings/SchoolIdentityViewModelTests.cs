@@ -72,7 +72,7 @@ public sealed class SchoolIdentityViewModelTests
             Current = SchoolIdentity.Defaults with { SchoolYear = "2024/2025" }
         };
 
-        FakeActorProvider actor = new(new ActorContext(1, "college", new HashSet<string> { "admin" }));
+        FakeActorProvider actor = new(new ActorContext(1, "college", new HashSet<string> { "directeur" }));
         FakeUserPrompts prompts = new();
         TrackingSchoolYearProvider yearProvider = new();
 
@@ -111,7 +111,7 @@ public sealed class SchoolIdentityViewModelTests
         {
             Current = SchoolIdentity.Defaults with { SchoolName = "مدرسة الاختبار", SchoolYear = "2024/2025" }
         };
-        FakeActorProvider actor = new(new ActorContext(1, "college", new HashSet<string> { "admin" }));
+        FakeActorProvider actor = new(new ActorContext(1, "college", new HashSet<string> { "directeur" }));
         SchoolIdentityViewModel vm = new(store, actor, new FakeUserPrompts(), new RecordingErrorSink(), new TrackingSchoolYearProvider());
 
         // C1: the page used to open empty with Save executable.
@@ -152,7 +152,7 @@ public sealed class SchoolIdentityViewModelTests
         {
             Current = SchoolIdentity.Defaults with { SchoolName = "مدرسة", SchoolYear = "2024/2025" }
         };
-        FakeActorProvider actor = new(new ActorContext(4, "college", new HashSet<string> { "principal" }));
+        FakeActorProvider actor = new(new ActorContext(4, "college", new HashSet<string> { "directeur" }));
         SchoolIdentityViewModel vm = new(
             store, actor, new FakeUserPrompts(), new RecordingErrorSink(), new TrackingSchoolYearProvider());
 
@@ -184,7 +184,7 @@ public sealed class SchoolIdentityViewModelTests
             FooterText = "تذييل",
         };
         FakeSchoolIdentityStore store = new() { Current = stored };
-        FakeActorProvider actor = new(new ActorContext(1, "college", new HashSet<string> { "admin" }));
+        FakeActorProvider actor = new(new ActorContext(1, "college", new HashSet<string> { "directeur" }));
         SchoolIdentityViewModel vm = new(store, actor, new FakeUserPrompts(), new RecordingErrorSink(), new TrackingSchoolYearProvider());
         await vm.ActivateAsync();
 
@@ -215,7 +215,7 @@ public sealed class SchoolIdentityViewModelTests
         {
             Current = SchoolIdentity.Defaults with { SchoolYear = "2024/2025" }
         };
-        FakeActorProvider actor = new(new ActorContext(1, "college", new HashSet<string> { "admin" }));
+        FakeActorProvider actor = new(new ActorContext(1, "college", new HashSet<string> { "directeur" }));
         FakeUserPrompts prompts = new();
         TrackingSchoolYearProvider yearProvider = new() { ActiveYear = "2026/2027" };
 
@@ -354,7 +354,7 @@ public sealed class SchoolIdentityImageAndPreviewTests
                 SealBase64 = png,
             },
         };
-        var actor = new FakeActorProvider(new ActorContext(1, "college", new HashSet<string> { "admin" }));
+        var actor = new FakeActorProvider(new ActorContext(1, "college", new HashSet<string> { "directeur" }));
 
         await WpfTestApp.Run(async () =>
         {
@@ -440,7 +440,7 @@ public sealed class SchoolIdentityImageAndPreviewTests
         var picker = new FakeImagePicker();
         var normalizer = new WpfSchoolIdentityImageNormalizer();
         var clock = new FakeTimeProvider(new DateTimeOffset(2026, 3, 10, 10, 0, 0, TimeSpan.Zero));
-        var actor = new FakeActorProvider(new ActorContext(1, "college", new HashSet<string> { "admin" }));
+        var actor = new FakeActorProvider(new ActorContext(1, "college", new HashSet<string> { "directeur" }));
 
         await WpfTestApp.Run(async () =>
         {
@@ -562,7 +562,7 @@ public sealed class SchoolIdentityImageAndPreviewTests
         {
             Current = SchoolIdentity.Defaults with { LogoBase64 = corruptImage },
         };
-        var actor = new FakeActorProvider(new ActorContext(1, "college", new HashSet<string> { "admin" }));
+        var actor = new FakeActorProvider(new ActorContext(1, "college", new HashSet<string> { "directeur" }));
         await WpfTestApp.Run(async () =>
         {
             var vm = new SchoolIdentityViewModel(store, actor, new FakeUserPrompts(), new RecordingErrorSink());
@@ -584,7 +584,7 @@ public sealed class SchoolIdentityImageAndPreviewTests
     [Fact]
     public async Task CompressedJpegWhosePngExceedsLimitRemainsSavableAndReloadable()
     {
-        var actor = new FakeActorProvider(new ActorContext(1, "college", new HashSet<string> { "admin" }));
+        var actor = new FakeActorProvider(new ActorContext(1, "college", new HashSet<string> { "directeur" }));
         var store = new FakeSchoolIdentityStore();
         await WpfTestApp.Run(async () =>
         {
@@ -618,7 +618,7 @@ public sealed class SchoolIdentityImageAndPreviewTests
     [Fact]
     public async Task SaveAsyncNotifiesScaleAndPreviewSizePropertiesAndHidesSchoolYearMutation()
     {
-        var actor = new FakeActorProvider(new ActorContext(1, "college", new HashSet<string> { "admin" }));
+        var actor = new FakeActorProvider(new ActorContext(1, "college", new HashSet<string> { "directeur" }));
         var store = new FakeSchoolIdentityStore();
         await WpfTestApp.Run(async () =>
         {
@@ -644,7 +644,7 @@ public sealed class SchoolIdentityImageAndPreviewTests
     [Fact]
     public async Task LoadAsyncAndSaveAsyncDoNotReportCancellationToErrorSink()
     {
-        var actor = new FakeActorProvider(new ActorContext(1, "college", new HashSet<string> { "admin" }));
+        var actor = new FakeActorProvider(new ActorContext(1, "college", new HashSet<string> { "directeur" }));
         var store = new CancelingSchoolIdentityStore();
         var errors = new RecordingErrorSink();
         using var cts = new CancellationTokenSource();

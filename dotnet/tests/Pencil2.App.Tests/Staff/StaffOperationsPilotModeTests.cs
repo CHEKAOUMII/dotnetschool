@@ -299,7 +299,7 @@ public sealed class StaffOperationsPilotModeTests
 
         ThrowingTeacherRepository throwingTeachers = new();
         ThrowingWorkCertificateRepository throwingCerts = new();
-        ActorContext principal = new(1, CycleCodes.Collegial, new HashSet<string>(StringComparer.Ordinal) { Roles.Principal });
+        ActorContext principal = new(1, CycleCodes.Collegial, new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur });
         IAcademicWriteGuard guard = new AcademicWriteGuard(new FixedActorProvider(principal), new PermissiveCalendar(), clock);
         WorkCertificateService localService = new(throwingTeachers, throwingCerts, guard, new InlineUnitOfWork());
         FakeMessages messages = new();
@@ -384,7 +384,7 @@ public sealed class StaffOperationsPilotModeTests
 
         ThrowingTeacherRepository throwingTeachers = new();
         ThrowingSettingsStore throwingSettings = new();
-        ActorContext principal = new(1, CycleCodes.Collegial, new HashSet<string>(StringComparer.Ordinal) { Roles.Principal });
+        ActorContext principal = new(1, CycleCodes.Collegial, new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur });
         FixedActorProvider actorProvider = new(principal);
         IAcademicWriteGuard guard = new AcademicWriteGuard(actorProvider, new PermissiveCalendar(), clock);
         InlineUnitOfWork unit = new();
@@ -482,7 +482,7 @@ public sealed class StaffOperationsPilotModeTests
             _ => client);
         PilotTeacherPerformanceService service = new(gateway, clock);
         RecordingCsvSink csvSink = new();
-        ActorContext principal = new(1, CycleCodes.Collegial, new HashSet<string>(StringComparer.Ordinal) { Roles.Principal });
+        ActorContext principal = new(1, CycleCodes.Collegial, new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur });
 
         using PerformanceViewModel vm = new(
             service,
@@ -515,7 +515,7 @@ public sealed class StaffOperationsPilotModeTests
     {
         pilot.Bootstrap = new SettingsBootstrapResponse(
             CycleCodes.Collegial,
-            Roles.Principal,
+            Roles.Directeur,
             1,
             "المدرسة",
             null,
@@ -686,7 +686,7 @@ public sealed class StaffOperationsPilotModeTests
             return Task.FromResult(new LoginResponse(
                 "session-token",
                 DateTimeOffset.UtcNow.AddHours(1),
-                new SessionInfoDto(1, "principal", null, Roles.Principal, false, [CycleCodes.Collegial], Year, 1)));
+                new SessionInfoDto(1, "principal", null, Roles.Directeur, false, [CycleCodes.Collegial], Year, 1)));
         }
 
         public Task LogoutAsync(CancellationToken ct = default) => Task.CompletedTask;

@@ -143,34 +143,65 @@ public sealed class UnitOfWorkTests
         Assert.NotNull(await students.GetByCodeAsync("UOW-AFTER", Year, CycleCode));
     }
 
+    private static async Task<long> SeedDirecteurAsync(TestDatabase db)
+    {
+        await using Pencil2DbContext context = db.Factory.CreateDbContext();
+        var directeur = new UserAccount
+        {
+            Name = "directeur",
+            FullName = "Directeur",
+            Email = null,
+            Role = Roles.Directeur,
+            PasswordHash = "seed-hash",
+            Disabled = false,
+            Revision = 0,
+        };
+        context.Users.Add(directeur);
+        await context.SaveChangesAsync();
+        return directeur.Id;
+    }
+
+    private sealed class StubActorProvider(ActorContext actor) : IActorProvider
+    {
+        public ActorContext Current { get; } = actor;
+    }
+
     [Fact]
     public async Task UserAdminCreateJoinsTheOuterUnit()
     {
         await using TestDatabase db = await TestDatabase.CreateAsync();
-        var store = new EfUserAdminStore(db.Factory, new PasswordHasher(), db.Scope, db.Unit);
+        long directeurId = await SeedDirecteurAsync(db);
+        var store = new EfUserAdminStore(db.Factory, TimeProvider.System, db.Scope, db.Unit);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             db.Unit.ExecuteAsync(async ct =>
             {
                 await store.CreateAsync(
-                    new CreateUserRequest("Joined User", "joined@example.com", "teacher", "Secret123!", [CycleCode]),
+                    new NewUserAccount("Joined User", "joined-user", Roles.Specialiste, "joined@example.com"),
+                    "joined-hash",
+                    directeurId,
                     ct);
                 throw new InvalidOperationException("forced failure");
             }));
 
-        Assert.Empty(await store.ListAsync());
+        Assert.DoesNotContain(await store.ListAsync(), u => u.Name == "joined-user");
     }
 
     [Fact]
     public async Task UserAdminCreateHashesBeforeOpeningTheUnit()
     {
         await using TestDatabase db = await TestDatabase.CreateAsync();
+        long directeurId = await SeedDirecteurAsync(db);
         var unit = new TrackingUnitOfWork();
         var hasher = new TrackingPasswordHasher(unit);
-        var store = new EfUserAdminStore(db.Factory, hasher, db.Scope, unit);
+        var store = new EfUserAdminStore(db.Factory, TimeProvider.System, db.Scope, unit);
+        var service = new UserAdminService(
+            store,
+            new StubActorProvider(new ActorContext(directeurId, CycleCode, new HashSet<string> { Roles.Directeur })),
+            hasher: hasher);
 
-        long id = await store.CreateAsync(
-            new CreateUserRequest("Hash User", "hash@example.com", "teacher", "Secret123!", [CycleCode]));
+        long id = await service.CreateAsync(new CreateUserRequest(
+            "Hash User", "hash-user", Roles.Specialiste, "Secret123!", "hash@example.com"));
 
         Assert.True(id > 0);
         Assert.Equal(1, hasher.HashCalls);

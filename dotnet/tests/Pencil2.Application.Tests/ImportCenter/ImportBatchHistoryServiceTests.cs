@@ -22,13 +22,13 @@ public sealed class ImportBatchHistoryServiceTests
     private const string OtherCycle = "primary";
 
     private static readonly ActorContext Writer =
-        new(11, Cycle, new HashSet<string> { Roles.Principal });
+        new(11, Cycle, new HashSet<string> { Roles.Directeur });
 
     private static readonly ActorContext Viewer =
-        new(12, Cycle, new HashSet<string> { Roles.Viewer });
+        new(12, Cycle, new HashSet<string> { Roles.Specialiste });
 
     private static readonly ActorContext BlankCycleWriter =
-        new(13, " ", new HashSet<string> { Roles.Principal });
+        new(13, " ", new HashSet<string> { Roles.Directeur });
 
     private static readonly DateTime StartedAt =
         new(2026, 11, 4, 9, 0, 0, DateTimeKind.Utc);

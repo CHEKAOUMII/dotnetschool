@@ -42,7 +42,7 @@ public sealed class FkMatrixTests
     }
 
     private static readonly StubActorProvider ActorProvider =
-        new(new ActorContext(7, TestCycle, new HashSet<string> { "admin" }));
+        new(new ActorContext(7, TestCycle, new HashSet<string> { "directeur" }));
 
     private sealed class StubActorProvider(ActorContext actor) : IActorProvider
     {
@@ -175,7 +175,7 @@ public sealed class FkMatrixTests
         context.Set<CycleProfile>().Add(
             new CycleProfile { CycleCode = TestCycle, ProfileVersion = "1", UsesCoefficients = true });
         context.Set<UserAccount>().Add(
-            new UserAccount { Id = 1, Name = "u1", Role = "admin" });
+            new UserAccount { Id = 1, Name = "u1", FullName = "u1", Role = "directeur" });
         await context.SaveChangesAsync();
     }
 

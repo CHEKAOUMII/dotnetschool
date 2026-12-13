@@ -2,6 +2,20 @@
 
 Domain terms for the school's academic context, records, and documents.
 
+## User accounts
+
+**Directeur — مدير المؤسسة**:
+The school director, who has access to every feature and is the only role that administers user accounts.
+
+**Censeur — الناظر**:
+The school officer who can approve class council decisions and orientation and manage timetable redistribution.
+
+**Surveillant — الحارس العام**:
+The school officer responsible for student and attendance operations who can review class council decisions without approving them.
+
+**Spécialiste — المختص**:
+The staff member working in student management and absence management, including absence letters to parents.
+
 ## Academic context
 
 **Education cycle — السلك التعليمي**:

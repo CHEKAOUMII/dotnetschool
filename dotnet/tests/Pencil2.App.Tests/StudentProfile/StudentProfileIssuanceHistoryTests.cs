@@ -13,7 +13,7 @@ public sealed class StudentProfileIssuanceHistoryTests
 {
     private sealed class ActorProvider : IActorProvider
     {
-        public ActorContext Current { get; } = new(7, CycleCodes.Qualifiant, new HashSet<string> { Roles.Admin }, "history-reader");
+        public ActorContext Current { get; } = new(7, CycleCodes.Qualifiant, new HashSet<string> { Roles.Directeur }, "history-reader");
     }
 
     private sealed class StubIssuanceStore(IReadOnlyList<CalculationIssuanceRecord> records) : ICalculationIssuanceStore

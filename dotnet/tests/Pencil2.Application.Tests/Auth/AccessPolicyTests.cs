@@ -4,8 +4,9 @@ using Xunit;
 namespace Pencil2.Application.Tests.Auth;
 
 /// <summary>
-/// D-RF2: capability checks are least-privilege. Unknown and empty role sets
-/// fail closed; mixed sets receive the union; aliases resolve to principal.
+/// ADR 0004: capability checks are least-privilege over the four stored roles.
+/// Unknown, blank, retired and internal roles fail closed; mixed sets receive
+/// the union of their stored roles only.
 /// </summary>
 public sealed class AccessPolicyTests
 {
@@ -13,44 +14,32 @@ public sealed class AccessPolicyTests
         new(7, "C", new HashSet<string>(roles, StringComparer.Ordinal));
 
     [Theory]
-    [InlineData("admin", true)]
-    [InlineData("principal", true)]
-    [InlineData("director", true)]
-    [InlineData("staff", true)]
-    [InlineData("supervisor", true)]
-    [InlineData("external-guardian", true)]
-    [InlineData("internal-guardian", true)]
-    [InlineData("admin-assistant", true)]
-    [InlineData("educational-specialist", true)]
-    [InlineData("social-specialist", true)]
-    [InlineData("teacher", true)]
-    [InlineData("developer", true)]
-    [InlineData("viewer", false)]
-    [InlineData("VIEWER", false)]
-    [InlineData("owner", false)]
-    public void StudentFilesWriteMatchesTheNonViewerStaffRule(string role, bool expected)
-    {
-        Assert.Equal(expected, AccessPolicy.IsAllowed(Actor(role), Capability.StudentFilesWrite));
-    }
-
-    [Theory]
-    [InlineData("admin", true)]
-    [InlineData("principal", true)]
-    [InlineData("director", true)]
-    [InlineData("staff", true)]
-    [InlineData("supervisor", true)]
-    [InlineData("external-guardian", true)]
-    [InlineData("admin-assistant", true)]
-    [InlineData("internal-guardian", false)]
-    [InlineData("educational-specialist", false)]
+    [InlineData("directeur", true)]
+    [InlineData("censeur", true)]
+    [InlineData("surveillant", true)]
+    [InlineData("specialiste", true)]
+    [InlineData("DIRECTEUR", true)]
+    [InlineData("admin", false)]
+    [InlineData("principal", false)]
+    [InlineData("supervisor", false)]
     [InlineData("teacher", false)]
     [InlineData("viewer", false)]
-    [InlineData("developer", true)]
+    [InlineData("developer", false)]
     [InlineData("owner", false)]
-    public void StudentsWriteIsLimitedToTheRegisterRoles(string role, bool expected)
-    {
+    [InlineData("", false)]
+    public void StudentFilesWriteIsHeldByEveryStoredRole(string role, bool expected) =>
+        Assert.Equal(expected, AccessPolicy.IsAllowed(Actor(role), Capability.StudentFilesWrite));
+
+    [Theory]
+    [InlineData("directeur", true)]
+    [InlineData("censeur", true)]
+    [InlineData("surveillant", true)]
+    [InlineData("specialiste", true)]
+    [InlineData("teacher", false)]
+    [InlineData("viewer", false)]
+    [InlineData("owner", false)]
+    public void StudentsWriteIsHeldByEveryStoredRole(string role, bool expected) =>
         Assert.Equal(expected, AccessPolicy.IsAllowed(Actor(role), Capability.StudentsWrite));
-    }
 
     [Fact]
     public void AnEmptyRoleSetCannotWrite()
@@ -62,76 +51,75 @@ public sealed class AccessPolicyTests
     }
 
     [Fact]
-    public void AViewerMixedWithAnotherRoleCanUseThatRole()
+    public void AStoredRoleMixedWithARetiredSlugUsesOnlyTheStoredRole()
     {
-        ActorContext actor = Actor("viewer", "teacher");
+        ActorContext actor = Actor("viewer", "specialiste");
         Assert.True(AccessPolicy.IsAllowed(actor, Capability.StudentFilesWrite));
-        Assert.True(AccessPolicy.IsAllowed(actor, Capability.GradesWrite));
-        Assert.False(AccessPolicy.IsAllowed(actor, Capability.StudentsWrite));
+        Assert.True(AccessPolicy.IsAllowed(actor, Capability.AbsenceLettersWrite));
+        Assert.False(AccessPolicy.IsAllowed(actor, Capability.GradesWrite));
+
+        ActorContext guardian = Actor("internal-guardian", "surveillant");
+        Assert.True(AccessPolicy.IsAllowed(guardian, Capability.StudentsWrite));
+        Assert.False(AccessPolicy.IsAllowed(guardian, Capability.ClassCouncilApprove));
     }
 
     [Theory]
-    [InlineData("admin", true)]
-    [InlineData("ADMIN", true)]
-    [InlineData("developer", true)]
+    [InlineData("directeur", true)]
+    [InlineData("DIRECTEUR", true)]
+    [InlineData("censeur", false)]
+    [InlineData("surveillant", false)]
+    [InlineData("specialiste", false)]
+    [InlineData("admin", false)]
     [InlineData("principal", false)]
-    [InlineData("director", false)]
-    [InlineData("staff", false)]
+    [InlineData("developer", false)]
     [InlineData("teacher", false)]
     [InlineData("viewer", false)]
-    public void UserAdministrationRequiresAnAdminCapability(string role, bool expected)
-    {
+    public void UserAdministrationRequiresTheDirecteur(string role, bool expected) =>
         Assert.Equal(expected, AccessPolicy.IsAllowed(Actor(role), Capability.UserAdmin));
-    }
 
     [Theory]
-    [InlineData("admin", true)]
-    [InlineData("ADMIN", true)]
-    [InlineData("principal", true)]
-    [InlineData("director", true)]
-    [InlineData("staff", true)]
-    [InlineData("developer", true)]
-    [InlineData("supervisor", false)]
-    [InlineData("teacher", false)]
-    [InlineData("viewer", false)]
+    [InlineData("directeur", true)]
+    [InlineData("DIRECTEUR", true)]
+    [InlineData("censeur", false)]
+    [InlineData("surveillant", false)]
+    [InlineData("specialiste", false)]
+    [InlineData("admin", false)]
+    [InlineData("principal", false)]
+    [InlineData("developer", false)]
     [InlineData("", false)]
-    public void RuleEditingAllowsAdminPrincipalAndDeveloper(string role, bool expected)
-    {
+    public void RuleEditingIsDirecteurOnly(string role, bool expected) =>
         Assert.Equal(expected, AccessPolicy.IsAllowed(Actor(role), Capability.RuleEdit));
-    }
 
     [Theory]
-    [InlineData("admin", true)]
-    [InlineData("ADMIN", true)]
-    [InlineData("principal", true)]
-    [InlineData("developer", true)]
-    [InlineData("supervisor", false)]
-    [InlineData("teacher", false)]
-    [InlineData("viewer", false)]
+    [InlineData("directeur", true)]
+    [InlineData("censeur", false)]
+    [InlineData("surveillant", false)]
+    [InlineData("specialiste", false)]
+    [InlineData("principal", false)]
+    [InlineData("developer", false)]
     [InlineData("", false)]
-    public void YearReopenIsGrantedToPrincipal(string role, bool expected)
-    {
+    public void YearReopenIsDirecteurOnly(string role, bool expected) =>
         Assert.Equal(expected, AccessPolicy.IsAllowed(Actor(role), Capability.YearReopen));
-    }
 
     [Fact]
-    public void CapabilityChecksIgnoreRoleCasing()
+    public void CapabilityChecksIgnoreRoleCasingForStoredRoles()
     {
-        Assert.True(AccessPolicy.IsAllowed(Actor("AdMiN"), Capability.UserAdmin));
-        Assert.True(AccessPolicy.IsAllowed(Actor("TeAcHeR"), Capability.GradesWrite));
-        Assert.False(AccessPolicy.IsAllowed(Actor("VieWeR"), Capability.GradesWrite));
+        Assert.True(AccessPolicy.IsAllowed(Actor("DiReCtEuR"), Capability.UserAdmin));
+        Assert.True(AccessPolicy.IsAllowed(Actor("SuRvEiLlAnT"), Capability.GradesWrite));
+        Assert.False(AccessPolicy.IsAllowed(Actor("TeAcHeR"), Capability.GradesWrite));
+        Assert.False(AccessPolicy.IsAllowed(Actor("ADMIN"), Capability.UserAdmin));
     }
 
     [Fact]
     public void RequireReportsStableCodesWithoutBuildingProse()
     {
         AuthorizationException write = Assert.Throws<AuthorizationException>(
-            () => AccessPolicy.Require(Actor("viewer"), Capability.GradesWrite));
+            () => AccessPolicy.Require(Actor("specialiste"), Capability.GradesWrite));
         Assert.Equal(AuthorizationErrorCodes.Forbidden, write.Code);
         Assert.Equal(string.Empty, write.Message);
 
         AuthorizationException admin = Assert.Throws<AuthorizationException>(
-            () => AccessPolicy.Require(Actor("principal"), Capability.UserAdmin));
+            () => AccessPolicy.Require(Actor("censeur"), Capability.UserAdmin));
         Assert.Equal(AuthorizationErrorCodes.Forbidden, admin.Code);
         Assert.Equal(string.Empty, admin.Message);
 

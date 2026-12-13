@@ -131,7 +131,7 @@ public sealed class SchoolFileCorrespondenceTests
 
     private sealed class PrincipalActor : IActorProvider
     {
-        public ActorContext Current { get; } = new(7, Cycle, new HashSet<string> { Roles.Principal });
+        public ActorContext Current { get; } = new(7, Cycle, new HashSet<string> { Roles.Directeur });
     }
 
     private sealed class TestClock : TimeProvider

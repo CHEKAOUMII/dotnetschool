@@ -1,21 +1,31 @@
 using Pencil2.Application.Auth;
 using Pencil2.Application.Common;
-using Pencil2.Application.Data;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Tests.Auth;
+using Pencil2.Domain.Common;
 using Xunit;
 
 namespace Pencil2.Application.Tests.Settings;
 
-/// <summary>M: role vocabulary, case-insensitive checks and the last-admin guard.</summary>
+/// <summary>
+/// ADR 0004 account administration boundary: only a Directeur may administer
+/// accounts; creation, profile, role, enable/disable and reset requests are
+/// validated and normalized by <see cref="UserAdminService"/> before the store
+/// runs its transaction (last-Directeur guard, identifier reservation and
+/// revision checks live in the store and are covered by Infrastructure tests).
+/// </summary>
 public sealed class UserAdminGuardTests
 {
-    private static readonly ActorContext Admin = new(1, "C", new HashSet<string> { "admin" });
+    private static readonly ActorContext Directeur =
+        new(1, "C", new HashSet<string> { Roles.Directeur });
 
     private sealed class FakeStore : IUserAdminStore
     {
         public List<UserAdminDto> Users { get; } = [];
         public List<string> Calls { get; } = [];
+        public NewUserAccount? CreatedAccount { get; private set; }
+        public string? CreatedHash { get; private set; }
+        public long CreatedActor { get; private set; }
 
         public Task<IReadOnlyList<UserAdminDto>> ListAsync(CancellationToken ct = default)
         {
@@ -29,62 +39,70 @@ public sealed class UserAdminGuardTests
             return Task.FromResult(Users.FirstOrDefault(u => u.Id == id));
         }
 
-        public Task SetRoleAsync(long id, string role, CancellationToken ct = default)
+        public Task<long> CreateAsync(
+            NewUserAccount account, string passwordHash, long actorUserId, CancellationToken ct = default)
         {
-            Calls.Add("role:" + role);
-            UserAdminDto? user = Users.FirstOrDefault(u => u.Id == id);
-            if (user is not null)
-            {
-                Users[Users.IndexOf(user)] = user with { Role = role };
-            }
+            Calls.Add("store:create");
+            CreatedAccount = account;
+            CreatedHash = passwordHash;
+            CreatedActor = actorUserId;
+            long id = Users.Count == 0 ? 42 : Users.Max(u => u.Id) + 1;
+            Users.Add(new UserAdminDto(id, account.Name, account.FullName, account.Email, account.Role, false, true, null, 0));
+            return Task.FromResult(id);
+        }
 
+        public Task<UserAdminDto> UpdateProfileAsync(
+            long id, UpdateUserProfileRequest request, long actorUserId, CancellationToken ct = default)
+        {
+            Calls.Add($"store:profile:{request.FullName}|{request.Name}|{request.Email}|{request.ExpectedRevision}");
+            return Task.FromResult(FindOrThrow(id) with
+            {
+                FullName = request.FullName,
+                Name = request.Name,
+                Email = request.Email,
+            });
+        }
+
+        public Task<UserAdminDto> SetRoleAsync(
+            long id, ChangeUserRoleRequest request, long actorUserId, CancellationToken ct = default)
+        {
+            Calls.Add($"store:role:{request.Role}@{request.ExpectedRevision}");
+            return Task.FromResult(FindOrThrow(id) with { Role = request.Role });
+        }
+
+        public Task<UserAdminDto> SetDisabledAsync(
+            long id, SetUserDisabledRequest request, long actorUserId, CancellationToken ct = default)
+        {
+            Calls.Add($"store:disabled:{request.Disabled}:{request.Role}@{request.ExpectedRevision}");
+            return Task.FromResult(FindOrThrow(id) with { Disabled = request.Disabled });
+        }
+
+        public Task<UserAdminDto> ResetPasswordAsync(
+            long id, string passwordHash, long expectedRevision, long actorUserId,
+            Func<CancellationToken, Task>? stageWithinUnit = null, CancellationToken ct = default)
+        {
+            Calls.Add($"store:reset:{passwordHash}@{expectedRevision}");
+            return Task.FromResult(FindOrThrow(id));
+        }
+
+        public Task RevokeSessionsAsync(long id, long actorUserId, CancellationToken ct = default)
+        {
+            Calls.Add($"store:revoke:{id}");
             return Task.CompletedTask;
         }
 
-        public Task SetDisabledAsync(long id, bool disabled, CancellationToken ct = default)
-        {
-            Calls.Add("disabled:" + disabled);
-            UserAdminDto? user = Users.FirstOrDefault(u => u.Id == id);
-            if (user is not null)
-            {
-                Users[Users.IndexOf(user)] = user with { Disabled = disabled };
-            }
-
-            return Task.CompletedTask;
-        }
-
-        public Task<long> CreateAsync(CreateUserRequest request, CancellationToken ct = default) =>
-            throw new NotImplementedException();
-
-        public Task SetCycleAccessAsync(long id, IReadOnlyList<string> cycleCodes, CancellationToken ct = default) =>
-            throw new NotImplementedException();
-
-        public Task ResetPasswordAsync(long id, string passwordHash, bool mustChange, CancellationToken ct = default) =>
-            throw new NotImplementedException();
+        private UserAdminDto FindOrThrow(long id) =>
+            Users.FirstOrDefault(u => u.Id == id)
+            ?? throw new UserAdminException(UserAdminException.UserNotFoundCode, "المستخدم غير موجود");
     }
 
-    private sealed class RecordingUnit(FakeStore store) : IUnitOfWork
+    private sealed class FakeHistory : IUserAccountHistoryReader
     {
-        public Task ExecuteAsync(Func<CancellationToken, Task> work, CancellationToken ct = default) =>
-            ExecuteAsync(async token =>
-            {
-                await work(token);
-                return true;
-            }, ct);
+        public List<UserAccountHistoryEntry> Entries { get; } = [];
 
-        public async Task<T> ExecuteAsync<T>(
-            Func<CancellationToken, Task<T>> work, CancellationToken ct = default)
-        {
-            store.Calls.Add("unit:begin");
-            try
-            {
-                return await work(ct);
-            }
-            finally
-            {
-                store.Calls.Add("unit:end");
-            }
-        }
+        public Task<IReadOnlyList<UserAccountHistoryEntry>> ListAsync(
+            long userId, int page, int pageSize, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<UserAccountHistoryEntry>>(Entries);
     }
 
     private sealed class StubHasher : IPasswordHasher
@@ -97,149 +115,334 @@ public sealed class UserAdminGuardTests
     }
 
     private static UserAdminDto User(long id, string role, bool disabled = false) =>
-        new(id, "User " + id, "u" + id + "@example.test", role, disabled, false, [], null);
+        new(id, "u" + id, "User " + id, $"u{id}@example.test", role, disabled, false, null, 3);
 
-    [Fact]
-    public async Task DemotingTheLastActiveAdminIsRejected()
+    private static UserAdminService Service(FakeStore store, ActorContext? actor = null, FakeHistory? history = null) =>
+        new(store, new StubActorProvider(actor ?? Directeur), hasher: new StubHasher(), history: history);
+
+    [Theory]
+    [InlineData("censeur")]
+    [InlineData("surveillant")]
+    [InlineData("specialiste")]
+    [InlineData("admin")]
+    [InlineData("developer")]
+    public async Task NonDirecteurIsForbiddenForEveryAccountOperation(string role)
     {
         FakeStore store = new();
-        store.Users.Add(User(1, WellKnownRoles.Admin));
-        store.Users.Add(User(2, WellKnownRoles.Teacher));
-        UserAdminService service = new(store, new StubActorProvider(Admin));
+        store.Users.Add(User(1, Roles.Directeur));
+        store.Users.Add(User(2, Roles.Specialiste));
+        UserAdminService service = Service(store, new ActorContext(9, "C", new HashSet<string> { role }), new FakeHistory());
 
-        ApplicationValidationException ex = await Assert.ThrowsAsync<ApplicationValidationException>(() =>
-            service.SetRoleAsync(1, WellKnownRoles.Teacher));
+        await Assert.ThrowsAsync<AuthorizationException>(() => service.ListAsync());
+        await Assert.ThrowsAsync<AuthorizationException>(() => service.GetByIdAsync(2));
+        await Assert.ThrowsAsync<AuthorizationException>(() => service.CreateAsync(new CreateUserRequest(
+            "New User", "new-user", Roles.Specialiste, "ValidPass123!")));
+        await Assert.ThrowsAsync<AuthorizationException>(() => service.UpdateProfileAsync(
+            2, new UpdateUserProfileRequest("Renamed", "renamed", null, 3)));
+        await Assert.ThrowsAsync<AuthorizationException>(() => service.SetRoleAsync(
+            2, new ChangeUserRoleRequest(Roles.Censeur, 3)));
+        await Assert.ThrowsAsync<AuthorizationException>(() => service.SetDisabledAsync(
+            2, new SetUserDisabledRequest(true, 3)));
+        await Assert.ThrowsAsync<AuthorizationException>(() => service.ResetPasswordAsync(
+            2, new ResetUserPasswordRequest("ValidPass123!", 3)));
+        await Assert.ThrowsAsync<AuthorizationException>(() => service.RevokeSessionsAsync(2));
+        await Assert.ThrowsAsync<AuthorizationException>(() => service.GetHistoryAsync(2));
 
-        Assert.Equal("LAST_ADMIN", ex.Code);
-        Assert.DoesNotContain("role:" + WellKnownRoles.Teacher, store.Calls);
+        Assert.Empty(store.Calls);
     }
 
     [Fact]
-    public async Task DemotingOneOfTwoAdminsIsAllowed()
+    public async Task DirecteurCanListAndReadTheDirectory()
     {
         FakeStore store = new();
-        store.Users.Add(User(1, WellKnownRoles.Admin));
-        store.Users.Add(User(2, WellKnownRoles.Admin));
-        UserAdminService service = new(store, new StubActorProvider(Admin));
+        store.Users.Add(User(1, Roles.Directeur));
+        UserAdminService service = Service(store);
 
-        await service.SetRoleAsync(1, WellKnownRoles.Teacher);
-
-        Assert.Equal(["role:teacher"], store.Calls.Where(c => c.StartsWith("role:", StringComparison.Ordinal)));
+        Assert.Contains(await service.ListAsync(), u => u.Id == 1 && u.Role == Roles.Directeur);
+        Assert.Equal(Roles.Directeur, (await service.GetByIdAsync(1))!.Role);
     }
 
     [Fact]
-    public async Task DisablingTheLastActiveAdminIsRejected()
+    public async Task CreateTrimsNormalizesAndStoresNullForABlankEmail()
     {
         FakeStore store = new();
-        store.Users.Add(User(1, WellKnownRoles.Admin));
-        UserAdminService service = new(
-            store, new StubActorProvider(new ActorContext(2, "C", new HashSet<string> { "admin" })));
+        UserAdminService service = Service(store);
 
-        ApplicationValidationException ex = await Assert.ThrowsAsync<ApplicationValidationException>(() =>
-            service.SetDisabledAsync(1, true));
+        long id = await service.CreateAsync(new CreateUserRequest(
+            "  سارة العلوي  ", " sara ", " SPECIALISTE ", "ValidPass123!", "  "));
 
-        Assert.Equal("LAST_ADMIN", ex.Code);
-        Assert.DoesNotContain("disabled:True", store.Calls);
+        Assert.Equal(42, id);
+        Assert.NotNull(store.CreatedAccount);
+        Assert.Equal("سارة العلوي", store.CreatedAccount!.FullName);
+        Assert.Equal("sara", store.CreatedAccount.Name);
+        Assert.Equal(Roles.Specialiste, store.CreatedAccount.Role);
+        Assert.Null(store.CreatedAccount.Email);
+        Assert.Equal("hash:ValidPass123!", store.CreatedHash);
+        Assert.Equal(1, store.CreatedActor);
     }
 
     [Fact]
-    public async Task RoleSlugsAreMatchedCaseInsensitively()
+    public async Task CreateStoresTheEmailLowercasedOnceTrimmed()
     {
         FakeStore store = new();
-        store.Users.Add(User(1, WellKnownRoles.Admin));
-        store.Users.Add(User(2, "Admin"));
-        UserAdminService service = new(store, new StubActorProvider(Admin));
+        UserAdminService service = Service(store);
 
-        await service.SetRoleAsync(1, WellKnownRoles.Teacher);
+        await service.CreateAsync(new CreateUserRequest(
+            "Sara", "sara", Roles.Specialiste, "ValidPass123!", "  SARA@Example.Test "));
 
-        Assert.Contains("role:teacher", store.Calls);
+        Assert.Equal("sara@example.test", store.CreatedAccount!.Email);
+    }
+
+    [Theory]
+    [InlineData("", "user", "FULL_NAME_REQUIRED")]
+    [InlineData("   ", "user", "FULL_NAME_REQUIRED")]
+    [InlineData("Full Name", "", "USERNAME_REQUIRED")]
+    [InlineData("Full Name", "   ", "USERNAME_REQUIRED")]
+    public async Task CreateRejectsBlankFullNameOrUsername(string fullName, string name, string expectedCode)
+    {
+        FakeStore store = new();
+        UserAdminService service = Service(store);
+
+        ApplicationValidationException ex = await Assert.ThrowsAsync<ApplicationValidationException>(
+            () => service.CreateAsync(new CreateUserRequest(fullName, name, Roles.Specialiste, "ValidPass123!")));
+
+        Assert.Equal(expectedCode, ex.Code);
+        Assert.Empty(store.Calls);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("admin")]
+    [InlineData("principal")]
+    [InlineData("supervisor")]
+    [InlineData("teacher")]
+    [InlineData("viewer")]
+    [InlineData("developer")]
+    [InlineData("owner")]
+    public async Task CreateRejectsNonStoredRoles(string role)
+    {
+        FakeStore store = new();
+        UserAdminService service = Service(store);
+
+        UserAdminException ex = await Assert.ThrowsAsync<UserAdminException>(
+            () => service.CreateAsync(new CreateUserRequest("Full Name", "user", role, "ValidPass123!")));
+
+        Assert.Equal(UserAdminException.InvalidRoleCode, ex.Code);
+        Assert.Empty(store.Calls);
     }
 
     [Fact]
-    public async Task ConcurrentDemotionsLeaveExactlyOneActiveAdmin()
+    public async Task CreateRejectsAShortPasswordBeforeTheStore()
     {
         FakeStore store = new();
-        store.Users.Add(User(1, WellKnownRoles.Admin));
-        store.Users.Add(User(2, WellKnownRoles.Admin));
-        UserAdminService service = new(store, new StubActorProvider(Admin));
+        UserAdminService service = Service(store);
 
-        Task first = service.SetRoleAsync(1, WellKnownRoles.Teacher);
-        Task second = service.SetRoleAsync(2, WellKnownRoles.Teacher);
-        int refusals = 0;
-        foreach (Task task in new[] { first, second })
-        {
-            try
-            {
-                await task;
-            }
-            catch (ApplicationValidationException)
-            {
-                refusals++;
-            }
-        }
+        ApplicationValidationException ex = await Assert.ThrowsAsync<ApplicationValidationException>(
+            () => service.CreateAsync(new CreateUserRequest("Full Name", "user", Roles.Censeur, "short")));
 
-        Assert.Equal(1, refusals);
-        Assert.Single(store.Users, u => !u.Disabled && u.Role == WellKnownRoles.Admin);
-        Assert.Single(store.Calls, c => c.StartsWith("role:", StringComparison.Ordinal));
+        Assert.Equal("PASSWORD_TOO_SHORT", ex.Code);
+        Assert.Empty(store.Calls);
     }
 
     [Fact]
-    public async Task LastAdminCheckAndUpdateRunInsideOneUnit()
+    public async Task CreateRejectsAMalformedEmailBeforeTheStore()
     {
         FakeStore store = new();
-        store.Users.Add(User(1, WellKnownRoles.Admin));
-        store.Users.Add(User(2, WellKnownRoles.Admin));
-        UserAdminService service = new(
-            store, new StubActorProvider(Admin), unit: new RecordingUnit(store));
+        UserAdminService service = Service(store);
 
-        await service.SetRoleAsync(1, WellKnownRoles.Teacher);
+        ApplicationValidationException ex = await Assert.ThrowsAsync<ApplicationValidationException>(
+            () => service.CreateAsync(new CreateUserRequest(
+                "Full Name", "user", Roles.Censeur, "ValidPass123!", "not-an-email")));
 
-        Assert.Equal(
-            ["unit:begin", "store:get", "store:list", "role:teacher", "unit:end"],
-            store.Calls);
+        Assert.Equal("EMAIL_INVALID", ex.Code);
+        Assert.Empty(store.Calls);
     }
 
     [Fact]
-    public async Task UnknownRoleTargetIsReportedAsUserNotFound()
+    public async Task SetRoleNormalizesTheRoleAndForwardsTheRevision()
     {
         FakeStore store = new();
-        UserAdminService service = new(store, new StubActorProvider(Admin));
+        store.Users.Add(User(2, Roles.Specialiste));
+        UserAdminService service = Service(store);
 
-        UserAdminException error = await Assert.ThrowsAsync<UserAdminException>(() =>
-            service.SetRoleAsync(99, WellKnownRoles.Teacher));
+        UserAdminDto changed = await service.SetRoleAsync(2, new ChangeUserRoleRequest(" Censeur ", 7));
 
-        Assert.Equal(UserAdminException.UserNotFoundCode, error.Code);
+        Assert.Equal(Roles.Censeur, changed.Role);
+        Assert.Contains("store:role:censeur@7", store.Calls);
+    }
+
+    [Theory]
+    [InlineData("principal")]
+    [InlineData("teacher")]
+    [InlineData("developer")]
+    [InlineData("")]
+    public async Task SetRoleRejectsNonStoredRolesBeforeTheStore(string role)
+    {
+        FakeStore store = new();
+        store.Users.Add(User(2, Roles.Specialiste));
+        UserAdminService service = Service(store);
+
+        UserAdminException ex = await Assert.ThrowsAsync<UserAdminException>(
+            () => service.SetRoleAsync(2, new ChangeUserRoleRequest(role, 3)));
+
+        Assert.Equal(UserAdminException.InvalidRoleCode, ex.Code);
+        Assert.Empty(store.Calls);
     }
 
     [Fact]
-    public async Task UnknownDisableTargetIsReportedAsUserNotFound()
+    public async Task SelfDisablementIsRejectedBeforeTheStore()
     {
         FakeStore store = new();
-        UserAdminService service = new(store, new StubActorProvider(Admin));
+        store.Users.Add(User(1, Roles.Directeur));
+        UserAdminService service = Service(store);
 
-        UserAdminException error = await Assert.ThrowsAsync<UserAdminException>(() =>
-            service.SetDisabledAsync(99, true));
+        UserAdminException ex = await Assert.ThrowsAsync<UserAdminException>(
+            () => service.SetDisabledAsync(1, new SetUserDisabledRequest(true, 3)));
 
-        Assert.Equal(UserAdminException.UserNotFoundCode, error.Code);
+        Assert.Equal(UserAdminException.SelfDisableCode, ex.Code);
+        Assert.Empty(store.Calls);
+    }
+
+    [Fact]
+    public async Task DisablingWithARoleIsRejectedBeforeTheStore()
+    {
+        FakeStore store = new();
+        store.Users.Add(User(2, Roles.Specialiste));
+        UserAdminService service = Service(store);
+
+        ApplicationValidationException ex = await Assert.ThrowsAsync<ApplicationValidationException>(
+            () => service.SetDisabledAsync(2, new SetUserDisabledRequest(true, 3, Roles.Censeur)));
+
+        Assert.Equal("ROLE_UNEXPECTED", ex.Code);
+        Assert.Empty(store.Calls);
+    }
+
+    [Fact]
+    public async Task ReactivationWithoutAnExplicitRoleIsRejectedBeforeTheStore()
+    {
+        FakeStore store = new();
+        store.Users.Add(User(2, Roles.Specialiste, disabled: true));
+        UserAdminService service = Service(store);
+
+        UserAdminException ex = await Assert.ThrowsAsync<UserAdminException>(
+            () => service.SetDisabledAsync(2, new SetUserDisabledRequest(false, 3)));
+
+        Assert.Equal(UserAdminException.RoleRequiredCode, ex.Code);
+        Assert.Empty(store.Calls);
+    }
+
+    [Fact]
+    public async Task ReactivationWithARetiredRoleIsRejectedBeforeTheStore()
+    {
+        FakeStore store = new();
+        store.Users.Add(User(2, Roles.Specialiste, disabled: true));
+        UserAdminService service = Service(store);
+
+        UserAdminException ex = await Assert.ThrowsAsync<UserAdminException>(
+            () => service.SetDisabledAsync(2, new SetUserDisabledRequest(false, 3, "viewer")));
+
+        Assert.Equal(UserAdminException.InvalidRoleCode, ex.Code);
+        Assert.Empty(store.Calls);
+    }
+
+    [Fact]
+    public async Task ReactivationAppliesTheChosenRoleWithTheEnabledState()
+    {
+        FakeStore store = new();
+        store.Users.Add(User(2, Roles.Specialiste, disabled: true));
+        UserAdminService service = Service(store);
+
+        await service.SetDisabledAsync(2, new SetUserDisabledRequest(false, 3, " Surveillant "));
+
+        Assert.Contains("store:disabled:False:surveillant@3", store.Calls);
+    }
+
+    [Fact]
+    public async Task UpdateProfileNormalizesIdentifiersAndForwardsTheRevision()
+    {
+        FakeStore store = new();
+        store.Users.Add(User(2, Roles.Specialiste));
+        UserAdminService service = Service(store);
+
+        await service.UpdateProfileAsync(2, new UpdateUserProfileRequest("  New Name ", " new-name ", " NEW@Example.Test ", 5));
+
+        Assert.Contains("store:profile:New Name|new-name|new@example.test|5", store.Calls);
+    }
+
+    [Fact]
+    public async Task ResetPasswordForwardsHashAndRevisionToTheStore()
+    {
+        FakeStore store = new();
+        store.Users.Add(User(2, Roles.Specialiste));
+        UserAdminService service = Service(store);
+
+        PasswordResetResult result = await service.ResetPasswordAsync(
+            2, new ResetUserPasswordRequest("ValidPass123!", 9));
+
+        Assert.Contains("store:reset:hash:ValidPass123!@9", store.Calls);
+        Assert.False(result.KeySlotRewrapped);
+    }
+
+    [Fact]
+    public async Task HistoryOfAnUnknownAccountIsUserNotFound()
+    {
+        FakeStore store = new();
+        UserAdminService service = Service(store, history: new FakeHistory());
+
+        UserAdminException ex = await Assert.ThrowsAsync<UserAdminException>(
+            () => service.GetHistoryAsync(99));
+
+        Assert.Equal(UserAdminException.UserNotFoundCode, ex.Code);
+    }
+
+    [Fact]
+    public async Task HistoryReturnsTheAccountsEntriesNewestFirstAsPaged()
+    {
+        FakeStore store = new();
+        store.Users.Add(User(2, Roles.Specialiste));
+        FakeHistory history = new();
+        history.Entries.Add(new UserAccountHistoryEntry(
+            2, new DateTime(2026, 12, 10, 9, 0, 0, DateTimeKind.Utc), 1,
+            AuditAction.Updated, "role-changed",
+            [new UserAccountChange("Role", "censeur", "specialiste")]));
+        UserAdminService service = Service(store, history: history);
+
+        UserAccountHistoryPage page = await service.GetHistoryAsync(2);
+
+        Assert.Equal(2, page.UserId);
+        Assert.Single(page.Entries);
+        Assert.False(page.HasMore);
+        Assert.Equal("censeur", page.Entries[0].Changes[0].NewValue);
     }
 
     [Fact]
     public void RoleVocabulariesStayInSync()
     {
-        Assert.Equal(Roles.AllowedRoles, WellKnownRoles.Allowed);
-        Assert.DoesNotContain(WellKnownRoles.Viewer, WellKnownRoles.WriteRoles);
-        Assert.True(WellKnownRoles.IsStorable(" teacher "));
+        Assert.Equal(Roles.All, WellKnownRoles.Allowed);
+        Assert.Equal(Roles.Directeur, WellKnownRoles.Directeur);
+        Assert.Equal(Roles.Censeur, WellKnownRoles.Censeur);
+        Assert.Equal(Roles.Surveillant, WellKnownRoles.Surveillant);
+        Assert.Equal(Roles.Specialiste, WellKnownRoles.Specialiste);
+        Assert.True(WellKnownRoles.IsStorable(" directeur "));
+        Assert.True(WellKnownRoles.IsStorable("SPECIALISTE"));
+        Assert.False(WellKnownRoles.IsStorable("teacher"));
+        Assert.False(WellKnownRoles.IsStorable("admin"));
+        Assert.False(WellKnownRoles.IsStorable("developer"));
         Assert.False(WellKnownRoles.IsStorable("owner"));
+        Assert.False(WellKnownRoles.IsStorable(""));
     }
 
     [Fact]
-    public void ViewerChecksIgnoreCase()
+    public void RetiredRoleChecksFailClosedIgnoreCase()
     {
-        ActorContext viewer = new(1, "C", new HashSet<string> { "Viewer" });
+        ActorContext retired = new(1, "C", new HashSet<string> { "Viewer" });
         Assert.Throws<AuthorizationException>(
-            () => AccessPolicy.Require(viewer, Capability.StudentFilesWrite));
+            () => AccessPolicy.Require(retired, Capability.StudentFilesWrite));
 
-        ActorContext admin = new(1, "C", new HashSet<string> { "ADMIN" });
-        AccessPolicy.Require(admin, Capability.UserAdmin);
+        ActorContext directeur = new(1, "C", new HashSet<string> { "DIRECTEUR" });
+        AccessPolicy.Require(directeur, Capability.UserAdmin);
+
+        Assert.Throws<AuthorizationException>(
+            () => AccessPolicy.Require(new ActorContext(1, "C", new HashSet<string> { "ADMIN" }), Capability.UserAdmin));
     }
 }

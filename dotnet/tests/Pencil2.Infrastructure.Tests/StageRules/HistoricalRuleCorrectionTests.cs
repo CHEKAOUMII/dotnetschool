@@ -494,7 +494,7 @@ public sealed class HistoricalRuleCorrectionTests
 
     private sealed class Actor : ICorrectionSession
     {
-        public ActorContext Current { get; set; } = new(7, Cycle, new HashSet<string> { Roles.Principal });
+        public ActorContext Current { get; set; } = new(7, Cycle, new HashSet<string> { Roles.Directeur });
         public CorrectionSessionStamp CorrectionStamp { get; set; } = new(1, 1, Year);
     }
 

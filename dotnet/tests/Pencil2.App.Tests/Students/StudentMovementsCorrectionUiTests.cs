@@ -55,7 +55,7 @@ public sealed class StudentMovementsCorrectionUiTests
 
     private sealed class Session : ICorrectionSession, ICorrectionSessionEvents, IActorProvider
     {
-        public ActorContext Current { get; set; } = new(7, Cycle, new HashSet<string> { Roles.Admin });
+        public ActorContext Current { get; set; } = new(7, Cycle, new HashSet<string> { Roles.Directeur });
         public CorrectionSessionStamp CorrectionStamp { get; set; } = new(1, 1, HistoricalYear);
         public event Action? ContextChanged;
 

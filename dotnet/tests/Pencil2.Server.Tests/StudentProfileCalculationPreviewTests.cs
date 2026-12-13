@@ -141,6 +141,13 @@ public sealed class StudentProfileCalculationPreviewTests(
     private CalculationIssuanceRecord BuildRecord(
         StudentProfileFullResponse response,
         string issuanceKey,
+        AcademicGradingSnapshot? snapshotOverride = null) =>
+        BuildRecord(factory.PrincipalUserId, response, issuanceKey, snapshotOverride);
+
+    internal static CalculationIssuanceRecord BuildRecord(
+        long principalUserId,
+        StudentProfileFullResponse response,
+        string issuanceKey,
         AcademicGradingSnapshot? snapshotOverride = null)
     {
         AcademicGradingSnapshot snapshot = snapshotOverride ?? AcademicGradingSnapshot.FromProfile(
@@ -174,7 +181,7 @@ public sealed class StudentProfileCalculationPreviewTests(
             Mention = snapshot.Mention,
             GradingSnapshotJson = json,
             GradingSnapshotHash = hash,
-            ActorUserId = factory.PrincipalUserId.ToString(CultureInfo.InvariantCulture),
+            ActorUserId = principalUserId.ToString(CultureInfo.InvariantCulture),
             ActorName = Pencil2ServerTestFactory.PrincipalUserName,
             PreparedAt = DateTime.UtcNow,
         };

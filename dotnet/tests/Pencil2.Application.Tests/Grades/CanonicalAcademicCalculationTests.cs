@@ -236,7 +236,7 @@ public sealed class CanonicalAcademicCalculationTests
     }
 
     private static StubActorProvider Actor() =>
-        new(new ActorContext(7, "C", new HashSet<string> { Roles.Admin }));
+        new(new ActorContext(7, "C", new HashSet<string> { Roles.Directeur }));
 
     private static StudentDto StudentDto() =>
         new(1, "M1", "أحمد", null, "2015-03-10", string.Empty, "m", "S1",

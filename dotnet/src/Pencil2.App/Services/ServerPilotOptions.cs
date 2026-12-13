@@ -30,6 +30,8 @@ public sealed record ServerPilotOptions(
     IReadOnlyList<string>? CertificateSpkiPinsSha256Base64 = null,
     int IdleLockMinutes = 15)
 {
+    public bool OfficeRealtimeEnabled { get; init; }
+
     public const string SectionName = "ServerPilot";
 
     private const bool InsecureLoopbackHttpSupported =
@@ -82,7 +84,10 @@ public sealed record ServerPilotOptions(
             allowInsecureLoopback,
             ReadList(section, "AllowedOrigins"),
             ReadList(section, "CertificateSpkiPinsSha256Base64"),
-            idleLockMinutes);
+            idleLockMinutes)
+        {
+            OfficeRealtimeEnabled = section.GetValue("OfficeRealtimeEnabled", false),
+        };
     }
 
     private static IReadOnlyList<string>? ReadList(IConfigurationSection section, string key)
@@ -212,7 +217,7 @@ public sealed record ServerPilotOptions(
         Version? version = typeof(ServerPilotOptions).Assembly.GetName().Version;
         if (version is null)
         {
-            return "0.1.0";
+            return Pencil2.Contracts.Client.Pencil2HttpPilotClient.CurrentAppVersion;
         }
 
         return string.Create(

@@ -217,7 +217,7 @@ public sealed class UnresolvedWorklistService
     private sealed class WorklistDefaultActorProvider : IActorProvider
     {
         private static readonly ActorContext DefaultContext =
-            new(1, string.Empty, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin }, "system");
+            new(1, string.Empty, new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur }, "system");
 
         public ActorContext Current => DefaultContext;
     }

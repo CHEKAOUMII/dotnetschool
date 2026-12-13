@@ -122,8 +122,10 @@ public sealed class TimetableRedistributionEndpointsTests
 
         string teacherUser = $"teacher-{Guid.NewGuid():N}";
         string assistantUser = $"assistant-{Guid.NewGuid():N}";
-        await host.CreateUserAsync(teacherUser, Roles.Teacher, CycleCodes.Qualifiant);
-        await host.CreateUserAsync(assistantUser, Roles.AdminAssistant, CycleCodes.Qualifiant);
+        // Both former limited accounts now hold Surveillant, which keeps the
+        // timetable pages but not timetable-redistribution.
+        await host.CreateUserAsync(teacherUser, Roles.Surveillant);
+        await host.CreateUserAsync(assistantUser, Roles.Surveillant);
 
         using HttpClient http = host.CreateClient();
         LoginResponse teacherLogin = await RedistributionTestHost.LoginAsync(http, teacherUser, RedistributionTestHost.TestPassword);
@@ -135,7 +137,7 @@ public sealed class TimetableRedistributionEndpointsTests
         TimetableRedistributionCallScope assistantScope = new(assistantLogin.SessionToken, CycleCodes.Qualifiant, host.CurrentSchoolYear, "0.1.0");
         TimetableRedistributionCallScope supervisorScope = new(supervisorLogin.SessionToken, CycleCodes.Qualifiant, host.CurrentSchoolYear, "0.1.0");
 
-        // 1. Teacher role lacks "timetable-redistribution" page right -> 403 Forbidden
+        // 1. Surveillant lacks the "timetable-redistribution" page right -> 403 Forbidden
         Pencil2ApiException teacherWorkspaceDenied = await Assert.ThrowsAsync<Pencil2ApiException>(() =>
             client.GetWorkspaceAsync(host.CurrentSchoolYear, teacherScope));
         Assert.Equal(HttpStatusCode.Forbidden, teacherWorkspaceDenied.StatusCode);
@@ -152,10 +154,13 @@ public sealed class TimetableRedistributionEndpointsTests
                 teacherScope));
         Assert.Equal(HttpStatusCode.Forbidden, teacherSaveDenied.StatusCode);
 
-        // 2. AdminAssistant has "timetable-redistribution" and TimetableWrite, but lacks GradesWrite
-        TimetableRedistributionWorkspaceResponse assistantWorkspace = await client.GetWorkspaceAsync(host.CurrentSchoolYear, assistantScope);
-        Assert.False(assistantWorkspace.IsReadOnly);
-        Assert.False(assistantWorkspace.CanSyncGrades);
+        // 2. The second Surveillant account is likewise denied the workspace,
+        //    grade-impact evaluation and any save carrying grade-sync intents.
+        //    (The former assistant split — redistribution without GradesWrite —
+        //    does not exist in the fixed matrix; Censeur/Directeur hold both.)
+        Pencil2ApiException assistantWorkspaceDenied = await Assert.ThrowsAsync<Pencil2ApiException>(() =>
+            client.GetWorkspaceAsync(host.CurrentSchoolYear, assistantScope));
+        Assert.Equal(HttpStatusCode.Forbidden, assistantWorkspaceDenied.StatusCode);
 
         Pencil2ApiException assistantGradeImpactDenied = await Assert.ThrowsAsync<Pencil2ApiException>(() =>
             client.EvaluateGradeImpactAsync(
@@ -163,7 +168,6 @@ public sealed class TimetableRedistributionEndpointsTests
                 assistantScope));
         Assert.Equal(HttpStatusCode.Forbidden, assistantGradeImpactDenied.StatusCode);
 
-        // AdminAssistant trying to save with GradeSyncIntents is denied with 403
         TimetableDocument assistantDoc = ReassignActivities(
             seed.BaselineQualifiantDoc,
             new TeacherIdentity(seed.NewTeacherKey, seed.NewTeacherId, seed.NewTeacherName, seed.NewTeacherName),
@@ -196,21 +200,32 @@ public sealed class TimetableRedistributionEndpointsTests
                 assistantScope));
         Assert.Equal(HttpStatusCode.Forbidden, assistantSaveWithGradesDenied.StatusCode);
 
-        // 3. DB page_role_access override denying "timetable-redistribution" for Supervisor blocks access
+        // 3. Legacy page_role_access rows are inert: denying
+        //    "timetable-redistribution" for the Censeur must not block access.
         await using (Pencil2DbContext db = host.CreateUnguardedDbContext())
         {
             db.PageRoleAccess.Add(new PageRoleAccessRow
             {
                 PageKey = "timetable-redistribution",
-                Role = Roles.Supervisor,
+                Role = Roles.Censeur,
                 Allowed = false,
             });
             await db.SaveChangesAsync();
         }
 
-        Pencil2ApiException supervisorOverridden = await Assert.ThrowsAsync<Pencil2ApiException>(() =>
-            client.GetWorkspaceAsync(host.CurrentSchoolYear, supervisorScope));
-        Assert.Equal(HttpStatusCode.Forbidden, supervisorOverridden.StatusCode);
+        TimetableRedistributionWorkspaceResponse supervisorWorkspace = await client.GetWorkspaceAsync(
+            host.CurrentSchoolYear, supervisorScope);
+        Assert.Equal(CycleCodes.Qualifiant, supervisorWorkspace.CycleCode);
+        Assert.True(supervisorWorkspace.HasTimetable);
+
+        await using (Pencil2DbContext cleanup = host.CreateUnguardedDbContext())
+        {
+            List<PageRoleAccessRow> rows = await cleanup.PageRoleAccess
+                .Where(r => r.PageKey == "timetable-redistribution" && r.Role == Roles.Censeur)
+                .ToListAsync();
+            cleanup.PageRoleAccess.RemoveRange(rows);
+            await cleanup.SaveChangesAsync();
+        }
     }
 
     [Fact]
@@ -682,13 +697,16 @@ public sealed class TimetableRedistributionEndpointsTests
             return payload;
         }
 
-        public async Task CreateUserAsync(string userName, string role, params string[] cycles)
+        // ADR 0004: accounts hold one fixed role and every role may select every
+        // supported cycle, so no per-user cycle rows are seeded any more.
+        public async Task CreateUserAsync(string userName, string role)
         {
             await using Pencil2DbContext db = CreateUnguardedDbContext();
             IPasswordHasher hasher = _app.Services.GetRequiredService<IPasswordHasher>();
             UserAccount account = new()
             {
                 Name = userName,
+                FullName = userName,
                 Email = $"{userName}@pencil2.test",
                 Role = role,
                 PasswordHash = hasher.Hash(TestPassword),
@@ -697,17 +715,6 @@ public sealed class TimetableRedistributionEndpointsTests
                 CreatedAt = DateTime.UtcNow,
             };
             db.Users.Add(account);
-            await db.SaveChangesAsync();
-
-            foreach (string cycle in cycles)
-            {
-                db.UserCycleAccess.Add(new UserCycleAccessRow
-                {
-                    UserId = account.Id,
-                    CycleCode = cycle,
-                });
-            }
-
             await db.SaveChangesAsync();
         }
 
@@ -763,8 +770,8 @@ public sealed class TimetableRedistributionEndpointsTests
                 });
             await db.SaveChangesAsync();
 
-            await CreateUserAsync(PrincipalUserName, Roles.Principal, CycleCodes.Collegial, CycleCodes.Qualifiant);
-            await CreateUserAsync(SupervisorUserName, Roles.Supervisor, CycleCodes.Collegial, CycleCodes.Qualifiant);
+            await CreateUserAsync(PrincipalUserName, Roles.Directeur);
+            await CreateUserAsync(SupervisorUserName, Roles.Censeur);
 
             Teacher oldTeacher = new() { FullName = "أستاذ الرياضيات القديم", SpecialtySubject = "الرياضيات", Subject = "الرياضيات", Active = true, SchoolYear = CurrentSchoolYear };
             Teacher newTeacher = new() { FullName = "أستاذ الرياضيات الجديد", SpecialtySubject = "الرياضيات", Subject = "الرياضيات", Active = true, SchoolYear = CurrentSchoolYear };

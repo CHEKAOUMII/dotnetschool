@@ -26,7 +26,7 @@ public sealed class StaffMinutesViewModelTests
     private const string Year1 = "2025/2026";
     private const string Year2 = "2026/2027";
     private static readonly ActorContext Principal =
-        new(1, CycleCodes.Collegial, new HashSet<string>(StringComparer.Ordinal) { Roles.Principal });
+        new(1, CycleCodes.Collegial, new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur });
 
     [Fact]
     public async Task LoadAndSaveLayoutsStorePerKindWithoutCrossContamination()

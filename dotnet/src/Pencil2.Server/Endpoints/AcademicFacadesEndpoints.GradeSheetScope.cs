@@ -20,8 +20,9 @@ public static partial class AcademicFacadesEndpoints
         CancellationToken ct)
     {
         ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContext.Session.Role, "grades-sheets", ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContext.Session.Role,
+            "grades-sheets");
 
         string cycleCode = requestContext.ActiveCycleCode!.Trim();
         string? resolvedSchoolYear = ResolveSchoolYear(schoolYear, requestContext);

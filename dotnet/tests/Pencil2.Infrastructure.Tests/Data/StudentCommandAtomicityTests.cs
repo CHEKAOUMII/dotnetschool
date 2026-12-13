@@ -46,6 +46,51 @@ public sealed class StudentCommandAtomicityTests
     }
 
     [Fact]
+    public async Task OlderDepartureAfterNewerArrivalStaysInHistoryAndKeepsTheStudentActive()
+    {
+        await using TestDatabase db = await TestDatabase.CreateAsync();
+        var repo = new EfStudentRepository(db.Factory, ambient: db.Scope);
+        await repo.InsertAsync(NewStudent("ST-1"));
+        StudentCommandService service = CreateService(db, repo);
+
+        await service.AddMovementAsync(new AddMovementRequest("ST-1", "arrival", null, null, "2025-11-10", null, Year));
+        await service.AddMovementAsync(Departure("ST-1")); // 2025-10-05, entered out of order
+
+        Assert.Equal(2, (await repo.ListMovementsAsync(Year, CycleCode)).Count);
+        Assert.Equal(StudentStatus.Active, (await repo.GetByCodeAsync("ST-1", Year, CycleCode))!.Status);
+    }
+
+    [Fact]
+    public async Task OlderInternalMoveAfterNewerInternalMoveKeepsTheLaterSection()
+    {
+        await using TestDatabase db = await TestDatabase.CreateAsync();
+        var repo = new EfStudentRepository(db.Factory, ambient: db.Scope);
+        await repo.InsertAsync(NewStudent("ST-1"));
+        StudentCommandService service = CreateService(db, repo);
+
+        await service.AddMovementAsync(new AddMovementRequest("ST-1", "internal", "S1", "S2", "2025-11-10", null, Year));
+        await service.AddMovementAsync(new AddMovementRequest("ST-1", "internal", "S2", "S1", "2025-10-05", null, Year));
+
+        Assert.Equal(2, (await repo.ListMovementsAsync(Year, CycleCode)).Count);
+        Assert.Equal("S2", (await repo.GetByCodeAsync("ST-1", Year, CycleCode))!.Section);
+    }
+
+    [Fact]
+    public async Task SameDayDepartureRecordedAfterArrivalDeactivatesTheStudent()
+    {
+        await using TestDatabase db = await TestDatabase.CreateAsync();
+        var repo = new EfStudentRepository(db.Factory, ambient: db.Scope);
+        await repo.InsertAsync(NewStudent("ST-1"));
+        StudentCommandService service = CreateService(db, repo);
+
+        await service.AddMovementAsync(new AddMovementRequest("ST-1", "arrival", null, null, "2025-10-10", null, Year));
+        await service.AddMovementAsync(new AddMovementRequest("ST-1", "departure", null, null, "2025-10-10", null, Year));
+
+        Assert.Equal(2, (await repo.ListMovementsAsync(Year, CycleCode)).Count);
+        Assert.Equal(StudentStatus.Inactive, (await repo.GetByCodeAsync("ST-1", Year, CycleCode))!.Status);
+    }
+
+    [Fact]
     public async Task FailedStatusSideEffectLeavesNeitherMovementNorStatusChange()
     {
         await using TestDatabase db = await TestDatabase.CreateAsync();
@@ -166,7 +211,7 @@ public sealed class StudentCommandAtomicityTests
         new(
             repo,
             new StubActorProvider(new ActorContext(
-                1, cycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin })),
+                1, cycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur })),
             db.Unit,
             clock: TestClock.Instance);
 

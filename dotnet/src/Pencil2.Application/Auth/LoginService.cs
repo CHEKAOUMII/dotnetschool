@@ -65,7 +65,11 @@ public sealed record UserCredential(
 /// <summary>Persistence port for login (implemented by Infrastructure).</summary>
 public interface IUserCredentialStore
 {
-    Task<UserCredential?> FindByNameAsync(string userName, CancellationToken ct = default);
+    /// <summary>
+    /// Every enabled account whose username or email matches the identifier the way
+    /// sign-in compares it. The caller acts only on exactly one match.
+    /// </summary>
+    Task<IReadOnlyList<UserCredential>> FindByNameAsync(string userName, CancellationToken ct = default);
     Task<UserCredential?> FindByIdAsync(long userId, CancellationToken ct = default);
     Task<LockoutPolicy.AttemptRecord?> GetAttemptsAsync(long userId, CancellationToken ct = default);
     Task SaveAttemptsAsync(long userId, LockoutPolicy.AttemptRecord? record, CancellationToken ct = default);
@@ -143,13 +147,19 @@ public sealed class LoginService
             return Fail("INVALID_CREDENTIALS", InvalidCredentialsMessage);
         }
 
-        var user = await _store.FindByNameAsync(name, ct).ConfigureAwait(false);
-        if (user is null)
+        IReadOnlyList<UserCredential> candidates = await _store.FindByNameAsync(name, ct).ConfigureAwait(false);
+        UserCredential? matched = candidates.Count == 1 ? candidates[0] : null;
+
+        // The identifier may belong to no account, to more than one account, or to
+        // an account whose role cannot sign in. All three are refused, and each
+        // does the same hashing work as a wrong password (D-RF10).
+        if (matched is null || Roles.Normalize(matched.Role) is null)
         {
-            // D-RF10: same work and same message as a wrong password.
-            _ = _hasher.Verify(password ?? string.Empty, DummyPasswordHash);
+            _ = _hasher.Verify(password ?? string.Empty, matched?.PasswordHash ?? DummyPasswordHash);
             return Fail("INVALID_CREDENTIALS", InvalidCredentialsMessage);
         }
+
+        UserCredential user = matched;
 
         long nowMs = _clock.GetUtcNow().ToUnixTimeMilliseconds();
         var attempts = await _store.GetAttemptsAsync(user.Id, ct).ConfigureAwait(false);
@@ -191,10 +201,7 @@ public sealed class LoginService
         }
 
         await _store.TouchLastLoginAsync(user.Id, ct).ConfigureAwait(false);
-
-        var sessionUser = new SessionUser(user.Id, user.Name, user.Email, Roles.ResolveRole(user.Role));
-        _session.SignIn(sessionUser);
-        return new LoginResult(true, sessionUser, null, null);
+        return SignIn(user);
     }
 
     /// <summary>
@@ -211,7 +218,9 @@ public sealed class LoginService
         }
 
         UserCredential? user = await _store.FindByIdAsync(userId, ct).ConfigureAwait(false);
-        if (user is null)
+
+        // A role that cannot sign in cannot complete a password change either.
+        if (user is null || Roles.Normalize(user.Role) is null)
         {
             return Fail("INVALID_CREDENTIALS", InvalidCredentialsMessage);
         }
@@ -284,8 +293,13 @@ public sealed class LoginService
 
         await _store.SaveAttemptsAsync(userId, null, ct).ConfigureAwait(false);
         await _store.TouchLastLoginAsync(userId, ct).ConfigureAwait(false);
+        return SignIn(user);
+    }
 
-        var sessionUser = new SessionUser(user.Id, user.Name, user.Email, Roles.ResolveRole(user.Role));
+    /// <summary>Opens the session on the account's canonical role.</summary>
+    private LoginResult SignIn(UserCredential user)
+    {
+        var sessionUser = new SessionUser(user.Id, user.Name, user.Email, Roles.Normalize(user.Role)!);
         _session.SignIn(sessionUser);
         return new LoginResult(true, sessionUser, null, null);
     }

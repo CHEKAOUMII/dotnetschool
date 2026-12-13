@@ -1,4 +1,5 @@
 using System.Net.Http;
+using Pencil2.Contracts;
 using System.Net.Security;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -38,11 +39,30 @@ public static class PilotTransport
             throw new ArgumentException("The server address is outside the configured transport policy.", nameof(baseUri));
         }
 
-        return new HttpClient(CreateHandler(options))
+        return new HttpClient(new PassiveReadHandler(CreateHandler(options)))
         {
             BaseAddress = authorizedUri,
             Timeout = timeout ?? TimeSpan.FromSeconds(Math.Clamp(options.RequestTimeoutSeconds, 5, 120)),
         };
+    }
+
+    private static readonly AsyncLocal<bool> Passive = new();
+
+    internal static async Task<T> ReadPassivelyAsync<T>(Func<Task<T>> read)
+    {
+        bool previous = Passive.Value;
+        Passive.Value = true;
+        try { return await read(); }
+        finally { Passive.Value = previous; }
+    }
+
+    private sealed class PassiveReadHandler(HttpMessageHandler inner) : DelegatingHandler(inner)
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (Passive.Value) { request.Headers.TryAddWithoutValidation(OfficeWatch.PassiveReadHeader, "1"); }
+            return base.SendAsync(request, ct);
+        }
     }
 
     /// <summary>

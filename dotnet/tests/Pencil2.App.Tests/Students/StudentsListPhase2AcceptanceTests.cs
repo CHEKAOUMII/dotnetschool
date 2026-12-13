@@ -247,7 +247,7 @@ public sealed class StudentsListPhase2AcceptanceTests
 
     private sealed class FakeActor : IActorProvider
     {
-        public ActorContext Current { get; } = new(7, "C", new HashSet<string> { "admin" });
+        public ActorContext Current { get; } = new(7, "C", new HashSet<string> { "directeur" });
     }
 
     private sealed class FakePrompts : IUserPrompts

@@ -314,6 +314,9 @@ public sealed class CorrespondenceReadSliceAppTests
                     Button previewBtn = Assert.Single(
                         FindVisualChildren<Button>(view),
                         b => System.Windows.Automation.AutomationProperties.GetName(b) == "معاينة مراسلات المتغيبين");
+                    // Shared header style (Ui.Button.PreviewPdf) supplies the label;
+                    // print-plus-record stays the separate primary action below.
+                    Assert.Equal("معاينة PDF", previewBtn.Content as string);
                     Assert.False(previewBtn.IsEnabled);
 
                     Button printBtn = Assert.Single(
@@ -383,7 +386,7 @@ public sealed class CorrespondenceReadSliceAppTests
 
     private sealed class StubActorProvider(string cycleCode) : IActorProvider
     {
-        public ActorContext Current { get; } = new(1, cycleCode, new HashSet<string> { Roles.Principal }, "principal");
+        public ActorContext Current { get; } = new(1, cycleCode, new HashSet<string> { Roles.Directeur }, "principal");
     }
 
     private sealed class StubUnitOfWork : IUnitOfWork
@@ -551,7 +554,7 @@ public sealed class CorrespondenceReadSliceAppTests
                     1,
                     request.UserName,
                     $"{request.UserName}@school.ma",
-                    Roles.Principal,
+                    Roles.Directeur,
                     false,
                     [CycleCodes.Collegial, CycleCodes.Qualifiant],
                     "2026/2027",

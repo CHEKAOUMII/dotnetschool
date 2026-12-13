@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="light dark">
+  <meta name="theme-color" content="#e7edf2" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#0e171f" media="(prefers-color-scheme: dark)">
+  <title>تسجيل الدخول — مراقبة نبراس</title>
+  <link rel="stylesheet" href="/monitor/styles.css">
+</head>
+<body class="page-login">
+  <a class="skip" href="#main">تخطي إلى المحتوى</a>
+  <div class="shell">
+    <main id="main" tabindex="-1">
+      <h1 id="login-title">مراقبة نبراس</h1>
+      <p class="lede">دخول خاص بمسؤول تطوير نبراس.</p>
+      <div class="login-layout">
+        <form id="login-form" action="/monitor/login" method="post" novalidate aria-labelledby="login-title">
+          <div class="field">
+            <label for="username">اسم المستخدم</label>
+            <input id="username" name="username" type="text" dir="ltr" lang="en" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="128" aria-required="true">
+            <p id="username-error" class="error"></p>
+          </div>
+          <div class="field">
+            <label for="password">كلمة المرور</label>
+            <input id="password" name="password" type="password" dir="ltr" autocomplete="current-password" maxlength="512" aria-required="true">
+            <p id="password-error" class="error"></p>
+          </div>
+          <div class="field">
+            <label for="code">رمز التحقق</label>
+            <input id="code" name="code" type="text" dir="ltr" lang="en" inputmode="numeric" autocomplete="one-time-code" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="14" aria-required="true" aria-describedby="code-hint" enterkeyhint="go">
+            <p id="code-hint" class="hint">ستة أرقام من أداة التحقق.</p>
+            <p id="code-error" class="error"></p>
+          </div>
+          <button id="login-submit" class="button primary" type="submit">دخول</button>
+          <p id="login-status" class="error" aria-live="assertive" aria-atomic="true"></p>
+        </form>
+        <aside class="notes" aria-label="حدود هذا الدخول">
+          <p>استخدم بيانات الدخول التقنية ورمزًا جديدًا من تطبيق المصادقة.</p>
+          <p>حسابات المؤسسة، بما فيها حساب المدير، لا تفتح هذه اللوحة.</p>
+        </aside>
+      </div>
+      <noscript>
+        <p class="scope">فعّل JavaScript في المتصفح لتسجيل الدخول.</p>
+      </noscript>
+    </main>
+  </div>
+  <script src="/monitor/login.js"></script>
+</body>
+</html>

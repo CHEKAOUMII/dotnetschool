@@ -26,7 +26,8 @@ public sealed class AuthorizationException : UserFacingException
 /// <summary>
 /// The single implementation of every role rule. Pure: it never reads the session;
 /// services pass the <see cref="ActorContext"/> resolved from <see cref="IActorProvider"/>.
-/// Unknown or empty role sets fail closed; mixed role sets receive the union.
+/// Blank, unknown, retired and internal roles fail closed and receive nothing;
+/// mixed role sets receive the union.
 /// </summary>
 public static class AccessPolicy
 {

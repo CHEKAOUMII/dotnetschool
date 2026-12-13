@@ -49,7 +49,7 @@ public sealed class TimetableReadSliceAdapterTests
         });
 
         (PilotSessionState sessionState, FakeContextProvider context) = await CreateAuthenticatedPilotSessionAsync(
-            Roles.Principal,
+            Roles.Directeur,
             ["timetable", "timetable-students", "timetable-teachers"]);
 
         using HttpClient httpClient = new(handler)
@@ -99,7 +99,7 @@ public sealed class TimetableReadSliceAdapterTests
     public async Task PilotTimetableReadSliceSourceEnforcesPagePermissionsAndExplicitScope()
     {
         (PilotSessionState teacherSession, _) = await CreateAuthenticatedPilotSessionAsync(
-            Roles.Teacher,
+            Roles.Censeur,
             ["timetable", "timetable-students"]);
 
         int requestCount = 0;
@@ -147,7 +147,7 @@ public sealed class TimetableReadSliceAdapterTests
         });
 
         (PilotSessionState sessionState, FakeContextProvider context) = await CreateAuthenticatedPilotSessionAsync(
-            Roles.Principal,
+            Roles.Directeur,
             ["timetable", "timetable-students", "timetable-teachers"]);
 
         using HttpClient httpClient = new(handler) { BaseAddress = new Uri("https://staging.example.test/") };
@@ -257,7 +257,7 @@ public sealed class TimetableReadSliceAdapterTests
 
         // 2. Old bootstrap with no flag (even with timetable-rooms allowed) -> CanReadRoomScope is false and 0 HTTP calls.
         (PilotSessionState legacySession, _) = await CreateAuthenticatedPilotSessionAsync(
-            Roles.Principal,
+            Roles.Directeur,
             ["timetable", "timetable-students", "timetable-teachers", "timetable-rooms"],
             supportsTimetableRoomScope: false);
 
@@ -275,7 +275,7 @@ public sealed class TimetableReadSliceAdapterTests
 
         // 3. Supported server missing "timetable-rooms" -> CanReadRoomScope is false and 0 HTTP calls.
         (PilotSessionState missingRoomPermSession, _) = await CreateAuthenticatedPilotSessionAsync(
-            Roles.Teacher,
+            Roles.Censeur,
             ["timetable", "timetable-students"],
             supportsTimetableRoomScope: true);
 
@@ -292,7 +292,7 @@ public sealed class TimetableReadSliceAdapterTests
 
         // 4. Supported server missing base "timetable" -> CanReadRoomScope is false and 0 HTTP calls.
         (PilotSessionState missingBasePermSession, _) = await CreateAuthenticatedPilotSessionAsync(
-            Roles.Principal,
+            Roles.Directeur,
             ["timetable-rooms"],
             supportsTimetableRoomScope: true);
 
@@ -309,7 +309,7 @@ public sealed class TimetableReadSliceAdapterTests
 
         // 5. Supported server with both "timetable" and "timetable-rooms" -> CanReadRoomScope is true and loads room screen over HTTP.
         (PilotSessionState supportedSession, _) = await CreateAuthenticatedPilotSessionAsync(
-            Roles.Principal,
+            Roles.Directeur,
             ["timetable", "timetable-students", "timetable-teachers", "timetable-rooms"],
             supportsTimetableRoomScope: true);
 
@@ -353,7 +353,7 @@ public sealed class TimetableReadSliceAdapterTests
         });
 
         (PilotSessionState legacySession, FakeContextProvider legacyContext) = await CreateAuthenticatedPilotSessionAsync(
-            Roles.Principal,
+            Roles.Directeur,
             ["timetable", "timetable-students", "timetable-teachers", "timetable-rooms"],
             supportsTimetableRoomScope: false);
 
@@ -399,7 +399,7 @@ public sealed class TimetableReadSliceAdapterTests
         });
 
         (PilotSessionState forbiddenSession, FakeContextProvider forbiddenContext) = await CreateAuthenticatedPilotSessionAsync(
-            Roles.Teacher,
+            Roles.Censeur,
             ["timetable", "timetable-students"],
             supportsTimetableRoomScope: true);
 
@@ -454,7 +454,7 @@ public sealed class TimetableReadSliceAdapterTests
         });
 
         (PilotSessionState sessionState, FakeContextProvider context) = await CreateAuthenticatedPilotSessionAsync(
-            Roles.Principal,
+            Roles.Directeur,
             ["timetable", "timetable-students", "timetable-teachers", "timetable-rooms"],
             supportsTimetableRoomScope: true);
 
@@ -553,7 +553,7 @@ public sealed class TimetableReadSliceAdapterTests
         });
 
         (PilotSessionState sessionState, FakeContextProvider context) = await CreateAuthenticatedPilotSessionAsync(
-            Roles.Principal,
+            Roles.Directeur,
             ["timetable", "timetable-students", "timetable-teachers", "timetable-rooms"],
             supportsTimetableRoomScope: true);
 
@@ -629,7 +629,7 @@ public sealed class TimetableReadSliceAdapterTests
         });
 
         (PilotSessionState sessionState, FakeContextProvider context) = await CreateAuthenticatedPilotSessionAsync(
-            Roles.Principal,
+            Roles.Directeur,
             ["timetable", "timetable-students", "timetable-teachers", "timetable-rooms"],
             supportsTimetableRoomScope: true);
 

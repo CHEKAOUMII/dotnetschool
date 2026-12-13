@@ -152,9 +152,9 @@ public sealed class EfAssignmentCorrectionStore : IAssignmentCorrectionStore
             throw new BusinessRuleException("لا توجد تغييرات لتصحيحها.", "NO_CHANGES");
         }
 
-        string decisionSource = actor.Roles.Contains(Roles.Admin)
-            ? AssignmentDecisionSource.AdminDecision
-            : AssignmentDecisionSource.PrincipalDecision;
+        // Both former decision roles are the Directeur now; earlier admin_decision
+        // rows stay as they were written.
+        string decisionSource = AssignmentDecisionSource.PrincipalDecision;
         int? decidedBy = actor.UserId is > 0 and <= int.MaxValue
             ? (int)actor.UserId
             : null;

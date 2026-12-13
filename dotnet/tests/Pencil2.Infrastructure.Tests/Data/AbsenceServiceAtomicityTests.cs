@@ -177,7 +177,7 @@ public sealed class AbsenceServiceAtomicityTests
             new EfAbsenceStudentResolver(db.Factory, db.Scope),
             db.Unit,
             new StubActorProvider(new ActorContext(
-                1, "Q", new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin })),
+                1, "Q", new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur })),
             TestClock.Instance);
 
         Absence row = NewAbsence("ST-Q", hours: 4);
@@ -227,7 +227,7 @@ public sealed class AbsenceServiceAtomicityTests
                 new EfAbsenceStudentResolver(db.Factory, db.Scope),
                 localUnit,
                 new StubActorProvider(new ActorContext(
-                    1, CycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin })),
+                    1, CycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur })),
                 TestClock.Instance);
             return await localService.RecordDailySaveAsync(Year, "S1", absenceDate, [dayRow], []);
         });
@@ -241,7 +241,7 @@ public sealed class AbsenceServiceAtomicityTests
                 new EfAbsenceStudentResolver(db.Factory, db.Scope),
                 localUnit,
                 new StubActorProvider(new ActorContext(
-                    1, CycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin })),
+                    1, CycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur })),
                 TestClock.Instance);
             return await localService.ImportMonthlyAsync(Year, [monthlyWrite]);
         });
@@ -264,7 +264,7 @@ public sealed class AbsenceServiceAtomicityTests
             new EfAbsenceStudentResolver(db.Factory, db.Scope),
             db.Unit,
             new StubActorProvider(new ActorContext(
-                1, CycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin })),
+                1, CycleCode, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur })),
             TestClock.Instance);
 
     private static Absence NewAbsence(string code, double hours) => new()

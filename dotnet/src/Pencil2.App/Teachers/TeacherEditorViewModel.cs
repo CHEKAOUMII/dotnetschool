@@ -44,7 +44,7 @@ public sealed class TeacherEditorViewModel : PageViewModel
     private readonly ILocalizer _localizer;
     private long? _archiveMatchId;
     private readonly IAsyncRelayCommand _saveCommand;
-    private readonly IRelayCommand _closeCommand;
+    private readonly IAsyncRelayCommand _closeCommand;
     private readonly IAsyncRelayCommand _reloadCommand;
     private readonly IRelayCommand _beginCorrectionCommand;
     private readonly IAsyncRelayCommand _correctCommand;
@@ -99,9 +99,15 @@ public sealed class TeacherEditorViewModel : PageViewModel
         }
         _saveCommand = GuardedCommand(ct => SaveAsync(ct), () => !IsBusy && IsCurrentYear);
         SaveCommand = _saveCommand;
-        _closeCommand = GuardedSyncCommand(RequestClose, () => !IsBusy);
+        _closeCommand = GuardedCommand(RequestCloseAsync, () => !IsBusy);
         CloseCommand = _closeCommand;
-        _reloadCommand = GuardedCommand(ct => _editingId.HasValue ? BeginEditAsync(_editingId.Value, ct) : Task.CompletedTask, () => !IsBusy && _editingId.HasValue);
+        _reloadCommand = GuardedCommand(async ct =>
+        {
+            if (_editingId is int id && await CanDiscardAsync(ct) && _editingId == id)
+            {
+                await BeginEditAsync(id, ct);
+            }
+        }, () => !IsBusy && _editingId.HasValue);
         ReloadCommand = _reloadCommand;
         _beginCorrectionCommand = GuardedSyncCommand(BeginCorrection, () => !IsBusy && CanCorrect && !IsCorrectionMode);
         BeginCorrectionCommand = _beginCorrectionCommand;
@@ -457,6 +463,18 @@ public sealed class TeacherEditorViewModel : PageViewModel
             _editingId = saveResult.TeacherId;
             _loadedUpdatedAt = saveResult.UpdatedAt;
             _loadedSchoolYear = savedFields.SchoolYear;
+            if (fields != CurrentFields())
+            {
+                _snapshot = new TeacherFormFields(savedFields.FullName, savedFields.Ppr, savedFields.Subject,
+                    NormalizeFunctionSelection(savedFields.FunctionCode), savedFields.Phone, savedFields.Email);
+                _snapshotName = savedFields.FullName;
+                MarkDirty();
+                StatusMessage = _localizer.CurrentCulture.TwoLetterISOLanguageName == "fr"
+                    ? "Enregistrement précédent confirmé. Modifications récentes en attente."
+                    : "تم حفظ البيانات السابقة. بقيت تعديلات أحدث.";
+                RaiseAll();
+                return false;
+            }
             _schoolYear = savedFields.SchoolYear;
             _fullName = savedFields.FullName;
             _ppr = savedFields.Ppr;
@@ -526,9 +544,21 @@ public sealed class TeacherEditorViewModel : PageViewModel
         RaiseAll();
     }
 
-    private void RequestClose()
+    private async Task<bool> CanDiscardAsync(CancellationToken ct)
     {
-        if (IsBusy)
+        if (!IsDirty || _messages is null) { return true; }
+        var fields = CurrentFields();
+        bool french = _localizer.CurrentCulture.TwoLetterISOLanguageName == "fr";
+        var answer = await _messages.ConfirmAsync(new(
+            french ? "Modifications non enregistrées" : "تعديلات غير محفوظة",
+            french ? "Abandonner les modifications de cette fiche ?" : "هل تريد تجاهل تعديلات بيانات الأستاذ؟",
+            ConfirmType.Warning, ConfirmText: french ? "Abandonner" : "تجاهل", CancelText: french ? "Rester" : "بقاء"), ct);
+        return answer.Confirmed && !ct.IsCancellationRequested && fields == CurrentFields();
+    }
+
+    private async Task RequestCloseAsync(CancellationToken ct)
+    {
+        if (!await CanDiscardAsync(ct))
         {
             return;
         }

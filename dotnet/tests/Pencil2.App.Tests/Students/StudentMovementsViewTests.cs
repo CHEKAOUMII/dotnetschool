@@ -1,4 +1,10 @@
 using System.Globalization;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Json;
+using Pencil2.App.Services.Pilot;
+using Pencil2.Contracts;
+using Pencil2.Contracts.Client;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -25,6 +31,85 @@ public sealed class StudentMovementsViewTests
 {
     private const string CurrentYear = "2026/2027";
     private static readonly DateTimeOffset FixedNow = new(2026, 12, 11, 9, 30, 0, TimeSpan.Zero);
+
+    private sealed class MovementHandler : HttpMessageHandler
+    {
+        public List<string> Writes { get; } = [];
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            if (request.RequestUri?.AbsolutePath == "/api/v1/drafts/access")
+            {
+                var access = await request.Content!.ReadFromJsonAsync<DraftAccessRequest>(ct);
+                return new(HttpStatusCode.OK) { Content = JsonContent.Create(new DraftAccessResponse(
+                    1, "deployment", "institution", new byte[32],
+                    access?.Receipt?.OperationId == Writes.FirstOrDefault() && Writes.Count == 1
+                        ? DraftOutcome.Applied : DraftOutcome.Unknown)) };
+            }
+            if (request.RequestUri?.AbsolutePath == "/api/v1/students/movements/record")
+            {
+                Writes.Add(Assert.Single(request.Headers.GetValues(Pencil2HttpHeaders.OperationId)));
+                throw new TimeoutException();
+            }
+            return new(HttpStatusCode.OK) { Content = request.RequestUri!.AbsolutePath.EndsWith("/sections", StringComparison.Ordinal)
+                ? JsonContent.Create(new List<string> { "A", "B" }) : JsonContent.Create(new StudentMovementsResponse([], new(0, 0, 0, 0))) };
+        }
+    }
+
+    [Fact]
+    public async Task MovementDraftRestoresOnceAndAppliedCreateDoesNotBecomeASecondInsert()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        using var handler = new MovementHandler();
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("https://school.example.test/") };
+        var clock = new FakeTimeProvider(FixedNow);
+        var actor = new StubActorProvider(new ActorContext(1, "collegial", new HashSet<string> { Roles.Directeur }));
+        var repo = new StubStudentRepository();
+        using var session = new PilotSessionState(new ServerPilotOptions(true, http.BaseAddress.AbsoluteUri),
+            new SessionContext(), _ => new Pencil2HttpPilotClient(http), clock) { DraftDirectory = directory.FullName };
+        using var gateway = new PilotStudentManagementGateway(session, new PilotIdempotentOperationRunner(), new StudentManagementClient(http));
+        var dialogs = new InputProtection.DraftTests.Dialogs();
+        async Task<StudentMovementsViewModel> OpenAsync()
+        {
+            session.CompleteLoginAsync(http.BaseAddress, new(Guid.NewGuid().ToString("N"), FixedNow.AddHours(1),
+                new(1, "synthetic", null, Roles.Directeur, false, ["collegial"], CurrentYear, 1)));
+            session.SyncDestination("collegial", CurrentYear);
+            var page = new StudentMovementsViewModel(new StudentQueryService(repo, actor),
+                new StudentCommandService(repo, actor, new StubUnitOfWork(), clock: clock), new StubPrompts(),
+                new FakeErrorSink(), null, null, null, null, dialogs, clock, pilotGateway: gateway, pilotSession: session)
+                { SchoolYear = CurrentYear };
+            await page.ActivateAsync();
+            return page;
+        }
+        try
+        {
+            using (var first = await OpenAsync())
+            {
+                first.StudentCode = "G1";
+                first.ToSection = "A";
+                first.Notes = "pending ";
+                dialogs.Choice = 1;
+                Assert.True(await first.TryLeaveAsync(default));
+            }
+            dialogs.Choice = 0;
+            using (var second = await OpenAsync())
+            {
+                Assert.Equal("pending ", second.Notes);
+                Assert.Empty(handler.Writes);
+                await second.AddCommand.ExecuteAsync(null);
+                Assert.Single(handler.Writes);
+                Assert.True(second.IsDirty);
+                Assert.False(await second.ReconcileRealtimeAsync(() => true, default));
+                Assert.Equal("pending ", second.Notes);
+                Assert.Single(handler.Writes);
+            }
+            using var third = await OpenAsync();
+            Assert.Empty(third.StudentCode);
+            Assert.False(third.IsDirty);
+            Assert.Single(handler.Writes);
+            Assert.Empty(directory.GetFiles("*.draft"));
+        }
+        finally { directory.Delete(true); }
+    }
 
     [Fact]
     public void DefaultsToArrivalAndTogglesSectionFieldsByMovementType()
@@ -263,7 +348,7 @@ public sealed class StudentMovementsViewTests
     private static StudentMovementsViewModel CreateViewModel(StubStudentRepository repo, FakeTimeProvider? clock = null)
     {
         clock ??= new FakeTimeProvider(FixedNow);
-        var actor = new StubActorProvider(new ActorContext(1, "collegial", new HashSet<string> { Roles.Admin }));
+        var actor = new StubActorProvider(new ActorContext(1, "collegial", new HashSet<string> { Roles.Directeur }));
         var queries = new StudentQueryService(repo, actor);
         var commands = new StudentCommandService(repo, actor, new StubUnitOfWork(), clock: clock);
         return new StudentMovementsViewModel(queries, commands, new StubPrompts(), new FakeErrorSink(), schoolYears: null, clock: clock)

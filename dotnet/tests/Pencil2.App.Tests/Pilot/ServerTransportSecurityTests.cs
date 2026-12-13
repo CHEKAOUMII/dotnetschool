@@ -341,7 +341,7 @@ public sealed class ServerTransportSecurityTests
         {
             if (request.RequestUri?.AbsolutePath == "/api/v1/auth/login")
             {
-                SessionInfoDto info = new(1, "admin", null, Roles.Admin, false, [CycleCodes.Collegial], "2026/2027", 1);
+                SessionInfoDto info = new(1, "admin", null, Roles.Directeur, false, [CycleCodes.Collegial], "2026/2027", 1);
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = JsonContent.Create(new LoginResponse("idle-token", start.AddHours(8), info)),
@@ -620,7 +620,7 @@ public sealed class ServerTransportSecurityTests
                 1,
                 request.UserName,
                 null,
-                Roles.Admin,
+                Roles.Directeur,
                 MustChangePassword,
                 [CycleCodes.Collegial],
                 "2026/2027",

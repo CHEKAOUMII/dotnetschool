@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
+using Pencil2.App.Services.Pilot;
 using Pencil2.Application.Absences;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Domain.Absences;
@@ -20,6 +21,8 @@ public sealed class AbsencesViewModel : PageViewModel, IPageActivation
 {
     private readonly AbsenceService _service;
     private readonly ISchoolYearProvider? _schoolYears;
+    private readonly PilotSessionState? _pilotSession;
+    private readonly IModuleAvailability? _availability;
 
     private string _schoolYear = string.Empty;
     private IReadOnlyList<AbsenceDto> _rows = [];
@@ -27,15 +30,24 @@ public sealed class AbsencesViewModel : PageViewModel, IPageActivation
 
     public AbsencesViewModel(
         AbsenceService service, ICommandErrorSink errors, ISchoolYearProvider? schoolYears = null,
-        INavigationService? navigation = null, IModuleAvailability? availability = null)
+        INavigationService? navigation = null, IModuleAvailability? availability = null,
+        PilotSessionState? pilotSession = null)
         : base(errors)
     {
         _service = service;
         _schoolYears = schoolYears;
+        _availability = availability;
+        _pilotSession = pilotSession;
         RefreshCommand = GuardedCommand(ct => RefreshAsync(ct));
-        OpenImportCommand = GuardedCommand(
+        var openImport = GuardedCommand(
             ct => navigation?.NavigateAsync("settings-imports", ImportKind.Absences, ct) ?? Task.CompletedTask,
-            () => navigation is not null && availability?.IsPageAvailable("settings-imports") != false);
+            () => navigation is not null && CanOpenImportCenter);
+        OpenImportCommand = openImport;
+        PilotImportAccess.Observe(_pilotSession, () =>
+        {
+            OnPropertyChanged(nameof(CanOpenImportCenter));
+            openImport.NotifyCanExecuteChanged();
+        }, PageToken);
         SaveSingleCommand = GuardedCommand<Absence>((row, ct) => SaveSingleAsync(row!, ct));
         DeleteCommand = GuardedCommand<long>((id, ct) => DeleteAsync(id, ct));
     }
@@ -47,6 +59,10 @@ public sealed class AbsencesViewModel : PageViewModel, IPageActivation
     public ICommand SaveSingleCommand { get; }
 
     public ICommand DeleteCommand { get; }
+
+    public bool CanOpenImportCenter => _pilotSession is { IsPilotMode: true }
+        ? PilotImportAccess.AllowsImport(_pilotSession.Bootstrap)
+        : _availability?.IsPageAvailable("settings-imports") != false;
 
     /// <summary>H2: the page was permanently empty; it now seeds the active year and loads.</summary>
     public async Task ActivateAsync(CancellationToken ct = default)

@@ -103,7 +103,7 @@ public sealed class StudentProfilePrintIssuanceIntegrationTests
 
     private sealed class FakeActorProvider(long userId, string cycleCode, string username = "teacher1") : IActorProvider
     {
-        public ActorContext Current { get; set; } = new(userId, cycleCode, new HashSet<string> { Roles.Admin }, username);
+        public ActorContext Current { get; set; } = new(userId, cycleCode, new HashSet<string> { Roles.Directeur }, username);
     }
 
     private sealed class FakeSchoolYearProvider(string currentYear = "2025/2026") : ISchoolYearProvider

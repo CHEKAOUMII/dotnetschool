@@ -381,7 +381,23 @@
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"
                         ToolTip="{Binding PilotStatusBanner}"
                         Visibility="{Binding IsPilotMode, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
-              <Ellipse Width="8" Height="8" Fill="{DynamicResource Pencil.Navigation.Active}" VerticalAlignment="Center" />
+              <Label Padding="0" VerticalAlignment="Center" AutomationProperties.Name="{Binding PilotStatusBanner}">
+                <Ellipse Width="8" Height="8">
+                  <Ellipse.Style>
+                    <Style TargetType="Ellipse">
+                      <Setter Property="Fill" Value="{DynamicResource Pencil.Navigation.Muted}" />
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsPilotConnected}" Value="True">
+                          <Setter Property="Fill" Value="{DynamicResource Pencil.Success}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding IsPilotUnavailable}" Value="True">
+                          <Setter Property="Fill" Value="{DynamicResource Pencil.Warning}" />
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </Ellipse.Style>
+                </Ellipse>
+              </Label>
               <TextBlock Text="{Binding PilotStatusBanner}" Style="{DynamicResource Ui.Text.Caption}" Foreground="{DynamicResource Pencil.Navigation.Muted}"
                          Margin="8,0,0,0" VerticalAlignment="Center"
                          Visibility="{Binding IsSidebarCollapsed, Converter={StaticResource Ui.InverseBoolToVisibility}}" />

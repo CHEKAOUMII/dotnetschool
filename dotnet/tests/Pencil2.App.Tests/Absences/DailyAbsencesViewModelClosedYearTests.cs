@@ -1,11 +1,15 @@
+using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Absences;
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
+using Pencil2.App.Navigation;
 using Pencil2.App.Services;
+using Pencil2.App.Services.Pilot;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Calendar;
 using Pencil2.Application.Data;
+using Pencil2.Application.ImportCenter;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Absences;
 using Pencil2.Domain.Common;
@@ -21,7 +25,7 @@ public sealed class DailyAbsencesViewModelClosedYearTests
     private const string ActorCycle = "C";
 
     private static readonly ActorContext Principal =
-        new(10, ActorCycle, new HashSet<string>(StringComparer.Ordinal) { Roles.Principal });
+        new(10, ActorCycle, new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur });
 
     private sealed class ClosedCalendarSnapshot : ISchoolYearCalendarSnapshot
     {
@@ -117,6 +121,33 @@ public sealed class DailyAbsencesViewModelClosedYearTests
         public ActorContext Current => Principal;
     }
 
+    private sealed class RecordingNavigation : INavigationService
+    {
+        public string? CurrentPageId => "absence-daily";
+        public object? CurrentViewModel => null;
+        public IReadOnlyCollection<string> RegisteredPageIds => ["absence-daily", "settings-imports"];
+        public string? LastPageId { get; private set; }
+        public object? LastParameter { get; private set; }
+        public event EventHandler<string>? Navigated;
+
+        public void RegisterFactory(string pageId, Func<object> viewModelFactory) { }
+        public Task<bool> CanLeaveAsync(CancellationToken ct = default) => Task.FromResult(true);
+        public Task<bool> NavigateAsync(string pageId, CancellationToken ct = default)
+        {
+            LastPageId = pageId;
+            LastParameter = null;
+            Navigated?.Invoke(this, pageId);
+            return Task.FromResult(true);
+        }
+        public Task<bool> NavigateAsync(string pageId, object? parameter, CancellationToken ct = default)
+        {
+            LastPageId = pageId;
+            LastParameter = parameter;
+            Navigated?.Invoke(this, pageId);
+            return Task.FromResult(true);
+        }
+    }
+
     [Fact]
     public void ClosedYearMarksDailyAbsencesReadOnlyAndDisablesSave()
     {
@@ -144,6 +175,30 @@ public sealed class DailyAbsencesViewModelClosedYearTests
         Assert.True(vm.IsReadOnly);
         Assert.Equal(AcademicWriteGuard.DefaultYearClosedReason, vm.ReadOnlyReason);
         Assert.False(vm.CanSave);
+    }
+
+    [Fact]
+    public async Task DailyAbsencesImportNavigatesToTypedCardLocallyAndIsDeniedInPilotWithoutBootstrap()
+    {
+        var service = new AbsenceService(
+            new StubAbsenceRepository(), new StubResolver(), new StubUnitOfWork(), new StubActor(), null, null, null);
+        var navigation = new RecordingNavigation();
+
+        var local = new DailyAbsencesViewModel(
+            service, new FakeErrorSink(), new StubStudentRepository(), navigation: navigation);
+        Assert.True(local.OpenImportCommand.CanExecute(null));
+        await ((IAsyncRelayCommand)local.OpenImportCommand).ExecuteAsync(null);
+        Assert.Equal("settings-imports", navigation.LastPageId);
+        Assert.Equal(ImportKind.Absences, navigation.LastParameter);
+
+        // Pilot mode without a bootstrap (no Supported/Allowed/ImportWrite grant) fails closed.
+        using var pilotSession = new PilotSessionState(
+            new ServerPilotOptions(Enabled: true, BaseUrl: "https://staging.example.test/"),
+            new SessionContext());
+        var pilot = new DailyAbsencesViewModel(
+            service, new FakeErrorSink(), new StubStudentRepository(),
+            navigation: navigation, pilotSession: pilotSession);
+        Assert.False(pilot.OpenImportCommand.CanExecute(null));
     }
 
     [Fact]

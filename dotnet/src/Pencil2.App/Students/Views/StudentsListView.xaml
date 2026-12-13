@@ -32,7 +32,16 @@
           <Button Style="{StaticResource Ui.Button.PreviewPdf}" Command="{Binding PdfPreviewCommand}"
                   Margin="0,0,8,0" AutomationProperties.Name="معاينة لائحة التلاميذ بصيغة PDF" />
           <Button Style="{StaticResource Ui.Button.ImportData}" Command="{Binding OpenImportCommand}"
+                  Visibility="{Binding ShowImport, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Visible}"
                   AutomationProperties.Name="استيراد لائحة التلاميذ" ToolTip="استيراد لائحة التلاميذ" />
+          <Button Style="{StaticResource Ui.Button.Toolbar}" Command="{Binding OpenRosterPreviewCommand}"
+                  Visibility="{Binding ShowRosterPreviewFallback, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"
+                  AutomationProperties.Name="معاينة ملف مسار" ToolTip="معاينة ملف مسار">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="{x:Static ui:Icons.Import}" Style="{StaticResource Ui.Icon}" Margin="0,0,8,0" />
+              <TextBlock Text="معاينة ملف مسار" VerticalAlignment="Center" />
+            </StackPanel>
+          </Button>
         </WrapPanel>
       </ui:PageScaffold.Actions>
 

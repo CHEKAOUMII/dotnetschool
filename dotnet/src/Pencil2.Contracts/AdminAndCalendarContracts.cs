@@ -59,6 +59,10 @@ public sealed record SettingsBootstrapResponse(
 
     /// <summary>Pages implemented by the server for clients that support their HTTP contracts.</summary>
     public IReadOnlyList<string> SupportedPages { get; init; } = [];
+
+    /// <summary>Arabic label of each stored role, keyed by canonical role slug.</summary>
+    public IReadOnlyDictionary<string, string> RoleLabels { get; init; } =
+        new Dictionary<string, string>(StringComparer.Ordinal);
 }
 
 public sealed record SchoolIdentityResponse(SchoolIdentity Identity, string Revision);
@@ -72,14 +76,6 @@ public sealed record RevokeUserSessionsResponse(
     DateTimeOffset RevokedAtUtc);
 
 public sealed record AdminCreateUserResponse(long Id);
-
-public sealed record AdminSetRoleRequest(string Role);
-
-public sealed record AdminSetDisabledRequest(bool Disabled);
-
-public sealed record AdminSetCycleAccessRequest(IReadOnlyList<string> CycleCodes);
-
-public sealed record AdminResetPasswordRequest(string NewPassword);
 
 public sealed record SettingKeyValueDto(string Key, string? Value);
 

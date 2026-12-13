@@ -356,6 +356,7 @@ public sealed partial class StudentMovementsViewModel
 
     public override void Dispose()
     {
+        StopRealtime();
         if (_correctionSessionEvents is not null)
         {
             _correctionSessionEvents.ContextChanged -= OnCorrectionContextChanged;
@@ -366,6 +367,7 @@ public sealed partial class StudentMovementsViewModel
         _activeCorrectionCts?.Dispose();
         _activeCorrectionCts = null;
 
+        _movementDraft?.Dispose();
         _studentLookupDebouncer.Dispose();
         CancelCorrection();
         base.Dispose();

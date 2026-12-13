@@ -9,7 +9,7 @@
                    Subtitle="ملخص شامل لحضور الأساتذة، غياب التلاميذ، الحصص التعويضية، وسجل الأنشطة والزيارات"
                    Badge="{Binding SchoolYear, StringFormat='سنة البيانات: {0}'}">
     <ui:PageScaffold.Actions>
-      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+      <WrapPanel VerticalAlignment="Center">
         <CheckBox Content="طابع المؤسسة"
                   IsChecked="{Binding ShowSeal, Mode=TwoWay}"
                   VerticalAlignment="Center"
@@ -35,7 +35,7 @@
             <TextBlock Text="تحديث" VerticalAlignment="Center" />
           </StackPanel>
         </Button>
-      </StackPanel>
+      </WrapPanel>
     </ui:PageScaffold.Actions>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -332,6 +332,8 @@
                 </Border>
               </DockPanel>
 
+              <TextBlock Text="{Binding DraftStatus}" TextWrapping="Wrap" Style="{StaticResource Ui.Text.Body}"
+                         AutomationProperties.LiveSetting="Polite" />
               <!-- Quick-Add Category Bar -->
               <WrapPanel Margin="0,0,0,8"
                          IsEnabled="{Binding CanWrite}"
@@ -383,7 +385,7 @@
                       CornerRadius="{DynamicResource Pencil.RadiusSm}"
                       Padding="12"
                       Margin="0,0,0,12"
-                      IsEnabled="{Binding CanWrite}"
+                      IsEnabled="{Binding CanEditNote}"
                       Visibility="{Binding IsNoteEditorOpen, Converter={StaticResource Ui.BoolToVisibility}}">
                 <StackPanel>
                   <DockPanel LastChildFill="False" Margin="0,0,0,8">

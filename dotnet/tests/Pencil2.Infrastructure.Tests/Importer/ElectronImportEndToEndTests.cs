@@ -87,6 +87,10 @@ public sealed class ElectronImportEndToEndTests : IDisposable
         await using (Pencil2DbContext db = factory.CreateDbContext())
         {
             Assert.Equal(3, await db.Students.CountAsync());
+            var importedAccount = await db.Users.SingleAsync();
+            Assert.Equal("legacy.admin", importedAccount.FullName);
+            Assert.Equal("directeur", importedAccount.Role);
+            Assert.Equal(0L, importedAccount.Revision);
             string created = await db.Database.SqlQueryRaw<string>("SELECT created_at AS Value FROM students WHERE code = 'A1'").SingleAsync();
             Assert.Equal("2025-09-01T08:30:00.000Z", created);
             string updated = await db.Database.SqlQueryRaw<string>("SELECT updated_at AS Value FROM students WHERE code = 'A1'").SingleAsync();
@@ -100,7 +104,7 @@ public sealed class ElectronImportEndToEndTests : IDisposable
         LoginService login = new(hasher, store, new SessionContext(), TimeProvider.System);
         LoginResult result = await login.LoginAsync("legacy.admin", Password);
         Assert.True(result.Succeeded);
-        UserCredential? after = await store.FindByNameAsync("legacy.admin");
+        UserCredential after = Assert.Single(await store.FindByNameAsync("legacy.admin"));
         Assert.StartsWith("pbkdf2$", after!.PasswordHash, StringComparison.Ordinal);
         Assert.False((await login.LoginAsync("legacy.admin", "nope")).Succeeded);
     }

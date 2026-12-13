@@ -76,6 +76,17 @@
                    Badge="{Binding SchoolYearLabel}">
     <ui:PageScaffold.Actions>
       <WrapPanel VerticalAlignment="Center">
+        <Button Style="{StaticResource Ui.Button.PreviewPdf}" Command="{Binding PreviewPdfFilteredCommand}"
+                AutomationProperties.Name="معاينة كشف تتبع الفروض" Margin="0,0,8,0">
+          <Button.ContextMenu>
+            <ContextMenu FlowDirection="RightToLeft"
+                         DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+              <MenuItem Header="طباعة الكشف الحالي" Command="{Binding PrintFilteredCommand}" />
+              <MenuItem Header="معاينة الفروض المنتظرة" Command="{Binding PreviewPdfPendingCommand}" />
+              <MenuItem Header="طباعة الفروض المنتظرة" Command="{Binding PrintPendingCommand}" />
+            </ContextMenu>
+          </Button.ContextMenu>
+        </Button>
         <Button Style="{StaticResource Ui.Button.Toolbar}"
                 Content="إعداد عدد الفروض"
                 Command="{Binding OpenExamCountSettingsCommand}"
@@ -206,17 +217,6 @@
 
       <WrapPanel Grid.Row="2" Margin="0,0,0,8"
                  Visibility="{Binding IsEmpty, Converter={StaticResource Ui.InverseBoolToVisibility}}">
-        <Button Style="{StaticResource Ui.Button.PreviewPdf}" Command="{Binding PreviewPdfFilteredCommand}"
-                AutomationProperties.Name="معاينة كشف تتبع الفروض" Margin="0,0,8,4">
-          <Button.ContextMenu>
-            <ContextMenu FlowDirection="RightToLeft"
-                         DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
-              <MenuItem Header="طباعة الكشف الحالي" Command="{Binding PrintFilteredCommand}" />
-              <MenuItem Header="معاينة الفروض المنتظرة" Command="{Binding PreviewPdfPendingCommand}" />
-              <MenuItem Header="طباعة الفروض المنتظرة" Command="{Binding PrintPendingCommand}" />
-            </ContextMenu>
-          </Button.ContextMenu>
-        </Button>
         <CheckBox Content="إظهار طابع المؤسسة"
                   IsChecked="{Binding ShowSeal, Mode=TwoWay}"
                   IsEnabled="{Binding IsBusy, Converter={StaticResource Ui.InverseBoolean}}"

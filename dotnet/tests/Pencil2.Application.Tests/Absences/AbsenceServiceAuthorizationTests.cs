@@ -8,7 +8,12 @@ using Xunit;
 
 namespace Pencil2.Application.Tests.Absences;
 
-/// <summary>Task 11: absence/correspondence writes are viewer-forbidden and actor-scoped.</summary>
+/// <summary>
+/// Task 11 + ADR 0004: absence/correspondence writes are forbidden for an actor
+/// without the capability and actor-scoped. Every stored role now holds
+/// AbsencesWrite (and AbsenceLettersWrite), so the forbidden actor is the
+/// retired <c>viewer</c> slug, which receives nothing.
+/// </summary>
 public sealed class AbsenceServiceAuthorizationTests
 {
     private const string Year = "2025/2026";
@@ -23,11 +28,11 @@ public sealed class AbsenceServiceAuthorizationTests
     }
 
     private static readonly ActorContext Admin =
-        new(1, ActorCycle, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin });
+        new(1, ActorCycle, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur });
     private static readonly ActorContext Viewer =
-        new(2, ActorCycle, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Viewer });
+        new(2, ActorCycle, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "viewer" });
     private static readonly ActorContext NoCycle =
-        new(3, "", new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin });
+        new(3, "", new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur });
 
     private static Absence Row() => new()
     {

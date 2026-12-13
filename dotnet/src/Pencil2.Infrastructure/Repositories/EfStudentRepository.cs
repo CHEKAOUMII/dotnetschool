@@ -61,6 +61,18 @@ public sealed class EfStudentRepository : IStudentRepository
             .ToListAsync(ct).ConfigureAwait(false);
     }
 
+    public async Task<IReadOnlyList<StudentDashboardRow>> ListDashboardRowsAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        // Keep the roster order: case-insensitive level groups retain their first spelling.
+        return await lease.Context.Students.AsNoTracking()
+            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode && s.ArchivedAt == null)
+            .OrderBy(s => s.Section).ThenBy(s => s.FullName)
+            .Select(s => new StudentDashboardRow(s.Section, s.Level, s.Status, s.Gender, s.BirthDate))
+            .ToListAsync(ct).ConfigureAwait(false);
+    }
+
     public async Task<IReadOnlyList<StudentHistoricalEnrollment>> ListPriorEnrollmentsByCodesAsync(
         IReadOnlyCollection<string> codes,
         string beforeSchoolYear,
@@ -966,6 +978,33 @@ public sealed class EfStudentRepository : IStudentRepository
             types.Count(t => t == MovementType.Departure),
             types.Count(t => t == MovementType.Internal),
             types.Count(t => t == MovementType.Dropout));
+    }
+
+    public async Task AcquireStudentMovementLockAsync(
+        long studentId, string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        await PostgresAdvisoryLocks.AcquireStudentRecordLockAsync(
+            context, studentId, schoolYear, cycleCode, ct).ConfigureAwait(false);
+    }
+
+    public async Task<IReadOnlyList<StudentMovement>> ListMovementsByStudentAsync(
+        long studentId, string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        if (studentId <= 0 || studentId > int.MaxValue)
+        {
+            return [];
+        }
+
+        await using DbContextLease lease = _db.Lease();
+        Pencil2DbContext context = lease.Context;
+        int id = (int)studentId;
+        return await context.StudentMovements
+            .AsNoTracking()
+            .Where(m => m.StudentId == id && m.SchoolYear == schoolYear && m.CycleCode == cycleCode)
+            .OrderBy(m => m.MovementDate).ThenBy(m => m.Id)
+            .ToListAsync(ct).ConfigureAwait(false);
     }
 
     public async Task InsertMovementAsync(

@@ -154,7 +154,7 @@ public sealed class HistoricalRulePackageUiTests
         await fixture.Panel.OpenAsync();
         await fixture.Panel.PublishAsync();
         fixture.Services.GetRequiredService<SessionContext>()
-            .SignIn(new SessionUser(123, "viewer", null, Roles.Viewer));
+            .SignIn(new SessionUser(123, "viewer", null, Roles.Specialiste));
         await fixture.Panel.SetContextAsync(HistoryYear, fixture.Cycle);
         Assert.False(fixture.Panel.CanStage);
         Assert.NotEmpty(fixture.Panel.Revisions);

@@ -201,13 +201,25 @@ public sealed class ClassCouncilOverviewTests(Pencil2ServerTestFactory factory)
         ApiErrorResponse? missingSectionErr = await missingSectionRes.Content.ReadFromJsonAsync<ApiErrorResponse>();
         Assert.Equal("SECTION_REQUIRED", missingSectionErr?.Code);
 
-        // Supervisor only holds Collegial grant -> requesting Qualifiant returns 403 CYCLE_FORBIDDEN.
+        // ADR 0004: the Censeur holds no cycle assignment but may select Qualifiant;
+        // the scope still isolates sections to the selected cycle, and an
+        // unsupported cycle code is refused with CYCLE_FORBIDDEN.
+        ClassCouncilOverviewScopeResponse supervisorQualifiantScope = await client.GetScopeAsync(
+            _factory.CurrentSchoolYear,
+            new ClassCouncilOverviewCallScope(
+                supervisorLogin.SessionToken,
+                CycleCodes.Qualifiant,
+                _factory.CurrentSchoolYear,
+                "0.1.0"));
+        Assert.Equal(CycleCodes.Qualifiant, supervisorQualifiantScope.CycleCode);
+        Assert.Equal(Pencil2ServerTestFactory.QualifiantSection, Assert.Single(supervisorQualifiantScope.Sections).Code);
+
         Pencil2ApiException forbiddenCycleEx = await Assert.ThrowsAsync<Pencil2ApiException>(() =>
             client.GetScopeAsync(
                 _factory.CurrentSchoolYear,
                 new ClassCouncilOverviewCallScope(
                     supervisorLogin.SessionToken,
-                    CycleCodes.Qualifiant,
+                    "cycle-inexistant",
                     _factory.CurrentSchoolYear,
                     "0.1.0")));
         Assert.Equal(HttpStatusCode.Forbidden, forbiddenCycleEx.StatusCode);
@@ -227,11 +239,14 @@ public sealed class ClassCouncilOverviewTests(Pencil2ServerTestFactory factory)
             IPasswordHasher hasher = _factory.Services.GetRequiredService<IPasswordHasher>();
             string hash = hasher.Hash(Pencil2ServerTestFactory.TestPassword);
 
+            // Former viewer -> Spécialiste placeholder; former internal guardian ->
+            // Surveillant (ADR 0004 mapping), which gains council review.
             UserAccount viewer = new()
             {
                 Name = viewerUser,
+                FullName = viewerUser,
                 Email = $"{viewerUser}@school.local",
-                Role = Roles.Viewer,
+                Role = Roles.Specialiste,
                 PasswordHash = hash,
                 Disabled = false,
                 CreatedAt = DateTime.UtcNow,
@@ -239,18 +254,14 @@ public sealed class ClassCouncilOverviewTests(Pencil2ServerTestFactory factory)
             UserAccount internalGuardian = new()
             {
                 Name = internalGuardianUser,
+                FullName = internalGuardianUser,
                 Email = $"{internalGuardianUser}@school.local",
-                Role = Roles.InternalGuardian,
+                Role = Roles.Surveillant,
                 PasswordHash = hash,
                 Disabled = false,
                 CreatedAt = DateTime.UtcNow,
             };
             db.Users.AddRange(viewer, internalGuardian);
-            await db.SaveChangesAsync();
-
-            db.UserCycleAccess.AddRange(
-                new UserCycleAccessRow { UserId = viewer.Id, CycleCode = CycleCodes.Collegial },
-                new UserCycleAccessRow { UserId = internalGuardian.Id, CycleCode = CycleCodes.Collegial });
             await db.SaveChangesAsync();
         }
 
@@ -286,11 +297,11 @@ public sealed class ClassCouncilOverviewTests(Pencil2ServerTestFactory factory)
             Assert.Equal("COUNCIL_SCOPE_MISMATCH", err?.Code);
         }
 
-        // 3. Role without class-council page access (InternalGuardian) -> 403 FORBIDDEN
+        // 3. Spécialiste (the former viewer) has no class-council page -> 403 FORBIDDEN.
         using (HttpRequestMessage deniedPageReq = CreateAuthedRequest(
             HttpMethod.Get,
             $"/api/v1/councils/class-council/scope?schoolYear={Uri.EscapeDataString(_factory.CurrentSchoolYear)}",
-            internalGuardianLogin.SessionToken,
+            viewerLogin.SessionToken,
             CycleCodes.Collegial,
             _factory.CurrentSchoolYear))
         using (HttpResponseMessage deniedPageRes = await http.SendAsync(deniedPageReq))
@@ -300,19 +311,20 @@ public sealed class ClassCouncilOverviewTests(Pencil2ServerTestFactory factory)
             Assert.Equal(AuthorizationErrorCodes.Forbidden, err?.Code);
         }
 
-        // 4. Viewer can read overview (with CanReview=false, CanApprove=false), but writes fail with 403 FORBIDDEN.
+        // 4. The former internal guardian is now a Surveillant: council review is
+        //    allowed, approval is not (CanApprove=false).
         ClassCouncilOverviewHttpClient client = new(http);
-        ClassCouncilOverviewScopeResponse viewerScope = await client.GetScopeAsync(
+        ClassCouncilOverviewScopeResponse internalGuardianScope = await client.GetScopeAsync(
             _factory.CurrentSchoolYear,
             new ClassCouncilOverviewCallScope(
-                viewerLogin.SessionToken,
+                internalGuardianLogin.SessionToken,
                 CycleCodes.Collegial,
                 _factory.CurrentSchoolYear,
                 "0.1.0"));
-        Assert.False(viewerScope.IsReadOnlyMode);
-        Assert.True(viewerScope.CanView);
-        Assert.False(viewerScope.CanReview);
-        Assert.False(viewerScope.CanApprove);
+        Assert.False(internalGuardianScope.IsReadOnlyMode);
+        Assert.True(internalGuardianScope.CanView);
+        Assert.True(internalGuardianScope.CanReview);
+        Assert.False(internalGuardianScope.CanApprove);
 
         foreach (string writeRoute in new[] { "/api/v1/councils/class-council/review", "/api/v1/councils/class-council/approve", "/api/v1/councils/class-council/revise" })
         {
@@ -328,7 +340,7 @@ public sealed class ClassCouncilOverviewTests(Pencil2ServerTestFactory factory)
             Assert.Equal(HttpStatusCode.Forbidden, res.StatusCode);
         }
 
-        // 5. ExternalGuardian has ClassCouncilReview (allowed) but lacks ClassCouncilApprove (403 FORBIDDEN).
+        // 5. Surveillant has ClassCouncilReview (allowed) but lacks ClassCouncilApprove (403 FORBIDDEN).
         using (HttpRequestMessage extApproveReq = CreateAuthedRequest(
             HttpMethod.Post,
             "/api/v1/councils/class-council/approve",
@@ -376,13 +388,14 @@ public sealed class ClassCouncilOverviewTests(Pencil2ServerTestFactory factory)
         Assert.Equal(ClassCouncilDecisionStatus.Draft, savedReview.Status);
         Assert.Equal("تشجيع", savedReview.DecisionLabel);
 
-        // 7. Page_role_access DB override denying Supervisor on class-council must take effect immediately.
+        // 7. Legacy page_role_access rows are inert: a row denying the Censeur on
+        //    class-council must not take effect; the fixed matrix still allows it.
         await using (Pencil2DbContext db = _factory.CreateUnguardedDbContext())
         {
             db.PageRoleAccess.Add(new PageRoleAccessRow
             {
                 PageKey = "class-council",
-                Role = Roles.Supervisor,
+                Role = Roles.Censeur,
                 Allowed = false,
             });
             await db.SaveChangesAsync();
@@ -399,13 +412,13 @@ public sealed class ClassCouncilOverviewTests(Pencil2ServerTestFactory factory)
                 CycleCodes.Collegial,
                 _factory.CurrentSchoolYear);
             using HttpResponseMessage supRes = await http.SendAsync(supReq);
-            Assert.Equal(HttpStatusCode.Forbidden, supRes.StatusCode);
+            Assert.Equal(HttpStatusCode.OK, supRes.StatusCode);
         }
         finally
         {
             await using Pencil2DbContext db = _factory.CreateUnguardedDbContext();
             List<PageRoleAccessRow> rows = await db.PageRoleAccess
-                .Where(r => r.PageKey == "class-council" && r.Role == Roles.Supervisor)
+                .Where(r => r.PageKey == "class-council" && r.Role == Roles.Censeur)
                 .ToListAsync();
             db.PageRoleAccess.RemoveRange(rows);
             await db.SaveChangesAsync();
@@ -569,10 +582,12 @@ public sealed class ClassCouncilOverviewTests(Pencil2ServerTestFactory factory)
             inner.AbandonAsync(operationId, userId, routeKey, ct);
     }
 
-    private async Task SeedCouncilDataAsync()
+    private Task SeedCouncilDataAsync() => SeedCouncilDataAsync(_factory);
+
+    internal static async Task SeedCouncilDataAsync(Pencil2ServerTestFactory factory)
     {
-        await using Pencil2DbContext db = _factory.CreateUnguardedDbContext();
-        if (await db.Set<ClassCouncilDecision>().AnyAsync(d => d.SchoolYear == _factory.CurrentSchoolYear))
+        await using Pencil2DbContext db = factory.CreateUnguardedDbContext();
+        if (await db.Set<ClassCouncilDecision>().AnyAsync(d => d.SchoolYear == factory.CurrentSchoolYear))
         {
             return;
         }
@@ -619,11 +634,11 @@ public sealed class ClassCouncilOverviewTests(Pencil2ServerTestFactory factory)
 
         await db.SaveChangesAsync();
 
-        if (!await db.RuleSets.AnyAsync(r => r.SchoolYear == _factory.CurrentSchoolYear && r.Status == RuleSetStatuses.Active))
+        if (!await db.RuleSets.AnyAsync(r => r.SchoolYear == factory.CurrentSchoolYear && r.Status == RuleSetStatuses.Active))
         {
             RuleSet ruleSet = new()
             {
-                SchoolYear = _factory.CurrentSchoolYear,
+                SchoolYear = factory.CurrentSchoolYear,
                 Revision = 1,
                 Status = "draft",
                 CreatedBy = "test-seed",
@@ -659,7 +674,7 @@ public sealed class ClassCouncilOverviewTests(Pencil2ServerTestFactory factory)
 
         RuleSet activeRuleSet = await db.RuleSets
             .AsNoTracking()
-            .Where(r => r.SchoolYear == _factory.CurrentSchoolYear && r.Status == RuleSetStatuses.Active)
+            .Where(r => r.SchoolYear == factory.CurrentSchoolYear && r.Status == RuleSetStatuses.Active)
             .OrderByDescending(r => r.Revision)
             .FirstAsync();
 
@@ -678,7 +693,7 @@ public sealed class ClassCouncilOverviewTests(Pencil2ServerTestFactory factory)
             {
                 StudentId = (int)collegialStudent1Id,
                 StudentCode = Pencil2ServerTestFactory.CollegialStudent1Code,
-                SchoolYear = _factory.CurrentSchoolYear,
+                SchoolYear = factory.CurrentSchoolYear,
                 CycleCode = CycleCodes.Collegial,
                 Section = Pencil2ServerTestFactory.CollegialSection,
                 Subject = "MATH",
@@ -691,7 +706,7 @@ public sealed class ClassCouncilOverviewTests(Pencil2ServerTestFactory factory)
             {
                 StudentId = (int)collegialStudent2Id,
                 StudentCode = Pencil2ServerTestFactory.CollegialStudent2Code,
-                SchoolYear = _factory.CurrentSchoolYear,
+                SchoolYear = factory.CurrentSchoolYear,
                 CycleCode = CycleCodes.Collegial,
                 Section = Pencil2ServerTestFactory.CollegialSection,
                 Subject = "MATH",
@@ -702,7 +717,7 @@ public sealed class ClassCouncilOverviewTests(Pencil2ServerTestFactory factory)
             });
 
         ClassCouncilSnapshotPayload payload = new(
-            SchoolYear: _factory.CurrentSchoolYear,
+            SchoolYear: factory.CurrentSchoolYear,
             CycleCode: CycleCodes.Collegial,
             TermCode: ClassCouncilTermCodes.Term1,
             StudentCode: Pencil2ServerTestFactory.CollegialStudent1Code,
@@ -744,7 +759,7 @@ public sealed class ClassCouncilOverviewTests(Pencil2ServerTestFactory factory)
 
         db.Set<ClassCouncilDecision>().Add(new ClassCouncilDecision
         {
-            SchoolYear = _factory.CurrentSchoolYear,
+            SchoolYear = factory.CurrentSchoolYear,
             CycleCode = CycleCodes.Collegial,
             TermCode = ClassCouncilTermCodes.Term1,
             StudentId = (int)collegialStudent1Id,

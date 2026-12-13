@@ -207,7 +207,7 @@ public sealed class PeriodicGradeSheetServiceTests
         IPeriodicTeachingAssignmentReader? assignments = null,
         IActorProvider? actor = null)
     {
-        actor ??= new FakeActorProvider(new ActorContext(1, CycleCodes.Collegial, new HashSet<string>(StringComparer.Ordinal) { Roles.Admin }));
+        actor ??= new FakeActorProvider(new ActorContext(1, CycleCodes.Collegial, new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur }));
         return new PeriodicGradeSheetService(
             students,
             sections,

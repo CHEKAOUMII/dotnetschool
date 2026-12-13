@@ -47,7 +47,7 @@ public sealed class AuthAndSessionIsolationTests : IClassFixture<Pencil2ServerTe
         SessionInfoDto me = await client.GetMeAsync();
 
         Assert.Equal(_factory.SupervisorUserId, me.UserId);
-        Assert.Equal(Roles.Supervisor, me.Role);
+        Assert.Equal(Roles.Censeur, me.Role);
 
         await client.LogoutAsync();
 
@@ -58,18 +58,28 @@ public sealed class AuthAndSessionIsolationTests : IClassFixture<Pencil2ServerTe
     }
 
     [Fact]
-    public async Task UnauthorizedCycleHeaderReturns403Forbidden()
+    public async Task EveryRoleCanSelectAnotherSupportedEducationCycleButNotAnUnknownOne()
     {
         Pencil2HttpPilotClient client = _factory.CreatePilotClient();
 
         await client.LoginAsync(
             new LoginRequest(Pencil2ServerTestFactory.SupervisorUserName, Pencil2ServerTestFactory.TestPassword));
-        client.ActiveCycleCode = CycleCodes.Qualifiant;
 
+        // ADR 0004: the Censeur holds no cycle assignment, yet may select Qualifiant.
+        client.ActiveCycleCode = CycleCodes.Qualifiant;
+        StudentListResponse qualifiant = await client.ListStudentsAsync(
+            new StudentListRequest(_factory.CurrentSchoolYear));
+        Assert.Contains(
+            qualifiant.Items,
+            student => student.Code == Pencil2ServerTestFactory.QualifiantStudent1Code);
+        Assert.All(qualifiant.Items, student => Assert.Equal(CycleCodes.Qualifiant, student.CycleCode));
+
+        // An unsupported cycle code is still refused before the endpoint runs.
+        client.ActiveCycleCode = "cycle-inexistant";
         Pencil2ApiException forbidden = await Assert.ThrowsAsync<Pencil2ApiException>(
             () => client.ListStudentsAsync(new StudentListRequest(_factory.CurrentSchoolYear)));
-
         Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        Assert.Equal("CYCLE_FORBIDDEN", forbidden.ErrorCode);
     }
 
     [Fact]

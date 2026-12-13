@@ -79,7 +79,7 @@ public sealed class ImportAuditAtomicityTests
             var scope = new AmbientDbScope(factory);
             var unit = new EfUnitOfWork(scope);
             var actor = new StubActorProvider(new ActorContext(
-                1, "qualifiant", new HashSet<string> { Roles.Admin }));
+                1, "qualifiant", new HashSet<string> { Roles.Directeur }));
             var pipeline = new ImportPipeline(
                 Array.Empty<IImportReader>(),
                 [new PassingValidator()],

@@ -165,6 +165,9 @@
   <data name="Import_RecommendedOrder" xml:space="preserve"><value>الترتيب الموصى به: لوائح التلاميذ ← ملف الوزارة ← استعمال الزمن FET ← النقط ← الغياب</value></data>
   <data name="Import_Card_Students_Title" xml:space="preserve"><value>لوائح التلاميذ</value></data>
   <data name="Import_Card_Students_Desc" xml:space="preserve"><value>استيراد لوائح المؤسسة والمسجلين الجدد</value></data>
+  <data name="Import_Card_StudentAccessCodes_Title" xml:space="preserve"><value>القنّ السري للتلاميذ</value></data>
+  <data name="Import_Card_StudentAccessCodes_Desc" xml:space="preserve"><value>تحميل ملفات مسار لإعداد لوائح وبطاقات ولوج التلاميذ</value></data>
+  <data name="Import_Card_StudentAccessCodes_Forbidden" xml:space="preserve"><value>هذه البطاقة غير متاحة لحسابك الحالي.</value></data>
   <data name="Import_Card_Teachers_Title" xml:space="preserve"><value>ملف الوزارة (PPR)</value></data>
   <data name="Import_Card_Teachers_Desc" xml:space="preserve"><value>معطيات الأساتذة والأطر الإدارية</value></data>
   <data name="Import_Card_Teachers_CountUnit" xml:space="preserve"><value> أستاذ(ة)</value></data>
@@ -253,6 +256,13 @@
   <data name="Import_ReviewBlocked" xml:space="preserve"><value>توجد أخطاء تمنع الاعتماد</value></data>
   <data name="Import_ReviewWarningsCount" xml:space="preserve"><value>عدد التحذيرات: {0}</value></data>
   <data name="Import_Committed" xml:space="preserve"><value>تم الاستيراد بنجاح</value></data>
+  <data name="Import_OutcomeUncertain" xml:space="preserve"><value>لم يؤكد الخادم نتيجة الاستيراد بعد. أعد محاولة الحفظ من هذه المعاينة نفسها للتحقق من النتيجة دون تكرار العملية.</value></data>
+  <data name="Import_Result_Unchanged" xml:space="preserve"><value>البيانات مطابقة للبيانات المسجلة. لم تُجرَ أي تغييرات.</value></data>
+  <data name="Import_Result_Students" xml:space="preserve"><value>تم استيراد {0} تلميذًا</value></data>
+  <data name="Import_Result_Saved" xml:space="preserve"><value>تم استيراد {0} سجلًا بنجاح.</value></data>
+  <data name="Import_Result_Skipped" xml:space="preserve"><value>تم استيراد {0} سجلًا بنجاح، وتخطي {1} سجل.</value></data>
+  <data name="Import_Result_Partial" xml:space="preserve"><value>تم حفظ {0} سجلًا فقط. راجع تقرير الاستيراد.</value></data>
+  <data name="Import_Result_None" xml:space="preserve"><value>لم يُحفظ أي سجل. راجع تقرير الاستيراد.</value></data>
   <data name="Import_Failed" xml:space="preserve"><value>فشل الاستيراد</value></data>
   <data name="Import_Btn_ChooseFile" xml:space="preserve"><value>اختيار ملف...</value></data>
   <data name="Import_Btn_ChooseFolder" xml:space="preserve"><value>استيراد مجلد...</value></data>
@@ -447,7 +457,7 @@
   <data name="Error.Reference" xml:space="preserve"><value>(رقم المرجع: {0})</value></data>
   <data name="Error.Fatal" xml:space="preserve"><value>حدث خطأ غير متوقع وسيتم إغلاق البرنامج. تم تسجيل التفاصيل في ملف السجل.</value></data>
   <data name="Error.StartupFailed" xml:space="preserve"><value>تعذر تشغيل البرنامج.</value></data>
-  <data name="Error.DatabaseBusy" xml:space="preserve"><value>قاعدة البيانات مشغولة حاليا. أعد المحاولة بعد لحظات.</value></data>
+  <data name="Error.DatabaseBusy" xml:space="preserve"><value>الخدمة مشغولة حاليًا. إذا كنت تحفظ تعديلات، فلم يتأكد الحفظ. تحقّق من السجل قبل إعادة المحاولة.</value></data>
   <data name="Error.DatabaseReadOnly" xml:space="preserve"><value>تعذر الحفظ لأن ملف قاعدة البيانات للقراءة فقط أو لا تملك صلاحية الكتابة عليه.</value></data>
   <data name="Error.DatabaseDamaged" xml:space="preserve"><value>تعذر قراءة قاعدة البيانات: الملف تالف أو مفتاح التشفير غير صحيح.</value></data>
   <data name="Error.DiskFull" xml:space="preserve"><value>لا توجد مساحة كافية على القرص.</value></data>
@@ -709,16 +719,29 @@
   <data name="Report_ClassList" xml:space="preserve"><value>لائحة القسم</value></data>
   <data name="Report_TimetableTeacher" xml:space="preserve"><value>استعمال زمن الأستاذ</value></data>
   <data name="Report_TimetableClass" xml:space="preserve"><value>استعمال زمن القسم</value></data>
-  <data name="Error.ServerConnectionFailed" xml:space="preserve"><value>تعذر الاتصال بالخادم المركزي. تحقق من اتصال الشبكة وعنوان HTTPS ثم أعد المحاولة.</value></data>
-  <data name="Error.ServerTimeout" xml:space="preserve"><value>انتهت مهلة انتظار استجابة الخادم المركزي. إذا كنت تحفظ غياباً فستُعاد المحاولة بالمعرّف نفسه دون تكرار.</value></data>
-  <data name="Error.ServerUnavailable" xml:space="preserve"><value>الخادم المركزي غير متاح حالياً أو واجه عطلاً مؤقتاً. أعد المحاولة بعد قليل.</value></data>
+  <data name="Error.ServerConnectionFailed" xml:space="preserve"><value>تعذّر الاتصال. إذا كنت تحفظ تعديلات، فلم يتأكد الحفظ. تحقّق من السجل بعد عودة الاتصال قبل إعادة المحاولة.</value></data>
+  <data name="Error.ServerTimeout" xml:space="preserve"><value>انتهت مهلة الانتظار. إذا كنت تحفظ تعديلات، فلم يتأكد الحفظ. تحقّق من السجل قبل إعادة المحاولة.</value></data>
+  <data name="Error.ServerUnavailable" xml:space="preserve"><value>الخدمة غير متاحة مؤقتًا. إذا كنت تحفظ تعديلات، فلم يتأكد الحفظ. تحقّق من السجل بعد عودة الخدمة قبل إعادة المحاولة.</value></data>
   <data name="Errors.UNAUTHENTICATED" xml:space="preserve"><value>انتهت صلاحية الجلسة أو لم تعد صالحة. يرجى تسجيل الدخول من جديد.</value></data>
   <data name="Errors.ACCOUNT_DISABLED" xml:space="preserve"><value>تم تعطيل حساب المستخدم على الخادم المركزي.</value></data>
   <data name="Errors.INVALID_CREDENTIALS" xml:space="preserve"><value>اسم المستخدم أو كلمة المرور غير صحيحة.</value></data>
   <data name="Errors.LOCKED_OUT" xml:space="preserve"><value>الحساب مقفل مؤقتاً بسبب محاولات دخول فاشلة متكررة.</value></data>
   <data name="Errors.PASSWORD_CHANGE_REQUIRED" xml:space="preserve"><value>يتطلب هذا الحساب تغيير كلمة المرور، وهذه الميزة غير متوفرة بعد في الخادم التجريبي. تواصل مع المدير.</value></data>
   <data name="Errors.CYCLE_FORBIDDEN" xml:space="preserve"><value>حسابك غير مخوّل للوصول إلى السلك التعليمي المحدد.</value></data>
-  <data name="Errors.APP_VERSION_OUTDATED" xml:space="preserve"><value>إصدار التطبيق أقدم من الحد الأدنى المطلوب من طرف الخادم المركزي.</value></data>
+  <data name="Errors.APP_VERSION_OUTDATED" xml:space="preserve"><value>إصدار التطبيق أقدم من الحد الأدنى المطلوب من طرف الخادم المركزي. حدّث التطبيق ثم حاول مجدداً.</value></data>
+  <data name="Errors.REVISION_CONFLICT" xml:space="preserve"><value>تم تغيير هذا الحساب منذ تحميله. أعد تحميل القائمة ثم حاول مجدداً.</value></data>
+  <data name="Errors.LAST_DIRECTEUR" xml:space="preserve"><value>لا يمكن تغيير دور أو تعطيل آخر مدير مؤسسة نشط.</value></data>
+  <data name="Errors.SELF_DISABLE" xml:space="preserve"><value>لا يمكن تعطيل الحساب الحالي.</value></data>
+  <data name="Errors.IDENTIFIER_TAKEN" xml:space="preserve"><value>اسم المستخدم أو البريد الإلكتروني مستعمل من طرف حساب آخر.</value></data>
+  <data name="Errors.AMBIGUOUS_IDENTIFIER" xml:space="preserve"><value>اسم الدخول يطابق أكثر من حساب. تواصل مع المدير.</value></data>
+  <data name="Errors.ROLE_REQUIRED" xml:space="preserve"><value>اختر دور الحساب عند تفعيله.</value></data>
+  <data name="Errors.INVALID_ROLE" xml:space="preserve"><value>الدور غير صالح. اختر أحد الأدوار الأربعة.</value></data>
+  <data name="Errors.FULL_NAME_REQUIRED" xml:space="preserve"><value>الاسم الكامل مطلوب.</value></data>
+  <data name="Errors.FULL_NAME_TOO_LONG" xml:space="preserve"><value>الاسم الكامل طويل جداً.</value></data>
+  <data name="Errors.USERNAME_REQUIRED" xml:space="preserve"><value>اسم المستخدم مطلوب.</value></data>
+  <data name="Errors.USERNAME_INVALID" xml:space="preserve"><value>اسم المستخدم غير صالح.</value></data>
+  <data name="Errors.EMAIL_INVALID" xml:space="preserve"><value>البريد الإلكتروني غير صالح.</value></data>
+  <data name="Errors.PASSWORD_TOO_SHORT" xml:space="preserve"><value>كلمة المرور مطلوبة (8 أحرف على الأقل).</value></data>
   <data name="Errors.OPERATION_ID_REQUIRED" xml:space="preserve"><value>معرّف العملية مطلوب لتنفيذ الحفظ على الخادم.</value></data>
   <data name="Errors.OPERATION_ID_PAYLOAD_MISMATCH" xml:space="preserve"><value>استُخدم معرّف العملية مع معطيات مختلفة. أعد تحميل السجل وتحقق من نتيجته قبل الحفظ مجدداً.</value></data>
   <data name="Errors.OPERATION_IN_FLIGHT" xml:space="preserve"><value>العملية نفسها قيد التنفيذ حالياً على الخادم. انتظر لحظة ثم أعد المحاولة.</value></data>
@@ -742,7 +765,9 @@
   <data name="Pilot.ServerUrlLabel" xml:space="preserve"><value>عنوان الخادم (HTTPS)</value></data>
   <data name="Pilot.UsernameAndPasswordRequired" xml:space="preserve"><value>أدخل اسم المستخدم وكلمة المرور.</value></data>
   <data name="Pilot.PasswordChangeUnsupported" xml:space="preserve"><value>تغيير كلمة المرور المؤقتة غير متاح بعد في الخادم التجريبي. تواصل مع المدير.</value></data>
-  <data name="Pilot.StatusBanner" xml:space="preserve"><value>الوضع التجريبي للخادم المركزي نشط</value></data>
+  <data name="Pilot.Connection.Checking" xml:space="preserve"><value>جارٍ التحقق من الاتصال</value></data>
+  <data name="Pilot.Connection.Connected" xml:space="preserve"><value>متصل بالخادم</value></data>
+  <data name="Pilot.Connection.Unavailable" xml:space="preserve"><value>الخادم غير متاح</value></data>
   <data name="Pilot.LogoutButton" xml:space="preserve"><value>تسجيل الخروج</value></data>
   <data name="Pilot.LogoutTooltip" xml:space="preserve"><value>إنهاء جلسة الخادم المركزي والعودة إلى شاشة الدخول</value></data>
   <data name="Pilot.SessionExpired" xml:space="preserve"><value>انتهت صلاحية جلسة الخادم المركزي أو تم إنهاؤها. يرجى تسجيل الدخول من جديد.</value></data>

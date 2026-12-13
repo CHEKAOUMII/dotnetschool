@@ -1,5 +1,4 @@
 using System.IO;
-using System.Net;
 using System.Net.Http;
 using System.Printing;
 using System.Reflection;
@@ -159,8 +158,7 @@ public static class ErrorClassifier
 
     private static ErrorClassification ClassifyApiException(Pencil2ApiException apiEx)
     {
-        if (string.Equals(apiEx.ErrorCode, "DB_BUSY", StringComparison.OrdinalIgnoreCase)
-            || apiEx.StatusCode == HttpStatusCode.ServiceUnavailable)
+        if (string.Equals(apiEx.ErrorCode, "DB_BUSY", StringComparison.OrdinalIgnoreCase))
         {
             return new ErrorClassification(ErrorKind.Known, apiEx, KnownFailureKeys.DatabaseBusy);
         }

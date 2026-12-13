@@ -1,13 +1,12 @@
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Primitives;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Calendar;
+using Pencil2.Application.Data;
 using Pencil2.Contracts;
 using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Grading;
-using Pencil2.Infrastructure.Data;
 using Pencil2.Server.Reliability;
 using Pencil2.Server.Security;
 
@@ -31,11 +30,24 @@ public static class AuthEndpoints
         ArgumentNullException.ThrowIfNull(app);
 
         RouteGroupBuilder group = app.MapGroup("/api/v1/auth");
-        group.MapPost("/login", LoginAsync).RequireRateLimiting(AuthEndpointProtection.PolicyName);
-        group.MapPost("/change-password", ChangePasswordAsync).RequireRateLimiting(AuthEndpointProtection.PolicyName);
+        group.MapPost("/login", LoginAsync)
+            .RequireRateLimiting(AuthEndpointProtection.PolicyName)
+            .AddEndpointFilter(AuthenticateInTransactionAsync);
+        group.MapPost("/change-password", ChangePasswordAsync)
+            .RequireRateLimiting(AuthEndpointProtection.PolicyName)
+            .AddEndpointFilter(AuthenticateInTransactionAsync);
         group.MapPost("/logout", LogoutAsync);
         group.MapGet("/me", GetMe);
         return group;
+    }
+
+    // Keep credential verification, password updates and session issuance atomic.
+    // Login refusals still commit their failed-attempt counters.
+    private static ValueTask<object?> AuthenticateInTransactionAsync(
+        EndpointFilterInvocationContext context, EndpointFilterDelegate next)
+    {
+        var unit = context.HttpContext.RequestServices.GetRequiredService<IUnitOfWork>();
+        return new ValueTask<object?>(unit.ExecuteAsync(_ => next(context).AsTask(), context.HttpContext.RequestAborted));
     }
 
     private static async Task<IResult> LoginAsync(
@@ -43,7 +55,6 @@ public static class AuthEndpoints
         LoginRequest request,
         IPasswordHasher passwordHasher,
         IUserCredentialStore credentialStore,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IOpaqueSessionStore sessionStore,
         IConfigVersionService configVersion,
         CancellationToken ct)
@@ -73,12 +84,10 @@ public static class AuthEndpoints
         }
 
         SessionUser user = result.User;
-        IReadOnlyList<string> allowedCycles = await LoadAllowedCyclesAsync(dbFactory, user, ct)
-            .ConfigureAwait(false);
 
         ISchoolCalendar? calendar = httpContext.RequestServices.GetService<ISchoolCalendar>();
         (string rawToken, OpaqueSessionRecord session) = await sessionStore
-            .CreateAsync(user.Id, user.Name, user.Email, user.Role, allowedCycles, ct)
+            .CreateAsync(user.Id, user.Name, user.Email, user.Role, FullAccessCycles, ct)
             .ConfigureAwait(false);
 
         SessionInfoDto sessionInfo = BuildSessionInfo(session, calendar, clock, configVersion);
@@ -86,7 +95,7 @@ public static class AuthEndpoints
         LoginResponse response = new(
             rawToken,
             session.AbsoluteExpiresAtUtc,
-            sessionInfo);
+            sessionInfo) { OfficeTelemetryEnabled = OfficeTelemetryEndpoint.Enabled(httpContext) };
 
         return Results.Ok(response);
     }
@@ -96,7 +105,6 @@ public static class AuthEndpoints
         ChangePasswordRequest request,
         IPasswordHasher passwordHasher,
         IUserCredentialStore credentialStore,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IOpaqueSessionStore sessionStore,
         IConfigVersionService configVersion,
         CancellationToken ct)
@@ -147,19 +155,16 @@ public static class AuthEndpoints
         }
 
         SessionUser user = changed.User;
-        // Finish invalidation even if the client disconnects after the password has changed.
-        await sessionStore.RevokeAllForUserAsync(user.Id, CancellationToken.None).ConfigureAwait(false);
-        IReadOnlyList<string> allowedCycles = await LoadAllowedCyclesAsync(dbFactory, user, ct)
-            .ConfigureAwait(false);
         (string rawToken, OpaqueSessionRecord session) = await sessionStore
-            .CreateAsync(user.Id, user.Name, user.Email, user.Role, allowedCycles, ct)
+            .ReplaceAllAsync(user.Id, user.Name, user.Email, user.Role, FullAccessCycles, ct)
             .ConfigureAwait(false);
 
         ISchoolCalendar? calendar = httpContext.RequestServices.GetService<ISchoolCalendar>();
         LoginResponse response = new(
             rawToken,
             session.AbsoluteExpiresAtUtc,
-            BuildSessionInfo(session, calendar, clock, configVersion));
+            BuildSessionInfo(session, calendar, clock, configVersion))
+            { OfficeTelemetryEnabled = OfficeTelemetryEndpoint.Enabled(httpContext) };
         return Results.Ok(response);
     }
 
@@ -268,30 +273,6 @@ public static class AuthEndpoints
             "Validation",
             traceId);
         return Results.BadRequest(error);
-    }
-
-    private static async Task<IReadOnlyList<string>> LoadAllowedCyclesAsync(
-        IDbContextFactory<Pencil2DbContext> dbFactory,
-        SessionUser user,
-        CancellationToken ct)
-    {
-        if (CycleAccess.HasFullCycleAccess(user.Role))
-        {
-            return FullAccessCycles;
-        }
-
-        await using Pencil2DbContext db = await dbFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
-        List<string> rows = await db.UserCycleAccess
-            .AsNoTracking()
-            .Where(a => a.UserId == user.Id)
-            .Select(a => a.CycleCode)
-            .ToListAsync(ct)
-            .ConfigureAwait(false);
-
-        return rows
-            .Where(CycleCodes.IsKnown)
-            .Distinct(StringComparer.Ordinal)
-            .ToArray();
     }
 
     private static string ResolveDefaultSchoolYear(ISchoolCalendar? calendar, TimeProvider clock)

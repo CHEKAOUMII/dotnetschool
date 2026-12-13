@@ -18,7 +18,7 @@ public sealed class StaffDocumentsServiceTests
 {
     private const string Year = "2026/2027";
     private static readonly ActorContext Principal =
-        new(1, CycleCodes.Collegial, new HashSet<string>(StringComparer.Ordinal) { Roles.Principal });
+        new(1, CycleCodes.Collegial, new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur });
 
     private sealed class FakeTeacherRepository(params Teacher[] teachers) : ITeacherRepository
     {
@@ -144,7 +144,7 @@ public sealed class StaffDocumentsServiceTests
     [Fact]
     public async Task InvalidInputAndUnauthorizedCallsFailBeforeOpeningUnitOfWork()
     {
-        var viewer = new ActorContext(2, CycleCodes.Collegial, new HashSet<string>(StringComparer.Ordinal) { Roles.Viewer });
+        var viewer = new ActorContext(2, CycleCodes.Collegial, new HashSet<string>(StringComparer.Ordinal) { Roles.Specialiste });
         var (certService, minutesService, _, unit, _) = CreateServices();
         var (viewerCertService, _, _, viewerUnit, _) = CreateServices(viewer);
 

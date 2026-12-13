@@ -120,7 +120,10 @@ public static class StaffOperationsEndpoints
         CancellationToken ct)
     {
         ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, factory, schoolYear, StaffOperationsClient.CompensationPageId, ct).ConfigureAwait(false);
+            accessor,
+            schoolYear,
+            StaffOperationsClient.CompensationPageId,
+            ct).ConfigureAwait(false);
         string year = scope.SelectedSchoolYear!;
         string cycle = scope.ActiveCycleCode!.Trim();
 
@@ -225,7 +228,10 @@ public static class StaffOperationsEndpoints
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, factory, request.SchoolYear, StaffOperationsClient.CompensationPageId, ct).ConfigureAwait(false);
+            accessor,
+            request.SchoolYear,
+            StaffOperationsClient.CompensationPageId,
+            ct).ConfigureAwait(false);
         string year = scope.SelectedSchoolYear!;
         AccessPolicy.Require(actor.Current, Capability.StaffWrite);
         string cycle = guard.Require(AcademicWriteIntent.ForYear(Capability.StaffWrite, year));
@@ -277,7 +283,10 @@ public static class StaffOperationsEndpoints
         CancellationToken ct)
     {
         ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, factory, schoolYear, StaffOperationsClient.DailyReportPageId, ct).ConfigureAwait(false);
+            accessor,
+            schoolYear,
+            StaffOperationsClient.DailyReportPageId,
+            ct).ConfigureAwait(false);
         string year = scope.SelectedSchoolYear!;
         string cycle = scope.ActiveCycleCode!.Trim();
 
@@ -305,7 +314,10 @@ public static class StaffOperationsEndpoints
         CancellationToken ct)
     {
         ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, factory, schoolYear, StaffOperationsClient.DailyReportPageId, ct).ConfigureAwait(false);
+            accessor,
+            schoolYear,
+            StaffOperationsClient.DailyReportPageId,
+            ct).ConfigureAwait(false);
         string year = scope.SelectedSchoolYear!;
         string cycle = scope.ActiveCycleCode!.Trim();
 
@@ -352,7 +364,10 @@ public static class StaffOperationsEndpoints
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, factory, request.SchoolYear, StaffOperationsClient.DailyReportPageId, ct).ConfigureAwait(false);
+            accessor,
+            request.SchoolYear,
+            StaffOperationsClient.DailyReportPageId,
+            ct).ConfigureAwait(false);
         string year = scope.SelectedSchoolYear!;
         AccessPolicy.Require(actor.Current, Capability.StaffWrite);
         guard.Require(AcademicWriteIntent.ForYear(Capability.StaffWrite, year));
@@ -376,7 +391,10 @@ public static class StaffOperationsEndpoints
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, factory, request.SchoolYear, StaffOperationsClient.DailyReportPageId, ct).ConfigureAwait(false);
+            accessor,
+            request.SchoolYear,
+            StaffOperationsClient.DailyReportPageId,
+            ct).ConfigureAwait(false);
         string year = scope.SelectedSchoolYear!;
         AccessPolicy.Require(actor.Current, Capability.StaffWrite);
         guard.Require(AcademicWriteIntent.ForYear(Capability.StaffWrite, year));
@@ -402,7 +420,10 @@ public static class StaffOperationsEndpoints
         CancellationToken ct)
     {
         ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, factory, schoolYear, StaffOperationsClient.DailyReportPageId, ct).ConfigureAwait(false);
+            accessor,
+            schoolYear,
+            StaffOperationsClient.DailyReportPageId,
+            ct).ConfigureAwait(false);
         string year = scope.SelectedSchoolYear!;
         AccessPolicy.Require(actor.Current, Capability.StaffWrite);
         guard.Require(AcademicWriteIntent.ForYear(Capability.StaffWrite, year));
@@ -423,7 +444,10 @@ public static class StaffOperationsEndpoints
         CancellationToken ct)
     {
         ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, factory, schoolYear, StaffOperationsClient.WorkCertificatesPageId, ct).ConfigureAwait(false);
+            accessor,
+            schoolYear,
+            StaffOperationsClient.WorkCertificatesPageId,
+            ct).ConfigureAwait(false);
         string year = scope.SelectedSchoolYear!;
         string cycle = scope.ActiveCycleCode!.Trim();
 
@@ -452,7 +476,10 @@ public static class StaffOperationsEndpoints
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, factory, request.SchoolYear, StaffOperationsClient.WorkCertificatesPageId, ct).ConfigureAwait(false);
+            accessor,
+            request.SchoolYear,
+            StaffOperationsClient.WorkCertificatesPageId,
+            ct).ConfigureAwait(false);
         string year = scope.SelectedSchoolYear!;
         AccessPolicy.Require(actor.Current, Capability.StaffWrite);
 
@@ -479,7 +506,10 @@ public static class StaffOperationsEndpoints
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, factory, request.SchoolYear, StaffOperationsClient.WorkCertificatesPageId, ct).ConfigureAwait(false);
+            accessor,
+            request.SchoolYear,
+            StaffOperationsClient.WorkCertificatesPageId,
+            ct).ConfigureAwait(false);
         string year = scope.SelectedSchoolYear!;
         AccessPolicy.Require(actor.Current, Capability.StaffWrite);
 
@@ -510,7 +540,10 @@ public static class StaffOperationsEndpoints
         CancellationToken ct)
     {
         ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, factory, schoolYear, StaffOperationsClient.StaffMinutesPageId, ct).ConfigureAwait(false);
+            accessor,
+            schoolYear,
+            StaffOperationsClient.StaffMinutesPageId,
+            ct).ConfigureAwait(false);
         string year = scope.SelectedSchoolYear!;
         string cycle = scope.ActiveCycleCode!.Trim();
 
@@ -557,7 +590,10 @@ public static class StaffOperationsEndpoints
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, factory, request.SchoolYear, StaffOperationsClient.StaffMinutesPageId, ct).ConfigureAwait(false);
+            accessor,
+            request.SchoolYear,
+            StaffOperationsClient.StaffMinutesPageId,
+            ct).ConfigureAwait(false);
         string year = scope.SelectedSchoolYear!;
         AccessPolicy.Require(actor.Current, Capability.StaffWrite);
 
@@ -589,7 +625,10 @@ public static class StaffOperationsEndpoints
         CancellationToken ct)
     {
         ServerRequestContext scope = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor, factory, schoolYear, StaffOperationsClient.PerformancePageId, ct).ConfigureAwait(false);
+            accessor,
+            schoolYear,
+            StaffOperationsClient.PerformancePageId,
+            ct).ConfigureAwait(false);
         string year = scope.SelectedSchoolYear!;
         string cycle = scope.ActiveCycleCode!.Trim();
 

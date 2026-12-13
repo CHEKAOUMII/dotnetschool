@@ -3,6 +3,7 @@ using Pencil2.App.Common.Documents;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
+using Pencil2.App.Services.Pilot;
 using Pencil2.App.Shell;
 using Pencil2.App.Tests.TestSupport;
 using Pencil2.Application.Auth;
@@ -22,7 +23,7 @@ public sealed class ShellViewModelTests
         ILocalizer localizer,
         ICycleProvider? cycles = null,
         ISchoolYearProvider? years = null,
-        string role = "admin",
+        string role = "directeur",
         TimeProvider? timeProvider = null,
         IDocumentPreviewPresentation? documentPreview = null,
         Pencil2.Infrastructure.Backup.IBackupService? backupService = null,
@@ -44,6 +45,25 @@ public sealed class ShellViewModelTests
             IsPreviewVisible = false;
             PropertyChanged?.Invoke(this, new(nameof(IsPreviewVisible)));
         }
+    }
+
+    [Fact]
+    public async Task LocalShellKeepsItsLocalModeWhenConnectionMonitoringStarts()
+    {
+        ResxLocalizer localizer = new();
+        WpfMessageService messages = new(localizer);
+        using PilotSessionState pilot = new(new ServerPilotOptions(Enabled: false, BaseUrl: "https://school.example/"), new SessionContext());
+        using ShellViewModel shell = new(new PageRegistry(), new TrackingNavigationService(), messages,
+            new ThemeManager(), localizer, new CommandErrorSink(messages, localizer),
+            FakeModuleAvailability.AllAvailable(), pilotSession: pilot);
+
+        Task monitor = shell.MonitorPilotConnectionAsync();
+
+        Assert.True(monitor.IsCompletedSuccessfully);
+        await monitor;
+        Assert.True(shell.IsLocalMode);
+        Assert.False(shell.IsPilotConnected);
+        Assert.False(shell.IsPilotUnavailable);
     }
 
     [Theory]
@@ -546,7 +566,7 @@ public sealed class ShellViewModelTests
     {
         PageRegistry registry = new();
         SessionContext sessionContext = new();
-        sessionContext.SignIn(new SessionUser(1, "admin", "admin@school.test", "admin"));
+        sessionContext.SignIn(new SessionUser(1, "admin", "admin@school.test", "directeur"));
         TrackingSchoolIdentityStore store = new()
         {
             Current = SchoolIdentity.Defaults with { SchoolYear = "2025/2026" },
@@ -554,7 +574,6 @@ public sealed class ShellViewModelTests
         SettableTimeProvider clock = new(new DateTimeOffset(2025, 10, 15, 12, 0, 0, TimeSpan.Zero));
         AppSession session = new(
             sessionContext,
-            _ => Task.FromResult<IReadOnlyList<string>>([]),
 
             studentRepoFactory: null,
             clock: clock);
@@ -565,7 +584,7 @@ public sealed class ShellViewModelTests
             registry,
             FakeModuleAvailability.AllAvailable(),
             session);
-        navigation.RegisterFactory("dirty", () => new DirtyPage());
+        navigation.RegisterFactory("students-list", () => new DirtyPage());
         ActivationCounter activation = new();
         session.AddActivationHandler((_, _) =>
         {
@@ -577,7 +596,7 @@ public sealed class ShellViewModelTests
             registry, navigation, messages, localizer, session, session, timeProvider: clock);
         await vm.LoadCyclesAsync();
         await vm.LoadSchoolYearsAsync();
-        await navigation.NavigateAsync("dirty");
+        await navigation.NavigateAsync("students-list");
         return new DirtyShell(vm, session, store, activation);
     }
 
@@ -637,7 +656,7 @@ public sealed class ShellViewModelTests
         Assert.Equal(1, shell.ActivationCalls);
         Assert.Equal("2026/2027", vm.SelectedSchoolYear);
         Assert.Equal(1, messages.ConfirmCalls);
-        Assert.Equal("dirty", vm.CurrentPageId);
+        Assert.Equal("students-list", vm.CurrentPageId);
     }
 
     [Fact]
@@ -736,10 +755,10 @@ public sealed class ShellViewModelTests
                 TestActorProvider.Admin());
             List<string> order = [];
             var page = new RecordingActivationPage(() => order.Add("activate"));
-            navigation.RegisterFactory("first", () => page);
+            navigation.RegisterFactory("students-list", () => page);
             using ShellViewModel vm = NewShell(registry, navigation, messages, localizer);
 
-            Task navigationTask = vm.NavigateCommand.ExecuteAsync("first");
+            Task navigationTask = vm.NavigateCommand.ExecuteAsync("students-list");
             Assert.True(navigationTask.IsCompletedSuccessfully);
             Assert.Same(page, vm.CurrentContent);
             Assert.Empty(order);
@@ -767,17 +786,17 @@ public sealed class ShellViewModelTests
                 FakeModuleAvailability.AllAvailable(),
                 TestActorProvider.Admin());
             List<string> activations = [];
-            navigation.RegisterFactory("first", () => new RecordingActivationPage(() => activations.Add("first")));
-            navigation.RegisterFactory("second", () => new RecordingActivationPage(() => activations.Add("second")));
+            navigation.RegisterFactory("students-list", () => new RecordingActivationPage(() => activations.Add("students-list")));
+            navigation.RegisterFactory("students-files", () => new RecordingActivationPage(() => activations.Add("students-files")));
             using ShellViewModel vm = NewShell(registry, navigation, messages, localizer);
 
-            await vm.NavigateCommand.ExecuteAsync("first");
+            await vm.NavigateCommand.ExecuteAsync("students-list");
             Task firstActivation = vm.ActivatePageCommand.ExecutionTask!;
-            await vm.NavigateCommand.ExecuteAsync("second");
+            await vm.NavigateCommand.ExecuteAsync("students-files");
             Task secondActivation = vm.ActivatePageCommand.ExecutionTask!;
 
             await Task.WhenAll(firstActivation, secondActivation).WaitAsync(TimeSpan.FromSeconds(10));
-            Assert.Equal(["second"], activations);
+            Assert.Equal(["students-files"], activations);
         });
     }
 
@@ -802,11 +821,11 @@ public sealed class ShellViewModelTests
             registry,
             FakeModuleAvailability.AllAvailable(),
             TestActorProvider.Admin());
-        navigation.RegisterFactory("first", () => new FailingActivationPage());
+        navigation.RegisterFactory("students-list", () => new FailingActivationPage());
         using ShellViewModel vm = NewShell(registry, navigation, messages, localizer);
         List<(string Message, MessageSeverity Severity)> toasts = [];
         messages.ToastRaised += (_, toast) => toasts.Add(toast);
-        await vm.NavigateCommand.ExecuteAsync("first");
+        await vm.NavigateCommand.ExecuteAsync("students-list");
         await WaitUntilIdleAsync(vm);
         Assert.Single(toasts);
     }
@@ -829,20 +848,20 @@ public sealed class ShellViewModelTests
             FakeModuleAvailability.AllAvailable(),
             TestActorProvider.Admin());
         GatedActivationPage first = new();
-        navigation.RegisterFactory("first", () => first);
-        navigation.RegisterFactory("second", () => new ImmediateActivationPage());
+        navigation.RegisterFactory("students-list", () => first);
+        navigation.RegisterFactory("students-files", () => new ImmediateActivationPage());
         using ShellViewModel vm = NewShell(registry, navigation, messages, localizer);
 
         List<(string Message, MessageSeverity Severity)> toasts = [];
         messages.ToastRaised += (_, toast) => toasts.Add(toast);
 
-        await vm.NavigateCommand.ExecuteAsync("first");
+        await vm.NavigateCommand.ExecuteAsync("students-list");
         Assert.False(first.Token.IsCancellationRequested);
         Task idle = WaitUntilIdleAsync(vm);
 
-        await vm.NavigateCommand.ExecuteAsync("second");
+        await vm.NavigateCommand.ExecuteAsync("students-files");
         Assert.True(first.Token.IsCancellationRequested);
-        Assert.Equal("second", vm.CurrentPageId);
+        Assert.Equal("students-files", vm.CurrentPageId);
 
         // The superseded page ignores cancellation and fails late: the shell
         // must not toast a failure for a page it already left.
@@ -1088,7 +1107,7 @@ public sealed class ShellViewModelTests
             new TrackingNavigationService(),
             messages,
             localizer,
-            role: "principal",
+            role: "directeur",
             backupService: backup,
             backupFolderPicker: () =>
             {
@@ -1121,7 +1140,7 @@ public sealed class ShellViewModelTests
             new TrackingNavigationService(),
             messages,
             localizer,
-            role: "admin",
+            role: "directeur",
             backupService: backup,
             backupFolderPicker: () =>
             {
@@ -1138,13 +1157,10 @@ public sealed class ShellViewModelTests
     }
 
     [Theory]
-    [InlineData("viewer", false)]
-    [InlineData("teacher", false)]
-    [InlineData("admin-assistant", false)]
-    [InlineData("principal", true)]
-    [InlineData("supervisor", true)]
-    [InlineData("external-guardian", true)]
-    [InlineData("admin", true)]
+    [InlineData("specialiste", false)]
+    [InlineData("directeur", true)]
+    [InlineData("censeur", true)]
+    [InlineData("surveillant", true)]
     public void BackupCommandRespectsRoleCapabilitiesAndUpdatesWhenRoleChanges(string role, bool expectedCanBackup)
     {
         ResxLocalizer localizer = new();
@@ -1162,7 +1178,7 @@ public sealed class ShellViewModelTests
         Assert.Equal(expectedCanBackup, vm.CanBackup);
         Assert.Equal(expectedCanBackup, vm.BackupCommand.CanExecute(null));
 
-        vm.Role = expectedCanBackup ? "viewer" : "principal";
+        vm.Role = expectedCanBackup ? "specialiste" : "directeur";
         Assert.Equal(!expectedCanBackup, vm.CanBackup);
         Assert.Equal(!expectedCanBackup, vm.BackupCommand.CanExecute(null));
     }
@@ -1180,7 +1196,7 @@ public sealed class ShellViewModelTests
             new TrackingNavigationService(),
             messages,
             localizer,
-            role: "admin",
+            role: "directeur",
             backupService: backup,
             backupFolderPicker: () => @"D:\USB\Pencil2Backups");
 
@@ -1242,10 +1258,10 @@ public sealed class ShellViewModelTests
                 FakeModuleAvailability.AllAvailable(),
                 TestActorProvider.Admin());
             bool activated = false;
-            navigation.RegisterFactory("first", () => new RecordingActivationPage(() => activated = true));
+            navigation.RegisterFactory("students-list", () => new RecordingActivationPage(() => activated = true));
             using ShellViewModel vm = NewShell(registry, navigation, messages, localizer);
 
-            await vm.NavigateCommand.ExecuteAsync("first");
+            await vm.NavigateCommand.ExecuteAsync("students-list");
             await vm.ActivatePageCommand.ExecutionTask!.WaitAsync(TimeSpan.FromSeconds(5));
 
             Assert.True(activated);
@@ -1302,19 +1318,18 @@ public sealed class ShellViewModelTests
         ConfirmMessages messages = new() { ConfirmAnswer = confirmAnswer };
         PageRegistry registry = new();
         SessionContext sessionContext = new();
-        sessionContext.SignIn(new SessionUser(1, "admin", "admin@school.test", "admin"));
+        sessionContext.SignIn(new SessionUser(1, "admin", "admin@school.test", "directeur"));
         SettableTimeProvider clock = new(new DateTimeOffset(2025, 10, 15, 12, 0, 0, TimeSpan.Zero));
         GatedCalendar calendar = new();
         AppSession session = new(
             sessionContext,
-            _ => Task.FromResult<IReadOnlyList<string>>([]),
             clock: clock,
             calendar: calendar);
         await session.InitializeAfterLoginAsync();
         NavigationService navigation = new(
             messages, localizer, registry, FakeModuleAvailability.AllAvailable(), session);
         int pageBuilds = 0;
-        navigation.RegisterFactory("dirty", () =>
+        navigation.RegisterFactory("students-list", () =>
         {
             pageBuilds++;
             return new DirtyPage();
@@ -1324,7 +1339,7 @@ public sealed class ShellViewModelTests
             timeProvider: clock, documentPreview: preview);
         await vm.LoadCyclesAsync();
         await vm.LoadSchoolYearsAsync();
-        await navigation.NavigateAsync("dirty");
+        await navigation.NavigateAsync("students-list");
         // Set visibility only after the setup navigation so OnNavigated does not
         // count as a preview close for the switch under test.
         preview.IsPreviewVisible = previewVisible;
@@ -1391,7 +1406,7 @@ public sealed class ShellViewModelTests
         Assert.False(preview.IsPreviewVisible);
         Assert.Equal(1, shell.Messages.ConfirmCalls);
         Assert.Equal(2, shell.Calendar.RefreshCalls);
-        Assert.Equal("dirty", vm.CurrentPageId);
+        Assert.Equal("students-list", vm.CurrentPageId);
     }
 
     [Fact]

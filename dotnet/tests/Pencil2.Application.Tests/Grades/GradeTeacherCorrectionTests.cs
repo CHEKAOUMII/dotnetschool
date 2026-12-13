@@ -22,7 +22,7 @@ public sealed class GradeTeacherCorrectionTests
         public override TimeZoneInfo LocalTimeZone => TimeZoneInfo.Utc;
     }
 
-    private sealed class TestSession(string role = Roles.Admin, string cycle = Cycle) : ICorrectionSession
+    private sealed class TestSession(string role = Roles.Directeur, string cycle = Cycle) : ICorrectionSession
     {
         public ActorContext Current { get; set; } = new(10, cycle, new HashSet<string> { role });
         public CorrectionSessionStamp CorrectionStamp { get; set; } = new(1, 1, HistoricalYear);
@@ -237,10 +237,11 @@ public sealed class GradeTeacherCorrectionTests
     }
 
     [Theory]
-    [InlineData(Roles.Admin, true)]
-    [InlineData(Roles.Principal, true)]
-    [InlineData(Roles.Developer, true)]
-    [InlineData(Roles.Teacher, false)]
+    [InlineData(Roles.Directeur, true)]
+    [InlineData(Roles.Censeur, false)]
+    [InlineData(Roles.Surveillant, false)]
+    [InlineData("developer", false)]
+    [InlineData(Roles.Specialiste, false)]
     [InlineData("Secretary", false)]
     public async Task ManagerRoleIsEnforcedForTeacherCorrection(string role, bool allowed)
     {
@@ -281,7 +282,7 @@ public sealed class GradeTeacherCorrectionTests
     [Fact]
     public async Task CurrentAndFutureYearsAreRefused()
     {
-        var session = new TestSession(Roles.Admin);
+        var session = new TestSession(Roles.Directeur);
         var clock = new FixedClock();
         var store = new FakeTeacherCorrectionStore();
         var guard = new AcademicWriteGuard(session, PermissiveSchoolYearCalendarSnapshot.Instance, clock);

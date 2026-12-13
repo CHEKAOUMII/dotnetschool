@@ -112,12 +112,22 @@ Do not run `Pencil2.StagingVerify create-fixture` against the copy. That command
 
 ## 4. Isolated schema
 
-Neither compose file publishes port `5432`. This checklist will not start a database server. Point `PENCIL2_TARGET_POSTGRES_CS` at an operator-provided PostgreSQL already listening on loopback. Use the migration-owner role. `apply-schema` runs `Database.MigrateAsync` for the PostgreSQL EF migrations (the current migration is `0001_PostgreSqlBaseline`).
+Neither compose file publishes port `5432`. This checklist will not start a database server. Point `PENCIL2_TARGET_POSTGRES_CS` at an operator-provided PostgreSQL database that already exists on loopback. Use the migration-owner role. Create that database with `LC_COLLATE = 'C'` before this step. `Pencil2.Migrator apply-schema` does not create the database.
+
+`apply-schema` uses the same PostgreSQL EF context and migrations assembly as `Pencil2.StagingVerify apply-schema`. It compares known, applied, and pending migration IDs. It refuses history newer than this build, a populated schema with no migration history, and a required table, column, index, constraint, collation, function, or trigger missing from an applied migration. It does not choose a version from how many tables exist. It then applies pending migrations and checks that history is at the expected head and that the objects those migrations create are present. stdout is migration IDs and aggregate counts only.
+
+The command does not read a SQLite file, copy rows, truncate, reset sequences, or clear operational tables. `--dry-run` reports pending migration IDs and writes nothing. `0002_GradeRecordConcurrencyToken` changes EF concurrency metadata only. Every table from `0001_PostgreSqlBaseline` can already exist, and `apply-schema` still applies `0002`. A later index migration is applied the same way.
+
+```text
+Pencil2.Migrator apply-schema [--postgres-env <ENV>] [--dry-run] [--report-out <file>]
+```
 
 ```bash
 export PENCIL2_TARGET_POSTGRES_CS='Host=127.0.0.1;Port=5432;Database=pencil2;Username=pencil2_admin;Password=<isolated-admin-password>'
 bash scripts/phase4-readiness.sh schema
 ```
+
+`bash scripts/phase4-readiness.sh schema` still runs `Pencil2.StagingVerify apply-schema`. That helper applies EF migrations and does not perform the history gate above. Use `Pencil2.Migrator apply-schema` for an existing school database and for any upgrade after `0001_PostgreSqlBaseline`.
 
 Observe the version on the same isolated PostgreSQL server that `PENCIL2_TARGET_POSTGRES_CS` points to. Set the major version before running both dry runs.
 
@@ -128,7 +138,7 @@ export PENCIL2_PHASE4_OBSERVED_PG_MAJOR=19
 
 `dry-runs` requires `PENCIL2_PHASE4_OBSERVED_PG_MAJOR=19`. After both runs pass, the script records that observation in `phase4-reports/postgres-version.txt` for `gate` to read.
 
-The isolated database should be schema-only before the dry runs. This checklist does not pass `--truncate-target` or `--apply-migrations`.
+The isolated database should be schema-only before the dry runs. This checklist does not pass `--truncate-target` or `--apply-migrations`. The `dry-run` command stays no-write and does not apply pending migrations, even when `--apply-migrations` is also passed. `migrate --apply-migrations` does apply pending migrations before copying, including when every expected table already exists.
 
 ## 5. Two real-data dry runs
 
@@ -186,6 +196,7 @@ That printout is the rollback procedure. In short:
 
 - A dry run that passed has already rolled back its PostgreSQL transaction and left `sequencesSynchronized` at 0.
 - Do not run `Pencil2.Migrator migrate` from this checklist.
+- `Pencil2.Migrator apply-schema` commits DDL. Replacing the executable does not undo a migration that already ran. Inspect `__EFMigrationsHistory` and the catalog before retrying. Do not truncate or copy rows to recover a schema upgrade.
 - Keep the live `%LOCALAPPDATA%\Pencil2\pencil2.db` and `keys.json`. Keep excluded extra database files.
 - Leave `ServerPilot:Enabled` false. That is the default in `ServerPilotOptions`, and local SQLCipher mode stays active while it is false.
 - Do not restore school data into `pencil2staging`.

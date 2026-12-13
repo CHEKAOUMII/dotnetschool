@@ -248,6 +248,14 @@ public interface IKindImportValidator : IImportValidator
         CancellationToken ct = default);
 }
 
+/// <summary>Serializes final validation with competing writes while leaving previews read-only.</summary>
+internal interface IImportCommitLock
+{
+    Task AcquireAsync(
+        IReadOnlyList<ImportRow> rows, ImportContext context,
+        IReadOnlyDictionary<string, string?> metadata, CancellationToken ct);
+}
+
 public interface IImportCommitter
 {
     ImportKind Kind { get; }
@@ -1132,6 +1140,12 @@ public sealed class ImportPipeline
         ImportReviewReport review;
         try
         {
+            if (committer is IImportCommitLock commitLock)
+            {
+                await commitLock.AcquireAsync(stage.Rows, context, stage.Metadata ?? EmptyMetadata, ct)
+                    .ConfigureAwait(false);
+            }
+
             review = await ValidateAsync(
                 validator, stage.Rows, stage.FileName, context, stage.Metadata, ct)
                 .ConfigureAwait(false);

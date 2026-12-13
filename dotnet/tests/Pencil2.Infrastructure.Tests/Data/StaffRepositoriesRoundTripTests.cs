@@ -588,7 +588,7 @@ public sealed class StaffRepositoriesRoundTripTests
     private sealed class AdminActor : IActorProvider
     {
         public ActorContext Current { get; } = new(
-            1, "C", new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Admin });
+            1, "C", new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur });
     }
 
     private sealed class FixedYearProvider : ISchoolYearProvider

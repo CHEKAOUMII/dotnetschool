@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
@@ -14,12 +15,15 @@ using Pencil2.Infrastructure.Data.StageRules;
 using Pencil2.Infrastructure.Repositories;
 using Pencil2.Server.Endpoints;
 using Pencil2.Server.ImportCenter;
+using Pencil2.Server.Monitoring;
 using Pencil2.Server.Persistence;
 using Pencil2.Server.Reliability;
+using Pencil2.Server.Realtime;
 using Pencil2.Server.Security;
 using Pencil2.Server.Settings;
 using Pencil2.Server.Staff;
 using Serilog;
+using Pencil2.Contracts;
 
 WebApplicationBuilder builder = WebApplication.CreateBuilder(args);
 
@@ -137,7 +141,12 @@ builder.Services.AddTransient<IdempotencyEndpointFilter>();
 
 builder.Services.AddExceptionHandler<ApiExceptionHandler>();
 builder.Services.AddProblemDetails();
+builder.Services.AddSignalR()
+    .AddHubOptions<OfficeRealtimeHub>(options => options.AddFilter<MonitoringOfficeFilter>());
+builder.Services.AddTransient<OfficeRevisionReader>();
 AuthEndpointProtection.Add(builder);
+builder.Services.AddMonitoringAuth();
+builder.Services.AddMonitoringMetrics();
 
 WebApplication app = builder.Build();
 
@@ -167,17 +176,28 @@ catch (Exception ex) when (ex is not OperationCanceledException)
 }
 
 AuthEndpointProtection.Use(app);
+app.UseMonitoringMetrics();
 app.UseExceptionHandler();
-app.UseMiddleware<ServerContextMiddleware>();
+app.UseWhen(context => !context.Request.Path.StartsWithSegments("/monitor"),
+    school => school.UseMiddleware<ServerContextMiddleware>());
+app.MapMonitoringConsole();
 
 app.MapHealthEndpoints();
+if (dbOptions.Provider == DatabaseProvider.PostgreSql
+    && app.Configuration.GetValue<bool>("OfficeRealtime:Enabled"))
+{
+    app.MapHub<OfficeRealtimeHub>(OfficeWatch.HubPath, options =>
+        options.Transports = Microsoft.AspNetCore.Http.Connections.HttpTransportType.WebSockets);
+}
 app.MapAuthEndpoints();
+app.MapPost(OfficeTelemetry.Path, OfficeTelemetryEndpoint.ReceiveAsync);
 app.MapRosterEndpoints();
 app.MapStudentTransferEndpoints();
 app.MapStudentAccessOutputEndpoints();
 app.MapSchoolFileEndpoints();
 app.MapInspectorEndpoints();
 app.MapDailyAbsencesEndpoints();
+app.MapPost("/api/v1/drafts/access", DraftAccessEndpoint.OpenAsync);
 app.MapWeeklyAbsenceEndpoints();
 app.MapImportStagingEndpoints();
 app.MapMassarRosterPreviewEndpoints();

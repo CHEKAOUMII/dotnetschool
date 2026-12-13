@@ -371,26 +371,30 @@ public sealed class TeacherEditorModalUiTests
             new PageRegistry(),
             FakeModuleAvailability.AllAvailable(),
             TestActorProvider.Admin());
-        navigation.RegisterFactory("teachers-editor", () => vm);
-        navigation.RegisterFactory("other-page", () => new object());
-        Assert.True(await navigation.NavigateAsync("teachers-editor"));
+        navigation.RegisterFactory("teachers-list", () => vm);
+        navigation.RegisterFactory("students-list", () => new object());
+        Assert.True(await navigation.NavigateAsync("teachers-list"));
         await vm.AddTeacherCommand.ExecuteAsync(null);
         TeacherEditorViewModel editor = Assert.IsType<TeacherEditorViewModel>(vm.Editor);
         editor.FullName = "تعديل غير محفوظ";
 
         Assert.True(vm.IsEditorOpen);
         Assert.True(((IDirtyAware)vm).IsDirty);
-        Assert.False(await navigation.NavigateAsync("other-page"));
-        Assert.Equal("teachers-editor", navigation.CurrentPageId);
+        Assert.False(await navigation.NavigateAsync("students-list"));
+        Assert.Equal("teachers-list", navigation.CurrentPageId);
         Assert.Same(vm, navigation.CurrentViewModel);
         Assert.Equal(1, messages.ConfirmCalls);
         Assert.Equal(new ResxLocalizer().GetString("Nav.UnsavedMessage"), messages.LastRequest?.Message);
 
         editor.CloseCommand.Execute(null);
-
+        Assert.True(vm.IsEditorOpen);
+        Assert.True(editor.IsDirty);
+        Assert.Equal(2, messages.ConfirmCalls);
+        messages.ConfirmAnswer = true;
+        editor.CloseCommand.Execute(null);
         Assert.False(((IDirtyAware)vm).IsDirty);
         Assert.True(await navigation.CanLeaveAsync());
-        Assert.Equal(1, messages.ConfirmCalls);
+        Assert.Equal(3, messages.ConfirmCalls);
     }
 
     [Fact]

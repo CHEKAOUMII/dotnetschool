@@ -8,7 +8,7 @@
                    Subtitle="تصحيح المعاملات وعدد الفروض والنسب محليًا مع الاحتفاظ بالقيمة الرسمية مرجعًا"
                    Badge="{Binding ContextBadge}">
     <ui:PageScaffold.Actions>
-      <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+      <WrapPanel VerticalAlignment="Center">
         <Button Style="{StaticResource Ui.Button.Toolbar}"
                 Content="تحميل"
                 Command="{Binding LoadCommand}"
@@ -24,7 +24,7 @@
                 Margin="8,0,0,0"
                 Visibility="{Binding HasSectionError, Converter={StaticResource Ui.BoolToVisibility}}"
                 AutomationProperties.Name="إعادة محاولة تبويب المعطيات المرجعية" />
-      </StackPanel>
+      </WrapPanel>
     </ui:PageScaffold.Actions>
 
     <ui:StateView Mode="Overlay"

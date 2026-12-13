@@ -42,11 +42,12 @@ public sealed class PilotMassarRosterPreviewViewModel : PageViewModel
     private string _fileName = string.Empty;
     private MassarRosterStagedPreviewResponse? _review;
     private string? _failureMessage;
-    private string? _commitSuccessMessage;
+    private ImportCommitResult? _commitResult;
     private bool _isCommitted;
     private bool _changesConfirmed;
     private bool _isCommitting;
-    private string? _pendingCommitOperationId;
+    private readonly PilotImportCommitCoordinator _commitCoordinator = new();
+    private bool _isCommitOutcomeUncertain;
     private PilotSessionState.RequestScope? _activeScope;
     private CancellationTokenSource? _previewCancellation;
     private bool _disposed;
@@ -101,9 +102,10 @@ public sealed class PilotMassarRosterPreviewViewModel : PageViewModel
         {
             if (SetProperty(ref _review, value))
             {
-                _pendingCommitOperationId = null;
+                _commitCoordinator.ClearPending();
+                IsCommitOutcomeUncertain = false;
                 IsCommitted = false;
-                CommitSuccessMessage = null;
+                CommitResult = null;
                 ChangesConfirmed = false;
                 OnPropertyChanged(nameof(IsConfirmationRequired));
                 OnPropertyChanged(nameof(ConfirmationText));
@@ -114,7 +116,21 @@ public sealed class PilotMassarRosterPreviewViewModel : PageViewModel
     }
 
     public string? FailureMessage { get => _failureMessage; private set => SetProperty(ref _failureMessage, value); }
-    public string? CommitSuccessMessage { get => _commitSuccessMessage; private set => SetProperty(ref _commitSuccessMessage, value); }
+    public ImportCommitResult? CommitResult
+    {
+        get => _commitResult;
+        private set
+        {
+            if (SetProperty(ref _commitResult, value))
+            {
+                OnPropertyChanged(nameof(CommitSuccessMessage));
+            }
+        }
+    }
+
+    public string? CommitSuccessMessage => CommitResult is { } result
+        ? ImportReportBuilder.CompletionMessage(result, _localizer)
+        : null;
 
     public bool IsCommitted
     {
@@ -136,11 +152,22 @@ public sealed class PilotMassarRosterPreviewViewModel : PageViewModel
         {
             if (SetProperty(ref _changesConfirmed, value))
             {
-                _pendingCommitOperationId = null;
+                // A changed confirmation is changed input: never replay the
+                // pending operation id for it.
+                _commitCoordinator.ClearPending();
+                IsCommitOutcomeUncertain = false;
                 OnPropertyChanged(nameof(CanCommit));
                 _commitCommand.NotifyCanExecuteChanged();
             }
         }
+    }
+
+    public string UncertainCommitMessage => _localizer.GetString("Import_OutcomeUncertain");
+
+    public bool IsCommitOutcomeUncertain
+    {
+        get => _isCommitOutcomeUncertain;
+        private set => SetProperty(ref _isCommitOutcomeUncertain, value);
     }
 
     public bool IsConfirmationRequired =>
@@ -369,7 +396,16 @@ public sealed class PilotMassarRosterPreviewViewModel : PageViewModel
         _isCommitting = true;
         OnPropertyChanged(nameof(BusyText));
         using CancellationTokenSource linked = CancellationTokenSource.CreateLinkedTokenSource(ct, PageToken);
-        string operationId = _pendingCommitOperationId ??= Guid.NewGuid().ToString("N");
+        string operationId = _commitCoordinator.GetOrCreateOperationId(
+            PilotImportCommitCoordinator.Fingerprint(
+                review.StageToken,
+                review.UploadId,
+                ChangesConfirmed ? "1" : "0",
+                review.SchoolYear,
+                review.CycleCode,
+                captured.Token,
+                captured.CycleCode,
+                captured.SchoolYear));
         try
         {
             MassarRosterStagedCommitRequest request = new(
@@ -390,25 +426,36 @@ public sealed class PilotMassarRosterPreviewViewModel : PageViewModel
 
             if (outcome.Commit is { } commit)
             {
-                _pendingCommitOperationId = null;
+                _commitCoordinator.MarkDefinitiveOutcome();
+                IsCommitOutcomeUncertain = false;
                 IsCommitted = true;
-                CommitSuccessMessage = $"تم اعتماد المعاينة وحفظ {commit.Result.CommittedRows} سجل(اً) بنجاح.";
+                CommitResult = commit.Result;
                 _prompts?.Toast(_localizer.GetString("Import_Committed"));
                 return;
             }
 
             if (outcome.Failure is { } failure)
             {
-                _pendingCommitOperationId = null;
+                // An outcome the server could not decide retains the
+                // operation id for a manual replay.
+                PilotCommitFailureDisposition disposition =
+                    _commitCoordinator.ApplyFailureOutcome(failure.OutcomeConfirmed);
+                IsCommitOutcomeUncertain = disposition == PilotCommitFailureDisposition.RetainedUncertain;
                 FailureMessage = FormatImportFailure(failure);
                 _prompts?.Toast(FailureMessage, isError: true);
             }
         }
-        catch (OperationCanceledException) when (linked.IsCancellationRequested)
+        catch (OperationCanceledException ex) when (linked.IsCancellationRequested)
         {
+            // The server may already have committed: retain the identity.
+            PilotCommitFailureDisposition disposition =
+                _commitCoordinator.ApplyException(ex);
+            IsCommitOutcomeUncertain = disposition == PilotCommitFailureDisposition.RetainedUncertain;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException ex)
         {
+            PilotCommitFailureDisposition disposition = _commitCoordinator.ApplyException(ex);
+            IsCommitOutcomeUncertain = disposition == PilotCommitFailureDisposition.RetainedUncertain;
             FailureMessage = _localizer.GetString("Import_Error_PREVIEW_TIMEOUT");
         }
         catch (Exception) when (linked.IsCancellationRequested)
@@ -416,16 +463,20 @@ public sealed class PilotMassarRosterPreviewViewModel : PageViewModel
         }
         catch (Pencil2ApiException apiEx)
         {
-            if ((int)apiEx.StatusCode is >= 400 and < 500)
-            {
-                _pendingCommitOperationId = null;
-            }
+            // Shared runner classification: retryable failures (5xx, 408,
+            // 409 OPERATION_IN_FLIGHT, DB_BUSY) retain the operation id as
+            // uncertain; payload mismatch and permanent failures clear it.
+            PilotCommitFailureDisposition disposition = _commitCoordinator.ApplyException(apiEx);
+            IsCommitOutcomeUncertain = disposition == PilotCommitFailureDisposition.RetainedUncertain;
 
             FailureMessage = FormatApiError(apiEx);
             _prompts?.Toast(FailureMessage, isError: true);
         }
         catch (Exception ex)
         {
+            PilotCommitFailureDisposition disposition =
+                _commitCoordinator.ApplyException(ex);
+            IsCommitOutcomeUncertain = disposition == PilotCommitFailureDisposition.RetainedUncertain;
             UserError error = DescribeError(ex);
             FailureMessage = error.Message;
             _prompts?.Toast(error.Message, isError: true);

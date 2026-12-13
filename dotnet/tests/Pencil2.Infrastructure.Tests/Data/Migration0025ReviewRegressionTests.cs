@@ -51,6 +51,15 @@ public sealed class Migration0025ReviewRegressionTests
                     "SELECT COUNT(*) FROM audit_log WHERE entity_type = 'UserAccount' AND (before_json LIKE '%not-a-supported-password-hash%' OR after_json LIKE '%not-a-supported-password-hash%');"));
             }
 
+            // Continue to the current schema: the ADR 0004 migration maps the
+            // legacy admin accounts to directeur and backfills full_name.
+            await using (Pencil2DbContext latest = factory.CreateDbContext())
+            {
+                await latest.GetService<IMigrator>().MigrateAsync();
+                Assert.Equal("directeur", await ScalarAsync(latest, "SELECT role FROM users WHERE id = 2;"));
+                Assert.Equal("admin", await ScalarAsync(latest, "SELECT full_name FROM users WHERE id = 2;"));
+            }
+
             var store = new EfUserCredentialStore(factory, TimeProvider.System);
             var login = new LoginService(new PasswordHasher(), store, new SessionContext(), TimeProvider.System);
             LoginResult result = await login.LoginAsync("ADMIN", password);
@@ -58,6 +67,7 @@ public sealed class Migration0025ReviewRegressionTests
             Assert.True(result.Succeeded);
             Assert.NotNull(result.User);
             Assert.Equal(2L, result.User!.Id);
+            Assert.Equal("directeur", result.User.Role);
         }
         finally
         {

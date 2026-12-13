@@ -196,13 +196,13 @@ public sealed class ExamPaperTrackingServiceTests
         ]);
 
         // Viewer cannot write
-        ExamPaperTrackingService viewerService = CreateService(repo, rules, role: Roles.Viewer);
+        ExamPaperTrackingService viewerService = CreateService(repo, rules, role: Roles.Specialiste);
         Assert.True(viewerService.EvaluateWriteAccess(SchoolYear).IsRefused);
         await Assert.ThrowsAsync<AuthorizationException>(() =>
             viewerService.RecordReceiptAsync(new RecordExamPaperReceiptRequest(SchoolYear, "1", "1AC-1", "MATH", 10, 1)));
 
         // Closed year blocks write even for Principal
-        ExamPaperTrackingService closedYearService = CreateService(repo, rules, role: Roles.Principal, isClosed: true);
+        ExamPaperTrackingService closedYearService = CreateService(repo, rules, role: Roles.Directeur, isClosed: true);
         AcademicWriteDecision decision = closedYearService.EvaluateWriteAccess(SchoolYear);
         Assert.True(decision.IsRefused);
         Assert.Equal(AcademicWriteGuardErrorCodes.YearClosed, decision.Code);
@@ -210,7 +210,7 @@ public sealed class ExamPaperTrackingServiceTests
             closedYearService.RecordReceiptAsync(new RecordExamPaperReceiptRequest(SchoolYear, "1", "1AC-1", "MATH", 10, 1)));
 
         // Open year Principal: cannot record exam 3 (NotRequired) and cannot correct without reason
-        ExamPaperTrackingService principalService = CreateService(repo, rules, role: Roles.Principal);
+        ExamPaperTrackingService principalService = CreateService(repo, rules, role: Roles.Directeur);
         BusinessRuleException notReqEx = await Assert.ThrowsAsync<BusinessRuleException>(() =>
             principalService.RecordReceiptAsync(new RecordExamPaperReceiptRequest(SchoolYear, "1", "1AC-1", "MATH", 10, 3)));
         Assert.Equal(ExamPaperTrackingErrorCodes.InvalidExamNumber, notReqEx.Code);
@@ -244,12 +244,12 @@ public sealed class ExamPaperTrackingServiceTests
         ]);
 
         // Teacher cannot view exam-paper-tracking page
-        ExamPaperTrackingService teacherService = CreateService(repo, rules, role: Roles.Teacher);
+        ExamPaperTrackingService teacherService = CreateService(repo, rules, role: Roles.Specialiste);
         await Assert.ThrowsAsync<AuthorizationException>(() =>
             teacherService.LoadAsync(new ExamPaperTrackingFilter(SchoolYear, Cycle, "1")));
 
         // Cross-cycle read is rejected
-        ExamPaperTrackingService principalService = CreateService(repo, rules, role: Roles.Principal);
+        ExamPaperTrackingService principalService = CreateService(repo, rules, role: Roles.Directeur);
         BusinessRuleException cycleEx = await Assert.ThrowsAsync<BusinessRuleException>(() =>
             principalService.LoadAsync(new ExamPaperTrackingFilter(SchoolYear, CycleCodes.Qualifiant, "1")));
         Assert.Equal("CYCLE_SCOPE_MISMATCH", cycleEx.Code);
@@ -269,7 +269,7 @@ public sealed class ExamPaperTrackingServiceTests
     private static ExamPaperTrackingService CreateService(
         InMemoryReceiptRepo repo,
         FakeRuleStore rules,
-        string role = Roles.Principal,
+        string role = Roles.Directeur,
         bool isClosed = false)
     {
         var clock = new FixedSchoolClock();

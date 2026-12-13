@@ -21,9 +21,10 @@ public sealed class OrientationWorkflowTests
     public async Task SaveChoicesAndApproveRespectPermissionsAndClosedYear()
     {
         var repo = new InMemoryOrientationRepo();
-        var specialistActor = new ActorContext(2, Collegial, new HashSet<string> { Roles.EducationalSpecialist }, "specialist");
-        var principalActor = new ActorContext(1, Collegial, new HashSet<string> { Roles.Principal }, "principal");
-        var viewerActor = new ActorContext(3, Collegial, new HashSet<string> { Roles.Viewer }, "viewer");
+        // Surveillant saves choices (OrientationWrite) but cannot approve (no OrientationApprove).
+        var specialistActor = new ActorContext(2, Collegial, new HashSet<string> { Roles.Surveillant }, "surveillant");
+        var principalActor = new ActorContext(1, Collegial, new HashSet<string> { Roles.Directeur }, "principal");
+        var viewerActor = new ActorContext(3, Collegial, new HashSet<string> { Roles.Specialiste }, "viewer");
 
         var clock = new FixedClock(new DateTimeOffset(2026, 11, 20, 12, 0, 0, TimeSpan.Zero));
         var openSnapshot = new ClosedYearSnapshot();
@@ -34,7 +35,7 @@ public sealed class OrientationWorkflowTests
         await Assert.ThrowsAsync<AuthorizationException>(() => viewerSvc.SaveChoicesAsync(
             new SaveOrientationChoicesRequest("S1", OpenYear, "3APIC", [new OrientationChoiceEntry(1, "TCS", CurrentSchool)])));
 
-        // EducationalSpecialist can save choices in open year, but cannot approve decisions.
+        // Surveillant can save choices in open year, but cannot approve decisions.
         var specialistSvc = new OrientationService(repo, new StubActorProvider(specialistActor), new AcademicWriteGuard(new StubActorProvider(specialistActor), openSnapshot, clock), clock: clock);
         OrientationOperationOutcome saved = await specialistSvc.SaveChoicesAsync(
             new SaveOrientationChoicesRequest("S1", OpenYear, "3APIC", [new OrientationChoiceEntry(1, "TCS", "ثانوية النهضة")]));
@@ -87,7 +88,7 @@ public sealed class OrientationWorkflowTests
     public async Task PreviewAndApplyProtectApprovedAndDetectConflicts()
     {
         var repo = new InMemoryOrientationRepo();
-        var principalActor = new ActorContext(1, Collegial, new HashSet<string> { Roles.Principal }, "principal");
+        var principalActor = new ActorContext(1, Collegial, new HashSet<string> { Roles.Directeur }, "principal");
         var provider = new StubActorProvider(principalActor);
         var service = new OrientationService(repo, provider, new AcademicWriteGuard(provider, new ClosedYearSnapshot()));
 
@@ -138,7 +139,7 @@ public sealed class OrientationWorkflowTests
     public async Task FiltersAndSummaryStayConsistent()
     {
         var repo = new InMemoryOrientationRepo();
-        var principalActor = new ActorContext(1, Collegial, new HashSet<string> { Roles.Principal }, "principal");
+        var principalActor = new ActorContext(1, Collegial, new HashSet<string> { Roles.Directeur }, "principal");
         var provider = new StubActorProvider(principalActor);
         var service = new OrientationService(repo, provider, new AcademicWriteGuard(provider, new ClosedYearSnapshot()));
 

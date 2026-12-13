@@ -1214,7 +1214,7 @@ public sealed class HistoricalRulePackageTests
 
     private sealed class Actor : ICorrectionSession
     {
-        public ActorContext Current { get; set; } = new(7, Cycle, new HashSet<string> { Roles.Principal }, "principal");
+        public ActorContext Current { get; set; } = new(7, Cycle, new HashSet<string> { Roles.Directeur }, "principal");
         public CorrectionSessionStamp CorrectionStamp { get; set; } = new(1, 1, HistoryYear);
     }
 

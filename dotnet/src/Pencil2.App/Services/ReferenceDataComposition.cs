@@ -53,7 +53,7 @@ public static class ReferenceDataComposition
 }
 
 /// <summary>
-/// Reference-data writes are limited to admin, principal and developer (Task 7/12).
+/// Reference-data writes are limited to the Directeur.
 /// The single rule lives in <see cref="AccessPolicy"/>; before login nobody may write.
 /// </summary>
 public sealed class SessionRuleEditAuthorizer : IRuleEditAuthorizer

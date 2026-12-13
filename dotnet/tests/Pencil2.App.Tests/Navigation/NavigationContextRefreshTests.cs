@@ -54,15 +54,15 @@ public sealed class NavigationContextRefreshTests
             FakeModuleAvailability.AllAvailable(),
             TestActorProvider.Admin());
         int createdCount = 0;
-        nav.RegisterFactory("target", () => new TargetPage(++createdCount));
+        nav.RegisterFactory("students-list", () => new TargetPage(++createdCount));
 
-        await nav.NavigateAsync("target", "param1");
+        await nav.NavigateAsync("students-list", "param1");
         TargetPage first = Assert.IsType<TargetPage>(nav.CurrentViewModel);
         Assert.Equal(1, first.CreationId);
         Assert.Equal("param1", first.NavigationParameter);
 
         // Same page navigation (e.g. tab switch inside page) retains same instance
-        await nav.NavigateAsync("target", "param2");
+        await nav.NavigateAsync("students-list", "param2");
         TargetPage second = Assert.IsType<TargetPage>(nav.CurrentViewModel);
         Assert.Same(first, second);
         Assert.Equal(1, second.CreationId);
@@ -81,19 +81,19 @@ public sealed class NavigationContextRefreshTests
             FakeModuleAvailability.AllAvailable(),
             TestActorProvider.Admin());
         int createdCount = 0;
-        nav.RegisterFactory("target", () => new TargetPage(++createdCount));
+        nav.RegisterFactory("students-list", () => new TargetPage(++createdCount));
 
         string? navigatedPage = null;
         nav.Navigated += (_, id) => navigatedPage = id;
 
-        await nav.NavigateAsync("target", "preserved-student-request");
+        await nav.NavigateAsync("students-list", "preserved-student-request");
         TargetPage first = Assert.IsType<TargetPage>(nav.CurrentViewModel);
         Assert.Equal(1, first.CreationId);
 
         navigatedPage = null;
         bool refreshed = await nav.RefreshAsync();
         Assert.True(refreshed);
-        Assert.Equal("target", navigatedPage);
+        Assert.Equal("students-list", navigatedPage);
 
         TargetPage fresh = Assert.IsType<TargetPage>(nav.CurrentViewModel);
         Assert.NotSame(first, fresh);
@@ -113,9 +113,9 @@ public sealed class NavigationContextRefreshTests
             FakeModuleAvailability.AllAvailable(),
             TestActorProvider.Admin());
         int createdCount = 0;
-        nav.RegisterFactory("target", () => new TargetPage(++createdCount) { IsDirty = true });
+        nav.RegisterFactory("students-list", () => new TargetPage(++createdCount) { IsDirty = true });
 
-        await nav.NavigateAsync("target");
+        await nav.NavigateAsync("students-list");
         bool canLeave = await nav.CanLeaveAsync();
         Assert.False(canLeave);
         Assert.Equal(1, messages.ConfirmCalls);

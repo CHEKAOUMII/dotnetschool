@@ -57,7 +57,7 @@ public sealed class StudentReadSliceEndpointTests : IAsyncLifetime
         using HttpRequestMessage request = _open.CreateRequest(
             "/api/v1/students/dashboard-summary?schoolYear=" + Uri.EscapeDataString(Year),
             CycleCodes.Collegial,
-            Roles.Teacher);
+            Roles.Specialiste);
         using HttpResponseMessage response = await _open.Client.SendAsync(request);
         string body = await response.Content.ReadAsStringAsync();
 
@@ -92,7 +92,7 @@ public sealed class StudentReadSliceEndpointTests : IAsyncLifetime
         using HttpRequestMessage otherCycle = _open.CreateRequest(
             "/api/v1/students/dashboard-summary?schoolYear=" + Uri.EscapeDataString(Year),
             CycleCodes.Qualifiant,
-            Roles.Teacher);
+            Roles.Specialiste);
         using HttpResponseMessage otherResponse = await _open.Client.SendAsync(otherCycle);
         StudentDashboardSummaryResponse? otherSummary =
             await otherResponse.Content.ReadFromJsonAsync<StudentDashboardSummaryResponse>(JsonOptions);
@@ -110,7 +110,7 @@ public sealed class StudentReadSliceEndpointTests : IAsyncLifetime
             + Uri.EscapeDataString(StudentCode)
             + "&schoolYear="
             + Uri.EscapeDataString(Year);
-        using HttpRequestMessage request = _open.CreateRequest(path, CycleCodes.Collegial, Roles.Teacher);
+        using HttpRequestMessage request = _open.CreateRequest(path, CycleCodes.Collegial, Roles.Specialiste);
         using HttpResponseMessage response = await _open.Client.SendAsync(request);
         string body = await response.Content.ReadAsStringAsync();
 
@@ -140,7 +140,7 @@ public sealed class StudentReadSliceEndpointTests : IAsyncLifetime
             + "&schoolYear="
             + Uri.EscapeDataString(Year),
             CycleCodes.Collegial,
-            Roles.Teacher);
+            Roles.Specialiste);
         using HttpResponseMessage missingResponse = await _open.Client.SendAsync(missing);
         string missingBody = await missingResponse.Content.ReadAsStringAsync();
         StudentProfileOverviewResponse? hidden =
@@ -159,7 +159,7 @@ public sealed class StudentReadSliceEndpointTests : IAsyncLifetime
         using HttpRequestMessage mismatch = _open.CreateRequest(
             "/api/v1/students/dashboard-summary?schoolYear=" + Uri.EscapeDataString(PriorYear),
             CycleCodes.Collegial,
-            Roles.Teacher);
+            Roles.Specialiste);
         using HttpResponseMessage mismatchResponse = await _open.Client.SendAsync(mismatch);
         ApiErrorResponse? mismatchError = await mismatchResponse.Content.ReadFromJsonAsync<ApiErrorResponse>(JsonOptions);
         Assert.Equal(HttpStatusCode.BadRequest, mismatchResponse.StatusCode);
@@ -167,7 +167,7 @@ public sealed class StudentReadSliceEndpointTests : IAsyncLifetime
 
         using HttpRequestMessage noCycle = new(HttpMethod.Get, "/api/v1/students/profile-overview?studentCode=STU-READ-1&schoolYear=" + Uri.EscapeDataString(Year));
         noCycle.Headers.TryAddWithoutValidation(Pencil2HttpHeaders.SchoolYear, Year);
-        noCycle.Headers.TryAddWithoutValidation("X-Test-Role", Roles.Teacher);
+        noCycle.Headers.TryAddWithoutValidation("X-Test-Role", Roles.Specialiste);
         using HttpResponseMessage noCycleResponse = await _open.Client.SendAsync(noCycle);
         ApiErrorResponse? cycleError = await noCycleResponse.Content.ReadFromJsonAsync<ApiErrorResponse>(JsonOptions);
         Assert.Equal(HttpStatusCode.BadRequest, noCycleResponse.StatusCode);
@@ -175,25 +175,33 @@ public sealed class StudentReadSliceEndpointTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task PageAccessDeniesDashboardAndProfileWhenTheRoleIsNotGranted()
+    public async Task LegacyPageRowsAreInertAndRetiredRolesAreDenied()
     {
+        // The restricted host carries legacy rows denying Spécialiste on both
+        // pages; under the fixed matrix they must not restrict anything.
         using HttpRequestMessage dashboard = _restricted.CreateRequest(
             "/api/v1/students/dashboard-summary?schoolYear=" + Uri.EscapeDataString(Year),
             CycleCodes.Collegial,
-            Roles.Viewer);
+            Roles.Specialiste);
         using HttpResponseMessage dashboardResponse = await _restricted.Client.SendAsync(dashboard);
-        ApiErrorResponse? dashboardError = await dashboardResponse.Content.ReadFromJsonAsync<ApiErrorResponse>(JsonOptions);
-        Assert.Equal(HttpStatusCode.Forbidden, dashboardResponse.StatusCode);
-        Assert.Equal(AuthorizationErrorCodes.Forbidden, dashboardError?.Code);
+        Assert.Equal(HttpStatusCode.OK, dashboardResponse.StatusCode);
 
         using HttpRequestMessage profile = _restricted.CreateRequest(
             "/api/v1/students/profile-overview?studentCode=" + Uri.EscapeDataString(StudentCode) + "&schoolYear=" + Uri.EscapeDataString(Year),
             CycleCodes.Collegial,
-            Roles.Viewer);
+            Roles.Specialiste);
         using HttpResponseMessage profileResponse = await _restricted.Client.SendAsync(profile);
-        ApiErrorResponse? profileError = await profileResponse.Content.ReadFromJsonAsync<ApiErrorResponse>(JsonOptions);
-        Assert.Equal(HttpStatusCode.Forbidden, profileResponse.StatusCode);
-        Assert.Equal(AuthorizationErrorCodes.Forbidden, profileError?.Code);
+        Assert.Equal(HttpStatusCode.OK, profileResponse.StatusCode);
+
+        // A retired role slug ("viewer") is not a stored role and is denied.
+        using HttpRequestMessage retired = _restricted.CreateRequest(
+            "/api/v1/students/dashboard-summary?schoolYear=" + Uri.EscapeDataString(Year),
+            CycleCodes.Collegial,
+            "viewer");
+        using HttpResponseMessage retiredResponse = await _restricted.Client.SendAsync(retired);
+        ApiErrorResponse? retiredError = await retiredResponse.Content.ReadFromJsonAsync<ApiErrorResponse>(JsonOptions);
+        Assert.Equal(HttpStatusCode.Forbidden, retiredResponse.StatusCode);
+        Assert.Equal(AuthorizationErrorCodes.Forbidden, retiredError?.Code);
     }
 
     [Fact]
@@ -254,13 +262,13 @@ public sealed class StudentReadSliceEndpointTests : IAsyncLifetime
             {
                 ServerRequestContextAccessor accessor = context.RequestServices.GetRequiredService<ServerRequestContextAccessor>();
                 AmbientCurrentUser ambient = context.RequestServices.GetRequiredService<AmbientCurrentUser>();
-                string role = context.Request.Headers["X-Test-Role"].FirstOrDefault() ?? Roles.Teacher;
+                string role = context.Request.Headers["X-Test-Role"].FirstOrDefault() ?? Roles.Specialiste;
                 string? cycle = context.Request.Headers[Pencil2HttpHeaders.CycleCode].FirstOrDefault();
                 string? year = context.Request.Headers[Pencil2HttpHeaders.SchoolYear].FirstOrDefault();
                 OpaqueSessionRecord session = new(
                     "test",
                     1,
-                    "teacher",
+                    "synthetic-user",
                     null,
                     role,
                     [CycleCodes.Collegial, CycleCodes.Qualifiant],
@@ -268,7 +276,7 @@ public sealed class StudentReadSliceEndpointTests : IAsyncLifetime
                     DateTimeOffset.UtcNow,
                     DateTimeOffset.UtcNow.AddHours(1),
                     DateTimeOffset.UtcNow.AddHours(1));
-                using IDisposable userScope = ambient.BeginScope(new RequestCurrentUser(1, "teacher"));
+                using IDisposable userScope = ambient.BeginScope(new RequestCurrentUser(1, "synthetic-user"));
                 using IDisposable requestScope = accessor.BeginScope(new ServerRequestContext(session, cycle, year, null));
                 await next(context);
             });
@@ -353,9 +361,10 @@ public sealed class StudentReadSliceEndpointTests : IAsyncLifetime
             });
             if (restrictPages)
             {
+                // Legacy rows denying Spécialiste: inert history under ADR 0004.
                 db.PageRoleAccess.AddRange(
-                    new PageRoleAccessRow { PageKey = StudentReadSliceEndpoints.DashboardPageKey, Role = Roles.Principal, Allowed = true },
-                    new PageRoleAccessRow { PageKey = StudentReadSliceEndpoints.ProfilePageKey, Role = Roles.Principal, Allowed = true });
+                    new PageRoleAccessRow { PageKey = StudentReadSliceEndpoints.DashboardPageKey, Role = Roles.Specialiste, Allowed = false },
+                    new PageRoleAccessRow { PageKey = StudentReadSliceEndpoints.ProfilePageKey, Role = Roles.Specialiste, Allowed = false });
             }
 
             await db.SaveChangesAsync();

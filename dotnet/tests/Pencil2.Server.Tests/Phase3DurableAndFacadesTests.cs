@@ -69,23 +69,25 @@ public sealed class Phase3DurableAndFacadesTests(Pencil2ServerTestFactory factor
         Assert.NotEmpty(bootstrap.AllowedPages);
         Assert.Contains("SchoolSettingsWrite", bootstrap.GrantedCapabilities);
         Assert.Contains("YearReopen", bootstrap.GrantedCapabilities);
-        Assert.DoesNotContain("UserAdmin", bootstrap.GrantedCapabilities);
+        // The factory "principal" account is now the Directeur, sole UserAdmin holder.
+        Assert.Contains("UserAdmin", bootstrap.GrantedCapabilities);
 
         long versionBefore = bootstrap.ConfigVersion;
 
-        // Principal lacks UserAdmin capability -> revoke-sessions must return 403 Forbidden.
+        // The Censeur lacks UserAdmin -> revoke-sessions must return 403 Forbidden.
         using (HttpRequestMessage forbiddenRevoke = CreateAuthedRequest(
             HttpMethod.Post,
             $"/api/v1/admin/users/{_factory.SupervisorUserId}/revoke-sessions",
-            principalLogin.SessionToken,
+            supervisorLogin.SessionToken,
             CycleCodes.Collegial,
             _factory.CurrentSchoolYear))
-        using (HttpResponseMessage forbiddenRes = await principalHttp.SendAsync(forbiddenRevoke))
         {
+            forbiddenRevoke.Headers.Add(Pencil2HttpHeaders.OperationId, Guid.NewGuid().ToString("N"));
+            using HttpResponseMessage forbiddenRes = await supervisorHttp.SendAsync(forbiddenRevoke);
             Assert.Equal(HttpStatusCode.Forbidden, forbiddenRes.StatusCode);
         }
 
-        // Seed an Admin account (who holds Capability.UserAdmin) and revoke all sessions for supervisor.
+        // Seed a second Directeur account (username preserved) and revoke all sessions for supervisor.
         string adminUserName = $"sysadmin-{Guid.NewGuid():N}";
         await using (Pencil2DbContext db = _factory.CreateUnguardedDbContext())
         {
@@ -93,9 +95,10 @@ public sealed class Phase3DurableAndFacadesTests(Pencil2ServerTestFactory factor
             db.Users.Add(new UserAccount
             {
                 Name = adminUserName,
+                FullName = adminUserName,
                 Email = $"{adminUserName}@pencil2.test",
                 PasswordHash = hasher.Hash(Pencil2ServerTestFactory.TestPassword),
-                Role = Roles.Admin,
+                Role = Roles.Directeur,
                 Disabled = false,
                 MustChangePassword = false,
                 CreatedAt = DateTime.UtcNow,
@@ -115,6 +118,7 @@ public sealed class Phase3DurableAndFacadesTests(Pencil2ServerTestFactory factor
             adminLogin.SessionToken,
             CycleCodes.Collegial,
             _factory.CurrentSchoolYear);
+        revokeReq.Headers.Add(Pencil2HttpHeaders.OperationId, Guid.NewGuid().ToString("N"));
         using HttpResponseMessage revokeRes = await adminHttp.SendAsync(revokeReq);
         Assert.Equal(HttpStatusCode.OK, revokeRes.StatusCode);
         RevokeUserSessionsResponse? revoked = await revokeRes.Content.ReadFromJsonAsync<RevokeUserSessionsResponse>();

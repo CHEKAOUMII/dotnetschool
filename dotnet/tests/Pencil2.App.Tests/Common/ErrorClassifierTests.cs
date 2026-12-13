@@ -7,6 +7,7 @@ using Pencil2.App.Common.Errors;
 using Pencil2.App.Services;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
+using Pencil2.Application.SettingsMin;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Students;
 using Pencil2.Infrastructure.Data.Lookups;
@@ -60,7 +61,7 @@ public sealed class ErrorClassifierTests
     {
         new StudentValidationException("invalid student"),
         new AuthorizationException(AuthorizationErrorCodes.Forbidden, "forbidden"),
-        new CycleAccess.CycleAccessException(CycleAccess.ErrorCodes.Forbidden, "forbidden cycle"),
+        new UserAdminException(UserAdminException.UserNotFoundCode, "user missing"),
         new AbsenceValidationException("invalid absence"),
         new ModuleNotAvailableException("IPort"),
         new BusinessRuleException("rule violation"),

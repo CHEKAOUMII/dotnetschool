@@ -78,8 +78,9 @@ public static class TimetableAndImportExtrasEndpoints
             return error!;
         }
 
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, accessor.Current!.Session.Role, TimetablePageId, ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            accessor.Current!.Session.Role,
+            TimetablePageId);
         TimetableDataRow? row = await store.GetAsync(resolvedYear, cycleCode, ct).ConfigureAwait(false);
         return row is null ? Results.NotFound() : Results.Ok(ToDto(row));
     }
@@ -103,8 +104,9 @@ public static class TimetableAndImportExtrasEndpoints
             return error!;
         }
 
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, accessor.Current!.Session.Role, TimetablePageId, ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            accessor.Current!.Session.Role,
+            TimetablePageId);
         IReadOnlyList<TimetableDataRow> rows = await store
             .ListByYearAndCycleAsync(resolvedYear, cycleCode, ct)
             .ConfigureAwait(false);
@@ -139,8 +141,9 @@ public static class TimetableAndImportExtrasEndpoints
         }
 
         ServerRequestContext requestContext = accessor.Current!;
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContext.Session.Role, TimetablePageId, ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContext.Session.Role,
+            TimetablePageId);
         await writeGuard.EnsureWritableAsync(resolvedYear, Capability.TimetableWrite, ct).ConfigureAwait(false);
         Func<IResult, CancellationToken, Task> writeOutcome = RequireOutcomeWriter(requestContext);
 
@@ -179,8 +182,9 @@ public static class TimetableAndImportExtrasEndpoints
         }
 
         ServerRequestContext requestContext = accessor.Current!;
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContext.Session.Role, TimetablePageId, ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContext.Session.Role,
+            TimetablePageId);
         await writeGuard.EnsureWritableAsync(resolvedYear, Capability.TimetableWrite, ct).ConfigureAwait(false);
         Func<IResult, CancellationToken, Task> writeOutcome = RequireOutcomeWriter(requestContext);
 
@@ -225,8 +229,9 @@ public static class TimetableAndImportExtrasEndpoints
         }
 
         ServerRequestContext requestContext = accessor.Current!;
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContext.Session.Role, TimetablePageId, ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContext.Session.Role,
+            TimetablePageId);
         await writeGuard.EnsureWritableAsync(
             resolvedYear, Capability.TimetableWrite, ct).ConfigureAwait(false);
         Func<IResult, CancellationToken, Task> writeOutcome = RequireOutcomeWriter(requestContext);
@@ -294,8 +299,9 @@ public static class TimetableAndImportExtrasEndpoints
         }
 
         ServerRequestContext requestContext = accessor.Current!;
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContext.Session.Role, ImportCenterPageId, ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContext.Session.Role,
+            ImportCenterPageId);
         await writeGuard.EnsureWritableAsync(schoolYear, Capability.ImportWrite, ct).ConfigureAwait(false);
         Func<IResult, CancellationToken, Task> writeOutcome = RequireOutcomeWriter(requestContext);
 
@@ -390,8 +396,9 @@ public static class TimetableAndImportExtrasEndpoints
         }
 
         ServerRequestContext requestContext = accessor.Current!;
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, requestContext.Session.Role, ImportCenterPageId, ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            requestContext.Session.Role,
+            ImportCenterPageId);
         await writeGuard.EnsureWritableAsync(resolvedYear, Capability.ImportWrite, ct).ConfigureAwait(false);
         Func<IResult, CancellationToken, Task> writeOutcome = RequireOutcomeWriter(requestContext);
 
@@ -412,8 +419,9 @@ public static class TimetableAndImportExtrasEndpoints
     {
         ServerRequestContext context = accessor.Current
             ?? throw new AuthorizationException(AuthorizationErrorCodes.AuthRequired, "Authentication is required.");
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory, context.Session.Role, ImportCenterPageId, ct).ConfigureAwait(false);
+        ServerPageAccessGuard.RequirePageAccess(
+            context.Session.Role,
+            ImportCenterPageId);
     }
 
     private static Func<IResult, CancellationToken, Task> RequireOutcomeWriter(ServerRequestContext context) =>

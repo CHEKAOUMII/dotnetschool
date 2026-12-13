@@ -13,8 +13,10 @@ using Pencil2.Server.Security;
 namespace Pencil2.Server.Endpoints;
 
 /// <summary>
-/// Read-only correspondence listing endpoint scoped by page access, active education cycle,
-/// session school year, and authoritative correspondence record queries.
+/// Parent absence-letter endpoints: a read-only listing scoped by page access, active
+/// education cycle, session school year and authoritative record queries, plus the
+/// single, batch and print-status writes gated by <see cref="Capability.AbsenceLettersWrite"/>.
+/// School-file correspondence stays on its own endpoints and capability.
 /// Parent wires this via <c>app.MapCorrespondenceEndpoints()</c> in <c>Program.cs</c>.
 /// </summary>
 public static class CorrespondenceEndpoints
@@ -29,16 +31,16 @@ public static class CorrespondenceEndpoints
         RouteGroupBuilder group = app.MapGroup("/api/v1/correspondence");
         group.MapGet("/letters", ListLettersAsync);
         group.MapPost("/letters", SaveLetterAsync)
-            .WithMetadata(new IdempotencyMetadata("correspondence.save", Capability.CorrespondenceWrite, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("correspondence.save", Capability.AbsenceLettersWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/letters/batch", SaveBatchAsync)
-            .WithMetadata(new IdempotencyMetadata("correspondence.save-batch", Capability.CorrespondenceWrite, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("correspondence.save-batch", Capability.AbsenceLettersWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/letters/{id:long}/mark-printed", MarkPrintedAsync)
-            .WithMetadata(new IdempotencyMetadata("correspondence.mark-printed", Capability.CorrespondenceWrite, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("correspondence.mark-printed", Capability.AbsenceLettersWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         group.MapPost("/letters/mark-printed-batch", MarkPrintedBatchAsync)
-            .WithMetadata(new IdempotencyMetadata("correspondence.mark-printed-batch", Capability.CorrespondenceWrite, IdempotencyTransactionMode.AfterHandler))
+            .WithMetadata(new IdempotencyMetadata("correspondence.mark-printed-batch", Capability.AbsenceLettersWrite, IdempotencyTransactionMode.Filter))
             .AddEndpointFilter<IdempotencyEndpointFilter>();
         return group;
     }
@@ -56,11 +58,9 @@ public static class CorrespondenceEndpoints
         CancellationToken ct)
     {
         ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
-        await ServerPageAccessGuard.RequirePageAccessAsync(
-            dbFactory,
+        ServerPageAccessGuard.RequirePageAccess(
             requestContext.Session.Role,
-            CorrespondencePageKey,
-            ct).ConfigureAwait(false);
+            CorrespondencePageKey);
 
         if (string.IsNullOrWhiteSpace(requestContext.SelectedSchoolYear))
         {
@@ -139,7 +139,10 @@ public static class CorrespondenceEndpoints
     {
         ArgumentNullException.ThrowIfNull(letter);
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            requestContextAccessor, dbFactory, letter.SchoolYear, CorrespondencePageKey, ct).ConfigureAwait(false);
+            requestContextAccessor,
+            letter.SchoolYear,
+            CorrespondencePageKey,
+            ct).ConfigureAwait(false);
         letter.SchoolYear = context.SelectedSchoolYear!;
         letter.CycleCode = context.ActiveCycleCode!;
         long id = await correspondenceService.SaveAsync(letter, ct).ConfigureAwait(false);
@@ -158,7 +161,10 @@ public static class CorrespondenceEndpoints
             ? letters[0].SchoolYear
             : requestContextAccessor.Current?.SelectedSchoolYear ?? string.Empty;
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            requestContextAccessor, dbFactory, year, CorrespondencePageKey, ct).ConfigureAwait(false);
+            requestContextAccessor,
+            year,
+            CorrespondencePageKey,
+            ct).ConfigureAwait(false);
         foreach (CorrespondenceLetter letter in letters)
         {
             letter.SchoolYear = context.SelectedSchoolYear!;
@@ -178,7 +184,10 @@ public static class CorrespondenceEndpoints
         CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            requestContextAccessor, dbFactory, schoolYear, CorrespondencePageKey, ct).ConfigureAwait(false);
+            requestContextAccessor,
+            schoolYear,
+            CorrespondencePageKey,
+            ct).ConfigureAwait(false);
         await correspondenceService.MarkPrintedAsync(
             id, context.SelectedSchoolYear!, ct).ConfigureAwait(false);
         return Results.Ok(true);
@@ -193,7 +202,10 @@ public static class CorrespondenceEndpoints
     {
         ArgumentNullException.ThrowIfNull(request);
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            requestContextAccessor, dbFactory, request.SchoolYear, CorrespondencePageKey, ct).ConfigureAwait(false);
+            requestContextAccessor,
+            request.SchoolYear,
+            CorrespondencePageKey,
+            ct).ConfigureAwait(false);
         await correspondenceService.MarkPrintedBatchAsync(
             request.Ids, context.SelectedSchoolYear!, ct).ConfigureAwait(false);
         return Results.Ok(true);

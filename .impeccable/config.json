@@ -29,6 +29,15 @@
         ],
         "createdAt": "2026-11-29T23:48:38.623Z",
         "reason": "User confirmed the default Diagram Design style, which specifies Geist for component names."
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "dotnet/src/Pencil2.Server/Monitoring/Web/dashboard.html"
+        ],
+        "createdAt": "2026-12-12T13:17:27.301Z",
+        "reason": "Codex review: detector cannot resolve server route /monitor/styles.css on disk. With that stylesheet loaded the type scan is clean. Rendered at 390 and 1366px, body 17px, h2 21.6px, h1 28-36px."
       }
     ]
   }

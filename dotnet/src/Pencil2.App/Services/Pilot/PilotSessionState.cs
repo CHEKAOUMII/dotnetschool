@@ -32,6 +32,12 @@ public sealed class PilotSessionState : IDisposable
     private long _lastConfigVersion;
     private int _expiryNotified;
     private bool _disposed;
+    private OfficeMeasurements? _measurements;
+
+    internal OfficeMeasurements? Measurements
+    {
+        get { lock (_sync) { return _measurements; } }
+    }
 
     public PilotSessionState(
         ServerPilotOptions options,
@@ -56,6 +62,8 @@ public sealed class PilotSessionState : IDisposable
             _serverBaseUri = initialUri;
         }
     }
+
+    internal string? DraftDirectory { get; init; }
 
     public bool IsPilotMode => _options.Enabled;
 
@@ -268,6 +276,39 @@ public sealed class PilotSessionState : IDisposable
             .LoginAsync(new LoginRequest(userName.Trim(), password), ct)
             .ConfigureAwait(false);
 
+        return ApplyLoginResponse(serverUri, client, response);
+    }
+
+    /// <summary>
+    /// Establishes the shell session from a <see cref="LoginResponse"/> the
+    /// server already issued, without a second sign-in. Used after a forced
+    /// (temporary-password) change: the change response carries the one usable
+    /// session, and signing in again would mint a duplicate.
+    /// </summary>
+    public LoginResponse CompleteLoginAsync(Uri serverUri, LoginResponse response)
+    {
+        ArgumentNullException.ThrowIfNull(serverUri);
+        ArgumentNullException.ThrowIfNull(response);
+
+        if (!_options.IsAuthorizedServerUri(serverUri)
+            || !ServerPilotOptions.TryValidateAuthorizedBaseUrl(
+                serverUri.AbsoluteUri, _options, out Uri? authorizedUri, out _)
+            || authorizedUri is null)
+        {
+            throw new BusinessRuleException(
+                "عنوان الخادم غير مصرح به.",
+                "Pilot.ServerUrlNotAuthorized");
+        }
+
+        IPencil2PilotClient client = GetOrCreateClient(authorizedUri);
+        client.SessionToken = response.SessionToken;
+        client.SetDestination(null, null);
+
+        return ApplyLoginResponse(authorizedUri, client, response);
+    }
+
+    private LoginResponse ApplyLoginResponse(Uri serverUri, IPencil2PilotClient client, LoginResponse response)
+    {
         // M3: a 200 OK carrying MustChangePassword must not establish a shell session;
         // route through the temporary-password change flow instead.
         if (response.Session.MustChangePassword)
@@ -280,7 +321,14 @@ public sealed class PilotSessionState : IDisposable
                 "Password change required.");
         }
 
-        string resolvedRole = Roles.ResolveRole(response.Session.Role);
+        // ADR 0004: only the four stored roles may hold a session. Anything else
+        // (blank, unknown, retired or internal) fails closed at sign-in.
+        string resolvedRole = Roles.Normalize(response.Session.Role)
+            ?? throw new Pencil2ApiException(
+                HttpStatusCode.Forbidden,
+                "INVALID_ROLE",
+                "الدور غير صالح.");
+
         SessionUser user = new(
             response.Session.UserId,
             response.Session.UserName,
@@ -298,6 +346,20 @@ public sealed class PilotSessionState : IDisposable
             Interlocked.Exchange(ref _lastConfigVersion, response.Session.ConfigVersion);
             Interlocked.Exchange(ref _expiryNotified, 0);
             _sessionContext.SignIn(user);
+            _measurements?.Dispose();
+            _measurements = null;
+            if (_options.Enabled && response.OfficeTelemetryEnabled && serverUri.Scheme == Uri.UriSchemeHttps)
+            {
+                string token = response.SessionToken;
+                _measurements = OfficeMeasurements.Start(_options, serverUri, token, client.AppVersion, () =>
+                {
+                    lock (_sync)
+                    {
+                        return !_disposed && ReferenceEquals(_client, client) && client.SessionToken == token
+                            && !IsIdleOrExpiredLocked() && _sessionContext.Current is not null;
+                    }
+                });
+            }
         }
 
         StateChanged?.Invoke();
@@ -305,6 +367,17 @@ public sealed class PilotSessionState : IDisposable
     }
 
     internal sealed record RequestScope(IPencil2PilotClient Client, string? Token, string? CycleCode, string? SchoolYear);
+
+    internal bool IsCurrentDraftScope(RequestScope scope, long? userId)
+    {
+        lock (_sync)
+        {
+            return !_disposed && userId is > 0 && _sessionInfo?.UserId == userId && IsAuthenticated
+                && !IsIdleOrExpiredLocked() && ReferenceEquals(scope.Client, _client)
+                && scope.Client.SessionToken == scope.Token && scope.Client.ActiveCycleCode == scope.CycleCode
+                && scope.Client.SelectedSchoolYear == scope.SchoolYear;
+        }
+    }
 
     internal RequestScope CaptureScope()
     {
@@ -402,7 +475,11 @@ public sealed class PilotSessionState : IDisposable
                 "Password change required.");
         }
 
-        string resolvedRole = Roles.ResolveRole(me.Role);
+        string resolvedRole = Roles.Normalize(me.Role)
+            ?? throw new Pencil2ApiException(
+                HttpStatusCode.Forbidden,
+                "INVALID_ROLE",
+                "الدور غير صالح.");
         SessionUser updatedUser = new(me.UserId, me.UserName, me.Email, resolvedRole);
 
         lock (_sync)
@@ -473,6 +550,8 @@ public sealed class PilotSessionState : IDisposable
 
     private void ClearLocalSessionLocked()
     {
+        _measurements?.Dispose();
+        _measurements = null;
         if (_client is not null)
         {
             _client.SessionToken = null;
@@ -621,6 +700,8 @@ public sealed class PilotSessionState : IDisposable
         List<HttpClient> clientsToDispose;
         lock (_sync)
         {
+            _measurements?.Dispose();
+            _measurements = null;
             if (_client is not null)
             {
                 _client.ConfigVersionChanged -= OnClientConfigVersionChanged;

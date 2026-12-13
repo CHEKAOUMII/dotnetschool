@@ -84,6 +84,7 @@ public sealed class StudentsListViewModel :
     private readonly IAsyncRelayCommand<object?> _goToPageCommand;
     private readonly IAsyncRelayCommand _printCommand;
     private readonly IAsyncRelayCommand _openImportCommand;
+    private readonly IAsyncRelayCommand _openRosterPreviewCommand;
     private readonly IAsyncRelayCommand _deleteCommand;
 
     private bool _restoringFilters;
@@ -194,12 +195,13 @@ public sealed class StudentsListViewModel :
             () => _documents is not null && _ageRiskSnapshot is not null && Total > 0 && !IsBusy);
         _openImportCommand = GuardedCommand(
             ct => OpenImportCenterAsync(ct),
-            () => !IsPilotMode || CanOpenPilotImportCenter || CanOpenPilotRosterPreview);
+            () => !IsPilotMode || CanOpenPilotImportCenter);
         OpenImportCommand = _openImportCommand;
-        if (_pilotSession is not null)
-        {
-            _pilotSession.StateChanged += OnPilotSessionStateChanged;
-        }
+        _openRosterPreviewCommand = GuardedCommand(
+            ct => OpenRosterPreviewAsync(ct),
+            () => CanOpenPilotRosterPreviewOnly);
+        OpenRosterPreviewCommand = _openRosterPreviewCommand;
+        PilotImportAccess.Observe(_pilotSession, RefreshPilotImportCommands, PageToken);
         _deleteCommand = GuardedCommand(ct => DeleteSelectedAsync(ct), () => Selected is not null);
         DeleteCommand = _deleteCommand;
         ExportAgeRiskExcelCommand = GuardedCommand(
@@ -215,14 +217,19 @@ public sealed class StudentsListViewModel :
         IsPilotMode
         && _navigation is not null
         && _pilotSession is { IsAuthenticated: true, Bootstrap: { } bootstrap }
-        && bootstrap.SupportedPages.Contains("settings-imports", StringComparer.OrdinalIgnoreCase)
-        && bootstrap.AllowedPages.Contains("settings-imports", StringComparer.OrdinalIgnoreCase)
+        && PilotImportAccess.AllowsImport(bootstrap)
         && HasImportWriteCapability();
     private bool CanOpenPilotRosterPreview =>
         IsPilotMode
         && _navigation is not null
         && _pilotSession is { IsAuthenticated: true, Bootstrap: { } bootstrap }
         && HasPilotRosterPreviewAccess(bootstrap);
+    // The contextual roster preview is exposed in the header only when it is the sole
+    // available entry (server mode without a usable import center).
+    private bool CanOpenPilotRosterPreviewOnly =>
+        CanOpenPilotRosterPreview && !CanOpenPilotImportCenter;
+    public bool ShowImport => !IsPilotMode || CanOpenPilotImportCenter;
+    public bool ShowRosterPreviewFallback => CanOpenPilotRosterPreviewOnly;
     public bool SupportsDetailedFilters => _pilotSession is not null || !IsPilotMode;
 
     public ICommand LoadCommand { get; }
@@ -239,6 +246,7 @@ public sealed class StudentsListViewModel :
     public ICommand PdfPreviewCommand { get; }
     public IAsyncRelayCommand AgeRiskPdfPreviewCommand { get; }
     public ICommand OpenImportCommand { get; }
+    public ICommand OpenRosterPreviewCommand { get; }
     public ICommand DeleteCommand { get; }
     public RosterArchiveViewModel? ArchiveBrowser { get; }
     public ICommand ArchiveSelectedCommand { get; }
@@ -480,11 +488,6 @@ public sealed class StudentsListViewModel :
     /// <summary>Cancels a pending debounced search. The shell disposes pages on navigation.</summary>
     public override void Dispose()
     {
-        if (_pilotSession is not null)
-        {
-            _pilotSession.StateChanged -= OnPilotSessionStateChanged;
-        }
-
         _loadGeneration++;
         _loadCts?.Cancel();
         _loadCts?.Dispose();
@@ -920,6 +923,10 @@ public sealed class StudentsListViewModel :
         },
             _clock.GetLocalNow(), ShowSeal);
 
+    /// <summary>Strict header import entry: only ever opens the import center
+    /// (<c>settings-imports</c> / <see cref="ImportKind.MassarStudents"/>). In server mode it
+    /// requires the import center to be supported and allowed with ImportWrite; it never
+    /// falls back to the roster preview (see <see cref="OpenRosterPreviewAsync"/>).</summary>
     public async Task OpenImportCenterAsync(CancellationToken ct = default)
     {
         if (_navigation is null)
@@ -927,27 +934,27 @@ public sealed class StudentsListViewModel :
             return;
         }
 
-        if (IsPilotMode)
+        if (IsPilotMode && !CanOpenPilotImportCenter)
         {
-            if (CanOpenPilotImportCenter)
-            {
-                PersistFilters();
-                await _navigation.NavigateAsync("settings-imports", ImportKind.MassarStudents, ct).ConfigureAwait(true);
-                return;
-            }
-
-            if (!CanOpenPilotRosterPreview)
-            {
-                return;
-            }
-
-            PersistFilters();
-            await _navigation.NavigateAsync("students-roster-preview", ct).ConfigureAwait(true);
             return;
         }
 
         PersistFilters();
         await _navigation.NavigateAsync("settings-imports", ImportKind.MassarStudents, ct).ConfigureAwait(true);
+    }
+
+    /// <summary>Independent roster-preview-only fallback for server mode when the import
+    /// center itself is unavailable but the contextual Massar preview is allowed. The header
+    /// shows it (“معاينة ملف مسار”) only when this is the sole available entry.</summary>
+    public async Task OpenRosterPreviewAsync(CancellationToken ct = default)
+    {
+        if (_navigation is null || !CanOpenPilotRosterPreview)
+        {
+            return;
+        }
+
+        PersistFilters();
+        await _navigation.NavigateAsync("students-roster-preview", ct).ConfigureAwait(true);
     }
 
     private bool HasImportWriteCapability()
@@ -972,24 +979,13 @@ public sealed class StudentsListViewModel :
         return HasImportWriteCapability();
     }
 
-    private void OnPilotSessionStateChanged()
+    private void RefreshPilotImportCommands()
     {
-        System.Windows.Threading.Dispatcher? dispatcher = System.Windows.Application.Current?.Dispatcher;
-        if (dispatcher is null || dispatcher.CheckAccess())
-        {
-            _openImportCommand.NotifyCanExecuteChanged();
-            (OpenProfileCommand as IRelayCommand)?.NotifyCanExecuteChanged();
-            return;
-        }
-
-        if (!dispatcher.HasShutdownStarted)
-        {
-            dispatcher.BeginInvoke(() =>
-            {
-                _openImportCommand.NotifyCanExecuteChanged();
-                (OpenProfileCommand as IRelayCommand)?.NotifyCanExecuteChanged();
-            });
-        }
+        _openImportCommand.NotifyCanExecuteChanged();
+        _openRosterPreviewCommand.NotifyCanExecuteChanged();
+        (OpenProfileCommand as IRelayCommand)?.NotifyCanExecuteChanged();
+        OnPropertyChanged(nameof(ShowImport));
+        OnPropertyChanged(nameof(ShowRosterPreviewFallback));
     }
 
     public async Task DeleteSelectedAsync(CancellationToken ct = default)
@@ -1642,6 +1638,7 @@ public sealed class StudentsListViewModel :
         _printCommand.NotifyCanExecuteChanged();
         _pdfPreviewCommand.NotifyCanExecuteChanged();
         _openImportCommand.NotifyCanExecuteChanged();
+        _openRosterPreviewCommand.NotifyCanExecuteChanged();
         _goToPageCommand.NotifyCanExecuteChanged();
         AgeRiskPdfPreviewCommand.NotifyCanExecuteChanged();
         (ExportAgeRiskExcelCommand as IRelayCommand)?.NotifyCanExecuteChanged();

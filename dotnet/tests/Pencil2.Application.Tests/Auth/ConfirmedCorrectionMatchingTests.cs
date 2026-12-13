@@ -21,7 +21,7 @@ public sealed class ConfirmedCorrectionMatchingTests
 
     private sealed class Session : ICorrectionSession
     {
-        public ActorContext Current { get; set; } = new(7, Cycle, new HashSet<string> { Roles.Admin });
+        public ActorContext Current { get; set; } = new(7, Cycle, new HashSet<string> { Roles.Directeur });
         public CorrectionSessionStamp CorrectionStamp { get; set; } = new(1, 1, HistoricalYear);
     }
 
@@ -202,10 +202,10 @@ public sealed class ConfirmedCorrectionMatchingTests
                 session.CorrectionStamp = new CorrectionSessionStamp(2, 1, HistoricalYear);
                 break;
             case "actor":
-                session.Current = new ActorContext(8, Cycle, new HashSet<string> { Roles.Admin });
+                session.Current = new ActorContext(8, Cycle, new HashSet<string> { Roles.Directeur });
                 break;
             case "cycle":
-                session.Current = new ActorContext(7, "secondary_collegial", new HashSet<string> { Roles.Admin });
+                session.Current = new ActorContext(7, "secondary_collegial", new HashSet<string> { Roles.Directeur });
                 break;
             case "revoked":
                 session.Current = new ActorContext(7, Cycle, new HashSet<string>());

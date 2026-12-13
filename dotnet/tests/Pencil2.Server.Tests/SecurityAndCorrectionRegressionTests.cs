@@ -33,21 +33,15 @@ public sealed class SecurityAndCorrectionRegressionTests(Pencil2ServerTestFactor
             UserAccount account = new()
             {
                 Name = tempUserName,
+                FullName = tempUserName,
                 Email = $"{tempUserName}@school.test",
-                Role = Roles.ExternalGuardian,
+                Role = Roles.Surveillant,
                 PasswordHash = hasher.Hash(Pencil2ServerTestFactory.TestPassword),
                 Disabled = false,
             };
             db.Users.Add(account);
             await db.SaveChangesAsync();
             tempUserId = account.Id;
-
-            db.UserCycleAccess.Add(new UserCycleAccessRow
-            {
-                UserId = tempUserId,
-                CycleCode = CycleCodes.Collegial,
-            });
-            await db.SaveChangesAsync();
         }
 
         Pencil2HttpPilotClient client = _factory.CreatePilotClient();
@@ -71,7 +65,7 @@ public sealed class SecurityAndCorrectionRegressionTests(Pencil2ServerTestFactor
     }
 
     [Fact]
-    public async Task RemovedCycleGrantRevokesLiveSessionCycleAccessImmediately()
+    public async Task LegacyCycleGrantRemovalDoesNotRestrictLiveSessionButUnknownCycleIsRefused()
     {
         string tempUserName = $"temp-cycle-{Guid.NewGuid():N}";
         long tempUserId;
@@ -82,8 +76,9 @@ public sealed class SecurityAndCorrectionRegressionTests(Pencil2ServerTestFactor
             UserAccount account = new()
             {
                 Name = tempUserName,
+                FullName = tempUserName,
                 Email = $"{tempUserName}@school.test",
-                Role = Roles.Supervisor,
+                Role = Roles.Censeur,
                 PasswordHash = hasher.Hash(Pencil2ServerTestFactory.TestPassword),
                 Disabled = false,
             };
@@ -91,6 +86,7 @@ public sealed class SecurityAndCorrectionRegressionTests(Pencil2ServerTestFactor
             await db.SaveChangesAsync();
             tempUserId = account.Id;
 
+            // Historical grant row, retained as inert data after ADR 0004.
             db.UserCycleAccess.Add(new UserCycleAccessRow
             {
                 UserId = tempUserId,
@@ -106,7 +102,8 @@ public sealed class SecurityAndCorrectionRegressionTests(Pencil2ServerTestFactor
         StudentListResponse before = await client.ListStudentsAsync(new StudentListRequest(_factory.CurrentSchoolYear));
         Assert.NotEmpty(before.Items);
 
-        // Remove cycle grant directly in DB while session token stays live.
+        // Removing the legacy row while the session stays live changes nothing:
+        // the fixed matrix grants every supported cycle to every stored role.
         await using (Pencil2DbContext db = _factory.CreateDbContext())
         {
             UserCycleAccessRow grant = await db.UserCycleAccess.SingleAsync(
@@ -115,6 +112,14 @@ public sealed class SecurityAndCorrectionRegressionTests(Pencil2ServerTestFactor
             await db.SaveChangesAsync();
         }
 
+        StudentListResponse afterRemoval = await client.ListStudentsAsync(new StudentListRequest(_factory.CurrentSchoolYear));
+        Assert.NotEmpty(afterRemoval.Items);
+
+        client.ActiveCycleCode = CycleCodes.Qualifiant;
+        StudentListResponse qualifiant = await client.ListStudentsAsync(new StudentListRequest(_factory.CurrentSchoolYear));
+        Assert.Contains(qualifiant.Items, student => student.Code == Pencil2ServerTestFactory.QualifiantStudent1Code);
+
+        client.ActiveCycleCode = "cycle-inexistant";
         Pencil2ApiException ex = await Assert.ThrowsAsync<Pencil2ApiException>(
             () => client.ListStudentsAsync(new StudentListRequest(_factory.CurrentSchoolYear)));
         Assert.Equal(HttpStatusCode.Forbidden, ex.StatusCode);
@@ -122,35 +127,32 @@ public sealed class SecurityAndCorrectionRegressionTests(Pencil2ServerTestFactor
     }
 
     [Fact]
-    public async Task PageRoleAccessOverrideDeniesRosterReadEndpoint()
+    public async Task LegacyPageRoleRowsDoNotRestrictRosterReadEndpoint()
     {
         string tempUserName = $"temp-viewer-{Guid.NewGuid():N}";
         await using (Pencil2DbContext db = _factory.CreateDbContext())
         {
             IPasswordHasher hasher = _factory.Services.GetRequiredService<IPasswordHasher>();
+            // Former viewer holds Spécialiste, whose fixed matrix includes students-list.
             UserAccount viewer = new()
             {
                 Name = tempUserName,
+                FullName = tempUserName,
                 Email = $"{tempUserName}@school.test",
-                Role = Roles.Viewer,
+                Role = Roles.Specialiste,
                 PasswordHash = hasher.Hash(Pencil2ServerTestFactory.TestPassword),
                 Disabled = false,
             };
             db.Users.Add(viewer);
             await db.SaveChangesAsync();
 
-            db.UserCycleAccess.Add(new UserCycleAccessRow
-            {
-                UserId = viewer.Id,
-                CycleCode = CycleCodes.Collegial,
-            });
-
-            // Restrict students-list to principal/supervisor/external-guardian only (denying viewer).
+            // Historical rows restricting students-list would deny Spécialiste if
+            // they were still read; under ADR 0004 they are inert and must not.
             db.PageRoleAccess.AddRange(
-                new PageRoleAccessRow { PageKey = "students-list", Role = Roles.Principal, Allowed = true },
-                new PageRoleAccessRow { PageKey = "students-list", Role = Roles.Supervisor, Allowed = true },
-                new PageRoleAccessRow { PageKey = "students-list", Role = Roles.ExternalGuardian, Allowed = true },
-                new PageRoleAccessRow { PageKey = "students-list", Role = Roles.Viewer, Allowed = false });
+                new PageRoleAccessRow { PageKey = "students-list", Role = Roles.Directeur, Allowed = true },
+                new PageRoleAccessRow { PageKey = "students-list", Role = Roles.Censeur, Allowed = true },
+                new PageRoleAccessRow { PageKey = "students-list", Role = Roles.Surveillant, Allowed = true },
+                new PageRoleAccessRow { PageKey = "students-list", Role = Roles.Specialiste, Allowed = false });
             await db.SaveChangesAsync();
         }
 
@@ -160,9 +162,9 @@ public sealed class SecurityAndCorrectionRegressionTests(Pencil2ServerTestFactor
             await client.LoginAsync(new LoginRequest(tempUserName, Pencil2ServerTestFactory.TestPassword));
             client.ActiveCycleCode = CycleCodes.Collegial;
 
-            Pencil2ApiException ex = await Assert.ThrowsAsync<Pencil2ApiException>(
-                () => client.ListStudentsAsync(new StudentListRequest(_factory.CurrentSchoolYear)));
-            Assert.Equal(HttpStatusCode.Forbidden, ex.StatusCode);
+            StudentListResponse list = await client.ListStudentsAsync(
+                new StudentListRequest(_factory.CurrentSchoolYear));
+            Assert.NotEmpty(list.Items);
         }
         finally
         {

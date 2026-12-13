@@ -237,7 +237,7 @@ public sealed class StudentStatusBulkUnitTests
         public StudentCommandService Service(bool permissiveGuard)
         {
             ActorStub actor = new(new ActorContext(
-                1, Cycle, new HashSet<string>(StringComparer.Ordinal) { Roles.Principal }));
+                1, Cycle, new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur }));
             ISchoolYearCalendarSnapshot guardSnapshot = permissiveGuard
                 ? PermissiveSchoolYearCalendarSnapshot.Instance
                 : _snapshot;

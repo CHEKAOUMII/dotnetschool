@@ -123,7 +123,7 @@ public sealed class TimetableJsonChangeReportExporterTests
         };
         workspace.Initialize(document, revision: 1, generationId: "gen-1");
 
-        var actor = new ActorContext(1, CycleCodes.Collegial, new HashSet<string> { "admin" }, "supervisor");
+        var actor = new ActorContext(1, CycleCodes.Collegial, new HashSet<string> { "directeur" }, "supervisor");
         string json = TimetableJsonChangeReportExporter.Export(workspace, actor);
 
         using var jsonDoc = JsonDocument.Parse(json);

@@ -141,7 +141,7 @@ public sealed class StaffOperationsClient : IStaffOperationsClient, IDisposable
         set { lock (_scopeSync) { _selectedSchoolYear = value; } }
     }
 
-    public string AppVersion { get; set; } = "0.1.0";
+    public string AppVersion { get; set; } = Pencil2HttpPilotClient.CurrentAppVersion;
 
     public event Action<long>? ConfigVersionChanged;
 

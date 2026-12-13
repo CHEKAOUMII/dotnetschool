@@ -94,6 +94,32 @@ public sealed class StudentListBoundedPagingProbeTests
     }
 
     [Fact]
+    public async Task DashboardReadsOnlyFiveStatisticalFieldsForTheLiveRoster()
+    {
+        await using ProbeDatabase db = await ProbeDatabase.CreateAsync();
+        var capture = new SqlCaptureInterceptor();
+        var options = new DbContextOptionsBuilder<Pencil2DbContext>()
+            .UseSqlite(SqliteConnectionFactory.BuildConnectionString(db.DbPath))
+            .AddInterceptors(
+                new SqlitePragmaInterceptor(() => (byte[])db.Key.Clone(), encryptionEnabled: true),
+                capture)
+            .Options;
+        IStudentRepository repo = new EfStudentRepository(new InterceptedFactory(options));
+
+        var rows = await repo.ListDashboardRowsAsync(TargetYear, TargetCycle);
+        Assert.Equal(TargetCount, rows.Count);
+        CapturedSql select = Assert.Single(capture.Captured, sql =>
+            sql.CommandText.Contains("\"students\"", StringComparison.OrdinalIgnoreCase));
+        string projection = select.CommandText.Split("FROM", StringSplitOptions.None)[0];
+        Assert.Equal(5, projection.Split(',').Length);
+        Assert.DoesNotContain("name", projection, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("code", projection, StringComparison.OrdinalIgnoreCase);
+
+        var roster = await repo.ListByYearAsync(TargetYear, TargetCycle);
+        Assert.Equal(roster.Select(StudentDashboardRow.FromStudent), rows);
+    }
+
+    [Fact]
     public async Task DefaultStudentListRequestProjectsAtMost25RowsInSql()
     {
         await using ProbeDatabase db = await ProbeDatabase.CreateAsync();
@@ -135,7 +161,7 @@ public sealed class StudentListBoundedPagingProbeTests
     private sealed class ScopedActor : IActorProvider
     {
         public ActorContext Current { get; } = new(
-            7, TargetCycle, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Principal });
+            7, TargetCycle, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Roles.Directeur });
     }
 
     [Fact]

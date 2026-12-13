@@ -246,10 +246,10 @@ public sealed class DailyReportServiceTests
     }
 
     private static ActorStub Admin() => new ActorStub(new ActorContext(
-        1, CycleCodes.Collegial, new HashSet<string> { Roles.Admin }));
+        1, CycleCodes.Collegial, new HashSet<string> { Roles.Directeur }));
 
     private static ActorStub Viewer() => new ActorStub(new ActorContext(
-        2, CycleCodes.Collegial, new HashSet<string> { Roles.Viewer }));
+        2, CycleCodes.Collegial, new HashSet<string> { Roles.Specialiste }));
 
     private sealed class FakeStudentRepository : IStudentRepository
     {

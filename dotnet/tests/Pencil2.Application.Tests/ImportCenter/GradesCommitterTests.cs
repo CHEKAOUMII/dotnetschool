@@ -21,7 +21,7 @@ public sealed class GradesCommitterTests
     private const string Hash = "ABC123";
 
     private static readonly ActorContext Writer =
-        new(7, CycleCodes.Collegial, new HashSet<string> { Roles.Admin });
+        new(7, CycleCodes.Collegial, new HashSet<string> { Roles.Directeur });
 
     private sealed class StubActor(ActorContext actor) : IActorProvider
     {

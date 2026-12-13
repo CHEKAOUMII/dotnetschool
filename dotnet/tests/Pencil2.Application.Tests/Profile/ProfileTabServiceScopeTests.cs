@@ -21,7 +21,7 @@ public sealed class ProfileTabServiceScopeTests
     private sealed class MutableActorProvider : IActorProvider
     {
         public ActorContext Current { get; set; } =
-            new(1, CycleCodes.Collegial, new HashSet<string>(StringComparer.Ordinal) { Roles.Admin });
+            new(1, CycleCodes.Collegial, new HashSet<string>(StringComparer.Ordinal) { Roles.Directeur });
     }
 
     private sealed class MutableSession : ICorrectionSession

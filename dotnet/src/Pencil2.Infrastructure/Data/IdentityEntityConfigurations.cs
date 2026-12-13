@@ -1,6 +1,5 @@
 // M0: users / user_cycle_access / settings / school_identity / page_role_access /
 // login_attempts mappings (Electron schema.js column names preserved).
-
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Pencil2.Domain.Identity;
@@ -10,18 +9,25 @@ namespace Pencil2.Infrastructure.Data;
 
 public sealed class UserAccountConfiguration : IEntityTypeConfiguration<UserAccount>
 {
+    /// <summary>Database-level guarantee that only the four stored roles can be saved.</summary>
+    public const string RoleCheckName = "CK_users_role";
+
     public void Configure(EntityTypeBuilder<UserAccount> builder)
     {
-        builder.ToTable("users");
+        builder.ToTable("users", table => table.HasCheckConstraint(
+            UserAccountConfiguration.RoleCheckName,
+            "role IN ('directeur', 'censeur', 'surveillant', 'specialiste')"));
         builder.HasKey(e => e.Id);
         builder.Property(e => e.Id).HasColumnName("id").ValueGeneratedOnAdd();
         builder.Property(e => e.Name).HasColumnName("name").IsRequired().UseCollation("NOCASE");
+        builder.Property(e => e.FullName).HasColumnName("full_name").IsRequired();
         builder.Property(e => e.Email).HasColumnName("email");
         builder.Property(e => e.Role).HasColumnName("role").IsRequired();
         builder.Property(e => e.PasswordHash).HasColumnName("password_hash").IsAuditRedacted();
         builder.Property(e => e.Disabled).HasColumnName("disabled");
         builder.Property(e => e.MustChangePassword).HasColumnName("must_change_password");
         builder.Property(e => e.LastLoginAt).HasColumnName("last_login_at");
+        builder.Property(e => e.Revision).HasColumnName("revision");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at");
         builder.HasIndex(e => e.Email).IsUnique();
         builder.HasIndex(e => e.Name).IsUnique();

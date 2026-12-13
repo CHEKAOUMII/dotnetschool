@@ -135,7 +135,7 @@ public sealed class TeacherProfileServiceTests
                 SchoolYear = year,
                 FullName = "أستاذة تجريبية",
             };
-            StubActorProvider actor = new(new ActorContext(1, "secondary_collegial", new HashSet<string> { Roles.Admin }));
+            StubActorProvider actor = new(new ActorContext(1, "secondary_collegial", new HashSet<string> { Roles.Directeur }));
             var guard = new AcademicWriteGuard(
                 actor, PermissiveSchoolYearCalendarSnapshot.Instance, Clock);
             Service = new TeacherProfileService(Teachers, Profiles, actor, guard, clock: Clock);
