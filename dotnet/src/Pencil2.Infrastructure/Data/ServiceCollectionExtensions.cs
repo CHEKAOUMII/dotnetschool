@@ -101,6 +101,37 @@ public static class Pencil2ServiceCollectionExtensions
         return services;
     }
 
+    /// <summary>
+    /// Registers the clock, ambient user and transaction services for tenant hosting.
+    /// The context factory resolves the
+    /// verified destination of the current <see cref="TenantOperationScope"/>
+    /// operation on every creation instead of a startup connection string.
+    /// No database is contacted during registration.
+    /// </summary>
+    public static IServiceCollection AddPencil2TenantPostgreSqlData(
+        this IServiceCollection services)
+    {
+        ArgumentNullException.ThrowIfNull(services);
+
+        services.TryAddSingleton(TimeProvider.System);
+        services.TryAddSingleton<AmbientCurrentUser>();
+        services.TryAddSingleton<ICurrentUser>(sp => sp.GetRequiredService<AmbientCurrentUser>());
+        services.TryAddSingleton<TenantOperationScope>();
+        services.AddSingleton<IDbContextFactory<Pencil2DbContext>>(sp =>
+        {
+            AmbientCurrentUser ambientUser = sp.GetRequiredService<AmbientCurrentUser>();
+            return new TenantPencil2DbContextFactory(
+                sp.GetRequiredService<TenantOperationScope>(),
+                sp.GetService<TimeProvider>(),
+                () => ambientUser);
+        });
+        // A process-wide calendar and the business repositories that depend on it are
+        // deliberately absent until their tenant-specific lifetimes are implemented.
+        services.AddSingleton<AmbientDbScope>();
+        services.AddTransient<IUnitOfWork, EfUnitOfWork>();
+        return services;
+    }
+
     private static void RegisterSharedRepositoriesAndServices(IServiceCollection services)
     {
         services.AddSingleton(sp =>

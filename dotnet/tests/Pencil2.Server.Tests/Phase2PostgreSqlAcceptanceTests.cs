@@ -792,6 +792,9 @@ internal static class Phase2NpgsqlAdmin
         await using NpgsqlConnection connection = new(maintenance.ConnectionString);
         await connection.OpenAsync();
         await using NpgsqlCommand command = connection.CreateCommand();
+        // Concurrent PostgreSQL 19 database drops can wait for a checkpoint on Windows.
+        // Allow that maintenance work to finish without changing any workload timeout.
+        command.CommandTimeout = Math.Max(120, command.CommandTimeout);
         command.CommandText = $"DROP DATABASE IF EXISTS {databaseName} WITH (FORCE);";
         await command.ExecuteNonQueryAsync();
     }
