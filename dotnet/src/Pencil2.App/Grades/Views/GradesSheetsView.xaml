@@ -1,4 +1,5 @@
 <UserControl x:Class="Pencil2.App.Grades.Views.GradesSheetsView"
+             xmlns:realtime="clr-namespace:Pencil2.App.Services"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:ui="urn:pencil2-ui"
@@ -164,7 +165,7 @@
           </Border.Style>
           <views:GradeTeacherCorrectionEditorView DataContext="{Binding TeacherCorrectionEditor}" />
         </Border>
-      <DataGrid Grid.Row="1" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}"
+      <DataGrid realtime:OfficeWatchGrid.Watch="True" Grid.Row="1" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}"
                 AutoGenerateColumns="False"
                 CanUserAddRows="False"
                 CanUserDeleteRows="False"
@@ -211,6 +212,12 @@
                          GoToPageCommand="{Binding GoToPageCommand}"
                          Visibility="{Binding IsEmpty, Converter={StaticResource Ui.InverseBoolToVisibility}}"
                          AutomationProperties.Name="ترقيم صفحات كشف النقط" />
+        <StackPanel Orientation="Horizontal"
+                    Visibility="{Binding RealtimeStatus, Converter={StaticResource Ui.NullOrEmptyToVisibility}}">
+          <TextBlock Text="{Binding RealtimeStatus}" VerticalAlignment="Center"
+                     AutomationProperties.LiveSetting="Polite" />
+          <Button Content="مراجعة التحديث" Command="{Binding ReviewRealtimeCommand}" Margin="8,0" />
+        </StackPanel>
         <ui:InfoBar Message="{Binding DraftStatus}"
                     Visibility="{Binding DraftStatus, Converter={StaticResource Ui.NullOrEmptyToVisibility}}"
                     AutomationProperties.LiveSetting="Polite" Margin="0" />

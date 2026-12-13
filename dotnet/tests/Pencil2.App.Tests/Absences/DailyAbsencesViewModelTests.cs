@@ -1375,6 +1375,26 @@ public sealed class DailyAbsencesViewModelTests
         finally { root.Delete(true); }
     }
 
+    [Fact]
+    public async Task RealtimeAbsenceReadKeepsReasonEnteredDuringNetworkRead()
+    {
+        using var handler = new DailySaveHttpHandler { FirstSave = () => throw new InvalidOperationException() };
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("https://school.example.test/") };
+        using var vm = await OpenPilotDailyAbsencesAsync(http, new RecordingErrorSink());
+        var row = Assert.Single(vm.Students);
+        var incoming = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        handler.DelayScreenRead = incoming.Task;
+        Task<bool> read = vm.ReconcileRealtimeAsync(() => true, default);
+        Assert.False(read.IsCompleted);
+        row.Reason = "synthetic draft";
+        incoming.SetResult();
+        Assert.False(await read);
+        Assert.Same(row, Assert.Single(vm.Students));
+        Assert.Equal("synthetic draft", row.Reason);
+        Assert.True(vm.IsDirty);
+        Assert.Empty(handler.Saves);
+    }
+
     private static async Task<DailyAbsencesViewModel> OpenPilotDailyAbsencesAsync(HttpClient http, RecordingErrorSink sink,
         string? directory = null)
     {
@@ -1402,6 +1422,7 @@ public sealed class DailyAbsencesViewModelTests
     private sealed class DailySaveHttpHandler : HttpMessageHandler
     {
         public required Func<HttpResponseMessage> FirstSave { get; init; }
+        public Task? DelayScreenRead { get; set; }
         public IReadOnlyList<DailySessionStatusDto> OpenedStatuses { get; init; } = [];
         public string? CheckedId { get; private set; }
         public List<(string OperationId, string Body)> Saves { get; } = [];
@@ -1418,6 +1439,7 @@ public sealed class DailyAbsencesViewModelTests
             if (request.Method == HttpMethod.Get)
             {
                 Assert.Equal("/api/v1/absences/daily-screen", request.RequestUri?.AbsolutePath);
+                if (DelayScreenRead is { } delay) { await delay.WaitAsync(ct); }
                 return new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = JsonContent.Create(new DailyAbsencesScreenResponse(Year, Cycle, "1AC-1",

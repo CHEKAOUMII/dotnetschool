@@ -129,7 +129,13 @@ public sealed class DbOpaqueSessionStore(
         return (rawToken, record);
     }
 
-    public async Task<OpaqueSessionRecord?> ValidateAndTouchAsync(string rawToken, CancellationToken ct = default)
+    public Task<OpaqueSessionRecord?> ValidateAndTouchAsync(string rawToken, CancellationToken ct = default) =>
+        ValidateAsync(rawToken, touch: true, ct);
+
+    public Task<OpaqueSessionRecord?> ValidateWithoutTouchAsync(string rawToken, CancellationToken ct = default) =>
+        ValidateAsync(rawToken, touch: false, ct);
+
+    private async Task<OpaqueSessionRecord?> ValidateAsync(string rawToken, bool touch, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(rawToken))
@@ -187,38 +193,43 @@ public sealed class DbOpaqueSessionStore(
             return null;
         }
 
-        DateTimeOffset nextSliding = ComputeSlidingExpiry(
-            now,
-            _options.Value.SlidingExpirationMinutes,
-            absoluteExpiresAtUtc);
-        string nextSlidingText = FormatUtc(nextSliding);
-
-        // Monotonic conditional touch: never regress a newer sliding expiry or touch an expired/revoked session.
-        int updatedRows = await db.Database.ExecuteSqlInterpolatedAsync(
-            $"UPDATE server_sessions SET sliding_expires_at_utc = {nextSlidingText} WHERE token_hash = {tokenHash} AND absolute_expires_at_utc > {nowText} AND sliding_expires_at_utc > {nowText} AND sliding_expires_at_utc < {nextSlidingText};",
-            ct).ConfigureAwait(false);
-
-        DateTimeOffset effectiveSliding = nextSliding;
-        if (updatedRows == 0)
+        DateTimeOffset effectiveSliding = slidingExpiresAtUtc;
+        if (touch)
         {
-            // Verify session still exists and wasn't revoked/expired concurrently (it may already have >= nextSliding).
-            ServerSessionRow? current = await db.Sessions
-                .AsNoTracking()
-                .FirstOrDefaultAsync(x => x.TokenHash == tokenHash, ct)
-                .ConfigureAwait(false);
-            if (current is null)
+            DateTimeOffset nextSliding = ComputeSlidingExpiry(
+                now,
+                _options.Value.SlidingExpirationMinutes,
+                absoluteExpiresAtUtc);
+            string nextSlidingText = FormatUtc(nextSliding);
+
+            // Monotonic conditional touch: never regress a newer sliding expiry or touch an expired/revoked session.
+            int updatedRows = await db.Database.ExecuteSqlInterpolatedAsync(
+                $"UPDATE server_sessions SET sliding_expires_at_utc = {nextSlidingText} WHERE token_hash = {tokenHash} AND absolute_expires_at_utc > {nowText} AND sliding_expires_at_utc > {nowText} AND sliding_expires_at_utc < {nextSlidingText};",
+                ct).ConfigureAwait(false);
+
+            effectiveSliding = nextSliding;
+            if (updatedRows == 0)
             {
-                return null;
+                // Verify session still exists and wasn't revoked/expired concurrently (it may already have >= nextSliding).
+                ServerSessionRow? current = await db.Sessions
+                    .AsNoTracking()
+                    .FirstOrDefaultAsync(x => x.TokenHash == tokenHash, ct)
+                    .ConfigureAwait(false);
+                if (current is null)
+                {
+                    return null;
+                }
+
+                DateTimeOffset currentAbsolute = ParseUtc(current.AbsoluteExpiresAtUtc);
+                DateTimeOffset currentSliding = ParseUtc(current.SlidingExpiresAtUtc);
+                if (now >= currentAbsolute || now >= currentSliding)
+                {
+                    return null;
+                }
+
+                effectiveSliding = currentSliding;
             }
 
-            DateTimeOffset currentAbsolute = ParseUtc(current.AbsoluteExpiresAtUtc);
-            DateTimeOffset currentSliding = ParseUtc(current.SlidingExpiresAtUtc);
-            if (now >= currentAbsolute || now >= currentSliding)
-            {
-                return null;
-            }
-
-            effectiveSliding = currentSliding;
         }
 
         string[] allowedCycles = DeserializeAllowedCycles(existing.AllowedCyclesJson);

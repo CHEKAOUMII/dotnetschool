@@ -302,7 +302,7 @@ public sealed class DailyAbsenceStudentRow : ObservableObject
 /// session status tracking (تتبع الحصص) for 11 slots, timetable integration,
 /// full-day lock toggle, and single unit-of-work save.
 /// </summary>
-public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivation, IProtectedPage
+public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivation, IProtectedPage, IOfficeWatchGrid
 {
     public static readonly IReadOnlyList<string> SlotKeys =
     [
@@ -743,6 +743,7 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
         }
 
         _correctionDisposed = true;
+        StopRealtime();
         _draft?.Dispose();
         if (_correctionSessionEvents is not null)
         {
@@ -902,6 +903,7 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
 
     private void ClearRoster()
     {
+        StopRealtime();
         _draft?.Dispose();
         _draft = null;
         DraftStatus = null;
@@ -974,28 +976,28 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
         InvalidateAbsenceCorrection();
         CancelRosterLoad();
         ClearRoster();
+        _loadCts = CancellationTokenSource.CreateLinkedTokenSource(ct, PageToken);
+        await LoadRosterCoreAsync(_loadCts.Token);
+    }
+
+    private async Task<bool> LoadRosterCoreAsync(CancellationToken loadToken, Func<bool>? mayApply = null)
+    {
+        bool automatic = mayApply is not null;
         string year = SchoolYear;
         string? section = SelectedSection;
         DateOnly date = Date;
 
-        if (string.IsNullOrWhiteSpace(year) || string.IsNullOrWhiteSpace(section))
-        {
-            return;
-        }
+        if (string.IsNullOrWhiteSpace(year) || string.IsNullOrWhiteSpace(section)) { return false; }
 
-        _loadCts = CancellationTokenSource.CreateLinkedTokenSource(ct, PageToken);
-        CancellationToken loadToken = _loadCts.Token;
         int myGen = _loadGeneration;
-        using IDisposable busy = BeginBusy();
+        using IDisposable? busy = automatic ? null : BeginBusy();
+        bool CanApply() => !loadToken.IsCancellationRequested && myGen == _loadGeneration
+            && year == SchoolYear && section == SelectedSection && date == Date && (mayApply?.Invoke() ?? true);
 
         try
         {
-            await AwaitCurrentDateValidationAsync(loadToken).ConfigureAwait(true);
-            if (loadToken.IsCancellationRequested || myGen != _loadGeneration
-                || year != SchoolYear || section != SelectedSection || date != Date || !IsDateValid)
-            {
-                return;
-            }
+            if (!automatic) { await AwaitCurrentDateValidationAsync(loadToken).ConfigureAwait(true); }
+            if (!CanApply() || !automatic && !IsDateValid) { return false; }
 
             IReadOnlyList<Student> sectionStudents;
             HashSet<string> scheduledSlots;
@@ -1007,17 +1009,28 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
                 DailyAbsencesScreenResponse screen = await _pilotGateway
                     .LoadDailyScreenAsync(year, section, date, loadToken)
                     .ConfigureAwait(true);
-                if (loadToken.IsCancellationRequested || myGen != _loadGeneration)
-                {
-                    return;
-                }
+                if (!CanApply()) { return false; }
 
                 if (screen.IsHoliday)
                 {
-                    ClearRoster();
+                    if (!automatic) { ClearRoster(); }
+                    else
+                    {
+                        _hasLoadedRoster = false;
+                        _openedDays.Clear();
+                        bool hadSelection = SelectedCorrectionStudent is not null;
+                        SelectedCorrectionStudent = null;
+                        Students.Clear();
+                        ResetSessionSlots();
+                        if (hadSelection) { NotifyRemovedSelection(); }
+                    }
                     DateValidationError = _localizer.GetString("Errors.HOLIDAY");
-                    return;
+                    OnPropertyChanged(nameof(CanSave));
+                    StartRealtime(year, section, date);
+                    return true;
                 }
+
+                if (automatic) { DateValidationError = null; }
 
                 sectionStudents = screen.Students
                     .Select(s => new Student
@@ -1075,10 +1088,9 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
                     return (loadedStudents, loadedScheduledSlots, loadedStatuses, loadedDayRows);
                 }, loadToken).ConfigureAwait(true);
             }
-            if (loadToken.IsCancellationRequested || myGen != _loadGeneration)
-            {
-                return;
-            }
+            if (!CanApply()) { return false; }
+            long? selection = SelectedCorrectionStudent?.StudentId;
+            Action restoreScroll = OfficeWatchGrid.CaptureScroll(automatic ? _realtimeGrid : null);
 
             Dictionary<string, string> statusBySlot = statuses
                 .GroupBy(s => s.Slot, StringComparer.OrdinalIgnoreCase)
@@ -1173,17 +1185,25 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
             }
 
             ClearDirty();
-            await OpenDailyDraftAsync(year, section, date, loadToken);
-            if (loadToken.IsCancellationRequested || myGen != _loadGeneration) { return; }
+            if (!automatic) { await OpenDailyDraftAsync(year, section, date, loadToken); }
+            if (!CanApply()) { return false; }
             _hasLoadedRoster = true;
+            if (automatic && selection is { } id)
+            {
+                SelectedCorrectionStudent = Students.FirstOrDefault(row => row.StudentId == id);
+                if (SelectedCorrectionStudent is null) { NotifyRemovedSelection(); }
+            }
+            restoreScroll();
             OnPropertyChanged(nameof(CanSave));
             OnPropertyChanged(nameof(IsEmpty));
+            StartRealtime(year, section, date);
+            return true;
         }
         catch (OperationCanceledException) when (loadToken.IsCancellationRequested)
         {
             // Superseded load was canceled.
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (Exception ex) when (!automatic && ex is not OperationCanceledException)
         {
             if (!loadToken.IsCancellationRequested && myGen == _loadGeneration)
             {
@@ -1191,6 +1211,8 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
                 ShowReadFailure(ex);
             }
         }
+
+        return false;
     }
 
     private void ShowReadFailure(Exception exception) =>
@@ -1205,6 +1227,8 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
 
         ct.ThrowIfCancellationRequested();
         using IDisposable busy = BeginBusy();
+        var measurements = _pilotSession?.Measurements;
+        long saveStartedAt = _timeProvider.GetTimestamp();
 
         int scopeGeneration = _loadGeneration;
         string year = SchoolYear;
@@ -1361,6 +1385,8 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
             StatusMessage = _localizer.CurrentCulture.TwoLetterISOLanguageName == "fr"
                 ? "L’enregistrement des absences reste à confirmer. Vos modifications sont conservées ici. Cliquez de nouveau sur Enregistrer pour réessayer."
                 : "لم يتم تأكيد حفظ الغياب. تعديلاتك ما زالت في هذه الصفحة. اضغط على حفظ مرة أخرى لإعادة المحاولة.";
+            measurements?.Record(OfficeScreen.DailyAbsences, OfficeMetric.SaveUnconfirmed,
+                OfficeMeasurements.ElapsedMs(_timeProvider, saveStartedAt));
             return;
         }
         catch (Pencil2ApiException ex) when (pilotSave is not null &&
@@ -1379,6 +1405,8 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
                         ? "Une autre session a modifié les absences. Aucun changement enregistré. Conservez votre saisie et vérifiez la feuille actualisée."
                         : "تغيّر الغياب في جلسة أخرى. لم تُحفظ تعديلاتك وهي باقية هنا. احتفظ بها وراجع اللائحة المحدّثة قبل الحفظ.";
             }
+            measurements?.Record(OfficeScreen.DailyAbsences, OfficeMetric.SaveConflict,
+                OfficeMeasurements.ElapsedMs(_timeProvider, saveStartedAt));
             return;
         }
         catch (Exception) when (pilotSave is not null)
@@ -1386,6 +1414,8 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
             _pendingPilotSave = null;
             if (draft is not null) { await draft.CompleteAsync(true); }
             StatusMessage = null;
+            measurements?.Record(OfficeScreen.DailyAbsences, OfficeMetric.SaveFailed,
+                OfficeMeasurements.ElapsedMs(_timeProvider, saveStartedAt));
             throw;
         }
         finally { _sending = false; }
@@ -1423,6 +1453,8 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
             StatusMessage = _localizer.CurrentCulture.TwoLetterISOLanguageName == "fr"
                 ? "L’enregistrement précédent est confirmé. Cliquez sur Enregistrer pour appliquer les modifications plus récentes."
                 : "تم تأكيد الحفظ السابق. اضغط على حفظ لتطبيق التعديلات الأحدث.";
+            measurements?.Record(OfficeScreen.DailyAbsences, OfficeMetric.SaveConfirmed,
+                OfficeMeasurements.ElapsedMs(_timeProvider, saveStartedAt));
             return;
         }
 
@@ -1430,7 +1462,13 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
         if (draft is not null) { await draft.CompleteAsync(false); }
         StatusMessage = _localizer.CurrentCulture.TwoLetterISOLanguageName == "fr"
             ? "Absences enregistrées sur le serveur" : "تم حفظ الغياب بنجاح";
+        if (pilotSave is not null)
+        {
+            measurements?.Record(OfficeScreen.DailyAbsences, OfficeMetric.SaveConfirmed,
+                OfficeMeasurements.ElapsedMs(_timeProvider, saveStartedAt));
+        }
     }
+
 
     private static string? SessionStatus(char state) => state switch
     {

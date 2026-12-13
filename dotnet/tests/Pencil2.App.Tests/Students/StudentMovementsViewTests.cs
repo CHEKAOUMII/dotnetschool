@@ -98,6 +98,9 @@ public sealed class StudentMovementsViewTests
                 await second.AddCommand.ExecuteAsync(null);
                 Assert.Single(handler.Writes);
                 Assert.True(second.IsDirty);
+                Assert.False(await second.ReconcileRealtimeAsync(() => true, default));
+                Assert.Equal("pending ", second.Notes);
+                Assert.Single(handler.Writes);
             }
             using var third = await OpenAsync();
             Assert.Empty(third.StudentCode);

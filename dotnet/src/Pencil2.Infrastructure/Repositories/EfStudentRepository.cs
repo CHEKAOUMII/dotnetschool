@@ -61,6 +61,18 @@ public sealed class EfStudentRepository : IStudentRepository
             .ToListAsync(ct).ConfigureAwait(false);
     }
 
+    public async Task<IReadOnlyList<StudentDashboardRow>> ListDashboardRowsAsync(
+        string schoolYear, string cycleCode, CancellationToken ct = default)
+    {
+        await using DbContextLease lease = _db.Lease();
+        // Keep the roster order: case-insensitive level groups retain their first spelling.
+        return await lease.Context.Students.AsNoTracking()
+            .Where(s => s.SchoolYear == schoolYear && s.CycleCode == cycleCode && s.ArchivedAt == null)
+            .OrderBy(s => s.Section).ThenBy(s => s.FullName)
+            .Select(s => new StudentDashboardRow(s.Section, s.Level, s.Status, s.Gender, s.BirthDate))
+            .ToListAsync(ct).ConfigureAwait(false);
+    }
+
     public async Task<IReadOnlyList<StudentHistoricalEnrollment>> ListPriorEnrollmentsByCodesAsync(
         IReadOnlyCollection<string> codes,
         string beforeSchoolYear,

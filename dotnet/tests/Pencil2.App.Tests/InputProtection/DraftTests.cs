@@ -121,6 +121,25 @@ public sealed class DraftTests : IDisposable
     }
 
     [Fact]
+    public async Task LeaveDialogCannotDiscardEditsMadeAfterItOpened()
+    {
+        using var draft = Session();
+        await draft.OpenAsync(NeverRestore, () => false, default);
+        draft.Changed();
+        Assert.True(await draft.FlushAsync());
+        _dialogs.Choice = 2;
+        _dialogs.OnChoice = () =>
+        {
+            _value = "newer input";
+            draft.Changed();
+        };
+        Assert.False(await draft.LeaveAsync(true, _ => throw new InvalidOperationException(), () => true, default));
+        Assert.True(await draft.FlushAsync());
+        using var reader = FileFor();
+        Assert.Equal(_value, reader.Read()!.Working);
+    }
+
+    [Fact]
     public async Task StorageFailureBlocksKeepAndPreservesLastGoodCopy()
     {
         using var draft = Session();

@@ -1,4 +1,5 @@
 using System.Globalization;
+using Pencil2.Server.Realtime;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -65,6 +66,7 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
             if (Version.TryParse(serverOptions.MinClientVersion, out Version? minVersion)
                 && clientVersion < minVersion)
             {
+                context.RequestServices.GetService<Monitoring.OfficeMetrics>()?.RejectVersion();
                 await WriteErrorAsync(
                     context,
                     StatusCodes.Status426UpgradeRequired,
@@ -93,9 +95,11 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
             return;
         }
 
-        OpaqueSessionRecord? session = await sessionStore
-            .ValidateAndTouchAsync(rawToken, context.RequestAborted)
-            .ConfigureAwait(false);
+        bool passive = context.Request.Path.StartsWithSegments(OfficeTelemetry.Path)
+            || OfficeRealtimeHub.IsPassiveRequest(context.Request);
+        OpaqueSessionRecord? session = await (passive
+            ? sessionStore.ValidateWithoutTouchAsync(rawToken, context.RequestAborted)
+            : sessionStore.ValidateAndTouchAsync(rawToken, context.RequestAborted)).ConfigureAwait(false);
         if (session is null)
         {
             await WriteErrorAsync(
@@ -185,7 +189,7 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
         await _next(context).ConfigureAwait(false);
     }
 
-    private readonly record struct LiveAuthorization(OpaqueSessionRecord? Session, bool PasswordChangeRequired);
+    internal readonly record struct LiveAuthorization(OpaqueSessionRecord? Session, bool PasswordChangeRequired);
 
     /// <summary>
     /// Every stored role may work in every supported education cycle (ADR 0004);
@@ -198,7 +202,7 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
         Pencil2.Domain.Grading.CycleCodes.Qualifiant,
     ];
 
-    private static async Task<LiveAuthorization> RefreshLiveAuthorizationAsync(
+    internal static async Task<LiveAuthorization> RefreshLiveAuthorizationAsync(
         IDbContextFactory<Pencil2DbContext> dbContextFactory,
         OpaqueSessionRecord session,
         CancellationToken ct)

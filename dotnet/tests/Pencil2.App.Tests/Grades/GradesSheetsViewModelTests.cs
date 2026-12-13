@@ -71,6 +71,47 @@ public sealed class GradesSheetsViewModelTests
         Assert.False(pilot.OpenImportCommand.CanExecute(null));
     }
 
+    [Fact]
+    public async Task RealtimeReadCannotReplaceGradeTextEditedWhileTheReadIsPending()
+    {
+        var original = new GradePage { Total = 1, Rows = [Record(1)] };
+        var store = new RecordingGradeStore { Page = original };
+        using var vm = ViewModel(store);
+        await vm.LoadAsync();
+        var row = Assert.Single(vm.Rows);
+        vm.SelectedRow = row;
+
+        var incoming = new TaskCompletionSource<GradePage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        store.DelayedRead = incoming.Task;
+        Task<bool> read = vm.ReconcileRealtimeAsync(() => true, default);
+        Assert.False(read.IsCompleted);
+        row.GradeText = "17";
+        incoming.SetResult(new GradePage { Total = 0, Rows = [] });
+
+        Assert.False(await read);
+        Assert.Same(row, Assert.Single(vm.Rows));
+        Assert.Same(row, vm.SelectedRow);
+        Assert.Equal("17", row.GradeText);
+        Assert.True(vm.IsDirty);
+        Assert.Empty(store.Batches);
+    }
+
+    [Fact]
+    public async Task CleanRealtimeReadKeepsScopeAndDoesNotSelectAnotherGradeWhenOneDisappears()
+    {
+        var store = new RecordingGradeStore { Page = new GradePage { Total = 1, Rows = [Record(1)] } };
+        using var vm = ViewModel(store);
+        await vm.LoadAsync();
+        vm.SelectedRow = Assert.Single(vm.Rows);
+        store.Page = new GradePage { Total = 1, Rows = [Record(2)] };
+
+        Assert.True(await vm.ReconcileRealtimeAsync(() => true, default));
+        Assert.Equal(2, Assert.Single(vm.Rows).Id);
+        Assert.Null(vm.SelectedRow);
+        Assert.Equal("1A", vm.Filter.ClassName);
+        Assert.False(vm.IsDirty);
+    }
+
     private sealed class RecordingNavigation : INavigationService
     {
         public string? CurrentPageId => "grades-sheets";
@@ -104,10 +145,11 @@ public sealed class GradesSheetsViewModelTests
         public Exception? Failure { get; init; }
         public TaskCompletionSource<IReadOnlyList<GradeWriteResult>>? Delayed { get; set; }
         public GradePage Page { get; set; } = new();
+        public Task<GradePage>? DelayedRead { get; set; }
         public IReadOnlyList<GradeWriteResult>? ResultsToReturn { get; set; }
 
         public Task<GradePage> ListAsync(GradeFilter filter, CancellationToken ct = default) =>
-            Task.FromResult(Page);
+            DelayedRead?.WaitAsync(ct) ?? Task.FromResult(Page);
 
         public Task<IReadOnlyList<GradeRecord>> ListByStudentAsync(
             string studentCode, string schoolYear, string cycleCode, CancellationToken ct = default) =>

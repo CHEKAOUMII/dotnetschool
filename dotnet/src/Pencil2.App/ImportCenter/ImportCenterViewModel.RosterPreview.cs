@@ -69,11 +69,12 @@ public sealed partial class ImportCenterViewModel
         || ImportResult is null && IsImportComplete;
 
     public bool IsImportComplete =>
-        ImportResult is not null
-        || IsStudentAccessCodesCard && HasStudentAccessResult
-        || HasBatch && !IsBatchRunning && BatchFiles.All(file => file.Status == BatchFileStatus.Committed)
-        || HasAbsenceBatch && !IsAbsenceBatchRunning
-            && AbsenceBatchFiles.All(file => file.Status == AbsenceBatchStatus.Committed);
+        !IsPilotQueueInProgress && (
+            ImportResult is not null
+            || IsStudentAccessCodesCard && HasStudentAccessResult
+            || HasBatch && !IsBatchRunning && BatchFiles.All(file => file.Status == BatchFileStatus.Committed)
+            || HasAbsenceBatch && !IsAbsenceBatchRunning
+                && AbsenceBatchFiles.All(file => file.Status == AbsenceBatchStatus.Committed));
 
     public string ImportResultText => ImportResult switch
     {
@@ -99,6 +100,7 @@ public sealed partial class ImportCenterViewModel
 
     private void CloseImportDialog()
     {
+        CancelPilotQueueWaitingOnClose();
         IsImportDialogOpen = false;
     }
 
@@ -113,6 +115,16 @@ public sealed partial class ImportCenterViewModel
     /// </summary>
     private void ResetImportFile()
     {
+        if (!CanEditPilotQueueConfirmation)
+        {
+            return;
+        }
+
+        if (HasPilotQueue)
+        {
+            ClearPilotQueue();
+        }
+
         if (IsStudentAccessCodesCard)
         {
             ClearStudentAccessResultOnly();

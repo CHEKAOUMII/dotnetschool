@@ -34,22 +34,32 @@ grep -q '"status":"failed"' job.json
 bash "$scripts/backup.sh"
 grep -q '"status":"ok"' local.json
 [[ ! -e external.json && ! -e last-external-success.json && ! -e restore.json ]]
-export MOROCCO_SYNC_MODE=lan_mirror
+[[ ! -e backup-policy.json && ! -e restore-drill.json ]]
+export MOROCCO_SYNC_MODE=lan_mirror BACKUP_RETENTION_DAYS=17
 bash "$scripts/backup.sh"
 grep -q '"status":"ok"' external.json
 grep -q '"status":"ok"' job.json
 grep -q '"startedAtUtc":' job.json
 cp last-external-success.json "$root/prior"
-if corrupt=yes bash "$scripts/backup.sh"; then exit 1; fi
+grep -q '"schema":"pencil2.recovery.v2"' recovery-v2.json
+grep -q '"backupSizeBytes":[1-9]' recovery-v2.json
+grep -q '"backupStartedAtUtc":' recovery-v2.json
+cp recovery-v2.json "$root/prior-metrics"
+cp backup-policy.json "$root/prior-policy"
+if corrupt=yes BACKUP_RETENTION_DAYS=18 bash "$scripts/backup.sh"; then exit 1; fi
 grep -q '"status":"ok"' local.json
 grep -q '"status":"failed"' external.json
 grep -q '"status":"failed"' job.json
 cmp last-external-success.json "$root/prior"
+cmp recovery-v2.json "$root/prior-metrics"
+cmp backup-policy.json "$root/prior-policy"
+[[ ! -e restore.json && ! -e restore-drill.json ]]
 MONITORED_STORAGE_PATH="$root" bash "$scripts/monitor-disk.sh"
 grep -q '"storageUsedPercent":[0-9]' disk.json
 if grep -Eq 'mock|synthetic|invalid|archive|mirror' ./*.json; then exit 1; fi
 # Check the actual producer/consumer boundary without configuring a webhook or network probe.
 "${PYTHON:-python3}" -B - "$scripts/../monitoring" <<'PY'
+import json
 import sys
 from pathlib import Path
 
@@ -64,6 +74,11 @@ from pencil2_monitor.timeutil import current_utc
 now = current_utc()
 settings = load_config(monitor / "config.example.json")
 evidence = load_evidence(Path.cwd(), now)
+verified = json.loads(Path("last-external-success.json").read_text())["measuredAtUtc"]
+assert json.loads(Path("backup-policy.json").read_text()) == {
+    "schema": 1, "measuredAtUtc": verified, "retentionDays": 17,
+    "encryption": "age", "checksum": "sha256"
+}
 assert evidence.disk.percent is not None
 probes = (EndpointProbe("healthz", None), EndpointProbe("readyz", None))
 assessment = evaluate(now, probes, evidence, settings)

@@ -1,8 +1,15 @@
+using System.IO;
+using System.Net;
+using System.Net.Http;
+using System.Net.Http.Json;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Extensions.Time.Testing;
 using Pencil2.App.Common;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Services;
+using Pencil2.App.Services.Pilot;
+using Pencil2.Contracts;
+using Pencil2.Contracts.Client;
 using Pencil2.App.Staff;
 using Pencil2.App.Tests.TestDoubles;
 using Pencil2.Application.Auth;
@@ -33,6 +40,7 @@ public sealed class DailyReportViewModelTests
 
     private sealed class FakeTagNoteService : ITagNoteService
     {
+        internal bool LoseResponse { get; set; }
         public List<TagNoteSaveRequest> Saved { get; } = [];
         public List<(string Group, TagNoteSaveRequest Request)> Updated { get; } = [];
         public List<string> Deleted { get; } = [];
@@ -40,6 +48,7 @@ public sealed class DailyReportViewModelTests
         public Task SaveAsync(TagNoteSaveRequest request, CancellationToken ct = default)
         {
             Saved.Add(request);
+            if (LoseResponse) { throw new TimeoutException(); }
             return Task.CompletedTask;
         }
 
@@ -166,6 +175,107 @@ public sealed class DailyReportViewModelTests
             Tardiness: tardiness,
             HoursBySection: hours,
             Tags: tags);
+    }
+
+    private sealed class DraftHandler : HttpMessageHandler
+    {
+        internal DraftOutcome Outcome { get; set; }
+        internal List<DraftAccessRequest> Requests { get; } = [];
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Assert.Equal("/api/v1/drafts/access", request.RequestUri!.AbsolutePath);
+            var access = await request.Content!.ReadFromJsonAsync<DraftAccessRequest>(ct);
+            Requests.Add(access!);
+            return new(HttpStatusCode.OK) { Content = JsonContent.Create(new DraftAccessResponse(
+                1, "deployment", "institution", new byte[32], access!.Receipt is null ? DraftOutcome.Unknown : Outcome)) };
+        }
+    }
+
+    [Theory]
+    [InlineData(DraftOutcome.Applied)]
+    [InlineData(DraftOutcome.Unknown)]
+    [InlineData(DraftOutcome.InFlight)]
+    [InlineData(null)]
+    public async Task NewNoteCanBeKeptAndReopenedWithoutReplayingAnInsert(DraftOutcome? outcome)
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        using var handler = new DraftHandler();
+        using var http = new HttpClient(handler) { BaseAddress = new Uri("https://school.example.test/") };
+        var clock = new FakeTimeProvider(Now);
+        var tags = new FakeTagNoteService();
+        var dialogs = new InputProtection.DraftTests.Dialogs();
+        using var session = new PilotSessionState(new ServerPilotOptions(true, http.BaseAddress.AbsoluteUri),
+            new SessionContext(), _ => new Pencil2HttpPilotClient(http), clock) { DraftDirectory = directory.FullName };
+        async Task<DailyReportViewModel> OpenAsync()
+        {
+            session.CompleteLoginAsync(http.BaseAddress, new(Guid.NewGuid().ToString("N"), Now.AddHours(1),
+                new(1, "synthetic", null, Roles.Directeur, false, [CycleCodes.Collegial], "2025/2026", 1)));
+            session.SyncDestination(CycleCodes.Collegial, "2025/2026");
+            var page = new DailyReportViewModel(new FakeDailyReportService(), tags, new FakeMentionIndex(),
+                new FakePrintService(), new RecordingErrorSink(), new ResxLocalizer(), new FakeUserPrompts(),
+                Admin(), clock, messages: dialogs, pilotSession: session);
+            await page.ActivateAsync();
+            return page;
+        }
+        try
+        {
+            using (var first = await OpenAsync())
+            {
+                first.OpenQuickNoteCommand.Execute("meeting");
+                first.NoteTitle = "title";
+                first.NoteText = "unfinished text ";
+                dialogs.Choice = 1;
+                Assert.True(await first.TryLeaveAsync(default));
+                Assert.Single(directory.GetFiles("*.draft"));
+                Assert.Empty(tags.Saved);
+            }
+            dialogs.Choice = 2;
+            using (var deferred = await OpenAsync())
+            {
+                Assert.False(deferred.CanUseNote);
+                Assert.False(deferred.IsNoteEditorOpen);
+                Assert.Single(directory.GetFiles("*.draft"));
+                Assert.Empty(tags.Saved);
+            }
+            dialogs.Choice = 0;
+            using (var restored = await OpenAsync())
+            {
+                Assert.True(restored.IsNoteEditorOpen);
+                Assert.Equal("unfinished text ", restored.NoteText);
+                Assert.Equal("meeting", restored.SelectedTagKey);
+                Assert.True(restored.IsDirty);
+                tags.LoseResponse = outcome.HasValue;
+                await ExecuteAsync(restored.SaveNoteCommand);
+                if (outcome is null)
+                {
+                    Assert.Single(tags.Saved);
+                    Assert.False(restored.IsDirty);
+                    Assert.Empty(directory.GetFiles("*.draft"));
+                    Assert.True(restored.CanUseNote);
+                    return;
+                }
+                Assert.True(restored.IsDirty);
+                Assert.Single(tags.Saved);
+                restored.NoteTitle = "later change";
+                await ExecuteAsync(restored.SaveNoteCommand);
+                Assert.Single(tags.Saved);
+                restored.NoteTitle = "title";
+                dialogs.Choice = 1;
+                Assert.True(await restored.TryLeaveAsync(default));
+            }
+            handler.Outcome = outcome.Value;
+            dialogs.Choice = 0;
+            using var verified = await OpenAsync();
+            Assert.Single(tags.Saved);
+            Assert.NotNull(handler.Requests.Last().Receipt);
+            Assert.Equal(Today, handler.Requests.Last().Target.Date);
+            Assert.False(verified.IsNoteEditorOpen);
+            Assert.False(verified.IsDirty);
+            Assert.Equal(outcome == DraftOutcome.Applied, verified.CanUseNote);
+            Assert.Equal(outcome == DraftOutcome.Applied, directory.GetFiles("*.draft").Length == 0);
+        }
+        finally { directory.Delete(true); }
     }
 
     private static DailyReportViewModel CreateViewModel(

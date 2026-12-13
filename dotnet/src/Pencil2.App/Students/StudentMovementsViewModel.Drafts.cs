@@ -61,11 +61,30 @@ public sealed partial class StudentMovementsViewModel
 
     private async Task<bool> SubmitMovementAsync(AddMovementRequest request, CancellationToken ct)
     {
+        var measurements = _draftPilot?.Measurements;
+        long saveStartedAt = _clock.GetTimestamp();
         var draft = _movementDraft;
         if (draft is null)
         {
-            await _pilotGateway!.RecordMovementAsync(request, ct);
-            return true;
+            try
+            {
+                await _pilotGateway!.RecordMovementAsync(request, ct);
+                measurements?.Record(OfficeScreen.StudentMovements, OfficeMetric.SaveConfirmed,
+                    OfficeMeasurements.ElapsedMs(_clock, saveStartedAt));
+                return true;
+            }
+            catch (Exception ex)
+            {
+                measurements?.Record(OfficeScreen.StudentMovements,
+                    ex is OperationCanceledException or JsonException || PilotIdempotentOperationRunner.IsTransientTransportException(ex, false)
+                        || ex is Pencil2ApiException api && PilotIdempotentOperationRunner.ClassifyApiException(api) == PilotOperationFailureKind.Retryable
+                        ? OfficeMetric.SaveUnconfirmed
+                        : ex is Pencil2ApiException { StatusCode: System.Net.HttpStatusCode.Conflict }
+                        ? OfficeMetric.SaveConflict
+                        : OfficeMetric.SaveFailed,
+                    OfficeMeasurements.ElapsedMs(_clock, saveStartedAt));
+                throw;
+            }
         }
         const string route = PilotStudentManagementGateway.MovementRecordOperationKey;
         if (draft.Pending is { } pending && pending.Sent != CaptureMovement())
@@ -89,6 +108,8 @@ public sealed partial class StudentMovementsViewModel
                 await _pilotGateway!.RecordMovementAsync(request, ct);
                 return true;
             });
+            measurements?.Record(OfficeScreen.StudentMovements, OfficeMetric.SaveConfirmed,
+                OfficeMeasurements.ElapsedMs(_clock, saveStartedAt));
             return draft.IsCurrent && draft.Pending?.Sent == CaptureMovement();
         }
         catch (Exception ex) when (ex is OperationCanceledException or JsonException
@@ -98,14 +119,22 @@ public sealed partial class StudentMovementsViewModel
             DraftStatus = _draftLocalizer.CurrentCulture.TwoLetterISOLanguageName == "fr"
                 ? "Enregistrement non confirmé. Vérifiez le registre avant de réessayer."
                 : "تعذّر تأكيد تسجيل الحركة. تحقق من السجل قبل إعادة المحاولة.";
+            measurements?.Record(OfficeScreen.StudentMovements, OfficeMetric.SaveUnconfirmed,
+                OfficeMeasurements.ElapsedMs(_clock, saveStartedAt));
             return false;
         }
-        catch
+        catch (Exception ex)
         {
+            measurements?.Record(OfficeScreen.StudentMovements,
+                ex is Pencil2ApiException { StatusCode: System.Net.HttpStatusCode.Conflict }
+                    ? OfficeMetric.SaveConflict
+                    : OfficeMetric.SaveFailed,
+                OfficeMeasurements.ElapsedMs(_clock, saveStartedAt));
             await draft.CompleteAsync(true);
             throw;
         }
     }
+
 
     public Task<bool> TryLeaveAsync(CancellationToken ct)
     {

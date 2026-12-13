@@ -17,6 +17,64 @@ public sealed class DraftPostgreSqlTests(Phase2PostgreSqlAcceptanceFixture fixtu
     : IClassFixture<Phase2PostgreSqlAcceptanceFixture>
 {
     [PostgreSql19Fact]
+    public async Task LostReportNoteResponseCanBeResolvedWithoutReplayingTheCreate()
+    {
+        using var source = fixture.CreateSecondHost();
+        using var host = source.WithWebHostBuilder(builder =>
+        {
+            builder.UseSetting("InputProtection:MasterKey", Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)));
+            builder.UseSetting("InputProtection:DeploymentId", Guid.NewGuid().ToString());
+            builder.UseSetting("InputProtection:InstitutionId", Guid.NewGuid().ToString());
+            builder.UseSetting("InputProtection:Enabled:staff-daily-report", "true");
+        });
+        var login = new LoginRequest(Pencil2ServerTestFactory.PrincipalUserName, Pencil2ServerTestFactory.TestPassword);
+        var target = new DraftTarget("staff-daily-report", CycleCodes.Collegial, fixture.Session!.CurrentSchoolYear,
+            "new", Pencil2ServerTestFactory.GetValidAbsenceDate());
+        var request = new DailyReportNoteSaveHttpRequest(target.Year, target.Date!.Value, "meeting", "10:30",
+            Guid.NewGuid().ToString("N"), "synthetic");
+        using var writer = host.CreateDefaultClient(new LoseNoteResponse());
+        var first = new Pencil2HttpPilotClient(writer);
+        await first.LoginAsync(login);
+        first.SetDestination(target.Cycle, target.Year);
+        byte[] key = (await first.GetDraftAccessAsync(new(target))).Key;
+        string id = DraftOperationIds.Create(DraftOperationIds.DeriveKey(key));
+        var staff = new StaffOperationsClient(writer)
+        {
+            SessionToken = first.SessionToken, ActiveCycleCode = target.Cycle, SelectedSchoolYear = target.Year,
+        };
+        await Assert.ThrowsAsync<HttpRequestException>(() => staff.SaveDailyReportNoteAsync(request, id));
+
+        using var reader = host.CreateClient();
+        var next = new Pencil2HttpPilotClient(reader);
+        await next.LoginAsync(login);
+        next.SetDestination(target.Cycle, target.Year);
+        var receipt = new DraftReceipt(id, OperationDigest.Compute("staff.daily-report.notes.create", target.Cycle,
+            target.Year, JsonSerializer.Serialize(request, JsonSerializerOptions.Web)));
+        Assert.Equal(DraftOutcome.Applied, (await next.GetDraftAccessAsync(new(target, receipt))).Outcome);
+        var check = new StaffOperationsClient(reader)
+        {
+            SessionToken = next.SessionToken, ActiveCycleCode = target.Cycle, SelectedSchoolYear = target.Year,
+        };
+        var screen = await check.GetDailyReportAsync(target.Year, request.Date, isAdministrative: true);
+        Assert.Single(screen.Report.Tags, row => row.Title == request.Title);
+    }
+
+    private sealed class LoseNoteResponse : DelegatingHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            var response = await base.SendAsync(request, ct);
+            if (request.Method == HttpMethod.Post && request.RequestUri?.AbsolutePath == "/api/v1/staff/daily-report/notes"
+                && response.IsSuccessStatusCode)
+            {
+                response.Dispose();
+                throw new HttpRequestException("Simulated loss of the committed note response.");
+            }
+            return response;
+        }
+    }
+
+    [PostgreSql19Fact]
     public async Task LostResponseCheckedFromNewLoginWithoutReplayingDailySave()
     {
         var session = fixture.Session!;

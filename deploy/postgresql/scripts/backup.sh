@@ -72,7 +72,7 @@ publish_evidence() {
         extra=",\"startedAtUtc\":\"$started_at\""
     fi
     temp="$(mktemp "${evidence_dir}/.status.XXXXXXXX")" || return 1
-    if printf '{"status":"%s","measuredAtUtc":"%s"%s}\n' "$status" "$(date -u +%FT%TZ)" "$extra" > "$temp" &&
+    if printf '{"status":"%s","measuredAtUtc":"%s"%s}\n' "$status" "${3:-$(date -u +%FT%TZ)}" "$extra" > "$temp" &&
         chmod 640 "$temp" && mv -fT "$temp" "${evidence_dir}/$name.json"; then
         return 0
     fi
@@ -82,6 +82,38 @@ publish_evidence() {
 
 record_evidence() {
     publish_evidence "$@" || echo "WARNING: cannot publish $1 monitoring evidence." >&2
+}
+
+# Describe this verified copy's policy only (encryption/checksum kind and the
+# retention setting in effect); never the key, recipient, or archive location.
+publish_backup_policy() {
+    [[ -n "$evidence_dir" ]] || return 0
+    local temp
+    temp="$(mktemp "${evidence_dir}/.backup-policy.XXXXXXXX")" || return 1
+    if printf '{"schema":1,"measuredAtUtc":"%s","retentionDays":%s,"encryption":"age","checksum":"sha256"}\n' \
+        "$verified_at" "$BACKUP_RETENTION_DAYS" > "$temp" &&
+        chmod 640 "$temp" && mv -fT "$temp" "${evidence_dir}/backup-policy.json"; then
+        return 0
+    fi
+    rm -f -- "$temp"
+    return 1
+}
+
+# Only publish size and duration after the off-site copy has been downloaded and verified.
+# pg_dump does not report its exact snapshot timestamp. Never substitute verification time.
+publish_recovery_metrics() {
+    [[ -n "$evidence_dir" ]] || return 0
+    local temp bytes elapsed
+    bytes="$(wc -c < "$FINAL_ARCHIVE")" || return 1
+    elapsed=$((SECONDS - backup_start_seconds))
+    temp="$(mktemp "${evidence_dir}/.recovery.XXXXXXXX")" || return 1
+    if printf '{"schema":"pencil2.recovery.v2","measuredAtUtc":"%s","backupSizeBytes":%s,"backupDurationSeconds":%s,"backupStartedAtUtc":"%s"}\n' \
+        "$verified_at" "$bytes" "$elapsed" "$started_at" > "$temp" &&
+        chmod 640 "$temp" && mv -fT "$temp" "${evidence_dir}/recovery-v2.json"; then
+        return 0
+    fi
+    rm -f -- "$temp"
+    return 1
 }
 
 finish_backup() {
@@ -168,6 +200,7 @@ if ! flock -n 9; then
 fi
 
 record_evidence job running
+backup_start_seconds=$SECONDS
 WORK_DIR="$(mktemp -d "${BACKUP_DIR}/.backup.XXXXXXXX")"
 
 TIMESTAMP="$(date -u +%Y%m%dT%H%M%S.%NZ)"
@@ -280,7 +313,13 @@ sync_morocco_offsite "${FINAL_ARCHIVE}" "${FINAL_MANIFEST}"
 stage=retention
 if [[ "${MOROCCO_SYNC_MODE}" != none ]]; then
     record_evidence external ok
-    record_evidence last-external-success ok
+    verified_at="$(date -u +%FT%TZ)"
+    if publish_evidence last-external-success ok "$verified_at"; then
+        publish_recovery_metrics || echo "WARNING: cannot publish recovery metrics." >&2
+        publish_backup_policy || echo "WARNING: cannot publish backup policy evidence." >&2
+    else
+        echo "WARNING: cannot publish last-external-success monitoring evidence." >&2
+    fi
 fi
 
 # Rotate local archives only after the selected off-host copy verifies. A failed

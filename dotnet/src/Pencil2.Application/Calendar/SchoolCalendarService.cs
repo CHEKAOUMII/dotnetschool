@@ -20,6 +20,7 @@ public sealed class SchoolCalendarService
     private bool DeferRefresh { get; init; }
 
     /// <summary>The owner of the surrounding transaction must refresh the shared snapshot after commit.</summary>
+    [ReadOnlyOperation("Creates a service copy without accessing the repository. Each calendar change still authorizes the current actor.")]
     public SchoolCalendarService WithDeferredRefresh() =>
         new(_repo, _calendar, _actor, _clock) { DeferRefresh = true };
 

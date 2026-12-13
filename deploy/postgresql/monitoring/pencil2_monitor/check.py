@@ -1,6 +1,7 @@
 """One-shot check and acknowledgement commands."""
 
 import argparse
+import copy
 import json
 import sys
 from dataclasses import dataclass
@@ -30,6 +31,9 @@ from pencil2_monitor.notify import (
     save_state,
     state_path,
 )
+from pencil2_monitor.history import record_probe
+from pencil2_monitor.journal import IncidentJournal
+from pencil2_monitor.summary import publish_summary
 from pencil2_monitor.probe import build_opener, probe_pair
 from pencil2_monitor.timeutil import current_utc, format_utc, parse_utc
 
@@ -38,6 +42,7 @@ from pencil2_monitor.timeutil import current_utc, format_utc, parse_utc
 class _Attempt:
     settings: Settings
     state: MonitorState
+    journal: IncidentJournal | None
     now: datetime
     opener: object
 
@@ -85,11 +90,32 @@ def _locked_check(settings: Settings, now, opener) -> int:
     assessment = evaluate(now, probes, evidence, settings)
     # Removing the evidence source says nothing about an open backup or disk incident.
     unobserved = set(KNOWN_INCIDENTS) - {"service"} if evidence is None else set()
+    if any(f.incident == "backup-job" and f.reason.startswith("evidence-") for f in assessment.findings):
+        # The schedule and overrun checks both depend on the missing job evidence.
+        unobserved.update(("backup-schedule", "backup-overrun"))
+    journal = _open_journal(settings)
+    if journal is not None:
+        journal.reopen_relapses(assessment.findings, state)
     plan = plan_notices(state, assessment.findings, now, settings.repeat, unobserved)
-    _keep_quiet(state, plan.quiet, unobserved | {finding.incident for finding in assessment.findings})
-    attempt = _Attempt(settings, state, now, opener)
+    snapshot = {name: copy.copy(body) for name, body in state.incidents.items()}
+    closed_unannounced = _keep_quiet(
+        state, plan.quiet, unobserved | {finding.incident for finding in assessment.findings}
+    )
+    if journal is not None:
+        journal.observe(assessment.findings, snapshot, now)
+        for notice in plan.deliveries:
+            if notice.kind == "recovery":
+                journal.mark_recovered(notice.incident, now)
+        journal.close_unannounced(closed_unannounced, now)
+    attempt = _Attempt(settings, state, journal, now, opener)
     notifications, failed = _deliver(attempt, _decorate(plan.deliveries, assessment))
     save_state(path, state)
+    recorded = _record_history(settings, now, probes)
+    if _save_journal(journal, now) and not settings.dry_run:
+        try:
+            publish_summary(settings, now, history_available=recorded)
+        except (OSError, ValueError, TypeError):
+            print("incident summary unavailable", file=sys.stderr)
     emit(_finish(_summary(assessment, evidence, attempt), notifications, failed))
     if failed:
         return 2
@@ -102,8 +128,41 @@ def _ack(settings: Settings, names: list[str] | None, now) -> int:
         state = load_state(path)
         acked = acknowledge_all(state, now) if names is None else acknowledge_named(state, names, now)
         save_state(path, state)
+        journal = _open_journal(settings)
+        if journal is not None:
+            journal.record_ack(acked, now)
+            _save_journal(journal, now)
     emit({"status": "ok", "acked": acked, "measuredAtUtc": format_utc(now)})
     return 0
+
+
+def _record_history(settings: Settings, now, probes) -> bool:
+    # History is best-effort: a local write failure must never block the check or its alerts.
+    try:
+        record_probe(settings.state_dir, settings.dry_run, now, probes)
+        return True
+    except Exception:
+        print("probe history unavailable", file=sys.stderr)
+        return False
+
+
+def _open_journal(settings):
+    try:
+        return IncidentJournal(settings.state_dir, settings.dry_run)
+    except (OSError, ValueError, TypeError):
+        print("incident journal unavailable", file=sys.stderr)
+        return None
+
+
+def _save_journal(journal, now):
+    if journal is None:
+        return False
+    try:
+        journal.save(now)
+        return True
+    except (OSError, ValueError, TypeError):
+        print("incident journal write failed", file=sys.stderr)
+        return False
 
 
 def _load_evidence(settings: Settings, now) -> Evidence | None:
@@ -112,10 +171,10 @@ def _load_evidence(settings: Settings, now) -> Evidence | None:
     return load_evidence(settings.evidence_dir, now)
 
 
-def _keep_quiet(state, quiet, names: set[str]) -> None:
+def _keep_quiet(state, quiet, names: set[str]) -> list[str]:
     for finding in quiet:
         remember(state, finding)
-    close_unannounced(state, names)
+    return close_unannounced(state, names)
 
 
 def _decorate(notices, assessment: Assessment):
@@ -135,13 +194,20 @@ def _deliver(attempt: _Attempt, notices) -> tuple[list[dict], bool]:
 
 
 def _send_one(attempt: _Attempt, notice) -> tuple[dict, bool]:
+    if attempt.journal is not None:
+        attempt.journal.begin_attempt(notice, attempt.now)
+        _save_journal(attempt.journal, attempt.now)
     hold_open(attempt.state, notice)
     payload = build_payload(notice, attempt.now)
     try:
         mode = _mode(attempt, payload)
     except DeliveryError:
+        if attempt.journal is not None:
+            attempt.journal.finish_attempt(notice, False)
         return _row(notice, "failed", payload), False
     mark_sent(attempt.state, notice, attempt.now)
+    if attempt.journal is not None:
+        attempt.journal.finish_attempt(notice, True)
     return _row(notice, mode, payload), True
 
 

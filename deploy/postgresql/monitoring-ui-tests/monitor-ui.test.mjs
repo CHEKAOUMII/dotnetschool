@@ -67,7 +67,7 @@ function element(tag) {
   };
   Object.defineProperty(el, "textContent", {
     get() {
-      if (el.children.length) return el.children.map((child) => child.textContent ?? "").join("");
+      if (el.children.length) return el.children.map((child) => typeof child === "string" ? child : child.textContent ?? "").join("");
       return el.text;
     },
     set(value) {
@@ -81,6 +81,7 @@ function element(tag) {
 function createDocument(ids) {
   const nodes = new Map(ids.map((id) => [id, element(id)]));
   const doc = element("#document");
+  doc.documentElement = element("html");
   doc.visibilityState = "visible";
   doc.title = "";
   doc.body = element("body");
@@ -141,7 +142,7 @@ const loginApi = load("login.js").NibrasMonitorLogin;
 const dashboardApi = load("dashboard.js").NibrasMonitorDashboard;
 
 function pageText(doc) {
-  return ["status-sentence", "alert-banner", "evidence-log", "readings-log", "measured-at", "started-at", "login-status", "username-error", "password-error", "code-error"]
+  return ["status-sentence", "alert-banner", "evidence-log", "readings-log", "measured-at", "started-at", "priorities-log", "storage-gauge", "server-log", "database-log", "performance-log", "backup-extra-log", "events-log", "offices-log", "incidents-log", "incidents-summary", "jobs-log", "storage-trend-log", "releases-log", "chart-stats", "chart-description", "metric-response", "metric-errors", "metric-uptime", "login-status", "username-error", "password-error", "code-error"]
     .map((id) => doc.getElementById(id)?.textContent || "")
     .join("\n");
 }
@@ -175,7 +176,15 @@ async function submitLogin(env, fields) {
 }
 
 function bindDashboard(fetchImpl, options = {}) {
-  const doc = createDocument(["status-sentence", "alert-banner", "refresh-button", "auto-refresh", "export-link", "logout-button", "evidence-log", "readings-log", "measured-at", "started-at", "main"]);
+  const doc = createDocument(["status-sentence", "alert-banner", "refresh-button", "auto-refresh", "export-link", "logout-button", "evidence-log", "readings-log", "measured-at", "started-at", "main", "theme-button", "zone-button", "priorities-log", "priority-filter-issues", "priority-filter-all", "storage-gauge", "server-log", "database-log", "performance-log", "backup-extra-log", "events-log", "offices-log", "incidents-log", "incidents-summary", "jobs-log", "jobs-filter-issues", "jobs-filter-all", "office-filter-issues", "office-filter-all", "incident-status-filter", "incident-component-filter", "incident-duration-filter", "metric-response", "metric-errors", "metric-uptime", "section-button-overview", "section-button-server", "section-button-database", "section-button-charts", "section-button-performance", "section-button-offices", "section-button-jobs", "section-button-backup", "section-button-releases", "section-button-events", "section-overview", "section-server", "section-database", "section-charts", "section-performance", "section-offices", "section-jobs", "section-backup", "section-releases", "section-events", "storage-trend-log", "releases-log", "chart-window", "chart-metric", "chart-plot", "chart-stats", "chart-description"]);
+  if (options.charts) {
+    const get = doc.getElementById;
+    const extra = new Map(["storage-window", "history-window", "brand-mark", "chart-inspector", "chart-index", "chart-reading", "health-summary", "health-symbol", "overview-heading", "database-state", "external-state", "issue-total", "summary-time", "response-scale", "history-plot"].map(id => [id, element(id)]));
+    doc.getElementById = id => get(id) || extra.get(id) || null;
+    doc.getElementById("brand-mark").namespaceURI = "http://www.w3.org/2000/svg";
+    doc.createElementNS = (ns, tag) => element(tag);
+    for (const id of ["storage-window", "chart-window", "history-window"]) doc.getElementById(id).value = "60";
+  }
   doc.getElementById("auto-refresh").checked = options.auto !== false;
   doc.getElementById("refresh-button").textContent = "تحديث";
   const location = { assigned: "", assign(url) { this.assigned = url; } };
@@ -223,7 +232,7 @@ test("pages are standalone Arabic documents with local assets only", () => {
       assert.equal(source.includes(token), false, token);
     }
   }
-  for (const source of [login, dashboard, css]) {
+  for (const source of [login, dashboard, css.replace(/url\("\/monitor\/(regular|semibold)\.ttf"\)/g, "")]) {
     assert.doesNotMatch(source, /url\s*\(/i);
   }
 
@@ -556,4 +565,1108 @@ test("the dashboard renders the snapshot, keeps failed refreshes honest, and red
   env.doc.getElementById("auto-refresh").checked = false;
   await dispatch(env.doc.getElementById("auto-refresh"), "change");
   assert.ok(env.canceled.length >= 1);
+});
+
+function detailsSample(overrides = {}) {
+  return {
+    cpuPercent: 42.5,
+    memoryUsedBytes: 3221225472,
+    memoryLimitBytes: 8589934592,
+    diskFreeBytes: 53687091200,
+    diskTotalBytes: 107374182400,
+    dbSizeBytes: 2147483648,
+    dbConnections: 12,
+    dbMaxConnections: 100,
+    dbActive: 3,
+    dbWaiting: 0,
+    dbDeadlocks: 0,
+    dbCacheHitPercent: 99.5,
+    dbLongestQueryMs: 850,
+    dbBlocked: false,
+    dbLastAutovacuumUtc: "2026-12-12T10:00:00.000Z",
+    lastExternalSuccessUtc: "2026-12-12T02:25:00.000Z",
+    jobStatus: "ok",
+    jobStartedAtUtc: "2026-12-12T02:00:00.000Z",
+    snapshotAtUtc: "2026-12-12T02:20:00.000Z",
+    backupSizeBytes: 1073741824,
+    backupDurationSeconds: 125,
+    restoreDurationSeconds: 3600,
+    ...overrides
+  };
+}
+
+function performanceSample(overrides = {}) {
+  return {
+    windowMinutes: 60,
+    requestCount: 2400,
+    errorCount: 12,
+    inFlight: 2,
+    timeoutCount: 0,
+    p50Ms: 8,
+    p95Ms: 42,
+    p99Ms: 120,
+    meanMs: 15.5,
+    modules: [
+      { name: "absences", requestCount: 100, errorCount: 0, p95Ms: 30 },
+      { name: "grades", requestCount: null, errorCount: 1, p95Ms: 99 }
+    ],
+    ...overrides
+  };
+}
+
+function historySample(overrides = {}) {
+  return {
+    points: [
+      { measuredAtUtc: "2026-12-12T11:58:00.000Z", serviceAvailable: true, databaseReady: true, responseMs: 10, storageUsedPercent: 40, errorCount: 0, startedAtUtc: "2026-12-12T08:00:00.000Z", cpuPercent: 12.5, memoryUsedBytes: 1000, dbSizeBytes: 2000, dbConnections: 4, dbActive: 1, dbWaiting: 0, dbBlocked: 0, diskFreeBytes: 700, diskTotalBytes: 1000, networkReceiveBytesPerSecond: 50, networkSendBytesPerSecond: 25, httpRequestCount: 90, httpErrorCount: 1, httpP95Ms: 44, officeConnections: 2 },
+      { measuredAtUtc: "2026-12-12T12:00:00.000Z", serviceAvailable: false, databaseReady: false, responseMs: null, storageUsedPercent: null, errorCount: 2, startedAtUtc: "2026-12-12T08:00:00.000Z" },
+      { measuredAtUtc: "ليس-وقتًا", serviceAvailable: true, databaseReady: true, responseMs: 1, storageUsedPercent: 1, errorCount: 0, startedAtUtc: "2026-12-12T08:00:00.000Z" }
+    ],
+    events: [
+      { atUtc: "2026-12-12T11:59:00.000Z", kind: "database", status: "failed" },
+      { atUtc: "bad", kind: "service", status: "ok" },
+      { atUtc: "2026-12-12T11:59:30.000Z", kind: "", status: "ok" }
+    ],
+    ...overrides
+  };
+}
+
+function officesSample(overrides = {}) {
+  return {
+    measuredAtUtc: "2026-12-12T12:29:00.000Z",
+    activeOffices: 2,
+    activeSessions: 3,
+    peakOffices: 3,
+    rejectedVersions: 0,
+    versions: [{ version: "1.2.0", count: 2 }],
+    reconnections: 1,
+    screens: [{ screen: "DailyAbsences", confirmed: 3, unconfirmed: 0, conflicts: 0, failed: 0, saveP95Ms: 200, changes: 3, syncP95Ms: 500, editingP95Ms: null }],
+    ...overrides
+  };
+}
+
+function incidentsSample(overrides = {}) {
+  return {
+    schema: 1,
+    measuredAtUtc: "2026-12-12T12:25:00.000Z",
+    completed: 280,
+    expected: 288,
+    longestGapSeconds: 900,
+    coverageAvailable: true,
+    truncated: false,
+    stale: false,
+    incidents: [{
+      incident: "service", stage: "healthz,readyz", reason: "unreachable", severity: "failure",
+      openedAtUtc: "2026-12-12T10:00:00.000Z", lastSeenAtUtc: "2026-12-12T10:06:00.000Z",
+      recoveredAtUtc: "2026-12-12T10:06:00.000Z", ackedAtUtc: null, delivery: "accepted",
+      attempts: 2, lastAttemptAtUtc: "2026-12-12T10:06:00.000Z", notice: "recovery"
+    }],
+    ...overrides
+  };
+}
+
+function recoverySample(overrides = {}) {
+  return {
+    measuredAtUtc: "2026-12-12T12:25:00.000Z",
+    lastExternalSuccessUtc: "2026-12-12T10:00:00.000Z",
+    jobStatus: "ok",
+    jobStartedAtUtc: "2026-12-12T02:15:00.000Z",
+    backupStartedAtUtc: "2026-12-12T08:30:00.000Z",
+    snapshotAtUtc: "2026-12-12T09:00:00.000Z",
+    backupSizeBytes: 1073741824,
+    backupDurationSeconds: 120,
+    retentionDays: 14,
+    encryption: "age",
+    checksum: "sha256",
+    policyMeasuredAtUtc: "2026-12-12T10:00:00.000Z",
+    nextBackupWindowStartUtc: "2026-12-13T02:15:00.000Z",
+    nextBackupWindowEndUtc: "2026-12-13T02:35:00.000Z",
+    scheduleSource: "timer-template",
+    dataAgeSeconds: 12600,
+    dataAgeBasis: "snapshot",
+    rpoTargetHours: 24,
+    rtoTargetMinutes: 120,
+    rpoExceeded: false,
+    drill: {
+      measuredAtUtc: "2026-12-11T06:00:00.000Z",
+      outageAtUtc: "2026-12-11T04:00:00.000Z",
+      snapshotAtUtc: "2026-12-11T02:00:00.000Z",
+      verifiedAtUtc: "2026-12-11T03:30:00.000Z",
+      officesReadyAtUtc: "2026-12-11T05:30:00.000Z",
+      rpoSeconds: 7200,
+      rtoSeconds: 5400,
+      rpoTargetHours: 24,
+      rtoTargetMinutes: 120,
+      rpoMet: true,
+      rtoMet: true
+    },
+    ...overrides
+  };
+}
+
+function jobsSample(overrides = {}) {
+  return {
+    measuredAtUtc: "2026-12-12T12:25:00.000Z",
+    purge: {
+      status: "succeeded", lastOutcome: "succeeded", attempts: 1,
+      lastStartedAtUtc: "2026-12-12T12:00:00.000Z", lastFinishedAtUtc: "2026-12-12T12:00:30.000Z",
+      lastDurationSeconds: 30, nextExpectedAtUtc: "2026-12-12T12:15:30.000Z",
+      scannedCount: 10, purgedCount: 7, alreadyPurgedCount: 1, missingFileCount: 1,
+      deletedFileCount: 6, bytesReclaimed: 1234, fileDeleteFailureCount: 0,
+      rowDeleteFailureCount: 0, invalidExpiryCount: 0, notYetDueCount: 0,
+      invalidPathCount: 0, batchCount: 2
+    },
+    officeQueue: {
+      reportingOffices: 2, pending: 3, previewing: 0, awaitingReview: 1, blocked: 0,
+      uncertain: 0, failed: 0, committed: 4, cancelled: 0, skipped: 1
+    },
+    ...overrides
+  };
+}
+
+function releasesSample(overrides = {}) {
+  return {
+    serverVersion: "1.2.3.0",
+    minClientVersion: "0.2.0",
+    startedAtUtc: "2026-12-12T08:00:00.000Z",
+    events: [
+      { atUtc: "2026-12-12T03:00:00.000Z", action: "activate", outcome: "healthy", fromImage: "0123456789ab", toImage: "fedcba987654" },
+      { atUtc: "2026-12-11T03:00:00.000Z", action: "rollback", outcome: "restored", fromImage: "fedcba987654", toImage: "0123456789ab" }
+    ],
+    ...overrides
+  };
+}
+
+function routedFetch(routes, calls = []) {
+  return (url, options) => {
+    calls.push({ url, options });
+    if (url === "/monitor/snapshot") return Promise.resolve(jsonResponse(routes.snapshot ?? snapshot()));
+    if (url === "/monitor/details") return Promise.resolve(routes.details ?? jsonResponse(detailsSample()));
+    if (url === "/monitor/performance") return Promise.resolve(routes.performance ?? jsonResponse(performanceSample()));
+    if (url === "/monitor/offices") return Promise.resolve(routes.offices ?? jsonResponse(officesSample()));
+    if (url === "/monitor/incidents") return Promise.resolve(routes.incidents ?? jsonResponse(incidentsSample()));
+    if (url === "/monitor/recovery") return Promise.resolve(routes.recovery ?? jsonResponse(recoverySample()));
+    if (url === "/monitor/jobs") return Promise.resolve(routes.jobs ?? jsonResponse(jobsSample()));
+    if (url === "/monitor/releases") return Promise.resolve(routes.releases ?? jsonResponse(releasesSample()));
+    if (url.startsWith("/monitor/history")) return Promise.resolve(routes.history ?? jsonResponse(historySample()));
+    if (url === "/monitor/export") return Promise.resolve(http(200, { headers: { "content-type": "application/json" } }));
+    if (url === "/monitor/logout") return Promise.resolve(http(204));
+    return Promise.resolve(http(404));
+  };
+}
+
+test("the approved dark design, eight sections, and toggles are present in the page", () => {
+  const dashboard = readWeb("dashboard.html");
+  const css = readWeb("styles.css");
+  const js = readWeb("dashboard.js");
+  assert.match(css, /#101a26/i);
+  assert.match(css, /#162330/i);
+  assert.match(css, /#60dfcd/i);
+  assert.match(css, /data-theme="light"/);
+  assert.match(css, /IBM Plex Sans Arabic/);
+  for (const label of ["نظرة عامة", "الخادم", "التخزين وPostgreSQL", "الرسوم التاريخية", "أداء التطبيق", "المكاتب المتصلة", "المهام الخلفية", "النسخ والاستعادة", "الإصدارات والنشر", "التنبيهات والحوادث"]) {
+    assert.match(dashboard, new RegExp(label));
+  }
+  for (const id of ["theme-button", "zone-button", "priority-filter-issues", "priority-filter-all", "priorities-log", "storage-gauge", "metric-response", "metric-errors", "metric-uptime", "section-server", "section-database", "section-charts", "section-performance", "section-offices", "section-jobs", "section-backup", "section-releases", "section-events", "offices-log", "incidents-log", "jobs-log", "storage-trend-log", "releases-log", "chart-window", "chart-metric", "chart-plot", "office-filter-issues", "office-filter-all", "incident-status-filter", "incident-component-filter", "incident-duration-filter"]) {
+    assert.match(dashboard, new RegExp("id=\"" + id + "\""));
+  }
+  assert.match(js, /\/monitor\/details/);
+  assert.match(js, /\/monitor\/performance/);
+  assert.match(js, /\/monitor\/offices/);
+  assert.match(js, /\/monitor\/incidents/);
+  assert.match(js, /\/monitor\/recovery/);
+  assert.match(js, /\/monitor\/jobs/);
+  assert.match(js, /\/monitor\/releases/);
+  assert.match(js, /\/monitor\/history\?minutes=60/);
+});
+
+test("details, performance, and history interpreters keep real values and drop invalid ones", () => {
+  const details = dashboardApi.interpretDetails(detailsSample(), NOW);
+  assert.equal(details.cpuPercent, 42.5);
+  assert.equal(dashboardApi.formatBytes(details.dbSizeBytes), "2 غيغابايت");
+  assert.equal(details.dbBlocked.blocked, false);
+  assert.equal(details.dbLastAutovacuumUtc.utc, "2026-12-12 10:00:00 UTC");
+  assert.equal(dashboardApi.interpretDetails(detailsSample({ dbBlocked: true }), NOW).dbBlocked.blocked, true);
+  assert.equal(dashboardApi.interpretDetails(detailsSample({ dbBlocked: 3 }), NOW).dbBlocked.count, 3);
+
+  const invalid = dashboardApi.interpretDetails({
+    cpuPercent: "high", dbCacheHitPercent: 150, dbBlocked: "yes", jobStatus: 42,
+    dbLastAutovacuumUtc: "2026-12-12", backupSizeBytes: -1
+  }, NOW);
+  assert.equal(invalid.cpuPercent, null);
+  assert.equal(invalid.dbCacheHitPercent, null);
+  assert.equal(invalid.dbBlocked, null);
+  assert.equal(invalid.jobStatus, null);
+  assert.equal(invalid.dbLastAutovacuumUtc, null);
+  assert.equal(invalid.backupSizeBytes, null);
+
+  const leaked = detailsSample({ studentName: "تلميذ-سري-99" });
+  assert.equal(JSON.stringify(dashboardApi.interpretDetails(leaked, NOW)).includes("تلميذ-سري-99"), false);
+  assert.equal(dashboardApi.interpretDetails(null, NOW), null);
+  assert.equal(dashboardApi.interpretDetails(snapshot(), NOW), null);
+  assert.equal(dashboardApi.interpretDetails(detailsSample({ cpuPercent: null, dbSizeBytes: null }), NOW).cpuPercent, null);
+
+  const performance = dashboardApi.interpretPerformance(performanceSample({
+    modules: [{ name: "absences", requestCount: 100, errorCount: 0, p95Ms: 30 }, { requestCount: 5 }, "x", null]
+  }));
+  assert.equal(performance.errorRatePercent, 0.5);
+  assert.equal(performance.modules.length, 1);
+  assert.equal(performance.modules[0].name, "absences");
+  assert.equal(dashboardApi.interpretPerformance(performanceSample({ requestCount: 0, errorCount: 0 })).errorRatePercent, null);
+  assert.equal(dashboardApi.interpretPerformance(null), null);
+  assert.equal(dashboardApi.interpretPerformance(snapshot()), null);
+
+  const history = dashboardApi.interpretHistory(historySample(), NOW);
+  assert.equal(history.pointCount, 2);
+  assert.equal(history.events.length, 1);
+  assert.equal(history.availabilityPercent, 50);
+  assert.equal(history.events[0].kind, "database");
+  assert.equal(dashboardApi.interpretHistory(null, NOW), null);
+  assert.equal(dashboardApi.interpretHistory(snapshot(), NOW), null);
+  const emptyHistory = dashboardApi.interpretHistory({ points: [], events: [] }, NOW);
+  assert.equal(emptyHistory.pointCount, 0);
+  assert.equal(emptyHistory.availabilityPercent, null);
+});
+
+test("priorities are sorted failed, caution, stale, unknown and are not duplicated", () => {
+  const view = dashboardApi.interpretSnapshot(snapshot({
+    databaseReady: false,
+    responseMs: null,
+    storageUsedPercent: 90,
+    errorCount: 2,
+    externalBackup: { status: "failed", measuredAtUtc: "2026-12-12T02:25:00.000Z" },
+    restoreDrill: { status: "stale", measuredAtUtc: "2026-09-04T07:00:00.000Z" }
+  }), NOW);
+  const details = dashboardApi.interpretDetails(detailsSample({ dbBlocked: 2, jobStatus: "failed" }), NOW);
+  const priorities = dashboardApi.buildPriorities(view, { details, performance: dashboardApi.interpretPerformance(performanceSample({ timeoutCount: 4 })) });
+  const ids = priorities.map((item) => item.id);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.ok(ids.indexOf("evidence-external") < ids.indexOf("reading-database"));
+  assert.ok(ids.indexOf("reading-database") < ids.indexOf("reading-errors"));
+  assert.ok(ids.indexOf("reading-errors") < ids.indexOf("evidence-restore"));
+  assert.ok(ids.indexOf("evidence-restore") < ids.indexOf("reading-response"));
+  assert.equal(priorities.filter(item => item.status !== "ok" && !item.id.startsWith("source-")).length, 9);
+  assert.equal(priorities.filter(item => item.id.startsWith("source-")).length, 6);
+  assert.ok(priorities.some((item) => item.id === "source-offices" && item.status === "unknown"));
+  assert.ok(priorities.some((item) => item.id === "source-incidents" && item.status === "unknown"));
+  assert.equal(priorities.find((item) => item.id === "details-db-blocked").status, "caution");
+  assert.equal(priorities.find((item) => item.id === "details-job").status, "failed");
+
+  const serverRows = dashboardApi.buildServerRows(view, null, "unavailable");
+  assert.match(serverRows.map((row) => row.value).join(" "), /90٪/);
+  assert.match(serverRows.map((row) => row.label).join(" "), /بيانات الخادم التفصيلية/);
+  const eventRows = dashboardApi.buildEventsRows(null, "pending");
+  assert.equal(eventRows[0].value, "بانتظار القراءة");
+});
+
+test("external probes keep freshness and two independent success rates, with no credit for missing checks", () => {
+  const view = dashboardApi.interpretSnapshot(snapshot(), NOW);
+  const probe = { measuredAtUtc: "2026-12-12T02:25:00Z", completed: 250, healthSuccess: 249,
+    readySuccess: 240, healthOk: true, readyOk: false, stale: false };
+  const details = (fields) => dashboardApi.interpretDetails(detailsSample({ externalProbes: { ...probe, ...fields } }), NOW);
+  const rows = dashboardApi.buildServerRows(view, details({}), "ok");
+  assert.equal(rows.find(row => row.key === "external-uptime").value, "99.60٪");
+  assert.equal(rows.find(row => row.key === "external-ready").value, "96.00٪");
+  assert.equal(details({}).external.status, "failed");
+  assert.equal(details({ stale: true }).external.status, "stale");
+  assert.equal(details({ completed: 0 }).external, null);
+  assert.equal(details({ readySuccess: 251 }).external, null);
+  assert.equal(dashboardApi.buildPriorities(view, { details: details({}) }).filter(row => row.id === "external-probe").length, 1);
+});
+
+test("open office connections, conflicts, cancellations and timeouts remain separate counters", () => {
+  const view = dashboardApi.interpretSnapshot(snapshot(), NOW);
+  const perf = dashboardApi.interpretPerformance(performanceSample({
+    officeConnections: 4, conflictCount: 3, cancelledCount: 2, timeoutCount: 1
+  }));
+  const rows = dashboardApi.buildPerformanceRows(view, perf, "ok");
+  for (const [key, value] of Object.entries({ offices: "4", conflicts: "3", cancelled: "2", "perf-timeouts": "1" })) {
+    assert.equal(rows.find(row => row.key === key).value, value);
+  }
+});
+
+test("extras load lazily after the snapshot and fill server, database, performance, backup, and events", async () => {
+  const calls = [];
+  const env = bindDashboard(routedFetch({}, calls));
+  await env.bound;
+  assert.equal(calls[0].url, "/monitor/snapshot");
+  assert.deepEqual(calls.slice(1).map((call) => call.url), ["/monitor/details", "/monitor/performance", "/monitor/offices", "/monitor/incidents", "/monitor/recovery", "/monitor/jobs", "/monitor/releases", "/monitor/history?minutes=60"]);
+  assert.match(env.doc.getElementById("metric-response").textContent, /12\.5 مللي ثانية/);
+  assert.match(env.doc.getElementById("metric-uptime").textContent, /04:00:00/);
+  assert.match(env.doc.getElementById("storage-gauge").textContent, /40٪/);
+  assert.match(env.doc.getElementById("server-log").textContent, /42\.5٪/);
+  assert.match(env.doc.getElementById("server-log").textContent, /3 غيغابايت \/ 8 غيغابايت/);
+  assert.match(env.doc.getElementById("database-log").textContent, /2 غيغابايت/);
+  assert.match(env.doc.getElementById("database-log").textContent, /12 \/ 100/);
+  assert.match(env.doc.getElementById("database-log").textContent, /99\.5٪/);
+  assert.match(env.doc.getElementById("performance-log").textContent, /2400/);
+  assert.match(env.doc.getElementById("performance-log").textContent, /0\.5٪/);
+  assert.match(env.doc.getElementById("performance-log").textContent, /absences/);
+  assert.match(env.doc.getElementById("performance-log").textContent, /P95 30 مللي ثانية/);
+  assert.match(env.doc.getElementById("backup-extra-log").textContent, /1 غيغابايت/);
+  assert.match(env.doc.getElementById("backup-extra-log").textContent, /قالب المؤقت/);
+  assert.match(env.doc.getElementById("backup-extra-log").textContent, /14 يوم/);
+  assert.match(env.doc.getElementById("jobs-log").textContent, /نجحت آخر دورة/);
+  assert.match(env.doc.getElementById("jobs-log").textContent, /في الانتظار/);
+  assert.match(env.doc.getElementById("backup-extra-log").textContent, /دقيقتين/);
+  assert.match(env.doc.getElementById("events-log").textContent, /50٪/);
+  assert.match(env.doc.getElementById("events-log").textContent, /قاعدة البيانات/);
+  assert.match(env.doc.getElementById("events-log").textContent, /failed/);
+  assert.match(env.doc.getElementById("incidents-log").textContent, /280 من 288/);
+  assert.match(env.doc.getElementById("incidents-log").textContent, /متعافية/);
+  assert.match(env.doc.getElementById("incidents-log").textContent, /قبلت القناة/);
+  assert.match(env.doc.getElementById("offices-log").textContent, /الجلسات النشطة/);
+  assert.match(env.doc.getElementById("status-sentence").textContent, /سليمة/);
+  assert.equal(env.doc.getElementById("priority-filter-issues").textContent, "للمراجعة 0");
+  assert.match(env.doc.getElementById("priorities-log").textContent, /لا شيء يحتاج إلى مراجعة/);
+});
+
+test("unavailable or rejected extras never break the snapshot, but unauthorized extras return to login", async () => {
+  const missing = bindDashboard(routedFetch({
+    details: http(404, { headers: { "content-type": "application/json" }, json: {} }),
+    performance: Promise.reject(new Error("offline")),
+    history: http(500, { headers: { "content-type": "application/json" }, json: {} })
+  }));
+  await missing.bound;
+  assert.match(missing.doc.getElementById("status-sentence").textContent, /سليمة/);
+  assert.equal(missing.location.assigned, "");
+  assert.match(missing.doc.getElementById("server-log").textContent, /غير متوفر/);
+  assert.match(missing.doc.getElementById("events-log").textContent, /غير متوفر/);
+  assert.match(missing.doc.getElementById("incidents-log").textContent, /280 من 288/);
+  assert.equal(missing.location.assigned, "");
+
+  const deniedCalls = [];
+  const deniedFetch = (url) => {
+    deniedCalls.push(url);
+    if (url === "/monitor/snapshot") return Promise.resolve(jsonResponse(snapshot()));
+    if (url === "/monitor/details") return Promise.resolve(http(401));
+    return Promise.resolve(http(404));
+  };
+  const denied = bindDashboard(deniedFetch);
+  await denied.bound;
+  assert.equal(denied.location.assigned, "/monitor/login");
+  assert.equal(denied.doc.getElementById("readings-log").textContent, "");
+  assert.ok(deniedCalls.includes("/monitor/details"));
+});
+
+test("priority filter, theme, zone, and section navigation keep state across controls", async () => {
+  const env = bindDashboard(routedFetch({
+    snapshot: snapshot({
+      databaseReady: false,
+      storageUsedPercent: 90,
+      errorCount: 2,
+      externalBackup: { status: "failed", measuredAtUtc: "2026-12-12T02:25:00.000Z" }
+    }),
+    details: jsonResponse(detailsSample({ dbBlocked: 2 }))
+  }));
+  await env.bound;
+  const priorities = env.doc.getElementById("priorities-log");
+  assert.match(env.doc.getElementById("priority-filter-issues").textContent, /للمراجعة 5/);
+  assert.match(env.doc.getElementById("priority-filter-all").textContent, /الكل 9/);
+  assert.ok(priorities.textContent.indexOf("النسخة الخارجية") < priorities.textContent.indexOf("جاهزية قاعدة البيانات"));
+  assert.ok(priorities.textContent.indexOf("جاهزية قاعدة البيانات") < priorities.textContent.indexOf("التخزين المستخدم"));
+  assert.doesNotMatch(priorities.textContent, /توافر الخدمة/);
+
+  await dispatch(env.doc.getElementById("priority-filter-all"), "click");
+  assert.equal(env.doc.getElementById("priority-filter-all").attrs["aria-pressed"], "true");
+  assert.equal(env.doc.getElementById("priority-filter-issues").attrs["aria-pressed"], "false");
+  assert.match(priorities.textContent, /توافر الخدمة/);
+  await dispatch(env.doc.getElementById("priority-filter-issues"), "click");
+  assert.doesNotMatch(priorities.textContent, /توافر الخدمة/);
+
+  await dispatch(env.doc.getElementById("theme-button"), "click");
+  assert.equal(env.doc.documentElement.dataset.theme, "light");
+  assert.match(env.doc.getElementById("theme-button").textContent, /فاتح/);
+  assert.equal(env.doc.getElementById("theme-button").attrs["aria-pressed"], "true");
+  await dispatch(env.doc.getElementById("theme-button"), "click");
+  assert.equal(env.doc.documentElement.dataset.theme, "dark");
+
+  await dispatch(env.doc.getElementById("zone-button"), "click");
+  assert.equal(env.doc.getElementById("zone-button").textContent, "الدار البيضاء");
+  assert.equal(env.doc.getElementById("zone-button").attrs["aria-pressed"], "true");
+  assert.match(env.doc.getElementById("measured-at").textContent, /UTC/);
+  assert.match(env.doc.getElementById("measured-at").textContent, /بتوقيت الدار البيضاء/);
+  await dispatch(env.doc.getElementById("zone-button"), "click");
+  assert.equal(env.doc.getElementById("zone-button").textContent, "UTC");
+
+  await dispatch(env.doc.getElementById("section-button-server"), "click");
+  assert.equal(env.doc.getElementById("section-server").hidden, false);
+  assert.equal(env.doc.getElementById("section-overview").hidden, true);
+  assert.equal(env.doc.getElementById("section-button-server").attrs["aria-pressed"], "true");
+  await dispatch(env.doc.getElementById("section-button-overview"), "click");
+  assert.equal(env.doc.getElementById("section-overview").hidden, false);
+  assert.equal(env.doc.getElementById("section-server").hidden, true);
+});
+
+test("offices interpreter separates unknown presence from zero and drops invalid versions and screens", () => {
+  const offices = dashboardApi.interpretOffices(officesSample({
+    versions: [{ version: "x1", count: 2 }, { version: "1.0.0", count: -1 }, { version: "1.0.0", count: 2 }],
+    screens: [
+      { screen: "Grades", confirmed: 5, unconfirmed: 2, conflicts: 1, failed: 1, saveP95Ms: 300, changes: 4, syncP95Ms: null, editingP95Ms: 120 },
+      { screen: "DailyAbsences", confirmed: "3", unconfirmed: 0, conflicts: 0, failed: 0, saveP95Ms: 1, changes: 0, syncP95Ms: 1, editingP95Ms: 1 },
+      { person: "تلميذ-سري-99" }
+    ]
+  }), NOW);
+  assert.equal(offices.activeOffices, 2);
+  assert.equal(offices.activeSessions, 3);
+  assert.equal(offices.versions.length, 1);
+  assert.equal(offices.versions[0].version, "1.0.0");
+  assert.equal(offices.versions[0].count, 2);
+  assert.equal(offices.screens.length, 1);
+  assert.equal(offices.screens[0].screen, "Grades");
+  assert.equal(offices.screens[0].syncP95Ms, null);
+  assert.equal(JSON.stringify(offices).includes("تلميذ-سري-99"), false);
+  assert.equal(dashboardApi.interpretOffices(null, NOW), null);
+  assert.equal(dashboardApi.interpretOffices(snapshot(), NOW), null);
+  assert.equal(dashboardApi.interpretOffices(officesSample({ measuredAtUtc: "2026-12-12" }), NOW), null);
+
+  const unknown = dashboardApi.interpretOffices(officesSample({
+    activeOffices: null, activeSessions: null, peakOffices: null,
+    rejectedVersions: null, reconnections: null, versions: [], screens: []
+  }), NOW);
+  const unknownRows = dashboardApi.buildOfficeRows(unknown, null, "ok");
+  assert.equal(unknownRows.find((row) => row.key === "offices-active").value, "غير متوفر");
+  assert.equal(unknownRows.find((row) => row.key === "offices-active").status, "unknown");
+
+  const perf = dashboardApi.interpretPerformance(performanceSample({ officeConnections: 4 }));
+  const withIssues = dashboardApi.interpretOffices(officesSample({
+    rejectedVersions: 2,
+    screens: [{ screen: "Grades", confirmed: 5, unconfirmed: 2, conflicts: 1, failed: 1, saveP95Ms: 300, changes: 4, syncP95Ms: null, editingP95Ms: 120 }]
+  }), NOW);
+  const rows = dashboardApi.buildOfficeRows(withIssues, perf, "ok");
+  assert.equal(rows.find((row) => row.key === "offices-connections-now").value, "4");
+  assert.match(rows.find((row) => row.key === "offices-connections-now").note, /لا يساوي/);
+  assert.equal(rows.find((row) => row.key === "offices-rejected").status, "caution");
+  const screenRow = rows.find((row) => row.key === "office-screen-Grades");
+  assert.equal(screenRow.status, "failed");
+  assert.match(screenRow.label, /شاشة النقط/);
+  assert.match(screenRow.note, /P95 تأكيد الحفظ 300 مللي ثانية/);
+  assert.match(screenRow.note, /P95 انتظار التحرير 120 مللي ثانية/);
+  assert.doesNotMatch(screenRow.note, /P95 المزامنة/);
+  assert.equal(dashboardApi.buildOfficeRows(null, null, "unavailable")[0].value, "غير متوفر");
+});
+
+test("waiting preserves a failed purge, zero failures stay neutral, and review survives refresh", async () => {
+  const source = jobsSample();
+  source.purge = { ...source.purge, status: "waiting", lastOutcome: "failed" };
+  source.officeQueue.blocked = 1;
+  const jobs = dashboardApi.interpretJobs(source, NOW);
+  const rows = dashboardApi.buildJobRows(jobs, "ok");
+  assert.equal(rows.find(row => row.key === "jobs-purge").status, "failed");
+  assert.equal(rows.find(row => row.key === "jobs-queue-uncertain").status, "plain");
+  const env = bindDashboard(routedFetch({ jobs: jsonResponse(source) }));
+  await env.bound;
+  const byId = id => env.doc.getElementById(id);
+  assert.match(byId("priorities-log").textContent, /فشلت آخر دورة/);
+  assert.match(byId("priorities-log").textContent, /ملفات محجوبة/);
+  await dispatch(byId("section-button-jobs"), "click");
+  await dispatch(byId("jobs-filter-issues"), "click");
+  await dispatch(byId("refresh-button"), "click");
+  assert.equal(byId("jobs-filter-issues").attrs["aria-pressed"], "true");
+  assert.match(byId("jobs-log").textContent, /فشلت آخر دورة/);
+  assert.doesNotMatch(byId("jobs-log").textContent, /بانتظار المراجعة|غير مؤكد/);
+  await dispatch(byId("jobs-filter-all"), "click");
+  assert.match(byId("jobs-log").textContent, /بانتظار المراجعة/);
+  const backup = byId("backup-extra-log");
+  assert.match(backup.textContent, /2026-12-13 02:15:00 UTC/);
+  assert.doesNotMatch(backup.textContent, /يسبق ساعة الجهاز/);
+  await dispatch(byId("zone-button"), "click");
+  assert.doesNotMatch(backup.textContent, /2026-12-13 02:15:00 UTC/);
+});
+
+test("failed supplemental reads remain independent and require a valid technical session", async () => {
+  const env = bindDashboard(routedFetch({ jobs: http(503), recovery: http(404) }));
+  await env.bound;
+  assert.match(env.doc.getElementById("jobs-log").textContent, /غير متوفر/);
+  assert.match(env.doc.getElementById("backup-extra-log").textContent, /غير متوفر/);
+  assert.match(env.doc.getElementById("backup-extra-log").textContent, /1 غيغابايت/);
+  for (const field of ["jobs", "recovery"]) {
+    const denied = bindDashboard(routedFetch({ [field]: http(401) }));
+    await denied.bound;
+    assert.equal(denied.location.assigned, "/monitor/login");
+  }
+});
+
+test("recovery and jobs interpreters keep drill, targets, purge outcome, and queue states separate", () => {
+  const recovery = dashboardApi.interpretRecovery(recoverySample(), NOW);
+  assert.equal(recovery.retentionDays, 14);
+  assert.equal(recovery.encryption, "age");
+  assert.equal(recovery.scheduleSource, "timer-template");
+  assert.equal(recovery.dataAgeBasis, "snapshot");
+  assert.equal(recovery.drill.rpoSeconds, 7200);
+  assert.equal(recovery.drill.rpoMet, true);
+  assert.equal(recovery.drill.rtoMet, true);
+  assert.equal(dashboardApi.interpretRecovery(null, NOW), null);
+  const unmatched = dashboardApi.interpretRecovery(recoverySample({ policyMeasuredAtUtc: NOW.toISOString() }), NOW);
+  assert.equal(unmatched.retentionDays, null);
+  assert.equal(unmatched.encryption, null);
+  assert.ok(unmatched.lastExternalSuccessUtc);
+  const lateCopy = { ...recoverySample().drill, verifiedAtUtc: "2026-12-11T04:01:00Z" };
+  assert.equal(dashboardApi.interpretRecovery(recoverySample({ drill: lateCopy }), NOW), null);
+  assert.equal(dashboardApi.interpretRecovery(recoverySample({ drill: { measuredAtUtc: "2026-12-11" } }), NOW), null);
+
+  const noTarget = dashboardApi.interpretRecovery(recoverySample({
+    rpoTargetHours: null, rtoTargetMinutes: null, rpoExceeded: null,
+    drill: { ...recoverySample().drill, rpoTargetHours: null, rtoTargetMinutes: null, rpoMet: null, rtoMet: null }
+  }), NOW);
+  assert.equal(noTarget.rpoTargetHours, null);
+  assert.equal(noTarget.drill.rpoMet, null);
+  const noTargetRows = dashboardApi.buildBackupExtraRows(null, "ok", noTarget);
+  assert.match(noTargetRows.find((row) => row.key === "backup-data-age").note, /لا هدف RPO/);
+  assert.match(noTargetRows.find((row) => row.key === "drill-rto").note, /نجاح العمل في المكتبين/);
+
+  const jobs = dashboardApi.interpretJobs(jobsSample({
+    purge: { ...jobsSample().purge, status: "partial", lastOutcome: "partial", attempts: 2, fileDeleteFailureCount: 1 },
+    officeQueue: { ...jobsSample().officeQueue, uncertain: 1 }
+  }), NOW);
+  assert.equal(jobs.purge.status, "partial");
+  assert.equal(jobs.purge.lastOutcome, "partial");
+  assert.equal(jobs.officeQueue.pending, 3);
+  assert.equal(jobs.officeQueue.uncertain, 1);
+  assert.equal(dashboardApi.interpretJobs(null, NOW), null);
+  assert.equal(dashboardApi.interpretJobs(jobsSample({ purge: { status: "exploded" } }), NOW), null);
+
+  const jobRows = dashboardApi.buildJobRows(jobs, "ok");
+  assert.equal(jobRows.find((row) => row.key === "jobs-purge").status, "caution");
+  assert.match(jobRows.find((row) => row.key === "jobs-purge-counts").value, /حُذف 7 من 10/);
+  assert.equal(jobRows.find((row) => row.key === "jobs-queue-pending").value, "3");
+  assert.equal(jobRows.find((row) => row.key === "jobs-queue-uncertain").status, "failed");
+
+  const unknownPurge = dashboardApi.interpretJobs(jobsSample({
+    purge: { status: "unknown", lastOutcome: null, attempts: 0 }, officeQueue: null
+  }), NOW);
+  const unknownRows = dashboardApi.buildJobRows(unknownPurge, "ok");
+  assert.equal(unknownRows.find((row) => row.key === "jobs-purge").status, "unknown");
+  assert.match(unknownRows.find((row) => row.key === "jobs-purge").note, /غياب قياس وليس خمولًا/);
+  assert.equal(unknownRows.find((row) => row.key === "jobs-office-queue").value, "غير متوفر");
+  assert.equal(dashboardApi.buildJobRows(null, "unavailable")[0].value, "غير متوفر");
+
+  const snapshotView = dashboardApi.interpretSnapshot(snapshot(), NOW);
+  const missedDrill = dashboardApi.interpretRecovery(recoverySample({
+    drill: { ...recoverySample().drill, rpoMet: false }
+  }), NOW);
+  const priorities = dashboardApi.buildPriorities(snapshotView, { recovery: missedDrill, jobs });
+  assert.ok(priorities.some((item) => item.id === "recovery-drill"));
+  assert.ok(priorities.some((item) => item.id === "jobs-purge"));
+  assert.ok(priorities.some((item) => item.id === "jobs-office-queue"));
+});
+
+test("history details, storage forecast gates, chart summary, and releases stay honest", () => {
+  const history = dashboardApi.interpretHistory(historySample(), NOW);
+  const first = history.points[0];
+  assert.equal(first.cpuPercent, 12.5);
+  assert.equal(first.dbSizeBytes, 2000);
+  assert.equal(first.diskUsedBytes, 300);
+  assert.equal(first.networkReceiveBytesPerSecond, 50);
+  assert.equal(first.httpP95Ms, 44);
+  assert.equal(history.points[1].cpuPercent, null);
+
+  const cpuSummary = dashboardApi.buildChartSummary(history, "cpuPercent");
+  assert.equal(cpuSummary.count, 1);
+  assert.equal(cpuSummary.last, 12.5);
+  const readySummary = dashboardApi.buildChartSummary(history, "databaseReady");
+  assert.equal(readySummary.count, 2);
+  assert.equal(readySummary.min, 0);
+  assert.equal(readySummary.max, 1);
+  assert.equal(dashboardApi.buildChartSummary(history, "unknownMetric"), null);
+
+  function diskPoint(at, used, total = 10000, dbSize = 1000) {
+    return {
+      measuredAtUtc: at, serviceAvailable: true, databaseReady: true, responseMs: 10,
+      storageUsedPercent: null, errorCount: 0, startedAtUtc: "2026-12-10T00:00:00.000Z",
+      diskFreeBytes: total - used, diskTotalBytes: total, dbSizeBytes: dbSize
+    };
+  }
+  const diskSeries = (shrinking) => dashboardApi.interpretHistory({
+    sampleIntervalSeconds: 3600,
+    maxPoints: 2000,
+    points: Array.from({length: 49}, (_, i) => {
+      const time = new Date(Date.parse("2026-12-10T12:00:00Z") + i * 3600000).toISOString();
+      const used = 1000 + Math.round(1000 * (shrinking ? 48 - i : i) / 24);
+      return diskPoint(time, used, 10000, used);
+    }),
+    events: []
+  }, NOW);
+  const trend = diskSeries(false);
+  const trendRows = dashboardApi.buildStorageTrendRows(trend, null, "ok", undefined, Date.parse("2026-12-12T12:00:00.000Z"));
+  assert.match(trendRows.find((row) => row.key === "storage-current").value, /متاح من/);
+  assert.equal(trendRows.find((row) => row.key === "storage-db-growth").value, "+2 كيلوبايت · +1000 بايت/يوم");
+  // 1000 bytes/day growth, 7000 free -> exactly 7 days.
+  assert.match(trendRows.find((row) => row.key === "storage-forecast").value, /7 يوم/);
+
+  const shortTrend = dashboardApi.interpretHistory({
+    points: [diskPoint("2026-12-12T11:00:00.000Z", 1000), diskPoint("2026-12-12T12:00:00.000Z", 2000)],
+    events: []
+  }, NOW);
+  const shortRows = dashboardApi.buildStorageTrendRows(shortTrend, null, "ok", undefined, Date.parse("2026-12-12T12:00:00.000Z"));
+  assert.equal(shortRows.find((row) => row.key === "storage-forecast").value, "غير متوفر");
+  assert.match(shortRows.find((row) => row.key === "storage-forecast").note, /ثلاث عينات/);
+
+  const shrinking = diskSeries(true);
+  const shrinkingRows = dashboardApi.buildStorageTrendRows(shrinking, null, "ok", undefined, Date.parse("2026-12-12T12:00:00.000Z"));
+  assert.match(shrinkingRows.find((row) => row.key === "storage-forecast").note, /تناقصت/);
+  assert.equal(dashboardApi.buildStorageTrendRows(null, null, "unavailable")[0].value, "غير متوفر");
+
+  const releases = dashboardApi.interpretReleases(releasesSample(), NOW);
+  assert.equal(releases.serverVersion, "1.2.3.0");
+  assert.equal(releases.events.length, 2);
+  assert.equal(dashboardApi.interpretReleases(releasesSample({ events: null }), NOW).events, null);
+  assert.equal(dashboardApi.interpretReleases(releasesSample({ events: [{ atUtc: "bad" }] }), NOW), null);
+  assert.equal(dashboardApi.interpretReleases(null, NOW), null);
+  const releaseRows = dashboardApi.buildReleaseRows(releases, dashboardApi.interpretOffices(officesSample(), NOW), "ok");
+  assert.equal(releaseRows.find((row) => row.key === "release-server-version").value, "1.2.3.0");
+  assert.match(releaseRows.find((row) => row.key === "release-event-0").value, /تأكدت/);
+  const noEvidenceRows = dashboardApi.buildReleaseRows(
+    dashboardApi.interpretReleases(releasesSample({ events: null }), NOW), null, "ok");
+  assert.equal(noEvidenceRows.find((row) => row.key === "release-history").value, "غير متوفر");
+});
+
+test("incidents interpreter keeps coverage honest, drops invalid incidents, and filters by status component and duration", () => {
+  const recovered = {
+    incident: "service", stage: "healthz,readyz", reason: "unreachable", severity: "failure",
+    openedAtUtc: "2026-12-12T10:00:00.000Z", lastSeenAtUtc: "2026-12-12T10:06:00.000Z",
+    recoveredAtUtc: "2026-12-12T10:06:00.000Z", ackedAtUtc: null, delivery: "accepted",
+    attempts: 2, lastAttemptAtUtc: "2026-12-12T10:06:00.000Z", notice: "recovery"
+  };
+  const openDatabase = {
+    incident: "database", stage: "", reason: "not-ready", severity: "warning",
+    openedAtUtc: "2026-12-12T08:00:00.000Z", lastSeenAtUtc: "2026-12-12T09:30:00.000Z",
+    recoveredAtUtc: null, ackedAtUtc: "2026-12-12T09:40:00.000Z", delivery: "failed",
+    attempts: 3, lastAttemptAtUtc: "2026-12-12T09:30:00.000Z", notice: "repeat", person: "تلميذ-سري-99"
+  };
+  const view = dashboardApi.interpretIncidents(incidentsSample({
+    incidents: [openDatabase, recovered, { ...recovered, severity: "critical" }, { ...recovered, attempts: undefined }]
+  }), NOW);
+  assert.equal(view.completed, 280);
+  assert.equal(view.expected, 288);
+  assert.equal(view.stale, false);
+  assert.equal(view.incidents.length, 2);
+  assert.equal(view.incidents[0].status, "open");
+  assert.equal(view.incidents[1].status, "recovered");
+  assert.equal(JSON.stringify(view).includes("تلميذ-سري-99"), false);
+
+  const rows = dashboardApi.buildIncidentRows(view, "ok");
+  const coverage = rows.find((row) => row.key === "incidents-coverage");
+  assert.equal(coverage.value, "280 من 288 فحصا متوقعا تقريبا");
+  assert.match(coverage.note, /97\.2٪/);
+  assert.match(coverage.note, /أطول فاصل بين القياسات 15 دقيقة/);
+  const databaseRow = rows.find((row) => row.label.includes("قاعدة البيانات") && row.value.includes("جارية"));
+  assert.match(databaseRow.value, /أقرت محليا/);
+  assert.match(databaseRow.note, /المدة التقديرية ساعة و30 دقيقة/);
+  assert.match(databaseRow.note, /فشل الإرسال/);
+  const serviceRow = rows.find((row) => row.label.includes("الخدمة") && row.value === "متعافية");
+  assert.match(serviceRow.note, /المدة التقديرية 6 دقائق/);
+  assert.match(serviceRow.note, /قبلت القناة/);
+  assert.match(serviceRow.note, /لا يضمن وصول/);
+
+  const openOnly = dashboardApi.buildIncidentRows(view, "ok", { status: "open" });
+  assert.ok(openOnly.some((row) => row.label.includes("قاعدة البيانات")));
+  assert.equal(openOnly.some((row) => row.label.includes("الخدمة")), false);
+  const databaseOnly = dashboardApi.buildIncidentRows(view, "ok", { component: "database" });
+  assert.equal(databaseOnly.some((row) => row.label.includes("الخدمة")), false);
+  const overHour = dashboardApi.buildIncidentRows(view, "ok", { duration: "over-hour" });
+  assert.ok(overHour.some((row) => row.label.includes("قاعدة البيانات")));
+  assert.equal(overHour.some((row) => row.label.includes("الخدمة")), false);
+  const underHour = dashboardApi.buildIncidentRows(view, "ok", { duration: "under-hour" });
+  assert.ok(underHour.some((row) => row.label.includes("الخدمة")));
+
+  const staleView = dashboardApi.interpretIncidents(incidentsSample({
+    stale: true, coverageAvailable: false, truncated: true, expected: null, longestGapSeconds: null
+  }), NOW);
+  const staleRows = dashboardApi.buildIncidentRows(staleView, "ok");
+  assert.equal(staleRows.find((row) => row.key === "incidents-summary-state").value, "قديم");
+  assert.equal(staleRows.find((row) => row.key === "incidents-summary-state").status, "stale");
+  assert.equal(staleRows.find((row) => row.key === "incidents-coverage").status, "unknown");
+  assert.equal(staleRows.find((row) => row.key === "incidents-truncated").status, "caution");
+
+  const emptyRows = dashboardApi.buildIncidentRows(dashboardApi.interpretIncidents(incidentsSample({ incidents: [] }), NOW), "ok");
+  assert.equal(emptyRows.find((row) => row.key === "incidents-none").value, "لا حوادث");
+  assert.equal(emptyRows.find((row) => row.key === "incidents-none").status, "ok");
+  assert.equal(dashboardApi.interpretIncidents(null, NOW), null);
+  assert.equal(dashboardApi.interpretIncidents(snapshot(), NOW), null);
+  assert.equal(dashboardApi.interpretIncidents(incidentsSample({ schema: 2 }), NOW), null);
+  assert.equal(dashboardApi.interpretIncidents(incidentsSample({ coverageAvailable: "yes" }), NOW), null);
+  assert.equal(dashboardApi.buildIncidentRows(null, "unavailable")[0].value, "غير متوفر");
+});
+
+test("office and incident priorities are deduplicated against the external probe", () => {
+  const view = dashboardApi.interpretSnapshot(snapshot(), NOW);
+  const probe = { measuredAtUtc: "2026-12-12T02:25:00Z", completed: 250, healthSuccess: 249,
+    readySuccess: 240, healthOk: true, readyOk: false, stale: false };
+  const details = dashboardApi.interpretDetails(detailsSample({ externalProbes: probe }), NOW);
+  const offices = dashboardApi.interpretOffices(officesSample({
+    rejectedVersions: 2,
+    screens: [{ screen: "DailyAbsences", confirmed: 3, unconfirmed: 1, conflicts: 0, failed: 0, saveP95Ms: 200, changes: 3, syncP95Ms: 500, editingP95Ms: null }]
+  }), NOW);
+  const incidents = dashboardApi.interpretIncidents(incidentsSample({
+    incidents: [{
+      incident: "service", stage: "healthz", reason: "unreachable", severity: "failure",
+      openedAtUtc: "2026-12-12T11:00:00.000Z", lastSeenAtUtc: "2026-12-12T12:00:00.000Z",
+      recoveredAtUtc: null, ackedAtUtc: null, delivery: "pending", attempts: 1,
+      lastAttemptAtUtc: null, notice: "failure"
+    }]
+  }), NOW);
+  const priorities = dashboardApi.buildPriorities(view, { details, offices, incidents });
+  const ids = priorities.map((item) => item.id);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.equal(ids.includes("external-probe"), false);
+  assert.equal(priorities.filter((item) => item.id.startsWith("incident-")).length, 1);
+  assert.equal(priorities.find((item) => item.id.startsWith("incident-")).status, "failed");
+  assert.equal(priorities.find((item) => item.id === "office-rejected-versions").status, "caution");
+  assert.equal(priorities.find((item) => item.id === "office-screen-DailyAbsences").status, "caution");
+  const withoutIncidents = dashboardApi.buildPriorities(view, { details, offices });
+  assert.ok(withoutIncidents.some((item) => item.id === "external-probe"));
+});
+
+test("recovery delivery failures stay visible and stale incidents never mask newer probes", () => {
+  const view = dashboardApi.interpretSnapshot(snapshot(), NOW);
+  const details = dashboardApi.interpretDetails(detailsSample({ externalProbes: {
+    measuredAtUtc: "2026-12-12T11:55:00Z", completed: 1, healthSuccess: 0, readySuccess: 0,
+    healthOk: false, readyOk: false, stale: false
+  }}), NOW);
+  const sample = incidentsSample();
+  const failed = { ...sample.incidents[0], incident: "backup-external", stage: "external-copy",
+    reason: "status-failed", delivery: "failed", notice: "recovery" };
+  const incidents = dashboardApi.interpretIncidents({ ...sample, incidents: [failed] }, NOW);
+  const priorities = dashboardApi.buildPriorities(view, { details, incidents });
+  assert.ok(priorities.some(item => item.label.includes("فشل الإرسال") && item.name.includes("النسخة الخارجية")));
+  const stale = dashboardApi.interpretIncidents({ ...sample, stale: true,
+    incidents: [{ ...sample.incidents[0], recoveredAtUtc: null }] }, NOW);
+  assert.ok(dashboardApi.buildPriorities(view, { details, incidents: stale }).some(item => item.id === "external-probe"));
+});
+
+test("office and incident sections render and keep their filters and navigation", async () => {
+  const env = bindDashboard(routedFetch({}, []));
+  await env.bound;
+  assert.match(env.doc.getElementById("offices-log").textContent, /مكاتب أبلغت مؤخرا/);
+  await dispatch(env.doc.getElementById("office-filter-issues"), "click");
+  assert.match(env.doc.getElementById("offices-log").textContent, /لا شيء للمراجعة/);
+  await dispatch(env.doc.getElementById("office-filter-all"), "click");
+  assert.equal(env.doc.getElementById("priority-filter-issues").attrs["aria-pressed"], "true");
+  assert.match(env.doc.getElementById("offices-log").textContent, /مكاتب أبلغت مؤخرا/);
+  assert.match(env.doc.getElementById("offices-log").textContent, /إصدار التطبيق 1\.2\.0/);
+  assert.match(env.doc.getElementById("offices-log").textContent, /شاشة الغياب اليومي/);
+
+  const component = env.doc.getElementById("incident-component-filter");
+  assert.ok(component.children.some((child) => child.value === "service"));
+  component.value = "service";
+  await dispatch(component, "change");
+  await dispatch(env.doc.getElementById("refresh-button"), "click");
+  assert.equal(component.value, "service");
+  assert.match(env.doc.getElementById("incidents-log").textContent, /متعافية/);
+
+  const status = env.doc.getElementById("incident-status-filter");
+  status.value = "open";
+  await dispatch(status, "change");
+  assert.match(env.doc.getElementById("incidents-log").textContent, /لا مطابق/);
+  status.value = "all";
+  await dispatch(status, "change");
+  const duration = env.doc.getElementById("incident-duration-filter");
+  duration.value = "under-hour";
+  await dispatch(duration, "change");
+  assert.match(env.doc.getElementById("incidents-log").textContent, /متعافية/);
+  duration.value = "over-hour";
+  await dispatch(duration, "change");
+  assert.match(env.doc.getElementById("incidents-log").textContent, /لا مطابق/);
+
+  await dispatch(env.doc.getElementById("section-button-offices"), "click");
+  assert.equal(env.doc.getElementById("section-offices").hidden, false);
+  assert.equal(env.doc.getElementById("section-overview").hidden, true);
+  assert.equal(env.doc.getElementById("section-button-offices").attrs["aria-pressed"], "true");
+});
+
+test("unavailable offices and incidents readings are explicit and do not break the snapshot", async () => {
+  const env = bindDashboard(routedFetch({
+    offices: http(404, { headers: { "content-type": "application/json" }, json: {} }),
+    incidents: jsonResponse(null)
+  }));
+  await env.bound;
+  assert.match(env.doc.getElementById("status-sentence").textContent, /سليمة/);
+  assert.match(env.doc.getElementById("offices-log").textContent, /غير متوفر/);
+  assert.match(env.doc.getElementById("incidents-log").textContent, /غير متوفر/);
+  assert.match(env.doc.getElementById("incidents-summary").textContent, /غير متوفر/);
+  assert.equal(env.location.assigned, "");
+});
+
+test("chart preserves isolated points, separates gaps and restarts, and synchronizes periods", async () => {
+  const calls = [];
+  const times = [0, 1, 2, 3, 12, 13, 14];
+  const points = times.map((minute, index) => ({
+    measuredAtUtc: new Date(NOW.getTime() - (15 - minute) * 60000).toISOString(),
+    startedAtUtc: index < 5 ? "2026-12-12T10:00:00Z" : "2026-12-12T12:27:30Z",
+    serviceAvailable: true, responseMs: index === 2 ? null : index + 1,
+    cpuPercent: index === 0 ? 14 : null, storageUsedPercent: 15
+  }));
+  const env = bindDashboard(routedFetch({ history: jsonResponse({points, events: []}) }, calls), { charts: true });
+  await env.bound;
+  const get = env.doc.getElementById;
+  await dispatch(get("section-button-charts"), "click");
+  const line = () => get("chart-plot").children[0].children[1].attrs.d;
+  assert.equal((line().match(/M/g) || []).length, 4);
+  assert.equal((line().match(/L/g) || []).length, 2);
+  assert.equal(get("chart-index").max, "5");
+  get("chart-index").value = "0";
+  get("chart-index").oninput();
+  assert.match(get("chart-reading").textContent, /12:15:00 UTC/);
+  get("chart-metric").value = "cpuPercent";
+  await dispatch(get("chart-metric"), "change");
+  assert.match(line(), /h0\.01/);
+  assert.match(get("chart-stats").textContent, /14/);
+  assert.equal(get("chart-index").disabled, true);
+  get("storage-window").value = "10080";
+  await dispatch(get("storage-window"), "change");
+  assert.equal(get("chart-window").value, "10080");
+  assert.equal(get("history-window").value, "10080");
+  assert.ok(calls.some(call => call.url === "/monitor/history?minutes=10080"));
+  get("chart-window").value = "43200";
+  await dispatch(get("chart-window"), "change");
+  assert.equal(get("storage-window").value, "43200");
+  assert.ok(calls.some(call => call.url === "/monitor/history?minutes=43200"));
+  get("chart-metric").value = "dbSizeBytes";
+  await dispatch(get("chart-metric"), "change");
+  assert.equal(get("chart-inspector").hidden, true);
+  assert.equal(get("chart-plot").children.length, 0);
+});
+
+test("forecast rejects old, resized and sparse disks and does not infer disk usage from database growth", () => {
+  const points = Array.from({length: 25}, (_, i) => ({
+    measuredAtUtc: new Date(NOW.getTime() - (24 - i) * 3600000).toISOString(),
+    serviceAvailable: true, diskFreeBytes: 9400 - 100 * i, diskTotalBytes: 10000,
+    dbSizeBytes: 5000 - i
+  }));
+  const forecast = (data, now = NOW, details = null) => {
+    const history = dashboardApi.interpretHistory({points:data, events:[], sampleIntervalSeconds:3600}, NOW);
+    const rows = dashboardApi.buildStorageTrendRows(history, details, "ok", undefined, now.getTime());
+    return rows.find(row => row.key === "storage-forecast").value;
+  };
+  assert.match(forecast(points), /2.9/);
+  assert.equal(forecast(points, new Date(NOW.getTime() + 4 * 3600000)), "غير متوفر");
+  assert.equal(forecast(points.filter((_, i) => i < 10 || i > 18)), "غير متوفر");
+  assert.equal(forecast(points, NOW, {diskTotalBytes: 20000, diskFreeBytes: 15000}), "غير متوفر");
+  assert.equal(forecast(points.map(p => ({...p, diskFreeBytes: 5000}))), "غير متوفر");
+  assert.equal(forecast(points.map((p,i) => i === 4 ? {...p, diskTotalBytes:15000} : p)), "غير متوفر");
+});
+
+test("latest failed release is actionable and release authorization is independent", async () => {
+  const failed = releasesSample();
+  failed.events[0].outcome = "recovery-required";
+  const env = bindDashboard(routedFetch({ releases: jsonResponse(failed) }));
+  await env.bound;
+  assert.match(env.doc.getElementById("priorities-log").textContent, /آخر تبديل/);
+  assert.match(env.doc.getElementById("releases-log").textContent, /الحالة غير مؤكدة/);
+  const denied = bindDashboard(routedFetch({ releases: http(403) }));
+  await denied.bound;
+  assert.equal(denied.location.assigned, "/monitor/login");
+});
+
+test("pending and unavailable supplemental sources show partial coverage while the healthy snapshot stays", async () => {
+  const view = dashboardApi.interpretSnapshot(snapshot(), NOW);
+  const okStates = { details: "ok", performance: "ok", offices: "ok", incidents: "ok", recovery: "ok", jobs: "ok", releases: "ok", history: "ok" };
+  const pending = dashboardApi.buildPriorities(view, {},
+    { ...okStates, offices: "pending", incidents: "pending" });
+  assert.equal(pending.find((item) => item.id === "source-offices").label, "بانتظار القراءة");
+  assert.equal(pending.find((item) => item.id === "source-offices").status, "unknown");
+  assert.equal(pending.find((item) => item.id === "source-incidents").label, "بانتظار القراءة");
+  const unavailable = dashboardApi.buildPriorities(view, {},
+    { ...okStates, offices: "unavailable", incidents: "unavailable" });
+  assert.equal(unavailable.find((item) => item.id === "source-offices").label, "غير متوفر");
+  assert.equal(unavailable.find((item) => item.id === "source-incidents").label, "غير متوفر");
+
+  const env = bindDashboard(routedFetch({
+    offices: http(404, { headers: { "content-type": "application/json" }, json: {} }),
+    incidents: jsonResponse(null)
+  }), { charts: true });
+  await env.bound;
+  // The core snapshot remains readable and healthy on its own terms...
+  assert.match(env.doc.getElementById("status-sentence").textContent, /سليمة/);
+  assert.equal(env.doc.getElementById("status-sentence").dataset.tone, "clear");
+  // ...but the overview must not claim there is nothing to review.
+  assert.match(env.doc.getElementById("priorities-log").textContent, /المكاتب المتصلة/);
+  assert.match(env.doc.getElementById("priorities-log").textContent, /الحوادث المستقل/);
+  assert.doesNotMatch(env.doc.getElementById("priorities-log").textContent, /لا شيء يحتاج إلى مراجعة/);
+  assert.match(env.doc.getElementById("priority-filter-issues").textContent, /للمراجعة [1-9]/);
+  assert.match(env.doc.getElementById("issue-total").textContent, /تغطية جزئية/);
+});
+
+test("history states distinguish disabled, unavailable with a safe type, empty, and ok", async () => {
+  const disabled = dashboardApi.interpretHistory({ state: "disabled", points: [], events: [] }, NOW);
+  assert.equal(disabled.state, "disabled");
+  const disabledRows = dashboardApi.buildEventsRows(disabled, "ok");
+  assert.equal(disabledRows[0].value, "غير مفعّل");
+  assert.match(disabledRows[0].note, /غير مفعّل في إعدادات الخادم/);
+
+  const unavailable = dashboardApi.interpretHistory({ state: "unavailable", errorType: "NpgsqlException", points: [], events: [] }, NOW);
+  assert.equal(unavailable.state, "unavailable");
+  assert.equal(unavailable.errorType, "NpgsqlException");
+  const unavailableRows = dashboardApi.buildEventsRows(unavailable, "ok");
+  assert.equal(unavailableRows[0].value, "غير متوفر");
+  assert.match(unavailableRows[0].note, /NpgsqlException/);
+
+  const evil = dashboardApi.interpretHistory({ state: "unavailable", errorType: "x; DROP TABLE", points: [], events: [] }, NOW);
+  assert.equal(evil.errorType, null);
+
+  const empty = dashboardApi.interpretHistory({ state: "empty", points: [], events: [] }, NOW);
+  assert.equal(empty.state, "empty");
+  assert.equal(dashboardApi.buildEventsRows(empty, "ok")[0].value, "لا نقاط");
+  assert.equal(dashboardApi.interpretHistory(historySample(), NOW).state, "ok");
+  assert.equal(dashboardApi.interpretHistory({ points: [], events: [] }, NOW).state, "empty");
+
+  const disabledEnv = bindDashboard(routedFetch({
+    history: jsonResponse({ state: "disabled", points: [], events: [] })
+  }), { charts: true });
+  await disabledEnv.bound;
+  assert.match(disabledEnv.doc.getElementById("events-log").textContent, /غير مفعّل/);
+  assert.match(disabledEnv.doc.getElementById("chart-stats").textContent, /غير مفعّل/);
+
+  const unavailableEnv = bindDashboard(routedFetch({
+    history: jsonResponse({ state: "unavailable", errorType: "NpgsqlException", points: [], events: [] })
+  }), { charts: true });
+  await unavailableEnv.bound;
+  assert.match(unavailableEnv.doc.getElementById("issue-total").textContent, /تغطية جزئية/);
+  assert.match(unavailableEnv.doc.getElementById("priorities-log").textContent, /التاريخ الداخلي/);
+  assert.match(unavailableEnv.doc.getElementById("events-log").textContent, /NpgsqlException/);
+  assert.match(unavailableEnv.doc.getElementById("chart-stats").textContent, /غير متوفر/);
+  assert.match(unavailableEnv.doc.getElementById("storage-trend-log").textContent, /NpgsqlException/);
+});
+
+test("approximate percentiles are labelled and the 60 second overflow is never an exact reading", async () => {
+  assert.equal(dashboardApi.formatApproxMs(60000), "60 ثانية فأكثر");
+  assert.equal(dashboardApi.formatApproxMs(90000), "60 ثانية فأكثر");
+  assert.match(dashboardApi.formatApproxMs(42), /42 مللي ثانية تقريبًا/);
+
+  const view = dashboardApi.interpretSnapshot(snapshot(), NOW);
+  const performance = dashboardApi.interpretPerformance(performanceSample({
+    p50Ms: 8, p95Ms: 60000, p99Ms: 70000,
+    modules: [{ name: "absences", requestCount: 10, errorCount: 0, p95Ms: 65000 }]
+  }));
+  const rows = dashboardApi.buildPerformanceRows(view, performance, "ok");
+  assert.equal(rows.find((row) => row.key === "perf-p95").value, "60 ثانية فأكثر");
+  assert.match(rows.find((row) => row.key === "perf-p95").label, /تقديري/);
+  assert.equal(rows.find((row) => row.key === "perf-p99").value, "60 ثانية فأكثر");
+  assert.match(rows.find((row) => row.key === "module-absences").note, /60 ثانية فأكثر/);
+
+  const offices = dashboardApi.interpretOffices(officesSample({
+    screens: [{ screen: "Grades", confirmed: 5, unconfirmed: 0, conflicts: 0, failed: 0, saveP95Ms: 60000, changes: 4, syncP95Ms: null, editingP95Ms: 120 }]
+  }), NOW);
+  const officeRows = dashboardApi.buildOfficeRows(offices, null, "ok");
+  const screenRow = officeRows.find((row) => row.key === "office-screen-Grades");
+  assert.match(screenRow.note, /P95 تأكيد الحفظ 60 ثانية فأكثر/);
+  assert.doesNotMatch(screenRow.note, /60000/);
+
+  const point = { measuredAtUtc: "2026-12-12T12:00:00.000Z", serviceAvailable: true, databaseReady: true, responseMs: 10, storageUsedPercent: 40, errorCount: 0, startedAtUtc: "2026-12-12T08:00:00.000Z", httpP95Ms: 60000 };
+  const env = bindDashboard(routedFetch({ history: jsonResponse({ points: [point], events: [] }) }), { charts: true });
+  await env.bound;
+  const get = env.doc.getElementById;
+  get("chart-metric").value = "httpP95Ms";
+  await dispatch(get("chart-metric"), "change");
+  assert.match(get("chart-stats").textContent, /60 ثانية فأكثر/);
+  assert.doesNotMatch(get("chart-stats").textContent, /60000/);
+  assert.match(get("chart-reading").textContent, /60 ثانية فأكثر/);
+});
+
+test("paused auto-refresh and a failed refresh drop frozen relative phrases but keep absolute times", async () => {
+  const paused = bindDashboard(routedFetch({}), { auto: false });
+  await paused.bound;
+  const pausedMeasured = paused.doc.getElementById("measured-at");
+  assert.match(pausedMeasured.textContent, /2026-12-12 12:00:00 UTC/);
+  assert.doesNotMatch(pausedMeasured.textContent, /قبل/);
+  assert.doesNotMatch(paused.doc.getElementById("offices-log").textContent, /قبل دقيقة/);
+  assert.doesNotMatch(paused.doc.getElementById("evidence-log").textContent, /قبل/);
+
+  const running = bindDashboard(routedFetch({}));
+  await running.bound;
+  assert.match(running.doc.getElementById("measured-at").textContent, /قبل 30 دقيقة/);
+
+  const base = routedFetch({});
+  let failSnapshot = false;
+  const env = bindDashboard((url, options) =>
+    failSnapshot && url === "/monitor/snapshot" ? Promise.reject(new Error("offline")) : base(url, options));
+  await env.bound;
+  assert.match(env.doc.getElementById("measured-at").textContent, /قبل 30 دقيقة/);
+  failSnapshot = true;
+  await dispatch(env.doc.getElementById("refresh-button"), "click");
+  assert.equal(env.doc.getElementById("status-sentence").dataset.tone, "blocked");
+  assert.match(env.doc.getElementById("measured-at").textContent, /2026-12-12 12:00:00 UTC/);
+  assert.doesNotMatch(env.doc.getElementById("measured-at").textContent, /قبل/);
+  assert.doesNotMatch(env.doc.getElementById("evidence-log").textContent, /قبل/);
+  await dispatch(env.doc.getElementById("zone-button"), "click");
+  assert.match(env.doc.getElementById("status-sentence").textContent, /بتوقيت الدار البيضاء/);
+  assert.equal(env.doc.getElementById("status-sentence").dataset.tone, "blocked");
+});
+
+test("Casablanca toggle applies to server, database, backup, and chart timestamps", async () => {
+  const env = bindDashboard(routedFetch({}), { charts: true });
+  await env.bound;
+  const get = env.doc.getElementById;
+  assert.match(get("server-log").textContent, /2026-12-12 08:00:00 UTC/);
+  await dispatch(get("zone-button"), "click");
+  assert.doesNotMatch(get("server-log").textContent, /2026-12-12 08:00:00 UTC/);
+  assert.match(get("server-log").textContent, /بتوقيت الدار البيضاء/);
+  assert.match(get("database-log").textContent, /بتوقيت الدار البيضاء/);
+  assert.doesNotMatch(get("database-log").textContent, /2026-12-12 10:00:00 UTC/);
+  assert.match(get("backup-extra-log").textContent, /بتوقيت الدار البيضاء/);
+  assert.match(get("chart-plot").textContent, /بتوقيت الدار البيضاء/);
+  assert.match(get("measured-at").textContent, /بتوقيت الدار البيضاء/);
+});
+
+test("one supplemental response repaints only its own sections", async () => {
+  const tick = () => new Promise((resolve) => setImmediate(resolve));
+  let resolveJobs;
+  let resolveReleases;
+  const jobsGate = new Promise((resolve) => { resolveJobs = resolve; });
+  const releasesGate = new Promise((resolve) => { resolveReleases = resolve; });
+  const base = routedFetch({});
+  const env = bindDashboard((url, options) => {
+    if (url === "/monitor/jobs") return jobsGate;
+    if (url === "/monitor/releases") return releasesGate;
+    return base(url, options);
+  });
+  await tick();
+  await tick();
+  assert.match(env.doc.getElementById("server-log").textContent, /42\.5٪/);
+  const jobsLog = env.doc.getElementById("jobs-log");
+  const pendingJobsNode = jobsLog.children[0];
+  assert.ok(pendingJobsNode);
+  assert.match(pendingJobsNode.textContent, /بانتظار القراءة/);
+  resolveReleases(jsonResponse(releasesSample()));
+  await tick();
+  await tick();
+  assert.match(env.doc.getElementById("releases-log").textContent, /1\.2\.3\.0/);
+  assert.equal(jobsLog.children[0], pendingJobsNode);
+  resolveJobs(jsonResponse(jobsSample()));
+  await env.bound;
+  assert.match(jobsLog.textContent, /نجحت آخر دورة/);
+  assert.notEqual(jobsLog.children[0], pendingJobsNode);
+});
+
+test("the purge outcome reading is shared by the priorities queue and the job rows", () => {
+  const view = dashboardApi.interpretSnapshot(snapshot(), NOW);
+  const okStates = { details: "ok", performance: "ok", offices: "ok", incidents: "ok", recovery: "ok", jobs: "ok", releases: "ok", history: "ok" };
+  const waitingFailed = dashboardApi.interpretJobs(jobsSample({
+    purge: { ...jobsSample().purge, status: "waiting", lastOutcome: "failed" }
+  }), NOW);
+  assert.equal(dashboardApi.buildJobRows(waitingFailed, "ok").find((row) => row.key === "jobs-purge").status, "failed");
+  const failedPriorities = dashboardApi.buildPriorities(view, { jobs: waitingFailed }, okStates);
+  assert.equal(failedPriorities.find((item) => item.id === "jobs-purge").status, "failed");
+
+  const waitingPartial = dashboardApi.interpretJobs(jobsSample({
+    purge: { ...jobsSample().purge, status: "waiting", lastOutcome: "partial" }
+  }), NOW);
+  assert.equal(dashboardApi.buildJobRows(waitingPartial, "ok").find((row) => row.key === "jobs-purge").status, "caution");
+  const partialPriorities = dashboardApi.buildPriorities(view, { jobs: waitingPartial }, okStates);
+  assert.equal(partialPriorities.find((item) => item.id === "jobs-purge").status, "caution");
+});
+
+test("late server details replace the historical disk reading without rebuilding the chart", async () => {
+  let deliverDetails;
+  const details = new Promise(resolve => { deliverDetails = resolve; });
+  const env = bindDashboard(routedFetch({ details }), { charts: true });
+  const get = env.doc.getElementById;
+  await new Promise(resolve => setImmediate(resolve));
+  const chart = get("chart-plot").children[0];
+  assert.ok(chart);
+  assert.match(get("storage-trend-log").textContent, /آخر عينة محفوظة/);
+  deliverDetails(jsonResponse(detailsSample()));
+  await env.bound;
+  assert.match(get("storage-trend-log").textContent, /قرص البيانات الآن/);
+  assert.equal(get("chart-plot").children[0], chart);
 });

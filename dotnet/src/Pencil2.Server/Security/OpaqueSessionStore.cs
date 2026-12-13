@@ -32,6 +32,8 @@ public interface IOpaqueSessionStore
 
     Task<OpaqueSessionRecord?> ValidateAndTouchAsync(string rawToken, CancellationToken ct = default);
 
+    Task<OpaqueSessionRecord?> ValidateWithoutTouchAsync(string rawToken, CancellationToken ct = default);
+
     Task RevokeAsync(string rawToken, CancellationToken ct = default);
 
     Task RevokeAllForUserAsync(long userId, CancellationToken ct = default);
@@ -106,7 +108,13 @@ public sealed class InMemoryOpaqueSessionStore(TimeProvider clock, IOptions<Serv
         return Task.FromResult((rawToken, record));
     }
 
-    public Task<OpaqueSessionRecord?> ValidateAndTouchAsync(string rawToken, CancellationToken ct = default)
+    public Task<OpaqueSessionRecord?> ValidateAndTouchAsync(string rawToken, CancellationToken ct = default) =>
+        ValidateAsync(rawToken, touch: true, ct);
+
+    public Task<OpaqueSessionRecord?> ValidateWithoutTouchAsync(string rawToken, CancellationToken ct = default) =>
+        ValidateAsync(rawToken, touch: false, ct);
+
+    private Task<OpaqueSessionRecord?> ValidateAsync(string rawToken, bool touch, CancellationToken ct)
     {
         ct.ThrowIfCancellationRequested();
         if (string.IsNullOrWhiteSpace(rawToken))
@@ -143,6 +151,8 @@ public sealed class InMemoryOpaqueSessionStore(TimeProvider clock, IOptions<Serv
                 _sessions.TryRemove(new KeyValuePair<string, OpaqueSessionRecord>(tokenHash, existing));
                 return Task.FromResult<OpaqueSessionRecord?>(null);
             }
+
+            if (!touch) { return Task.FromResult<OpaqueSessionRecord?>(existing); }
 
             DateTimeOffset nextSliding = ComputeSlidingExpiry(
                 now,

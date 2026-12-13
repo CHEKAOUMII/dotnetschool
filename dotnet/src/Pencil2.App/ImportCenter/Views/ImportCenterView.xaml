@@ -112,6 +112,7 @@
         </WrapPanel>
 
         <CheckBox IsChecked="{Binding ChangesConfirmed, UpdateSourceTrigger=PropertyChanged}"
+                  IsEnabled="{Binding CanEditPilotQueueConfirmation}"
                   AutomationProperties.Name="{Binding ConfirmationText}"
                   Margin="0,0,0,12"
                   Visibility="{Binding IsSingleConfirmationVisible, Converter={StaticResource Ui.BoolToVisibility}}">
@@ -179,7 +180,7 @@
       </StackPanel>
     </DataTemplate>
   </UserControl.Resources>
-  <ui:StateView Mode="Overlay" IsBusy="{Binding IsBusy}" BusyText="جاري معالجة وتدقيق البيانات…">
+  <ui:StateView Mode="Overlay" IsBusy="{Binding ShowImportBusyOverlay}" BusyText="جاري معالجة وتدقيق البيانات…">
     <Grid>
     <ui:PageScaffold IsEnabled="{Binding IsImportDialogOpen, Converter={StaticResource Ui.InverseBoolean}}" Title="{Binding PageTitle}"
                      Subtitle="استيراد وتدقيق لوائح المعطيات من منظومة مسار وبرامج الجدولة المعتمدة">
@@ -889,6 +890,7 @@
               <Style.Triggers>
                 <DataTrigger Binding="{Binding HasBatch}" Value="True"><Setter Property="MaxWidth" Value="1120" /></DataTrigger>
                 <DataTrigger Binding="{Binding HasAbsenceBatch}" Value="True"><Setter Property="MaxWidth" Value="1120" /></DataTrigger>
+                <DataTrigger Binding="{Binding HasPilotQueue}" Value="True"><Setter Property="MaxWidth" Value="1120" /></DataTrigger>
               </Style.Triggers>
             </Style>
           </Border.Style>
@@ -910,6 +912,7 @@
                         <DataTrigger Binding="{Binding HasReview}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
                         <DataTrigger Binding="{Binding HasBatch}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
                         <DataTrigger Binding="{Binding HasAbsenceBatch}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
+                        <DataTrigger Binding="{Binding HasPilotQueue}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
                         <DataTrigger Binding="{Binding IsImportComplete}" Value="True"><Setter Property="Visibility" Value="Visible" /></DataTrigger>
                     </Style.Triggers>
                   </Style>
@@ -934,6 +937,7 @@
                         <DataTrigger Binding="{Binding HasReview}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
                         <DataTrigger Binding="{Binding HasBatch}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
                         <DataTrigger Binding="{Binding HasAbsenceBatch}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
+                        <DataTrigger Binding="{Binding HasPilotQueue}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
                         <DataTrigger Binding="{Binding IsImportComplete}" Value="True"><Setter Property="Visibility" Value="Collapsed" /></DataTrigger>
                       </Style.Triggers>
                     </Style>
@@ -1020,6 +1024,92 @@
                                Visibility="{Binding IsSwitchNotAllowed, Converter={StaticResource Ui.BoolToVisibility}}" />
                   </WrapPanel>
                 </ui:InfoBar>
+                <ContentControl x:Name="PilotQueueSection">
+                  <ContentControl.Style>
+                    <Style TargetType="ContentControl">
+                      <Style.Triggers>
+                        <DataTrigger Binding="{Binding HasPilotQueue}" Value="True">
+                          <Setter Property="Content" Value="{Binding}" />
+                          <Setter Property="ContentTemplate">
+                            <Setter.Value>
+                              <DataTemplate>
+                                <Border Style="{StaticResource Ui.Card}"
+                                        Margin="0,0,0,16"
+                                        Visibility="{Binding HasPilotQueue, Converter={StaticResource Ui.BoolToVisibility}}">
+                                  <StackPanel>
+                                    <TextBlock Text="معاينة الملفات بالتتابع على الخادم"
+                                               Style="{StaticResource Ui.Text.BodyStrong}"
+                                               TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding PilotQueueSummary}"
+                                               Style="{StaticResource Ui.Text.Caption}"
+                                               Margin="0,4,0,8"
+                                               TextWrapping="Wrap" />
+
+                                    <TextBlock Text="{Binding PilotQueueProgressText}"
+                                               TextWrapping="Wrap"
+                                               Style="{StaticResource Ui.Text.Caption}"
+                                               Margin="0,0,0,4"
+                                               AutomationProperties.LiveSetting="Polite" />
+                                    <ProgressBar Height="6"
+                                                 Minimum="0"
+                                                 Maximum="1"
+                                                 Value="{Binding PilotQueueProgress, Mode=OneWay}"
+                                                 AutomationProperties.Name="{Binding PilotQueueProgressText}"
+                                                 Margin="0,0,0,8" />
+
+                                    <ui:InfoBar Severity="Warning"
+                                                Message="{Binding PilotQueueNotice}"
+                                                Margin="0,0,0,12"
+                                                Visibility="{Binding HasPilotQueueNotice, Converter={StaticResource Ui.BoolToVisibility}}" />
+
+                                    <WrapPanel Margin="0,0,0,12">
+                                      <Button Content="تخطي هذا الملف"
+                                              Command="{Binding SkipPilotQueueFileCommand}"
+                                              AutomationProperties.Name="تخطي هذا الملف"
+                                              Margin="0,0,8,0" />
+                                      <Button Content="إلغاء المتبقي"
+                                              Command="{Binding CancelPilotQueueRemainingCommand}"
+                                              AutomationProperties.Name="إلغاء المتبقي" />
+                                    </WrapPanel>
+
+                                    <TextBlock Text="ملفات الطابور:"
+                                               Style="{StaticResource Ui.Text.BodyStrong}"
+                                               Margin="0,0,0,8" />
+                                    <ScrollViewer MaxHeight="180" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                      <ItemsControl ItemsSource="{Binding PilotQueueFiles}">
+                                        <ItemsControl.ItemTemplate>
+                                          <DataTemplate DataType="{x:Type local:PilotQueueFileItem}">
+                                            <Border Padding="8,4"
+                                                    AutomationProperties.Name="{Binding FileName}">
+                                              <WrapPanel>
+                                                <TextBlock Text="{Binding Index, StringFormat='{}{0}. '}" />
+                                                <TextBlock x:Name="FileNameText" Text="{Binding FileName}" Margin="0,0,12,0" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding StatusText}" Margin="0,0,12,0" />
+                                                <TextBlock Text="{Binding Note}"
+                                                           Style="{StaticResource Ui.Text.Caption}"
+                                                           TextWrapping="Wrap"
+                                                           Visibility="{Binding Note, Converter={StaticResource Ui.NullOrEmptyToVisibility}}" />
+                                              </WrapPanel>
+                                            </Border>
+                                            <DataTemplate.Triggers>
+                                              <DataTrigger Binding="{Binding IsActive}" Value="True">
+                                                <Setter TargetName="FileNameText" Property="FontWeight" Value="Bold" />
+                                              </DataTrigger>
+                                            </DataTemplate.Triggers>
+                                          </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                      </ItemsControl>
+                                    </ScrollViewer>
+                                  </StackPanel>
+                                </Border>
+                              </DataTemplate>
+                            </Setter.Value>
+                          </Setter>
+                        </DataTrigger>
+                      </Style.Triggers>
+                    </Style>
+                  </ContentControl.Style>
+                </ContentControl>
                 <StackPanel Visibility="{Binding IsImportComplete, Converter={StaticResource Ui.InverseBoolToVisibility}}">
                   <TextBlock Text="{Binding Review.FileName}" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center"
                              Margin="0,0,0,12" Visibility="{Binding IsSingleReview, Converter={StaticResource Ui.BoolToVisibility}}" />
@@ -1291,6 +1381,7 @@
                               Margin="0,0,0,16"
                               Visibility="{Binding IsStaleFileWarningVisible, Converter={StaticResource Ui.BoolToVisibility}}">
                     <CheckBox IsChecked="{Binding AcknowledgeStaleFile, UpdateSourceTrigger=PropertyChanged}"
+                              IsEnabled="{Binding CanEditPilotQueueConfirmation}"
                               AutomationProperties.Name="أؤكد المتابعة واعتماد هذا الملف القديم على مسؤوليتي"
                               Margin="0,0,8,0">
                       <TextBlock Text="أؤكد المتابعة واعتماد هذا الملف القديم على مسؤوليتي"

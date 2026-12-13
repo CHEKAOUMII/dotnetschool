@@ -465,19 +465,17 @@ public sealed class PilotTagNoteService(StaffOperationsPilotGateway gateway) : I
 {
     private readonly StaffOperationsPilotGateway _gateway = gateway ?? throw new ArgumentNullException(nameof(gateway));
 
+    internal const string CreateOperation = "staff.daily-report.notes.create";
+    internal static DailyReportNoteSaveHttpRequest CreatePayload(string year, TagNoteSaveRequest request) =>
+        new(year, request.Date, request.TagKey, request.EventTime, request.Title, request.NoteText);
+
     public Task SaveAsync(TagNoteSaveRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         string schoolYear = _gateway.SessionState.CaptureScope().SchoolYear ?? string.Empty;
-        DailyReportNoteSaveHttpRequest httpRequest = new(
-            schoolYear,
-            request.Date,
-            request.TagKey,
-            request.EventTime,
-            request.Title,
-            request.NoteText);
+        var httpRequest = CreatePayload(schoolYear, request);
         return _gateway.ExecuteWriteAsync(
-            "staff.daily-report.notes.create",
+            CreateOperation,
             schoolYear,
             StaffOperationsClient.DailyReportPageId,
             httpRequest,

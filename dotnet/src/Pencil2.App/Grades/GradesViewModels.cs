@@ -232,7 +232,7 @@ public readonly record struct GradesSheetScope(
     string? Semester,
     int Page);
 
-public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivation, IDisposable, IProtectedPage
+public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivation, IDisposable, IProtectedPage, IOfficeWatchGrid
 {
     private readonly GradeService grades;
     private readonly Pencil2.Application.Auth.IAcademicWriteGuard? guard;
@@ -476,23 +476,26 @@ public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivati
     public IAsyncRelayCommand NextPageCommand { get; }
     public IAsyncRelayCommand<int> GoToPageCommand { get; }
 
-    public async Task LoadAsync(CancellationToken ct = default)
+    public Task LoadAsync(CancellationToken ct = default) => LoadSheetAsync(ct);
+
+    private async Task<bool> LoadSheetAsync(CancellationToken ct, Func<bool>? mayApply = null)
     {
+        bool automatic = mayApply is not null;
         if (!IsScopeComplete)
         {
             StatusMessage = "يرجى إكمال السنة والسلك والقسم والمادة والدورة قبل التحميل";
             RaisePagingCommandsChanged();
-            return;
+            return false;
         }
 
         if (!IsScopeValid)
         {
             StatusMessage = "معايير كشف النقط غير صالحة؛ يرجى الاختيار من القوائم المتاحة";
             RaisePagingCommandsChanged();
-            return;
+            return false;
         }
 
-        if (_saving || _draft is { CanEdit: false } && _loadingSheet) { return; }
+        if (_saving || _draft is { CanEdit: false } && _loadingSheet || automatic && !mayApply!()) { return false; }
         GradesSheetScope scope = CaptureScope();
         int generation = ++loadGeneration;
         loadCts?.Cancel();
@@ -500,15 +503,15 @@ public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivati
         loadCts = CancellationTokenSource.CreateLinkedTokenSource(ct, PageToken);
         CancellationToken loadToken = loadCts.Token;
 
-        if (IsDirty && _draft is not null)
+        if (!automatic && IsDirty && _draft is not null)
         {
             if (!await TryLeaveAsync(ct))
             {
                 RestoreFilters();
-                return;
+                return false;
             }
         }
-        else if (IsDirty && messages is not null)
+        else if (!automatic && IsDirty && messages is not null)
         {
             var answer = await messages.ConfirmAsync(new ConfirmRequest(
                 "تغييرات غير محفوظة",
@@ -517,23 +520,27 @@ public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivati
             if (!answer.Confirmed)
             {
                 RestoreFilters();
-                return;
+                return false;
             }
         }
 
         if (!IsCurrentLoad(generation, scope))
         {
-            return;
+            return false;
         }
 
-        CancelCorrection();
-        SelectedRow = null;
-        using IDisposable busy = BeginBusy();
-        _loadingSheet = true;
-        OnPropertyChanged(nameof(IsEditingBlocked));
+        if (!automatic)
+        {
+            StopRealtime();
+            CancelCorrection();
+            SelectedRow = null;
+            _loadingSheet = true;
+            OnPropertyChanged(nameof(IsEditingBlocked));
+        }
+        using IDisposable? busy = automatic ? null : BeginBusy();
         try
         {
-            Filter.Page = Page;
+            if (!automatic) { Filter.Page = Page; }
             Task<GradePage> listTask;
             isApplyingLoadScope = true;
             try
@@ -548,7 +555,7 @@ public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivati
             var result = await listTask.ConfigureAwait(true);
             if (!IsCurrentLoad(generation, scope))
             {
-                return;
+                return false;
             }
 
             Dictionary<string, string> studentNames = new(StringComparer.OrdinalIgnoreCase);
@@ -568,15 +575,20 @@ public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivati
                 }
             }
 
-            if (!IsCurrentLoad(generation, scope))
+            if (!IsCurrentLoad(generation, scope) || !(mayApply?.Invoke() ?? true))
             {
-                return;
+                return false;
             }
 
-            _draft?.Dispose();
-            _draft = null;
-            _pendingGrades = null;
-            DraftStatus = null;
+            GradeRowViewModel? selected = automatic ? SelectedRow : null;
+            Action restoreScroll = OfficeWatchGrid.CaptureScroll(automatic ? _realtimeGrid : null);
+            if (!automatic)
+            {
+                _draft?.Dispose();
+                _draft = null;
+                _pendingGrades = null;
+                DraftStatus = null;
+            }
             Rows.Clear();
             foreach (var row in result.Rows)
             {
@@ -602,14 +614,14 @@ public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivati
 
             Total = result.Total;
             TotalPages = Math.Max(1, (int)Math.Ceiling((double)Total / PageSize));
-            if (Page > TotalPages)
+            if (!automatic && Page > TotalPages) { Page = TotalPages; }
+            if (selected is not null)
             {
-                Page = TotalPages;
+                SelectedRow = Rows.FirstOrDefault(row => selected.Id > 0 ? row.Id == selected.Id
+                    : row.StudentCode == selected.StudentCode && row.Assessment == selected.Assessment);
+                if (SelectedRow is null) { _realtime?.SelectedRowRemoved(); }
             }
-            else
-            {
-                Filter.Page = Page;
-            }
+            restoreScroll();
 
             loadedScope = CaptureScope();
             if (guard is not null)
@@ -638,14 +650,20 @@ public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivati
             {
                 StatusMessage = Total == 0 ? null : $"{Total} نتيجة";
             }
-            await OpenDraftAsync(loadedScope.Value, loadToken);
+            if (!automatic)
+            {
+                await OpenDraftAsync(loadedScope.Value, loadToken);
+                if (IsCurrentLoad(generation, loadedScope.Value)) { StartRealtime(loadedScope.Value); }
+            }
+            return true;
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (!automatic || loadToken.IsCancellationRequested)
         {
+            return false;
         }
         finally
         {
-            if (!correctionDisposed && loadCts?.Token == loadToken) { _loadingSheet = false; }
+            if (!automatic && !correctionDisposed && loadCts?.Token == loadToken) { _loadingSheet = false; }
             OnPropertyChanged(nameof(IsEditingBlocked));
             OnPropertyChanged(nameof(IsEmpty));
             OnPropertyChanged(nameof(HasLoadedCurrentScope));
@@ -955,8 +973,7 @@ public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivati
                 SetProperty(ref page, Filter.Page, nameof(Page));
                 if (!isApplyingLoadScope)
                 {
-                    loadGeneration++;
-                    loadCts?.Cancel();
+                    OnRealtimeSheetScopeChanged();
                 }
                 OnPropertyChanged(nameof(CanSave));
                 OnPropertyChanged(nameof(IsEditingBlocked));
@@ -974,8 +991,7 @@ public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivati
         {
             if (!isApplyingLoadScope)
             {
-                loadGeneration++;
-                loadCts?.Cancel();
+                OnRealtimeSheetScopeChanged();
             }
             OnPropertyChanged(nameof(Filter));
             OnPropertyChanged(nameof(SchoolYear));
@@ -1110,6 +1126,7 @@ public sealed partial class GradesSheetsViewModel : PageViewModel, IPageActivati
 
     public override void Dispose()
     {
+        StopRealtime();
         _draft?.Dispose();
         Filter.PropertyChanged -= OnFilterPropertyChanged;
         correctionDisposed = true;

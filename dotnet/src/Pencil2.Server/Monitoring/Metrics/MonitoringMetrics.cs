@@ -15,6 +15,8 @@ public sealed class MonitoringMetrics(
 
     internal void CountServerError() => Interlocked.Increment(ref _errorCount);
 
+    internal DateTimeOffset StartedAtUtc => _startedAtUtc;
+
     public async Task<MonitoringSnapshot> ReadAsync(CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();

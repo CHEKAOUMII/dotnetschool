@@ -2,6 +2,14 @@ using Pencil2.Domain.Students;
 
 namespace Pencil2.Application.Students;
 
+/// <summary>Only the roster fields needed for dashboard statistics and subject ratios.</summary>
+public sealed record StudentDashboardRow(
+    string? Section, string Level, StudentStatus Status, string? Gender, DateOnly? BirthDate)
+{
+    public static StudentDashboardRow FromStudent(Student student) =>
+        new(student.Section, student.Level, student.Status, student.Gender, student.BirthDate);
+}
+
 /// <summary>
 /// Roster summary shared by the server read slice. Counting matches
 /// <c>StudentDashboardQuery</c> for the home-page summary when no timetable or age-risk cohort is applied:
@@ -13,6 +21,17 @@ public static class StudentDashboardSummaryBuilder
         string cycleCode,
         string schoolYear,
         IReadOnlyList<Student> rows,
+        MovementStats movements,
+        DateOnly today)
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+        return BuildFromRows(cycleCode, schoolYear, rows.Select(StudentDashboardRow.FromStudent).ToArray(), movements, today);
+    }
+
+    public static StudentDashboardSummary BuildFromRows(
+        string cycleCode,
+        string schoolYear,
+        IReadOnlyList<StudentDashboardRow> rows,
         MovementStats movements,
         DateOnly today)
     {
@@ -88,13 +107,13 @@ public static class StudentDashboardSummaryBuilder
         _ => "المستوى " + fallbackKey,
     };
 
-    private static bool StudentGenderIsMale(Student student) => StudentGender.IsMale(student.Gender);
+    private static bool StudentGenderIsMale(StudentDashboardRow student) => StudentGender.IsMale(student.Gender);
 
-    private static bool StudentGenderIsFemale(Student student) => StudentGender.IsFemale(student.Gender);
+    private static bool StudentGenderIsFemale(StudentDashboardRow student) => StudentGender.IsFemale(student.Gender);
 
-    private static StudentDashboardLevelSummary BuildLevel(string key, IReadOnlyList<Student> rows, int totalStudents)
+    private static StudentDashboardLevelSummary BuildLevel(string key, IReadOnlyList<StudentDashboardRow> rows, int totalStudents)
     {
-        List<Student> levelRows = rows
+        List<StudentDashboardRow> levelRows = rows
             .Where(student => string.Equals(student.Level?.Trim(), key, StringComparison.OrdinalIgnoreCase))
             .ToList();
         string normalizedKey = key.ToUpperInvariant();

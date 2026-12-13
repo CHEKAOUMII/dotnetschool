@@ -1,5 +1,6 @@
 """Executed by Publish-Nibras.ps1 on the production host via authenticated SSH."""
 import hashlib
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
@@ -62,7 +63,7 @@ def replace_image(raw, image):
                   lambda m: m[1] + image, text).encode()
 
 
-def atomic_write(path, data):
+def atomic_write(path, data, *, evidence=False):
     fd, tmp = tempfile.mkstemp(dir=path.parent)
     try:
         with os.fdopen(fd, "wb") as f:
@@ -70,12 +71,69 @@ def atomic_write(path, data):
                 metadata = ENV.stat()
                 os.fchown(fd, metadata.st_uid, metadata.st_gid)
                 os.fchmod(fd, stat.S_IMODE(metadata.st_mode))
+            elif evidence:
+                os.fchmod(fd, 0o640)
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
         os.replace(tmp, path)
     finally:
         Path(tmp).unlink(missing_ok=True)
+
+
+def _unique_fields(pairs):
+    fields = dict(pairs)
+    require(len(fields) == len(pairs), "Duplicate release evidence field")
+    return fields
+
+
+def _prior_events(path, now):
+    require(not path.is_symlink(), "Invalid release evidence")
+    if not path.exists():
+        return []
+    require(path.is_file(), "Expected regular release evidence")
+    with path.open("rb") as source:
+        data = source.read(32769)
+    require(len(data) <= 32768, "Release evidence too large")
+    document = json.loads(data.decode("utf-8"), object_pairs_hook=_unique_fields)
+    require(isinstance(document, dict) and set(document) == {"schema", "events"}
+            and type(document["schema"]) is int and document["schema"] == 1
+            and isinstance(document["events"], list) and len(document["events"]) <= 50,
+            "Invalid release history")
+    upper = now
+    for event in document["events"]:
+        require(isinstance(event, dict) and set(event) == {"atUtc", "action", "outcome", "fromImage", "toImage"}
+                and event["action"] in ("activate", "rollback")
+                and event["outcome"] in ("healthy", "restored", "recovery-required")
+                and all(re.fullmatch("[0-9a-f]{12}", event[k]) for k in ("fromImage", "toImage"))
+                and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?Z", event["atUtc"]),
+                "Invalid release event")
+        stamp = datetime.fromisoformat(event["atUtc"][:-1] + "+00:00")
+        require(stamp < upper, "Invalid release order")
+        upper = stamp
+    return document["events"]
+
+
+def record_release(plan, raw, outcome):
+    """Optional public-to-monitor evidence. Called under the existing deployment lock."""
+    try:
+        if not re.search(rb"(?m)^[ \t]*(?:export[ \t]+)?PENCIL2_MONITORING_DIR[ \t]*=", raw):
+            return
+        folder = Path(setting(raw, "PENCIL2_MONITORING_DIR"))
+        require(folder.is_absolute() and folder.is_dir() and not folder.is_symlink(),
+                "Invalid release evidence directory")
+        path = folder / "release-history.json"
+        now = datetime.now(timezone.utc)
+        events = _prior_events(path, now)
+        require(all(re.fullmatch("sha256:" + HEX, plan[k]["id"]) for k in ("old", "new")),
+                "Invalid image identity")
+        event = dict(atUtc=now.isoformat(timespec="microseconds").replace("+00:00", "Z"),
+                     action=plan["action"], outcome=outcome,
+                     fromImage=plan["old"]["id"][7:19], toImage=plan["new"]["id"][7:19])
+        data = json.dumps(dict(schema=1, events=[event] + events[:49]), separators=(",", ":"))
+        atomic_write(path, data.encode(), evidence=True)
+    except Exception:
+        info("WARNING: release monitoring evidence could not be updated.")
 
 
 def extract(archive, expected, work):
@@ -288,8 +346,11 @@ def change(plan, raw, compose):
                 atomic_write(ENV, raw)
             start(compose, old["ref"], old["id"])
         except BaseException:
+            record_release(plan, raw, "recovery-required")
             raise RuntimeError("RECOVERY REQUIRED: could not confirm previous server " + old["ref"])
+        record_release(plan, raw, "restored")
         raise RuntimeError("Activation failed. Previous server restored and verified.")
+    record_release(plan, raw, "healthy")
     return "healthy"
 
 

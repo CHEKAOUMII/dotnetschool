@@ -8,6 +8,12 @@ public static class MonitoringMetricsExtensions
     {
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<MonitoringMetrics>();
+        services.TryAddSingleton<MonitoringDetailsReader>();
+        services.TryAddSingleton<MonitoringPerformance>();
+        services.TryAddSingleton<OfficeMetrics>();
+        services.TryAddSingleton<BackgroundJobMetrics>();
+        services.TryAddSingleton<MonitoringJobsReader>();
+        services.AddMonitoringHistory();
         return services;
     }
 
@@ -15,6 +21,7 @@ public static class MonitoringMetricsExtensions
     public static IApplicationBuilder UseMonitoringMetrics(this IApplicationBuilder app)
     {
         MonitoringMetrics metrics = app.ApplicationServices.GetRequiredService<MonitoringMetrics>();
+        MonitoringPerformance performance = app.ApplicationServices.GetRequiredService<MonitoringPerformance>();
         return app.Use((context, next) =>
         {
             if (!context.Response.HasStarted)
@@ -31,7 +38,7 @@ public static class MonitoringMetricsExtensions
                 }, (context.Response, metrics));
             }
 
-            return next(context);
+            return performance.ObserveAsync(context, next);
         });
     }
 }

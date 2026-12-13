@@ -17,6 +17,7 @@ COPY src/Pencil2.Application/ src/Pencil2.Application/
 COPY src/Pencil2.Infrastructure/ src/Pencil2.Infrastructure/
 COPY src/Pencil2.Infrastructure.PostgreSql/ src/Pencil2.Infrastructure.PostgreSql/
 COPY src/Pencil2.Server/ src/Pencil2.Server/
+COPY src/Pencil2.UI/Fonts/ src/Pencil2.UI/Fonts/
 
 RUN rm -rf src/*/bin src/*/obj \
     && dotnet publish src/Pencil2.Server/Pencil2.Server.csproj -c Release -o /app/publish

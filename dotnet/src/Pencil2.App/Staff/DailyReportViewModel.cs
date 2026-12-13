@@ -8,6 +8,7 @@ using Pencil2.App.Common.Documents;
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Common.Session;
+using Pencil2.App.InputProtection;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Services.Pilot;
@@ -62,7 +63,7 @@ public sealed record TagRowView(
     string MentionsText,
     string Icon = "📌");
 
-public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisposable
+public sealed partial class DailyReportViewModel : PageViewModel, IPageActivation, IDisposable, IProtectedPage
 {
     public const int DebounceMs = 200;
 
@@ -121,7 +122,8 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
         IActorProvider actor,
         TimeProvider? timeProvider = null,
         ISchoolIdentityStore? identityStore = null,
-        IMessageService? messages = null)
+        IMessageService? messages = null,
+        PilotSessionState? pilotSession = null)
         : base(errors)
     {
         ArgumentNullException.ThrowIfNull(service);
@@ -139,6 +141,7 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
         _localizer = localizer;
         _prompts = prompts;
         _messages = messages;
+        _draftPilot = pilotSession;
         _actor = actor;
         _identityStore = identityStore;
         _clock = timeProvider ?? TimeProvider.System;
@@ -149,7 +152,7 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
         RefreshCommand = _refreshCommand;
         _printCommand = GuardedCommand(ct => PrintAsync(ct), () => !IsBusy && CanPrint);
         PrintCommand = _printCommand;
-        _saveNoteCommand = GuardedCommand(ct => SaveNoteAsync(ct), () => !IsBusy && CanWrite);
+        _saveNoteCommand = GuardedCommand(ct => SaveNoteAsync(ct), () => !IsBusy && CanUseNote);
         SaveNoteCommand = _saveNoteCommand;
         _cancelNoteCommand = GuardedCommand(async ct =>
         {
@@ -157,7 +160,7 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
         }, () => !IsBusy);
         CancelNoteCommand = _cancelNoteCommand;
         _editNoteCommand = GuardedCommand<DailyReportTagRow>(
-            (row, ct) => EditNoteAsync(row, ct), row => !IsBusy && CanWrite && row is not null);
+            (row, ct) => EditNoteAsync(row, ct), row => !IsBusy && CanUseNote && row is not null);
         EditNoteCommand = _editNoteCommand;
         _deleteNoteCommand = GuardedCommand<DailyReportTagRow>(
             (row, ct) => DeleteNoteAsync(row, ct), row => !IsBusy && CanWrite && row is not null);
@@ -170,7 +173,7 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
         NextDayCommand = _nextDayCommand;
         _todayCommand = GuardedSyncCommand(() => ReportDate = TodayText(), () => !IsBusy);
         TodayCommand = _todayCommand;
-        _openQuickNoteCommand = GuardedSyncCommand<string>(OpenQuickNote, _ => !IsBusy && CanWrite);
+        _openQuickNoteCommand = GuardedSyncCommand<string>(OpenQuickNote, _ => !IsBusy && CanUseNote);
         OpenQuickNoteCommand = _openQuickNoteCommand;
 
         _reportDate = TodayText();
@@ -198,6 +201,7 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
             }
             if (SetProperty(ref _reportDate, value ?? string.Empty))
             {
+                CloseNoteDraft();
                 OnPropertyChanged(nameof(SelectedDate));
                 if (_isActivated)
                 {
@@ -554,7 +558,7 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
             {
                 OnPropertyChanged(nameof(TagDetailLabel));
                 OnPropertyChanged(nameof(TagDetailPlaceholder));
-                MarkDirty();
+                NoteEdited();
             }
         }
     }
@@ -570,7 +574,7 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
         {
             if (SetProperty(ref _noteEventTime, value ?? string.Empty))
             {
-                MarkDirty();
+                NoteEdited();
             }
         }
     }
@@ -582,7 +586,7 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
         {
             if (SetProperty(ref _noteTitle, value ?? string.Empty))
             {
-                MarkDirty();
+                NoteEdited();
             }
         }
     }
@@ -594,7 +598,7 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
         {
             if (SetProperty(ref _noteText, value ?? string.Empty))
             {
-                MarkDirty();
+                NoteEdited();
                 TriggerMentionSuggestions();
             }
         }
@@ -660,6 +664,7 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
 
     public override void Dispose()
     {
+        CloseNoteDraft();
         _loadDebouncer.Dispose();
         _mentionDebouncer.Dispose();
         base.Dispose();
@@ -668,7 +673,12 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
+        if (e.PropertyName is nameof(IsBusy) or nameof(CanWrite) or nameof(CanUseNote))
+        {
+            OnPropertyChanged(nameof(CanEditNote));
+        }
         if (e.PropertyName is null
+            or nameof(CanUseNote)
             or nameof(IsBusy)
             or nameof(CanWrite)
             or nameof(CanPrint)
@@ -697,7 +707,7 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
 
     private void OpenQuickNote(string? tagKey)
     {
-        if (!CanWrite)
+        if (!CanUseNote)
         {
             return;
         }
@@ -743,7 +753,11 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
             HasTimetableData = report.HasTimetableData;
             Tags = report.Tags;
             ErrorMessage = null;
-            if (!IsDirty) { ResetNote(); }
+            if (!IsDirty)
+            {
+                ResetNote();
+                await OpenNoteDraftAsync(report, ct);
+            }
             OnPropertyChanged(nameof(ContextLabel));
         }
         catch (OperationCanceledException)
@@ -824,7 +838,7 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
 
     private async Task SaveNoteAsync(CancellationToken ct)
     {
-        if (!CanWrite)
+        if (!CanUseNote)
         {
             return;
         }
@@ -853,7 +867,7 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
             }
             else
             {
-                await _tagNotes.SaveAsync(request, ct).ConfigureAwait(true);
+                if (!await SubmitNewNoteAsync(request, ct)) { return; }
             }
 
             if (submitted == (SelectedTagKey, NoteEventTime, NoteTitle, NoteText, EditingNoteGroup))
@@ -885,17 +899,23 @@ public sealed class DailyReportViewModel : PageViewModel, IPageActivation, IDisp
         bool french = _localizer.CurrentCulture.TwoLetterISOLanguageName == "fr";
         string title = french ? "Note modifiée" : "ملاحظة غير محفوظة";
         string message = french ? "Abandonner les modifications de cette note ?" : "هل تريد تجاهل تعديلات الملاحظة الحالية؟";
+        if (_noteDraft?.Pending is not null)
+        {
+            message = french ? "Supprimer le brouillon ne révoque pas la note reçue par le serveur. Continuer ?"
+                : "قد يكون الخادم قد حفظ الملاحظة. حذف المسودة لا يلغيها من السجل. هل تريد المتابعة؟";
+        }
         var before = (SelectedTagKey, NoteEventTime, NoteTitle, NoteText, EditingNoteGroup);
         bool discard = _messages is not null
             ? (await _messages.ConfirmAsync(new(title, message, ConfirmType.Warning), ct)).Confirmed
             : await _prompts.ConfirmAsync(title, message, ct);
         return discard && !ct.IsCancellationRequested
-            && before == (SelectedTagKey, NoteEventTime, NoteTitle, NoteText, EditingNoteGroup);
+            && before == (SelectedTagKey, NoteEventTime, NoteTitle, NoteText, EditingNoteGroup)
+            && (IsEditingNote || _noteDraft is null || await _noteDraft.DiscardAsync());
     }
 
     private async Task EditNoteAsync(DailyReportTagRow? row, CancellationToken ct)
     {
-        if (row is null || !CanWrite || !await MayReplaceNoteAsync(ct))
+        if (row is null || !CanUseNote || !await MayReplaceNoteAsync(ct))
         {
             return;
         }
