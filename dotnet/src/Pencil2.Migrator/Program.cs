@@ -532,6 +532,7 @@ internal static class Program
 
             Usage:
               Pencil2.Migrator school <plan|provision|resume|verify|reissue|suspend|reactivate|fleet-plan> --manifest <synthetic.json>
+              Pencil2.Migrator school adopt --manifest <synthetic.json> [--plan]   (read-only preview with --plan; resumable with the same operation id)
               Pencil2.Migrator preflight --sqlite <path> [key-option] [--report-out <file>]
               Pencil2.Migrator dry-run   --sqlite <path> [key-option] [--postgres-env <ENV>] [--truncate-target] [--batch-size <N>] [--report-out <file>]
               Pencil2.Migrator migrate   --sqlite <path> [key-option] [--postgres-env <ENV>] [--truncate-target] [--apply-migrations] [--batch-size <N>] [--report-out <file>]

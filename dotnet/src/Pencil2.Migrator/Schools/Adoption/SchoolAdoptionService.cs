@@ -1,0 +1,906 @@
+using System.Globalization;
+using System.Security.Cryptography;
+using System.Text;
+using Npgsql;
+using Pencil2.Migrator.Schools.Registry;
+using Pencil2.Migrator.Schools.Setup;
+
+namespace Pencil2.Migrator.Schools.Adoption;
+
+/// <summary>Stable refusal codes of <see cref="SchoolAdoptionService"/>.</summary>
+public static class SchoolAdoptionErrorCodes
+{
+    public const string InvalidRequest = "adopt-invalid-request";
+    public const string DatabaseMismatch = "adopt-database-mismatch";
+    public const string OwnerMismatch = "adopt-owner-mismatch";
+    public const string IdentityConflict = "adopt-identity-conflict";
+    public const string SchemaEmptyHistory = "adopt-schema-empty-history";
+    public const string SchemaUnknownHistory = "adopt-schema-unknown-history";
+    public const string SchemaDiverged = "adopt-schema-diverged";
+    public const string SchemaUpgradeFailed = "adopt-schema-upgrade-failed";
+    public const string DirecteurMissing = "adopt-directeur-missing";
+    public const string RegistryConflict = "adopt-registry-conflict";
+    public const string NotProvisioning = "adopt-not-provisioning";
+    public const string PayloadConflict = "adopt-operation-payload-conflict";
+    public const string AlreadyRegisteredOtherOperation = "adopt-already-registered-other-operation";
+    public const string IdentityFailed = "adopt-identity-failed";
+    public const string BaselineUnavailable = "adopt-baseline-unavailable";
+    public const string ConnectionFailed = "adopt-connection-failed";
+    public const string RegistryUnavailable = "adopt-registry-unavailable";
+    public const string VerifyFailed = "adopt-verify-failed";
+}
+
+/// <summary>
+/// Operator request to adopt one existing synthetic school database
+/// (multi-school spec §4.1–4.2, batch 12 rehearsal completion): stamp the
+/// fixed tenant identity inside the database and register its destination
+/// in the central registry as <c>Provisioning</c>, exactly once per
+/// <see cref="OperationId"/>. The database name is an explicit destination
+/// fact supplied by the operator; it is never derived from the login code.
+/// No connection string, password or credential secret belongs in this
+/// record (the credential is referenced by <see cref="CredentialRef"/> only).
+/// </summary>
+public sealed record SchoolAdoptionRequest
+{
+    /// <summary>Stable idempotency identity of this adoption; a safe resume reuses it.</summary>
+    public required Guid OperationId { get; init; }
+
+    /// <summary>Fixed tenant identity to stamp into the school database.</summary>
+    public required Guid TenantId { get; init; }
+
+    /// <summary>Login (routing) code in any accepted spelling; normalized before use.</summary>
+    public required string LoginCode { get; init; }
+
+    /// <summary>Tenant kind. Production requires a verified official school code.</summary>
+    public required SchoolTenantKind TenantKind { get; init; }
+
+    /// <summary>Official school code (required, with <see cref="SchoolCodeVerifiedAtUtc"/>, for Production).</summary>
+    public string? SchoolCode { get; init; }
+
+    /// <summary>When the official school code was verified (required for Production).</summary>
+    public DateTimeOffset? SchoolCodeVerifiedAtUtc { get; init; }
+
+    /// <summary>Short display name recorded in the registry.</summary>
+    public required string DisplayName { get; init; }
+
+    /// <summary>Hosting cluster identifier of the destination.</summary>
+    public required string ClusterId { get; init; }
+
+    /// <summary>Physical destination database name (unique together with the cluster).</summary>
+    public required string DatabaseName { get; init; }
+
+    /// <summary>Reference to the protected credential store (never the secret itself).</summary>
+    public required string CredentialRef { get; init; }
+
+    /// <summary>Operator identity recorded in the registry operation and audit rows.</summary>
+    public required string Actor { get; init; }
+
+    /// <summary>Stated reason recorded in the registry operation and audit rows.</summary>
+    public required string Reason { get; init; }
+
+    /// <summary>Expected database owner role; when supplied, a different owner refuses the plan.</summary>
+    public string? ExpectedOwnerRole { get; init; }
+
+    /// <summary>
+    /// Operator storage root carried into the schema-upgrade step plan. Adoption
+    /// creates no file roots (the existing school keeps its own files); the
+    /// value is only format-validated by that step.
+    /// </summary>
+    public string? StorageRoot { get; init; }
+
+    /// <summary>School year (<c>YYYY/YYYY</c>) carried into the schema-upgrade step plan.</summary>
+    public string? SchoolYear { get; init; }
+}
+
+/// <summary>Schema position of the candidate database relative to this build.</summary>
+public enum SchoolAdoptionSchemaState
+{
+    /// <summary>Applied history equals the compiled head.</summary>
+    AtHead = 0,
+
+    /// <summary>Applied history is a strict prefix of the compiled list; only pending migrations may run.</summary>
+    OlderPrefix = 1,
+
+    /// <summary>No migration history is recorded although the schema is populated; never guess a version.</summary>
+    EmptyHistory = 2,
+
+    /// <summary>History contains an id this build does not know.</summary>
+    UnknownHistory = 3,
+
+    /// <summary>Known ids but neither head nor a prefix (gap, reorder or duplicate).</summary>
+    DivergedHistory = 4,
+}
+
+/// <summary>Result of <see cref="SchoolAdoptionService.ClassifySchema"/>.</summary>
+/// <param name="State">Classification.</param>
+/// <param name="PendingMigrationIds">Migrations after the applied prefix (all compiled ids for an empty history).</param>
+/// <param name="ExpectedHeadMigrationId">Compiled head (ordinal-last), or empty for an empty compiled list.</param>
+public sealed record SchoolAdoptionSchemaClassification(
+    SchoolAdoptionSchemaState State,
+    IReadOnlyList<string> PendingMigrationIds,
+    string ExpectedHeadMigrationId);
+
+/// <summary>
+/// Read-only adoption preview (spec §4.2 step 3): identity, owner, schema,
+/// intended destination and registry conflicts confirmed without writing.
+/// <see cref="CanAdopt"/> is true only when <see cref="Blockers"/> is empty.
+/// Carries no secrets: the baseline part is the secret-free
+/// <see cref="SchoolBaselineSnapshot"/> by design.
+/// </summary>
+public sealed record SchoolAdoptionPlanResult(
+    Guid TenantId,
+    Guid OperationId,
+    string LoginCodeNormalized,
+    string DatabaseName,
+    string ActualDatabaseName,
+    string DatabaseOwner,
+    string CurrentUser,
+    string SessionUser,
+    IReadOnlyList<Guid> IdentityIds,
+    string IdentityDecision,
+    SchoolAdoptionSchemaState SchemaState,
+    IReadOnlyList<string> AppliedMigrationIds,
+    IReadOnlyList<string> PendingMigrationIds,
+    string ExpectedHeadMigrationId,
+    long ActiveDirecteurs,
+    bool DirecteurCheckDeferred,
+    long TotalUsers,
+    SchoolBaselineSnapshot Baseline,
+    IReadOnlyList<SchoolTargetConflict> RegistryConflicts,
+    SchoolTenantSnapshot? ExistingTenant,
+    Guid? RegisteredOperationId,
+    bool AlreadyRegistered,
+    bool CanAdopt,
+    IReadOnlyList<string> Blockers);
+
+/// <summary>Outcome of one successful adoption (or its idempotent replay/resume).</summary>
+public sealed record SchoolAdoptionResult(
+    Guid TenantId,
+    Guid OperationId,
+    string LoginCodeNormalized,
+    string Status,
+    bool IsReplay,
+    SchoolTenantIdentityOutcome IdentityOutcome,
+    SchoolAdoptionSchemaState SchemaStateBefore,
+    IReadOnlyList<string> AppliedThisRunMigrationIds,
+    SchoolBaselineSnapshot BaselineBefore,
+    SchoolBaselineSnapshot BaselineAfter,
+    long RegistryRevision);
+
+/// <summary>
+/// An adoption refusal. <see cref="ErrorCode"/> is a stable
+/// <see cref="SchoolAdoptionErrorCodes"/> slug (or the registry slug for a
+/// registry rejection); the message never contains connection data, secrets
+/// or row values.
+/// </summary>
+public sealed class SchoolAdoptionException(
+    string errorCode,
+    string message,
+    IReadOnlyList<string>? blockers = null) : Exception(message)
+{
+    /// <summary>Stable slug naming the refusal.</summary>
+    public string ErrorCode { get; } = errorCode;
+
+    /// <summary>Every plan blocker found, when the refusal came from a blocked plan.</summary>
+    public IReadOnlyList<string> Blockers { get; } = blockers ?? [];
+}
+
+/// <summary>
+/// Adopts one existing school database into the multi-school registry
+/// (spec §4.1–4.2): a read-only plan confirms identity, owner, schema and
+/// destination and refuses another tenant's database or identity before any
+/// write; execution then (1) upgrades an older-prefix schema through the
+/// existing gated <see cref="SchoolSetupService.ApplySchemaStepAsync"/>
+/// path only, (2) stamps the fixed tenant identity through the existing
+/// insert-once <see cref="SchoolTenantIdentity.EnsureAsync"/>, and
+/// (3) registers the destination exactly once through
+/// <see cref="SchoolRegistry.ReserveAsync"/> in <c>Provisioning</c> status.
+/// It never copies school rows, never seeds references into a populated
+/// school and never creates or modifies a user account, so an existing
+/// directeur credential is preserved byte-for-byte.
+///
+/// Idempotency and resume: re-running with the same
+/// <see cref="SchoolAdoptionRequest.OperationId"/> and payload replays the
+/// stamp (<c>AlreadyPresent</c>) and the reservation without a second
+/// effect, including after an interruption between stamp and registration.
+/// A different operation id against an already-registered tenant, or any
+/// payload change under the same operation id, is refused before writes.
+/// <see cref="ResumeAsync"/> is therefore the same safe path as
+/// <see cref="AdoptAsync"/>.
+///
+/// The optional checkpoint hook is a rehearsal fault-injection seam only:
+/// it fires after the schema upgrade (<c>AfterSchemaUpgrade</c>), after the
+/// identity stamp (<c>AfterIdentityStamp</c>) and after the registry
+/// reservation (<c>AfterRegistryReserve</c>); an exception it throws
+/// propagates unwrapped, leaving the already-committed prior stage for the
+/// resume to reconcile.
+/// </summary>
+public sealed class SchoolAdoptionService(
+    string registryConnectionString,
+    string schoolProvisioningConnectionString,
+    Action<string>? checkpoint = null,
+    SchoolSetupService? setup = null)
+{
+    public const string CheckpointAfterSchemaUpgrade = "AfterSchemaUpgrade";
+    public const string CheckpointAfterIdentityStamp = "AfterIdentityStamp";
+    public const string CheckpointAfterRegistryReserve = "AfterRegistryReserve";
+
+    private readonly SchoolRegistry _registry = new(registryConnectionString);
+    private readonly string _schoolConnectionString = schoolProvisioningConnectionString;
+    private readonly Action<string>? _checkpoint = checkpoint;
+    private readonly SchoolSetupService _setup = setup ?? new SchoolSetupService();
+
+    /// <summary>
+    /// Classifies applied migration history against this build's compiled
+    /// PostgreSQL migrations. Ordinal order is the chronological order for
+    /// the timestamp-prefixed ids (the same ordering the operator workflow
+    /// uses to name the head).
+    /// </summary>
+    public static SchoolAdoptionSchemaClassification ClassifySchema(
+        IReadOnlyList<string> appliedMigrationIds,
+        IReadOnlyCollection<string> compiledMigrationIds)
+    {
+        ArgumentNullException.ThrowIfNull(appliedMigrationIds);
+        ArgumentNullException.ThrowIfNull(compiledMigrationIds);
+
+        List<string> compiled = compiledMigrationIds
+            .Distinct(StringComparer.Ordinal)
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        if (compiled.Count == 0)
+        {
+            return new SchoolAdoptionSchemaClassification(
+                SchoolAdoptionSchemaState.UnknownHistory, [], string.Empty);
+        }
+
+        string head = compiled[^1];
+        List<string> applied = appliedMigrationIds
+            .Order(StringComparer.Ordinal)
+            .ToList();
+        if (applied.Count != applied.Distinct(StringComparer.Ordinal).Count())
+        {
+            return new SchoolAdoptionSchemaClassification(
+                SchoolAdoptionSchemaState.DivergedHistory, [], head);
+        }
+
+        if (applied.Count == compiled.Count
+            && applied.SequenceEqual(compiled, StringComparer.Ordinal))
+        {
+            return new SchoolAdoptionSchemaClassification(
+                SchoolAdoptionSchemaState.AtHead, [], head);
+        }
+
+        if (applied.Count == 0)
+        {
+            return new SchoolAdoptionSchemaClassification(
+                SchoolAdoptionSchemaState.EmptyHistory, compiled, head);
+        }
+
+        HashSet<string> known = new(compiled, StringComparer.Ordinal);
+        if (applied.Any(id => !known.Contains(id)))
+        {
+            return new SchoolAdoptionSchemaClassification(
+                SchoolAdoptionSchemaState.UnknownHistory, [], head);
+        }
+
+        if (applied.Count < compiled.Count
+            && applied.SequenceEqual(compiled.Take(applied.Count), StringComparer.Ordinal))
+        {
+            return new SchoolAdoptionSchemaClassification(
+                SchoolAdoptionSchemaState.OlderPrefix,
+                compiled.Skip(applied.Count).ToList(),
+                head);
+        }
+
+        return new SchoolAdoptionSchemaClassification(
+            SchoolAdoptionSchemaState.DivergedHistory, [], head);
+    }
+
+    /// <summary>Total account rows of a baseline snapshot (all roles, enabled or disabled).</summary>
+    public static long TotalUsers(SchoolBaselineSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        return snapshot.UsersByRole?.Sum(static row => row.Total) ?? 0;
+    }
+
+    /// <summary>
+    /// Business-count comparison used after a schema upgrade, where the
+    /// fingerprint legitimately changes: total users and every §4.1 scope
+    /// count (students, teachers, sections, grades, absences, school years)
+    /// must be preserved exactly. Role spellings are not compared because
+    /// the four-roles migration renames them in place.
+    /// </summary>
+    public static bool CountsPreserved(SchoolBaselineSnapshot before, SchoolBaselineSnapshot after)
+    {
+        ArgumentNullException.ThrowIfNull(before);
+        ArgumentNullException.ThrowIfNull(after);
+
+        return TotalUsers(before) == TotalUsers(after)
+            && SequenceEqual(before.StudentsByScope, after.StudentsByScope)
+            && SequenceEqual(before.TeachersByScope, after.TeachersByScope)
+            && SequenceEqual(before.SectionsByScope, after.SectionsByScope)
+            && SequenceEqual(before.GradesByScope, after.GradesByScope)
+            && SequenceEqual(before.AbsenceDaysByScope, after.AbsenceDaysByScope)
+            && SequenceEqual(before.AbsenceTotalsByScope, after.AbsenceTotalsByScope)
+            && SequenceEqual(before.SchoolYears, after.SchoolYears);
+    }
+
+    /// <summary>
+    /// Read-only preview: captures the §4.1 baseline, probes owner/identity/
+    /// active directeurs, classifies the schema and checks registry
+    /// conflicts. Writes nothing in either database.
+    /// </summary>
+    public async Task<SchoolAdoptionPlanResult> PlanAsync(
+        SchoolAdoptionRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        return (await PlanInternalAsync(request, ct).ConfigureAwait(false)).Plan;
+    }
+
+    /// <summary>
+    /// Executes the adoption after a fresh internal plan. Refuses with
+    /// <see cref="SchoolAdoptionException"/> before any write when the plan
+    /// is blocked. Safe to re-call (resume) with the same request after an
+    /// interruption at any stage.
+    /// </summary>
+    public async Task<SchoolAdoptionResult> AdoptAsync(
+        SchoolAdoptionRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        (SchoolAdoptionRequest req, SchoolAdoptionPlanResult plan) =
+            await PlanInternalAsync(request, ct).ConfigureAwait(false);
+
+        if (!plan.CanAdopt)
+        {
+            string code = plan.Blockers[0];
+            throw new SchoolAdoptionException(
+                code,
+                "Adoption plan is blocked: " + string.Join(", ", plan.Blockers) + ".",
+                plan.Blockers);
+        }
+
+        IReadOnlyList<string> appliedThisRun = [];
+        if (plan.SchemaState == SchoolAdoptionSchemaState.OlderPrefix)
+        {
+            var setupPlan = new SchoolSetupPlan(
+                TenantId: req.TenantId,
+                ExpectedDatabaseName: req.DatabaseName,
+                ProvisioningConnectionString: _schoolConnectionString,
+                SchoolName: req.DisplayName,
+                StorageRoot: req.StorageRoot ?? Path.GetTempPath(),
+                RuntimeConnectionString: null,
+                SchoolOfficialCode: req.SchoolCode,
+                SchoolYear: req.SchoolYear,
+                TenantKind: req.TenantKind.ToString(),
+                LoginCodeNormalized: plan.LoginCodeNormalized);
+            SchoolSchemaStepResult schema = await _setup
+                .ApplySchemaStepAsync(setupPlan, ct)
+                .ConfigureAwait(false);
+            if (!schema.Succeeded)
+            {
+                throw new SchoolAdoptionException(
+                    SchoolAdoptionErrorCodes.SchemaUpgradeFailed,
+                    "Schema upgrade refused or failed before adoption writes: "
+                        + string.Join("; ", schema.Errors),
+                    schema.Errors);
+            }
+
+            appliedThisRun = schema.AppliedThisRunMigrationIds;
+            _checkpoint?.Invoke(CheckpointAfterSchemaUpgrade);
+
+            // The pre-upgrade schema may spell the directeur role in legacy
+            // form; the binding active-directeur gate runs now, at head,
+            // before stamp and registration.
+            long directeurs = await CountActiveDirecteursAsync(ct).ConfigureAwait(false);
+            if (directeurs < 1)
+            {
+                throw new SchoolAdoptionException(
+                    SchoolAdoptionErrorCodes.DirecteurMissing,
+                    "No active directeur with a password hash exists after the schema upgrade; refusing to stamp or register the destination.");
+            }
+        }
+
+        SchoolTenantIdentityResult identity;
+        try
+        {
+            identity = await SchoolTenantIdentity
+                .EnsureAsync(_schoolConnectionString, req.TenantId, req.DatabaseName, ct)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is PostgresException or NpgsqlException or InvalidOperationException or TimeoutException)
+        {
+            throw new SchoolAdoptionException(
+                SchoolAdoptionErrorCodes.IdentityFailed,
+                "Tenant identity stamp could not be completed: " + Sanitize(ex));
+        }
+
+        if (!identity.Succeeded)
+        {
+            throw new SchoolAdoptionException(
+                identity.ErrorCode ?? SchoolAdoptionErrorCodes.IdentityFailed,
+                identity.Detail ?? "Tenant identity stamp was refused.");
+        }
+
+        _checkpoint?.Invoke(CheckpointAfterIdentityStamp);
+
+        SchoolOperationResult reserved;
+        try
+        {
+            reserved = await _registry.ReserveAsync(new SchoolReserveRequest
+            {
+                OperationId = req.OperationId,
+                TenantId = req.TenantId,
+                LoginCode = plan.LoginCodeNormalized,
+                TenantKind = req.TenantKind,
+                SchoolCode = req.SchoolCode,
+                SchoolCodeVerifiedAtUtc = req.SchoolCodeVerifiedAtUtc,
+                DisplayName = req.DisplayName,
+                ClusterId = req.ClusterId,
+                DatabaseName = req.DatabaseName,
+                CredentialRef = req.CredentialRef,
+                Actor = req.Actor,
+                Reason = req.Reason,
+                ManifestDigest = ManifestDigest(req),
+            }, ct).ConfigureAwait(false);
+        }
+        catch (SchoolRegistryException ex)
+        {
+            throw new SchoolAdoptionException(ex.ErrorCode, ex.Message);
+        }
+        catch (Exception ex) when (ex is PostgresException or NpgsqlException)
+        {
+            throw new SchoolAdoptionException(
+                SchoolAdoptionErrorCodes.RegistryUnavailable,
+                "Registry reservation could not be completed: " + Sanitize(ex));
+        }
+
+        _checkpoint?.Invoke(CheckpointAfterRegistryReserve);
+
+        SchoolBaselineSnapshot after = await CaptureBaselineAsync(ct).ConfigureAwait(false);
+        SchoolProvisioningState state;
+        try
+        {
+            state = await _registry.GetProvisioningStateAsync(req.TenantId, ct).ConfigureAwait(false);
+        }
+        catch (SchoolRegistryException ex)
+        {
+            throw new SchoolAdoptionException(
+                SchoolAdoptionErrorCodes.VerifyFailed,
+                "Registry state could not be re-read after reservation: " + ex.Message);
+        }
+
+        bool countsOk = appliedThisRun.Count == 0
+            ? SchoolBaseline.Matches(plan.Baseline with { TenantId = req.TenantId }, after)
+            : CountsPreserved(plan.Baseline, after);
+        if (state.Tenant.Status != "Provisioning"
+            || !FieldsMatch(state.Tenant, req, plan.LoginCodeNormalized)
+            || after.TenantId != req.TenantId
+            || !countsOk)
+        {
+            throw new SchoolAdoptionException(
+                SchoolAdoptionErrorCodes.VerifyFailed,
+                "Post-adoption verification failed; the destination must stay quarantined for operator review "
+                + "(identity, registry row and §4.1 counts do not all match the plan).");
+        }
+
+        return new SchoolAdoptionResult(
+            TenantId: req.TenantId,
+            OperationId: req.OperationId,
+            LoginCodeNormalized: plan.LoginCodeNormalized,
+            Status: reserved.Tenant.Status,
+            IsReplay: reserved.IsReplay,
+            IdentityOutcome: identity.Outcome,
+            SchemaStateBefore: plan.SchemaState,
+            AppliedThisRunMigrationIds: appliedThisRun,
+            BaselineBefore: plan.Baseline,
+            BaselineAfter: after,
+            RegistryRevision: reserved.Tenant.Revision);
+    }
+
+    /// <summary>
+    /// Resumes an interrupted adoption. Identical to <see cref="AdoptAsync"/>:
+    /// live identity, schema history and registry state are re-read first,
+    /// completed stages replay without a second effect, and only missing
+    /// stages run. The same operation id and payload are required.
+    /// </summary>
+    public Task<SchoolAdoptionResult> ResumeAsync(
+        SchoolAdoptionRequest request,
+        CancellationToken ct = default) =>
+        AdoptAsync(request, ct);
+
+    private async Task<(SchoolAdoptionRequest Request, SchoolAdoptionPlanResult Plan)> PlanInternalAsync(
+        SchoolAdoptionRequest request,
+        CancellationToken ct)
+    {
+        SchoolAdoptionRequest req = Validate(request);
+
+        SchoolBaselineSnapshot baseline = await CaptureBaselineAsync(ct).ConfigureAwait(false);
+        SchoolProbeFacts probe = await ReadProbeAsync(ct).ConfigureAwait(false);
+
+        SchoolAdoptionSchemaClassification schema = ClassifySchema(
+            baseline.AppliedMigrationIds,
+            SchoolReadinessVerifier.CompiledMigrationIds);
+
+        SchoolConflictCheckResult conflicts;
+        try
+        {
+            conflicts = await _registry.CheckConflictsAsync(new SchoolConflictProbe
+            {
+                LoginCode = req.LoginCode,
+                TenantId = req.TenantId,
+                TenantKind = req.TenantKind,
+                SchoolCode = req.SchoolCode,
+                ClusterId = req.ClusterId,
+                DatabaseName = req.DatabaseName,
+            }, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is PostgresException or NpgsqlException)
+        {
+            throw new SchoolAdoptionException(
+                SchoolAdoptionErrorCodes.RegistryUnavailable,
+                "Registry conflict check could not be completed: " + Sanitize(ex));
+        }
+
+        SchoolProvisioningState? existing = null;
+        try
+        {
+            existing = await _registry.GetProvisioningStateAsync(req.TenantId, ct).ConfigureAwait(false);
+        }
+        catch (SchoolRegistryStateException ex) when (ex.ErrorCode == "tenant-not-found")
+        {
+            existing = null;
+        }
+        catch (SchoolRegistryException ex)
+        {
+            throw new SchoolAdoptionException(
+                SchoolAdoptionErrorCodes.RegistryUnavailable,
+                "Registry state could not be read: " + ex.Message);
+        }
+
+        Guid? registeredOperationId = existing?.Attempts
+            .Where(static attempt => attempt.Step == SchoolProvisioningStep.Reserve
+                && attempt.State == "Succeeded")
+            .OrderByDescending(static attempt => attempt.AttemptNo)
+            .Select(static attempt => (Guid?)attempt.OperationId)
+            .FirstOrDefault();
+
+        SchoolOwnershipRules.Decision decision = SchoolOwnershipRules.Decide(
+            probe.DatabaseName,
+            req.DatabaseName,
+            probe.IdentityIds,
+            req.TenantId);
+
+        List<string> blockers = [];
+        void Block(string code)
+        {
+            if (!blockers.Contains(code, StringComparer.Ordinal))
+            {
+                blockers.Add(code);
+            }
+        }
+
+        if (decision == SchoolOwnershipRules.Decision.DatabaseMismatch)
+        {
+            Block(SchoolAdoptionErrorCodes.DatabaseMismatch);
+        }
+        else if (decision == SchoolOwnershipRules.Decision.Conflict)
+        {
+            Block(SchoolAdoptionErrorCodes.IdentityConflict);
+        }
+
+        if (req.ExpectedOwnerRole is not null
+            && !string.Equals(probe.DatabaseOwner, req.ExpectedOwnerRole, StringComparison.Ordinal))
+        {
+            Block(SchoolAdoptionErrorCodes.OwnerMismatch);
+        }
+
+        switch (schema.State)
+        {
+            case SchoolAdoptionSchemaState.EmptyHistory:
+                Block(SchoolAdoptionErrorCodes.SchemaEmptyHistory);
+                break;
+            case SchoolAdoptionSchemaState.UnknownHistory:
+                Block(SchoolAdoptionErrorCodes.SchemaUnknownHistory);
+                break;
+            case SchoolAdoptionSchemaState.DivergedHistory:
+                Block(SchoolAdoptionErrorCodes.SchemaDiverged);
+                break;
+        }
+
+        bool directeurDeferred = schema.State == SchoolAdoptionSchemaState.OlderPrefix;
+        if (!directeurDeferred && probe.ActiveDirecteurs < 1)
+        {
+            Block(SchoolAdoptionErrorCodes.DirecteurMissing);
+        }
+
+        bool fieldsMatchExisting = existing is not null
+            && FieldsMatch(existing.Tenant, req, SchoolRegistryValidation.NormalizeLoginCode(req.LoginCode));
+        foreach (SchoolTargetConflict conflict in conflicts.Conflicts)
+        {
+            // Every conflict kind points at the tenant row that owns the
+            // probed identity; when that row is this tenant with matching
+            // fields, the conflict is the already-recorded registration
+            // itself (idempotent replay/resume), not a foreign owner.
+            bool isSelfRegistration = conflict.ExistingTenantId == req.TenantId
+                && fieldsMatchExisting;
+            if (!isSelfRegistration)
+            {
+                Block(SchoolAdoptionErrorCodes.RegistryConflict);
+                break;
+            }
+        }
+
+        if (existing is not null)
+        {
+            if (existing.Tenant.Status != "Provisioning")
+            {
+                Block(SchoolAdoptionErrorCodes.NotProvisioning);
+            }
+            else if (!fieldsMatchExisting)
+            {
+                Block(SchoolAdoptionErrorCodes.PayloadConflict);
+            }
+            else if (registeredOperationId is null)
+            {
+                Block(SchoolAdoptionErrorCodes.RegistryConflict);
+            }
+            else if (registeredOperationId.Value != req.OperationId)
+            {
+                Block(SchoolAdoptionErrorCodes.AlreadyRegisteredOtherOperation);
+            }
+        }
+
+        var plan = new SchoolAdoptionPlanResult(
+            TenantId: req.TenantId,
+            OperationId: req.OperationId,
+            LoginCodeNormalized: SchoolRegistryValidation.NormalizeLoginCode(req.LoginCode),
+            DatabaseName: req.DatabaseName,
+            ActualDatabaseName: probe.DatabaseName,
+            DatabaseOwner: probe.DatabaseOwner,
+            CurrentUser: probe.CurrentUser,
+            SessionUser: probe.SessionUser,
+            IdentityIds: probe.IdentityIds,
+            IdentityDecision: decision.ToString(),
+            SchemaState: schema.State,
+            AppliedMigrationIds: baseline.AppliedMigrationIds,
+            PendingMigrationIds: schema.PendingMigrationIds,
+            ExpectedHeadMigrationId: schema.ExpectedHeadMigrationId,
+            ActiveDirecteurs: probe.ActiveDirecteurs,
+            DirecteurCheckDeferred: directeurDeferred,
+            TotalUsers: TotalUsers(baseline),
+            Baseline: baseline,
+            RegistryConflicts: conflicts.Conflicts,
+            ExistingTenant: existing?.Tenant,
+            RegisteredOperationId: registeredOperationId,
+            AlreadyRegistered: existing is not null,
+            CanAdopt: blockers.Count == 0,
+            Blockers: blockers);
+        return (req, plan);
+    }
+
+    private async Task<SchoolBaselineSnapshot> CaptureBaselineAsync(CancellationToken ct)
+    {
+        try
+        {
+            return await SchoolBaseline.CaptureAsync(_schoolConnectionString, ct).ConfigureAwait(false);
+        }
+        catch (InvalidOperationException ex)
+        {
+            // SchoolBaseline messages already carry only the PostgreSQL state.
+            throw new SchoolAdoptionException(
+                SchoolAdoptionErrorCodes.BaselineUnavailable,
+                "School baseline could not be captured read-only: " + ex.Message);
+        }
+    }
+
+    private sealed record SchoolProbeFacts(
+        string DatabaseName,
+        string CurrentUser,
+        string SessionUser,
+        string DatabaseOwner,
+        IReadOnlyList<Guid> IdentityIds,
+        long ActiveDirecteurs);
+
+    private async Task<SchoolProbeFacts> ReadProbeAsync(CancellationToken ct)
+    {
+        try
+        {
+            await using NpgsqlConnection connection = SchoolConnections.Create(_schoolConnectionString);
+            await connection.OpenAsync(ct).ConfigureAwait(false);
+
+            await using NpgsqlCommand facts = connection.CreateCommand();
+            facts.CommandText = """
+                SELECT current_database(), current_user, session_user,
+                       (SELECT r.rolname FROM pg_database d
+                         JOIN pg_roles r ON r.oid = d.datdba
+                         WHERE d.datname = current_database());
+                """;
+            await using NpgsqlDataReader reader = await facts.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            await reader.ReadAsync(ct).ConfigureAwait(false);
+            string databaseName = reader.GetString(0);
+            string currentUser = reader.GetString(1);
+            string sessionUser = reader.GetString(2);
+            string owner = reader.GetString(3);
+            await reader.CloseAsync();
+
+            List<Guid> identityIds = [];
+            await using (NpgsqlCommand exists = connection.CreateCommand())
+            {
+                exists.CommandText = "SELECT to_regclass('school_identity.identity') IS NOT NULL;";
+                if (await exists.ExecuteScalarAsync(ct).ConfigureAwait(false) is true)
+                {
+                    identityIds = await SchoolTenantIdentity
+                        .ReadIdentityIdsAsync(connection, transaction: null, ct)
+                        .ConfigureAwait(false);
+                }
+            }
+
+            long directeurs = await ScalarLongAsync(
+                connection,
+                """
+                SELECT count(*) FROM public.users
+                WHERE role = 'directeur' AND NOT disabled
+                  AND password_hash IS NOT NULL AND btrim(password_hash) <> '';
+                """,
+                ct).ConfigureAwait(false);
+
+            return new SchoolProbeFacts(databaseName, currentUser, sessionUser, owner, identityIds, directeurs);
+        }
+        catch (Exception ex) when (ex is PostgresException or NpgsqlException)
+        {
+            throw new SchoolAdoptionException(
+                SchoolAdoptionErrorCodes.ConnectionFailed,
+                "School database probe could not be completed: " + Sanitize(ex));
+        }
+    }
+
+    private async Task<long> CountActiveDirecteursAsync(CancellationToken ct)
+    {
+        try
+        {
+            await using NpgsqlConnection connection = SchoolConnections.Create(_schoolConnectionString);
+            await connection.OpenAsync(ct).ConfigureAwait(false);
+            return await ScalarLongAsync(
+                connection,
+                """
+                SELECT count(*) FROM public.users
+                WHERE role = 'directeur' AND NOT disabled
+                  AND password_hash IS NOT NULL AND btrim(password_hash) <> '';
+                """,
+                ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is PostgresException or NpgsqlException)
+        {
+            throw new SchoolAdoptionException(
+                SchoolAdoptionErrorCodes.ConnectionFailed,
+                "Active directeur check could not be completed: " + Sanitize(ex));
+        }
+    }
+
+    private static async Task<long> ScalarLongAsync(NpgsqlConnection connection, string sql, CancellationToken ct)
+    {
+        await using NpgsqlCommand command = connection.CreateCommand();
+        command.CommandText = sql;
+        object? value = await command.ExecuteScalarAsync(ct).ConfigureAwait(false);
+        return Convert.ToInt64(value, CultureInfo.InvariantCulture);
+    }
+
+    private static bool FieldsMatch(
+        SchoolTenantSnapshot tenant,
+        SchoolAdoptionRequest req,
+        string normalizedLoginCode)
+    {
+        string? schoolCode = SchoolRegistryValidation.NormalizeSchoolCode(req.SchoolCode);
+        return string.Equals(tenant.LoginCodeNormalized, normalizedLoginCode, StringComparison.Ordinal)
+            && string.Equals(tenant.TenantKind, req.TenantKind.ToString(), StringComparison.Ordinal)
+            && string.Equals(tenant.SchoolCodeNormalized, schoolCode, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(tenant.ClusterId, req.ClusterId, StringComparison.Ordinal)
+            && string.Equals(tenant.DatabaseName, req.DatabaseName, StringComparison.Ordinal)
+            && string.Equals(tenant.DisplayName, req.DisplayName, StringComparison.Ordinal)
+            && string.Equals(tenant.CredentialRef, req.CredentialRef, StringComparison.Ordinal);
+    }
+
+    private static byte[] ManifestDigest(SchoolAdoptionRequest req)
+    {
+        string canonical = string.Join(
+            "\u001f",
+            req.TenantId.ToString("N"),
+            req.OperationId.ToString("N"),
+            SchoolRegistryValidation.NormalizeLoginCode(req.LoginCode),
+            req.TenantKind.ToString(),
+            SchoolRegistryValidation.NormalizeSchoolCode(req.SchoolCode) ?? string.Empty,
+            req.SchoolCodeVerifiedAtUtc?.ToString("O", CultureInfo.InvariantCulture) ?? string.Empty,
+            req.DisplayName,
+            req.ClusterId,
+            req.DatabaseName,
+            req.CredentialRef,
+            req.Actor,
+            req.Reason,
+            req.ExpectedOwnerRole ?? string.Empty,
+            req.SchoolYear ?? string.Empty);
+        return SHA256.HashData(Encoding.UTF8.GetBytes(canonical));
+    }
+
+    private static SchoolAdoptionRequest Validate(SchoolAdoptionRequest request)
+    {
+        try
+        {
+            Guid operationId = SchoolRegistryValidation.RequireId(request.OperationId, "OperationId");
+            Guid tenantId = SchoolRegistryValidation.RequireId(request.TenantId, "TenantId");
+            string loginCode = SchoolRegistryValidation.NormalizeLoginCode(request.LoginCode);
+            SchoolRegistryValidation.RequireDefined(request.TenantKind, "TenantKind");
+            string? schoolCode = SchoolRegistryValidation.NormalizeSchoolCode(request.SchoolCode);
+            if (request.TenantKind == SchoolTenantKind.Production
+                && (schoolCode is null || request.SchoolCodeVerifiedAtUtc is null))
+            {
+                throw new ArgumentException(
+                    "A production adoption requires an official school code and its verification moment.");
+            }
+
+            string displayName = SchoolRegistryValidation.RequireText(request.DisplayName, "DisplayName", "display name");
+            string clusterId = SchoolRegistryValidation.RequireText(request.ClusterId, "ClusterId", "cluster");
+            string databaseName = SchoolRegistryValidation.RequireText(request.DatabaseName, "DatabaseName", "database");
+            if (databaseName.Length > 63
+                || databaseName.Any(static ch => !(char.IsAsciiLetterOrDigit(ch) || ch == '_')))
+            {
+                throw new ArgumentException("DatabaseName must be a plain PostgreSQL identifier of at most 63 characters.");
+            }
+
+            string credentialRef = SchoolRegistryValidation.RequireText(request.CredentialRef, "CredentialRef", "credential reference");
+            (string actor, string reason) = SchoolRegistryValidation.RequireActorReason(request.Actor, request.Reason);
+            string? ownerRole = string.IsNullOrWhiteSpace(request.ExpectedOwnerRole)
+                ? null
+                : request.ExpectedOwnerRole.Trim();
+
+            return request with
+            {
+                OperationId = operationId,
+                TenantId = tenantId,
+                LoginCode = loginCode,
+                SchoolCode = schoolCode,
+                DisplayName = displayName,
+                ClusterId = clusterId,
+                DatabaseName = databaseName,
+                CredentialRef = credentialRef,
+                Actor = actor,
+                Reason = reason,
+                ExpectedOwnerRole = ownerRole,
+            };
+        }
+        catch (ArgumentException ex)
+        {
+            throw new SchoolAdoptionException(
+                SchoolAdoptionErrorCodes.InvalidRequest,
+                "Adoption request is invalid: " + ex.Message);
+        }
+    }
+
+    private static bool SequenceEqual<T>(IReadOnlyList<T>? left, IReadOnlyList<T>? right) =>
+        left is null || right is null
+            ? left is null && right is null
+            : left.SequenceEqual(right);
+
+    private static string Sanitize(Exception ex)
+    {
+        for (Exception? current = ex; current is not null; current = current.InnerException)
+        {
+            if (current is PostgresException pg)
+            {
+                return string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"PostgreSQL error {pg.SqlState}.");
+            }
+
+            if (current is NpgsqlException npg)
+            {
+                return string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"PostgreSQL connection or execution failure ({npg.SqlState ?? "unknown"}).");
+            }
+        }
+
+        return $"{ex.GetType().Name}.";
+    }
+}

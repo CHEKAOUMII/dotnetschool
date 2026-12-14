@@ -1,0 +1,42 @@
+{
+  "simulationOnly": true,
+  "acceptedForOperations": false,
+  "d03Judged": false,
+  "decisionsD01D08Granted": false,
+  "batch13Opened": false,
+  "postgres": "19.0",
+  "host": "127.0.0.1",
+  "age": "1.4.0 (hash matched against WinGet manifest; extracted inside disposable lab only)",
+  "coordinatorRuns": [
+    { "name": "migrator-targeted", "passed": 79, "failed": 0, "skipped": 0, "filter": "SchoolAdoptionCommandRehearsalTests(10) + SchoolCutoverRehearsal12Tests(18) + Batch14 isolated(25) + SchoolCutoverGateTests(26)" },
+    { "name": "migrator-school-full-filter", "passed": 251, "failed": 0, "skipped": 0, "trxSha256": "338A882175D9E43BB637A501ACE1B12EF4DBD87C998417733995896846457D66", "note": "overlaps migrator-targeted partially; do not sum runs" },
+    { "name": "server-targeted", "passed": 79, "failed": 0, "skipped": 0, "filter": "Batch12aO11(7 incl. 3 live) + Batch15 isolated(71) + PITR session invalidation(1)" },
+    { "name": "batch11-local-and-o04", "passed": 9, "failed": 0, "skipped": 0, "trxSha256": "4862E03C882F861B1292E0E8DB37A83E96059D8FF95168907BA2816A46C8237F" },
+    { "name": "batch11-o05-o07-o08-o10", "passed": 33, "failed": 0, "skipped": 0, "trxSha256": "C3870B54FD4306C103896D9B046E8C36E0C5F3F09445955193689B56B0017D56", "note": "O06 load harness intentionally not rerun" },
+    { "name": "server-regression", "passed": 38, "failed": 0, "skipped": 0, "filter": "TenantDraftAccess + T20 + Architecture + Routing + RegistrySchema" },
+    { "name": "app-adoption-drafts", "passed": 4, "failed": 0, "skipped": 0 }
+  ],
+  "measuredTimingsRecordedOnly": {
+    "scopedSessionInvalidationCommitMs": 64,
+    "smallDatabaseRetrieveMs": 85,
+    "officeWatchStopOnSuspendMs": 0.566,
+    "officeWatchStopOnGenerationBumpMs": 3.189,
+    "ageRoundTrip50000Rows": { "dumpMs": 347, "encryptMs": 36, "decryptMs": 32, "restoreMs": 268, "note": "measured by agent 3 on its own disposable lab; probe table only, not RPO/RTO" }
+  },
+  "builds": {
+    "Pencil2.Migrator.Tests": "succeeded 0 warnings 0 errors",
+    "Pencil2.Server.Tests": "succeeded 0 warnings 0 errors",
+    "Pencil2.App": "succeeded 0 warnings 0 errors; canonical exe present"
+  },
+  "serverNotice": "Pencil2.Server files changed (isolated, unwired). Per AGENTS.md the server at https://nibras.flashhub.net/ must be rebuilt and redeployed for backend changes to take effect. No deployment was performed.",
+  "remaining": [
+    "D03 targets unapproved; batch 11 not closable on measurements alone",
+    "O06 concurrent-load rerun not performed this round",
+    "External Morocco storage, real retention rotation, full-schema representative volume, live HTTP after physical WAL restore",
+    "CI mandatory job needs age + PENCIL2_TEST_PG_BIN or conscious exclusion of the two explicit-fail age tests",
+    "Batch 12 CLI adopt with legacy database names; concurrent different-operation race; manual quarantine after final verify failure; full pair redeploy timing on real offices",
+    "Batch 12A gaps P12A-02/03/05/06; independent review signature not granted",
+    "Batch 14/15 production wiring entirely remaining (registry schema, roles, HTTP, UI wizard persistence, router/subscription enforcement, platform panel, MFA); subscription contract numeric values undecided",
+    "D01-D08 all open; batch 13 not executed"
+  ]
+}

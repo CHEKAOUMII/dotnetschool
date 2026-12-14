@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Npgsql;
+using Pencil2.Migrator.Schools.Registry;
 
 namespace Pencil2.Migrator.Schools;
 
@@ -8,8 +9,19 @@ internal static class SchoolCommand
     internal static async Task<int> RunAsync(string[] args, TextWriter output, TextWriter error,
         CancellationToken ct = default)
     {
-        if (args is not [var action, "--manifest", var path]
-            || action is not ("plan" or "provision" or "resume" or "verify" or "suspend" or "reactivate" or "reissue" or "fleet-plan"))
+        // `school adopt --manifest <path> --plan` is the read-only adoption
+        // preview; without `--plan` the same command executes/resumes the
+        // adoption. Every other action keeps the exact historical shape.
+        bool adoptPlan = false;
+        string[] core = args;
+        if (args.Length == 5 && args[0] == "adopt" && args[3] == "--plan")
+        {
+            adoptPlan = true;
+            core = args[..3];
+        }
+
+        if (core is not [var action, "--manifest", var path]
+            || action is not ("plan" or "provision" or "resume" or "verify" or "suspend" or "reactivate" or "reissue" or "fleet-plan" or "adopt"))
         {
             await error.WriteLineAsync("SCHOOL_INVALID_COMMAND").ConfigureAwait(false);
             return 2;
@@ -63,6 +75,26 @@ internal static class SchoolCommand
                 await output.WriteLineAsync(JsonSerializer.Serialize(report)).ConfigureAwait(false);
                 return report.Succeeded ? 0 : 1;
             }
+            if (action == "adopt")
+            {
+                var adoption = new Adoption.SchoolAdoptionService(
+                    settings.Registry, AdoptionConnection(settings, request));
+                if (adoptPlan)
+                {
+                    var preview = await adoption.PlanAsync(AdoptionRequest(settings, request), ct).ConfigureAwait(false);
+                    await output.WriteLineAsync(JsonSerializer.Serialize(preview)).ConfigureAwait(false);
+                    return preview.CanAdopt ? 0 : 1;
+                }
+
+                var adopted = await adoption.AdoptAsync(AdoptionRequest(settings, request), ct).ConfigureAwait(false);
+                await output.WriteLineAsync(JsonSerializer.Serialize(new
+                {
+                    request.TenantId, request.OperationId, action, outcome = adopted.Status,
+                    adopted.IsReplay,
+                })).ConfigureAwait(false);
+                return 0;
+            }
+
             string outcome = await SchoolOperator.ExecuteAsync(action, request, settings, ct)
                 .ConfigureAwait(false);
             await output.WriteLineAsync(JsonSerializer.Serialize(new
@@ -76,6 +108,7 @@ internal static class SchoolCommand
             // Driver and IO exception messages can contain the original credentials.
             string code = ex switch
             {
+                Adoption.SchoolAdoptionException adoption => adoption.ErrorCode,
                 PostgresException pg => "PG_" + pg.SqlState,
                 NpgsqlException => "DATABASE_UNAVAILABLE",
                 IOException => "STORAGE_UNAVAILABLE",
@@ -88,6 +121,32 @@ internal static class SchoolCommand
             return 1;
         }
     }
+
+    // Same maintenance-target shape as SchoolOperator: the maintenance
+    // login assumes the per-school owner role for this tenant's database.
+    private static string AdoptionConnection(SchoolEnvironment settings, SchoolManifest request) =>
+        new NpgsqlConnectionStringBuilder(settings.Maintenance)
+        {
+            Database = request.DatabaseName, Pooling = false, Options = $"-c role={request.OwnerRole}",
+        }.ConnectionString;
+
+    private static Adoption.SchoolAdoptionRequest AdoptionRequest(SchoolEnvironment settings, SchoolManifest request) => new()
+    {
+        OperationId = request.OperationId,
+        TenantId = request.TenantId,
+        LoginCode = request.Code,
+        TenantKind = Enum.Parse<SchoolTenantKind>(request.Kind),
+        SchoolCode = request.SchoolCode,
+        DisplayName = request.Name,
+        ClusterId = "local-synthetic",
+        DatabaseName = request.DatabaseName,
+        CredentialRef = request.CredentialRef,
+        Actor = request.Actor,
+        Reason = request.Reason,
+        ExpectedOwnerRole = request.OwnerRole,
+        StorageRoot = settings.Storage,
+        SchoolYear = request.Year,
+    };
 }
 
 internal sealed class SchoolEnvironment

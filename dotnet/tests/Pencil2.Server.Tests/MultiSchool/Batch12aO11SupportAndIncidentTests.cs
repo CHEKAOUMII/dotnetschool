@@ -1,0 +1,625 @@
+using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using NpgsqlTypes;
+using Pencil2.Contracts;
+using Pencil2.Infrastructure.Data;
+using Pencil2.Server.Realtime;
+using Pencil2.Server.Security;
+using Pencil2.Server.Tenancy;
+using Pencil2.Server.Tenancy.Routing;
+using Xunit;
+using Xunit.Abstractions;
+
+namespace Pencil2.Server.Tests.MultiSchool;
+
+/// <summary>
+/// Batch 12a / O11 preparatory evidence on synthetic data only
+/// (parallel-acceptance.md section 3), written against surfaces that already
+/// exist. This file claims no independent review and no operational
+/// acceptance.
+///
+/// P12A-01 (registry support role): the read-only support role
+/// (<c>RegistrySupport</c> from <see cref="MultiSchoolFixture"/>) reads its
+/// diagnostic columns and the audit log, and every write/delete/truncate
+/// attempt plus every school-database connection is refused with 42501
+/// without changing tenant, revision, generation or audit counters.
+/// P12A-04/P12A-07 (live watch): suspension, access-generation change and
+/// live-authorization revocation end an <see cref="OfficeWatchGate"/>
+/// subscription at the next tick; the stop latency is measured and written
+/// to test output only, never judged against the proposed (unapproved
+/// D03) five-second target. P12A-02/P12A-03 have no platform support-session
+/// or approval service in the current code, so they are covered only by
+/// their existing-surface rejection equivalents (foreign/missing routing
+/// context denied before any revision read; support writes denied above)
+/// and are documented as gaps in the O11 evidence template, not invented
+/// here. Repeated use after suspension/revocation stays denied
+/// (P12A-07), including at the live <see cref="TenantRouter"/>.
+/// </summary>
+public sealed class Batch12aO11SupportAndIncidentTests(
+    DisposableCluster cluster,
+    ITestOutputHelper output) : IClassFixture<DisposableCluster>
+{
+    private const string InsufficientPrivilegeSqlState = "42501";
+    private const string DeniedMessage = "Office watch access expired.";
+
+    private static readonly Guid TenantA = Guid.Parse("11111111-1111-1111-1111-111111111111");
+    private static readonly Guid TenantB = Guid.Parse("22222222-2222-2222-2222-222222222222");
+    private const string Cycle = "secondary_collegial";
+    private const string Page = "absence-daily";
+    private const string Year = "2026/2027";
+    private static readonly OfficeWatch Target = new(OfficeScreen.StudentMovements);
+
+    // ------------------------------------------------------------------
+    // P12A-01: registry support role (live synthetic PostgreSQL 19)
+    // ------------------------------------------------------------------
+
+    [MultiSchoolPostgreSqlFact]
+    public async Task P12A01SupportRoleReadsOnlyDiagnosticColumnsAndAuditAndEveryWriteIsDeniedWithoutEffect()
+    {
+        MultiSchoolFixture db = await cluster.GetAsync();
+        string suffix = Guid.NewGuid().ToString("N")[..12].ToUpperInvariant();
+        Guid tenantId = Guid.NewGuid();
+        Guid operationId = Guid.NewGuid();
+        string loginCode = "P12A01-" + suffix;
+        string clusterId = "p12a01-" + suffix.ToLowerInvariant();
+        string databaseName = "p12a01_school_" + suffix.ToLowerInvariant();
+
+        try
+        {
+            await InsertTenantAsync(db.RegistryAdmin, tenantId, loginCode, "Provisioning", clusterId, databaseName);
+            await InsertAuditEventAsync(db.RegistryAdmin, operationId, tenantId);
+
+            // Before-snapshot through the administrator connection.
+            long revisionBefore = await ScalarLongAsync(
+                db.RegistryAdmin, "SELECT revision FROM registry.tenants WHERE tenant_id = $1", UuidParameter("tenant_id", tenantId));
+            long generationBefore = await ScalarLongAsync(
+                db.RegistryAdmin, "SELECT access_generation FROM registry.tenants WHERE tenant_id = $1", UuidParameter("tenant_id", tenantId));
+            string statusBefore = await ScalarStringAsync(
+                db.RegistryAdmin, "SELECT status FROM registry.tenants WHERE tenant_id = $1", UuidParameter("tenant_id", tenantId));
+            long auditBefore = await ScalarLongAsync(
+                db.RegistryAdmin, "SELECT count(*) FROM registry.audit_events WHERE operation_id = $1", UuidParameter("operation_id", operationId));
+            Assert.Equal(1, auditBefore);
+
+            // Diagnostic reads succeed inside the support role's grants:
+            // (tenant_id, status, revision, access_generation) on the routing
+            // view and all audit rows (RegistrySchema.GrantAsync).
+            Assert.Equal(tenantId, await ScalarGuidAsync(
+                db.RegistrySupport,
+                "SELECT tenant_id FROM registry.routing WHERE tenant_id = $1",
+                UuidParameter("tenant_id", tenantId)));
+            Assert.Equal(statusBefore, await ScalarStringAsync(
+                db.RegistrySupport,
+                "SELECT status FROM registry.routing WHERE tenant_id = $1",
+                UuidParameter("tenant_id", tenantId)));
+            Assert.Equal(revisionBefore, await ScalarLongAsync(
+                db.RegistrySupport,
+                "SELECT revision FROM registry.routing WHERE tenant_id = $1",
+                UuidParameter("tenant_id", tenantId)));
+            Assert.Equal(generationBefore, await ScalarLongAsync(
+                db.RegistrySupport,
+                "SELECT access_generation FROM registry.routing WHERE tenant_id = $1",
+                UuidParameter("tenant_id", tenantId)));
+            Assert.Equal(1, await ScalarLongAsync(
+                db.RegistrySupport,
+                "SELECT count(*) FROM registry.audit_events WHERE operation_id = $1",
+                UuidParameter("operation_id", operationId)));
+
+            // Everything outside the diagnostic read scope is refused.
+            await AssertDeniedAsync(() => ExecuteAsync(
+                db.RegistrySupport,
+                "SELECT database_name FROM registry.routing WHERE tenant_id = $1",
+                UuidParameter("tenant_id", tenantId)));
+            await AssertDeniedAsync(() => ExecuteAsync(
+                db.RegistrySupport,
+                "SELECT credential_ref FROM registry.routing WHERE tenant_id = $1",
+                UuidParameter("tenant_id", tenantId)));
+            await AssertDeniedAsync(() => ExecuteAsync(
+                db.RegistrySupport, "SELECT count(*) FROM registry.tenants"));
+            await AssertDeniedAsync(() => ExecuteAsync(
+                db.RegistrySupport,
+                """
+                INSERT INTO registry.audit_events
+                    (operation_id, tenant_id, actor, action, reason, outcome)
+                VALUES ($1, $2, 'p12a01-support-probe', 'o11.probe', 'support write must be denied', 'Failed')
+                """,
+                UuidParameter("operation_id", Guid.NewGuid()),
+                UuidParameter("tenant_id", tenantId)));
+            await AssertDeniedAsync(() => ExecuteAsync(
+                db.RegistrySupport,
+                "UPDATE registry.tenants SET status = 'Suspended' WHERE tenant_id = $1",
+                UuidParameter("tenant_id", tenantId)));
+            await AssertDeniedAsync(() => ExecuteAsync(
+                db.RegistrySupport,
+                "DELETE FROM registry.audit_events WHERE operation_id = $1",
+                UuidParameter("operation_id", operationId)));
+            await AssertDeniedAsync(() => ExecuteAsync(
+                db.RegistrySupport, "TRUNCATE registry.audit_events"));
+
+            // After-snapshot: no row, revision, generation or audit counter moved.
+            Assert.Equal(revisionBefore, await ScalarLongAsync(
+                db.RegistryAdmin, "SELECT revision FROM registry.tenants WHERE tenant_id = $1", UuidParameter("tenant_id", tenantId)));
+            Assert.Equal(generationBefore, await ScalarLongAsync(
+                db.RegistryAdmin, "SELECT access_generation FROM registry.tenants WHERE tenant_id = $1", UuidParameter("tenant_id", tenantId)));
+            Assert.Equal(statusBefore, await ScalarStringAsync(
+                db.RegistryAdmin, "SELECT status FROM registry.tenants WHERE tenant_id = $1", UuidParameter("tenant_id", tenantId)));
+            Assert.Equal(auditBefore, await ScalarLongAsync(
+                db.RegistryAdmin, "SELECT count(*) FROM registry.audit_events WHERE operation_id = $1", UuidParameter("operation_id", operationId)));
+        }
+        finally
+        {
+            await ExecuteAsync(
+                db.RegistryAdmin,
+                "DELETE FROM registry.tenants WHERE tenant_id = $1",
+                UuidParameter("tenant_id", tenantId));
+        }
+    }
+
+    [MultiSchoolPostgreSqlFact]
+    public async Task P12A01RegistrySupportRoleCannotConnectToEitherSchoolDatabase()
+    {
+        MultiSchoolFixture db = await cluster.GetAsync();
+
+        await AssertConnectDeniedAsync(WithDatabase(db.RegistrySupport, db.SchoolADatabaseName));
+        await AssertConnectDeniedAsync(WithDatabase(db.RegistrySupport, db.SchoolBDatabaseName));
+
+        // Neither school identity moved as a side effect of the attempts.
+        Assert.Equal(db.IdA, await ScalarGuidAsync(db.AdminA, "SELECT tenant_id FROM school_identity.identity"));
+        Assert.Equal(db.IdB, await ScalarGuidAsync(db.AdminB, "SELECT tenant_id FROM school_identity.identity"));
+    }
+
+    // ------------------------------------------------------------------
+    // P12A-07 at the live router: suspension refuses every later use
+    // ------------------------------------------------------------------
+
+    [MultiSchoolPostgreSqlFact]
+    public async Task P12A07SuspendedTenantRoutingRejectsEveryLaterResolveWithoutResolvingCredentials()
+    {
+        MultiSchoolFixture db = await cluster.GetAsync();
+        string suffix = Guid.NewGuid().ToString("N")[..12].ToUpperInvariant();
+        Guid tenantId = Guid.NewGuid();
+        string loginCode = "P12A07-" + suffix;
+
+        try
+        {
+            await InsertTenantAsync(
+                db.RegistryAdmin, tenantId, loginCode, "Suspended",
+                "p12a07-" + suffix.ToLowerInvariant(),
+                "p12a07_school_" + suffix.ToLowerInvariant());
+
+            await using NpgsqlDataSource registrySource = NpgsqlDataSource.Create(db.RegistryReader);
+            var resolver = new CountingCredentialResolver(db.SchoolA);
+            var router = new TenantRouter(registrySource, resolver);
+
+            // Repeated later use stays denied, by login code and by tenant id,
+            // and no credential is ever resolved for a suspended tenant.
+            for (int attempt = 0; attempt < 3; attempt++)
+            {
+                TenantNotActiveException byCode = await Assert.ThrowsAsync<TenantNotActiveException>(
+                    () => router.ResolveAsync(loginCode));
+                Assert.Equal("Suspended", byCode.Status);
+                Assert.Equal(tenantId, byCode.TenantId);
+            }
+
+            TenantNotActiveException byId = await Assert.ThrowsAsync<TenantNotActiveException>(
+                () => router.ResolveAsync(tenantId));
+            Assert.Equal("Suspended", byId.Status);
+            Assert.Empty(resolver.Calls);
+        }
+        finally
+        {
+            await ExecuteAsync(
+                db.RegistryAdmin,
+                "DELETE FROM registry.tenants WHERE tenant_id = $1",
+                UuidParameter("tenant_id", tenantId));
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // P12A-04: live watch stop on suspension / generation change.
+    // Stop latency is measured and reported, never judged: the proposed
+    // five-second closure target belongs to D03, which is not approved,
+    // so no assertion in this file compares it against any threshold.
+    // The 30-second WaitAsync below is only a harness liveness guard so a
+    // hung tick fails the test instead of hanging the run.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public async Task P12A04SuspensionDuringLiveWatchEndsStreamAtNextTickAndStopLatencyIsMeasuredNotJudged()
+    {
+        var scope = new TenantOperationScope();
+        var store = new P12aSessionStore(scope);
+        store.Register(TenantA, "token-a");
+        var router = new P12aRouter
+        {
+            ByLoginCode = _ => Destination(TenantA, "tenant_a", 1),
+            ByTenantId = _ => Destination(TenantA, "tenant_a", 1),
+        };
+        OfficeWatchGate gate = TenantGate(scope, store, router, new P12aLiveAuthorization(), out Func<int> revisionReads);
+
+        (_, TenantOfficeWatchPin? pin) = await gate.TickAsync(
+            Target, "token-a", Cycle, Page, Year, "DEMO-A", pinned: null, CancellationToken.None);
+        Assert.NotNull(pin);
+        int readsBeforeSuspension = revisionReads();
+
+        // Suspension becomes effective between ticks (the gate re-reads the
+        // registry live on every tick; there is no cached decision).
+        router.ByTenantId = _ => throw new TenantNotActiveException("Tenant is not active.", TenantA, "Suspended");
+        Stopwatch stopwatch = Stopwatch.StartNew();
+        HubException denied = await Assert.ThrowsAsync<HubException>(() => gate.TickAsync(
+            Target, "token-a", Cycle, Page, Year, loginCodeNormalized: null, pin, CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(30)));
+        stopwatch.Stop();
+
+        Assert.Equal(DeniedMessage, denied.Message);
+        Assert.Equal(readsBeforeSuspension, revisionReads());
+        output.WriteLine(FormattableString.Invariant(
+            $"P12A04 suspension stop latency (synthetic gate tick, recorded only; D03 threshold not approved, not judged): {stopwatch.Elapsed.TotalMilliseconds:F3} ms"));
+    }
+
+    [Fact]
+    public async Task P12A04AccessGenerationBumpDuringLiveWatchEndsStreamAtNextTickAndStopLatencyIsMeasuredNotJudged()
+    {
+        var scope = new TenantOperationScope();
+        var store = new P12aSessionStore(scope);
+        store.Register(TenantA, "token-a");
+        var router = new P12aRouter
+        {
+            ByLoginCode = _ => Destination(TenantA, "tenant_a", 1),
+            ByTenantId = _ => Destination(TenantA, "tenant_a", 1),
+        };
+        OfficeWatchGate gate = TenantGate(scope, store, router, new P12aLiveAuthorization(), out Func<int> revisionReads);
+
+        (_, TenantOfficeWatchPin? pin) = await gate.TickAsync(
+            Target, "token-a", Cycle, Page, Year, "DEMO-A", pinned: null, CancellationToken.None);
+        Assert.NotNull(pin);
+        int readsBeforeBump = revisionReads();
+
+        // The tenant returns under a new access generation (suspend/reactivate
+        // or restore raises it in the registry trigger): the old pin must not
+        // follow the tenant into the new generation.
+        router.ByTenantId = _ => Destination(TenantA, "tenant_a", 2);
+        Stopwatch stopwatch = Stopwatch.StartNew();
+        HubException denied = await Assert.ThrowsAsync<HubException>(() => gate.TickAsync(
+            Target, "token-a", Cycle, Page, Year, loginCodeNormalized: null, pin, CancellationToken.None)
+            .WaitAsync(TimeSpan.FromSeconds(30)));
+        stopwatch.Stop();
+
+        Assert.Equal(DeniedMessage, denied.Message);
+        Assert.Equal(readsBeforeBump, revisionReads());
+        output.WriteLine(FormattableString.Invariant(
+            $"P12A04 generation-bump stop latency (synthetic gate tick, recorded only; D03 threshold not approved, not judged): {stopwatch.Elapsed.TotalMilliseconds:F3} ms"));
+    }
+
+    // ------------------------------------------------------------------
+    // P12A-07: revocation/expiry refuses every later use of the old pin.
+    // P12A-02 gap equivalent: there is no platform support-session service
+    // today, so the missing/foreign routing context is refused on the
+    // existing gate surface before any revision is read.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public async Task P12A07RevokedLiveAuthorizationEndsWatchAndEveryLaterTickWithOldPinIsDenied()
+    {
+        var scope = new TenantOperationScope();
+        var store = new P12aSessionStore(scope);
+        store.Register(TenantA, "token-a");
+        var live = new P12aLiveAuthorization();
+        var router = new P12aRouter
+        {
+            ByLoginCode = _ => Destination(TenantA, "tenant_a", 1),
+            ByTenantId = _ => Destination(TenantA, "tenant_a", 1),
+        };
+        OfficeWatchGate gate = TenantGate(scope, store, router, live, out Func<int> revisionReads);
+
+        (_, TenantOfficeWatchPin? pin) = await gate.TickAsync(
+            Target, "token-a", Cycle, Page, Year, "DEMO-A", pinned: null, CancellationToken.None);
+        Assert.NotNull(pin);
+
+        // Support-style revocation: the live account/capability check flips.
+        live.IsLive = false;
+        int readsAfterRevocation = revisionReads();
+        for (int attempt = 0; attempt < 3; attempt++)
+        {
+            HubException denied = await Assert.ThrowsAsync<HubException>(() => gate.TickAsync(
+                Target, "token-a", Cycle, Page, Year, loginCodeNormalized: null, pin, CancellationToken.None));
+            Assert.Equal(DeniedMessage, denied.Message);
+        }
+
+        Assert.Equal(readsAfterRevocation, revisionReads());
+    }
+
+    [Fact]
+    public async Task P12A07ForeignTenantSessionAndMissingLoginCodeAreDeniedBeforeRevisionReadGapEquivalentForMissingSupportSessionService()
+    {
+        var scope = new TenantOperationScope();
+        var store = new P12aSessionStore(scope);
+        store.Register(TenantA, "token-a");
+        store.Register(TenantB, "token-b");
+        var router = new P12aRouter
+        {
+            ByLoginCode = _ => Destination(TenantB, "tenant_b", 1),
+            ByTenantId = _ => Destination(TenantB, "tenant_b", 1),
+        };
+        OfficeWatchGate gate = TenantGate(scope, store, router, new P12aLiveAuthorization(), out Func<int> revisionReads);
+
+        // A session issued by school A presented against school B's routing
+        // context is simply unknown inside B: denied, no revision published.
+        HubException foreign = await Assert.ThrowsAsync<HubException>(() => gate.TickAsync(
+            Target, "token-a", Cycle, Page, Year, "DEMO-B", pinned: null, CancellationToken.None));
+        Assert.Equal(DeniedMessage, foreign.Message);
+
+        // Without any routing context (the state a not-yet-issued support
+        // session would be in) tenant mode refuses before routing at all.
+        await Assert.ThrowsAsync<HubException>(() => gate.TickAsync(
+            Target, "token-a", Cycle, Page, Year, loginCodeNormalized: null, pinned: null, CancellationToken.None));
+
+        Assert.Equal(0, revisionReads());
+        Assert.Equal(1, router.LoginCalls);
+        Assert.Equal(0, router.TenantCalls);
+    }
+
+    // ------------------------------------------------------------------
+    // Helpers (same style as Batch11O08EmptyClusterRebuildTests)
+    // ------------------------------------------------------------------
+
+    private static TenantDestination Destination(Guid tenantId, string databaseName, long accessGeneration) =>
+        new(
+            tenantId,
+            "synthetic",
+            databaseName,
+            accessGeneration,
+            Revision: 1,
+            CredentialVersion: 1,
+            NpgsqlDataSource.Create(FormattableString.Invariant(
+                $"Host=localhost;Database={databaseName};Username=synthetic")));
+
+    private static OfficeWatchGate TenantGate(
+        TenantOperationScope scope,
+        P12aSessionStore store,
+        P12aRouter router,
+        P12aLiveAuthorization liveAuthorization,
+        out Func<int> revisionReads)
+    {
+        int reads = 0;
+        revisionReads = () => Volatile.Read(ref reads);
+        return new OfficeWatchGate(
+            store,
+            new P12aExplodingContextFactory(),
+            new OfficeRevisionReader(new P12aExplodingContextFactory()),
+            router,
+            scope,
+            liveAuthorization,
+            revisionReader: (_, _, _, _) =>
+            {
+                Interlocked.Increment(ref reads);
+                Guid tenantId = scope.RequireCurrent().TenantId;
+                return Task.FromResult("rev-" + tenantId.ToString("N")[..8]);
+            });
+    }
+
+    private static string WithDatabase(string connectionString, string databaseName)
+    {
+        var builder = new NpgsqlConnectionStringBuilder(connectionString) { Database = databaseName };
+        return builder.ConnectionString;
+    }
+
+    private static NpgsqlParameter UuidParameter(string name, Guid value) =>
+        new(name, NpgsqlDbType.Uuid) { Value = value };
+
+    private static NpgsqlParameter TextParameter(string name, string value) =>
+        new(name, NpgsqlDbType.Text) { Value = value };
+
+    private static async Task InsertTenantAsync(
+        string connectionString,
+        Guid tenantId,
+        string loginCode,
+        string status,
+        string clusterId,
+        string databaseName)
+    {
+        await ExecuteAsync(
+            connectionString,
+            """
+            INSERT INTO registry.tenants
+                (tenant_id, login_code_normalized, tenant_kind, display_name, status, cluster_id, database_name, credential_ref)
+            VALUES ($1, $2, 'Trial', 'Synthetic P12A school', $3, $4, $5, $6)
+            """,
+            UuidParameter("tenant_id", tenantId),
+            TextParameter("login_code", loginCode),
+            TextParameter("status", status),
+            TextParameter("cluster_id", clusterId),
+            TextParameter("database_name", databaseName),
+            TextParameter("credential_ref", "vault://p12a-synthetic"));
+    }
+
+    private static async Task InsertAuditEventAsync(string connectionString, Guid operationId, Guid tenantId)
+    {
+        await ExecuteAsync(
+            connectionString,
+            """
+            INSERT INTO registry.audit_events
+                (operation_id, tenant_id, actor, action, reason, outcome, error_code)
+            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            """,
+            UuidParameter("operation_id", operationId),
+            UuidParameter("tenant_id", tenantId),
+            TextParameter("actor", "batch12a-o11-test"),
+            TextParameter("action", "o11.probe"),
+            TextParameter("reason", "synthetic support-role verification"),
+            TextParameter("outcome", "o11-probe-outcome"),
+            new NpgsqlParameter("error_code", NpgsqlDbType.Text) { Value = DBNull.Value });
+    }
+
+    private static async Task AssertDeniedAsync(Func<Task> action)
+    {
+        PostgresException exception = await Assert.ThrowsAsync<PostgresException>(action);
+        Assert.Equal(InsufficientPrivilegeSqlState, exception.SqlState);
+    }
+
+    private static async Task AssertConnectDeniedAsync(string connectionString)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        PostgresException exception = await Assert.ThrowsAsync<PostgresException>(() => connection.OpenAsync());
+        Assert.Equal(InsufficientPrivilegeSqlState, exception.SqlState);
+    }
+
+    [SuppressMessage(
+        "Security",
+        "CA2100:Review SQL queries for security vulnerabilities",
+        Justification = "Test-only helper; call sites pass fixed synthetic SQL and values go through parameters.")]
+    private static async Task ExecuteAsync(
+        string connectionString, string sql, params NpgsqlParameter[] parameters)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        foreach (NpgsqlParameter parameter in parameters)
+        {
+            parameter.ParameterName = string.Empty;
+            command.Parameters.Add(parameter);
+        }
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private static async Task<long> ScalarLongAsync(
+        string connectionString, string sql, params NpgsqlParameter[] parameters) =>
+        Convert.ToInt64(await ExecuteScalarAsync(connectionString, sql, parameters), CultureInfo.InvariantCulture);
+
+    private static async Task<Guid> ScalarGuidAsync(
+        string connectionString, string sql, params NpgsqlParameter[] parameters) =>
+        Assert.IsType<Guid>(await ExecuteScalarAsync(connectionString, sql, parameters));
+
+    private static async Task<string> ScalarStringAsync(
+        string connectionString, string sql, params NpgsqlParameter[] parameters) =>
+        Assert.IsType<string>(await ExecuteScalarAsync(connectionString, sql, parameters));
+
+    [SuppressMessage(
+        "Security",
+        "CA2100:Review SQL queries for security vulnerabilities",
+        Justification = "Test-only helper; every call site passes a fixed synthetic SQL string and values go through parameters.")]
+    private static async Task<object?> ExecuteScalarAsync(
+        string connectionString, string sql, NpgsqlParameter[] parameters)
+    {
+        await using var connection = new NpgsqlConnection(connectionString);
+        await connection.OpenAsync();
+        await using var command = connection.CreateCommand();
+        command.CommandText = sql;
+        foreach (NpgsqlParameter parameter in parameters)
+        {
+            parameter.ParameterName = string.Empty;
+            command.Parameters.Add(parameter);
+        }
+        return await command.ExecuteScalarAsync();
+    }
+
+    private sealed class CountingCredentialResolver(string connectionString) : ITenantCredentialResolver
+    {
+        public List<(string ClusterId, string CredentialRef, long CredentialVersion)> Calls { get; } = [];
+
+        public Task<string> ResolveAsync(
+            string clusterId, string credentialRef, long credentialVersion, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            Calls.Add((clusterId, credentialRef, credentialVersion));
+            return Task.FromResult(connectionString);
+        }
+    }
+
+    private sealed class P12aRouter : ITenantOfficeWatchRouter
+    {
+        internal Func<string, TenantDestination> ByLoginCode { get; set; } =
+            _ => throw new InvalidOperationException("No login-code route configured.");
+        internal Func<Guid, TenantDestination> ByTenantId { get; set; } =
+            _ => throw new InvalidOperationException("No tenant route configured.");
+        internal int LoginCalls;
+        internal int TenantCalls;
+
+        public Task<TenantDestination> ResolveAsync(string loginCode, CancellationToken ct = default)
+        {
+            Interlocked.Increment(ref LoginCalls);
+            return Task.FromResult(ByLoginCode(loginCode));
+        }
+
+        public Task<TenantDestination> ResolveAsync(Guid tenantId, CancellationToken ct = default)
+        {
+            Interlocked.Increment(ref TenantCalls);
+            return Task.FromResult(ByTenantId(tenantId));
+        }
+    }
+
+    private sealed class P12aSessionStore(TenantOperationScope scope) : IOpaqueSessionStore
+    {
+        private readonly Dictionary<(Guid Tenant, string Token), OpaqueSessionRecord> _sessions = [];
+
+        internal void Register(Guid tenantId, string token)
+        {
+            var now = DateTimeOffset.UtcNow;
+            _sessions[(tenantId, token)] = new OpaqueSessionRecord(
+                "hash-" + token,
+                UserId: 1,
+                UserName: "directeur",
+                Email: null,
+                Role: "directeur",
+                AllowedCycles: [Cycle],
+                LoginGeneration: 0,
+                CreatedAtUtc: now,
+                AbsoluteExpiresAtUtc: now.AddHours(8),
+                SlidingExpiresAtUtc: now.AddHours(8));
+        }
+
+        public Task<OpaqueSessionRecord?> ValidateWithoutTouchAsync(string rawToken, CancellationToken ct = default) =>
+            Task.FromResult(Find(rawToken));
+
+        public Task<OpaqueSessionRecord?> ValidateAndTouchAsync(string rawToken, CancellationToken ct = default) =>
+            Task.FromResult(Find(rawToken));
+
+        public Task<(string RawToken, OpaqueSessionRecord Session)> CreateAsync(
+            long userId, string userName, string? email, string role, IReadOnlyList<string> allowedCycles, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        public Task RevokeAsync(string rawToken, CancellationToken ct = default) => throw new NotSupportedException();
+
+        public Task RevokeAllForUserAsync(long userId, CancellationToken ct = default) => throw new NotSupportedException();
+
+        public Task<(string RawToken, OpaqueSessionRecord Session)> ReplaceAllAsync(
+            long userId, string userName, string? email, string role, IReadOnlyList<string> allowedCycles, CancellationToken ct = default) =>
+            throw new NotSupportedException();
+
+        private OpaqueSessionRecord? Find(string token)
+        {
+            Guid tenantId;
+            try
+            {
+                tenantId = scope.RequireCurrent().TenantId;
+            }
+            catch (InvalidOperationException)
+            {
+                tenantId = Guid.Empty;
+            }
+
+            return _sessions.TryGetValue((tenantId, token), out OpaqueSessionRecord? session) ? session : null;
+        }
+    }
+
+    private sealed class P12aLiveAuthorization : IOfficeWatchLiveAuthorization
+    {
+        internal bool IsLive { get; set; } = true;
+
+        public Task<bool> IsLiveAsync(OpaqueSessionRecord session, string cycle, string page, CancellationToken ct) =>
+            Task.FromResult(IsLive);
+    }
+
+    private sealed class P12aExplodingContextFactory : IDbContextFactory<Pencil2DbContext>
+    {
+        public Pencil2DbContext CreateDbContext() =>
+            throw new InvalidOperationException("The synthetic gate must not touch a real context factory.");
+
+        public Task<Pencil2DbContext> CreateDbContextAsync(CancellationToken cancellationToken = default) =>
+            Task.FromException<Pencil2DbContext>(new InvalidOperationException("The synthetic gate must not touch a real context factory."));
+    }
+}
