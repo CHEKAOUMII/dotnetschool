@@ -12,9 +12,8 @@ using Pencil2.Application.SettingsMin;
 using Pencil2.Contracts;
 using Pencil2.Contracts.Client;
 using Pencil2.Domain.Grading;
-using Pencil2.Server.Endpoints;
-using Pencil2.Server.ImportCenter;
-using Pencil2.Server.Security;
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.AspNetCore.SignalR.Client;
 using Pencil2.Server.Tenancy;
 using Xunit;
 
@@ -53,29 +52,9 @@ public sealed partial class HostTests
         builder.Configuration["InputProtection:Enabled:students-movement"] = "true";
         builder.Logging.ClearProviders();
         builder.Services.AddSingleton<TimeProvider>(new FixedClock());
-        builder.Services.AddTenantHosting(db.RegistryReader, credentials);
-        builder.Services.AddTenantAcademics();
-        builder.Services.AddTenantSync();
-        builder.Services.Configure<ServerOptions>(options =>
-            options.MinClientVersion = Pencil2HttpHeaders.SyntheticTenantVersion);
-        AuthEndpointProtection.Add(builder);
-        builder.Services.AddTenantAuthentication();
-        builder.Services.AddSingleton<IImportLeaseManager, DbImportLeaseManager>();
-        builder.Services.AddMassarRosterStagedPreview();
-        builder.Services.AddImportCenterServerServices();
-        builder.Services.AddTenantResources(storageRoot);
-        var host = builder.Build();
+        var host = SyntheticSchoolHost.Build(builder, db.RegistryReader, credentials, storageRoot);
         try
         {
-            host.UseExceptionHandler();
-            host.MapTenantHealth();
-            host.MapTenantOfficeRealtime();
-            host.UseTenantAuthentication();
-            host.UseTenantAcademics();
-
-            host.MapImportStagingEndpoints();
-            host.MapMassarRosterPreviewEndpoints();
-            host.MapImportCenterServerEndpoints();
             await host.StartAsync();
             await RegisterAsync(db.RegistryAdmin, db.IdA, "DEMO-A", db.SchoolA, "ref-a");
             await RegisterAsync(db.RegistryAdmin, db.IdB, "DEMO-B", db.SchoolB, "ref-b");
@@ -94,6 +73,12 @@ public sealed partial class HostTests
     private static async Task PrepareSchoolAsync(string admin, string name, string logo, string hash)
     {
         await SeedAsync(admin, name, logo);
+        await using (var school = Pencil2.Infrastructure.Data.Pencil2DbContextFactory.CreatePostgreSql(admin).CreateDbContext())
+        {
+            school.EducationSubjects.Add(new Pencil2.Domain.Lookups.EducationSubject
+                { SubjectCode = "math", LabelAr = "الرياضيات", IsActive = true });
+            await school.SaveChangesAsync();
+        }
         await using var connection = new NpgsqlConnection(admin);
         await connection.OpenAsync();
         await using var command = new NpgsqlCommand("""
@@ -128,6 +113,7 @@ public sealed partial class HostTests
         var response = await pilot.LoginAsync(new(user, Password));
         Assert.Equal(expected, response.Session.School?.TenantId);
         Assert.Equal(code, response.Session.School?.LoginCode);
+        Assert.Equal("Demo", response.Session.School?.TenantKind);
         pilot.SetDestination(CycleCodes.Collegial, Year);
         Assert.Equal(response.Session.School, (await pilot.GetMeAsync()).School);
         return pilot;
@@ -153,6 +139,13 @@ public sealed partial class HostTests
     public Task Batch05T01T20RejectBeforeSchool() => WithSchoolsAsync(async (_, host, credentials, _) =>
     {
         using var http = host.GetTestClient();
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/healthz")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await http.GetAsync("/readyz")).StatusCode);
+        using var malformed = new HttpRequestMessage(HttpMethod.Get, "/api/v1/auth/me");
+        malformed.Headers.Add(Pencil2HttpHeaders.AppVersion, Pencil2HttpHeaders.SyntheticTenantVersion);
+        malformed.Headers.Add(Pencil2HttpHeaders.SchoolCode, "DEMO-A");
+        malformed.Headers.Add(Pencil2HttpHeaders.SessionToken, "malformed");
+        Assert.Equal(HttpStatusCode.Unauthorized, (await http.SendAsync(malformed)).StatusCode);
         string[] paths = ["login", "change-password", "me"];
         foreach (string path in paths)
         {
@@ -197,6 +190,12 @@ public sealed partial class HostTests
         Assert.Equal(HttpStatusCode.Unauthorized,
             (await Assert.ThrowsAsync<Pencil2ApiException>(() => foreign.GetUserDirectoryAsync())).StatusCode);
         Assert.Equal(0, foreign.LastObservedConfigVersion);
+        await SchoolSqlAsync(db.RegistryAdmin, """
+            UPDATE registry.tenants SET access_generation=access_generation+1
+            WHERE login_code_normalized='DEMO-A'
+            """);
+        Assert.Equal(HttpStatusCode.Unauthorized,
+            (await Assert.ThrowsAsync<Pencil2ApiException>(() => clients[0].GetMeAsync())).StatusCode);
         Assert.Equal(db.IdB, (await clients[1].GetMeAsync()).School?.TenantId);
     });
 
@@ -232,30 +231,50 @@ public sealed partial class HostTests
         var calendar = host.Services.GetRequiredService<ISchoolCalendar>();
         Assert.Throws<InvalidOperationException>(() => calendar.Snapshot);
         var date = new DateOnly(2026, 12, 10);
-        async Task CheckSchoolAsync(Pencil2HttpPilotClient pilot, string name, string logo, int hours)
+        async Task CheckSchoolAsync(HttpClient http, Pencil2HttpPilotClient pilot, string name, string logo, int hours)
         {
             var identity = (await pilot.GetSchoolIdentityAsync()).Identity;
             Assert.Equal(name, identity.SchoolName);
             Assert.Equal(Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(logo)), identity.LogoBase64);
             Assert.Equal(name, Assert.Single((await pilot.ListStudentsAsync(new(Year))).Items).FullName);
+            var students = new StudentManagementClient(http);
+            var save = new StudentRegisterSaveRequest(Year, null, new Dictionary<string, string?>
+            {
+                ["code"] = "SYN2026002", ["full_name"] = name + " 2"
+            });
+            var scope = new StudentManagementCallScope(pilot.SessionToken, CycleCodes.Collegial, Year, pilot.AppVersion)
+                { SchoolCode = pilot.SchoolCode };
+            var result = await students.SaveStudentAsync(save, "same-registration", scope);
+            Assert.True(result.Success);
+            Assert.Equal(result, await students.SaveStudentAsync(save, "same-registration", scope));
+            Assert.Equal(name + " 2", Assert.Single((await pilot.SearchStudentsAsync(new(Year, "SYN2026002"))).Items).FullName);
             var row = new DailyAbsenceRowDto("100", Pencil2.Domain.Absences.AbsenceTypeText.Unjustified,
                 hours, false, SlotKey: hours == 1 ? "8-9" : "8-9,9-10");
             await pilot.SaveDailyAbsencesAsync(new(Year, "1APIC-1", date, [row], []) { ExpectedDayRows = [] }, "absence");
             var screen = await pilot.GetDailyAbsencesScreenAsync(Year, "1APIC-1", date);
             Assert.Equal(hours, Assert.Single(screen.AbsenceDays).Hours);
         }
-        await Task.WhenAll(CheckSchoolAsync(first, NameA, "logo-a", 1), CheckSchoolAsync(second, NameB, "logo-b", 2));
+        await Task.WhenAll(CheckSchoolAsync(a, first, NameA, "logo-a", 1), CheckSchoolAsync(b, second, NameB, "logo-b", 2));
+        await Task.WhenAll(SaveGradeAsync(a, first, "c2", 12), SaveGradeAsync(b, second, "c2", 16));
+        static async Task CheckMarkAsync(HttpClient http, Pencil2HttpPilotClient client, double mark)
+        {
+            var rows = await new GradeStoreHttpClient(http).ListByStudentAsync("100", Year,
+                new(client.SessionToken, CycleCodes.Collegial, Year, client.AppVersion) { SchoolCode = client.SchoolCode });
+            Assert.Equal(mark, Assert.Single(rows).Grade);
+        }
+        await Task.WhenAll(CheckMarkAsync(a, first, 12), CheckMarkAsync(b, second, 16));
         await SchoolSqlAsync(db.AdminA, """
             UPDATE school_years SET state='reopened', closed_at='2026-11-01T00:00:00.000Z',
                 reopened_at='2026-11-02T00:00:00.000Z',reopen_until='2026-12-01T00:00:00.000Z'
             """);
-        static Task<GradeStoreMutationResponse> SaveGradeAsync(HttpClient http, Pencil2HttpPilotClient client) =>
+        static Task<GradeStoreMutationResponse> SaveGradeAsync(HttpClient http, Pencil2HttpPilotClient client,
+            string assessment = "c1", double mark = 14) =>
             new GradeStoreHttpClient(http).SaveAsync(new GradeRecord
             {
                 StudentCode = "100", SchoolYear = Year, CycleCode = CycleCodes.Collegial,
                 Section = "1APIC-1", Subject = "math", SubjectCode = "math",
-                Semester = "1", Assessment = "c1", Grade = 14
-            }, "same-grade", new(client.SessionToken, CycleCodes.Collegial, Year, client.AppVersion)
+                Semester = "1", Assessment = assessment, Grade = mark
+            }, "same-grade-" + assessment, new(client.SessionToken, CycleCodes.Collegial, Year, client.AppVersion)
                 { SchoolCode = client.SchoolCode });
         await Task.WhenAll(first.GetCalendarYearsAsync(), SaveGradeAsync(b, second));
         await Assert.ThrowsAsync<Pencil2ApiException>(() => SaveGradeAsync(a, first));
@@ -329,7 +348,17 @@ public sealed partial class HostTests
         Assert.Equal(db.IdA, Guid.Parse(draftA.Institution));
         Assert.Equal(db.IdB, Guid.Parse(draftB.Institution));
         Assert.NotEqual(draftA.Key, draftB.Key);
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+        var ct = timeout.Token;
+        await using var connection = OfficeRealtimePostgreSqlTests.Connect(host.GetTestServer(), first,
+            CycleCodes.Collegial, Year);
+        await connection.StartAsync(ct);
+        await using var stream = connection.StreamAsync<bool>("Watch",
+            new OfficeWatch(OfficeScreen.StudentMovements), ct).GetAsyncEnumerator(ct);
+        Assert.True(await stream.MoveNextAsync());
+        Assert.False(stream.Current);
         await first.LogoutAsync();
+        await Assert.ThrowsAsync<HubException>(() => stream.MoveNextAsync().AsTask());
         Assert.Null(first.SessionToken);
         Assert.Equal(db.IdB, (await second.GetMeAsync()).School?.TenantId);
     });

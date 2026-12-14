@@ -243,7 +243,7 @@ public sealed class OfficeRealtimePostgreSqlTests(Phase2PostgreSqlAcceptanceFixt
     private static IAsyncEnumerator<bool> Watch(HubConnection connection, OfficeWatch target, CancellationToken ct) =>
         connection.StreamAsync<bool>("Watch", target, ct).GetAsyncEnumerator(ct);
 
-    private static HubConnection Connect(TestServer server, Pencil2HttpPilotClient user, string cycle, string year) =>
+    internal static HubConnection Connect(TestServer server, Pencil2HttpPilotClient user, string cycle, string year) =>
         new HubConnectionBuilder()
             .WithUrl(new Uri(server.BaseAddress, OfficeWatch.HubPath), HttpTransportType.WebSockets, options =>
             {
@@ -254,6 +254,10 @@ public sealed class OfficeRealtimePostgreSqlTests(Phase2PostgreSqlAcceptanceFixt
                     socket.ConfigureRequest = request =>
                     {
                         request.Headers[Pencil2HttpHeaders.SessionToken] = user.SessionToken!;
+                        if (user.SchoolCode is { } school)
+                        {
+                            request.Headers[Pencil2HttpHeaders.SchoolCode] = school;
+                        }
                         request.Headers[Pencil2HttpHeaders.AppVersion] = user.AppVersion;
                         request.Headers[Pencil2HttpHeaders.CycleCode] = cycle;
                         request.Headers[Pencil2HttpHeaders.SchoolYear] = year;

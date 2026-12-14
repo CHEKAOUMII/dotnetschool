@@ -319,7 +319,11 @@ public sealed class Pencil2ServerTestFactory : WebApplicationFactory<Program>, I
     public new async Task DisposeAsync()
     {
         await base.DisposeAsync();
-        SqliteConnection.ClearAllPools();
+        // Other fixtures can still be using their own temporary databases.
+        using (var database = Pencil2.Infrastructure.Encryption.SqliteConnectionFactory.Create(_dbPath))
+        {
+            SqliteConnection.ClearPool(database);
+        }
 
         DeleteFileIfExists(_dbPath);
         DeleteFileIfExists(_dbPath + "-wal");

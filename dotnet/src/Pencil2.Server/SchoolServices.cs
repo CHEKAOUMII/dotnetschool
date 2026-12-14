@@ -1,29 +1,15 @@
-using Microsoft.AspNetCore.SignalR;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Options;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Calendar;
 using Pencil2.Application.Grades;
 using Pencil2.Application.SettingsMin;
-using Pencil2.Application.StageRules;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Common;
 using Pencil2.Infrastructure.Data;
-using Pencil2.Infrastructure.Data.StageRules;
 using Pencil2.Infrastructure.Repositories;
 using Pencil2.Server.Endpoints;
-using Pencil2.Server.ImportCenter;
-using Pencil2.Server.Monitoring;
-using Pencil2.Server.Persistence;
-using Pencil2.Server.Reliability;
-using Pencil2.Server.Realtime;
 using Pencil2.Server.Security;
 using Pencil2.Server.Settings;
-using Pencil2.Server.Staff;
-using Serilog;
-using Pencil2.Contracts;
 
 namespace Pencil2.Server;
 

@@ -47,6 +47,7 @@ public sealed record TenantDestination
     }
 
     public Guid TenantId { get; init; }
+    public string? TenantKind { get; init; }
 
     public string ClusterId { get; init; }
 

@@ -1,5 +1,4 @@
 using System.Text;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Npgsql;
@@ -44,17 +43,9 @@ public sealed class TenantStagedUploadStoreTests : IAsyncDisposable
             await source.DisposeAsync();
         }
 
-        SqliteConnection.ClearAllPools();
-        try
+        if (Directory.Exists(_testDir))
         {
-            if (Directory.Exists(_testDir))
-            {
-                Directory.Delete(_testDir, recursive: true);
-            }
-        }
-        catch (IOException)
-        {
-            // Best-effort cleanup of the isolated temp directory.
+            Directory.Delete(_testDir, recursive: true);
         }
     }
 
@@ -82,9 +73,11 @@ public sealed class TenantStagedUploadStoreTests : IAsyncDisposable
 
         using (EnterTenant(_tenantA))
         {
-            await using StagedUploadClaim claim = await store.OpenVerifiedClaimAsync(
-                staged.UploadId, 7, "hash", "collegial", "2026/2027", "massar-roster");
-            Assert.Equal("payload-a", await ReadAllAsync(claim.Content));
+            await using (StagedUploadClaim claim = await store.OpenVerifiedClaimAsync(
+                staged.UploadId, 7, "hash", "collegial", "2026/2027", "massar-roster"))
+            {
+                Assert.Equal("payload-a", await ReadAllAsync(claim.Content));
+            }
             await store.ConsumeAndDeleteAsync(staged.UploadId, 7, "hash");
         }
 
@@ -135,9 +128,12 @@ public sealed class TenantStagedUploadStoreTests : IAsyncDisposable
 
         using (EnterTenant(_tenantB))
         {
+            var expired = await Assert.ThrowsAsync<StagedUploadAccessException>(() => store.OpenVerifiedClaimAsync(
+                expiredB.UploadId, 7, "hash", "collegial", "2026/2027", "massar-roster"));
+            Assert.Equal(StagedUploadAccessException.ExpiredErrorCode, expired.ErrorCode);
             await using StagedUploadClaim claim = await store.OpenVerifiedClaimAsync(
-                expiredB.UploadId, 7, "hash", "collegial", "2026/2027", "massar-roster");
-            Assert.Equal("expired-b", await ReadAllAsync(claim.Content));
+                validB.UploadId, 7, "hash", "collegial", "2026/2027", "massar-roster");
+            Assert.Equal("valid-b", await ReadAllAsync(claim.Content));
         }
     }
 
@@ -181,7 +177,9 @@ public sealed class TenantStagedUploadStoreTests : IAsyncDisposable
             platformMaxTotalBytes: 10);
 
         ImportStagedUploadResponse stagedA = await StageInScopeAsync(store, _tenantA, "12345678");
-        await StageInScopeAsync(store, _tenantB, "12345678");
+        await Assert.ThrowsAsync<StagedUploadTooLargeException>(() =>
+            StageInScopeAsync(store, _tenantB, "12345678"));
+        await StageInScopeAsync(store, _tenantB, "12");
 
         using (EnterTenant(_tenantA))
         {
@@ -239,6 +237,7 @@ public sealed class TenantStagedUploadStoreTests : IAsyncDisposable
         long perTenantMaxTotalBytes = 50L * 1024L * 1024L,
         long platformMaxTotalBytes = 512L * 1024L * 1024L)
     {
+        Pencil2.Infrastructure.Encryption.SqliteConnectionFactory.EnsureInitialized();
         foreach (Guid tenantId in new[] { _tenantA, _tenantB })
         {
             if (_factories.ContainsKey(tenantId))
@@ -248,7 +247,7 @@ public sealed class TenantStagedUploadStoreTests : IAsyncDisposable
 
             string dbPath = Path.Combine(_testDir, $"operational-{tenantId:N}.db");
             var options = new DbContextOptionsBuilder<ServerOperationalDbContext>()
-                .UseSqlite($"Data Source={dbPath};Default Timeout=30")
+                .UseSqlite($"Data Source={dbPath};Default Timeout=30;Pooling=False")
                 .Options;
             var factory = new TestDbContextFactory(options);
             _factories.Add(tenantId, factory);

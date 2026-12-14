@@ -51,7 +51,7 @@ public sealed class RegistrySchemaTests(DisposableCluster cluster) : IClassFixtu
             WHERE table_schema = 'registry' AND table_name = 'routing'
             """);
         Assert.Equal(
-            "tenant_id,login_code_normalized,status,cluster_id,database_name,credential_ref,credential_version,revision,access_generation",
+            "tenant_id,login_code_normalized,status,cluster_id,database_name,credential_ref,credential_version,revision,access_generation,tenant_kind",
             routingColumns);
 
         string auditColumns = await ScalarStringAsync(connection, """

@@ -13,11 +13,11 @@ internal sealed class OfficeMeasurements : IDisposable
     private OfficeImportQueueCounts? importQueue;
 
     internal static OfficeMeasurements Start(ServerPilotOptions options, Uri origin, string token,
-        string version, Func<bool> isCurrent)
+        string version, string? schoolCode, Func<bool> isCurrent)
     {
         var sender = new OfficeMeasurements();
         CancellationToken ct = sender.lifetime.Token;
-        _ = Task.Run(() => sender.RunAsync(options, origin, token, version, isCurrent, ct), ct);
+        _ = Task.Run(() => sender.RunAsync(options, origin, token, version, schoolCode, isCurrent, ct), ct);
         return sender;
     }
 
@@ -65,7 +65,7 @@ internal sealed class OfficeMeasurements : IDisposable
     }
 
     private async Task RunAsync(ServerPilotOptions options, Uri origin, string token, string version,
-        Func<bool> isCurrent, CancellationToken ct)
+        string? schoolCode, Func<bool> isCurrent, CancellationToken ct)
     {
         try
         {
@@ -81,7 +81,7 @@ internal sealed class OfficeMeasurements : IDisposable
                 {
                     var report = Drain(id);
                     if (!includeQueue) { report = report with { ImportQueue = null }; }
-                    var status = await SendAsync(http, token, version, report, ct).ConfigureAwait(false);
+                    var status = await SendAsync(http, token, version, report, schoolCode, ct).ConfigureAwait(false);
                     // Older servers reject unknown fields. Switch at the next heartbeat without replaying this batch.
                     if (report.ImportQueue is not null && status == HttpStatusCode.BadRequest) { includeQueue = false; }
                     if (status is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden
@@ -98,12 +98,19 @@ internal sealed class OfficeMeasurements : IDisposable
         }
     }
 
+    internal static Task<HttpStatusCode> SendAsync(HttpClient http, string token, string version,
+        OfficeReport report, CancellationToken ct) => SendAsync(http, token, version, report, null, ct);
+
     internal static async Task<HttpStatusCode> SendAsync(HttpClient http, string token, string version,
-        OfficeReport report, CancellationToken ct)
+        OfficeReport report, string? schoolCode, CancellationToken ct)
     {
         using var message = new HttpRequestMessage(HttpMethod.Post, OfficeTelemetry.Path);
         message.Headers.Add(Pencil2HttpHeaders.SessionToken, token);
         message.Headers.Add(Pencil2HttpHeaders.AppVersion, version);
+        if (!string.IsNullOrWhiteSpace(schoolCode))
+        {
+            message.Headers.Add(Pencil2HttpHeaders.SchoolCode, schoolCode);
+        }
         message.Content = JsonContent.Create(report);
         using var response = await http.SendAsync(message, HttpCompletionOption.ResponseHeadersRead, ct)
             .ConfigureAwait(false);

@@ -61,6 +61,9 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
     {
         switch (exception)
         {
+            case Tenancy.Resources.TenantStorageUnavailableException storage:
+                return (storage.StatusCode, new ApiErrorResponse(storage.ErrorCode,
+                    "School storage is unavailable.", "Storage", traceId));
             case AuthorizationException authEx:
             {
                 if (string.Equals(authEx.Code, AuthorizationErrorCodes.AuthRequired, StringComparison.OrdinalIgnoreCase))

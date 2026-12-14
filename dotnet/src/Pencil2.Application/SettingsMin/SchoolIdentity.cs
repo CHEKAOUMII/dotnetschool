@@ -74,6 +74,10 @@ public sealed record SchoolIdentity(
     public static int ClampMinistryLogoScale(int scale) =>
         scale <= 0 ? DefaultScale : Math.Clamp(scale, MinScale, MaxMinistryLogoScale);
 
+    // Session-only provenance. It cannot be set by a settings payload or persisted.
+    [System.Text.Json.Serialization.JsonIgnore]
+    public DocumentSchoolPin? DocumentPin { get; init; }
+
     public static SchoolIdentity Defaults { get; } = new(
         Country: "المملكة المغربية",
         Ministry: "وزارة التربية الوطنية والتعليم الأولي والرياضة",

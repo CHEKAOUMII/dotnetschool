@@ -1,6 +1,5 @@
 using System.Threading.RateLimiting;
 using Microsoft.Extensions.Options;
-using Pencil2.Contracts;
 using Pencil2.Server.Security;
 
 namespace Pencil2.Server.Tenancy;

@@ -19,7 +19,8 @@ internal static class TenantHosting
         services.AddSingleton(_ => new RoutingRegistry(registryConnection));
         services.AddSingleton(sp => new TenantRouter(
             sp.GetRequiredService<RoutingRegistry>().Source,
-            sp.GetRequiredService<ITenantCredentialResolver>()));
+            sp.GetRequiredService<ITenantCredentialResolver>(),
+            sp.GetService<ILogger<TenantRouter>>()));
         services.AddSingleton<TenantOperations>();
         return services;
     }
@@ -34,7 +35,7 @@ internal static class TenantHosting
                 // Verify the reader's contract even before the first school is provisioned.
                 await using var command = registry.Source.CreateCommand("""
                     SELECT tenant_id, login_code_normalized, status, cluster_id, database_name,
-                           credential_ref, credential_version, revision, access_generation
+                           credential_ref, credential_version, revision, access_generation, tenant_kind
                     FROM registry.routing LIMIT 0
                     """);
                 await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);

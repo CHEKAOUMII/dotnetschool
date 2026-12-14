@@ -32,6 +32,12 @@ internal static class FlowDocumentPrintHelper
             throw new BusinessRuleException(DocumentTenantGuard.TenantChangedMessage, DocumentTenantGuard.TenantChangedCode);
         }
 
+        var pilot = identityStore as Services.Pilot.PilotSchoolIdentityStore;
+        var current = pilot?.CurrentSchool;
+        if (pilot is not null && (metadata.Branding is not null || metadata.School is not null))
+        {
+            DocumentTenantGuard.RequireCurrent(metadata.School, metadata.Branding, current);
+        }
         if (metadata.Branding is not null || identityStore is null)
         {
             return metadata.Branding;
@@ -43,6 +49,10 @@ internal static class FlowDocumentPrintHelper
             identity,
             documentSchoolYear: metadata.SchoolYear,
             showSeal: metadata.ShowSeal);
+        if (pilot is not null)
+        {
+            DocumentTenantGuard.RequireCurrent(current, branding, pilot.CurrentSchool);
+        }
         return metadata.School is { } school
             ? branding.WithTenantPin(school.TenantId, school.LoginCode, school.AccessGeneration)
             : branding;

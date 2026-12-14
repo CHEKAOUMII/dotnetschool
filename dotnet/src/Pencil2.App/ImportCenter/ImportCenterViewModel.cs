@@ -105,6 +105,7 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
     private ImportTypeCardViewModel? _recommendedCard;
     private string _filePath = string.Empty;
     private ImportReviewReport? _review;
+    private string? _destinationConfirmation;
     private ImportStageToken? _stageToken;
     private long _singlePreviewRevision;
 
@@ -522,6 +523,7 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
             {
                 if (value is null)
                 {
+                    _destinationConfirmation = null;
                     ImportResult = null;
                     _committedImportResult = null;
                 }
@@ -2123,6 +2125,16 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
                 _pilotStageToken = review.CanCommit ? preview.StageToken : null;
                 _pilotUploadId = review.CanCommit ? preview.UploadId : null;
                 _pilotPreviewSourceSha256 = preview.SourceSha256;
+                _destinationConfirmation = preview.DestinationSchoolCode is not null || preview.DestinationSchoolName is not null
+                    ? _localizer.GetString("Import_ConfirmDestination",
+                        preview.DestinationSchoolName ?? "—", preview.DestinationSchoolCode ?? "—")
+                    : null;
+                if (_destinationConfirmation is not null &&
+                    review.Warnings.Any(w => w.Code == ImportErrorCodes.InstitutionCodeMismatch))
+                {
+                    review = review with { CanCommit = false };
+                    _pilotStageToken = null;
+                }
                 _pilotCommitCoordinator.ClearPending();
                 IsCommitOutcomeUncertain = false;
                 Review = review;

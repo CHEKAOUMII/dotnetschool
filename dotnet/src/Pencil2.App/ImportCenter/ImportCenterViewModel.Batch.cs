@@ -143,7 +143,7 @@ public sealed partial class ImportCenterViewModel
 
     public bool RequiresChangeConfirmation =>
         (HasBatch ? BatchChangedCount : Review?.PprSummary?.Changed ?? Review?.Diff?.Changed ?? 0) > 0
-        || (!HasBatch && Review?.Warnings.Any(IsExplicitReviewAcknowledgement) == true);
+        || (!HasBatch && (_destinationConfirmation is not null || Review?.Warnings.Any(IsExplicitReviewAcknowledgement) == true));
 
     public string ConfirmationText
     {
@@ -160,7 +160,11 @@ public sealed partial class ImportCenterViewModel
                 confirmations.Add(_localizer.GetString("Import_ConfirmFetReplacement"));
             }
 
-            if (Review?.Warnings.Any(warning =>
+            if (_destinationConfirmation is not null)
+            {
+                confirmations.Add(_destinationConfirmation);
+            }
+            else if (Review?.Warnings.Any(warning =>
                     string.Equals(warning.Code, ImportErrorCodes.InstitutionCodeMismatch, StringComparison.Ordinal)) == true)
             {
                 confirmations.Add(_localizer.GetString("Import_ConfirmInstitutionMismatch"));

@@ -45,6 +45,9 @@ public sealed class TenantStorageQuotaGuard
 {
     private readonly TenantFileLayout _layout;
     private readonly TenantResourceOptions _options;
+    private readonly Lock _gate = new();
+    private long _charged;
+    private int _writers;
 
     public TenantStorageQuotaGuard(TenantFileLayout layout, TenantResourceOptions options)
     {
@@ -78,16 +81,56 @@ public sealed class TenantStorageQuotaGuard
         return total;
     }
 
-    /// <summary>Throws the shared quota error once the platform staged-storage cap is reached.</summary>
-    public void EnsureStagedCapacity(Guid tenantId)
+    // One server process owns this root. Reconcile with disk between groups of
+    // overlapping uploads, then charge every chunk before writing it. A slow
+    // upload never holds the lock while reading the network or writing a file.
+    internal Reservation BeginUpload()
     {
-        _ = tenantId;
-        long platformBytes = GetPlatformStagedBytes();
-        if (platformBytes >= _options.StagedUploadsPlatformMaxTotalBytes)
+        lock (_gate)
         {
-            throw new StagedUploadTooLargeException(
-                StagedUploadTooLargeException.QuotaExceededErrorCode,
-                $"Staged upload total storage quota of {_options.StagedUploadsPlatformMaxTotalBytes} bytes has been reached.");
+            if (_writers == 0)
+            {
+                _charged = GetPlatformStagedBytes();
+            }
+            RequireCapacity(1);
+            _writers++;
+            return new Reservation(this);
+        }
+    }
+
+    private void RequireCapacity(int bytes)
+    {
+        if (bytes > _options.StagedUploadsPlatformMaxTotalBytes - _charged)
+        {
+            throw new StagedUploadTooLargeException(StagedUploadTooLargeException.QuotaExceededErrorCode,
+                "Staged upload would exceed the shared storage quota.");
+        }
+    }
+
+    internal sealed class Reservation(TenantStorageQuotaGuard owner) : IDisposable
+    {
+        private bool _disposed;
+
+        public void Charge(int bytes)
+        {
+            lock (owner._gate)
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                owner.RequireCapacity(bytes);
+                owner._charged += bytes;
+            }
+        }
+
+        public void Dispose()
+        {
+            lock (owner._gate)
+            {
+                if (!_disposed)
+                {
+                    owner._writers--;
+                    _disposed = true;
+                }
+            }
         }
     }
 
@@ -107,7 +150,7 @@ public sealed class TenantStorageQuotaGuard
                 {
                     total += new FileInfo(file).Length;
                 }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                catch (FileNotFoundException)
                 {
                     // A file removed mid-scan contributes nothing; the next scan settles.
                 }

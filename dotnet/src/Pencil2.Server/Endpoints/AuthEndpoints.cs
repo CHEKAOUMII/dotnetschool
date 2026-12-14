@@ -43,7 +43,7 @@ public static class AuthEndpoints
 
     // Keep credential verification, password updates and session issuance atomic.
     // Login refusals still commit their failed-attempt counters.
-    private static ValueTask<object?> AuthenticateInTransactionAsync(
+    private static async ValueTask<object?> AuthenticateInTransactionAsync(
         EndpointFilterInvocationContext context, EndpointFilterDelegate next)
     {
         if (context.HttpContext.GetTenantBinding() is { } binding)
@@ -57,11 +57,17 @@ public static class AuthEndpoints
             if (!string.IsNullOrWhiteSpace(name) && !context.HttpContext.RequestServices
                 .GetRequiredService<TenantLoginLimits>().Admit(binding.TenantId, name))
             {
-                return ValueTask.FromResult<object?>(Results.StatusCode(StatusCodes.Status429TooManyRequests));
+                return Results.StatusCode(StatusCodes.Status429TooManyRequests);
             }
         }
         var unit = context.HttpContext.RequestServices.GetRequiredService<IUnitOfWork>();
-        return new ValueTask<object?>(unit.ExecuteAsync(_ => next(context).AsTask(), context.HttpContext.RequestAborted));
+        object? result = await unit.ExecuteAsync(_ => next(context).AsTask(), context.HttpContext.RequestAborted);
+        if (result is IValueHttpResult { Value: LoginResponse { Session.School: not null } response })
+        {
+            context.HttpContext.Response.Headers[Pencil2HttpHeaders.ConfigVersion] =
+                response.Session.ConfigVersion.ToString(System.Globalization.CultureInfo.InvariantCulture);
+        }
+        return result;
     }
 
     private static async Task<IResult> LoginAsync(
@@ -296,7 +302,8 @@ public static class AuthEndpoints
         TenantRequestBinding? binding = httpContext.GetTenantBinding();
         return binding is null
             ? null
-            : new SchoolSessionIdentity(binding.TenantId, binding.LoginCode, binding.AccessGeneration);
+            : new SchoolSessionIdentity(binding.TenantId, binding.LoginCode, binding.AccessGeneration)
+                { TenantKind = binding.TenantKind };
     }
 
     private static async Task<IResult> MapLoginFailureAsync(HttpContext httpContext, LoginResult result, CancellationToken ct)

@@ -38,7 +38,11 @@ public sealed record SessionInfoDto(
     public SchoolSessionIdentity? School { get; init; }
 }
 
-public sealed record SchoolSessionIdentity(Guid TenantId, string LoginCode, long AccessGeneration);
+public sealed record SchoolSessionIdentity(Guid TenantId, string LoginCode, long AccessGeneration)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? TenantKind { get; init; }
+}
 
 /// <summary>Server health and configuration status payload.</summary>
 public sealed record HealthStatusResponse(

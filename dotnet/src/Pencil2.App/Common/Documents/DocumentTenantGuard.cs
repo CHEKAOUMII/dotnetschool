@@ -10,8 +10,7 @@ namespace Pencil2.App.Common.Documents;
 /// or exported under another: when the captured pin is present it must equal the
 /// active session's school identity, otherwise the preparation is refused
 /// instead of mixing one school's rows with another school's letterhead.
-/// Captures without a pin (preserved single-school mode) keep the legacy
-/// behavior and always pass.
+/// Captures without a pin are valid only outside a tenant session.
 /// </summary>
 public static class DocumentTenantGuard
 {
@@ -40,7 +39,7 @@ public static class DocumentTenantGuard
     /// <summary>
     /// True when a document pinned to <paramref name="pinned"/> (falling back to
     /// the branding pin) may still be produced under <paramref name="current"/>.
-    /// An unpinned capture always passes; a pinned capture requires the current
+    /// A pinned capture requires the current
     /// session to be the same tenant, so a signed-out or switched session
     /// refuses it.
     /// </summary>
@@ -49,8 +48,9 @@ public static class DocumentTenantGuard
         DocumentBrandingSnapshot? branding,
         SchoolSessionIdentity? current)
     {
-        SchoolSessionIdentity? effectivePin = pinned ?? branding.ToSessionIdentity();
-        return effectivePin is null || SameSchool(effectivePin, current);
+        SchoolSessionIdentity? brandingPin = branding.ToSessionIdentity();
+        return SameSchool(pinned ?? brandingPin, current)
+            && (brandingPin is null || SameSchool(brandingPin, current));
     }
 
     public static bool IsCurrent(PdfDocumentMetadata metadata, SchoolSessionIdentity? current)

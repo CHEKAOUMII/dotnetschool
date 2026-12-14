@@ -97,7 +97,12 @@ internal sealed class OfficeWatchSubscription : IDisposable
         await Task.Yield();
         try
         {
-            if (!IsCurrent) { return; }
+            // A school switch can win the initial yield, before the monitor exists.
+            if (!IsCurrent)
+            {
+                if (!token.IsCancellationRequested) { lifetime.Cancel(); }
+                return;
+            }
             await Task.WhenAll(ListenAsync(options, watch, uri, scope), ReconcileAsync(blocked, refresh), MonitorScopeAsync());
         }
         catch (Exception) when (token.IsCancellationRequested) { }

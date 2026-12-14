@@ -68,6 +68,14 @@ public sealed class TenantImportDestinationGuard
         string? fileCode = FirstMetadataValue(stage.Metadata, "school_code", NotesCcMetadataKeys.SchoolCode);
         List<string> fileNames = CollectFileNames(stage);
 
+        // A matching workbook header cannot override a foreign roster sheet.
+        if (stage.Kind == ImportKind.MassarStudents && destinationName is not null
+            && fileNames.Find(name => !SchoolNamesMatch(name, destinationName)) is { } foreign)
+        {
+            return Blocked(fileCode, foreign, destinationCode, destinationName,
+                "The roster contains a sheet for another school.");
+        }
+
         if (fileCode is not null)
         {
             if (destinationCode is not null
@@ -98,12 +106,6 @@ public sealed class TenantImportDestinationGuard
             {
                 return Allowed(null, FirstOrNull(fileNames), destinationCode, destinationName,
                     "The import file belongs to this school.");
-            }
-
-            if (destinationName is not null && anyNameDiffers && stage.Kind == ImportKind.MassarStudents)
-            {
-                return Blocked(null, FirstOrNull(fileNames), destinationCode, destinationName,
-                    $"The import file names a different school ({FirstOrNull(fileNames)}) than the current destination ({destinationName}).");
             }
 
             return Confirmation(null, FirstOrNull(fileNames), destinationCode, destinationName,
@@ -146,7 +148,8 @@ public sealed class TenantImportDestinationGuard
             }
         }
 
-        Add(FirstMetadataValue(stage.Metadata, "school_name", "massar.schoolName"));
+        Add(FirstMetadataValue(stage.Metadata, "school_name"));
+        Add(FirstMetadataValue(stage.Metadata, "massar.schoolName"));
         foreach (ImportRow row in stage.Rows)
         {
             if (row.Values.TryGetValue("__sheet_school", out string? sheetSchool))

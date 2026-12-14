@@ -136,6 +136,42 @@ public sealed class TenantOfficeWatchTests
     }
 
     [Fact]
+    public async Task T19SilentRegistryCancelsPinnedLookupAndEndsWatchWithinFiveSeconds()
+    {
+        var scope = new TenantOperationScope();
+        var store = new FakeSessionStore(scope);
+        store.Register(TenantA, "token-a");
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stalled = new TaskCompletionSource<TenantDestination>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var router = new FakeRouter
+        {
+            ByLoginCode = _ => Destination(TenantA, "tenant_a", 1),
+            PendingLookup = async ct =>
+            {
+                using var registration = ct.Register(() => cancelled.TrySetResult());
+                // Simulate a provider receiving cancellation but delaying cleanup.
+                return await stalled.Task;
+            },
+        };
+        OfficeWatchGate gate = TenantGate(scope, store, router, out Func<int> reads);
+        var (_, pin) = await gate.TickAsync(Target, "token-a", Cycle, Page, Year, "DEMO-A", null, default);
+        Assert.NotNull(pin);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+        try
+        {
+            await Assert.ThrowsAsync<HubException>(() => gate.TickAsync(
+                Target, "token-a", Cycle, Page, Year, null, pin, default).WaitAsync(limit.Token));
+            await cancelled.Task.WaitAsync(limit.Token);
+            Assert.Equal(1, router.TenantCalls);
+            Assert.Equal(1, reads());
+        }
+        finally
+        {
+            stalled.TrySetCanceled();
+        }
+    }
+
+    [Fact]
     public async Task TenantModeWithoutLoginCodeFailsBeforeRouting()
     {
         var scope = new TenantOperationScope();
@@ -369,6 +405,7 @@ public sealed class TenantOfficeWatchTests
             _ => throw new InvalidOperationException("No tenant route configured.");
         internal int LoginCalls;
         internal int TenantCalls;
+        internal Func<CancellationToken, Task<TenantDestination>>? PendingLookup { get; init; }
 
         public Task<TenantDestination> ResolveAsync(string loginCode, CancellationToken ct = default)
         {
@@ -379,7 +416,7 @@ public sealed class TenantOfficeWatchTests
         public Task<TenantDestination> ResolveAsync(Guid tenantId, CancellationToken ct = default)
         {
             Interlocked.Increment(ref TenantCalls);
-            return Task.FromResult(ByTenantId(tenantId));
+            return PendingLookup?.Invoke(ct) ?? Task.FromResult(ByTenantId(tenantId));
         }
     }
 

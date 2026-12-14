@@ -12,6 +12,7 @@ internal static class TenantAcademics
     {
         services.AddTenantAcademicData();
         services.AddSchoolServices();
+        services.AddStudentManagementServerServices();
         services.AddTransient<IdempotencyEndpointFilter>();
         services.AddExceptionHandler<ApiExceptionHandler>();
         services.AddProblemDetails();
@@ -45,6 +46,7 @@ internal static class TenantAcademics
         });
         app.MapPost("/api/v1/drafts/access", DraftAccessEndpoint.OpenAsync);
         app.MapRosterEndpoints();
+        app.MapStudentManagementEndpoints();
         app.MapDailyAbsencesEndpoints();
         app.MapGradeStoreEndpoints();
     }

@@ -51,20 +51,14 @@ public static class TenantResourceServiceCollectionExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<TenantOperationScope>();
 
-        // Default staged-upload options when the tenant host configured none; a host
-        // Configure<StagedUploadOptions> registration (before or after this call)
-        // supplies the effective IOptions<StagedUploadOptions> instead.
-        services.TryAddSingleton<IOptions<StagedUploadOptions>>(
-            Options.Create(new StagedUploadOptions()));
+        // A closed IOptions singleton would shadow the host's Configure callbacks.
+        services.AddOptions<StagedUploadOptions>();
 
         services.AddSingleton(sp =>
         {
             var options = new TenantResourceOptions { StorageRoot = root };
-            StagedUploadOptions? staged = sp.GetService<IOptions<StagedUploadOptions>>()?.Value;
-            if (staged is not null && staged.MaxTotalBytes > 0)
-            {
-                options.StagedUploadsPlatformMaxTotalBytes = staged.MaxTotalBytes;
-            }
+            options.StagedUploadsPlatformMaxTotalBytes =
+                sp.GetRequiredService<IOptions<StagedUploadOptions>>().Value.MaxTotalBytes;
 
             options.Validate();
             return options;
@@ -90,7 +84,8 @@ public static class TenantResourceServiceCollectionExtensions
                 sp.GetRequiredService<TenantResourceOptions>(),
                 sp.GetRequiredService<TenantOperationScope>(),
                 sp.GetRequiredService<TenantStorageQuotaGuard>(),
-                sp.GetService<BackgroundJobMetrics>())));
+                sp.GetService<BackgroundJobMetrics>(),
+                sp.GetService<ILogger<TenantStagedUploadStore>>())));
 
         services.Replace(ServiceDescriptor.Singleton<IServerCorrectionTokenService>(sp =>
             new ServerCorrectionTokenService(

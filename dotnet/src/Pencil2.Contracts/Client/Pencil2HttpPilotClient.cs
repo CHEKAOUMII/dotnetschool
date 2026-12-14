@@ -79,15 +79,20 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
 
     public async Task<LoginResponse> LoginAsync(LoginRequest request, CancellationToken ct = default)
     {
+        LoginResponse response = await RequestLoginAsync(request, ct).ConfigureAwait(false);
+        SessionToken = response.SessionToken;
+        return response;
+    }
+
+    public Task<LoginResponse> RequestLoginAsync(LoginRequest request, CancellationToken ct)
+    {
         ArgumentNullException.ThrowIfNull(request);
-        LoginResponse response = await SendWithBodyAsync<LoginRequest, LoginResponse>(
+        return SendWithBodyAsync<LoginRequest, LoginResponse>(
             HttpMethod.Post,
             "/api/v1/auth/login",
             request,
             operationId: null,
-            ct).ConfigureAwait(false);
-        SessionToken = response.SessionToken;
-        return response;
+            ct);
     }
 
     public async Task LogoutAsync(CancellationToken ct = default)
@@ -101,12 +106,15 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
         }
     }
 
-    public async Task RevokeSessionAsync(string token, CancellationToken ct = default)
+    public Task RevokeSessionAsync(string token, CancellationToken ct = default) =>
+        RevokeSessionAsync(token, SchoolCode, ct);
+
+    public async Task RevokeSessionAsync(string token, string? schoolCode, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
         using HttpRequestMessage request = new(HttpMethod.Post, new Uri("api/v1/auth/logout", UriKind.Relative));
         AttachOptionalHeader(request, Pencil2HttpHeaders.SessionToken, token);
-        AttachOptionalHeader(request, Pencil2HttpHeaders.SchoolCode, SchoolCode);
+        AttachOptionalHeader(request, Pencil2HttpHeaders.SchoolCode, schoolCode);
         AttachOptionalHeader(request, Pencil2HttpHeaders.AppVersion, AppVersion);
         await SendWithoutBodyAsync(request, ct).ConfigureAwait(false);
     }

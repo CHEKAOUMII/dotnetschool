@@ -19,7 +19,7 @@ namespace Pencil2.Server.Tenancy;
 /// identity, its normalized login code and the live registry access generation.
 /// Carried in <see cref="HttpContext.Items"/> for the remainder of the request only.
 /// </summary>
-internal sealed record TenantRequestBinding(Guid TenantId, string LoginCode, long AccessGeneration);
+internal sealed record TenantRequestBinding(Guid TenantId, string LoginCode, long AccessGeneration, string? TenantKind);
 
 internal static class TenantRequestBindingExtensions
 {
@@ -126,7 +126,26 @@ internal static class TenantAuthentication
                 return;
             }
 
-            if (!IsCredentialPath(context.Request.Path))
+            if (IsCredentialPath(context.Request.Path))
+            {
+                // Equal hashing work alone leaves the cost of opening a fresh verified
+                // school source visible. Delay only credential refusals, after the
+                // transaction has completed and before any headers leave the host.
+                long started = System.Diagnostics.Stopwatch.GetTimestamp();
+                context.Response.OnStarting(() =>
+                {
+                    if (context.Response.StatusCode != StatusCodes.Status401Unauthorized)
+                    {
+                        return Task.CompletedTask;
+                    }
+                    var remaining = TimeSpan.FromMilliseconds(400)
+                        - System.Diagnostics.Stopwatch.GetElapsedTime(started);
+                    return remaining > TimeSpan.Zero
+                        ? Task.Delay(remaining, context.RequestAborted)
+                        : Task.CompletedTask;
+                });
+            }
+            else
             {
                 var tokens = context.Request.Headers[Pencil2HttpHeaders.SessionToken];
                 if (tokens.Count != 1 || tokens[0] is not { Length: 43 } token
@@ -149,7 +168,8 @@ internal static class TenantAuthentication
                 await operations.RunAsync(normalized, async ct =>
                 {
                     TenantDestination destination = scope.RequireCurrent();
-                    context.SetTenantBinding(new TenantRequestBinding(destination.TenantId, normalized, destination.AccessGeneration));
+                    context.SetTenantBinding(new TenantRequestBinding(destination.TenantId, normalized,
+                        destination.AccessGeneration, destination.TenantKind));
                     await next(context).ConfigureAwait(false);
                     return true;
                 }, context.RequestAborted).ConfigureAwait(false);

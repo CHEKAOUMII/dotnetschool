@@ -56,6 +56,10 @@ public static class DocumentSnapshotFactory
         // Pin the capturing session before any awaited selection work, so a
         // school switch during preparation is detected instead of silently
         // adopting the new school's identity for the old school's rows (T15).
+        if (preparation.CurrentSchool is null && preparation.IdentityStore is Services.Pilot.PilotSchoolIdentityStore pilot)
+        {
+            preparation = preparation with { CurrentSchool = () => pilot.CurrentSchool };
+        }
         SchoolSessionIdentity? capturedSchool = preparation.CurrentSchool?.Invoke();
 
         if (preparation.ResolveSelectionAsync is not null)
@@ -91,6 +95,10 @@ public static class DocumentSnapshotFactory
             showSeal: snapshot.ShowSeal);
         if (capturedSchool is { } school)
         {
+            if (branding.HasTenantPin)
+            {
+                DocumentTenantGuard.RequireCurrent(capturedSchool, branding, school);
+            }
             branding = branding.WithTenantPin(
                 school.TenantId,
                 school.LoginCode,

@@ -349,7 +349,15 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
 
     public string LogoutButtonTooltip => _localizer.GetString("Pilot.LogoutTooltip");
 
-    public string SchoolName => _pilotSession?.Bootstrap?.SchoolName ?? string.Empty;
+    public string SchoolName
+    {
+        get
+        {
+            string name = _pilotSession?.Bootstrap?.SchoolName ?? string.Empty;
+            string mark = PilotSchoolIdentityStore.TenantMark(_pilotSession?.School);
+            return mark.Length == 0 ? name : $"[{mark}] {name}";
+        }
+    }
 
     public string SchoolSubtitle
     {

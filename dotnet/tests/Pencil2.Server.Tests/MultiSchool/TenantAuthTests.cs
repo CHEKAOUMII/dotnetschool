@@ -47,6 +47,20 @@ public sealed class TenantAuthTests(Xunit.Abstractions.ITestOutputHelper output)
 
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
+    [Fact]
+    public void T02SchoolAndAccountLimitsAreIndependent()
+    {
+        using var limits = new TenantLoginLimits(Microsoft.Extensions.Options.Options.Create(
+            new ServerOptions { TenantAccountLoginLimit = 1, TenantLoginLimit = 3 }));
+        var first = Guid.NewGuid();
+        var second = Guid.NewGuid();
+        Assert.True(limits.Admit(first, "directeur"));
+        Assert.False(limits.Admit(first, " DIRECTEUR "));
+        Assert.True(limits.Admit(first, "second"));
+        Assert.False(limits.Admit(first, "third"));
+        Assert.True(limits.Admit(second, "directeur"));
+    }
+
     [PostgreSql19Fact]
     public async Task T01MissingOrConflictingSchoolCodeRejectedBeforeAnySchoolConnection()
     {
@@ -410,6 +424,7 @@ public sealed class TenantAuthTests(Xunit.Abstractions.ITestOutputHelper output)
             LoginResponse? changedBody = await changed.Content.ReadFromJsonAsync<LoginResponse>(JsonOptions);
             Assert.NotNull(changedBody);
             Assert.Equal(db.IdA, changedBody!.Session.School!.TenantId);
+            Assert.Equal("Demo", changedBody.Session.School.TenantKind);
         }
 
         // Two concurrent attempts with one reference: exactly one succeeds.

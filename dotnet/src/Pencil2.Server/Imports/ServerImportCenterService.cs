@@ -473,8 +473,16 @@ public sealed class ServerImportCenterService
         // claim is released either way, so no tenant row changes on refusal.
         if (_tenantDestinationGuard is not null && _tenantScope is not null)
         {
-            TenantImportDestinationDecision decision =
-                await _tenantDestinationGuard.EvaluateAsync(peeked, ct).ConfigureAwait(false);
+            TenantImportDestinationDecision decision;
+            try
+            {
+                decision = await _tenantDestinationGuard.EvaluateAsync(peeked, ct).ConfigureAwait(false);
+            }
+            catch
+            {
+                _stages.Release(stageToken);
+                throw;
+            }
             if (decision.Status == TenantImportDestinationStatus.BlockedExplicitMismatch
                 || (decision.Status == TenantImportDestinationStatus.ConfirmationRequired && !request.ChangesConfirmed))
             {

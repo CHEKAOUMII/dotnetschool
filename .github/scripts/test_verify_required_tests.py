@@ -14,10 +14,12 @@ Run in CI before the real gate:
 
 from __future__ import annotations
 
+import json
 import tempfile
 import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from unittest.mock import patch
 
 import verify_required_tests as gate
 
@@ -38,7 +40,10 @@ def write_trx(path: Path, results: list[tuple[str, str]], summary: str = "Comple
                 "outcome": outcome,
             },
         )
-    ET.SubElement(root, f"{{{TRX_NAMESPACE}}}ResultSummary", {"outcome": summary})
+    status = ET.SubElement(root, f"{{{TRX_NAMESPACE}}}ResultSummary", {"outcome": summary})
+    count = str(len(results))
+    ET.SubElement(status, f"{{{TRX_NAMESPACE}}}Counters",
+                  total=count, executed=count, passed=count, failed="0")
     ET.ElementTree(root).write(path, encoding="utf-8", xml_declaration=True)
     return path
 
@@ -140,6 +145,63 @@ class VerifyRequiredTestsGateTest(unittest.TestCase):
             any("ConcurrentSchools" in failure for failure in failures),
             f"expected missing-required-test failures, got: {failures}",
         )
+
+    def acceptance(self, rows, timing=None, summary="Completed"):
+        report = write_trx(self._dir / "tests.trx", rows, summary)
+        isolated = write_trx(self._dir / "timing.trx",
+                             [(gate.TIMING, "Passed")] if timing is None else timing)
+        return gate.acceptance_failures(isolated, [str(report)])
+
+    def acceptance_rows(self):
+        matrix = json.loads(gate.MATRIX.read_text(encoding="utf-8"))
+        return [(name, "Passed") for name in sorted(
+            {name for names in matrix.values() for name in names} - {gate.TIMING})]
+
+    def test_exact_acceptance_rows(self):
+        rows = self.acceptance_rows()
+        self.assertEqual([], self.acceptance(rows))
+        index = next(i for i, (name, _) in enumerate(rows) if "(export: True)" in name)
+        name, _ = rows.pop(index)
+        for substitute in [(name.replace("True", "False"), "Passed"),
+                           (name + "Extra", "Passed"), (name, "NotExecuted"), (name, "Failed")]:
+            self.assertTrue(self.acceptance(rows + [substitute]))
+        self.assertTrue(self.acceptance(rows + [(name, "Passed"), (name, "NotExecuted")]))
+
+    def test_acceptance_requires_isolated_timing_and_successful_summaries(self):
+        rows = self.acceptance_rows()
+        timing = (gate.TIMING, "Passed")
+        for invalid in [[], [rows[0]], [timing, rows[0]], [(gate.TIMING, "NotExecuted")]]:
+            self.assertTrue(self.acceptance(rows, timing=invalid))
+        self.assertTrue(self.acceptance(rows + [timing]))
+        self.assertTrue(self.acceptance(rows, summary="Failed"))
+
+    def test_missing_duplicate_or_contradictory_counters_fail(self):
+        for defect in ("absent", "duplicate", "failed", "passed", "notExecuted", "total", "executed"):
+            with self.subTest(defect=defect):
+                path = write_trx(self._dir / "counts.trx", [(gate.TIMING, "Passed")])
+                tree = ET.parse(path)
+                summary = tree.find("{*}ResultSummary")
+                counters = summary.find("{*}Counters")
+                if defect == "absent":
+                    summary.remove(counters)
+                elif defect == "duplicate":
+                    summary.append(counters)
+                else:
+                    counters.set(defect, "2")
+                tree.write(path)
+                self.assertTrue(gate.evaluate([str(path)], [gate.TIMING]))
+
+    def test_acceptance_matrix_cannot_omit_a_scenario(self):
+        matrix = json.loads(gate.MATRIX.read_text(encoding="utf-8"))
+        rows = self.acceptance_rows()
+        path = self._dir / "matrix.json"
+        with patch.object(gate, "MATRIX", path):
+            matrix["T22"] = []
+            path.write_text(json.dumps(matrix), encoding="utf-8")
+            self.assertTrue(self.acceptance(rows))
+            del matrix["T22"]
+            path.write_text(json.dumps(matrix), encoding="utf-8")
+            self.assertTrue(self.acceptance(rows))
 
 
 if __name__ == "__main__":

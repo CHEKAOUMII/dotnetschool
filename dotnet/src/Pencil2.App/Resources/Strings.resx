@@ -326,6 +326,7 @@
   <data name="Import_SchoolYear_CloseConfirm" xml:space="preserve"><value>سيُقفل استيراد لوائح التلاميذ والنقط وتعديلها مباشرةً لسنة {0}.</value></data>
   <data name="Import_SchoolYear_ReopenReasonPlaceholder" xml:space="preserve"><value>سبب إعادة الفتح</value></data>
   <data name="Import_ConfirmFetReplacement" xml:space="preserve"><value>سيؤدي هذا الاستيراد إلى استبدال استعمال الزمن الحالي لسنة الجلسة والسلك النشط.</value></data>
+  <data name="Import_ConfirmDestination" xml:space="preserve"><value>أؤكد أن الملف يخص المؤسسة المستقبلة {0} ({1}).</value></data>
   <data name="Import_ConfirmInstitutionMismatch" xml:space="preserve"><value>رمز المؤسسة أو اسمها في الملف لا يطابق المؤسسة الحالية. مع ذلك، ستُستورد البيانات إلى المؤسسة الحالية.</value></data>
   <data name="Import_Error_SCHOOL_YEAR_MISMATCH" xml:space="preserve"><value>السنة الدراسية في الملف لا تطابق السنة المختارة.</value></data>
   <data name="Import_Error_INSTITUTION_CODE_MISMATCH" xml:space="preserve"><value>رمز أو اسم المؤسسة في الملف لا يطابق المؤسسة الحالية.</value></data>

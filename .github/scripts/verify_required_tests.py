@@ -12,6 +12,7 @@ Usage:
     python3 verify_required_tests.py <trx-glob-or-path> [<trx> ...]
         [--required <fully-qualified-test-name> ...]
         [--list-required]
+    python3 verify_required_tests.py --acceptance-timing timing.trx server.trx desktop.trx
 
 With no --required flags, DEFAULT_REQUIRED_TESTS (the wave-2 batches 02-04
 mandatory set, including MultiSchool.HostTests.ConcurrentSchools and
@@ -22,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import glob
+import json
 import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -32,6 +34,8 @@ FIXTURE_TESTS = "Pencil2.Server.Tests.MultiSchool.FixtureTests"
 ARCHITECTURE_TESTS = "Pencil2.Server.Tests.MultiSchool.ArchitectureTests"
 HOST_TESTS = "Pencil2.Server.Tests.MultiSchool.HostTests"
 SCHOOL = "Pencil2.Server.Tests.MultiSchool"
+TIMING = f"{SCHOOL}.TenantAuthTests.T02LoginFailureTimingIsUniformAcrossRounds"
+MATRIX = Path(__file__).with_name("multi_school_acceptance.json")
 
 # VSTest writes one result per xUnit theory row. A single passing example
 # must not stand in for the full list of approved and rejected spellings.
@@ -150,14 +154,53 @@ def collect_results(path: Path) -> list[tuple[str, str]]:
     # VSTest reports class teardown failures at run level even when every case passed.
     if len(summaries) != 1 or summaries[0].get("outcome") not in ("Completed", "Passed"):
         raise ValueError("missing or unsuccessful TRX run summary")
-    for element in tree.iter():
-        if element.tag.rsplit("}", 1)[-1] != "UnitTestResult":
-            continue
+    for element in tree.findall("./{*}Results/{*}UnitTestResult"):
         name = element.get("testName") or ""
         outcome = element.get("outcome") or ""
-        if name:
-            results.append((name, outcome))
+        if not name:
+            raise ValueError("missing TRX case name")
+        results.append((name, outcome))
+    if not results:
+        raise ValueError("empty TRX results")
+    counters = summaries[0].findall("{*}Counters")
+    if len(counters) != 1:
+        raise ValueError("missing or duplicate TRX counters")
+    counts = counters[0].attrib
+    if (any(int(counts.get(key, "-1")) != len(results) for key in ("total", "executed", "passed"))
+            or "failed" not in counts
+            or any(int(value) != 0 for key, value in counts.items() if key not in ("total", "executed", "passed"))):
+        raise ValueError("incomplete or unsuccessful TRX counters")
     return results
+
+
+def acceptance_failures(timing: Path, patterns: list[str]) -> list[str]:
+    """Check full display names, including every approved xUnit theory row."""
+    files, failures = expand_paths(patterns)
+    try:
+        matrix = json.loads(MATRIX.read_text(encoding="utf-8"))
+        if not isinstance(matrix, dict) or set(matrix) != {f"T{i:02}" for i in range(1, 30)}:
+            return ["acceptance matrix must contain exactly T01 through T29"]
+        for key, names in matrix.items():
+            if (not isinstance(names, list) or not names
+                    or not all(isinstance(n, str) and n.strip() for n in names)
+                    or len(names) != len(set(names))):
+                return [f"invalid or empty acceptance mapping: {key}"]
+        if TIMING not in matrix["T02"] or collect_results(timing) != [(TIMING, PASS_OUTCOME)]:
+            return ["T02 timing must pass alone in its own TRX"]
+        passed = {TIMING}
+        for path in files:
+            for name, outcome in collect_results(path):
+                if name == TIMING:
+                    failures.append(f"T02 timing mixed with other runs: {path}")
+                if outcome != PASS_OUTCOME:
+                    failures.append(f"{path}: {outcome or 'unknown'}: {name}")
+                else:
+                    passed.add(name)
+        for key, names in matrix.items():
+            failures.extend(f"{key} missing required case: {n}" for n in names if n not in passed)
+    except (ET.ParseError, OSError, ValueError) as exc:
+        failures.append(f"invalid acceptance evidence: {exc}")
+    return failures
 
 
 def evaluate(patterns: list[str], required: list[str] | tuple[str, ...]) -> list[str]:
@@ -230,7 +273,11 @@ def main(argv: list[str] | None = None) -> int:
         action="store_true",
         help="Print the default mandatory test list and exit.",
     )
+    parser.add_argument("--acceptance-timing", type=Path, metavar="T02_TRX",
+                        help="Check T01-T29 with this isolated timing run and the listed server and desktop runs")
     args = parser.parse_args(argv)
+    if args.acceptance_timing and (args.required_tests or args.list_required):
+        parser.error("acceptance requires the complete matrix")
 
     if args.list_required:
         for name in DEFAULT_REQUIRED_TESTS:
@@ -239,6 +286,14 @@ def main(argv: list[str] | None = None) -> int:
 
     if not args.trx:
         parser.error("at least one TRX path or glob pattern is required")
+
+    if args.acceptance_timing:
+        failures = acceptance_failures(args.acceptance_timing, args.trx)
+        if failures:
+            print("\n".join(failures), file=sys.stderr)
+            return 1
+        print("T01-T29 passed, including isolated T02 timing.")
+        return 0
 
     required = args.required_tests if args.required_tests else list(DEFAULT_REQUIRED_TESTS)
     return run(args.trx, required)

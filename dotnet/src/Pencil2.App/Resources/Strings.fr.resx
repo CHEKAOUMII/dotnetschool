@@ -296,6 +296,7 @@
   <data name="Import_SchoolYear_CloseConfirm" xml:space="preserve"><value>L’importation des listes d’élèves et des notes et leur modification directe seront fermées pour l’année {0}.</value></data>
   <data name="Import_SchoolYear_ReopenReasonPlaceholder" xml:space="preserve"><value>Motif de la réouverture</value></data>
   <data name="Import_ConfirmFetReplacement" xml:space="preserve"><value>Cette importation remplacera l’emploi du temps actuel pour l’année de session et le cycle actif.</value></data>
+  <data name="Import_ConfirmDestination" xml:space="preserve"><value>Je confirme que ce fichier concerne l’établissement destinataire {0} ({1}).</value></data>
   <data name="Import_ConfirmInstitutionMismatch" xml:space="preserve"><value>Le code ou le nom de l’établissement indiqué dans le fichier ne correspond pas à l’établissement actuel. Les données seront tout de même importées dans l’établissement actuel.</value></data>
   <data name="Import_Error_SCHOOL_YEAR_MISMATCH" xml:space="preserve"><value>L'année scolaire dans le fichier ne correspond pas à l'année sélectionnée.</value></data>
   <data name="Import_Error_INSTITUTION_CODE_MISMATCH" xml:space="preserve"><value>Le code ou nom de l'établissement dans le fichier ne correspond pas.</value></data>

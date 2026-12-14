@@ -77,7 +77,38 @@ public sealed class PilotSchoolIdentityStore(
     private readonly PilotSessionState _sessionState = sessionState ?? throw new ArgumentNullException(nameof(sessionState));
     private readonly Func<string?> _activeYearProvider = activeYearProvider ?? throw new ArgumentNullException(nameof(activeYearProvider));
 
+    internal SchoolSessionIdentity? CurrentSchool => _sessionState.School;
+
     public async Task<SchoolIdentity> GetAsync(CancellationToken ct = default)
+    {
+        SchoolSessionIdentity? school = CurrentSchool;
+        SchoolIdentity identity = await LoadAsync(ct).ConfigureAwait(false);
+        if (school != CurrentSchool)
+        {
+            throw new BusinessRuleException("تغيرت المؤسسة أثناء تحميل الهوية.", "DOCUMENT_TENANT_CHANGED");
+        }
+
+        return Pin(identity, school);
+    }
+
+    internal static SchoolIdentity Pin(SchoolIdentity identity, SchoolSessionIdentity? school) =>
+        identity with
+        {
+            DocumentPin = school is null ? null : new DocumentSchoolPin(
+                school.TenantId, school.LoginCode, school.AccessGeneration,
+                TenantMark(school)),
+        };
+
+    internal static string TenantMark(SchoolSessionIdentity? school) =>
+        school?.TenantKind switch
+        {
+            "Training" => "تدريب",
+            "Trial" => "تجربة",
+            "Demo" => "عرض توضيحي",
+            _ => string.Empty,
+        };
+
+    private async Task<SchoolIdentity> LoadAsync(CancellationToken ct)
     {
         SettingsBootstrapResponse? bootstrap = _sessionState.Bootstrap;
         string year = _activeYearProvider() ?? _sessionState.DefaultSchoolYear ?? string.Empty;

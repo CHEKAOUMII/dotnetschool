@@ -170,12 +170,19 @@ public sealed class PilotMassarRosterPreviewViewModel : PageViewModel
         private set => SetProperty(ref _isCommitOutcomeUncertain, value);
     }
 
-    public bool IsConfirmationRequired =>
+    private bool HasDestination => Review?.DestinationSchoolCode is not null || Review?.DestinationSchoolName is not null;
+
+    private bool DestinationMismatch => HasDestination && Review?.Warnings.Any(
+        w => w.Code == ImportErrorCodes.InstitutionCodeMismatch) == true;
+
+    public bool IsConfirmationRequired => HasDestination ||
         Review?.Warnings.Any(w =>
             string.Equals(w.Code, ImportErrorCodes.InstitutionCodeMismatch, StringComparison.Ordinal)
             || string.Equals(w.Code, "STALE_FILE", StringComparison.Ordinal)) == true;
 
     public string ConfirmationText =>
+        HasDestination ? _localizer.GetString("Import_ConfirmDestination",
+            Review!.DestinationSchoolName ?? "—", Review.DestinationSchoolCode ?? "—") :
         Review?.Warnings.Any(w =>
             string.Equals(w.Code, ImportErrorCodes.InstitutionCodeMismatch, StringComparison.Ordinal)) == true
             ? _localizer.GetString("Import_ConfirmInstitutionMismatch")
@@ -191,6 +198,7 @@ public sealed class PilotMassarRosterPreviewViewModel : PageViewModel
         && _pilotSession.IsAuthenticated
         && Review is { Outcome: MassarRosterStagedPreviewResponse.PreviewOutcome, AcceptedRows: > 0 } review
         && !string.IsNullOrWhiteSpace(review.StageToken)
+        && !DestinationMismatch
         && !IsCommitted
         && (!IsConfirmationRequired || ChangesConfirmed);
 

@@ -161,7 +161,8 @@ public sealed class TenantBackgroundJobRunnerTests : IAsyncDisposable
         TenantBackgroundJobRunner runner = CreateRunner();
         TenantBackgroundJobOutcome outcome = await runner.RunForTenantAsync(
             _tenantA,
-            async (destination, token) => await Task.Delay(TimeSpan.FromSeconds(30), token),
+            (_, token) => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously)
+                .Task.WaitAsync(TimeSpan.FromSeconds(5), token),
             new TenantBackgroundJobOptions(PerTenantTimeout: TimeSpan.FromMilliseconds(100)));
 
         Assert.Equal(TenantBackgroundJobStatus.TimedOut, outcome.Status);

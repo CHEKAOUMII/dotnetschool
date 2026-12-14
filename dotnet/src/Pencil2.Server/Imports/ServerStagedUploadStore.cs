@@ -208,7 +208,8 @@ public sealed class FileSystemStagedUploadStore(
     IDbContextFactory<ServerOperationalDbContext> dbFactory,
     TimeProvider clock,
     IOptions<StagedUploadOptions> options,
-    BackgroundJobMetrics? jobMetrics = null) : IServerStagedUploadStore
+    BackgroundJobMetrics? jobMetrics = null,
+    Tenancy.Resources.TenantStorageQuotaGuard? sharedQuota = null) : IServerStagedUploadStore
 {
     private const int StreamBufferSize = 81920;
     private const int MaxTransactionRetries = 5;
@@ -260,6 +261,7 @@ public sealed class FileSystemStagedUploadStore(
                 $"Staged upload total storage quota of {currentOptions.MaxTotalBytes} bytes has been reached.");
         }
 
+        using var reservation = sharedQuota?.BeginUpload();
         string uploadId = Guid.NewGuid().ToString("N");
         string relativePath = $"{Guid.NewGuid():N}.stage";
         string diskFullPath = ResolveSafePath(rootFullPath, relativePath);
@@ -304,6 +306,7 @@ public sealed class FileSystemStagedUploadStore(
                             $"Upload exceeds the maximum allowed file size of {currentOptions.MaxFileSizeBytes} bytes.");
                     }
 
+                    reservation?.Charge(bytesRead);
                     sha256.AppendData(buffer.AsSpan(0, bytesRead));
                     await fileStream.WriteAsync(buffer.AsMemory(0, bytesRead), ct).ConfigureAwait(false);
                 }

@@ -88,6 +88,29 @@ public sealed class OfficeWatchGate
             return (await ReadRevisionAsync(target, year, cycle, ct).ConfigureAwait(false), null);
         }
 
+        // Budget for an in-flight tick and the next registry check within the
+        // synthetic five-second closure target. Bound the wait even if a driver
+        // takes longer to unwind cancellation. Never publish a late revision.
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(2));
+        try
+        {
+            var result = await TenantTickAsync(_tenantRouter, target, token, cycle, page, year,
+                loginCodeNormalized, pinned, deadline.Token).WaitAsync(deadline.Token).ConfigureAwait(false);
+            deadline.Token.ThrowIfCancellationRequested();
+            return result;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested && deadline.IsCancellationRequested)
+        {
+            throw new HubException(DeniedMessage);
+        }
+    }
+
+    private async Task<(string Revision, TenantOfficeWatchPin Pin)> TenantTickAsync(
+        ITenantOfficeWatchRouter router, OfficeWatch target, string token, string cycle,
+        string page, string year, string? loginCodeNormalized, TenantOfficeWatchPin? pinned,
+        CancellationToken ct)
+    {
         // Fail closed on a miscomposed tenant host: routing without the operation
         // scope must never fall back to the single-school factories (T01/T19).
         TenantOperationScope tenantScope = _tenantScope
@@ -101,12 +124,12 @@ public sealed class OfficeWatchGate
             if (pinned is null)
             {
                 normalizedLoginCode = RequireLoginCode(loginCodeNormalized);
-                destination = await _tenantRouter.ResolveAsync(normalizedLoginCode, ct).ConfigureAwait(false);
+                destination = await router.ResolveAsync(normalizedLoginCode, ct).ConfigureAwait(false);
                 pin = TenantOfficeWatchPin.FromDestination(destination, normalizedLoginCode);
             }
             else
             {
-                destination = await _tenantRouter.ResolveAsync(pinned.TenantId, ct).ConfigureAwait(false);
+                destination = await router.ResolveAsync(pinned.TenantId, ct).ConfigureAwait(false);
                 pin = pinned;
             }
         }

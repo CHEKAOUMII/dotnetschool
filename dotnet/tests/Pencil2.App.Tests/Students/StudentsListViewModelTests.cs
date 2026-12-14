@@ -1012,6 +1012,10 @@ public sealed class StudentsListViewModelTests
         await vm.PreviewPdfAsync();
         var request = Assert.IsType<PdfPreviewRequest>(output.Request);
         vm.SchoolYear = "2026/2027";
+        // The year setter starts a background read of the shared fake roster.
+        // Wait for it before clearing the source collection below.
+        var reload = Assert.IsAssignableFrom<CommunityToolkit.Mvvm.Input.IAsyncRelayCommand>(vm.LoadCommand);
+        await (reload.ExecutionTask ?? Task.CompletedTask);
         var document = Assert.IsType<StudentListPdfDocument>(request.Document);
         Assert.Equal(30, document.Rows.Length);
         Assert.Equal("2025/2026", request.Metadata.SchoolYear);

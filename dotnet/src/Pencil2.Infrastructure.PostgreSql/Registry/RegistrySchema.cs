@@ -281,7 +281,8 @@ public static class RegistrySchema
             credential_ref,
             credential_version,
             revision,
-            access_generation
+            access_generation,
+            tenant_kind
         FROM registry.tenants;
 
         REVOKE ALL ON registry.tenants FROM PUBLIC;

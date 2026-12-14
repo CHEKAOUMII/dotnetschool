@@ -3,6 +3,8 @@ using Pencil2.Application.Auth;
 
 namespace Pencil2.Application.SettingsMin;
 
+public sealed record DocumentSchoolPin(Guid TenantId, string LoginCode, long AccessGeneration, string Mark);
+
 /// <summary>
 /// Immutable, copy-only institutional branding snapshot captured when a preview or print document is prepared.
 /// </summary>
@@ -124,6 +126,10 @@ public sealed record DocumentBrandingSnapshot
 
         return new DocumentBrandingSnapshot
         {
+            TenantId = identity.DocumentPin?.TenantId,
+            LoginCodeNormalized = identity.DocumentPin?.LoginCode ?? string.Empty,
+            AccessGeneration = identity.DocumentPin?.AccessGeneration ?? 0,
+            TenantMark = identity.DocumentPin?.Mark ?? string.Empty,
             Country = identity.Country ?? string.Empty,
             Ministry = identity.Ministry ?? string.Empty,
             Academy = identity.Academy ?? string.Empty,

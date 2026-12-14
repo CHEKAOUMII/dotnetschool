@@ -66,6 +66,16 @@ public sealed class TenantImportDestinationGuardTests : IAsyncDisposable
     }
 
     [Fact]
+    public void T26MatchingHeaderDoesNotOverrideAForeignRosterSheet()
+    {
+        var stage = Stage(kind: ImportKind.MassarStudents,
+            metadata: new Dictionary<string, string?> { ["school_code"] = "CODE-B" },
+            rows: [RowWithSheetSchool("مدرسة أ التجريبية")]);
+        Assert.Equal(TenantImportDestinationStatus.BlockedExplicitMismatch,
+            TenantImportDestinationGuard.Evaluate(stage, Destination()).Status);
+    }
+
+    [Fact]
     public void T26ForeignMassarSchoolNameIsBlocked()
     {
         TenantImportDestinationDecision decision = TenantImportDestinationGuard.Evaluate(

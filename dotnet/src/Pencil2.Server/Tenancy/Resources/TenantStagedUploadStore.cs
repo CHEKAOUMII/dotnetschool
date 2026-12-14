@@ -18,7 +18,7 @@ namespace Pencil2.Server.Tenancy.Resources;
 /// consume or purge issued for school B can never read, delete or count school A's
 /// files (spec T12/T13).
 /// </summary>
-public sealed class TenantStagedUploadStore : IServerStagedUploadStore
+public sealed partial class TenantStagedUploadStore : IServerStagedUploadStore
 {
     private readonly IDbContextFactory<ServerOperationalDbContext> _dbFactory;
     private readonly TimeProvider _clock;
@@ -28,6 +28,9 @@ public sealed class TenantStagedUploadStore : IServerStagedUploadStore
     private readonly TenantOperationScope _tenantScope;
     private readonly TenantStorageQuotaGuard _quotaGuard;
     private readonly BackgroundJobMetrics? _jobMetrics;
+    private readonly ILogger<TenantStagedUploadStore>? _logger;
+    [LoggerMessage(27, LogLevel.Warning, "Tenant staged upload failed due to storage. TenantId={TenantId} ErrorType={ErrorType}")]
+    private static partial void StorageFailure(ILogger logger, Guid tenantId, string errorType);
     private readonly ConcurrentDictionary<Guid, FileSystemStagedUploadStore> _innerStores = new();
 
     public TenantStagedUploadStore(
@@ -38,7 +41,8 @@ public sealed class TenantStagedUploadStore : IServerStagedUploadStore
         TenantResourceOptions resourceOptions,
         TenantOperationScope tenantScope,
         TenantStorageQuotaGuard quotaGuard,
-        BackgroundJobMetrics? jobMetrics = null)
+        BackgroundJobMetrics? jobMetrics = null,
+        ILogger<TenantStagedUploadStore>? logger = null)
     {
         _dbFactory = dbFactory ?? throw new ArgumentNullException(nameof(dbFactory));
         _clock = clock ?? throw new ArgumentNullException(nameof(clock));
@@ -49,6 +53,7 @@ public sealed class TenantStagedUploadStore : IServerStagedUploadStore
         _tenantScope = tenantScope ?? throw new ArgumentNullException(nameof(tenantScope));
         _quotaGuard = quotaGuard ?? throw new ArgumentNullException(nameof(quotaGuard));
         _jobMetrics = jobMetrics;
+        _logger = logger;
     }
 
     public async Task<ImportStagedUploadResponse> StageAsync(
@@ -64,7 +69,6 @@ public sealed class TenantStagedUploadStore : IServerStagedUploadStore
         TenantDestination destination = _tenantScope.RequireCurrent();
         try
         {
-            _quotaGuard.EnsureStagedCapacity(destination.TenantId);
             return await GetInnerStore(destination.TenantId)
                 .StageAsync(content, originalFileName, actorUserId, sessionTokenHash, cycleCode, schoolYear, targetKind, ct)
                 .ConfigureAwait(false);
@@ -73,10 +77,16 @@ public sealed class TenantStagedUploadStore : IServerStagedUploadStore
         {
             // The inner store has already removed any partial payload; no row was
             // recorded, so this tenant sees a controlled failure, never a fake success.
-            Serilog.Log.Warning(
-                "Tenant staged upload failed due to storage. TenantId={TenantId} ErrorType={ErrorType}",
-                destination.TenantId,
-                ex.GetType().Name);
+            if (_logger is not null)
+            {
+                StorageFailure(_logger, destination.TenantId, ex.GetType().Name);
+            }
+            else
+            {
+                Serilog.Log.Warning(
+                    "Tenant staged upload failed due to storage. TenantId={TenantId} ErrorType={ErrorType}",
+                    destination.TenantId, ex.GetType().Name);
+            }
             throw new TenantStorageUnavailableException("Staged upload storage is unavailable for this tenant.", ex);
         }
     }
@@ -127,7 +137,8 @@ public sealed class TenantStagedUploadStore : IServerStagedUploadStore
             _dbFactory,
             _clock,
             Options.Create(CloneOptions(id)),
-            _jobMetrics));
+            _jobMetrics,
+            _quotaGuard));
 
     private StagedUploadOptions CloneOptions(Guid tenantId)
     {

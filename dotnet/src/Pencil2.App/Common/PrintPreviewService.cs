@@ -90,7 +90,7 @@ public sealed class PrintPreviewService
         {
             foreach ((string key, object? value) in request.ExtraFields)
             {
-                if (!string.Equals(key, "schoolYear", StringComparison.OrdinalIgnoreCase))
+                if (school is null || !fields.ContainsKey(key))
                 {
                     fields[key] = value;
                 }
@@ -100,6 +100,9 @@ public sealed class PrintPreviewService
         fields["schoolYear"] = request.SchoolYear;
         if (school is not null)
         {
+            string mark = Services.Pilot.PilotSchoolIdentityStore.TenantMark(school);
+            fields["tenantMark"] = mark;
+            fields["schoolName"] = mark.Length == 0 ? identity.SchoolName : $"[{mark}] {identity.SchoolName}";
             fields["tenantId"] = school.TenantId;
             fields["loginCode"] = school.LoginCode;
             fields["accessGeneration"] = school.AccessGeneration;
@@ -127,7 +130,9 @@ public sealed class PrintPreviewService
             }
             ReportData data = BuildReportData(request, identity, capturedSchool);
             byte[] pdf = await _renderer.RenderPreviewAsync(data, 1, ct).ConfigureAwait(false);
-            return new PrintPreviewOutcome(true, null, pdf);
+            return SameSchoolStillActive(capturedSchool)
+                ? new PrintPreviewOutcome(true, null, pdf)
+                : new PrintPreviewOutcome(false, DocumentTenantGuard.TenantChangedMessage);
         }
         catch (OperationCanceledException)
         {
@@ -164,7 +169,9 @@ public sealed class PrintPreviewService
             }
             ReportData data = BuildReportData(request, identity, capturedSchool);
             byte[] pdf = await _renderer.RenderPdfAsync(data, ct).ConfigureAwait(false);
-            return new PrintPreviewOutcome(true, null, pdf);
+            return SameSchoolStillActive(capturedSchool)
+                ? new PrintPreviewOutcome(true, null, pdf)
+                : new PrintPreviewOutcome(false, DocumentTenantGuard.TenantChangedMessage);
         }
         catch (OperationCanceledException)
         {

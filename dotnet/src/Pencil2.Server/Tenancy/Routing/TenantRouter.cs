@@ -23,7 +23,7 @@ namespace Pencil2.Server.Tenancy.Routing;
 /// is owned (and disposed) by the caller. The login code is a routing key
 /// only; it never grants academic access by itself.
 /// </summary>
-public sealed class TenantRouter
+public sealed partial class TenantRouter
 {
     private const string ActiveStatus = "Active";
     private const string RegistryUnavailableMessage = "Tenant registry is unavailable.";
@@ -35,12 +35,16 @@ public sealed class TenantRouter
     private readonly NpgsqlDataSource _registry;
     private readonly ITenantCredentialResolver _credentials;
 
-    public TenantRouter(NpgsqlDataSource registry, ITenantCredentialResolver credentials)
+    private readonly ILogger<TenantRouter>? _logger;
+
+    public TenantRouter(NpgsqlDataSource registry, ITenantCredentialResolver credentials,
+        ILogger<TenantRouter>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(registry);
         ArgumentNullException.ThrowIfNull(credentials);
         _registry = registry;
         _credentials = credentials;
+        _logger = logger;
     }
 
     /// <summary>
@@ -83,7 +87,7 @@ public sealed class TenantRouter
             {
                 command.CommandText = """
                     SELECT tenant_id, login_code_normalized, status, cluster_id, database_name,
-                           credential_ref, credential_version, revision, access_generation
+                           credential_ref, credential_version, revision, access_generation, tenant_kind
                     FROM registry.routing
                     WHERE login_code_normalized = @login_code_normalized
                     """;
@@ -96,7 +100,7 @@ public sealed class TenantRouter
             {
                 command.CommandText = """
                     SELECT tenant_id, login_code_normalized, status, cluster_id, database_name,
-                           credential_ref, credential_version, revision, access_generation
+                           credential_ref, credential_version, revision, access_generation, tenant_kind
                     FROM registry.routing
                     WHERE tenant_id = @tenant_id
                     """;
@@ -123,7 +127,8 @@ public sealed class TenantRouter
                     CredentialRef: reader.GetString(5),
                     CredentialVersion: reader.GetInt64(6),
                     Revision: reader.GetInt64(7),
-                    AccessGeneration: reader.GetInt64(8));
+                    AccessGeneration: reader.GetInt64(8),
+                    TenantKind: reader.GetString(9));
             }
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
@@ -174,7 +179,8 @@ public sealed class TenantRouter
             throw new TenantNotActiveException("Tenant is not active.", row.TenantId, row.Status);
         }
 
-        if (string.IsNullOrWhiteSpace(row.ClusterId)
+        if (row.TenantKind is not ("Production" or "Trial" or "Training" or "Demo")
+            || string.IsNullOrWhiteSpace(row.ClusterId)
             || string.IsNullOrWhiteSpace(row.DatabaseName)
             || string.IsNullOrWhiteSpace(row.CredentialRef)
             || row.CredentialVersion < 1
@@ -248,7 +254,7 @@ public sealed class TenantRouter
                 AccessGeneration: row.AccessGeneration,
                 Revision: row.Revision,
                 CredentialVersion: row.CredentialVersion,
-                DataSource: tenantSource);
+                DataSource: tenantSource) { TenantKind = row.TenantKind };
         }
         catch (Exception ex)
         {
@@ -258,6 +264,8 @@ public sealed class TenantRouter
             {
                 throw;
             }
+            // Driver exceptions may include credentials or physical database names.
+            ReportFailure(row.TenantId, "connection");
             throw new TenantDestinationVerificationException(DestinationUnverifiedMessage, row.TenantId);
         }
     }
@@ -267,7 +275,7 @@ public sealed class TenantRouter
                ARRAY(SELECT "MigrationId" FROM public."__EFMigrationsHistory")
         """, connection);
 
-    private static void VerifyConnection(NpgsqlConnection connection, RoutingRow row)
+    private void VerifyConnection(NpgsqlConnection connection, RoutingRow row)
     {
         using var command = IdentityProbe(connection);
         using var reader = command.ExecuteReader();
@@ -277,7 +285,7 @@ public sealed class TenantRouter
         }
     }
 
-    private static async Task VerifyConnectionAsync(NpgsqlConnection connection, RoutingRow row, CancellationToken ct)
+    private async Task VerifyConnectionAsync(NpgsqlConnection connection, RoutingRow row, CancellationToken ct)
     {
         await using var command = IdentityProbe(connection);
         await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
@@ -287,14 +295,34 @@ public sealed class TenantRouter
         }
     }
 
-    private static bool Matches(NpgsqlDataReader reader, RoutingRow row)
+    [LoggerMessage(18, LogLevel.Warning, "Tenant destination check failed for {TenantId} ({Reason})")]
+    private static partial void DestinationFailed(ILogger logger, Guid tenantId, string reason);
+
+    private void ReportFailure(Guid tenantId, string reason)
+    {
+        if (_logger is not null)
+        {
+            DestinationFailed(_logger, tenantId, reason);
+        }
+    }
+
+    private bool Matches(NpgsqlDataReader reader, RoutingRow row)
     {
         Guid[] identities = reader.GetFieldValue<Guid[]>(1);
         string[] migrations = reader.GetFieldValue<string[]>(2);
-        return string.Equals(reader.GetString(0), row.DatabaseName, StringComparison.Ordinal)
-            && identities.Length == 1 && identities[0] == row.TenantId
-            && migrations.Length > 0 && migrations.Length == ExpectedPostgreSqlMigrationIds.Count
-            && ExpectedPostgreSqlMigrationIds.SetEquals(migrations);
+        if (!string.Equals(reader.GetString(0), row.DatabaseName, StringComparison.Ordinal)
+            || identities.Length != 1 || identities[0] != row.TenantId)
+        {
+            ReportFailure(row.TenantId, "identity");
+            return false;
+        }
+        if (migrations.Length == 0 || migrations.Length != ExpectedPostgreSqlMigrationIds.Count
+            || !ExpectedPostgreSqlMigrationIds.SetEquals(migrations))
+        {
+            ReportFailure(row.TenantId, "schema");
+            return false;
+        }
+        return true;
     }
 
     private static async Task DisposeDataSourceAsync(NpgsqlDataSource source)
@@ -341,5 +369,6 @@ public sealed class TenantRouter
         string CredentialRef,
         long CredentialVersion,
         long Revision,
-        long AccessGeneration);
+        long AccessGeneration,
+        string TenantKind);
 }

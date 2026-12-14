@@ -1,7 +1,6 @@
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
-using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -44,17 +43,9 @@ public sealed class TenantDraftAccessTests : IAsyncDisposable
             await source.DisposeAsync();
         }
 
-        SqliteConnection.ClearAllPools();
-        try
+        if (Directory.Exists(_testDir))
         {
-            if (Directory.Exists(_testDir))
-            {
-                Directory.Delete(_testDir, recursive: true);
-            }
-        }
-        catch (IOException)
-        {
-            // Best-effort cleanup of the isolated temp directory.
+            Directory.Delete(_testDir, recursive: true);
         }
     }
 
@@ -121,6 +112,7 @@ public sealed class TenantDraftAccessTests : IAsyncDisposable
         DraftReceipt? receipt)
     {
         var services = new ServiceCollection();
+        services.AddLogging();
         if (tenant is not null)
         {
             services.AddSingleton<TenantOperationScope>(_scope);
@@ -149,7 +141,9 @@ public sealed class TenantDraftAccessTests : IAsyncDisposable
         }
 
         // Execute the result into the response body and parse the JSON envelope.
-        var responseHttp = new DefaultHttpContext();
+        var responseHttp = new DefaultHttpContext { RequestServices = provider };
+        await using var responseBody = new MemoryStream();
+        responseHttp.Response.Body = responseBody;
         await result.ExecuteAsync(responseHttp);
         Assert.Equal(StatusCodes.Status200OK, responseHttp.Response.StatusCode);
         if (responseHttp.Response.Body.CanSeek)
@@ -190,10 +184,11 @@ public sealed class TenantDraftAccessTests : IAsyncDisposable
 
     private async Task<IDbContextFactory<ServerOperationalDbContext>> CreateFactoryAsync(string suffix)
     {
+        Pencil2.Infrastructure.Encryption.SqliteConnectionFactory.EnsureInitialized();
         Directory.CreateDirectory(_testDir);
         string dbPath = Path.Combine(_testDir, $"operational-{suffix}.db");
         var options = new DbContextOptionsBuilder<ServerOperationalDbContext>()
-            .UseSqlite($"Data Source={dbPath};Default Timeout=30")
+                .UseSqlite($"Data Source={dbPath};Default Timeout=30;Pooling=False")
             .Options;
         var factory = new TestDbContextFactory(options);
         await using ServerOperationalDbContext db = await factory.CreateDbContextAsync();

@@ -59,7 +59,7 @@ public sealed class TenantDocumentIsolationTests
     [Theory]
     [InlineData(true, false, true)]   // pinned A, current A
     [InlineData(true, true, false)]   // pinned A, current B
-    [InlineData(false, true, true)]   // unpinned (single mode), current B: legacy pass
+    [InlineData(false, true, false)]  // unpinned data cannot enter a tenant session
     public void GuardMatchesPinnedSchoolOnly(bool pinned, bool currentIsOther, bool expected)
     {
         SchoolSessionIdentity? pin = pinned ? SchoolA : null;
@@ -70,6 +70,8 @@ public sealed class TenantDocumentIsolationTests
     [Fact]
     public void GuardRefusesPinnedCaptureWhenSessionEnded()
     {
+        Assert.True(DocumentTenantGuard.IsCurrent(null, null, null));
+        Assert.False(DocumentTenantGuard.IsCurrent(SchoolB, PinnedBranding("أ", SchoolA), SchoolB));
         Assert.False(DocumentTenantGuard.IsCurrent(SchoolA, branding: null, current: null));
         Assert.False(DocumentTenantGuard.IsCurrent(
             pinned: null, PinnedBranding("أ", SchoolA), current: SchoolB));
@@ -217,6 +219,22 @@ public sealed class TenantDocumentIsolationTests
         Assert.Null(renderer.LastData);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task T15SwitchDuringRenderingDiscardsTheResult(bool export)
+    {
+        SchoolSessionIdentity active = SchoolA;
+        var renderer = new StubRenderer { OnRender = () => active = SchoolB };
+        var service = new PrintPreviewService(renderer, new StubIdentityStore(Identity("أ")),
+            new RecordingErrorSink(), currentSchool: () => active);
+        PrintPreviewOutcome outcome = export
+            ? await service.ExportPdfAsync(PrintRequest())
+            : await service.PreviewAsync(PrintRequest());
+        Assert.False(outcome.Ok);
+        Assert.Equal(DocumentTenantGuard.TenantChangedMessage, outcome.Error);
+    }
+
     [Fact]
     public async Task T15PrintPreviewStampsSchoolPinWhenStable()
     {
@@ -265,7 +283,8 @@ public sealed class TenantDocumentIsolationTests
         Assert.NotNull(subscription);
 
         CancellationToken lifetime = LifetimeToken(subscription);
-        await Task.Delay(800);
+        TaskCompletionSource stopped = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        using CancellationTokenRegistration registration = lifetime.Register(() => stopped.TrySetResult());
         Assert.False(lifetime.IsCancellationRequested);
 
         // Same token, cycle and year: only the school identity changes, so the
@@ -274,11 +293,7 @@ public sealed class TenantDocumentIsolationTests
         session.SyncDestination(CycleCodes.Collegial, "2026/2027");
         Assert.Equal(SchoolB, session.SessionInfo?.School);
 
-        DateTime deadline = DateTime.UtcNow.AddSeconds(6);
-        while (!lifetime.IsCancellationRequested && DateTime.UtcNow < deadline)
-        {
-            await Task.Delay(100);
-        }
+        await stopped.Task.WaitAsync(TimeSpan.FromSeconds(6));
 
         Assert.True(lifetime.IsCancellationRequested,
             "The subscription following the previous school should have stopped after the switch.");
@@ -354,16 +369,19 @@ public sealed class TenantDocumentIsolationTests
 
     private sealed class StubRenderer : IReportRenderer
     {
+        public Action? OnRender { get; init; }
         public ReportData? LastData { get; private set; }
 
         public Task<byte[]> RenderPdfAsync(ReportData data, CancellationToken ct = default)
         {
+            OnRender?.Invoke();
             LastData = data;
             return Task.FromResult(new byte[] { 0x25, 0x50, 0x44, 0x46 });
         }
 
         public Task<byte[]> RenderPreviewAsync(ReportData data, int maxPages, CancellationToken ct = default)
         {
+            OnRender?.Invoke();
             LastData = data;
             return Task.FromResult(new byte[] { 0x25, 0x50 });
         }

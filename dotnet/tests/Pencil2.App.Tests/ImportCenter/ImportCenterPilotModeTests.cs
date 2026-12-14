@@ -133,8 +133,11 @@ public sealed class ImportCenterPilotModeTests
         Assert.Equal("upload-1", gateway.RecordedMassarCommits[1].Request.UploadId);
     }
 
-    [Fact]
-    public async Task PilotMassarRosterPreviewRequiresConfirmationOnInstitutionMismatchWarning()
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task PilotMassarRosterPreviewRequiresConfirmationOnInstitutionMismatchWarning(bool tenant, bool mismatch)
     {
         StubPilotClient stub = new() { Role = Roles.Directeur };
         Uri server = new("https://staging.example.test/");
@@ -165,6 +168,16 @@ public sealed class ImportCenterPilotModeTests
             Warnings: [new MassarRosterPreviewIssue(0, ImportErrorCodes.InstitutionCodeMismatch, "OTHER != 12345X")],
             Scope: new MassarRosterPreviewScope(2, ["1AC-1"], []));
 
+        if (tenant)
+        {
+            warningPreview = warningPreview with
+            {
+                DestinationSchoolName = "مدرسة ب",
+                DestinationSchoolCode = "DEMO-B",
+                Warnings = mismatch ? warningPreview.Warnings : [],
+                WarningCount = mismatch ? 1 : 0,
+            };
+        }
         FakeImportCenterPilotGateway gateway = new();
         using PilotMassarRosterPreviewViewModel vm = new(
             new FakePilotPreviewClient(warningPreview),
@@ -182,6 +195,16 @@ public sealed class ImportCenterPilotModeTests
         Assert.False(vm.CanCommit);
 
         vm.ChangesConfirmed = true;
+        if (tenant)
+        {
+            Assert.Contains("DEMO-B", vm.ConfirmationText, StringComparison.Ordinal);
+            if (mismatch)
+            {
+                Assert.False(vm.CanCommit);
+                Assert.Empty(gateway.RecordedMassarCommits);
+                return;
+            }
+        }
         Assert.True(vm.CanCommit);
 
         await ((IAsyncRelayCommand)vm.CommitCommand).ExecuteAsync(null);
