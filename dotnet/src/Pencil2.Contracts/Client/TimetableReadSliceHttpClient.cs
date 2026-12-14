@@ -90,7 +90,8 @@ public sealed class TimetableReadSliceHttpClient : ITimetableReadSliceClient
             scope.CycleCode,
             scope.SchoolYear,
             scope.AppVersion,
-            operationId: null);
+            operationId: null,
+            scope.SchoolCode);
 
     private void ObserveConfigVersion(HttpResponseMessage response) =>
         _configVersions.Observe(response, version => ConfigVersionChanged?.Invoke(version));

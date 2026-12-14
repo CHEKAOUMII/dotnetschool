@@ -1,6 +1,7 @@
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using Pencil2.Application.Auth;
+using Pencil2.Contracts;
 using Pencil2.Domain.Common;
 using Serilog;
 
@@ -13,15 +14,26 @@ public sealed class DocumentOutputService : ObservableObject, IDocumentOutputSer
     internal const int MaxInputCharacters = 400_000;
     private readonly SessionContext _sessionContext;
     private readonly ISessionSwitchGate? _switchGate;
+    private readonly Func<SchoolSessionIdentity?>? _currentSchool;
     private readonly List<PendingStageCleanup> _pendingCleanup = [];
     private PdfPreviewView? _preview;
     private bool _isPreviewVisible;
     private long _ownerGeneration;
 
-    public DocumentOutputService(SessionContext sessionContext, ISessionSwitchGate? switchGate = null)
+    /// <param name="currentSchool">
+    /// Optional active-session school identity source (wave-3 batch 08). When
+    /// supplied, a preview request pinned to another school is refused at
+    /// admission and any open preview from that school is closed (T15). Null
+    /// preserves the single-school behavior (generation-based closing only).
+    /// </param>
+    public DocumentOutputService(
+        SessionContext sessionContext,
+        ISessionSwitchGate? switchGate = null,
+        Func<SchoolSessionIdentity?>? currentSchool = null)
     {
         _sessionContext = sessionContext;
         _switchGate = switchGate;
+        _currentSchool = currentSchool;
         _sessionContext.Changed += OwnerChanged;
     }
 
@@ -51,6 +63,16 @@ public sealed class DocumentOutputService : ObservableObject, IDocumentOutputSer
         if (!app.Dispatcher.CheckAccess())
         {
             return await app.Dispatcher.InvokeAsync(() => TryOpenPreviewAsync(request, cancellationToken)).Task.Unwrap().ConfigureAwait(false);
+        }
+
+        // Tenant admission (T15): a request captured under another school (or
+        // under a session that has since ended) is never opened, even when no
+        // preview is currently shown; an open preview from that school closes.
+        if (_currentSchool is not null
+            && !DocumentTenantGuard.IsCurrent(request.Metadata, _currentSchool()))
+        {
+            _preview?.BeginClose();
+            return PreviewAdmission.Cancelled;
         }
         if (_preview is { } existing)
         {

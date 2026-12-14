@@ -206,6 +206,7 @@ public sealed class TeachersStaffAttendanceScreenGateway : ITeachersStaffAttenda
         }
 
         screen.SessionToken = pilot.SessionToken;
+        screen.SchoolCode = pilot.SchoolCode;
         screen.ActiveCycleCode = pilot.ActiveCycleCode;
         screen.SelectedSchoolYear = pilot.SelectedSchoolYear;
         screen.AppVersion = pilot.AppVersion;

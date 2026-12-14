@@ -491,7 +491,8 @@ public sealed class GradeStoreHttpClient : IGradeStoreHttpClient
             scope.CycleCode,
             scope.SchoolYear,
             scope.AppVersion,
-            operationId);
+            operationId,
+            scope.SchoolCode);
 
     private void ObserveConfigVersion(HttpResponseMessage response) =>
         _configVersions.Observe(response, configVersionChanged: null);

@@ -347,7 +347,10 @@ public sealed class PilotStudentProfileFullGateway : IDisposable
             requestScope.Token,
             activeCycle,
             selectedYear,
-            appVersion);
+            appVersion)
+        {
+            SchoolCode = requestScope.SchoolCode,
+        };
         return (GetClient(), callScope);
     }
 

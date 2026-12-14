@@ -19,7 +19,7 @@ using Xunit;
 
 namespace Pencil2.Server.Tests.MultiSchool;
 
-public sealed class HostTests
+public sealed partial class HostTests
 {
     private const string NameA = "أحمد التجريبي";
     private const string NameB = "سلمى التجريبية";

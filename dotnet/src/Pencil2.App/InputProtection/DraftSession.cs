@@ -21,6 +21,10 @@ internal sealed class DraftSession<T>(
     {
         var scope = PilotAcademicScope.Capture(pilot, target.Year, target.Cycle);
         long? user = pilot.SessionInfo?.UserId;
+        // T14: pin the school at open time. A draft issued for another tenant
+        // (Institution != pinned TenantId) must never restore here, even when the
+        // user id and target collide across schools on the same workstation.
+        SchoolSessionIdentity? school = pilot.SessionInfo?.School;
         bool Current() => pilot.IsCurrentDraftScope(scope, user);
         async Task<DraftAccessResponse> Authorize(DraftReceipt? receipt, CancellationToken ct)
         {
@@ -28,6 +32,10 @@ internal sealed class DraftSession<T>(
             var result = await pilot.ExecuteAsync(scope,
                 (client, token) => client.GetDraftAccessAsync(new(target, receipt), token), ct);
             if (result.UserId != user) { throw new InvalidDataException(); }
+            if (school is not null && !InstitutionMatches(result.Institution, school.TenantId))
+            {
+                throw new InvalidDataException();
+            }
             return result;
         }
 
@@ -35,6 +43,9 @@ internal sealed class DraftSession<T>(
             pilot.DraftDirectory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
                 "Pencil2", "Drafts"), clock);
     }
+
+    private static bool InstitutionMatches(string? institution, Guid tenantId) =>
+        Guid.TryParse(institution, out Guid parsed) && parsed == tenantId;
 
     private DraftFile<T>? _file;
     private long _revision;

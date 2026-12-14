@@ -29,6 +29,7 @@ public partial class LoginWindow : Window, IDisposable
         _viewModel.PasswordChangeRequired += OnPasswordChangeRequired;
         _viewModel.PasswordChangeFailed += OnPasswordChangeFailed;
         ServerUrlBox.Text = _viewModel.ServerUrl;
+        SchoolCodeBox.Text = _viewModel.SchoolCode;
         // Locked production builds: the authorized origin cannot be edited in the field.
         ServerUrlBox.IsReadOnly = _viewModel.IsServerUrlLocked;
         UserBox.Text = _viewModel.Username;
@@ -38,6 +39,12 @@ public partial class LoginWindow : Window, IDisposable
             if (_viewModel.IsPilotMode && string.IsNullOrWhiteSpace(ServerUrlBox.Text))
             {
                 ServerUrlBox.Focus();
+                return;
+            }
+
+            if (_viewModel.IsSchoolCodeVisible && string.IsNullOrWhiteSpace(SchoolCodeBox.Text))
+            {
+                SchoolCodeBox.Focus();
                 return;
             }
 
@@ -70,6 +77,7 @@ public partial class LoginWindow : Window, IDisposable
     private async void Login_Click(object sender, RoutedEventArgs e)
     {
         _viewModel.ServerUrl = ServerUrlBox.Text;
+        _viewModel.SchoolCode = SchoolCodeBox.Text;
         _viewModel.Username = UserBox.Text;
         LoginButton.IsEnabled = false;
         // Clear the password control immediately after reading it, not only on failure.

@@ -1,3 +1,4 @@
+using Pencil2.Server;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -76,47 +77,7 @@ switch (dbOptions.Provider)
 builder.Services.TryAddSingleton<ISchoolCalendar>(sp => new SchoolCalendar(
     () => sp.GetRequiredService<ISchoolYearCalendarRepository>(),
     sp.GetService<TimeProvider>()));
-builder.Services.AddSingleton<IHolidayProvider, DatabaseHolidayProvider>();
-
-builder.Services.AddSingleton<ServerRequestContextAccessor>();
-builder.Services.AddSingleton<ServerActorProvider>();
-builder.Services.AddSingleton<IActorProvider>(sp => sp.GetRequiredService<ServerActorProvider>());
-builder.Services.AddSingleton<ICorrectionSession>(sp => sp.GetRequiredService<ServerActorProvider>());
-
-builder.Services.AddTransient<IAcademicWriteGuard>(sp => new AcademicWriteGuard(
-    sp.GetRequiredService<IActorProvider>(),
-    sp.GetRequiredService<ISchoolCalendar>(),
-    sp.GetService<TimeProvider>()));
-builder.Services.AddTransient<AcademicWriteGuard>(sp => new AcademicWriteGuard(
-    sp.GetRequiredService<IActorProvider>(),
-    sp.GetRequiredService<ISchoolCalendar>(),
-    sp.GetService<TimeProvider>()));
-builder.Services.AddTransient<IAbsenceCorrectionStore, EfAbsenceCorrectionStore>();
-builder.Services.AddTransient<AbsenceService>();
-builder.Services.AddTransient<StudentQueryService>();
-builder.Services.AddTransient<IStudentTransferOperations, StudentTransferService>();
-builder.Services.AddTransient<ISchoolFileCorrespondence, SchoolFileCorrespondenceService>();
-builder.Services.AddSingleton<Pencil2.Application.Staff.ISchoolYearProvider, InspectorEndpoints.SelectedSchoolYearProvider>();
-builder.Services.AddTransient<Pencil2.Application.Staff.IInspectorService, Pencil2.Application.Staff.InspectorService>();
-builder.Services.AddTransient<ISectionLevelProvider, SectionLevelProvider>();
-builder.Services.AddTransient<IStudentListPageStore, EfStudentListPageStore>();
-builder.Services.AddTransient<StudentAgeRiskQueryService>();
-builder.Services.AddTransient<IStudentAgeRiskQueryService>(sp => sp.GetRequiredService<StudentAgeRiskQueryService>());
-builder.Services.AddTransient<LevelAgePolicyService>();
-builder.Services.AddTransient<RosterArchiveService>();
-builder.Services.AddTransient<IStudentListQueryService>(sp => new StudentListQueryService(
-    sp.GetRequiredService<StudentQueryService>(),
-    sp.GetRequiredService<IActorProvider>(),
-    sp.GetRequiredService<ISectionLevelProvider>(),
-    sp.GetRequiredService<IStudentListPageStore>(),
-    sp.GetRequiredService<IStudentAgeRiskQueryService>()));
-builder.Services.AddTransient<SettingsMinService>();
-builder.Services.AddTransient<UserAdminService>();
-builder.Services.AddTransient<IUserAdminOperations>(sp => sp.GetRequiredService<UserAdminService>());
-builder.Services.AddTransient<Pencil2.Application.Issuance.ICalculationIssuanceStore, Pencil2.Infrastructure.Repositories.EfCalculationIssuanceStore>();
-builder.Services.AddTransient<ISchoolIdentityService, SchoolIdentityService>();
-builder.Services.AddSingleton<ISchoolIdentityImageNormalizer, ServerSchoolIdentityImageNormalizer>();
-builder.Services.AddTransient<SchoolCalendarService>();
+builder.Services.AddSchoolServices();
 
 builder.Services.AddPencil2ServerOperationalPersistence(dbOptions);
 builder.Services.AddSingleton<IImportLeaseManager, DbImportLeaseManager>();

@@ -5,7 +5,11 @@ public sealed record TimetableRedistributionCallScope(
     string? SessionToken,
     string? CycleCode,
     string? SchoolYear,
-    string AppVersion);
+    string AppVersion)
+{
+    /// <summary>Normalized tenant login code (<c>X-School-Code</c>); null in single-school mode.</summary>
+    public string? SchoolCode { get; init; }
+}
 
 /// <summary>
 /// Single-round-trip redistribution workspace payload scoped to the active education cycle

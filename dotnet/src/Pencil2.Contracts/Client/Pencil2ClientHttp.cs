@@ -16,10 +16,12 @@ internal static class Pencil2ClientHttp
         string? cycleCode,
         string? schoolYear,
         string? appVersion,
-        string? operationId)
+        string? operationId,
+        string? schoolCode = null)
     {
         HttpRequestMessage request = new(method, new Uri(relativePath.TrimStart('/'), UriKind.Relative));
         AttachOptionalHeader(request, Pencil2HttpHeaders.SessionToken, sessionToken);
+        AttachOptionalHeader(request, Pencil2HttpHeaders.SchoolCode, schoolCode);
         AttachOptionalHeader(request, Pencil2HttpHeaders.CycleCode, cycleCode);
         AttachOptionalHeader(request, Pencil2HttpHeaders.SchoolYear, schoolYear);
         AttachOptionalHeader(request, Pencil2HttpHeaders.AppVersion, appVersion);
@@ -66,7 +68,8 @@ internal static class Pencil2ClientHttp
                         code,
                         message,
                         apiError.FailureKind,
-                        apiError.TraceId);
+                        apiError.TraceId,
+                        passwordChangeReference: apiError.PasswordChangeReference);
                     enrichApiError?.Invoke(apiException, rawBody);
                     return apiException;
                 }

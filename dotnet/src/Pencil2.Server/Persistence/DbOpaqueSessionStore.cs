@@ -81,6 +81,18 @@ public sealed class DbOpaqueSessionStore(
         string absoluteText = FormatUtc(absoluteExpiresAtUtc);
         string slidingText = FormatUtc(slidingExpiresAtUtc);
 
+        // Multi-school mode: bind the session to the routed tenant and the registry
+        // access generation observed now. Outside a tenant operation this fails
+        // closed (the tenant factory would refuse the context anyway).
+        Guid? boundTenantId = null;
+        long? boundAccessGeneration = null;
+        if (tenant is not null)
+        {
+            TenantDestination destination = tenant.RequireCurrent();
+            boundTenantId = destination.TenantId;
+            boundAccessGeneration = destination.AccessGeneration;
+        }
+
         bool enlisted = _ambient?.HasActiveUnit == true;
         await using ServerOperationalDbContext db = enlisted
             ? await CreateEnlistedContextAsync(ct).ConfigureAwait(false)
@@ -107,6 +119,8 @@ public sealed class DbOpaqueSessionStore(
             CreatedAtUtc = nowText,
             AbsoluteExpiresAtUtc = absoluteText,
             SlidingExpiresAtUtc = slidingText,
+            TenantId = boundTenantId,
+            AccessGeneration = boundAccessGeneration,
         };
 
         db.Sessions.Add(row);
@@ -126,7 +140,11 @@ public sealed class DbOpaqueSessionStore(
             LoginGeneration: generation,
             CreatedAtUtc: now,
             AbsoluteExpiresAtUtc: absoluteExpiresAtUtc,
-            SlidingExpiresAtUtc: slidingExpiresAtUtc);
+            SlidingExpiresAtUtc: slidingExpiresAtUtc)
+        {
+            TenantId = boundTenantId,
+            AccessGeneration = boundAccessGeneration,
+        };
 
         return (rawToken, record);
     }
@@ -155,7 +173,9 @@ public sealed class DbOpaqueSessionStore(
             .FirstOrDefaultAsync(x => x.TokenHash == tokenHash, ct)
             .ConfigureAwait(false);
 
-        if (existing is null)
+        var currentSchool = tenant?.RequireCurrent();
+        if (existing is null || existing.TenantId != currentSchool?.TenantId
+            || existing.AccessGeneration != currentSchool?.AccessGeneration)
         {
             return null;
         }
@@ -246,7 +266,11 @@ public sealed class DbOpaqueSessionStore(
             LoginGeneration: existing.LoginGeneration,
             CreatedAtUtc: createdAtUtc,
             AbsoluteExpiresAtUtc: absoluteExpiresAtUtc,
-            SlidingExpiresAtUtc: effectiveSliding);
+            SlidingExpiresAtUtc: effectiveSliding)
+        {
+            TenantId = existing.TenantId,
+            AccessGeneration = existing.AccessGeneration,
+        };
     }
 
     public async Task RevokeAsync(string rawToken, CancellationToken ct = default)

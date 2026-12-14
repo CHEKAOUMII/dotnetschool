@@ -1,9 +1,11 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Pencil2.Application.Auth;
 using Pencil2.Contracts;
 using Pencil2.Domain.Calendar;
+using Pencil2.Infrastructure.Data;
 using Pencil2.Server.Persistence;
 using Pencil2.Server.Security;
 
@@ -65,11 +67,35 @@ internal static class DraftAccessEndpoint
             operation = "absences.daily-save";
         }
 
-        // Single-institution deployments only. No URL, editable school name or workstation fallback.
+        // The draft key is bound to one institution. In multi-school hosting that
+        // institution is the verified tenant of the current operation, never a
+        // shared server setting or anything client-supplied, so a draft key minted
+        // for school A cannot open (or match receipts in) school B. Single-school
+        // hosting keeps the configured institution exactly as before.
         var options = configuration.GetSection("InputProtection");
+        TenantOperationScope? tenantScope = http.RequestServices.GetService<TenantOperationScope>();
+        Guid institution;
+        if (tenantScope is not null)
+        {
+            TenantDestination destination;
+            try
+            {
+                destination = tenantScope.RequireCurrent();
+            }
+            catch (InvalidOperationException)
+            {
+                return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+            }
+
+            institution = destination.TenantId;
+        }
+        else if (!Guid.TryParse(options["InstitutionId"], out institution) || institution == Guid.Empty)
+        {
+            return Results.NotFound();
+        }
+
         if (!options.GetValue<bool>("Enabled:" + target.Page)
             || !Guid.TryParse(options["DeploymentId"], out var deployment) || deployment == Guid.Empty
-            || !Guid.TryParse(options["InstitutionId"], out var institution) || institution == Guid.Empty
             || options["MasterKey"] is not { } secret)
         {
             return Results.NotFound();

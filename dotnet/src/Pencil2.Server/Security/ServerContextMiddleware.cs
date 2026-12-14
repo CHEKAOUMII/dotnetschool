@@ -8,6 +8,7 @@ using Pencil2.Contracts;
 using Pencil2.Domain.Identity;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Server.Reliability;
+using Pencil2.Server.Tenancy;
 
 namespace Pencil2.Server.Security;
 
@@ -40,13 +41,21 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
         bool isExempt = IsExemptRoute(context.Request.Path);
         bool hideConfigVersion = IsHealthRoute(context.Request.Path)
             && context.RequestServices.GetRequiredService<IHostEnvironment>().IsProduction();
-        TryStampVersionHeaders(context.Response, serverOptions, configVersion, isExempt, hideConfigVersion);
-
-        context.Response.OnStarting(() =>
+        TenantRequestBinding? tenantBinding = context.GetTenantBinding();
+        if (tenantBinding is null)
         {
             TryStampVersionHeaders(context.Response, serverOptions, configVersion, isExempt, hideConfigVersion);
-            return Task.CompletedTask;
-        });
+
+            context.Response.OnStarting(() =>
+            {
+                TryStampVersionHeaders(context.Response, serverOptions, configVersion, isExempt, hideConfigVersion);
+                return Task.CompletedTask;
+            });
+        }
+        else
+        {
+            context.Response.Headers[Pencil2HttpHeaders.AppMinVersion] = serverOptions.MinClientVersion;
+        }
 
         List<string> appVersions = ReadHeaderValues(context.Request.Headers, Pencil2HttpHeaders.AppVersion);
         foreach (string rawAppVersion in appVersions)
@@ -152,6 +161,23 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
 
         session = live.Session;
 
+        // The session row lives in the routed school's database, but its issuance
+        // binding must also match the live registry decision: a raised access
+        // generation (suspension, restore, destination switch) revokes it here.
+        if (tenantBinding is not null
+            && (session.TenantId != tenantBinding.TenantId
+                || session.AccessGeneration != tenantBinding.AccessGeneration))
+        {
+            await sessionStore.RevokeAsync(rawToken, context.RequestAborted).ConfigureAwait(false);
+            await WriteErrorAsync(
+                context,
+                StatusCodes.Status401Unauthorized,
+                "UNAUTHENTICATED",
+                "Session token is invalid or expired.")
+                .ConfigureAwait(false);
+            return;
+        }
+
         string? requestedCycle = ReadOptionalHeader(context.Request.Headers, Pencil2HttpHeaders.CycleCode);
         string? activeCycleCode;
         if (requestedCycle is not null)
@@ -184,6 +210,19 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
         ServerRequestContext requestContext = new(session, activeCycleCode, selectedSchoolYear, operationId);
         using IDisposable userScope = ambientCurrentUser.BeginScope(new RequestCurrentUser(session.UserId, session.UserName));
         using IDisposable requestScope = requestContextAccessor.BeginScope(requestContext);
+
+        if (tenantBinding is not null)
+        {
+            // Context and authorization are proven: capture this school's config
+            // version now and stamp the captured value when the response starts.
+            long capturedConfigVersion = configVersion.CurrentVersion;
+            context.Response.OnStarting(() =>
+            {
+                context.Response.Headers.TryAdd(Pencil2HttpHeaders.ConfigVersion,
+                    capturedConfigVersion.ToString(CultureInfo.InvariantCulture));
+                return Task.CompletedTask;
+            });
+        }
 
         await _next(context).ConfigureAwait(false);
     }

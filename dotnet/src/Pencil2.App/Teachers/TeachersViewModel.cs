@@ -1145,6 +1145,9 @@ public sealed partial class TeachersViewModel : PageViewModel, IPageActivation, 
             ResolveSelectionAsync = EnsureSelectionFreshAsync,
             CaptureSelection = CaptureDocumentSnapshot,
             IdentityStore = _identityStore,
+            // Tenant pin (wave-3 batch 08): refuse a preparation that
+            // straddles a school switch instead of mixing letterheads.
+            CurrentSchool = () => _pilotSession?.School,
             AttachBranding = static (snapshot, branding) => snapshot with { Branding = branding },
         }, ct);
 

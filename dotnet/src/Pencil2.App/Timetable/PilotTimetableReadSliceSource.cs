@@ -99,7 +99,10 @@ public sealed class PilotTimetableReadSliceSource : ITimetableReadSliceSource, I
             sessionToken,
             trimmedCycle,
             trimmedYear,
-            string.IsNullOrWhiteSpace(pilotClient.AppVersion) ? Pencil2.App.Services.ServerPilotOptions.ResolveClientAppVersion() : pilotClient.AppVersion);
+            string.IsNullOrWhiteSpace(pilotClient.AppVersion) ? Pencil2.App.Services.ServerPilotOptions.ResolveClientAppVersion() : pilotClient.AppVersion)
+        {
+            SchoolCode = pilotClient.SchoolCode,
+        };
 
         ITimetableReadSliceClient sliceClient = GetOrCreateSliceClient();
 

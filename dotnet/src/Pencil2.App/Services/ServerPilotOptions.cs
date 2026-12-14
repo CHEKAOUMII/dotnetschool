@@ -32,6 +32,15 @@ public sealed record ServerPilotOptions(
 {
     public bool OfficeRealtimeEnabled { get; init; }
 
+    /// <summary>
+    /// Opt-in multi-school routing (wave 3, batches 05–08). When <c>false</c> (default)
+    /// the desktop stays in preserved single-school mode: no school-code field, no
+    /// <c>X-School-Code</c> header, and the assembly app version is sent. When
+    /// <c>true</c>, login requires a normalized tenant login code and the client
+    /// sends the synthetic-pair app version (<see cref="Pencil2HttpHeaders.SyntheticTenantVersion"/>).
+    /// </summary>
+    public bool TenantRoutingEnabled { get; init; }
+
     public const string SectionName = "ServerPilot";
 
     private const bool InsecureLoopbackHttpSupported =
@@ -87,6 +96,7 @@ public sealed record ServerPilotOptions(
             idleLockMinutes)
         {
             OfficeRealtimeEnabled = section.GetValue("OfficeRealtimeEnabled", false),
+            TenantRoutingEnabled = section.GetValue("TenantRoutingEnabled", false),
         };
     }
 
@@ -211,6 +221,15 @@ public sealed record ServerPilotOptions(
 
         return true;
     }
+
+    /// <summary>
+    /// App version to declare in <c>X-App-Version</c>. The synthetic-pair version
+    /// (<c>0.3.0</c>) is sent only when tenant routing is explicitly opted in;
+    /// single-school mode keeps the assembly version.
+    /// </summary>
+    public string EffectiveClientAppVersion => TenantRoutingEnabled
+        ? Pencil2.Contracts.Pencil2HttpHeaders.SyntheticTenantVersion
+        : ResolveClientAppVersion();
 
     public static string ResolveClientAppVersion()
     {

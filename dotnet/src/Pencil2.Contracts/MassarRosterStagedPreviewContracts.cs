@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Pencil2.Contracts;
 
 /// <summary>
@@ -37,6 +39,20 @@ public sealed record MassarRosterStagedPreviewResponse(
 {
     /// <summary>The only outcome this endpoint returns on success.</summary>
     public const string PreviewOutcome = "preview";
+
+    /// <summary>
+    /// Multi-school hosting only: official code of the tenant destination this
+    /// preview was built for. Absent in single-school hosting.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DestinationSchoolCode { get; init; }
+
+    /// <summary>
+    /// Multi-school hosting only: display name of the tenant destination this
+    /// preview was built for. Absent in single-school hosting.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DestinationSchoolName { get; init; }
 }
 
 /// <summary>One validation or preflight finding from a Massar roster import preview.</summary>

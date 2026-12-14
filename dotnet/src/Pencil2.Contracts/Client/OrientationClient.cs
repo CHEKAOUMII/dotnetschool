@@ -123,7 +123,8 @@ public sealed class OrientationScreenHttpClient
             scope.CycleCode,
             scope.SchoolYear,
             scope.AppVersion,
-            operationId);
+            operationId,
+            scope.SchoolCode);
 
     private static void AppendOptionalQuery(StringBuilder builder, string key, string? value)
     {

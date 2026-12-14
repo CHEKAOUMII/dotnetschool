@@ -11,7 +11,11 @@ public sealed record StudentManagementCallScope(
     string? SessionToken,
     string? CycleCode,
     string? SchoolYear,
-    string? AppVersion = null);
+    string? AppVersion = null)
+{
+    /// <summary>Normalized tenant login code (<c>X-School-Code</c>); null in single-school mode.</summary>
+    public string? SchoolCode { get; init; }
+}
 
 // ---- students-register ----
 

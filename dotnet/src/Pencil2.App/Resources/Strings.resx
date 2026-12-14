@@ -764,6 +764,8 @@
   <data name="Pilot.LoginSubtitle" xml:space="preserve"><value>اتصال آمن عبر HTTPS بخادم PostgreSQL المركزي</value></data>
   <data name="Pilot.ServerUrlLabel" xml:space="preserve"><value>عنوان الخادم (HTTPS)</value></data>
   <data name="Pilot.UsernameAndPasswordRequired" xml:space="preserve"><value>أدخل اسم المستخدم وكلمة المرور.</value></data>
+  <data name="Pilot.SchoolCodeLabel" xml:space="preserve"><value>رمز المؤسسة</value></data>
+  <data name="Pilot.SchoolCodeInvalid" xml:space="preserve"><value>رمز المؤسسة مطلوب ويجب أن يتكون من حروف وأرقام وشرطات مفردة فقط.</value></data>
   <data name="Pilot.PasswordChangeUnsupported" xml:space="preserve"><value>تغيير كلمة المرور المؤقتة غير متاح بعد في الخادم التجريبي. تواصل مع المدير.</value></data>
   <data name="Pilot.Connection.Checking" xml:space="preserve"><value>جارٍ التحقق من الاتصال</value></data>
   <data name="Pilot.Connection.Connected" xml:space="preserve"><value>متصل بالخادم</value></data>

@@ -14,6 +14,9 @@ public sealed class ServerOptions
 
     public string MinClientVersion { get; set; } = "0.2.0";
 
+    public int TenantLoginLimit { get; set; } = 120;
+    public int TenantAccountLoginLimit { get; set; } = 10;
+
     public int SessionLifetimeHours { get; set; } = 12;
 
     public int SlidingExpirationMinutes { get; set; } = 60;

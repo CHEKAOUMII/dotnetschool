@@ -91,7 +91,10 @@ public sealed class PilotGradeSheetOverviewGateway : IGradeSheetOverviewClient, 
                     ? ServerPilotOptions.ResolveClientAppVersion()
                     : pilot.AppVersion.Trim();
                 GradeSheetOverviewCallScope request = new(
-                    destination.Token, destination.CycleCode, destination.SchoolYear, appVersion);
+                    destination.Token, destination.CycleCode, destination.SchoolYear, appVersion)
+                {
+                    SchoolCode = destination.SchoolCode,
+                };
                 T response = await send(requestClient, request, token).ConfigureAwait(false);
                 return (response, requestClient);
             },

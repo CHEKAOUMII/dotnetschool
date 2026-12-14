@@ -800,7 +800,10 @@ internal sealed class PilotGradeStoreGateway : IDisposable
             scope.Token,
             scope.CycleCode,
             scope.SchoolYear,
-            appVersion);
+            appVersion)
+        {
+            SchoolCode = scope.SchoolCode,
+        };
     }
 
     private static CorrectionPrepareRequest BuildPreparation(

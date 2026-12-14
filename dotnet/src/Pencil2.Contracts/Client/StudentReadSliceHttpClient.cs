@@ -26,6 +26,9 @@ public sealed class StudentReadSliceHttpClient
 
     public string? SelectedSchoolYear { get; set; }
 
+    /// <summary>Normalized tenant login code (<c>X-School-Code</c>); null in single-school mode.</summary>
+    public string? SchoolCode { get; set; }
+
     public string AppVersion { get; set; } = Pencil2HttpPilotClient.CurrentAppVersion;
 
     public Task<StudentDashboardSummaryResponse> GetDashboardSummaryAsync(
@@ -55,6 +58,7 @@ public sealed class StudentReadSliceHttpClient
     {
         using HttpRequestMessage request = new(HttpMethod.Get, new Uri(relativePath.TrimStart('/'), UriKind.Relative));
         Attach(request, Pencil2HttpHeaders.SessionToken, SessionToken);
+        Attach(request, Pencil2HttpHeaders.SchoolCode, SchoolCode);
         Attach(request, Pencil2HttpHeaders.CycleCode, ActiveCycleCode);
         Attach(request, Pencil2HttpHeaders.SchoolYear, SelectedSchoolYear);
         Attach(request, Pencil2HttpHeaders.AppVersion, AppVersion);
@@ -99,7 +103,7 @@ public sealed class StudentReadSliceHttpClient
                     string message = (int)response.StatusCode >= 500 || string.IsNullOrWhiteSpace(apiError.Message)
                         ? fallbackMessage
                         : apiError.Message;
-                    return new Pencil2ApiException(response.StatusCode, code, message, apiError.FailureKind, apiError.TraceId);
+                    return new Pencil2ApiException(response.StatusCode, code, message, apiError.FailureKind, apiError.TraceId, passwordChangeReference: apiError.PasswordChangeReference);
                 }
             }
             catch (JsonException)

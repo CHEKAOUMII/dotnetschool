@@ -26,6 +26,9 @@ public sealed record PilotMassarRosterPreviewScope(
     string SchoolYear,
     string AppVersion)
 {
+    /// <summary>Normalized tenant login code (<c>X-School-Code</c>); null in single-school mode.</summary>
+    public string? SchoolCode { get; init; }
+
     public string? InstitutionCode { get; init; }
     public string? InstitutionName { get; init; }
 }
@@ -131,7 +134,8 @@ public sealed class PilotMassarRosterPreviewClient : IPilotMassarRosterPreviewCl
             scope.CycleCode,
             scope.SchoolYear,
             scope.AppVersion,
-            operationId: null);
+            operationId: null,
+            scope.SchoolCode);
 
     private void ObserveConfigVersion(HttpResponseMessage response) =>
         _configVersions.Observe(response, version => ConfigVersionChanged?.Invoke(version));

@@ -14,6 +14,7 @@ using Pencil2.App.Services.Pilot;
 using Pencil2.Application.Auth;
 using Pencil2.Contracts;
 using Pencil2.Contracts.Client;
+using Pencil2.Contracts.Tenancy;
 
 namespace Pencil2.App.Startup;
 
@@ -34,9 +35,12 @@ public sealed class LoginViewModel : PageViewModel
     private readonly ILocalizer _localizer;
     private string _serverUrl = string.Empty;
     private string _username = string.Empty;
+    private string _schoolCode = string.Empty;
     private bool _rememberMe = true;
     private string? _errorMessage;
     private long _pendingUserId;
+    private string? _pendingSchoolCode;
+    private string? _pendingPasswordChangeReference;
 
     public LoginViewModel(
         LoginService? login,
@@ -90,6 +94,13 @@ public sealed class LoginViewModel : PageViewModel
                 Username = savedPilot.UserName;
                 RememberMe = true;
             }
+
+            // Legacy remembered files carry no code: the field stays empty and the
+            // user must enter the school code before tenant-routed sign-in (§1.5).
+            if (!string.IsNullOrWhiteSpace(savedPilot.SchoolCode))
+            {
+                SchoolCode = savedPilot.SchoolCode;
+            }
         }
         else
         {
@@ -101,6 +112,12 @@ public sealed class LoginViewModel : PageViewModel
             }
         }
     }
+
+    /// <summary>
+    /// Test seam: replaces the throwaway change-password transport. Null in
+    /// production (the pilot transport handler is used).
+    /// </summary>
+    internal Func<Uri, HttpClient>? PilotChangePasswordClientFactory { get; set; }
 
     public IAsyncRelayCommand<object?> LoginCommand { get; }
 
@@ -126,6 +143,30 @@ public sealed class LoginViewModel : PageViewModel
 
     public string ServerUrlLabel => _localizer.GetString("Pilot.ServerUrlLabel");
 
+    /// <summary>Tenant routing is opt-in; single mode hides the school field entirely.</summary>
+    public bool IsSchoolCodeVisible => IsPilotMode && _pilotSession!.Options.TenantRoutingEnabled;
+
+    public string SchoolCodeLabel => _localizer.GetString("Pilot.SchoolCodeLabel");
+
+    /// <summary>
+    /// School pinned at the login step for the forced password-change step (T05).
+    /// The change request always uses this value, never a later edit of the field.
+    /// </summary>
+    public string? PasswordChangeSchoolCode
+    {
+        get => _pendingSchoolCode;
+        private set
+        {
+            if (SetProperty(ref _pendingSchoolCode, value))
+            {
+                OnPropertyChanged(nameof(PasswordChangeSchoolLabel));
+            }
+        }
+    }
+
+    public string? PasswordChangeSchoolLabel =>
+        string.IsNullOrWhiteSpace(_pendingSchoolCode) ? null : _pendingSchoolCode;
+
     public bool IsServerUrlLocked => IsPilotMode && _pilotSession!.Options.SingleAuthorizedServerOrigin is not null;
 
     public string ServerUrl
@@ -138,6 +179,12 @@ public sealed class LoginViewModel : PageViewModel
     {
         get => _username;
         set => SetProperty(ref _username, value);
+    }
+
+    public string SchoolCode
+    {
+        get => _schoolCode;
+        set => SetProperty(ref _schoolCode, value);
     }
 
     public bool RememberMe
@@ -220,12 +267,41 @@ public sealed class LoginViewModel : PageViewModel
             return false;
         }
 
+        // T20 (client side): an invalid or missing school code is rejected before
+        // any network call, so no school database can be probed without routing.
+        string? normalizedSchoolCode = null;
+        if (_pilotSession!.Options.TenantRoutingEnabled)
+        {
+            try
+            {
+                normalizedSchoolCode = LoginCode.Normalize(SchoolCode);
+            }
+            catch (ArgumentException)
+            {
+                ErrorMessage = _localizer.GetString("Pilot.SchoolCodeInvalid");
+                LoginFailed?.Invoke();
+                return false;
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(SchoolCode))
+        {
+            try
+            {
+                normalizedSchoolCode = LoginCode.Normalize(SchoolCode);
+            }
+            catch (ArgumentException)
+            {
+                normalizedSchoolCode = null;
+            }
+        }
+
         try
         {
-            await _pilotSession.LoginAsync(serverUri!, trimmedUser, request.Password, ct).ConfigureAwait(true);
+            await _pilotSession.LoginAsync(serverUri!, trimmedUser, request.Password, normalizedSchoolCode, ct).ConfigureAwait(true);
             _rememberedPilot?.Save(
                 request.RememberMe ? serverUri!.AbsoluteUri : null,
-                request.RememberMe ? trimmedUser : null);
+                request.RememberMe ? trimmedUser : null,
+                request.RememberMe ? normalizedSchoolCode : null);
             ErrorMessage = null;
             LoginSucceeded?.Invoke();
             return true;
@@ -235,6 +311,11 @@ public sealed class LoginViewModel : PageViewModel
             LoginService.PasswordChangeRequiredCode,
             StringComparison.OrdinalIgnoreCase))
         {
+            // T05: pin the school (and the one-time reference) from THIS login
+            // attempt. Editing the code field afterwards cannot retarget the
+            // password change to another school.
+            PasswordChangeSchoolCode = normalizedSchoolCode;
+            _pendingPasswordChangeReference = apiEx.PasswordChangeReference;
             ErrorMessage = null;
             PasswordChangeRequired?.Invoke();
             return false;
@@ -280,6 +361,16 @@ public sealed class LoginViewModel : PageViewModel
                     return false;
                 }
 
+                // T05: always use the school pinned at login, never the current
+                // field value, and carry the one-time reference when issued.
+                string? pinnedSchoolCode = PasswordChangeSchoolCode;
+                if (_pilotSession!.Options.TenantRoutingEnabled && string.IsNullOrWhiteSpace(pinnedSchoolCode))
+                {
+                    ErrorMessage = _localizer.GetString("Pilot.SchoolCodeInvalid");
+                    PasswordChangeFailed?.Invoke();
+                    return false;
+                }
+
                 // The change response already carries the one usable session:
                 // hand it to the normal session setup instead of signing in again.
                 LoginResponse login = await ChangePilotPasswordAsync(
@@ -287,12 +378,18 @@ public sealed class LoginViewModel : PageViewModel
                     new ChangePasswordRequest(
                         userName,
                         request.CurrentPassword,
-                        request.NewPassword),
+                        request.NewPassword)
+                    {
+                        PasswordChangeReference = _pendingPasswordChangeReference,
+                    },
+                    pinnedSchoolCode,
                     ct).ConfigureAwait(true);
-                _pilotSession!.CompleteLoginAsync(serverUri!, login);
+                _pilotSession!.CompleteLoginAsync(serverUri!, login, pinnedSchoolCode);
                 _rememberedPilot?.Save(
                     RememberMe ? serverUri!.AbsoluteUri : null,
-                    RememberMe ? userName : null);
+                    RememberMe ? userName : null,
+                    RememberMe ? pinnedSchoolCode : null);
+                _pendingPasswordChangeReference = null;
                 ErrorMessage = null;
                 LoginSucceeded?.Invoke();
                 return true;
@@ -337,23 +434,31 @@ public sealed class LoginViewModel : PageViewModel
     private async Task<LoginResponse> ChangePilotPasswordAsync(
         Uri serverUri,
         ChangePasswordRequest request,
+        string? schoolCode,
         CancellationToken ct)
     {
-        using HttpClient httpClient = new(
-            PilotTransport.CreateHandler(_pilotSession!.Options))
-        {
-            BaseAddress = serverUri,
-            Timeout = TimeSpan.FromSeconds(_pilotSession!.Options.RequestTimeoutSeconds),
-        };
+        using HttpClient httpClient = PilotChangePasswordClientFactory?.Invoke(serverUri)
+            ?? new HttpClient(PilotTransport.CreateHandler(_pilotSession!.Options))
+            {
+                BaseAddress = serverUri,
+                Timeout = TimeSpan.FromSeconds(_pilotSession!.Options.RequestTimeoutSeconds),
+            };
         using HttpRequestMessage message = new(
             HttpMethod.Post,
             new Uri("api/v1/auth/change-password", UriKind.Relative))
         {
             Content = JsonContent.Create(request),
         };
+        if (!string.IsNullOrWhiteSpace(schoolCode))
+        {
+            message.Headers.TryAddWithoutValidation(
+                Pencil2HttpHeaders.SchoolCode,
+                schoolCode.Trim());
+        }
+
         message.Headers.TryAddWithoutValidation(
             Pencil2HttpHeaders.AppVersion,
-            ServerPilotOptions.ResolveClientAppVersion());
+            _pilotSession!.Options.EffectiveClientAppVersion);
 
         using HttpResponseMessage response = await httpClient
             .SendAsync(message, ct)
@@ -399,7 +504,8 @@ public sealed class LoginViewModel : PageViewModel
                         string.IsNullOrWhiteSpace(apiError.Code) ? fallbackCode : apiError.Code,
                         string.IsNullOrWhiteSpace(apiError.Message) ? fallbackMessage : apiError.Message,
                         apiError.FailureKind,
-                        apiError.TraceId);
+                        apiError.TraceId,
+                        passwordChangeReference: apiError.PasswordChangeReference);
                 }
             }
             catch (JsonException)

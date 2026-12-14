@@ -119,23 +119,29 @@ public static class Pencil2ServiceCollectionExtensions
         services.AddSingleton<IDbContextFactory<Pencil2DbContext>>(sp =>
         {
             AmbientCurrentUser ambientUser = sp.GetRequiredService<AmbientCurrentUser>();
+            var scope = sp.GetRequiredService<TenantOperationScope>();
             return new TenantPencil2DbContextFactory(
-                sp.GetRequiredService<TenantOperationScope>(),
+                scope,
                 sp.GetService<TimeProvider>(),
-                () => ambientUser);
+                () => ambientUser,
+                () => scope.RequireEntry().Calendar);
         });
-        // A process-wide calendar and the business repositories that depend on it are
-        // deliberately absent until their tenant-specific lifetimes are implemented.
         services.AddSingleton<AmbientDbScope>();
         services.AddTransient<IUnitOfWork, EfUnitOfWork>();
         return services;
     }
 
-    private static void RegisterSharedRepositoriesAndServices(IServiceCollection services)
+    public static void AddTenantAcademicData(this IServiceCollection services) =>
+        RegisterSharedRepositoriesAndServices(services, tenant: true);
+
+    private static void RegisterSharedRepositoriesAndServices(IServiceCollection services, bool tenant = false)
     {
-        services.AddSingleton(sp =>
-            new AmbientDbScope(sp.GetRequiredService<IDbContextFactory<Pencil2DbContext>>()));
-        services.AddTransient<IUnitOfWork, EfUnitOfWork>();
+        if (!tenant)
+        {
+            services.AddSingleton(sp =>
+                new AmbientDbScope(sp.GetRequiredService<IDbContextFactory<Pencil2DbContext>>()));
+            services.AddTransient<IUnitOfWork, EfUnitOfWork>();
+        }
         // Repositories are transient: they hold the singleton ambient scope and lease
         // a short-lived DbContext per operation, or the unit's context inside a unit;
         // the WPF host has no request scope.
@@ -196,10 +202,17 @@ public static class Pencil2ServiceCollectionExtensions
         services.AddTransient<ISettingsStore, EfSettingsStore>();
         services.AddTransient<ISchoolIdentityStore, EfSchoolIdentityStore>();
         services.AddTransient<ISchoolYearCalendarRepository, EfSchoolYearCalendarRepository>();
-        services.AddSingleton<ISchoolCalendar>(sp =>
-            new SchoolCalendar(
-                () => sp.GetRequiredService<ISchoolYearCalendarRepository>(),
-                sp.GetService<TimeProvider>()));
+        if (tenant)
+        {
+            services.AddSingleton<ISchoolCalendar, TenantSchoolCalendar>();
+        }
+        else
+        {
+            services.AddSingleton<ISchoolCalendar>(sp =>
+                new SchoolCalendar(
+                    () => sp.GetRequiredService<ISchoolYearCalendarRepository>(),
+                    sp.GetService<TimeProvider>()));
+        }
         services.AddTransient<EfUserCredentialStore>();
         services.AddTransient<IUserCredentialStore>(sp => sp.GetRequiredService<EfUserCredentialStore>());
         services.AddTransient<IUserAdminStore, EfUserAdminStore>();

@@ -114,7 +114,8 @@ public sealed class CorrespondenceReadHttpClient
             scope.CycleCode,
             scope.SchoolYear,
             scope.AppVersion,
-            operationId);
+            operationId,
+            scope.SchoolCode);
 
     private void ObserveConfigVersion(HttpResponseMessage response) =>
         _configVersions.Observe(response, version => ConfigVersionChanged?.Invoke(version));

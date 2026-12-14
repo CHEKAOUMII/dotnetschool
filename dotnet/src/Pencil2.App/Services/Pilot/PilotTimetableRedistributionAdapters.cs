@@ -353,7 +353,10 @@ public sealed class PilotTimetableRedistributionGateway : IPilotTimetableRedistr
             activeScope.Token,
             trimmedCycle,
             trimmedYear,
-            appVersion);
+            appVersion)
+        {
+            SchoolCode = activeScope.SchoolCode,
+        };
 
         return (activeScope, callScope, trimmedYear, trimmedCycle);
     }

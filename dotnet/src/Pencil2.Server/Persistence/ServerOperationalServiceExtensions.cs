@@ -98,6 +98,9 @@ public static class ServerOperationalServiceExtensions
         services.AddSingleton<IOpaqueSessionStore>(sp => sp.GetRequiredService<DbOpaqueSessionStore>());
         services.AddSingleton<IUserSessionRevocation>(sp => sp.GetRequiredService<DbOpaqueSessionStore>());
 
+        services.AddSingleton<DbPasswordChangeReferenceStore>();
+        services.AddSingleton<IPasswordChangeReferenceStore>(sp => sp.GetRequiredService<DbPasswordChangeReferenceStore>());
+
         services.AddSingleton<DbOperationIdempotencyStore>();
         services.AddSingleton<IOperationIdempotencyStore>(sp => sp.GetRequiredService<DbOperationIdempotencyStore>());
 

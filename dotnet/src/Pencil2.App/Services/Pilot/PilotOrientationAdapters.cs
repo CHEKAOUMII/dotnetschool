@@ -244,7 +244,10 @@ public sealed class PilotOrientationScreenGateway : IPilotOrientationScreenGatew
             pilot.SessionToken,
             pilot.ActiveCycleCode.Trim(),
             year,
-            appVersion));
+            appVersion)
+        {
+            SchoolCode = pilot.SchoolCode,
+        });
     }
 
     private OrientationScreenHttpClient GetClient()

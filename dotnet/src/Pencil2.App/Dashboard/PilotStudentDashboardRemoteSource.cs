@@ -77,6 +77,7 @@ public sealed class PilotStudentDashboardRemoteSource(PilotSessionState session)
             return new StudentReadSliceHttpClient(_http)
             {
                 SessionToken = pilot.SessionToken,
+                SchoolCode = pilot.SchoolCode,
                 ActiveCycleCode = pilot.ActiveCycleCode,
                 SelectedSchoolYear = pilot.SelectedSchoolYear,
                 AppVersion = string.IsNullOrWhiteSpace(pilot.AppVersion) ? Pencil2.App.Services.ServerPilotOptions.ResolveClientAppVersion() : pilot.AppVersion,

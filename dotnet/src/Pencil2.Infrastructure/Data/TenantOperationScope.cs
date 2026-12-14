@@ -242,6 +242,7 @@ public sealed class TenantOperationScope
         internal Guid OperationId { get; }
 
         internal TenantDestination Destination { get; }
+        internal Pencil2.Application.Calendar.ISchoolYearCalendarSnapshot? Calendar;
 
         internal bool IsRevoked => Volatile.Read(ref _revoked) != 0;
 

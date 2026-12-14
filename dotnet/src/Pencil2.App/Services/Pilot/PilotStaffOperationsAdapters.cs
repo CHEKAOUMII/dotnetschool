@@ -284,6 +284,7 @@ public sealed class StaffOperationsPilotGateway : IDisposable
         }
 
         client.SessionToken = pilot.SessionToken;
+        client.SchoolCode = pilot.SchoolCode;
         client.ActiveCycleCode = pilot.ActiveCycleCode;
         client.SelectedSchoolYear = pilot.SelectedSchoolYear;
         client.AppVersion = pilot.AppVersion;

@@ -1,21 +1,39 @@
 using System.Runtime.CompilerServices;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
-using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
 using Pencil2.Contracts;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Server.Security;
+using Pencil2.Server.Tenancy;
+using Pencil2.Server.Tenancy.Routing;
 
 namespace Pencil2.Server.Realtime;
 
+/// <summary>
+/// Office watch stream. Each tick delegates to <see cref="OfficeWatchGate"/>:
+/// in tenant mode the tenant pinned at subscribe time is re-resolved live, its
+/// access generation and destination must still match, and the session is
+/// validated inside that tenant's own database before any fingerprint leaves
+/// the server (T15–T17/T24). In single-school mode the gate preserves the
+/// original validate-then-read behavior with no school header involved.
+/// </summary>
 public sealed class OfficeRealtimeHub(
     IOpaqueSessionStore sessions,
     IDbContextFactory<Pencil2DbContext> database,
-    OfficeRevisionReader revisions) : Hub
+    OfficeRevisionReader revisions,
+    TenantRouter? tenantRouter = null,
+    TenantOperationScope? tenantScope = null) : Hub
 {
     private const string Watching = "watching";
     private static readonly TimeSpan CheckInterval = TimeSpan.FromMilliseconds(750);
+
+    private readonly OfficeWatchGate _gate = new(
+        sessions,
+        database,
+        revisions,
+        tenantRouter is null ? null : new OfficeWatchGate.TenantRouterAdapter(tenantRouter),
+        tenantScope);
 
     public async IAsyncEnumerable<bool> Watch(OfficeWatch target,
         [EnumeratorCancellation] CancellationToken cancellationToken)
@@ -40,13 +58,22 @@ public sealed class OfficeRealtimeHub(
                 throw new HubException("An academic context is required.");
             }
 
-            await RequireAccessAsync(token, cycle, page, cancellationToken);
+            string? loginCode = Context.Items.TryGetValue(TenantOfficeWatchPin.LoginCodeItemKey, out object? pinnedItem)
+                ? pinnedItem as string
+                : null;
+            if (loginCode is null
+                && TenantOfficeWatchPin.TryParseLoginCode(request.Headers, out string parsedLoginCode))
+            {
+                loginCode = parsedLoginCode;
+            }
+
+            TenantOfficeWatchPin? pin = null;
             string? observed = null;
             using var timer = new PeriodicTimer(CheckInterval);
             do
             {
-                string current = await revisions.ReadAsync(target, year, cycle, cancellationToken);
-                await RequireAccessAsync(token, cycle, page, cancellationToken);
+                (string current, pin) = await _gate.TickAsync(
+                    target, token, cycle, page, year, loginCode, pin, cancellationToken);
                 if (current != observed)
                 {
                     bool changed = observed is not null;
@@ -62,22 +89,6 @@ public sealed class OfficeRealtimeHub(
         }
     }
 
-    private async Task RequireAccessAsync(string token, string cycle, string page, CancellationToken ct)
-    {
-        OpaqueSessionRecord? session = await sessions.ValidateWithoutTouchAsync(token, ct);
-        if (session is not null)
-        {
-            var live = await ServerContextMiddleware.RefreshLiveAuthorizationAsync(database, session, ct);
-            if (live.Session is { } user && user.AllowedCycles.Contains(cycle, StringComparer.Ordinal)
-                && RoleCapabilities.CanViewPage(user.Role, page))
-            {
-                return;
-            }
-        }
-
-        throw new HubException("Office watch access expired.");
-    }
-
     private static string ValidateTarget(OfficeWatch target)
     {
         static bool IsKey(string? key) => key is { Length: > 0 and <= 200 } && key == key.Trim();
@@ -88,7 +99,7 @@ public sealed class OfficeRealtimeHub(
                 when IsKey(target.Section) => "absence-daily",
             { Screen: OfficeScreen.Grades, Date: null }
                 when IsKey(target.Section) && IsKey(target.Subject) && IsKey(target.Semester) => "grades-sheets",
-            { Screen: OfficeScreen.StudentMovements, Section: null, Date: null, Subject: null, Semester: null }
+            { Screen: OfficeScreen.StudentMovements, Section: null, Date: null, Semester: null }
                 => "students-movement",
             _ => throw new HubException("Invalid office watch target."),
         };

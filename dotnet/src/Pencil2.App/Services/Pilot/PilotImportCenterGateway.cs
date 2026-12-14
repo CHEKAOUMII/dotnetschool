@@ -442,7 +442,10 @@ public sealed class PilotImportCenterGateway : IImportCenterPilotGateway, IDispo
             pilot.SessionToken!,
             pilot.ActiveCycleCode.Trim(),
             year,
-            appVersion));
+            appVersion)
+        {
+            SchoolCode = pilot.SchoolCode,
+        });
     }
 
     private static bool HasCapability(SettingsBootstrapResponse bootstrap, Capability capability) =>

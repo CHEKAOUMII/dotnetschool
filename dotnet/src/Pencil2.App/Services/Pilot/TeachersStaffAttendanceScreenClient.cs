@@ -20,6 +20,14 @@ public interface ITeachersStaffAttendanceScreenClient
 
     string? SelectedSchoolYear { get; set; }
 
+    /// <summary>Normalized tenant login code (<c>X-School-Code</c>); null in single-school mode.
+    /// Default member keeps existing implementations compiling unchanged.</summary>
+    string? SchoolCode
+    {
+        get => null;
+        set { }
+    }
+
     string AppVersion { get; set; }
 
     Task<TeachersListPageResponse> GetTeachersListAsync(
@@ -48,6 +56,7 @@ public sealed class TeachersStaffAttendanceScreenClient : ITeachersStaffAttendan
     private readonly Lock _scopeSync = new();
     private string? _activeCycleCode;
     private string? _selectedSchoolYear;
+    private string? _schoolCode;
 
     public TeachersStaffAttendanceScreenClient(HttpClient httpClient)
     {
@@ -67,6 +76,12 @@ public sealed class TeachersStaffAttendanceScreenClient : ITeachersStaffAttendan
     {
         get { lock (_scopeSync) { return _selectedSchoolYear; } }
         set { lock (_scopeSync) { _selectedSchoolYear = value; } }
+    }
+
+    public string? SchoolCode
+    {
+        get { lock (_scopeSync) { return _schoolCode; } }
+        set { lock (_scopeSync) { _schoolCode = value; } }
     }
 
     public string AppVersion { get; set; } = Pencil2.App.Services.ServerPilotOptions.ResolveClientAppVersion();
@@ -125,6 +140,7 @@ public sealed class TeachersStaffAttendanceScreenClient : ITeachersStaffAttendan
     {
         HttpRequestMessage request = new(HttpMethod.Get, new Uri(relativePath.TrimStart('/'), UriKind.Relative));
         AttachOptionalHeader(request, Pencil2HttpHeaders.SessionToken, SessionToken);
+        AttachOptionalHeader(request, Pencil2HttpHeaders.SchoolCode, SchoolCode);
         lock (_scopeSync)
         {
             AttachOptionalHeader(request, Pencil2HttpHeaders.CycleCode, _activeCycleCode);
@@ -167,7 +183,8 @@ public sealed class TeachersStaffAttendanceScreenClient : ITeachersStaffAttendan
                         code,
                         message,
                         apiError.FailureKind,
-                        apiError.TraceId);
+                        apiError.TraceId,
+                        passwordChangeReference: apiError.PasswordChangeReference);
                 }
             }
             catch (JsonException)

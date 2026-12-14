@@ -27,6 +27,15 @@ internal sealed class OfficeWatchSubscription : IDisposable
     });
     private readonly Func<bool> current;
     private readonly Action<string?> status;
+
+    /// <summary>
+    /// School identity pinned at subscription start (wave-3 batch 08, T24).
+    /// Null in preserved single-school mode. Reconnects always present this
+    /// captured identity with the captured token and never adopt a newer
+    /// session's school; a school switch makes <see cref="IsCurrent"/> false so
+    /// the subscription ends instead of following the switch (T15/T17).
+    /// </summary>
+    private readonly SchoolSessionIdentity? school;
     private bool connected;
     private bool pending;
     private bool confirmedChange;
@@ -37,13 +46,14 @@ internal sealed class OfficeWatchSubscription : IDisposable
     private long blockedTotal;
 
     private OfficeWatchSubscription(PilotSessionState pilot, OfficeWatch watch, Uri uri,
-        PilotSessionState.RequestScope scope, Func<bool> current, Func<bool> blocked,
+        PilotSessionState.RequestScope scope, SchoolSessionIdentity? school, Func<bool> current, Func<bool> blocked,
         Func<Func<bool>, CancellationToken, Task<bool>> refresh, Action<string?> status, CancellationToken pageToken)
     {
         lifetime = CancellationTokenSource.CreateLinkedTokenSource(pageToken);
         token = lifetime.Token;
         screen = watch.Screen;
         measurements = pilot.Measurements;
+        this.school = school;
         this.current = current;
         this.status = status;
         RunAsync(pilot.Options, watch, uri, scope, blocked, refresh).LogFault(nameof(RunAsync));
@@ -59,16 +69,23 @@ internal sealed class OfficeWatchSubscription : IDisposable
             return null;
         }
 
+        // Capture the school first, then the request scope, and require both to
+        // still describe the same session (T15/T24): a switch racing the start
+        // of the subscription must not bind this watch to the wrong tenant.
+        SchoolSessionIdentity? capturedSchool = pilot.School ?? pilot.SessionInfo?.School;
         var scope = pilot.CaptureScope();
         long? user = pilot.SessionInfo?.UserId;
         if (scope.SchoolYear != year || scope.CycleCode is null || (cycle is not null && scope.CycleCode != cycle)
-            || scope.Token is null || user is null)
+            || scope.Token is null || user is null
+            || !SameSchool(capturedSchool, pilot.School ?? pilot.SessionInfo?.School))
         {
             return null;
         }
 
-        return new(pilot, watch, uri, scope,
-            () => stillShowing() && pilot.IsCurrentDraftScope(scope, user), blocked, refresh, status, pageToken);
+        return new(pilot, watch, uri, scope, capturedSchool,
+            () => stillShowing() && pilot.IsCurrentDraftScope(scope, user)
+                && SameSchool(capturedSchool, pilot.School ?? pilot.SessionInfo?.School),
+            blocked, refresh, status, pageToken);
     }
 
     private bool IsCurrent => !token.IsCancellationRequested && current();
@@ -95,6 +112,10 @@ internal sealed class OfficeWatchSubscription : IDisposable
     private async Task ListenAsync(ServerPilotOptions options, OfficeWatch watch, Uri uri,
         PilotSessionState.RequestScope scope)
     {
+        // Pinned routing code for every (re)connect of this subscription: the
+        // captured session identity first, then the client code captured with
+        // the scope. Null in single-school mode, where no header is sent.
+        string? schoolCodeHeader = school?.LoginCode ?? scope.Client.SchoolCode;
         int retrySeconds = 1;
         bool lostConnection = false;
         long lostAt = 0;
@@ -113,6 +134,10 @@ internal sealed class OfficeWatchSubscription : IDisposable
                             transport.Headers[Pencil2HttpHeaders.CycleCode] = scope.CycleCode!;
                             transport.Headers[Pencil2HttpHeaders.SchoolYear] = scope.SchoolYear!;
                             transport.Headers[Pencil2HttpHeaders.AppVersion] = scope.Client.AppVersion;
+                            if (schoolCodeHeader is not null)
+                            {
+                                transport.Headers[Pencil2HttpHeaders.SchoolCode] = schoolCodeHeader;
+                            }
                             transport.WebSocketConfiguration = websocket =>
                             {
                                 websocket.RemoteCertificateValidationCallback = (_, cert, _, errors) =>
@@ -239,6 +264,18 @@ internal sealed class OfficeWatchSubscription : IDisposable
     {
         selectedRowRemoved = true;
         ReportStatus();
+    }
+
+    internal static bool SameSchool(SchoolSessionIdentity? left, SchoolSessionIdentity? right)
+    {
+        if (left is null || right is null)
+        {
+            return left is null && right is null;
+        }
+
+        return left.TenantId == right.TenantId
+            && left.AccessGeneration == right.AccessGeneration
+            && string.Equals(left.LoginCode, right.LoginCode, StringComparison.OrdinalIgnoreCase);
     }
 
     private void ReportStatus()

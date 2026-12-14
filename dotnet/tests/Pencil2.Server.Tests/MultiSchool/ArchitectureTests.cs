@@ -247,6 +247,7 @@ public sealed class ArchitectureTests
             typeof(TenantOperationScope), typeof(AmbientDbScope),
             typeof(IDbContextFactory<Pencil2DbContext>), typeof(IDbContextFactory<ServerOperationalDbContext>),
             typeof(DbOpaqueSessionStore), typeof(IOpaqueSessionStore), typeof(IUserSessionRevocation),
+            typeof(DbPasswordChangeReferenceStore), typeof(IPasswordChangeReferenceStore),
             typeof(DbOperationIdempotencyStore), typeof(IOperationIdempotencyStore),
             typeof(DbConfigVersionService), typeof(IConfigVersionService)
         ];

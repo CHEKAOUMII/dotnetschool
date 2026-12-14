@@ -37,13 +37,15 @@ public sealed class Pencil2ApiException : Exception
         string message,
         string? failureKind = null,
         string? traceId = null,
-        Exception? innerException = null)
+        Exception? innerException = null,
+        string? passwordChangeReference = null)
         : base(message, innerException)
     {
         StatusCode = statusCode;
         ErrorCode = errorCode ?? string.Empty;
         FailureKind = failureKind;
         TraceId = traceId;
+        PasswordChangeReference = passwordChangeReference;
     }
 
     public HttpStatusCode StatusCode { get; }
@@ -53,6 +55,14 @@ public sealed class Pencil2ApiException : Exception
     public string? FailureKind { get; }
 
     public string? TraceId { get; }
+
+    /// <summary>
+    /// Short-lived, single-use reference issued with a forced password-change
+    /// response, bound to one school and account. Mirrors
+    /// <see cref="ApiErrorResponse.PasswordChangeReference"/> so the desktop can
+    /// complete the change without holding a working session.
+    /// </summary>
+    public string? PasswordChangeReference { get; }
 }
 
 /// <summary>Typed HTTP pilot client contract for Pencil2.Server endpoints.</summary>
@@ -63,6 +73,17 @@ public interface IPencil2PilotClient
     string? ActiveCycleCode { get; set; }
 
     string? SelectedSchoolYear { get; set; }
+
+    /// <summary>
+    /// Normalized tenant login code (<c>X-School-Code</c>) for the active session.
+    /// Null in preserved single-school mode; default interface member keeps every
+    /// existing implementation (including test fakes) compiling unchanged.
+    /// </summary>
+    string? SchoolCode
+    {
+        get => null;
+        set { }
+    }
 
     void SetDestination(string? cycleCode, string? schoolYear)
     {

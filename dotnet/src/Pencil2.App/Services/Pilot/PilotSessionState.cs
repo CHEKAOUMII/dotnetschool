@@ -3,6 +3,7 @@ using System.Net.Http;
 using Pencil2.Application.Auth;
 using Pencil2.Contracts;
 using Pencil2.Contracts.Client;
+using Pencil2.Contracts.Tenancy;
 using Pencil2.Domain.Common;
 using Serilog;
 
@@ -25,6 +26,7 @@ public sealed class PilotSessionState : IDisposable
     private IPencil2PilotClient? _client;
     private Uri? _serverBaseUri;
     private SessionInfoDto? _sessionInfo;
+    private SchoolSessionIdentity? _currentSchool;
     private SettingsBootstrapResponse? _bootstrap;
     private CalendarYearsOverviewResponse? _calendarOverview;
     private DateTimeOffset? _expiresAtUtc;
@@ -77,6 +79,16 @@ public sealed class PilotSessionState : IDisposable
     public SessionInfoDto? SessionInfo
     {
         get { lock (_sync) { return _sessionInfo; } }
+    }
+
+    /// <summary>
+    /// Tenant identity pinned by the active session snapshot
+    /// (<see cref="SessionInfoDto.School"/>). Null in preserved single-school mode
+    /// and before sign-in. Late responses are validated against this snapshot.
+    /// </summary>
+    public SchoolSessionIdentity? School
+    {
+        get { lock (_sync) { return _currentSchool; } }
     }
 
     public SettingsBootstrapResponse? Bootstrap
@@ -239,11 +251,13 @@ public sealed class PilotSessionState : IDisposable
         Uri serverUri,
         string userName,
         string password,
+        string? schoolCode = null,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(serverUri);
         ArgumentException.ThrowIfNullOrWhiteSpace(userName);
         ArgumentException.ThrowIfNullOrWhiteSpace(password);
+        string? normalizedSchoolCode = NormalizeSchoolCode(schoolCode);
 
         // H4: reject an unauthorized origin before creating a client or sending credentials.
         if (!_options.IsAuthorizedServerUri(serverUri)
@@ -259,13 +273,14 @@ public sealed class PilotSessionState : IDisposable
         serverUri = authorizedUri;
         IPencil2PilotClient client = GetOrCreateClient(serverUri);
         client.SessionToken = null;
+        client.SchoolCode = normalizedSchoolCode;
         client.SetDestination(null, null);
 
         LoginResponse response = await client
             .LoginAsync(new LoginRequest(userName.Trim(), password), ct)
             .ConfigureAwait(false);
 
-        return ApplyLoginResponse(serverUri, client, response);
+        return ApplyLoginResponse(serverUri, client, response, normalizedSchoolCode);
     }
 
     /// <summary>
@@ -274,7 +289,7 @@ public sealed class PilotSessionState : IDisposable
     /// (temporary-password) change: the change response carries the one usable
     /// session, and signing in again would mint a duplicate.
     /// </summary>
-    public LoginResponse CompleteLoginAsync(Uri serverUri, LoginResponse response)
+    public LoginResponse CompleteLoginAsync(Uri serverUri, LoginResponse response, string? schoolCode = null)
     {
         ArgumentNullException.ThrowIfNull(serverUri);
         ArgumentNullException.ThrowIfNull(response);
@@ -290,14 +305,38 @@ public sealed class PilotSessionState : IDisposable
         }
 
         IPencil2PilotClient client = GetOrCreateClient(authorizedUri);
+        string? normalizedSchoolCode = string.IsNullOrWhiteSpace(schoolCode)
+            ? client.SchoolCode
+            : NormalizeSchoolCode(schoolCode);
         client.SessionToken = response.SessionToken;
+        client.SchoolCode = normalizedSchoolCode;
         client.SetDestination(null, null);
 
-        return ApplyLoginResponse(authorizedUri, client, response);
+        return ApplyLoginResponse(authorizedUri, client, response, normalizedSchoolCode);
     }
 
-    private LoginResponse ApplyLoginResponse(Uri serverUri, IPencil2PilotClient client, LoginResponse response)
+    private LoginResponse ApplyLoginResponse(
+        Uri serverUri,
+        IPencil2PilotClient client,
+        LoginResponse response,
+        string? expectedSchoolCode)
     {
+        // Tenant routing (opt-in): the returned school identity must match the
+        // code the user entered. A missing or different identity fails closed
+        // before any shell session is established. Single mode tolerates a
+        // missing identity (older servers omit it).
+        if (_options.TenantRoutingEnabled
+            && !SchoolMatches(response.Session.School, expectedSchoolCode))
+        {
+            client.SessionToken = null;
+            client.SchoolCode = null;
+            client.SetDestination(null, null);
+            throw new Pencil2ApiException(
+                HttpStatusCode.Forbidden,
+                "SCHOOL_MISMATCH",
+                "The server session does not match the requested school.");
+        }
+
         // M3: a 200 OK carrying MustChangePassword must not establish a shell session;
         // route through the temporary-password change flow instead.
         if (response.Session.MustChangePassword)
@@ -328,6 +367,7 @@ public sealed class PilotSessionState : IDisposable
         {
             _serverBaseUri = serverUri;
             _sessionInfo = response.Session;
+            _currentSchool = response.Session.School;
             _expiresAtUtc = response.ExpiresAtUtc;
             _lastActivityTimestamp = _timeProvider.GetTimestamp();
             _bootstrap = null;
@@ -355,16 +395,77 @@ public sealed class PilotSessionState : IDisposable
         return response;
     }
 
-    internal sealed record RequestScope(IPencil2PilotClient Client, string? Token, string? CycleCode, string? SchoolYear);
+    /// <summary>
+    /// Normalizes the entered tenant login code. In tenant-routing mode a code is
+    /// required and an invalid shape fails closed before any network call; in
+    /// single mode a missing code stays null (header omitted) while a supplied
+    /// code is still normalized.
+    /// </summary>
+    private string? NormalizeSchoolCode(string? schoolCode)
+    {
+        if (string.IsNullOrWhiteSpace(schoolCode))
+        {
+            if (_options.TenantRoutingEnabled)
+            {
+                throw new BusinessRuleException(
+                    "رمز المؤسسة مطلوب.",
+                    "Pilot.SchoolCodeInvalid");
+            }
+
+            return null;
+        }
+
+        try
+        {
+            return LoginCode.Normalize(schoolCode);
+        }
+        catch (ArgumentException)
+        {
+            throw new BusinessRuleException(
+                "رمز المؤسسة غير صالح.",
+                "Pilot.SchoolCodeInvalid");
+        }
+    }
+
+    private static bool SchoolMatches(SchoolSessionIdentity? school, string? expectedCode)
+    {
+        if (school is null || school.TenantId == Guid.Empty || expectedCode is null)
+        {
+            return false;
+        }
+
+        string? actual;
+        try
+        {
+            actual = LoginCode.Normalize(school.LoginCode);
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+
+        return string.Equals(actual, expectedCode, StringComparison.Ordinal);
+    }
+
+    internal sealed record RequestScope(
+        IPencil2PilotClient Client,
+        string? Token,
+        string? CycleCode,
+        string? SchoolYear,
+        string? SchoolCode);
 
     internal bool IsCurrentDraftScope(RequestScope scope, long? userId)
     {
         lock (_sync)
         {
+            // T14: a draft captured under school A must never restore under school B
+            // on the same workstation, even when user ids collide across schools.
             return !_disposed && userId is > 0 && _sessionInfo?.UserId == userId && IsAuthenticated
                 && !IsIdleOrExpiredLocked() && ReferenceEquals(scope.Client, _client)
                 && scope.Client.SessionToken == scope.Token && scope.Client.ActiveCycleCode == scope.CycleCode
-                && scope.Client.SelectedSchoolYear == scope.SchoolYear;
+                && scope.Client.SelectedSchoolYear == scope.SchoolYear
+                && string.Equals(scope.SchoolCode, scope.Client.SchoolCode, StringComparison.Ordinal)
+                && string.Equals(scope.SchoolCode, _currentSchool?.LoginCode, StringComparison.Ordinal);
         }
     }
 
@@ -373,7 +474,7 @@ public sealed class PilotSessionState : IDisposable
         lock (_sync)
         {
             IPencil2PilotClient client = RequireClient();
-            return new RequestScope(client, client.SessionToken, client.ActiveCycleCode, client.SelectedSchoolYear);
+            return new RequestScope(client, client.SessionToken, client.ActiveCycleCode, client.SelectedSchoolYear, client.SchoolCode);
         }
     }
 
@@ -421,8 +522,11 @@ public sealed class PilotSessionState : IDisposable
 
     private void RequireCurrentScope(RequestScope scope)
     {
+        // T15: a response arriving after a school switch (or sign-out) is stale and
+        // must be discarded instead of updating the new school's screen.
         if (!ReferenceEquals(_client, scope.Client) || scope.Client.SessionToken != scope.Token
-            || scope.Client.ActiveCycleCode != scope.CycleCode || scope.Client.SelectedSchoolYear != scope.SchoolYear)
+            || scope.Client.ActiveCycleCode != scope.CycleCode || scope.Client.SelectedSchoolYear != scope.SchoolYear
+            || !string.Equals(scope.Client.SchoolCode, scope.SchoolCode, StringComparison.Ordinal))
         {
             throw new BusinessRuleException("تغيرت الجلسة أو الوجهة الدراسية؛ أعد تحميل البيانات.",
                 AcademicWriteGuardErrorCodes.NonCurrentYear);
@@ -464,6 +568,27 @@ public sealed class PilotSessionState : IDisposable
                 "Password change required.");
         }
 
+        // The refreshed identity must still be the pinned school (tenant + routing
+        // generation). A drift means the session no longer belongs to this school.
+        SchoolSessionIdentity? pinned;
+        lock (_sync)
+        {
+            pinned = _currentSchool;
+        }
+
+        if (pinned is not null
+            && (me.School is null
+                || me.School.TenantId != pinned.TenantId
+                || me.School.AccessGeneration != pinned.AccessGeneration
+                || !string.Equals(me.School.LoginCode, pinned.LoginCode, StringComparison.Ordinal)))
+        {
+            HandleUnauthorizedSession(scope);
+            throw new Pencil2ApiException(
+                HttpStatusCode.Forbidden,
+                "SCHOOL_MISMATCH",
+                "The server session does not match the active school.");
+        }
+
         string resolvedRole = Roles.Normalize(me.Role)
             ?? throw new Pencil2ApiException(
                 HttpStatusCode.Forbidden,
@@ -475,6 +600,7 @@ public sealed class PilotSessionState : IDisposable
         {
             RequireCurrentScope(scope);
             _sessionInfo = me;
+            _currentSchool = me.School ?? _currentSchool;
             _sessionContext.SignIn(updatedUser);
         }
 
@@ -544,9 +670,11 @@ public sealed class PilotSessionState : IDisposable
         if (_client is not null)
         {
             _client.SessionToken = null;
+            _client.SchoolCode = null;
             _client.SetDestination(null, null);
         }
 
+        _currentSchool = null;
         _sessionInfo = null;
         _bootstrap = null;
         _calendarOverview = null;
@@ -575,7 +703,7 @@ public sealed class PilotSessionState : IDisposable
             }
 
             IPencil2PilotClient client = _clientFactory(serverUri);
-            client.AppVersion = ServerPilotOptions.ResolveClientAppVersion();
+            client.AppVersion = _options.EffectiveClientAppVersion;
             client.ConfigVersionChanged += OnClientConfigVersionChanged;
             _client = client;
             _serverBaseUri = serverUri;
@@ -675,7 +803,8 @@ public sealed class PilotSessionState : IDisposable
             client,
             sessionToken,
             client.ActiveCycleCode,
-            client.SelectedSchoolYear));
+            client.SelectedSchoolYear,
+            client.SchoolCode));
     }
 
     public void Dispose()

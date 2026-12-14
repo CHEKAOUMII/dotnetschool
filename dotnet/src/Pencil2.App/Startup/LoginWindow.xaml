@@ -28,6 +28,13 @@
                  FlowDirection="LeftToRight"
                  Margin="0,0,0,12" AutomationProperties.Name="عنوان الخادم المركزي" />
       </StackPanel>
+      <StackPanel x:Name="SchoolCodePanel"
+                  Visibility="{Binding IsSchoolCodeVisible, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
+        <TextBlock Text="{Binding SchoolCodeLabel, FallbackValue='رمز المؤسسة'}" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
+        <TextBox x:Name="SchoolCodeBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+                 FlowDirection="LeftToRight"
+                 Margin="0,0,0,12" AutomationProperties.Name="رمز المؤسسة" />
+      </StackPanel>
       <TextBlock Text="اسم المستخدم أو البريد" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
       <TextBox x:Name="UserBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
                Margin="0,0,0,12" AutomationProperties.Name="اسم المستخدم" />
@@ -45,6 +52,9 @@
       </StackPanel>
     </StackPanel>
     <StackPanel x:Name="ChangePanel" Visibility="Collapsed">
+      <TextBlock x:Name="ChangeSchoolText" Text="{Binding PasswordChangeSchoolLabel}"
+                 Style="{StaticResource Ui.Text.Caption}" FlowDirection="LeftToRight"
+                 Foreground="{DynamicResource Pencil.TextMuted}" Margin="0,0,0,8" />
       <TextBlock Text="كلمة المرور مؤقتة. اختر كلمة مرور جديدة للمتابعة."
                  Style="{StaticResource Ui.Text.Body}" TextWrapping="Wrap" Margin="0,0,0,12" />
       <TextBlock Text="كلمة المرور الحالية" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />

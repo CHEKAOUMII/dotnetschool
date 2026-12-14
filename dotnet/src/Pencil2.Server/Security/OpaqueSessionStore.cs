@@ -11,7 +11,21 @@ public sealed record OpaqueSessionRecord(
     long LoginGeneration,
     DateTimeOffset CreatedAtUtc,
     DateTimeOffset AbsoluteExpiresAtUtc,
-    DateTimeOffset SlidingExpiresAtUtc);
+    DateTimeOffset SlidingExpiresAtUtc)
+{
+    /// <summary>
+    /// Tenant this session was issued for, in multi-school mode. Absent (null) in
+    /// single-school mode; the routed destination must match it on every request.
+    /// </summary>
+    public Guid? TenantId { get; init; }
+
+    /// <summary>
+    /// Registry access generation observed at issuance, in multi-school mode. A
+    /// suspension or destination switch raises it, which revokes this session.
+    /// Absent (null) in single-school mode.
+    /// </summary>
+    public long? AccessGeneration { get; init; }
+}
 
 /// <summary>Server-side opaque session lifecycle store supporting creation, sliding validation, and immediate revocation.</summary>
 public interface IOpaqueSessionStore

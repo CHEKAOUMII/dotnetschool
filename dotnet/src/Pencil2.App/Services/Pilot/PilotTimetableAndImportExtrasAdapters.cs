@@ -477,7 +477,10 @@ internal sealed class PilotExtrasTransport : IDisposable
             active.Token,
             cycle,
             year,
-            string.IsNullOrWhiteSpace(active.Client.AppVersion) ? Pencil2.App.Services.ServerPilotOptions.ResolveClientAppVersion() : active.Client.AppVersion);
+            string.IsNullOrWhiteSpace(active.Client.AppVersion) ? Pencil2.App.Services.ServerPilotOptions.ResolveClientAppVersion() : active.Client.AppVersion)
+        {
+            SchoolCode = active.SchoolCode,
+        };
         return new PilotExtrasScope(active, callScope, year, cycle);
     }
 

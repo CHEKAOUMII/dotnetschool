@@ -23,6 +23,7 @@ using Pencil2.Infrastructure.Audit;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Infrastructure.ImportCenter.Readers;
 using Pencil2.Server.Security;
+using Pencil2.Server.Tenancy.Resources;
 
 namespace Pencil2.Server.ImportCenter;
 
@@ -102,6 +103,9 @@ public sealed class ServerImportCenterService
     private readonly IAuditReader _auditReader;
     private readonly TimeProvider _clock;
     private readonly IServerCorrectionTokenService? _correctionTokens;
+    private readonly TenantFileLayout? _tenantFiles;
+    private readonly TenantOperationScope? _tenantScope;
+    private readonly TenantImportDestinationGuard? _tenantDestinationGuard;
 
     public ServerImportCenterService(
         IServerStagedUploadStore uploads,
@@ -134,8 +138,17 @@ public sealed class ServerImportCenterService
         IImportAuditSink importAuditSink,
         IAuditReader auditReader,
         TimeProvider? clock = null,
-        IServerCorrectionTokenService? correctionTokens = null)
+        IServerCorrectionTokenService? correctionTokens = null,
+        TenantFileLayout? tenantFiles = null,
+        TenantOperationScope? tenantScope = null,
+        TenantImportDestinationGuard? tenantDestinationGuard = null)
     {
+        if ((tenantFiles is null) != (tenantScope is null))
+        {
+            throw new ArgumentException(
+                "Tenant file layout and tenant operation scope must be supplied together.",
+                nameof(tenantFiles));
+        }
         _uploads = uploads ?? throw new ArgumentNullException(nameof(uploads));
         _leaseManager = leaseManager ?? throw new ArgumentNullException(nameof(leaseManager));
         _stages = stages ?? throw new ArgumentNullException(nameof(stages));
@@ -167,6 +180,9 @@ public sealed class ServerImportCenterService
         _auditReader = auditReader ?? throw new ArgumentNullException(nameof(auditReader));
         _clock = clock ?? TimeProvider.System;
         _correctionTokens = correctionTokens;
+        _tenantFiles = tenantFiles;
+        _tenantScope = tenantScope;
+        _tenantDestinationGuard = tenantDestinationGuard;
     }
 
     public static string PreviewRootDirectory { get; } =
@@ -315,7 +331,8 @@ public sealed class ServerImportCenterService
 
         string uploadId = request.UploadId.Trim();
         string targetKind = ImportTargetKinds.ForKind(request.Kind);
-        string workspace = CreateWorkspace(PreviewRootDirectory);
+        string workspaceRoot = ResolvePreviewWorkspaceRoot();
+        string workspace = CreateWorkspace(workspaceRoot);
         try
         {
             string materializedPath;
@@ -339,13 +356,29 @@ public sealed class ServerImportCenterService
                 request.Kind,
                 ct).ConfigureAwait(false);
 
+            // In multi-school hosting the destination identity is read from the
+            // current tenant's own school identity, never trusted from the request.
+            string institutionCode = request.InstitutionCode?.Trim() ?? string.Empty;
+            string institutionName = request.InstitutionName?.Trim() ?? string.Empty;
+            string? destinationCode = null;
+            string? destinationName = null;
+            if (_tenantScope is not null)
+            {
+                SchoolIdentity identity = await _dbScope.ReadAsync(
+                    token => _schoolIdentityStore.GetAsync(token), ct).ConfigureAwait(false);
+                destinationCode = string.IsNullOrWhiteSpace(identity.SchoolCode) ? null : identity.SchoolCode.Trim();
+                destinationName = string.IsNullOrWhiteSpace(identity.SchoolName) ? null : identity.SchoolName.Trim();
+                institutionCode = destinationCode ?? institutionCode;
+                institutionName = destinationName ?? institutionName;
+            }
+
             ImportContext context = new(
                 caller.SchoolYear.Trim(),
-                request.InstitutionCode?.Trim() ?? string.Empty,
+                institutionCode,
                 caller.CycleCode.Trim(),
                 caller.ActorUserId,
                 LastImportUtc: lastImportUtc,
-                InstitutionName: request.InstitutionName?.Trim() ?? string.Empty);
+                InstitutionName: institutionName);
 
             ImportPipeline pipeline = BuildPipeline(batchStore: null);
             ImportPreview preview = await _dbScope.ReadAsync(
@@ -378,12 +411,16 @@ public sealed class ServerImportCenterService
                 caller.SchoolYear.Trim(),
                 targetKind,
                 preview.Token.Id,
-                sanitizedReview);
+                sanitizedReview)
+            {
+                DestinationSchoolCode = destinationCode,
+                DestinationSchoolName = destinationName,
+            };
             return new ImportCenterPreviewWork(response, null);
         }
         finally
         {
-            DeleteWorkspace(workspace, PreviewRootDirectory);
+            DeleteWorkspace(workspace, workspaceRoot);
         }
     }
 
@@ -428,6 +465,33 @@ public sealed class ServerImportCenterService
             return new ImportCenterCommitWork(
                 null,
                 new ImportCenterRefusal(StatusCodes.Status422UnprocessableEntity, refusalCode, refusalCode, failure));
+        }
+
+        // Multi-school destination check (T26): a file that explicitly belongs to a
+        // different school is never committed here, and a file without verifiable
+        // school evidence needs the authorized user's explicit confirmation. The
+        // claim is released either way, so no tenant row changes on refusal.
+        if (_tenantDestinationGuard is not null && _tenantScope is not null)
+        {
+            TenantImportDestinationDecision decision =
+                await _tenantDestinationGuard.EvaluateAsync(peeked, ct).ConfigureAwait(false);
+            if (decision.Status == TenantImportDestinationStatus.BlockedExplicitMismatch
+                || (decision.Status == TenantImportDestinationStatus.ConfirmationRequired && !request.ChangesConfirmed))
+            {
+                _stages.Release(stageToken);
+                ImportFailure failure = new(
+                    ImportErrorCodes.InstitutionCodeMismatch,
+                    ImportSaveState.NoneSaved,
+                    peeked.FileName,
+                    [decision.Message]);
+                return new ImportCenterCommitWork(
+                    null,
+                    new ImportCenterRefusal(
+                        StatusCodes.Status422UnprocessableEntity,
+                        ImportErrorCodes.InstitutionCodeMismatch,
+                        decision.Message,
+                        failure));
+            }
         }
 
         // Phase 1: staged-input preparation. Owns the peeked stage claim until
@@ -1082,7 +1146,12 @@ public sealed class ServerImportCenterService
         return targetPath;
     }
 
-    private static string ValidateTempMaterializationPath(string candidatePath)
+    private string ResolvePreviewWorkspaceRoot() =>
+        _tenantScope is null
+            ? PreviewRootDirectory
+            : _tenantFiles!.ImportPreviewsDirectory(_tenantScope.RequireCurrent().TenantId);
+
+    private string ValidateTempMaterializationPath(string candidatePath)
     {
         string fullTarget = Path.GetFullPath(candidatePath);
         string tempRoot = Path.GetFullPath(Path.GetTempPath())
@@ -1091,7 +1160,13 @@ public sealed class ServerImportCenterService
         StringComparison comparison = OperatingSystem.IsWindows()
             ? StringComparison.OrdinalIgnoreCase
             : StringComparison.Ordinal;
-        if (!fullTarget.StartsWith(tempRoot, comparison))
+        bool underTemp = fullTarget.StartsWith(tempRoot, comparison);
+        bool underTenantWorkspace = _tenantScope is not null
+            && _tenantScope.RequireCurrent() is { } tenant
+            && fullTarget.StartsWith(
+                _tenantFiles!.ImportPreviewsDirectory(tenant.TenantId) + Path.DirectorySeparatorChar,
+                comparison);
+        if (!underTemp && !underTenantWorkspace)
         {
             throw new StagedUploadAccessException(
                 StatusCodes.Status403Forbidden,

@@ -859,6 +859,9 @@ public sealed class StudentsListViewModel :
             ResolveSelectionAsync = EnsureSelectionFreshAsync,
             CaptureSelection = CaptureDocumentSnapshot,
             IdentityStore = _identityStore,
+            // Tenant pin (wave-3 batch 08): refuse a preparation that
+            // straddles a school switch instead of mixing letterheads.
+            CurrentSchool = () => _pilotSession?.School,
             AttachBranding = static (snapshot, branding) => snapshot with { Branding = branding },
             OnEmpty = () => _prompts.Toast(target == DocumentOutputTarget.Print
                 ? "لا توجد بيانات للطباعة" : "لا توجد بيانات للمعاينة", isError: true),

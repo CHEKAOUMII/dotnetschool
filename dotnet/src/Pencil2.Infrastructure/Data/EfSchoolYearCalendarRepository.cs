@@ -190,6 +190,30 @@ public sealed class EfSchoolYearCalendarRepository : ISchoolYearCalendarReposito
         }, ct).ConfigureAwait(false);
     }
 
+    internal async Task SettleExpiredAsync(string year, DateTime now, CancellationToken ct)
+    {
+        await using var lease = _db.Lease();
+        var db = lease.Context;
+        await ExecuteWithExclusiveYearLockAsync(db, year, async () =>
+        {
+            // A director may have extended the reopening since the initial scan.
+            var row = await db.SchoolYears.SingleOrDefaultAsync(x => x.SchoolYear == year, ct);
+            if (row is null || SchoolYearStateEvaluator.EvaluateState(MapToDomain(row), now) != SchoolYearState.Closed
+                || (row.ReopenUntil is null && row.ClosedAt.HasValue))
+            {
+                return;
+            }
+
+            row.ClosedAt ??= now;
+            row.State = SchoolYearState.Closed;
+            row.ReopenUntil = null;
+            row.ReopenedAt = null;
+            row.ReopenedByUserId = null;
+            row.ReopenReason = null;
+            await db.SaveChangesAsync(ct);
+        }, ct);
+    }
+
     private static async Task ExecuteWithExclusiveYearLockAsync(
         Pencil2DbContext db,
         string normalizedYear,

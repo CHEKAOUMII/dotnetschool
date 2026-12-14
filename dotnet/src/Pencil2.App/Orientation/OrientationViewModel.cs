@@ -1090,6 +1090,9 @@ public sealed class OrientationViewModel : PageViewModel, IPageActivation
                     _clock.GetUtcNow(),
                     ShowSeal),
                 IdentityStore = _identityStore,
+                // Tenant pin (wave-3 batch 08): refuse a preparation that
+                // straddles a school switch instead of mixing letterheads.
+                CurrentSchool = () => _pilotSession?.School,
                 AttachBranding = (snap, branding) => snap with { Branding = branding },
                 OnEmpty = () => _prompts.Toast("لا توجد بيانات مطابقة للطباعة.", isError: true),
             },

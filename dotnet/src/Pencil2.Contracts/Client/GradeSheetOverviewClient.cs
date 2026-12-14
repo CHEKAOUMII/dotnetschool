@@ -98,7 +98,8 @@ public sealed class GradeSheetOverviewHttpClient
             scope.CycleCode,
             scope.SchoolYear,
             scope.AppVersion,
-            operationId: null);
+            operationId: null,
+            scope.SchoolCode);
 
     private void ObserveConfigVersion(HttpResponseMessage response) =>
         _configVersions.Observe(response, configVersionChanged: null);

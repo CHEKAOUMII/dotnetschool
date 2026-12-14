@@ -204,7 +204,10 @@ public sealed class ClassCouncilPilotOverviewClient(
             scope.Token,
             scope.CycleCode,
             scope.SchoolYear ?? requestedYear,
-            appVersion);
+            appVersion)
+        {
+            SchoolCode = scope.SchoolCode,
+        };
 
         lock (_httpGate)
         {

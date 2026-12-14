@@ -764,6 +764,8 @@
   <data name="Pilot.LoginSubtitle" xml:space="preserve"><value>Connexion sécurisée HTTPS au serveur PostgreSQL central</value></data>
   <data name="Pilot.ServerUrlLabel" xml:space="preserve"><value>Adresse du serveur (HTTPS)</value></data>
   <data name="Pilot.UsernameAndPasswordRequired" xml:space="preserve"><value>Saisissez le nom d’utilisateur et le mot de passe.</value></data>
+  <data name="Pilot.SchoolCodeLabel" xml:space="preserve"><value>Code de l’établissement</value></data>
+  <data name="Pilot.SchoolCodeInvalid" xml:space="preserve"><value>Le code de l’établissement est requis et ne peut contenir que des lettres, des chiffres et des tirets simples.</value></data>
   <data name="Pilot.PasswordChangeUnsupported" xml:space="preserve"><value>Le changement du mot de passe temporaire n’est pas encore pris en charge par le serveur pilote. Contactez l’administrateur.</value></data>
   <data name="Pilot.Connection.Checking" xml:space="preserve"><value>Vérification de la connexion</value></data>
   <data name="Pilot.Connection.Connected" xml:space="preserve"><value>Connecté au serveur</value></data>

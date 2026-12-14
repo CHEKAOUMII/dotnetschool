@@ -133,7 +133,8 @@ public sealed class TimetableRedistributionClient : ITimetableRedistributionClie
             scope.CycleCode,
             scope.SchoolYear,
             scope.AppVersion,
-            operationId);
+            operationId,
+            scope.SchoolCode);
         if (body is not null)
         {
             request.Content = JsonContent.Create(body, options: Pencil2ClientHttp.JsonOptions);

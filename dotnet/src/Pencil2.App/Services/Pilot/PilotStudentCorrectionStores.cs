@@ -737,7 +737,10 @@ public sealed class PilotStudentManagementGateway : IPilotStudentManagementGatew
         string appVersion = string.IsNullOrWhiteSpace(scope.Client.AppVersion)
             ? ServerPilotOptions.ResolveClientAppVersion()
             : scope.Client.AppVersion.Trim();
-        return new StudentManagementCallScope(scope.Token, scope.CycleCode, scope.SchoolYear, appVersion);
+        return new StudentManagementCallScope(scope.Token, scope.CycleCode, scope.SchoolYear, appVersion)
+        {
+            SchoolCode = scope.SchoolCode,
+        };
     }
 
     private static string RequireYear(string schoolYear)

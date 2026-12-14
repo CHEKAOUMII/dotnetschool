@@ -1,0 +1,229 @@
+using Microsoft.AspNetCore.SignalR;
+using Microsoft.EntityFrameworkCore;
+using Pencil2.Application.Auth;
+using Pencil2.Contracts;
+using Pencil2.Contracts.Tenancy;
+using Pencil2.Infrastructure.Data;
+using Pencil2.Server.Realtime;
+using Pencil2.Server.Security;
+using Pencil2.Server.Tenancy.Routing;
+
+namespace Pencil2.Server.Tenancy;
+
+/// <summary>Live-authorization seam for one office-watch tick (page capability plus live account state).</summary>
+public interface IOfficeWatchLiveAuthorization
+{
+    Task<bool> IsLiveAsync(OpaqueSessionRecord session, string cycle, string page, CancellationToken ct);
+}
+
+/// <summary>
+/// One revalidation tick of an office subscription. In tenant mode every tick
+/// re-reads the registry live (zero grace, no cached decision): it resolves the
+/// pinned tenant by id, refuses a changed access generation or destination,
+/// enters that tenant's operation scope, validates the opaque session inside
+/// that tenant's own database (so a session issued by another school is simply
+/// unknown there, T24), re-checks the live account and page capability, and only
+/// then reads the revision fingerprint from the same scoped connection. Any
+/// routing, suspension, credential or verification failure ends the stream with
+/// the generic watch denial; the client must subscribe anew after re-login
+/// (T17/T19). Without a tenant router the gate preserves the original
+/// single-school behavior exactly (no school header required, no fallback
+/// destination involved).
+/// </summary>
+public sealed class OfficeWatchGate
+{
+    private const string DeniedMessage = "Office watch access expired.";
+
+    private readonly IOpaqueSessionStore _sessions;
+    private readonly IDbContextFactory<Pencil2DbContext> _database;
+    private readonly OfficeRevisionReader _revisions;
+    private readonly ITenantOfficeWatchRouter? _tenantRouter;
+    private readonly TenantOperationScope? _tenantScope;
+    private readonly IOfficeWatchLiveAuthorization? _liveAuthorization;
+    private readonly Func<OfficeWatch, string, string, CancellationToken, Task<string>>? _revisionReader;
+
+    public OfficeWatchGate(
+        IOpaqueSessionStore sessions,
+        IDbContextFactory<Pencil2DbContext> database,
+        OfficeRevisionReader revisions,
+        ITenantOfficeWatchRouter? tenantRouter = null,
+        TenantOperationScope? tenantScope = null,
+        IOfficeWatchLiveAuthorization? liveAuthorization = null,
+        Func<OfficeWatch, string, string, CancellationToken, Task<string>>? revisionReader = null)
+    {
+        _sessions = sessions ?? throw new ArgumentNullException(nameof(sessions));
+        _database = database ?? throw new ArgumentNullException(nameof(database));
+        _revisions = revisions ?? throw new ArgumentNullException(nameof(revisions));
+        _tenantRouter = tenantRouter;
+        _tenantScope = tenantScope;
+        _liveAuthorization = liveAuthorization;
+        _revisionReader = revisionReader;
+    }
+
+    /// <summary>
+    /// Validates the pinned tenant (tenant mode) or the single school (single
+    /// mode) and returns the current revision fingerprint plus the pin to carry
+    /// into the next tick. Throws a generic <see cref="HubException"/> whenever
+    /// access is no longer live; cancellation of the stream itself propagates.
+    /// </summary>
+    public async Task<(string Revision, TenantOfficeWatchPin? Pin)> TickAsync(
+        OfficeWatch target,
+        string token,
+        string cycle,
+        string page,
+        string year,
+        string? loginCodeNormalized,
+        TenantOfficeWatchPin? pinned,
+        CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(target);
+        ArgumentException.ThrowIfNullOrWhiteSpace(token);
+        ArgumentException.ThrowIfNullOrWhiteSpace(cycle);
+        ArgumentException.ThrowIfNullOrWhiteSpace(page);
+        ArgumentException.ThrowIfNullOrWhiteSpace(year);
+
+        if (_tenantRouter is null)
+        {
+            await RequireLiveAsync(token, cycle, page, ct).ConfigureAwait(false);
+            return (await ReadRevisionAsync(target, year, cycle, ct).ConfigureAwait(false), null);
+        }
+
+        // Fail closed on a miscomposed tenant host: routing without the operation
+        // scope must never fall back to the single-school factories (T01/T19).
+        TenantOperationScope tenantScope = _tenantScope
+            ?? throw new HubException(DeniedMessage);
+
+        TenantDestination destination;
+        TenantOfficeWatchPin pin;
+        string normalizedLoginCode = string.Empty;
+        try
+        {
+            if (pinned is null)
+            {
+                normalizedLoginCode = RequireLoginCode(loginCodeNormalized);
+                destination = await _tenantRouter.ResolveAsync(normalizedLoginCode, ct).ConfigureAwait(false);
+                pin = TenantOfficeWatchPin.FromDestination(destination, normalizedLoginCode);
+            }
+            else
+            {
+                destination = await _tenantRouter.ResolveAsync(pinned.TenantId, ct).ConfigureAwait(false);
+                pin = pinned;
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (IsRoutingFailure(ex))
+        {
+            throw new HubException(DeniedMessage);
+        }
+
+        if (pinned is not null && !pinned.Matches(destination))
+        {
+            await DisposeQuietlyAsync(destination.DataSource).ConfigureAwait(false);
+            throw new HubException(DeniedMessage);
+        }
+
+        try
+        {
+            await using var ownedSource = destination.DataSource;
+            using var operation = tenantScope.Enter(destination, ct);
+            await RequireLiveAsync(token, cycle, page, ct).ConfigureAwait(false);
+            string revision = await ReadRevisionAsync(target, year, cycle, ct).ConfigureAwait(false);
+            return (revision, pin);
+        }
+        catch (HubException)
+        {
+            throw;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            // Registry/scope/session-store failures inside a tenant tick end the
+            // stream generically; details (which may name another tenant's
+            // infrastructure) never reach the subscribing client.
+            throw new HubException(DeniedMessage);
+        }
+    }
+
+    private async Task RequireLiveAsync(string token, string cycle, string page, CancellationToken ct)
+    {
+        OpaqueSessionRecord? session = await _sessions.ValidateWithoutTouchAsync(token, ct).ConfigureAwait(false);
+        if (session is null)
+        {
+            throw new HubException(DeniedMessage);
+        }
+
+        bool live = _liveAuthorization is not null
+            ? await _liveAuthorization.IsLiveAsync(session, cycle, page, ct).ConfigureAwait(false)
+            : await IsLiveAsync(session, cycle, page, ct).ConfigureAwait(false);
+        if (!live)
+        {
+            throw new HubException(DeniedMessage);
+        }
+    }
+
+    private async Task<bool> IsLiveAsync(OpaqueSessionRecord session, string cycle, string page, CancellationToken ct)
+    {
+        ServerContextMiddleware.LiveAuthorization live =
+            await ServerContextMiddleware.RefreshLiveAuthorizationAsync(_database, session, ct).ConfigureAwait(false);
+        return live.Session is { } user
+            && user.AllowedCycles.Contains(cycle, StringComparer.Ordinal)
+            && RoleCapabilities.CanViewPage(user.Role, page);
+    }
+
+    private Task<string> ReadRevisionAsync(OfficeWatch target, string year, string cycle, CancellationToken ct) =>
+        _revisionReader is not null
+            ? _revisionReader(target, year, cycle, ct)
+            : _revisions.ReadAsync(target, year, cycle, ct);
+
+    private static string RequireLoginCode(string? loginCodeNormalized)
+    {
+        if (string.IsNullOrWhiteSpace(loginCodeNormalized))
+        {
+            throw new HubException(DeniedMessage);
+        }
+
+        try
+        {
+            return LoginCode.Normalize(loginCodeNormalized);
+        }
+        catch (ArgumentException)
+        {
+            throw new HubException(DeniedMessage);
+        }
+    }
+
+    private static bool IsRoutingFailure(Exception exception) =>
+        exception is TenantNotFoundException
+            or TenantNotActiveException
+            or TenantRegistryUnavailableException
+            or TenantCredentialResolutionException
+            or TenantDestinationVerificationException;
+
+    private static async Task DisposeQuietlyAsync(Npgsql.NpgsqlDataSource dataSource)
+    {
+        try
+        {
+            await dataSource.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            // Disposal on a denial path must never mask the denial itself.
+        }
+    }
+
+    /// <summary>Production adapter over the live fail-closed tenant router.</summary>
+    internal sealed class TenantRouterAdapter(TenantRouter router) : ITenantOfficeWatchRouter
+    {
+        public Task<TenantDestination> ResolveAsync(string loginCode, CancellationToken ct = default) =>
+            router.ResolveAsync(loginCode, ct);
+
+        public Task<TenantDestination> ResolveAsync(Guid tenantId, CancellationToken ct = default) =>
+            router.ResolveAsync(tenantId, ct);
+    }
+}

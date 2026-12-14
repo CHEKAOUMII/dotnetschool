@@ -307,6 +307,7 @@ public sealed class PilotMassarRosterPreviewViewModel : PageViewModel
                         : client.AppVersion.Trim();
                     var scope = new PilotMassarRosterPreviewScope(captured.Token!, cycle!, year!, version)
                     {
+                        SchoolCode = captured.SchoolCode,
                         InstitutionCode = _pilotSession.Bootstrap?.SchoolCode,
                         InstitutionName = _pilotSession.Bootstrap?.SchoolName,
                     };

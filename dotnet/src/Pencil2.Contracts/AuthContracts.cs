@@ -7,7 +7,11 @@ public sealed record LoginRequest(string UserName, string Password);
 public sealed record ChangePasswordRequest(
     string UserName,
     string CurrentPassword,
-    string NewPassword);
+    string NewPassword)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? PasswordChangeReference { get; init; }
+}
 
 /// <summary>Authenticated session token and user context returned on sign-in.</summary>
 public sealed record LoginResponse(
@@ -28,7 +32,13 @@ public sealed record SessionInfoDto(
     bool MustChangePassword,
     IReadOnlyList<string> AllowedCycles,
     string DefaultSchoolYear,
-    long ConfigVersion);
+    long ConfigVersion)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public SchoolSessionIdentity? School { get; init; }
+}
+
+public sealed record SchoolSessionIdentity(Guid TenantId, string LoginCode, long AccessGeneration);
 
 /// <summary>Server health and configuration status payload.</summary>
 public sealed record HealthStatusResponse(

@@ -296,7 +296,7 @@ public sealed class MultiSchoolFixture : IAsyncDisposable
     /// grants described on the class. On any provisioning failure, every
     /// resource created so far by this call is cleaned up before rethrowing.
     /// </summary>
-    public static async Task<MultiSchoolFixture> CreateAsync(CancellationToken ct = default)
+    public static async Task<MultiSchoolFixture> CreateAsync(bool upgradeSecondSchool = false, CancellationToken ct = default)
     {
         bool required = IsRequiredMode;
         string? baseConnectionString = ResolveBaseConnectionString(
@@ -410,8 +410,8 @@ public sealed class MultiSchoolFixture : IAsyncDisposable
                     registryConnection, routerRole, appenderRole, supportRole, ct).ConfigureAwait(false);
             }
 
-            await ProvisionSchoolAsync(adminA, schoolARole, idA, ct).ConfigureAwait(false);
-            await ProvisionSchoolAsync(adminB, schoolBRole, idB, ct).ConfigureAwait(false);
+            await ProvisionSchoolAsync(adminA, schoolARole, idA, false, ct).ConfigureAwait(false);
+            await ProvisionSchoolAsync(adminB, schoolBRole, idB, upgradeSecondSchool, ct).ConfigureAwait(false);
 
             await RequireDeterministicCollationAsync(registryAdmin, ct).ConfigureAwait(false);
             await RequireDeterministicCollationAsync(adminA, ct).ConfigureAwait(false);
@@ -512,12 +512,21 @@ public sealed class MultiSchoolFixture : IAsyncDisposable
     }
 
     private static async Task ProvisionSchoolAsync(
-        string adminConnectionString, string limitedRole, Guid tenantId, CancellationToken ct)
+        string adminConnectionString, string limitedRole, Guid tenantId, bool upgrade, CancellationToken ct)
     {
         // Real school EF migrations (including 0008 school_identity) as administrator.
         Pencil2DbContextFactory factory = Pencil2DbContextFactory.CreatePostgreSql(adminConnectionString);
         await using (Pencil2DbContext context = factory.CreateDbContext())
         {
+            if (upgrade)
+            {
+                await context.Database.MigrateAsync("20261214120000_0008_SchoolIdentity", ct);
+                await context.Database.ExecuteSqlRawAsync("""
+                    INSERT INTO server_sessions(token_hash, user_id, user_name, role, allowed_cycles_json,
+                        login_generation, created_at_utc, absolute_expires_at_utc, sliding_expires_at_utc)
+                    VALUES ('legacy-probe', 1, 'synthetic', 'directeur', '[]', 1, '0', '0', '0')
+                    """, ct);
+            }
             await context.Database.MigrateAsync(ct).ConfigureAwait(false);
         }
 

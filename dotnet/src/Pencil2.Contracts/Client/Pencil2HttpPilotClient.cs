@@ -24,6 +24,7 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
     private readonly Lock _scopeSync = new();
     private string? _activeCycleCode;
     private string? _selectedSchoolYear;
+    private string? _schoolCode;
     private long _lastObservedConfigVersion;
 
     public Pencil2HttpPilotClient(HttpClient httpClient)
@@ -44,6 +45,16 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
     {
         get { lock (_scopeSync) { return _selectedSchoolYear; } }
         set { lock (_scopeSync) { _selectedSchoolYear = value; } }
+    }
+
+    /// <summary>
+    /// Normalized tenant login code sent as <c>X-School-Code</c> on every request.
+    /// Null in preserved single-school mode (header omitted).
+    /// </summary>
+    public string? SchoolCode
+    {
+        get { lock (_scopeSync) { return _schoolCode; } }
+        set { lock (_scopeSync) { _schoolCode = value; } }
     }
 
     public void SetDestination(string? cycleCode, string? schoolYear)
@@ -95,6 +106,7 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
         ArgumentException.ThrowIfNullOrWhiteSpace(token);
         using HttpRequestMessage request = new(HttpMethod.Post, new Uri("api/v1/auth/logout", UriKind.Relative));
         AttachOptionalHeader(request, Pencil2HttpHeaders.SessionToken, token);
+        AttachOptionalHeader(request, Pencil2HttpHeaders.SchoolCode, SchoolCode);
         AttachOptionalHeader(request, Pencil2HttpHeaders.AppVersion, AppVersion);
         await SendWithoutBodyAsync(request, ct).ConfigureAwait(false);
     }
@@ -781,6 +793,7 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
     {
         HttpRequestMessage request = new(method, new Uri(relativePath.TrimStart('/'), UriKind.Relative));
         AttachOptionalHeader(request, Pencil2HttpHeaders.SessionToken, SessionToken);
+        AttachOptionalHeader(request, Pencil2HttpHeaders.SchoolCode, SchoolCode);
         if (includeDestination)
         {
             lock (_scopeSync)
@@ -858,7 +871,8 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
                         code,
                         message,
                         apiError.FailureKind,
-                        apiError.TraceId);
+                        apiError.TraceId,
+                        passwordChangeReference: apiError.PasswordChangeReference);
                 }
             }
             catch (JsonException)

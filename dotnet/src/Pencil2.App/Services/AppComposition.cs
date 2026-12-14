@@ -97,7 +97,12 @@ public static class AppComposition
     {
         services.AddCorrectionExecution();
         services.AddSingleton<IUserPrompts, WpfUserPrompts>();
-        services.AddSingleton<DocumentOutputService>();
+        // Tenant admission pin (wave-3 batch 08): the active pilot session's
+        // school identity, when a pilot session exists; null in local mode.
+        services.AddSingleton<DocumentOutputService>(sp => new DocumentOutputService(
+            sp.GetRequiredService<SessionContext>(),
+            sp.GetService<ISessionSwitchGate>(),
+            () => sp.GetService<PilotSessionState>()?.School));
         services.AddSingleton<IDocumentOutputService>(sp => sp.GetRequiredService<DocumentOutputService>());
         services.AddSingleton<IDocumentPreviewPresentation>(sp => sp.GetRequiredService<DocumentOutputService>());
         services.AddSingleton<IModuleAvailability, ModuleAvailability>();

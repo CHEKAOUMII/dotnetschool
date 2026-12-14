@@ -41,6 +41,60 @@ public sealed record DocumentBrandingSnapshot
     public string DocumentSchoolYear { get; init; } = string.Empty;
     public string DocumentRef { get; init; } = string.Empty;
 
+    /// <summary>
+    /// Tenant (school) identity this snapshot was captured for, when the capture
+    /// happened inside a tenant session. All members stay empty/default in
+    /// preserved single-school mode. The pin travels with the immutable copy, so
+    /// a late print preparation can be refused when the active session has
+    /// meanwhile switched schools instead of mixing one school's rows with
+    /// another school's letterhead (T15/T16, wave-3 batch 08).
+    /// </summary>
+    public Guid? TenantId { get; init; }
+    public string LoginCodeNormalized { get; init; } = string.Empty;
+    public long AccessGeneration { get; init; }
+
+    /// <summary>
+    /// Visible non-production mark (for example training/demo) that must stay on
+    /// every document produced from this snapshot (T28). Empty for production
+    /// and single-school captures.
+    /// </summary>
+    public string TenantMark { get; init; } = string.Empty;
+
+    public bool HasTenantPin => TenantId is { } tenantId && tenantId != Guid.Empty;
+
+    /// <summary>True when this snapshot carries the given tenant pin (login code compared case-insensitively).</summary>
+    public bool MatchesTenantPin(Guid tenantId, string? loginCodeNormalized, long accessGeneration) =>
+        TenantId == tenantId
+        && AccessGeneration == accessGeneration
+        && string.Equals(LoginCodeNormalized, loginCodeNormalized, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Returns a copy stamped with the tenant pin (and optional visible mark) of
+    /// the session that captured the rows. Callers pass the already-normalized
+    /// login code from the active session snapshot.
+    /// </summary>
+    [ReadOnlyOperation]
+    public DocumentBrandingSnapshot WithTenantPin(
+        Guid tenantId,
+        string loginCodeNormalized,
+        long accessGeneration,
+        string? tenantMark = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(loginCodeNormalized);
+        if (tenantId == Guid.Empty)
+        {
+            throw new ArgumentException("Tenant id must not be empty.", nameof(tenantId));
+        }
+
+        return this with
+        {
+            TenantId = tenantId,
+            LoginCodeNormalized = loginCodeNormalized.Trim(),
+            AccessGeneration = accessGeneration,
+            TenantMark = tenantMark?.Trim() ?? TenantMark,
+        };
+    }
+
     public bool HasMinistryLogo => !MinistryLogoBytes.IsDefaultOrEmpty;
     public bool HasInstitutionLogo => !InstitutionLogoBytes.IsDefaultOrEmpty;
     public bool HasLetterheadLogos => HasMinistryLogo || HasInstitutionLogo;

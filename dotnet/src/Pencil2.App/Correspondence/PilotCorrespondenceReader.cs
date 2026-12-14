@@ -96,7 +96,10 @@ public sealed class PilotCorrespondenceReader : ICorrespondencePilotReader, IDis
         string? capturedYear = pilotClient.SelectedSchoolYear;
         string appVersion = pilotClient.AppVersion;
 
-        CorrespondenceCallScope scope = new(capturedToken, capturedCycle, capturedYear, appVersion);
+        CorrespondenceCallScope scope = new(capturedToken, capturedCycle, capturedYear, appVersion)
+        {
+            SchoolCode = pilotClient.SchoolCode,
+        };
         CorrespondenceReadHttpClient httpClient = GetOrCreateClient(baseUri);
 
         CorrespondenceListResponse response;
@@ -239,7 +242,10 @@ public sealed class PilotCorrespondenceReader : ICorrespondencePilotReader, IDis
             }
         }
 
-        CorrespondenceCallScope scope = new(capturedToken, capturedCycle, capturedYear, pilotClient.AppVersion);
+        CorrespondenceCallScope scope = new(capturedToken, capturedCycle, capturedYear, pilotClient.AppVersion)
+        {
+            SchoolCode = pilotClient.SchoolCode,
+        };
         CorrespondenceReadHttpClient httpClient = GetOrCreateClient(baseUri);
 
         try

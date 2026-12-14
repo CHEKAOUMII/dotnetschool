@@ -16,6 +16,9 @@ public sealed record PilotImportCallScope(
     string SchoolYear,
     string AppVersion)
 {
+    /// <summary>Normalized tenant login code (<c>X-School-Code</c>); null in single-school mode.</summary>
+    public string? SchoolCode { get; init; }
+
     public string? InstitutionCode { get; init; }
     public string? InstitutionName { get; init; }
 }
@@ -338,7 +341,8 @@ public sealed class ImportCenterPilotClient : IImportCenterPilotClient
             scope.CycleCode,
             scope.SchoolYear,
             scope.AppVersion,
-            operationId);
+            operationId,
+            scope.SchoolCode);
 
     private void ObserveConfigVersion(HttpResponseMessage response) =>
         _configVersions.Observe(response, version => ConfigVersionChanged?.Invoke(version));

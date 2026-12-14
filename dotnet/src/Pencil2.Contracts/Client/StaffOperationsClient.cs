@@ -18,6 +18,14 @@ public interface IStaffOperationsClient
 
     string? SelectedSchoolYear { get; set; }
 
+    /// <summary>Normalized tenant login code (<c>X-School-Code</c>); null in single-school mode.
+    /// Default member keeps existing implementations compiling unchanged.</summary>
+    string? SchoolCode
+    {
+        get => null;
+        set { }
+    }
+
     string AppVersion { get; set; }
 
     event Action<long>? ConfigVersionChanged;
@@ -116,6 +124,7 @@ public sealed class StaffOperationsClient : IStaffOperationsClient, IDisposable
     private readonly Lock _scopeSync = new();
     private string? _activeCycleCode;
     private string? _selectedSchoolYear;
+    private string? _schoolCode;
     private readonly ConfigVersionTracker _configVersions = new();
 
     public StaffOperationsClient(HttpClient httpClient)
@@ -136,6 +145,12 @@ public sealed class StaffOperationsClient : IStaffOperationsClient, IDisposable
     {
         get { lock (_scopeSync) { return _selectedSchoolYear; } }
         set { lock (_scopeSync) { _selectedSchoolYear = value; } }
+    }
+
+    public string? SchoolCode
+    {
+        get { lock (_scopeSync) { return _schoolCode; } }
+        set { lock (_scopeSync) { _schoolCode = value; } }
     }
 
     public string AppVersion { get; set; } = Pencil2HttpPilotClient.CurrentAppVersion;
@@ -392,6 +407,7 @@ public sealed class StaffOperationsClient : IStaffOperationsClient, IDisposable
     {
         HttpRequestMessage request = new(method, new Uri(relativePath.TrimStart('/'), UriKind.Relative));
         Pencil2ClientHttp.AttachOptionalHeader(request, Pencil2HttpHeaders.SessionToken, SessionToken);
+        Pencil2ClientHttp.AttachOptionalHeader(request, Pencil2HttpHeaders.SchoolCode, SchoolCode);
         lock (_scopeSync)
         {
             Pencil2ClientHttp.AttachOptionalHeader(request, Pencil2HttpHeaders.CycleCode, _activeCycleCode);

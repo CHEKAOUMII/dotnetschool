@@ -5,6 +5,7 @@ using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
 using Pencil2.Application.SettingsMin;
+using Pencil2.Domain.Common;
 using Pencil2.UI.Theming;
 
 namespace Pencil2.App.Common.Documents;
@@ -20,6 +21,17 @@ internal static class FlowDocumentPrintHelper
         ISchoolIdentityStore? identityStore,
         CancellationToken ct = default)
     {
+        // Tenant consistency (T15/T16): branding already attached to the request
+        // must belong to the school the rows were captured under; a mismatch
+        // means the preparation mixed two schools and printing must stop.
+        if (metadata.Branding is { } attached
+            && attached.HasTenantPin
+            && metadata.School is { } pinnedSchool
+            && !attached.MatchesTenantPin(pinnedSchool.TenantId, pinnedSchool.LoginCode, pinnedSchool.AccessGeneration))
+        {
+            throw new BusinessRuleException(DocumentTenantGuard.TenantChangedMessage, DocumentTenantGuard.TenantChangedCode);
+        }
+
         if (metadata.Branding is not null || identityStore is null)
         {
             return metadata.Branding;
@@ -27,10 +39,13 @@ internal static class FlowDocumentPrintHelper
 
         SchoolIdentity identity = await identityStore.GetAsync(ct).ConfigureAwait(true);
         ct.ThrowIfCancellationRequested();
-        return DocumentBrandingSnapshot.FromIdentity(
+        DocumentBrandingSnapshot branding = DocumentBrandingSnapshot.FromIdentity(
             identity,
             documentSchoolYear: metadata.SchoolYear,
             showSeal: metadata.ShowSeal);
+        return metadata.School is { } school
+            ? branding.WithTenantPin(school.TenantId, school.LoginCode, school.AccessGeneration)
+            : branding;
     }
 
     internal static bool PrintWithDialog(

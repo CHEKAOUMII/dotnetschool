@@ -1,8 +1,11 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Pencil2.Application.Auth;
 using Pencil2.Application.ImportCenter;
+using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
+using Pencil2.Infrastructure.Data;
 using Pencil2.Infrastructure.ImportCenter.Readers;
+using Pencil2.Server.Tenancy.Resources;
 
 namespace Pencil2.Server.ImportCenter;
 
@@ -37,7 +40,10 @@ public static class MassarRosterPreviewServiceCollectionExtensions
             return new MassarRosterStagedPreviewService(
                 serviceProvider.GetRequiredService<IServerStagedUploadStore>(),
                 pipeline,
-                actor);
+                actor,
+                tenantFiles: serviceProvider.GetService<TenantFileLayout>(),
+                tenantScope: serviceProvider.GetService<TenantOperationScope>(),
+                schoolIdentityStore: serviceProvider.GetService<ISchoolIdentityStore>());
         });
 
         return services;

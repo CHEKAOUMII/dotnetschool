@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Domain.Common;
 
@@ -99,6 +100,21 @@ public sealed record ImportCenterStagedPreviewResponse(
     ImportReviewReport Review)
 {
     public const string PreviewOutcome = "preview";
+
+    /// <summary>
+    /// Multi-school hosting only: official code of the tenant destination this
+    /// preview was built for, so the client can show the destination identity
+    /// before an authorized user confirms. Absent in single-school hosting.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DestinationSchoolCode { get; init; }
+
+    /// <summary>
+    /// Multi-school hosting only: display name of the tenant destination this
+    /// preview was built for. Absent in single-school hosting.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? DestinationSchoolName { get; init; }
 }
 
 /// <summary>Request to commit a server-staged import preview.</summary>
