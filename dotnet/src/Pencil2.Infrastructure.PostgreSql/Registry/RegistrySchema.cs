@@ -71,18 +71,29 @@ public static class RegistrySchema
         string router,
         string appender,
         string support,
+        string? subscriptions = null,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(connection);
         string routerIdentifier = QuoteRoleName(router, nameof(router));
         string appenderIdentifier = QuoteRoleName(appender, nameof(appender));
         string supportIdentifier = QuoteRoleName(support, nameof(support));
+        // Wave-9: optional fourth role for the subscription service only
+        // (tenant_subscriptions read/write + append-only ledger insert).
+        // Null (every pre-wave-9 call site) leaves grants exactly as before.
+        string? subscriptionsIdentifier = subscriptions is null
+            ? null
+            : QuoteRoleName(subscriptions, nameof(subscriptions));
         if (string.Equals(routerIdentifier, appenderIdentifier, StringComparison.OrdinalIgnoreCase)
             || string.Equals(routerIdentifier, supportIdentifier, StringComparison.OrdinalIgnoreCase)
-            || string.Equals(appenderIdentifier, supportIdentifier, StringComparison.OrdinalIgnoreCase))
+            || string.Equals(appenderIdentifier, supportIdentifier, StringComparison.OrdinalIgnoreCase)
+            || (subscriptionsIdentifier is not null
+                && (string.Equals(subscriptionsIdentifier, routerIdentifier, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(subscriptionsIdentifier, appenderIdentifier, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(subscriptionsIdentifier, supportIdentifier, StringComparison.OrdinalIgnoreCase))))
         {
             throw new ArgumentException(
-                "The router, appender and support registry roles must be three distinct roles.");
+                "The router, appender, support and subscriptions registry roles must be distinct roles.");
         }
 
         EnsureOpen(connection);
@@ -106,6 +117,25 @@ public static class RegistrySchema
         await using var transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
         await using var command = new NpgsqlCommand(sql, connection, transaction);
         await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+
+        if (subscriptionsIdentifier is not null)
+        {
+            string subscriptionSql = $"""
+                REVOKE ALL PRIVILEGES ON SCHEMA registry FROM {subscriptionsIdentifier};
+                REVOKE ALL PRIVILEGES ON registry.tenants, registry.routing, registry.audit_events,
+                    registry.tenant_subscriptions, registry.subscription_ledger
+                    FROM {subscriptionsIdentifier};
+
+                GRANT USAGE ON SCHEMA registry TO {subscriptionsIdentifier};
+                GRANT SELECT, INSERT, UPDATE ON registry.tenant_subscriptions TO {subscriptionsIdentifier};
+                GRANT SELECT, INSERT ON registry.subscription_ledger TO {subscriptionsIdentifier};
+                GRANT REFERENCES (tenant_id) ON registry.tenants TO {subscriptionsIdentifier};
+                """;
+            await using var subscriptionCommand =
+                new NpgsqlCommand(subscriptionSql, connection, transaction);
+            await subscriptionCommand.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
         await transaction.CommitAsync(ct).ConfigureAwait(false);
     }
 
@@ -288,5 +318,156 @@ public static class RegistrySchema
         REVOKE ALL ON registry.tenants FROM PUBLIC;
         REVOKE ALL ON registry.routing FROM PUBLIC;
         REVOKE ALL ON registry.audit_events FROM PUBLIC;
+
+        -- Wave-9 subscription ledger (coordinator fold of
+        -- wave9-subscription-ledger-migration.sql.txt, Wave9SubscriptionLedger):
+        -- tenant_subscriptions contract row + append-only hash-chained
+        -- subscription_ledger. Idempotent; no commercial value is seeded and
+        -- enforcement stays behind the disabled-by-default gate.
+        CREATE TABLE IF NOT EXISTS registry.tenant_subscriptions (
+            tenant_id uuid NOT NULL,
+            stored_state text NOT NULL DEFAULT 'Unknown',
+            period_start_utc timestamptz NULL,
+            period_end_utc timestamptz NULL,
+            grace_end_utc timestamptz NULL,
+            retention_end_utc timestamptz NULL,
+            last_renewal_operation_id text NULL,
+            last_suspension_operation_id text NULL,
+            revision bigint NOT NULL DEFAULT 1,
+            updated_at_utc timestamptz NOT NULL DEFAULT now(),
+            CONSTRAINT pk_tenant_subscriptions PRIMARY KEY (tenant_id),
+            CONSTRAINT fk_tenant_subscriptions_tenant
+                FOREIGN KEY (tenant_id) REFERENCES registry.tenants (tenant_id)
+                ON DELETE RESTRICT,
+            CONSTRAINT ck_tenant_subscriptions_stored_state
+                CHECK (stored_state IN ('Unknown', 'Active', 'Grace', 'ReadOnly', 'Expired', 'NotStarted')),
+            CONSTRAINT ck_tenant_subscriptions_period_pair
+                CHECK ((period_start_utc IS NULL) = (period_end_utc IS NULL)),
+            CONSTRAINT ck_tenant_subscriptions_period_order
+                CHECK (period_end_utc IS NULL OR period_end_utc > period_start_utc),
+            CONSTRAINT ck_tenant_subscriptions_grace_requires_period
+                CHECK (grace_end_utc IS NULL OR period_end_utc IS NOT NULL),
+            CONSTRAINT ck_tenant_subscriptions_grace_state_requires_end
+                CHECK (stored_state <> 'Grace' OR grace_end_utc IS NOT NULL),
+            CONSTRAINT ck_tenant_subscriptions_grace_order
+                CHECK (grace_end_utc IS NULL OR grace_end_utc > period_end_utc),
+            CONSTRAINT ck_tenant_subscriptions_retention_requires_period
+                CHECK (retention_end_utc IS NULL OR period_start_utc IS NOT NULL),
+            CONSTRAINT ck_tenant_subscriptions_retention_order
+                CHECK (retention_end_utc IS NULL OR retention_end_utc >= period_start_utc),
+            CONSTRAINT ck_tenant_subscriptions_renewal_operation
+                CHECK (last_renewal_operation_id IS NULL OR btrim(last_renewal_operation_id) <> ''),
+            CONSTRAINT ck_tenant_subscriptions_suspension_operation
+                CHECK (last_suspension_operation_id IS NULL OR btrim(last_suspension_operation_id) <> ''),
+            CONSTRAINT ck_tenant_subscriptions_revision CHECK (revision >= 1)
+        );
+
+        CREATE INDEX IF NOT EXISTS ix_tenant_subscriptions_stored_state
+            ON registry.tenant_subscriptions (stored_state);
+
+        CREATE OR REPLACE FUNCTION registry.tenant_subscriptions_before_update_guard()
+        RETURNS trigger
+        LANGUAGE plpgsql
+        AS $guard$
+        BEGIN
+            IF NEW.tenant_id IS DISTINCT FROM OLD.tenant_id THEN
+                RAISE EXCEPTION 'registry.tenant_subscriptions.tenant_id is immutable'
+                    USING ERRCODE = '42501';
+            END IF;
+            IF NEW.revision < OLD.revision THEN
+                RAISE EXCEPTION 'registry.tenant_subscriptions.revision cannot decrease'
+                    USING ERRCODE = '42501';
+            END IF;
+            NEW.revision := OLD.revision + 1;
+            NEW.updated_at_utc := clock_timestamp();
+            RETURN NEW;
+        END
+        $guard$;
+
+        DROP TRIGGER IF EXISTS tenant_subscriptions_before_update ON registry.tenant_subscriptions;
+        CREATE TRIGGER tenant_subscriptions_before_update
+            BEFORE UPDATE ON registry.tenant_subscriptions
+            FOR EACH ROW EXECUTE FUNCTION registry.tenant_subscriptions_before_update_guard();
+
+        CREATE TABLE IF NOT EXISTS registry.subscription_ledger (
+            seq bigint GENERATED ALWAYS AS IDENTITY,
+            tenant_id uuid NOT NULL,
+            operation_id uuid NOT NULL,
+            kind text NOT NULL,
+            from_state text NOT NULL,
+            to_state text NOT NULL,
+            period_start_utc timestamptz NULL,
+            period_end_utc timestamptz NULL,
+            grace_end_utc timestamptz NULL,
+            retention_end_utc timestamptz NULL,
+            revision_after bigint NOT NULL,
+            actor text NOT NULL,
+            reason text NOT NULL,
+            occurred_at_utc timestamptz NOT NULL,
+            prev_fingerprint text NULL,
+            entry_fingerprint text NOT NULL,
+            CONSTRAINT pk_subscription_ledger PRIMARY KEY (seq),
+            CONSTRAINT fk_subscription_ledger_tenant
+                FOREIGN KEY (tenant_id) REFERENCES registry.tenants (tenant_id)
+                ON DELETE RESTRICT,
+            CONSTRAINT uq_subscription_ledger_operation UNIQUE (operation_id),
+            CONSTRAINT ck_subscription_ledger_kind
+                CHECK (kind IN ('ContractEstablished', 'ContractRenewed', 'ContractExtended',
+                                'SubscriptionSuspended', 'StateAdvanced')),
+            CONSTRAINT ck_subscription_ledger_from_state
+                CHECK (from_state IN ('Unknown', 'Active', 'Grace', 'ReadOnly', 'Expired', 'NotStarted')),
+            CONSTRAINT ck_subscription_ledger_to_state
+                CHECK (to_state IN ('Unknown', 'Active', 'Grace', 'ReadOnly', 'Expired', 'NotStarted')),
+            CONSTRAINT ck_subscription_ledger_period_pair
+                CHECK ((period_start_utc IS NULL) = (period_end_utc IS NULL)),
+            CONSTRAINT ck_subscription_ledger_period_order
+                CHECK (period_end_utc IS NULL OR period_end_utc > period_start_utc),
+            CONSTRAINT ck_subscription_ledger_grace_requires_period
+                CHECK (grace_end_utc IS NULL OR period_end_utc IS NOT NULL),
+            CONSTRAINT ck_subscription_ledger_grace_order
+                CHECK (grace_end_utc IS NULL OR grace_end_utc > period_end_utc),
+            CONSTRAINT ck_subscription_ledger_retention_requires_period
+                CHECK (retention_end_utc IS NULL OR period_start_utc IS NOT NULL),
+            CONSTRAINT ck_subscription_ledger_retention_order
+                CHECK (retention_end_utc IS NULL OR retention_end_utc >= period_start_utc),
+            CONSTRAINT ck_subscription_ledger_revision_after CHECK (revision_after >= 1),
+            CONSTRAINT ck_subscription_ledger_actor CHECK (btrim(actor) <> ''),
+            CONSTRAINT ck_subscription_ledger_reason CHECK (btrim(reason) <> ''),
+            CONSTRAINT ck_subscription_ledger_prev_fingerprint
+                CHECK (prev_fingerprint IS NULL OR prev_fingerprint ~ '^[0-9a-f]{64}$'),
+            CONSTRAINT ck_subscription_ledger_entry_fingerprint
+                CHECK (entry_fingerprint ~ '^[0-9a-f]{64}$')
+        );
+
+        CREATE INDEX IF NOT EXISTS ix_subscription_ledger_tenant_seq
+            ON registry.subscription_ledger (tenant_id, seq);
+
+        CREATE OR REPLACE FUNCTION registry.subscription_ledger_append_only_guard()
+        RETURNS trigger
+        LANGUAGE plpgsql
+        AS $guard$
+        BEGIN
+            RAISE EXCEPTION 'registry.subscription_ledger is append-only'
+                USING ERRCODE = '42501';
+        END
+        $guard$;
+
+        DROP TRIGGER IF EXISTS subscription_ledger_no_update ON registry.subscription_ledger;
+        CREATE TRIGGER subscription_ledger_no_update
+            BEFORE UPDATE ON registry.subscription_ledger
+            FOR EACH ROW EXECUTE FUNCTION registry.subscription_ledger_append_only_guard();
+
+        DROP TRIGGER IF EXISTS subscription_ledger_no_delete ON registry.subscription_ledger;
+        CREATE TRIGGER subscription_ledger_no_delete
+            BEFORE DELETE ON registry.subscription_ledger
+            FOR EACH ROW EXECUTE FUNCTION registry.subscription_ledger_append_only_guard();
+
+        DROP TRIGGER IF EXISTS subscription_ledger_no_truncate ON registry.subscription_ledger;
+        CREATE TRIGGER subscription_ledger_no_truncate
+            BEFORE TRUNCATE ON registry.subscription_ledger
+            FOR EACH STATEMENT EXECUTE FUNCTION registry.subscription_ledger_append_only_guard();
+
+        REVOKE ALL ON registry.tenant_subscriptions FROM PUBLIC;
+        REVOKE ALL ON registry.subscription_ledger FROM PUBLIC;
         """;
 }

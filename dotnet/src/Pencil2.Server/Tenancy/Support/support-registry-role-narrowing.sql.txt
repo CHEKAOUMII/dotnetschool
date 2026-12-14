@@ -1,0 +1,43 @@
+-- PROPOSAL ONLY (coordinator/operator applied; never executed by application
+-- code). Wave-9 track 6, security S2/P12A-02: the standing registry support
+-- database role currently holds an unguarded SELECT on ALL tenants'
+-- registry.audit_events (RegistrySchema.GrantAsync,
+-- dotnet/src/Pencil2.Infrastructure.PostgreSql/Registry/RegistrySchema.cs:103
+-- at wave-9 inspection). That credential alone bypasses the dual-approval
+-- support model: anyone holding it reads free-text audit actor/action/reason
+-- across tenants with no ticket, MFA, time bound or Directeur approval.
+--
+-- Intended end state (needs the D08 owner decision before enforcement):
+--   * The support role keeps ONLY its column-limited diagnostic read on
+--     registry.routing (tenant_id, status, revision, access_generation).
+--   * Audit-event READ access moves out of the standing support credential
+--     to the incident-review path: either a separate auditor role granted to
+--     named reviewers for the review window, or reads mediated by the
+--     audited support-access service. The INSERT-only appender role and the
+--     append-only triggers are unchanged.
+--   * The HTTP server process never holds the support role either way
+--     (operator tooling only, as wave-7 S2 already required).
+--
+-- Coordinator application checklist (replace <support_role> with the quoted
+-- deployment role name; role names are environment-specific):
+--   1. Confirm the D08 decision on who may read registry.audit_events and
+--      through which credential; record owner + expiry of any exception.
+--   2. In RegistrySchema.GrantAsync (coordinator-owned file), delete the
+--      line: GRANT SELECT ON registry.audit_events TO {{supportIdentifier}};
+--      so re-running GrantAsync converges to the narrowed grant instead of
+--      re-widening it. Keep the column-limited routing grant.
+--   3. On each live registry, apply:
+--        REVOKE SELECT ON registry.audit_events FROM <support_role>;
+--      (existing sessions keep the privilege until reconnect/restart;
+--      restart or terminate stale support-role backends after revoking.)
+--   4. Verify with has_table_privilege('<support_role>',
+--      'registry.audit_events', 'SELECT') = false,
+--      has_column_privilege('<support_role>', 'registry.routing',
+--      'tenant_id', 'SELECT') = true, and column denies outside the four
+--      diagnostic columns; re-run Batch12aO11SupportAndIncidentTests
+--      P12A-01/P12A-02 live halves and update their expectations
+--      deliberately (they currently assert the wide audit read).
+--   5. Rotate the support-role credential, since it was previously a
+--      standing cross-tenant audit read.
+--
+-- This file grants nothing by itself and is applied nowhere by this track.

@@ -38,9 +38,11 @@ public partial class FirstSetupWizardWindow : Window, IDisposable
 
     /// <summary>
     /// Coordinator convenience constructor: builds the view-model from the
-    /// gateway/store seams. When a resume identity is supplied (the login
-    /// snapshot's tenant id + login code), the window resumes that school's
-    /// stored progress on open; a missing or foreign progress surfaces the
+    /// gateway/store seams. When a resume identity is supplied (tenant id +
+    /// login code from the login snapshot or a pin captured earlier in this
+    /// login session), the window resumes that school's stored progress on
+    /// open; when only the login code is known (pre-sign-in interruption) it
+    /// resumes by code alone. A missing or foreign progress surfaces the
     /// view-model's uniform Arabic rejection and leaves the verify step.
     /// </summary>
     public FirstSetupWizardWindow(
@@ -76,16 +78,20 @@ public partial class FirstSetupWizardWindow : Window, IDisposable
 
     private async void OnWindowLoadedAsync(object sender, RoutedEventArgs e)
     {
-        if (_resumeTenantId is { } tenantId && !string.IsNullOrWhiteSpace(_resumeLoginCode))
+        try
         {
-            try
+            if (_resumeTenantId is { } tenantId && !string.IsNullOrWhiteSpace(_resumeLoginCode))
             {
                 await _viewModel.ResumeAsync(tenantId, _resumeLoginCode);
             }
-            catch (OperationCanceledException)
+            else if (!string.IsNullOrWhiteSpace(_resumeLoginCode))
             {
-                // Window closed while resuming: the view-model discards the reply.
+                await _viewModel.ResumeByLoginCodeAsync(_resumeLoginCode);
             }
+        }
+        catch (OperationCanceledException)
+        {
+            // Window closed while resuming: the view-model discards the reply.
         }
 
         if (_viewModel.IsVerifyStep)

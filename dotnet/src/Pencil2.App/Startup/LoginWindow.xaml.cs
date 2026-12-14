@@ -3,6 +3,7 @@ using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Services;
 using Pencil2.App.Services.Pilot;
 using Pencil2.Application.Auth;
+using Pencil2.Contracts.Tenancy;
 
 namespace Pencil2.App.Startup;
 
@@ -15,6 +16,16 @@ public partial class LoginWindow : Window, IDisposable
     private readonly ILocalizer _localizer;
     private readonly ICommandErrorSink _errors;
     private bool _disposed;
+
+    // Wave 9: pin captured from a wizard run in THIS login session (tenant id
+    // + login code + chosen directeur user name; routing identity only, never
+    // a credential). It lets a reopened wizard resume after an interruption
+    // before any sign-in created a pilot snapshot, and lets completion prefill
+    // the first sign-in. A new LoginWindow (new pre-shell session) starts
+    // empty, so a pin can never leak across sessions or schools.
+    private Guid? _firstSetupTenantId;
+    private string? _firstSetupLoginCode;
+    private string? _firstSetupDirecteurUserName;
 
     public LoginWindow(
         LoginService? login,
@@ -101,10 +112,56 @@ public partial class LoginWindow : Window, IDisposable
         }
     }
 
+    /// <summary>
+    /// Resolves which school a newly opened wizard should resume, in priority
+    /// order: (1) a pin captured earlier in this login session, (2) the
+    /// current pilot snapshot, (3) the typed login code alone (by-code resume;
+    /// tenant id unknown before sign-in). A typed code that differs from a
+    /// known pin/snapshot never resumes that other school. An unroutable
+    /// typed code yields no resume identity. Internal for tests (wave 9).
+    /// </summary>
+    internal static (Guid? TenantId, string? LoginCode) ResolveFirstSetupResumeIdentity(
+        string? typedLoginCode,
+        (Guid TenantId, string LoginCode)? capturedPin,
+        (Guid TenantId, string LoginCode)? pilotSnapshot)
+    {
+        string? typedNormalized = null;
+        bool typedPresent = !string.IsNullOrWhiteSpace(typedLoginCode);
+        if (typedPresent)
+        {
+            try
+            {
+                typedNormalized = LoginCode.Normalize(typedLoginCode!);
+            }
+            catch (ArgumentException)
+            {
+                return (null, null); // Unroutable typed code: resume nothing.
+            }
+        }
+
+        if (capturedPin is { } pin
+            && (typedNormalized is null
+                || string.Equals(typedNormalized, pin.LoginCode, StringComparison.Ordinal)))
+        {
+            return (pin.TenantId, pin.LoginCode);
+        }
+
+        if (pilotSnapshot is { } snapshot
+            && (typedNormalized is null
+                || string.Equals(typedNormalized, snapshot.LoginCode, StringComparison.Ordinal)))
+        {
+            return (snapshot.TenantId, snapshot.LoginCode);
+        }
+
+        return typedNormalized is null ? (null, null) : (null, typedNormalized);
+    }
+
     /// <summary>Wave-8 first-setup entry (visible only when FirstSetupEnabled).
     /// Activation issues no session: on wizard completion the ordinary login
-    /// path below is used unchanged. Resume identity comes from the current
-    /// pilot snapshot when a directeur session already exists.</summary>
+    /// path below is used unchanged, prefilled with the pinned school code and
+    /// the chosen directeur user name (wave 9 invitation-to-first-sign-in
+    /// binding). Resume identity comes from a pin captured earlier in this
+    /// login session, else the current pilot snapshot, else the typed code.</summary>
     private void FirstSetup_Click(object sender, RoutedEventArgs e)
     {
         _viewModel.ServerUrl = ServerUrlBox.Text;
@@ -122,16 +179,71 @@ public partial class LoginWindow : Window, IDisposable
             return;
         }
 
-        var gateway = new PilotFirstSetupGateway(options, serverUri!);
-        var progressStore = new FirstSetupProgressHttpStore(options, serverUri!);
+        (Guid TenantId, string LoginCode)? capturedPin =
+            _firstSetupTenantId is { } capturedTenant && _firstSetupLoginCode is not null
+                ? (capturedTenant, _firstSetupLoginCode)
+                : null;
+        (Guid TenantId, string LoginCode)? snapshot =
+            _pilotSession.School is { } school
+                ? (school.TenantId, school.LoginCode)
+                : null;
+        (Guid? resumeTenantId, string? resumeLoginCode) =
+            ResolveFirstSetupResumeIdentity(SchoolCodeBox.Text, capturedPin, snapshot);
+
+        using var gateway = new PilotFirstSetupGateway(options, serverUri!);
+        using var progressStore = new FirstSetupProgressHttpStore(options, serverUri!);
         var viewModel = new FirstSetupWizardViewModel(
             gateway, progressStore, _errors, new FirstSetupWizardOptions(options.FirstSetupEnabled), _localizer);
-        var wizard = new FirstSetupWizardWindow(
-            viewModel, _pilotSession.School?.TenantId, _pilotSession.School?.LoginCode)
+
+        // Capture the pin as soon as activation/completion proves progress
+        // exists server-side, so closing the wizard mid-flow can resume the
+        // same school on reopen (the invitation is consumed by then and a
+        // fresh preview would fail). Values are routing identity only.
+        void CapturePin()
         {
-            Owner = this,
-        };
-        wizard.ShowDialog();
+            if (viewModel.PinnedTenantId is { } tenantId && viewModel.PinnedLoginCode is not null)
+            {
+                _firstSetupTenantId = tenantId;
+                _firstSetupLoginCode = viewModel.PinnedLoginCode;
+                if (!string.IsNullOrWhiteSpace(viewModel.DirecteurUserName))
+                {
+                    _firstSetupDirecteurUserName = viewModel.DirecteurUserName.Trim();
+                }
+            }
+        }
+
+        viewModel.ActivationSucceeded += CapturePin;
+        viewModel.WizardCompleted += CapturePin;
+        try
+        {
+            var wizard = new FirstSetupWizardWindow(viewModel, resumeTenantId, resumeLoginCode)
+            {
+                Owner = this,
+            };
+            bool? completed = wizard.ShowDialog();
+
+            if (completed == true
+                && _firstSetupLoginCode is not null)
+            {
+                // Invitation -> completion -> first sign-in: prefill the
+                // ordinary login form with the pinned school and the chosen
+                // directeur user name; the password is never retained.
+                _viewModel.SchoolCode = _firstSetupLoginCode;
+                SchoolCodeBox.Text = _firstSetupLoginCode;
+                if (!string.IsNullOrWhiteSpace(_firstSetupDirecteurUserName))
+                {
+                    _viewModel.Username = _firstSetupDirecteurUserName;
+                    UserBox.Text = _firstSetupDirecteurUserName;
+                }
+
+                PasswordBox.Focus();
+            }
+        }
+        finally
+        {
+            viewModel.ActivationSucceeded -= CapturePin;
+            viewModel.WizardCompleted -= CapturePin;
+        }
     }
 
     private async void ChangePassword_Click(object sender, RoutedEventArgs e)

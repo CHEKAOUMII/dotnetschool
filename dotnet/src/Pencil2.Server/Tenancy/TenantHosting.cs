@@ -12,7 +12,8 @@ internal static class TenantHosting
 {
     internal static IServiceCollection AddTenantHosting(this IServiceCollection services,
         string registryConnection, ITenantCredentialResolver credentials,
-        bool subscriptionGateEnabled = false)
+        bool subscriptionGateEnabled = false,
+        bool platformPanelEnabled = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(registryConnection);
         ArgumentNullException.ThrowIfNull(credentials);
@@ -34,6 +35,23 @@ internal static class TenantHosting
             sp.GetRequiredService<RegistrySubscriptionStore>(),
             sp.GetService<TimeProvider>(),
             subscriptionGateEnabled));
+        // Wave-9 platform-admin wiring (coordinator): registry-backed audit
+        // sink + dual-control service (in-memory pending store, MFA null =
+        // fail-closed until an operator MFA composition lands; the panel
+        // itself stays mapped only behind Tenancy:PlatformPanelEnabled).
+        // ledgerEnabled deliberately remains false at this call site: the
+        // Wave9SubscriptionLedger migration must be applied by the registry
+        // owner (RegistrySchema.MigrateAsync now carries its DDL) and
+        // contracts seeded before any ledger write is enabled.
+        services.AddSingleton<IPlatformAdminAuditSink>(sp =>
+            new RegistryPlatformAdminAuditSink(sp.GetRequiredService<RoutingRegistry>().Source));
+        services.AddSingleton(sp => new PlatformDualControlService(
+            sp.GetRequiredService<PlatformAdminService>(),
+            mfa: null,
+            store: null,
+            auditSink: sp.GetRequiredService<IPlatformAdminAuditSink>(),
+            clock: sp.GetService<TimeProvider>(),
+            panelEnabled: platformPanelEnabled));
         services.AddSingleton(sp => new TenantRouter(
             sp.GetRequiredService<RoutingRegistry>().Source,
             sp.GetRequiredService<ITenantCredentialResolver>(),

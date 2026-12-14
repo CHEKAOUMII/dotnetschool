@@ -1,12 +1,16 @@
-// Batch-15 wave-8 platform panel HTTP endpoints (feature 15): thin,
-// default-off mapping over PlatformPanelService. MapPlatformPanelEndpoints
-// maps NOTHING while PlatformPanelOptions.Enabled is false (the default),
-// so even a coordinator registration mistake cannot expose the panel. When
-// enabled, every route requires the per-operator MFA session header; school
-// sessions/tokens are meaningless here (the token resolves inside
-// PlatformOperatorMfaService only). NOT called from Program.cs — the
-// coordinator patches registration, route exemption from the tenant
-// pipeline, and the operational-state resolver (wave-8 agent-5 report).
+// Batch-15 wave-8 platform panel HTTP endpoints (feature 15), wave-9
+// separation-of-duties revision: thin, default-off mapping. Mutation routes
+// no longer execute directly — renew/extend/suspend CREATE a pending
+// dual-control request (202, nothing executed), and execution happens only
+// on the approve route by a second operator
+// (PlatformDualControlService). When no dual-control service is composed,
+// mutation routes answer 503 and never fall back to direct execution.
+// MapPlatformPanelEndpoints maps NOTHING while PlatformPanelOptions.Enabled
+// is false (the default), so even a coordinator registration mistake cannot
+// expose the panel. Every route requires the per-operator MFA session
+// header; school sessions/tokens are meaningless here. NOT called from
+// Program.cs with a live dual-control composition yet — coordinator wiring
+// notes are in the wave-9 agent-5 report.
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
@@ -35,6 +39,9 @@ public sealed record PlatformPanelContractRequest(
 /// <summary>Suspend request body.</summary>
 public sealed record PlatformPanelSuspendRequest(Guid OperationId, string Reason);
 
+/// <summary>Approve/reject request body (dual control).</summary>
+public sealed record PlatformPanelApprovalRequest(string Reason);
+
 /// <summary>Minimal response DTO for an applied (or replayed) mutation.</summary>
 public sealed record PlatformPanelMutationResponse(
     Guid TenantId,
@@ -58,6 +65,16 @@ public sealed record PlatformPanelViewResponse(
     DateTimeOffset? GraceEndUtc,
     DateTimeOffset? RetentionEndUtc);
 
+/// <summary>Response DTO for a created/read dual-control request. Nothing has executed yet.</summary>
+public sealed record PlatformPanelDualControlResponse(
+    Guid OperationId,
+    Guid TenantId,
+    string Action,
+    string Status,
+    Guid RequesterOperatorId,
+    DateTimeOffset ExpiresAtUtc,
+    bool AlreadyApplied);
+
 /// <summary>
 /// Isolated panel endpoints. The coordinator must map them OUTSIDE the
 /// tenant-authentication pipeline (like feature-14 invitations): platform
@@ -70,7 +87,8 @@ public static class PlatformPanelEndpoints
         PlatformPanelService panel,
         PlatformPanelOptions options,
         PlatformOperatorMfaService? mfa,
-        Func<Guid, CancellationToken, Task<TenantOperationalState>>? operationalResolver = null)
+        Func<Guid, CancellationToken, Task<TenantOperationalState>>? operationalResolver = null,
+        PlatformDualControlService? dualControl = null)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(panel);
@@ -107,12 +125,19 @@ public static class PlatformPanelEndpoints
             }
         });
 
+        // Wave-9: mutations CREATE pending dual-control requests (202).
+        // Execution requires the approve route below by a second operator.
         group.MapPost("/{tenantId:guid}/renew", async (
             Guid tenantId,
             PlatformPanelContractRequest request,
             HttpContext http,
             CancellationToken ct) =>
         {
+            if (dualControl is null)
+            {
+                return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+            }
+
             if (!TryResolveOperator(mfa, http, out Guid operatorId, out string? token))
             {
                 return Results.Unauthorized();
@@ -120,20 +145,18 @@ public static class PlatformPanelEndpoints
 
             try
             {
-                PlatformSubscriptionMutationResult result = await panel.RenewAsync(
+                PlatformDualControlRequestView pending = await dualControl.RequestRenewAsync(
                     operatorId, token, tenantId, request.OperationId,
                     request.PeriodStartUtc, request.PeriodEndUtc,
                     request.GraceEndUtc, request.RetentionEndUtc,
                     request.Reason, ct).ConfigureAwait(false);
-                return Results.Ok(ToMutationResponse(result));
+                return Results.Accepted(
+                    $"/api/v1/platform/subscriptions/{tenantId}/dual-control/{request.OperationId}",
+                    ToDualControlResponse(pending, alreadyApplied: false));
             }
-            catch (PlatformPanelAccessDeniedException)
+            catch (PlatformDualControlDeniedException ex)
             {
-                return Results.Unauthorized();
-            }
-            catch (RegistrySubscriptionConcurrencyException)
-            {
-                return Results.Conflict();
+                return DeniedResult(ex);
             }
         });
 
@@ -143,6 +166,11 @@ public static class PlatformPanelEndpoints
             HttpContext http,
             CancellationToken ct) =>
         {
+            if (dualControl is null)
+            {
+                return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+            }
+
             if (!TryResolveOperator(mfa, http, out Guid operatorId, out string? token))
             {
                 return Results.Unauthorized();
@@ -150,20 +178,18 @@ public static class PlatformPanelEndpoints
 
             try
             {
-                PlatformSubscriptionMutationResult result = await panel.ExtendAsync(
+                PlatformDualControlRequestView pending = await dualControl.RequestExtendAsync(
                     operatorId, token, tenantId, request.OperationId,
                     request.PeriodStartUtc, request.PeriodEndUtc,
                     request.GraceEndUtc, request.RetentionEndUtc,
                     request.Reason, ct).ConfigureAwait(false);
-                return Results.Ok(ToMutationResponse(result));
+                return Results.Accepted(
+                    $"/api/v1/platform/subscriptions/{tenantId}/dual-control/{request.OperationId}",
+                    ToDualControlResponse(pending, alreadyApplied: false));
             }
-            catch (PlatformPanelAccessDeniedException)
+            catch (PlatformDualControlDeniedException ex)
             {
-                return Results.Unauthorized();
-            }
-            catch (RegistrySubscriptionConcurrencyException)
-            {
-                return Results.Conflict();
+                return DeniedResult(ex);
             }
         });
 
@@ -173,6 +199,11 @@ public static class PlatformPanelEndpoints
             HttpContext http,
             CancellationToken ct) =>
         {
+            if (dualControl is null)
+            {
+                return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+            }
+
             if (!TryResolveOperator(mfa, http, out Guid operatorId, out string? token))
             {
                 return Results.Unauthorized();
@@ -180,21 +211,120 @@ public static class PlatformPanelEndpoints
 
             try
             {
-                PlatformSubscriptionMutationResult result = await panel.SuspendSubscriptionAsync(
-                    operatorId, token, tenantId, request.OperationId, request.Reason, ct)
-                    .ConfigureAwait(false);
-                return Results.Ok(ToMutationResponse(result));
+                PlatformDualControlRequestView pending = await dualControl.RequestSuspendAsync(
+                    operatorId, token, tenantId, request.OperationId,
+                    request.Reason, ct).ConfigureAwait(false);
+                return Results.Accepted(
+                    $"/api/v1/platform/subscriptions/{tenantId}/dual-control/{request.OperationId}",
+                    ToDualControlResponse(pending, alreadyApplied: false));
             }
-            catch (PlatformPanelAccessDeniedException)
+            catch (PlatformDualControlDeniedException ex)
+            {
+                return DeniedResult(ex);
+            }
+        });
+
+        group.MapPost("/{tenantId:guid}/dual-control/{operationId:guid}/approve", async (
+            Guid tenantId,
+            Guid operationId,
+            PlatformPanelApprovalRequest request,
+            HttpContext http,
+            CancellationToken ct) =>
+        {
+            if (dualControl is null)
+            {
+                return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+            }
+
+            if (!TryResolveOperator(mfa, http, out Guid operatorId, out string? token))
             {
                 return Results.Unauthorized();
+            }
+
+            try
+            {
+                PlatformSubscriptionMutationResult result = await dualControl.ApproveAndExecuteAsync(
+                    operatorId, token, tenantId, operationId, request.Reason, ct).ConfigureAwait(false);
+                return Results.Ok(ToMutationResponse(result));
+            }
+            catch (PlatformDualControlDeniedException ex)
+            {
+                return DeniedResult(ex);
             }
             catch (RegistrySubscriptionConcurrencyException)
             {
                 return Results.Conflict();
             }
         });
+
+        group.MapPost("/{tenantId:guid}/dual-control/{operationId:guid}/reject", async (
+            Guid tenantId,
+            Guid operationId,
+            PlatformPanelApprovalRequest request,
+            HttpContext http,
+            CancellationToken ct) =>
+        {
+            if (dualControl is null)
+            {
+                return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+            }
+
+            if (!TryResolveOperator(mfa, http, out Guid operatorId, out string? token))
+            {
+                return Results.Unauthorized();
+            }
+
+            try
+            {
+                PlatformDualControlRequestView rejected = await dualControl.RejectAsync(
+                    operatorId, token, tenantId, operationId, request.Reason, ct).ConfigureAwait(false);
+                return Results.Ok(ToDualControlResponse(rejected, alreadyApplied: false));
+            }
+            catch (PlatformDualControlDeniedException ex)
+            {
+                return DeniedResult(ex);
+            }
+        });
+
+        group.MapGet("/{tenantId:guid}/dual-control/{operationId:guid}", async (
+            Guid tenantId,
+            Guid operationId,
+            HttpContext http,
+            CancellationToken ct) =>
+        {
+            if (dualControl is null)
+            {
+                return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+            }
+
+            if (!TryResolveOperator(mfa, http, out Guid operatorId, out string? token))
+            {
+                return Results.Unauthorized();
+            }
+
+            try
+            {
+                PlatformDualControlRequestView status = await dualControl.GetStatusAsync(
+                    operatorId, token, operationId, ct).ConfigureAwait(false);
+                if (status.TenantId != tenantId)
+                {
+                    return Results.NotFound();
+                }
+
+                return Results.Ok(ToDualControlResponse(status, alreadyApplied: false));
+            }
+            catch (PlatformDualControlDeniedException ex)
+            {
+                return DeniedResult(ex);
+            }
+        });
     }
+
+    private static IResult DeniedResult(PlatformDualControlDeniedException ex) =>
+        ex.ReasonCode is PlatformDualControlDeniedException.NoSessionCode
+            or PlatformDualControlDeniedException.DisabledCode
+            ? Results.Unauthorized()
+            : Results.StatusCode(StatusCodes.Status403Forbidden);
 
     private static bool TryResolveOperator(
         PlatformOperatorMfaService? mfa,
@@ -234,4 +364,15 @@ public static class PlatformPanelEndpoints
             view.Subscription?.PeriodEndUtc,
             view.Subscription?.GraceEndUtc,
             view.Subscription?.RetentionEndUtc);
+
+    private static PlatformPanelDualControlResponse ToDualControlResponse(
+        PlatformDualControlRequestView view, bool alreadyApplied) =>
+        new(
+            view.OperationId,
+            view.TenantId,
+            view.Action.ToString(),
+            view.Status.ToString(),
+            view.RequesterOperatorId,
+            view.ExpiresAtUtc,
+            alreadyApplied);
 }

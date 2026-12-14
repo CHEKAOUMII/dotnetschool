@@ -11,6 +11,7 @@ using Pencil2.Infrastructure.Repositories;
 using Pencil2.Server.Endpoints;
 using Pencil2.Server.Security;
 using Pencil2.Server.Tenancy.Routing;
+using Pencil2.Server.Tenancy.Subscriptions;
 
 namespace Pencil2.Server.Tenancy;
 
@@ -80,6 +81,13 @@ internal static class TenantAuthentication
         services.TryAddSingleton<ServerActorProvider>();
         services.TryAddSingleton<IActorProvider>(sp => sp.GetRequiredService<ServerActorProvider>());
         services.TryAddSingleton<ICorrectionSession>(sp => sp.GetRequiredService<ServerActorProvider>());
+
+        // Wave-9: the subscription write-policy middleware installed by
+        // UseTenantAuthentication must always be constructible. Default is
+        // disabled (pass-through); a host that binds
+        // Tenancy:SubscriptionEnforcementEnabled via AddSubscriptionWritePolicy
+        // registers its own options afterwards and that registration wins.
+        services.TryAddSingleton(_ => new SubscriptionWritePolicyOptions(enabled: false));
 
         services.TryAddSingleton<IPasswordHasher, PasswordHasher>();
         services.TryAddTransient<EfUserCredentialStore>();
@@ -229,6 +237,13 @@ internal static class TenantAuthentication
 
         app.UseWhen(ctx => ctx.GetTenantBinding() is not null,
             branch => branch.UseMiddleware<ServerContextMiddleware>());
+        // Wave-9 subscription write policy (coordinator): central gate over
+        // every school write verb, bound to the same
+        // Tenancy:SubscriptionEnforcementEnabled key as the router gate.
+        // Disabled by default = pure pass-through, zero store queries.
+        // Runs only where a tenant binding was proven above.
+        app.UseWhen(ctx => ctx.GetTenantBinding() is not null,
+            branch => branch.UseMiddleware<SubscriptionWritePolicyMiddleware>());
         app.MapAuthEndpoints();
         return app;
     }

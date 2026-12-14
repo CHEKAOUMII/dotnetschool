@@ -1140,6 +1140,354 @@ public sealed class Batch12aSecurityDefensiveTests(DisposableCluster cluster) : 
     }
 
     // ------------------------------------------------------------------
+    // Wave-9 track 6: limited support-access service (S2 / P12A-02 + O11).
+    // Service-level halves on the wave-8 pure gate: default-off denial,
+    // single-tenant read-only issue, immediate revocation, expiry /
+    // generation / suspension kills, edit-approval + write-admission
+    // composition, forged-input rejection, and a secret-free audit trail.
+    // Live HTTP wiring and the registry-role grant remain coordinator/D08
+    // work and are NOT claimed here (see the wave-9 agent-6 report).
+    // ------------------------------------------------------------------
+
+    private static SupportAccessService NewSupportService(bool enabled, out InMemorySupportAccessAuditSink audit)
+    {
+        audit = new InMemorySupportAccessAuditSink();
+        return new SupportAccessService(SupportOptions(enabled), audit);
+    }
+
+    [Fact]
+    public void W9SupportAccessDisabledByDefaultDeniesIssueAndAuthorizationAndAuditsBoth()
+    {
+        var audit = new InMemorySupportAccessAuditSink();
+        var service = new SupportAccessService(new PlatformSupportSessionOptions(), audit);
+        Guid tenantId = Guid.NewGuid();
+
+        SupportAccessIssueResult issued = service.Issue(
+            ValidSupportRequest(tenantId), TenantOperationalState.Active, 3, SupportNow);
+        Assert.False(issued.Allowed);
+        Assert.Equal("SupportGateDisabled", issued.ReasonCode);
+        Assert.Null(issued.Token);
+        Assert.Null(issued.SessionId);
+        Assert.Empty(service.ListSessionsForTenant(tenantId));
+
+        SupportAccessAuthorization check = service.AuthorizeRead(
+            "synthetic-token", tenantId, TenantOperationalState.Active, 3, SupportNow);
+        Assert.False(check.Allowed);
+        Assert.Equal(SupportAccessService.UnknownTokenCode, check.ReasonCode);
+
+        IReadOnlyList<SupportAccessAuditEvent> events = audit.Snapshot();
+        Assert.Equal(2, events.Count);
+        Assert.Equal(SupportAccessAuditKinds.Denied, events[0].Kind);
+        Assert.Equal(SupportAccessAuditKinds.AccessDenied, events[1].Kind);
+    }
+
+    [Fact]
+    public void W9SupportAccessValidIssueIsReadOnlySingleTenantAndFullyAuditedWithoutSecrets()
+    {
+        SupportAccessService service = NewSupportService(enabled: true, out InMemorySupportAccessAuditSink audit);
+        Guid tenantId = Guid.NewGuid();
+        PlatformSupportSessionRequest request = ValidSupportRequest(tenantId);
+
+        SupportAccessIssueResult issued = service.Issue(request, TenantOperationalState.Active, 3, SupportNow);
+        Assert.True(issued.Allowed);
+        Assert.Equal(PlatformSupportSessionDecision.AllowedCode, issued.ReasonCode);
+        Assert.False(issued.CanEdit);
+        Assert.False(string.IsNullOrWhiteSpace(issued.Token));
+        Assert.Equal(request.ExpiresAtUtc, issued.ExpiresAtUtc);
+
+        SupportAccessAuthorization allowed = service.AuthorizeRead(
+            issued.Token, tenantId, TenantOperationalState.Active, 3, SupportNow);
+        Assert.True(allowed.Allowed);
+        Assert.True(allowed.IsReadOnly);
+
+        SupportAccessAuthorization wrongTenant = service.AuthorizeRead(
+            issued.Token, Guid.NewGuid(), TenantOperationalState.Active, 3, SupportNow);
+        Assert.False(wrongTenant.Allowed);
+        Assert.Equal(SupportAccessService.TenantMismatchCode, wrongTenant.ReasonCode);
+
+        SupportAccessAuthorization wrongToken = service.AuthorizeRead(
+            "not-the-issued-token", tenantId, TenantOperationalState.Active, 3, SupportNow);
+        Assert.False(wrongToken.Allowed);
+        Assert.Equal(SupportAccessService.UnknownTokenCode, wrongToken.ReasonCode);
+
+        SupportAccessSessionInfo? info = service.GetSession(issued.SessionId!.Value);
+        Assert.NotNull(info);
+        Assert.False(info.CanEdit);
+        Assert.Equal(SupportAccessSessionState.Active, info.State);
+        Assert.Equal("Synthetic support diagnosis for DEMO-A", info.ProblemStatement);
+
+        IReadOnlyList<SupportAccessAuditEvent> events = audit.Snapshot();
+        Assert.Equal(
+            [SupportAccessAuditKinds.Granted, SupportAccessAuditKinds.Authorized,
+             SupportAccessAuditKinds.AccessDenied, SupportAccessAuditKinds.AccessDenied],
+            events.Select(e => e.Kind).ToArray());
+        string joined = string.Join("\n", events.Select(e => e.ToString()));
+        Assert.DoesNotContain(issued.Token!, joined, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void W9SupportAccessRevocationByTenantDirecteurKillsImmediatelyAndPreservesFirstRevocation()
+    {
+        SupportAccessService service = NewSupportService(enabled: true, out InMemorySupportAccessAuditSink audit);
+        Guid tenantId = Guid.NewGuid();
+        SupportAccessIssueResult issued = service.Issue(
+            ValidSupportRequest(tenantId), TenantOperationalState.Active, 3, SupportNow);
+        Assert.True(issued.Allowed);
+        Guid sessionId = issued.SessionId!.Value;
+
+        // A Directeur of ANOTHER tenant, a non-Directeur of this tenant, and a
+        // reason-less revocation are all denied without touching the session.
+        Assert.False(service.Revoke(sessionId,
+            SupportAccessRevoker.FromSchool(Guid.NewGuid(), Guid.NewGuid(), SchoolRole.Directeur),
+            "foreign revocation", SupportNow).Revoked);
+        Assert.False(service.Revoke(sessionId,
+            SupportAccessRevoker.FromSchool(tenantId, Guid.NewGuid(), SchoolRole.Specialiste),
+            "specialiste revocation", SupportNow).Revoked);
+        SupportAccessRevocation noReason = service.Revoke(sessionId,
+            SupportAccessRevoker.FromPlatformOperator(Guid.NewGuid()), "  ", SupportNow);
+        Assert.False(noReason.Revoked);
+        Assert.Equal("SupportAccessMissingRevocationReason", noReason.ReasonCode);
+        Assert.True(service.AuthorizeRead(issued.Token, tenantId, TenantOperationalState.Active, 3, SupportNow).Allowed);
+
+        SupportAccessRevocation revoked = service.Revoke(sessionId,
+            SupportAccessRevoker.FromSchool(tenantId, SupportSchoolApprover, SchoolRole.Directeur),
+            "School closed the support window", SupportNow.AddMinutes(1));
+        Assert.True(revoked.Revoked);
+        Assert.Equal(SupportAccessService.RevokedCode, revoked.ReasonCode);
+
+        SupportAccessAuthorization afterRevoke = service.AuthorizeRead(
+            issued.Token, tenantId, TenantOperationalState.Active, 3, SupportNow.AddMinutes(1));
+        Assert.False(afterRevoke.Allowed);
+        Assert.Equal(SupportAccessService.RevokedCode, afterRevoke.ReasonCode);
+
+        // A second revocation is redundant and must not overwrite the first.
+        SupportAccessRevocation second = service.Revoke(sessionId,
+            SupportAccessRevoker.FromPlatformOperator(Guid.NewGuid()),
+            "second revocation", SupportNow.AddMinutes(2));
+        Assert.False(second.Revoked);
+        Assert.True(second.AlreadyRevoked);
+
+        SupportAccessSessionInfo? info = service.GetSession(sessionId);
+        Assert.NotNull(info);
+        Assert.Equal(SupportAccessSessionState.Revoked, info.State);
+        Assert.Equal(SupportSchoolApprover, info.RevokedBySchoolUserId);
+        Assert.Null(info.RevokedByOperatorId);
+        Assert.Equal("School closed the support window", info.RevocationReason);
+
+        IReadOnlyList<SupportAccessAuditEvent> events = audit.Snapshot();
+        Assert.Single(events, e => e.Kind == SupportAccessAuditKinds.Revoked);
+        Assert.True(events.Count(e => e.Kind == SupportAccessAuditKinds.RevokeDenied) >= 4);
+    }
+
+    [Fact]
+    public void W9SupportAccessExpiryGenerationAndSuspensionKillAccessWithSingleExpiryAudit()
+    {
+        SupportAccessService service = NewSupportService(enabled: true, out InMemorySupportAccessAuditSink audit);
+        Guid tenantId = Guid.NewGuid();
+        PlatformSupportSessionRequest request = ValidSupportRequest(tenantId);
+        SupportAccessIssueResult issued = service.Issue(request, TenantOperationalState.Active, 3, SupportNow);
+        Assert.True(issued.Allowed);
+
+        SupportAccessAuthorization generation = service.AuthorizeRead(
+            issued.Token, tenantId, TenantOperationalState.Active, 4, SupportNow);
+        Assert.False(generation.Allowed);
+        Assert.Equal("SupportGenerationMismatch", generation.ReasonCode);
+
+        SupportAccessAuthorization suspended = service.AuthorizeRead(
+            issued.Token, tenantId, TenantOperationalState.Suspended, 3, SupportNow);
+        Assert.False(suspended.Allowed);
+        Assert.Equal("SupportOperationalNotActive", suspended.ReasonCode);
+
+        DateTimeOffset atExpiry = request.ExpiresAtUtc;
+        SupportAccessAuthorization expired = service.AuthorizeRead(
+            issued.Token, tenantId, TenantOperationalState.Active, 3, atExpiry);
+        Assert.False(expired.Allowed);
+        Assert.Equal(SupportAccessService.ExpiredCode, expired.ReasonCode);
+
+        SupportAccessAuthorization expiredAgain = service.AuthorizeRead(
+            issued.Token, tenantId, TenantOperationalState.Active, 3, atExpiry.AddMinutes(1));
+        Assert.False(expiredAgain.Allowed);
+        Assert.Single(audit.Snapshot(), e => e.Kind == SupportAccessAuditKinds.Expired);
+        Assert.Equal(SupportAccessSessionState.Expired, service.GetSession(issued.SessionId!.Value)!.State);
+
+        // Extension needs a FRESH approval: the spent request cannot re-issue
+        // (its approvals are stale first under the gate's check order).
+        SupportAccessIssueResult reissue = service.Issue(
+            request, TenantOperationalState.Active, 3, atExpiry.AddMinutes(1));
+        Assert.False(reissue.Allowed);
+        Assert.Equal("SupportApprovalStale", reissue.ReasonCode);
+        Assert.Null(reissue.Token);
+    }
+
+    [Fact]
+    public void W9SupportAccessWriteNeedsSeparateEditApprovalAndAllowingWriteAdmission()
+    {
+        SupportAccessService service = NewSupportService(enabled: true, out _);
+        Guid tenantId = Guid.NewGuid();
+        PlatformSupportSessionRequest request = ValidSupportRequest(tenantId);
+        var allowing = new TenantWriteAdmissionDecision(true, "ok", SubscriptionState.Active, GateEnabled: true);
+        var denying = new TenantWriteAdmissionDecision(false, "SubscriptionReadOnly", SubscriptionState.ReadOnly, GateEnabled: true);
+
+        SupportAccessIssueResult readOnly = service.Issue(request, TenantOperationalState.Active, 3, SupportNow);
+        Assert.True(readOnly.Allowed);
+        Assert.False(readOnly.CanEdit);
+        SupportAccessAuthorization readOnlyWrite = service.AuthorizeWrite(
+            readOnly.Token, tenantId, TenantOperationalState.Active, 3, SupportNow, allowing);
+        Assert.False(readOnlyWrite.Allowed);
+        Assert.Equal("SupportEditNotAuthorized", readOnlyWrite.ReasonCode);
+
+        SupportAccessIssueResult edit = service.Issue(
+            request with
+            {
+                EditApproval = new SupportEditApprovalRecord(
+                    "synthetic-rollback-1", SupportSchoolApprover, SupportSecondApprover, SupportNow),
+            },
+            TenantOperationalState.Active, 3, SupportNow);
+        Assert.True(edit.Allowed);
+        Assert.True(edit.CanEdit);
+
+        Assert.True(service.AuthorizeWrite(
+            edit.Token, tenantId, TenantOperationalState.Active, 3, SupportNow, allowing).Allowed);
+        SupportAccessAuthorization deniedBySubscription = service.AuthorizeWrite(
+            edit.Token, tenantId, TenantOperationalState.Active, 3, SupportNow, denying);
+        Assert.False(deniedBySubscription.Allowed);
+        Assert.Equal("SubscriptionReadOnly", deniedBySubscription.ReasonCode);
+
+        SupportAccessAuthorization missingAdmission = service.AuthorizeWrite(
+            edit.Token, tenantId, TenantOperationalState.Active, 3, SupportNow, admission: null);
+        Assert.False(missingAdmission.Allowed);
+        Assert.Equal(SupportAccessService.MissingWriteAdmissionCode, missingAdmission.ReasonCode);
+
+        // An edit approval minted before the session existed stays read-only.
+        SupportAccessIssueResult earlyEdit = service.Issue(
+            request with
+            {
+                EditApproval = new SupportEditApprovalRecord(
+                    "synthetic-rollback-early", SupportSchoolApprover, SupportSecondApprover,
+                    request.IssuedAtUtc.AddMinutes(-5)),
+            },
+            TenantOperationalState.Active, 3, SupportNow);
+        Assert.True(earlyEdit.Allowed);
+        Assert.False(earlyEdit.CanEdit);
+    }
+
+    [Fact]
+    public void W9SupportAccessIssueRejectsSelfApprovalStaleApprovalStaleMfaAndForgedEnumsWithoutStoringSessions()
+    {
+        SupportAccessService service = NewSupportService(enabled: true, out InMemorySupportAccessAuditSink audit);
+        Guid tenantId = Guid.NewGuid();
+        PlatformSupportSessionRequest valid = ValidSupportRequest(tenantId);
+
+        void ExpectDeny(SupportAccessIssueResult result, string reason)
+        {
+            Assert.False(result.Allowed);
+            Assert.Equal(reason, result.ReasonCode);
+            Assert.Null(result.Token);
+            Assert.Null(result.SessionId);
+        }
+
+        ExpectDeny(service.Issue(valid with
+        {
+            Approval = valid.Approval! with { OpsApproverOperatorId = SupportRequester },
+        }, TenantOperationalState.Active, 3, SupportNow), "SupportApproversNotIndependent");
+        ExpectDeny(service.Issue(valid with
+        {
+            Approval = valid.Approval! with { ApprovedAtUtc = SupportNow.AddMinutes(-16) },
+        }, TenantOperationalState.Active, 3, SupportNow), "SupportApprovalStale");
+        ExpectDeny(service.Issue(valid with { MfaVerified = false },
+            TenantOperationalState.Active, 3, SupportNow), "SupportMfaNotVerified");
+        ExpectDeny(service.Issue(valid with { MfaVerifiedAtUtc = SupportNow.AddMinutes(-6) },
+            TenantOperationalState.Active, 3, SupportNow), "SupportMfaStale");
+        ExpectDeny(service.Issue(valid with
+        {
+            Approval = valid.Approval! with { SchoolApproverRole = (SchoolRole)999 },
+        }, TenantOperationalState.Active, 3, SupportNow), "SupportSchoolApproverNotDirecteur");
+        ExpectDeny(service.Issue(valid,
+            (TenantOperationalState)999, 3, SupportNow), "SupportOperationalNotActive");
+
+        Assert.Empty(service.ListSessionsForTenant(tenantId));
+        Assert.Equal(6, audit.Snapshot().Count(e => e.Kind == SupportAccessAuditKinds.Denied));
+        Assert.DoesNotContain(audit.Snapshot(), e => e.Kind == SupportAccessAuditKinds.Granted);
+    }
+
+    [Fact]
+    public void W9SupportAccessAuditAndSessionInfoNeverContainTokenHashControlsOrOverlongFreeText()
+    {
+        SupportAccessService service = NewSupportService(enabled: true, out InMemorySupportAccessAuditSink audit);
+        Guid tenantId = Guid.NewGuid();
+        string dirtyProblem = "Synthetic diagnosis\t" + new string('x', 400);
+        SupportAccessIssueResult issued = service.Issue(
+            ValidSupportRequest(tenantId) with
+            {
+                Approval = ValidSupportRequest(tenantId).Approval! with { ProblemStatement = dirtyProblem },
+            },
+            TenantOperationalState.Active, 3, SupportNow);
+        Assert.True(issued.Allowed);
+
+        SupportAccessRevocation revoked = service.Revoke(issued.SessionId!.Value,
+            SupportAccessRevoker.FromPlatformOperator(SupportRequester),
+            "Closed now" + new string('y', 400), SupportNow.AddMinutes(1));
+        Assert.True(revoked.Revoked);
+
+        SupportAccessSessionInfo info = service.GetSession(issued.SessionId!.Value)!;
+        Assert.True(info.ProblemStatement.Length <= 256);
+        Assert.DoesNotContain(info.ProblemStatement, c => char.IsControl(c));
+        Assert.True(info.RevocationReason!.Length <= 256);
+        Assert.DoesNotContain(info.RevocationReason, c => char.IsControl(c));
+
+        string tokenHashHex = Convert.ToHexString(
+            System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(issued.Token!)));
+        string joined = string.Join("\n", audit.Snapshot().Select(e => e.ToString()));
+        Assert.DoesNotContain(issued.Token!, joined, StringComparison.Ordinal);
+        Assert.DoesNotContain(tokenHashHex, joined, StringComparison.Ordinal);
+        Assert.DoesNotContain(Convert.ToBase64String(
+            System.Security.Cryptography.SHA256.HashData(
+                System.Text.Encoding.UTF8.GetBytes(issued.Token!))), joined, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void W9O11RevokedOrExpiredSupportReuseStaysDeniedAndExtensionNeedsFreshDualApproval()
+    {
+        // O11 automated half (spec section 3.5): a revoked/expired support
+        // token presented again is denied, and lifetime extension requires a
+        // new dual approval rather than reviving the spent window. The human
+        // tabletop (P12A-05) and notification decision (P12A-06/D07) remain
+        // unexecuted by design and are not claimed here.
+        SupportAccessService service = NewSupportService(enabled: true, out _);
+        Guid tenantId = Guid.NewGuid();
+        PlatformSupportSessionRequest request = ValidSupportRequest(tenantId);
+
+        SupportAccessIssueResult first = service.Issue(request, TenantOperationalState.Active, 3, SupportNow);
+        Assert.True(first.Allowed);
+        Assert.True(service.Revoke(first.SessionId!.Value,
+            SupportAccessRevoker.FromPlatformOperator(SupportSecondApprover),
+            "Incident exercise window closed", SupportNow.AddMinutes(2)).Revoked);
+        Assert.False(service.AuthorizeRead(
+            first.Token, tenantId, TenantOperationalState.Active, 3, SupportNow.AddMinutes(3)).Allowed);
+        Assert.False(service.AuthorizeWrite(
+            first.Token, tenantId, TenantOperationalState.Active, 3, SupportNow.AddMinutes(3),
+            new TenantWriteAdmissionDecision(true, "ok", SubscriptionState.Active, GateEnabled: true)).Allowed);
+
+        // A fresh dual approval issues a NEW session; the revoked one stays dead.
+        DateTimeOffset later = SupportNow.AddMinutes(10);
+        PlatformSupportSessionRequest freshRequest = request with
+        {
+            IssuedAtUtc = later.AddMinutes(-1),
+            ExpiresAtUtc = later.AddMinutes(29),
+            MfaVerifiedAtUtc = later.AddMinutes(-1),
+            Approval = request.Approval! with { ApprovedAtUtc = later.AddMinutes(-1) },
+        };
+        SupportAccessIssueResult second = service.Issue(freshRequest, TenantOperationalState.Active, 3, later);
+        Assert.True(second.Allowed);
+        Assert.NotEqual(first.SessionId, second.SessionId);
+        Assert.NotEqual(first.Token, second.Token);
+        Assert.True(service.AuthorizeRead(second.Token, tenantId, TenantOperationalState.Active, 3, later).Allowed);
+        Assert.False(service.AuthorizeRead(first.Token, tenantId, TenantOperationalState.Active, 3, later).Allowed);
+        Assert.Equal(2, service.ListSessionsForTenant(tenantId).Count);
+    }
+
+    // ------------------------------------------------------------------
     // Helpers (same style as Batch12aO11SupportAndIncidentTests)
     // ------------------------------------------------------------------
 

@@ -407,7 +407,7 @@ public sealed class MultiSchoolFixture : IAsyncDisposable
                 await registryConnection.OpenAsync(ct).ConfigureAwait(false);
                 await RegistrySchema.MigrateAsync(registryConnection, ct).ConfigureAwait(false);
                 await RegistrySchema.GrantAsync(
-                    registryConnection, routerRole, appenderRole, supportRole, ct).ConfigureAwait(false);
+                    registryConnection, routerRole, appenderRole, supportRole, subscriptions: null, ct: ct).ConfigureAwait(false);
             }
 
             await ProvisionSchoolAsync(adminA, schoolARole, idA, false, ct).ConfigureAwait(false);

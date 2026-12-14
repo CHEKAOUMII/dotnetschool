@@ -261,15 +261,23 @@ public sealed class RegistrySubscriptionStore
     /// Inserts a new contract row plus its audit row in one transaction.
     /// Returns <c>null</c> when the tenant already has a row (unique
     /// violation) so the caller can re-read and decide idempotently.
+    /// Wave-9: when <paramref name="ledger"/> is supplied, its hash-chained
+    /// entry is appended in the same transaction (revision_after is the
+    /// revision this insert actually produced); a duplicate ledger
+    /// operation id also returns <c>null</c> so the caller replays
+    /// idempotently instead of double-applying. Ledger writes are opt-in:
+    /// existing callers that pass none keep the pre-wave-9 behaviour.
     /// </summary>
     public async Task<RegistrySubscriptionRecord?> InsertAsync(
         RegistrySubscriptionWrite write,
         RegistrySubscriptionAudit audit,
+        SubscriptionLedgerWrite? ledger = null,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(write);
         ArgumentNullException.ThrowIfNull(audit);
         ValidateWrite(write);
+        SubscriptionLedgerWrite? checkedLedger = ValidateLedger(ledger, write.TenantId, audit.OperationId);
         ct.ThrowIfCancellationRequested();
 
         try
@@ -294,6 +302,11 @@ public sealed class RegistrySubscriptionStore
             object? revisionScalar = await insert.ExecuteScalarAsync(ct).ConfigureAwait(false);
             long revision = Convert.ToInt64(revisionScalar, CultureInfo.InvariantCulture);
 
+            if (checkedLedger is not null)
+            {
+                await AppendLedgerAsync(connection, transaction, checkedLedger, revision, ct).ConfigureAwait(false);
+            }
+
             await InsertAuditAsync(connection, transaction, write.TenantId, audit, ct).ConfigureAwait(false);
             await transaction.CommitAsync(ct).ConfigureAwait(false);
 
@@ -308,23 +321,32 @@ public sealed class RegistrySubscriptionStore
     /// <summary>
     /// Updates a contract row guarded by <paramref name="expectedRevision"/>
     /// plus its audit row in one transaction. Returns <c>null</c> when the
-    /// row is missing or the revision no longer matches (someone else won).
+    /// row is missing or the revision no longer matches (someone else won),
+    /// or when a supplied wave-9 <paramref name="ledger"/> entry's operation
+    /// id was already applied (unique violation) — in both cases the caller
+    /// re-reads and decides idempotently. The ledger entry, when supplied,
+    /// is appended in the same transaction with revision_after set to the
+    /// revision this update actually produced.
     /// </summary>
     public async Task<RegistrySubscriptionRecord?> UpdateAsync(
         RegistrySubscriptionWrite write,
         long expectedRevision,
         RegistrySubscriptionAudit audit,
+        SubscriptionLedgerWrite? ledger = null,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(write);
         ArgumentNullException.ThrowIfNull(audit);
         ValidateWrite(write);
+        SubscriptionLedgerWrite? checkedLedger = ValidateLedger(ledger, write.TenantId, audit.OperationId);
         if (expectedRevision < 1)
         {
             throw new ArgumentOutOfRangeException(nameof(expectedRevision), expectedRevision, "Expected revision must be at least 1.");
         }
 
         ct.ThrowIfCancellationRequested();
+        try
+        {
         await using NpgsqlConnection connection = await _registry.OpenConnectionAsync(ct).ConfigureAwait(false);
         await using NpgsqlTransaction transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
 
@@ -353,10 +375,214 @@ public sealed class RegistrySubscriptionStore
         }
 
         long revision = Convert.ToInt64(revisionScalar, CultureInfo.InvariantCulture);
+        if (checkedLedger is not null)
+        {
+            await AppendLedgerAsync(connection, transaction, checkedLedger, revision, ct).ConfigureAwait(false);
+        }
+
         await InsertAuditAsync(connection, transaction, write.TenantId, audit, ct).ConfigureAwait(false);
         await transaction.CommitAsync(ct).ConfigureAwait(false);
 
         return ToRecord(write, revision);
+        }
+        catch (PostgresException ex) when (ex.SqlState == UniqueViolationSqlState)
+        {
+            // Ledger operation id already applied (or lost an insert race):
+            // the transaction is aborted and disposed here; the caller
+            // re-reads and turns the replay into AlreadyApplied.
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Returns the tenant's ledger entries in chain (seq ascending) order,
+    /// or an empty list when the tenant has none. Requires the wave-9
+    /// migration; on a registry without it the PostgreSQL undefined-table
+    /// error propagates so the misconfiguration is visible, never hidden.
+    /// </summary>
+    public async Task<IReadOnlyList<SubscriptionLedgerEntry>> GetLedgerAsync(Guid tenantId, CancellationToken ct = default)
+    {
+        if (tenantId == Guid.Empty)
+        {
+            throw new ArgumentException("Tenant id must not be empty.", nameof(tenantId));
+        }
+
+        ct.ThrowIfCancellationRequested();
+        await using NpgsqlConnection connection = await _registry.OpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT seq, tenant_id, operation_id, kind, from_state, to_state,
+                   period_start_utc, period_end_utc, grace_end_utc, retention_end_utc,
+                   revision_after, actor, reason, occurred_at_utc, prev_fingerprint, entry_fingerprint
+            FROM registry.subscription_ledger
+            WHERE tenant_id = @tenant_id
+            ORDER BY seq ASC
+            """,
+            connection);
+        command.Parameters.Add(TenantParameter(tenantId));
+        var entries = new List<SubscriptionLedgerEntry>();
+        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            entries.Add(new SubscriptionLedgerEntry(
+                reader.GetInt64(0),
+                reader.GetGuid(1),
+                reader.GetGuid(2),
+                ParseLedgerKind(reader.GetString(3)),
+                ParseStoredState(reader.GetString(4)),
+                ParseStoredState(reader.GetString(5)),
+                ReadTimestamp(reader, 6),
+                ReadTimestamp(reader, 7),
+                ReadTimestamp(reader, 8),
+                ReadTimestamp(reader, 9),
+                reader.GetInt64(10),
+                reader.GetString(11),
+                reader.GetString(12),
+                ReadTimestamp(reader, 13) ?? DateTimeOffset.UnixEpoch,
+                reader.IsDBNull(14) ? null : reader.GetString(14),
+                reader.GetString(15)));
+        }
+
+        return entries;
+    }
+
+    /// <summary>
+    /// Lists every stored contract row (any state, dated or not), ordered by
+    /// tenant id, for the coordinator's background enumeration. The caller
+    /// supplies each tenant's operational state; this list only enumerates
+    /// commercial facts and reads no routing or school data.
+    /// </summary>
+    public async Task<IReadOnlyList<RegistrySubscriptionRecord>> ListContractsAsync(CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        await using NpgsqlConnection connection = await _registry.OpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var command = new NpgsqlCommand(
+            """
+            SELECT tenant_id, stored_state, period_start_utc, period_end_utc,
+                   grace_end_utc, retention_end_utc, last_renewal_operation_id,
+                   last_suspension_operation_id, revision
+            FROM registry.tenant_subscriptions
+            ORDER BY tenant_id ASC
+            """,
+            connection);
+        var records = new List<RegistrySubscriptionRecord>();
+        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await reader.ReadAsync(ct).ConfigureAwait(false))
+        {
+            records.Add(ReadRecord(reader));
+        }
+
+        return records;
+    }
+
+    private static SubscriptionLedgerKind ParseLedgerKind(string? value) => value switch
+    {
+        nameof(SubscriptionLedgerKind.ContractEstablished) => SubscriptionLedgerKind.ContractEstablished,
+        nameof(SubscriptionLedgerKind.ContractRenewed) => SubscriptionLedgerKind.ContractRenewed,
+        nameof(SubscriptionLedgerKind.ContractExtended) => SubscriptionLedgerKind.ContractExtended,
+        nameof(SubscriptionLedgerKind.SubscriptionSuspended) => SubscriptionLedgerKind.SubscriptionSuspended,
+        nameof(SubscriptionLedgerKind.StateAdvanced) => SubscriptionLedgerKind.StateAdvanced,
+        _ => throw new InvalidDataException("Unknown subscription ledger kind in registry."),
+    };
+
+    private static SubscriptionLedgerWrite? ValidateLedger(
+        SubscriptionLedgerWrite? ledger,
+        Guid tenantId,
+        Guid auditOperationId)
+    {
+        if (ledger is null)
+        {
+            return null;
+        }
+
+        SubscriptionLedgerWrite validated = ledger.Validate();
+        if (validated.TenantId != tenantId)
+        {
+            throw new ArgumentException("Ledger tenant id must match the contract write tenant id.", nameof(ledger));
+        }
+
+        if (validated.OperationId != auditOperationId)
+        {
+            throw new ArgumentException("Ledger operation id must match the audit operation id.", nameof(ledger));
+        }
+
+        return validated;
+    }
+
+    private static async Task AppendLedgerAsync(
+        NpgsqlConnection connection,
+        NpgsqlTransaction transaction,
+        SubscriptionLedgerWrite ledger,
+        long revisionAfter,
+        CancellationToken ct)
+    {
+        string? prevFingerprint;
+        await using (var prevCommand = new NpgsqlCommand(
+            """
+            SELECT entry_fingerprint
+            FROM registry.subscription_ledger
+            WHERE tenant_id = @tenant_id
+            ORDER BY seq DESC
+            LIMIT 1
+            """,
+            connection,
+            transaction))
+        {
+            prevCommand.Parameters.Add(TenantParameter(ledger.TenantId));
+            object? scalar = await prevCommand.ExecuteScalarAsync(ct).ConfigureAwait(false);
+            prevFingerprint = scalar as string;
+        }
+
+        string fingerprint = SubscriptionLedgerFingerprint.Compute(
+            ledger.TenantId,
+            ledger.OperationId,
+            ledger.Kind,
+            ledger.FromState,
+            ledger.ToState,
+            ledger.PeriodStartUtc,
+            ledger.PeriodEndUtc,
+            ledger.GraceEndUtc,
+            ledger.RetentionEndUtc,
+            revisionAfter,
+            ledger.Actor,
+            ledger.Reason,
+            ledger.OccurredAtUtc,
+            prevFingerprint);
+
+        await using var insert = new NpgsqlCommand(
+            """
+            INSERT INTO registry.subscription_ledger
+                (tenant_id, operation_id, kind, from_state, to_state,
+                 period_start_utc, period_end_utc, grace_end_utc, retention_end_utc,
+                 revision_after, actor, reason, occurred_at_utc, prev_fingerprint, entry_fingerprint)
+            VALUES (@tenant_id, @operation_id, @kind, @from_state, @to_state,
+                    @period_start_utc, @period_end_utc, @grace_end_utc, @retention_end_utc,
+                    @revision_after, @actor, @reason, @occurred_at_utc, @prev_fingerprint, @entry_fingerprint)
+            """,
+            connection,
+            transaction);
+        insert.Parameters.Add(TenantParameter(ledger.TenantId));
+        insert.Parameters.Add(new NpgsqlParameter("operation_id", NpgsqlDbType.Uuid) { Value = ledger.OperationId });
+        insert.Parameters.Add(new NpgsqlParameter("kind", NpgsqlDbType.Text) { Value = ledger.Kind.ToString() });
+        insert.Parameters.Add(new NpgsqlParameter("from_state", NpgsqlDbType.Text) { Value = ledger.FromState.ToString() });
+        insert.Parameters.Add(new NpgsqlParameter("to_state", NpgsqlDbType.Text) { Value = ledger.ToState.ToString() });
+        insert.Parameters.Add(TimestampParameter("period_start_utc", ledger.PeriodStartUtc));
+        insert.Parameters.Add(TimestampParameter("period_end_utc", ledger.PeriodEndUtc));
+        insert.Parameters.Add(TimestampParameter("grace_end_utc", ledger.GraceEndUtc));
+        insert.Parameters.Add(TimestampParameter("retention_end_utc", ledger.RetentionEndUtc));
+        insert.Parameters.Add(new NpgsqlParameter("revision_after", NpgsqlDbType.Bigint) { Value = revisionAfter });
+        insert.Parameters.Add(new NpgsqlParameter("actor", NpgsqlDbType.Text) { Value = ledger.Actor });
+        insert.Parameters.Add(new NpgsqlParameter("reason", NpgsqlDbType.Text) { Value = ledger.Reason });
+        insert.Parameters.Add(new NpgsqlParameter("occurred_at_utc", NpgsqlDbType.TimestampTz)
+        {
+            Value = ledger.OccurredAtUtc.ToUniversalTime(),
+        });
+        insert.Parameters.Add(new NpgsqlParameter("prev_fingerprint", NpgsqlDbType.Text)
+        {
+            Value = (object?)prevFingerprint ?? DBNull.Value,
+        });
+        insert.Parameters.Add(new NpgsqlParameter("entry_fingerprint", NpgsqlDbType.Text) { Value = fingerprint });
+        await insert.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }
 
     private static RegistrySubscriptionRecord ReadRecord(NpgsqlDataReader reader)

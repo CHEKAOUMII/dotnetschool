@@ -30,6 +30,15 @@
 // view-model): there is intentionally NO in-memory, local-file or
 // other-school fallback, in production or by retry.
 //
+// Wave 9 by-code load: LoadByLoginCodeAsync issues the same GET on the same
+// path with the same headers but WITHOUT the tenantId query, for the
+// pre-sign-in interruption where only the login code is still known locally.
+// The server task must resolve the tenant from X-School-Code alone for this
+// variant (and still answer 404 when no progress exists); if it instead
+// requires tenantId, this call fails closed (400 -> unavailable) and the
+// wizard keeps its uniform rejection. Coordinator: align the server task
+// with this variant or drop the by-code resume entry before enabling.
+//
 // Feature 14 stays DISABLED BY DEFAULT: this type is not registered anywhere
 // and is reachable only when the coordinator composes the wizard with
 // ServerPilot:FirstSetupEnabled=true and the matching server gate.
@@ -171,6 +180,11 @@ public sealed class FirstSetupProgressHttpStore : IFirstSetupProgressStore, IDis
                 return null; // No progress stored for this school yet.
             }
 
+            if (response.StatusCode == HttpStatusCode.Conflict)
+            {
+                throw new FirstSetupProgressStoreMismatchException(tenantId);
+            }
+
             if (!response.IsSuccessStatusCode)
             {
                 throw new FirstSetupProgressStoreUnavailableException();
@@ -182,10 +196,80 @@ public sealed class FirstSetupProgressHttpStore : IFirstSetupProgressStore, IDis
         }
     }
 
+    /// <summary>
+    /// By-code load for the pre-sign-in interruption (see the wave-9 note in
+    /// the file header): same GET path and pinned-code headers as
+    /// <see cref="LoadAsync"/> but no tenantId query, because the tenant id
+    /// from the lost preview is not known locally. The returned wire must
+    /// carry exactly the requested normalized code and a non-empty tenant
+    /// id, which becomes the caller's pin; anything else fails closed.
+    /// </summary>
+    public async Task<FirstSetupProgress?> LoadByLoginCodeAsync(string loginCode, CancellationToken ct = default)
+    {
+        string? normalized = TryNormalize(loginCode);
+        if (normalized is null)
+        {
+            return null; // No routable code: no network call, no school probe.
+        }
+
+        using HttpRequestMessage message = new(HttpMethod.Get, new Uri(RequiredProgressPath, UriKind.Relative));
+        AttachHeaders(message, normalized);
+
+        HttpResponseMessage response;
+        try
+        {
+            response = await GetClient().SendAsync(message, ct).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (IsTransportFailure(ex, ct))
+        {
+            throw new FirstSetupProgressStoreUnavailableException();
+        }
+
+        using (response)
+        {
+            if (response.StatusCode == HttpStatusCode.NotFound)
+            {
+                return null; // No progress stored for this school yet.
+            }
+
+            if (response.StatusCode == HttpStatusCode.Conflict)
+            {
+                throw new FirstSetupProgressStoreMismatchException(Guid.Empty);
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new FirstSetupProgressStoreUnavailableException();
+            }
+
+            FirstSetupProgressWire? wire = await ReadWireAsync(response, ct).ConfigureAwait(false);
+            if (wire is null || wire.TenantId == Guid.Empty)
+            {
+                throw new FirstSetupProgressStoreUnavailableException();
+            }
+
+            string? wireCode = string.IsNullOrWhiteSpace(wire.LoginCode) ? null : TryNormalize(wire.LoginCode);
+            if (!string.Equals(wireCode, normalized, StringComparison.Ordinal))
+            {
+                throw new FirstSetupProgressStoreMismatchException(wire.TenantId);
+            }
+
+            return ToProgress(wire);
+        }
+    }
+
     public async Task<FirstSetupProgress> SaveAsync(FirstSetupProgress progress, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(progress);
-        string normalized = LoginCode.Normalize(progress.LoginCode);
+        string normalized;
+        try
+        {
+            normalized = LoginCode.Normalize(progress.LoginCode);
+        }
+        catch (ArgumentException)
+        {
+            throw new FirstSetupProgressStoreUnavailableException();
+        }
 
         using HttpRequestMessage message = new(
             HttpMethod.Put,

@@ -77,6 +77,8 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
     private string? _invitationToken;
     private string? _activationOperationId;
     private int _generation;
+    private string? _pendingTeamOperationId;
+    private string? _pendingTeamKey;
 
     private string _documentAcademy = string.Empty;
     private string _documentDirectorate = string.Empty;
@@ -124,9 +126,11 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
             (operationId, ct) => DeferImportAsync(operationId as string ?? string.Empty, ct));
         RecordApprovedImportCommand = GuardedCommand<object?>(
             (operationId, ct) => RecordApprovedImportAsync(operationId as string ?? string.Empty, ct));
+        // Empty operation id = resolve the pending team operation (stable
+        // across retries of the same fields; see AddTeamMemberAsync).
         AddTeamMemberCommand = GuardedCommand<object?>((_, ct) => AddTeamMemberAsync(
             NewTeamFullName, NewTeamUserName, SelectedTeamRole ?? string.Empty,
-            Guid.NewGuid().ToString("N"), ct));
+            string.Empty, ct));
     }
 
     public bool IsEnabled { get; }
@@ -176,6 +180,14 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
 
     /// <summary>Pinned normalized login code, or null before a successful preview/resume.</summary>
     public string? PinnedLoginCode => _pinnedLoginCode;
+
+    /// <summary>
+    /// Pinned tenant id, or null before a successful preview/resume. Exposed so
+    /// the login host can prefill the first sign-in and resume this exact
+    /// school after an interruption (wave 9); the value is routing identity,
+    /// never a credential.
+    /// </summary>
+    public Guid? PinnedTenantId => _pinnedTenantId;
 
     /// <summary>Tenant display name shown for review after preview/resume.</summary>
     public string? PinnedTenantDisplayName => _pinnedDisplayName;
@@ -391,6 +403,11 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
             return false;
         }
 
+        // Retained (not secret) so the login host can prefill the first
+        // sign-in after completion and a retry after a lost response keeps
+        // the same directeur identity. Set before the network call.
+        DirecteurUserName = userName;
+
         if (!string.Equals(input.Password, input.ConfirmPassword, StringComparison.Ordinal))
         {
             ErrorMessage = Label("Pilot.FirstSetup.PasswordsMismatch", "كلمتا المرور غير متطابقتين.");
@@ -522,6 +539,70 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
             return false;
         }
 
+        ApplyResumedProgress(loaded);
+        return true;
+    }
+
+    /// <summary>
+    /// Resumes stored progress for exactly this normalized login code when the
+    /// tenant id is not known locally (pre-sign-in interruption after preview
+    /// gave the client the tenant id only in memory; the login host may also
+    /// know just the entered code). The store resolves the school from the
+    /// pinned code header alone and fails closed when it cannot; the loaded
+    /// progress must belong to the requested code and its tenant identity
+    /// becomes the pin. A foreign or missing progress is rejected with the
+    /// same uniform message and leaves state untouched.
+    /// </summary>
+    public async Task<bool> ResumeByLoginCodeAsync(string loginCode, CancellationToken ct = default)
+    {
+        if (!IsEnabled)
+        {
+            ErrorMessage = DisabledLabel();
+            return false;
+        }
+
+        string? normalized = TryNormalize(loginCode);
+        if (normalized is null)
+        {
+            ErrorMessage = UniformResumeRejectedLabel();
+            return false;
+        }
+
+        int generation = _generation;
+        FirstSetupProgress? loaded;
+        try
+        {
+            loaded = await _progressStore.LoadByLoginCodeAsync(normalized, ct).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            if (generation != _generation) { return false; }
+            ReportError(ex);
+            ErrorMessage = UniformResumeRejectedLabel();
+            return false;
+        }
+
+        if (generation != _generation)
+        {
+            return false;
+        }
+
+        if (loaded is null || !loaded.BelongsTo(loaded.TenantId, normalized))
+        {
+            ErrorMessage = UniformResumeRejectedLabel();
+            return false;
+        }
+
+        ApplyResumedProgress(loaded);
+        return true;
+    }
+
+    private void ApplyResumedProgress(FirstSetupProgress loaded)
+    {
         _pinnedTenantId = loaded.TenantId;
         _pinnedLoginCode = loaded.LoginCode;
         // Progress carries no preview display name; fall back to the document
@@ -533,10 +614,12 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
         _previewExpiresAtUtc = null;
         _invitationToken = null;
         _activationOperationId = null;
+        _pendingTeamOperationId = null;
+        _pendingTeamKey = null;
+        SetProperty(ref _loginCodeInput, loaded.LoginCode, nameof(LoginCodeInput));
         ApplyProgress(loaded);
         NotifyPinChanged();
         ErrorMessage = null;
-        return true;
     }
 
     // ---- Ordered step completion (OperationId-idempotent) ----
@@ -760,10 +843,11 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
             return false;
         }
 
-        ArgumentException.ThrowIfNullOrWhiteSpace(operationId);
-        string resolvedOperationId = operationId.Trim();
-        if (_recordedOperationIds.Contains(resolvedOperationId)
-            || _teamMembers.Any(member => string.Equals(member.OperationId, resolvedOperationId, StringComparison.Ordinal)))
+        ArgumentNullException.ThrowIfNull(operationId);
+        string trimmedOperationId = operationId.Trim();
+        if (trimmedOperationId.Length > 0
+            && (_recordedOperationIds.Contains(trimmedOperationId)
+                || _teamMembers.Any(member => string.Equals(member.OperationId, trimmedOperationId, StringComparison.Ordinal))))
         {
             ErrorMessage = null;
             return true; // Already recorded: idempotent no-op.
@@ -781,7 +865,9 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
             return false;
         }
 
-        if (string.IsNullOrWhiteSpace(fullName) || string.IsNullOrWhiteSpace(userName))
+        string trimmedFullName = (fullName ?? string.Empty).Trim();
+        string trimmedUserName = (userName ?? string.Empty).Trim();
+        if (trimmedFullName.Length == 0 || trimmedUserName.Length == 0)
         {
             ErrorMessage = Label("Pilot.FirstSetup.TeamFieldsRequired", "الاسم الكامل واسم المستخدم مطلوبان لفريق العمل.");
             return false;
@@ -794,7 +880,39 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
             return false;
         }
 
-        var member = new FirstSetupTeamMember(fullName.Trim(), userName.Trim(), canonicalRole, resolvedOperationId);
+        // Wave 9 retry-after-lost-response binding: the window command passes
+        // an empty operation id. Resolve one pending id per exact
+        // (full name, user name, role) attempt and reuse it until the member
+        // is recorded, so retrying after the save response was lost rewrites
+        // the same single member instead of adding a duplicate. An explicit
+        // operation id (tests / future host drivers) is used verbatim.
+        string resolvedOperationId;
+        if (trimmedOperationId.Length > 0)
+        {
+            resolvedOperationId = trimmedOperationId;
+        }
+        else
+        {
+            string pendingKey = $"{trimmedFullName}\n{trimmedUserName}\n{canonicalRole}";
+            if (!string.Equals(_pendingTeamKey, pendingKey, StringComparison.Ordinal)
+                || _pendingTeamOperationId is null)
+            {
+                _pendingTeamKey = pendingKey;
+                _pendingTeamOperationId = Guid.NewGuid().ToString("N");
+            }
+
+            resolvedOperationId = _pendingTeamOperationId;
+        }
+
+        if (_recordedOperationIds.Contains(resolvedOperationId)
+            || _teamMembers.Any(member => string.Equals(member.OperationId, resolvedOperationId, StringComparison.Ordinal)))
+        {
+            ClearPendingTeamOperation(resolvedOperationId);
+            ErrorMessage = null;
+            return true; // Pending attempt already recorded (e.g. after resume): no duplicate.
+        }
+
+        var member = new FirstSetupTeamMember(trimmedFullName, trimmedUserName, canonicalRole, resolvedOperationId);
         List<FirstSetupTeamMember> members = [.. _teamMembers, member];
         FirstSetupProgress candidate = BuildProgress(
             _completedSteps,
@@ -805,12 +923,22 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
         int generation = _generation;
         if (!await SaveCandidateAsync(candidate, generation, ct).ConfigureAwait(true))
         {
-            return false;
+            return false; // Pending id retained: the retry reuses it.
         }
 
         ApplyProgress(candidate);
+        ClearPendingTeamOperation(resolvedOperationId);
         ErrorMessage = null;
         return true;
+    }
+
+    private void ClearPendingTeamOperation(string operationId)
+    {
+        if (string.Equals(_pendingTeamOperationId, operationId, StringComparison.Ordinal))
+        {
+            _pendingTeamOperationId = null;
+            _pendingTeamKey = null;
+        }
     }
 
     /// <summary>Explicitly clears the pin and all local wizard state (the server-side progress of the previous school is untouched). This is the only way to switch school.</summary>
@@ -839,6 +967,8 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
         _newTeamFullName = string.Empty;
         _newTeamUserName = string.Empty;
         _selectedTeamRole = null;
+        _pendingTeamOperationId = null;
+        _pendingTeamKey = null;
         ErrorMessage = null;
         CurrentStep = FirstSetupStep.VerifyAndActivate;
         NotifyPinChanged();

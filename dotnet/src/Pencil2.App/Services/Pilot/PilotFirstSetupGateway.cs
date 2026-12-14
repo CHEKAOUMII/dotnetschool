@@ -214,6 +214,19 @@ public interface IFirstSetupProgressStore
     /// <summary>Returns the stored progress for exactly this tenant + login code, or <see langword="null"/> when none exists.</summary>
     Task<FirstSetupProgress?> LoadAsync(Guid tenantId, string loginCode, CancellationToken ct = default);
 
+    /// <summary>
+    /// Wave 9: returns the stored progress for exactly this normalized login
+    /// code when the tenant id is not known locally (pre-sign-in interruption;
+    /// the preview tenant id lived only in the previous wizard instance).
+    /// Implementations resolve the school from the login code alone and fail
+    /// closed (<see langword="null"/> or a store-unavailable failure) when
+    /// they cannot. The default implementation returns <see langword="null"/>
+    /// so existing stores keep compiling and stay fail-closed; only stores
+    /// that support the by-code load override it.
+    /// </summary>
+    Task<FirstSetupProgress?> LoadByLoginCodeAsync(string loginCode, CancellationToken ct = default) =>
+        Task.FromResult<FirstSetupProgress?>(null);
+
     /// <summary>Saves candidate progress for its pinned school only; a foreign pin is rejected without altering stored progress.</summary>
     Task<FirstSetupProgress> SaveAsync(FirstSetupProgress progress, CancellationToken ct = default);
 }
@@ -269,6 +282,42 @@ public sealed class InMemoryFirstSetupProgressStore : IFirstSetupProgressStore
 
             _byTenant[progress.TenantId] = progress;
             return Task.FromResult(progress);
+        }
+    }
+
+    public Task<FirstSetupProgress?> LoadByLoginCodeAsync(string loginCode, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        string normalized;
+        try
+        {
+            normalized = Pencil2.Contracts.Tenancy.LoginCode.Normalize(loginCode);
+        }
+        catch (ArgumentException)
+        {
+            return Task.FromResult<FirstSetupProgress?>(null);
+        }
+
+        lock (_gate)
+        {
+            // Exactly one tenant may match the code; ambiguity fails closed.
+            FirstSetupProgress? match = null;
+            foreach (FirstSetupProgress progress in _byTenant.Values)
+            {
+                if (!string.Equals(progress.LoginCode, normalized, StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                if (match is not null)
+                {
+                    return Task.FromResult<FirstSetupProgress?>(null);
+                }
+
+                match = progress;
+            }
+
+            return Task.FromResult(match);
         }
     }
 }

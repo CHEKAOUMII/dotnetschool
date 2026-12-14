@@ -51,6 +51,7 @@ public sealed class PlatformPanelService
     private readonly RegistrySubscriptionStore _store;
     private readonly PlatformAdminService _admin;
     private readonly PlatformOperatorMfaService? _mfa;
+    private readonly IPlatformAdminAuditSink? _audit;
     private readonly TimeProvider _clock;
     private readonly bool _panelEnabled;
 
@@ -59,13 +60,15 @@ public sealed class PlatformPanelService
         PlatformAdminService admin,
         PlatformOperatorMfaService? mfa,
         TimeProvider? clock,
-        bool panelEnabled)
+        bool panelEnabled,
+        IPlatformAdminAuditSink? auditSink = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(admin);
         _store = store;
         _admin = admin;
         _mfa = mfa;
+        _audit = auditSink;
         _clock = clock ?? TimeProvider.System;
         _panelEnabled = panelEnabled;
     }
@@ -86,7 +89,17 @@ public sealed class PlatformPanelService
         TenantOperationalState operational,
         CancellationToken ct = default)
     {
-        RequireOperatorSession(operatorId, sessionToken, "subscription.view");
+        try
+        {
+            RequireOperatorSession(operatorId, sessionToken, "subscription.view");
+        }
+        catch (PlatformPanelAccessDeniedException)
+        {
+            await AuditDeniedQuietlyAsync(Guid.NewGuid(), tenantId, operatorId,
+                PlatformAdminAuditActions.SubscriptionView, "subscription.view", ct).ConfigureAwait(false);
+            throw;
+        }
+
         if (tenantId == Guid.Empty)
         {
             throw new ArgumentException("Tenant id must not be empty.", nameof(tenantId));
@@ -100,16 +113,32 @@ public sealed class PlatformPanelService
             _clock.GetUtcNow(),
             isWrite: false,
             gateEnabled: true);
-        return new PlatformPanelSubscriptionView(
+        var view = new PlatformPanelSubscriptionView(
             tenantId,
             record,
             decision.EffectiveSubscriptionState,
             decision.IsGraceWarningRequired,
             decision.ReasonCode);
+
+        // Audit before returning: a failed append withholds the view
+        // (fail closed) rather than handing out an unaudited read.
+        await AuditAsync(new PlatformAdminAuditEvent(
+            Guid.NewGuid(), tenantId,
+            PlatformAdminAuditActors.ForOperator(operatorId),
+            PlatformAdminAuditActions.SubscriptionView, "subscription view",
+            PlatformAdminAuditOutcomes.Viewed), ct).ConfigureAwait(false);
+        return view;
     }
 
-    /// <summary>Renews (creates/replaces) a subscription contract. See PlatformAdminService.</summary>
-    public Task<PlatformSubscriptionMutationResult> RenewAsync(
+    /// <summary>
+    /// Renews (creates/replaces) a subscription contract. See PlatformAdminService.
+    /// Wave-9 separation of duties: this direct path is composition-internal
+    /// only — the panel endpoints no longer map it; production mutation goes
+    /// through PlatformDualControlService (request by one operator, approve
+    /// + execute by a second). Denials are audited here; applied mutations
+    /// keep PlatformAdminService's atomic store audit row.
+    /// </summary>
+    public async Task<PlatformSubscriptionMutationResult> RenewAsync(
         Guid operatorId,
         string? sessionToken,
         Guid tenantId,
@@ -121,14 +150,28 @@ public sealed class PlatformPanelService
         string reason,
         CancellationToken ct = default)
     {
-        ActorIdentityIsolated actor = RequireOperatorSession(operatorId, sessionToken, "subscription.renew");
-        return _admin.RenewAsync(
+        ActorIdentityIsolated actor;
+        try
+        {
+            actor = RequireOperatorSession(operatorId, sessionToken, "subscription.renew");
+        }
+        catch (PlatformPanelAccessDeniedException)
+        {
+            await AuditDeniedQuietlyAsync(operationId, tenantId, operatorId,
+                PlatformAdminAuditActions.SubscriptionRenew, reason, ct).ConfigureAwait(false);
+            throw;
+        }
+
+        return await _admin.RenewAsync(
             actor, tenantId, operationId, newPeriodStartUtc, newPeriodEndUtc,
-            newGraceEndUtc, newRetentionEndUtc, reason, ct);
+            newGraceEndUtc, newRetentionEndUtc, reason, ct).ConfigureAwait(false);
     }
 
-    /// <summary>Extends an existing contract (same start, later end). See PlatformAdminService.</summary>
-    public Task<PlatformSubscriptionMutationResult> ExtendAsync(
+    /// <summary>
+    /// Extends an existing contract (same start, later end). See PlatformAdminService.
+    /// Composition-internal only — see the wave-9 note on <see cref="RenewAsync"/>.
+    /// </summary>
+    public async Task<PlatformSubscriptionMutationResult> ExtendAsync(
         Guid operatorId,
         string? sessionToken,
         Guid tenantId,
@@ -140,17 +183,29 @@ public sealed class PlatformPanelService
         string reason,
         CancellationToken ct = default)
     {
-        ActorIdentityIsolated actor = RequireOperatorSession(operatorId, sessionToken, "subscription.extend");
-        return _admin.ExtendAsync(
+        ActorIdentityIsolated actor;
+        try
+        {
+            actor = RequireOperatorSession(operatorId, sessionToken, "subscription.extend");
+        }
+        catch (PlatformPanelAccessDeniedException)
+        {
+            await AuditDeniedQuietlyAsync(operationId, tenantId, operatorId,
+                PlatformAdminAuditActions.SubscriptionExtend, reason, ct).ConfigureAwait(false);
+            throw;
+        }
+
+        return await _admin.ExtendAsync(
             actor, tenantId, operationId, newPeriodStartUtc, newPeriodEndUtc,
-            newGraceEndUtc, newRetentionEndUtc, reason, ct);
+            newGraceEndUtc, newRetentionEndUtc, reason, ct).ConfigureAwait(false);
     }
 
     /// <summary>
     /// Commercial subscription-suspend only (stored ReadOnly; operational
     /// status, sessions and access_generation untouched). See PlatformAdminService.
+    /// Composition-internal only — see the wave-9 note on <see cref="RenewAsync"/>.
     /// </summary>
-    public Task<PlatformSubscriptionMutationResult> SuspendSubscriptionAsync(
+    public async Task<PlatformSubscriptionMutationResult> SuspendSubscriptionAsync(
         Guid operatorId,
         string? sessionToken,
         Guid tenantId,
@@ -158,8 +213,41 @@ public sealed class PlatformPanelService
         string reason,
         CancellationToken ct = default)
     {
-        ActorIdentityIsolated actor = RequireOperatorSession(operatorId, sessionToken, "subscription.suspend");
-        return _admin.SuspendSubscriptionAsync(actor, tenantId, operationId, reason, ct);
+        ActorIdentityIsolated actor;
+        try
+        {
+            actor = RequireOperatorSession(operatorId, sessionToken, "subscription.suspend");
+        }
+        catch (PlatformPanelAccessDeniedException)
+        {
+            await AuditDeniedQuietlyAsync(operationId, tenantId, operatorId,
+                PlatformAdminAuditActions.SubscriptionSuspend, reason, ct).ConfigureAwait(false);
+            throw;
+        }
+
+        return await _admin.SuspendSubscriptionAsync(actor, tenantId, operationId, reason, ct)
+            .ConfigureAwait(false);
+    }
+
+    private Task AuditAsync(PlatformAdminAuditEvent auditEvent, CancellationToken ct) =>
+        _audit?.AppendAsync(auditEvent, ct) ?? Task.CompletedTask;
+
+    private async Task AuditDeniedQuietlyAsync(
+        Guid operationId, Guid tenantId, Guid operatorId, string action, string reason, CancellationToken ct)
+    {
+        try
+        {
+            await AuditAsync(new PlatformAdminAuditEvent(
+                operationId == Guid.Empty ? Guid.NewGuid() : operationId,
+                tenantId,
+                PlatformAdminAuditActors.ForOperator(operatorId),
+                action, reason, PlatformAdminAuditOutcomes.Denied, "AccessDenied"), ct)
+                .ConfigureAwait(false);
+        }
+        catch
+        {
+            // The denial being audited stands regardless of sink health.
+        }
     }
 
     private ActorIdentityIsolated RequireOperatorSession(Guid operatorId, string? sessionToken, string operation)

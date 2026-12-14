@@ -117,6 +117,14 @@ AuthEndpointProtection.Add(builder);
 builder.Services.Configure<InvitationActivationOptions>(
     builder.Configuration.GetSection(InvitationActivationOptions.SectionName));
 builder.Services.AddInvitationActivationServices();
+// Wave-9 feature-14 progress wiring (DISABLED BY DEFAULT): the
+// FirstSetupProgress section is absent from appsettings, so routes map
+// nothing until an operator sets FirstSetupProgress:Enabled=true in the
+// server environment. Enabling also requires Invitations:Enabled (the live
+// destination resolver above); without it the store fails closed (503).
+builder.Services.Configure<FirstSetupProgressOptions>(
+    builder.Configuration.GetSection(FirstSetupProgressOptions.SectionName));
+builder.Services.AddFirstSetupProgressServices();
 if (builder.Configuration.GetValue<bool>("Invitations:Enabled"))
 {
     string activationCs = Environment.GetEnvironmentVariable("PENCIL2_INVITATION_ACTIVATION_CS")
@@ -168,6 +176,10 @@ app.MapHealthEndpoints();
 // design (AwaitingActivation tenants are rejected there); with the gate
 // off this maps nothing at all.
 app.MapInvitationEndpoints();
+// Wave-9: first-setup progress routes (same pre-session area; the
+// /api/v1/auth/invitations prefix exemption in ServerContextMiddleware
+// covers the first-setup subpath). Maps nothing while disabled.
+app.MapFirstSetupProgressEndpoints();
 if (dbOptions.Provider == DatabaseProvider.PostgreSql
     && app.Configuration.GetValue<bool>("OfficeRealtime:Enabled"))
 {

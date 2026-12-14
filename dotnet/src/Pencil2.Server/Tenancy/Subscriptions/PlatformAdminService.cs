@@ -69,11 +69,26 @@ public sealed class PlatformAdminService
     private const int MaxAttempts = 3;
 
     private readonly RegistrySubscriptionStore _store;
+    private readonly bool _ledgerEnabled;
+    private readonly TimeProvider _clock;
 
-    public PlatformAdminService(RegistrySubscriptionStore store)
+    /// <summary>
+    /// Wave-9: <paramref name="ledgerEnabled"/> (default false) makes every
+    /// applied mutation also append its hash-chained ledger entry in the
+    /// same store transaction. Existing constructions keep the pre-wave-9
+    /// behaviour until the coordinator applies the wave-9 migration and
+    /// flips the flag; enabling it without the ledger table surfaces the
+    /// PostgreSQL error instead of silently skipping history.
+    /// </summary>
+    public PlatformAdminService(
+        RegistrySubscriptionStore store,
+        bool ledgerEnabled = false,
+        TimeProvider? clock = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         _store = store;
+        _ledgerEnabled = ledgerEnabled;
+        _clock = clock ?? TimeProvider.System;
     }
 
     /// <summary>
@@ -157,7 +172,15 @@ public sealed class PlatformAdminService
                 current.RetentionEndUtc,
                 current.LastRenewalOperationId,
                 operationText);
-            RegistrySubscriptionRecord? updated = await _store.UpdateAsync(write, current.Revision, audit, ct).ConfigureAwait(false);
+            SubscriptionLedgerWrite? ledger = _ledgerEnabled
+                ? new SubscriptionLedgerWrite(
+                    tenantId, operationId, SubscriptionLedgerKind.SubscriptionSuspended,
+                    current.StoredState, SubscriptionState.ReadOnly,
+                    current.PeriodStartUtc, current.PeriodEndUtc,
+                    current.GraceEndUtc, current.RetentionEndUtc,
+                    actorText, reason, _clock.GetUtcNow())
+                : null;
+            RegistrySubscriptionRecord? updated = await _store.UpdateAsync(write, current.Revision, audit, ledger, ct).ConfigureAwait(false);
             if (updated is not null)
             {
                 return new PlatformSubscriptionMutationResult(updated, AlreadyApplied: false, RevivesExistingSessions: false, ReactivatesOperationalState: false);
@@ -265,9 +288,26 @@ public sealed class PlatformAdminService
                     renewed.GraceEndUtc, renewed.RetentionEndUtc,
                     renewed.LastRenewalOperationId, current!.LastSuspensionOperationId);
 
+            SubscriptionLedgerWrite? ledger = null;
+            if (_ledgerEnabled)
+            {
+                SubscriptionLedgerKind kind = extend
+                    ? SubscriptionLedgerKind.ContractExtended
+                    : current is null
+                        ? SubscriptionLedgerKind.ContractEstablished
+                        : SubscriptionLedgerKind.ContractRenewed;
+                ledger = new SubscriptionLedgerWrite(
+                    tenantId, operationId, kind,
+                    current?.StoredState ?? SubscriptionState.Unknown,
+                    write.StoredState,
+                    write.PeriodStartUtc, write.PeriodEndUtc,
+                    write.GraceEndUtc, write.RetentionEndUtc,
+                    actorText, reason, _clock.GetUtcNow());
+            }
+
             RegistrySubscriptionRecord? applied = current is null
-                ? await _store.InsertAsync(write, audit, ct).ConfigureAwait(false)
-                : await _store.UpdateAsync(write, current.Revision, audit, ct).ConfigureAwait(false);
+                ? await _store.InsertAsync(write, audit, ledger, ct).ConfigureAwait(false)
+                : await _store.UpdateAsync(write, current.Revision, audit, ledger, ct).ConfigureAwait(false);
             if (applied is not null)
             {
                 return new PlatformSubscriptionMutationResult(applied, AlreadyApplied: false, RevivesExistingSessions: false, ReactivatesOperationalState: false);

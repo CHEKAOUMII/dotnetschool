@@ -20,7 +20,17 @@ internal static class SyntheticSchoolHost
         }
 
         var services = builder.Services;
-        services.AddTenantHosting(registryReader, credentials);
+        // Wave-9 (coordinator): single source of truth for the subscription
+        // gate (absent key = false) feeds the router, the write gate and the
+        // central write-policy middleware below; the platform panel flag
+        // feeds dual-control registration in TenantHosting.
+        services.AddTenantHosting(
+            registryReader,
+            credentials,
+            subscriptionGateEnabled: builder.Configuration.GetValue<bool>(
+                "Tenancy:SubscriptionEnforcementEnabled"),
+            platformPanelEnabled: builder.Configuration.GetValue<bool>(
+                "Tenancy:PlatformPanelEnabled"));
         // Wave-8 S1 source guard: registered default-off (pass-through until
         // Tenancy:SupportSourceGuard:Enabled is explicitly true; thresholds
         // remain proposed parameters pending the D08 owner decision).
@@ -34,6 +44,7 @@ internal static class SyntheticSchoolHost
         services.AddTenantSync();
         AuthEndpointProtection.Add(builder);
         services.AddTenantAuthentication();
+        services.AddSubscriptionWritePolicy(builder.Configuration);
         services.AddSingleton<IImportLeaseManager, DbImportLeaseManager>();
         services.AddMassarRosterStagedPreview();
         services.AddImportCenterServerServices();
@@ -53,8 +64,17 @@ internal static class SyntheticSchoolHost
             host.Services.GetRequiredService<PlatformAdminService>(),
             mfa: null,
             clock: TimeProvider.System,
-            panelEnabled: panelEnabled);
-        host.MapPlatformPanelEndpoints(panel, new PlatformPanelOptions { Enabled = panelEnabled }, mfa: null, operationalResolver: null);
+            panelEnabled: panelEnabled,
+            auditSink: host.Services.GetService<IPlatformAdminAuditSink>());
+        // Wave-9 (coordinator): dual control composed (MFA still null, so
+        // approvals fail closed until operator MFA lands); mutation routes
+        // create pending requests and never execute directly.
+        host.MapPlatformPanelEndpoints(
+            panel,
+            new PlatformPanelOptions { Enabled = panelEnabled },
+            mfa: null,
+            operationalResolver: null,
+            dualControl: host.Services.GetService<PlatformDualControlService>());
         host.UseTenantSourceGuard();
         host.UseTenantAuthentication();
         host.UseTenantAcademics();
