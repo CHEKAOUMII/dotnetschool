@@ -2,6 +2,8 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.DependencyInjection;
@@ -35,12 +37,29 @@ namespace Pencil2.Server.Tests.MultiSchool;
 /// .scratch/multi-school/wave-9/recovery-experiment/run-wal-recovery-experiment.ps1
 /// (loopback SCRAM, wal_level=replica, archive_command). This test requires
 /// that lab: PENCIL2_WAVE9_WORK_DIR and PENCIL2_WAVE9_ARCHIVE_DIR must point
-/// inside it, and PENCIL2_TEST_PG_BIN must provide pg_basebackup/pg_ctl/
-/// pg_verifybackup. Missing lab configuration fails explicitly (never skips
-/// into a false pass). Nothing here is production code; the restored lab
-/// cluster is stopped and the whole lab directory is deleted by the driver
-/// after pg_verifybackup and WAL-segment hashing. No operational acceptance
-/// is claimed and no D03 judgment is made; D01-D08 stay open.
+/// inside it (the wave-10 runbook driver sets the PENCIL2_WAVE10_* aliases,
+/// which this test accepts first), and PENCIL2_TEST_PG_BIN must provide
+/// pg_basebackup/pg_ctl/pg_verifybackup. Missing lab configuration fails
+/// explicitly (never skips into a false pass). Nothing here is production
+/// code; the restored lab cluster is stopped and the whole lab directory
+/// is deleted by the driver after pg_verifybackup and WAL-segment hashing.
+/// No operational acceptance is claimed and no D03 judgment is made;
+/// D01-D08 stay open.
+/// </para>
+/// <para>
+/// Wave-10 path-7 extension (runbook experiment): synthetic permanent-file
+/// trees are kept per database (registry, schools A and B). A file written
+/// before the recovery target must be present after restore with the exact
+/// pre-target snapshot count and SHA-256 fingerprint; a file written after
+/// the target must be absent from the restored trees. WAL replay cannot
+/// replay filesystem files, so each restored-target tree is replaced by
+/// its at-target snapshot (the documented operator contract) and then
+/// proven with the manifest; the live school-A source tree is never
+/// touched. Separate phase durations in milliseconds are reported:
+/// backupMs (pg_basebackup), restoreStartMs (pg_ctl start only),
+/// restoreUntilReadyMs (start through promotion), pgVerifyBackupMs,
+/// invalidateMs (generation bump through the stale-session 401) and
+/// filesVerifyMs (file-tree manifest verification).
 /// </para>
 /// <para>
 /// Sequence: HTTP login/read/write in schools A and B on the source cluster
@@ -69,11 +88,13 @@ public sealed class Wave9WalRecoveryExperimentTests(ITestOutputHelper output)
 
     private sealed record RoutingState(string DatabaseName, long AccessGeneration);
 
+    private sealed record FileManifestEntry(string RelativePath, long SizeBytes, string Sha256Hex);
+
     [MultiSchoolPostgreSqlFact]
     public async Task HttpLoginReadWriteAfterPhysicalWalRestoreOfSchoolBWhileSchoolAUnaffected()
     {
-        string workDir = RequireLabDirectory("PENCIL2_WAVE9_WORK_DIR");
-        string archiveDir = RequireLabDirectory("PENCIL2_WAVE9_ARCHIVE_DIR");
+        string workDir = RequireLabDirectory("PENCIL2_WAVE10_WORK_DIR", "PENCIL2_WAVE9_WORK_DIR");
+        string archiveDir = RequireLabDirectory("PENCIL2_WAVE10_ARCHIVE_DIR", "PENCIL2_WAVE9_ARCHIVE_DIR");
         Directory.CreateDirectory(workDir);
         string baseBackupDir = Path.Combine(workDir, "base-backup");
         string restoredDataDir = Path.Combine(workDir, "restored-data");
@@ -83,6 +104,24 @@ public sealed class Wave9WalRecoveryExperimentTests(ITestOutputHelper output)
         string pgBasebackup = RequirePgTool("pg_basebackup");
         string pgCtl = RequirePgTool("pg_ctl");
         string pgVerifybackup = RequirePgTool("pg_verifybackup");
+
+        // Wave-10 runbook extension: synthetic permanent-file trees, one per
+        // database (registry, school B, school A). Before-target files are
+        // fingerprinted now; their at-target snapshots and manifests are
+        // taken below at the recovery target.
+        string filesRegistryRoot = Path.Combine(workDir, "files-registry");
+        string filesSchoolBRoot = Path.Combine(workDir, "files-school-b");
+        string filesSchoolARoot = Path.Combine(workDir, "files-school-a");
+        foreach (string treeRoot in new[] { filesRegistryRoot, filesSchoolBRoot, filesSchoolARoot })
+        {
+            Directory.CreateDirectory(treeRoot);
+        }
+        FileManifestEntry registryBeforePrint = WriteTextFile(filesRegistryRoot, "registry-before.txt",
+            "synthetic registry before-target evidence (wave10 runbook)\n");
+        FileManifestEntry schoolBBeforePrint = WriteBinaryFile(filesSchoolBRoot, "evidence-before.bin",
+            SyntheticBytes("school-b-before"));
+        FileManifestEntry schoolABeforePrint = WriteBinaryFile(filesSchoolARoot, "evidence-before.bin",
+            SyntheticBytes("school-a-before"));
 
         MultiSchoolFixture? db = null;
         WebApplication? host1 = null;
@@ -138,11 +177,36 @@ public sealed class Wave9WalRecoveryExperimentTests(ITestOutputHelper output)
             Assert.True(File.Exists(Path.Combine(baseBackupDir, "backup_label")));
             Assert.True(File.Exists(Path.Combine(baseBackupDir, "backup_manifest")));
 
+            // At-target permanent-file snapshots + manifests (taken at the
+            // same logical point as the database recovery target).
+            string filesRegistrySnapshot = Path.Combine(workDir, "files-registry-at-target");
+            string filesSchoolBSnapshot = Path.Combine(workDir, "files-school-b-at-target");
+            string filesSchoolASnapshot = Path.Combine(workDir, "files-school-a-at-target");
+            CopyDirectory(filesRegistryRoot, filesRegistrySnapshot);
+            CopyDirectory(filesSchoolBRoot, filesSchoolBSnapshot);
+            CopyDirectory(filesSchoolARoot, filesSchoolASnapshot);
+            IReadOnlyList<FileManifestEntry> registryTargetManifest = ComputeTreeManifest(filesRegistrySnapshot);
+            IReadOnlyList<FileManifestEntry> schoolBTargetManifest = ComputeTreeManifest(filesSchoolBSnapshot);
+            IReadOnlyList<FileManifestEntry> schoolATargetManifest = ComputeTreeManifest(filesSchoolASnapshot);
+            Assert.Equal(new[] { registryBeforePrint }, registryTargetManifest);
+            Assert.Equal(new[] { schoolBBeforePrint }, schoolBTargetManifest);
+            Assert.Equal(new[] { schoolABeforePrint }, schoolATargetManifest);
+
             // Recovery target: after the pre-target commits, before post writes.
             string targetTimeText = await ScalarStringAsync(db.AdminB,
                 "SELECT to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') || '+00'");
             await ExecuteAsync(db.AdminA, "CHECKPOINT");
             await SwitchWalAndWaitAsync(db.AdminA, archiveDir);
+
+            // Post-target permanent files (must be absent from restored trees).
+            FileManifestEntry registryAfterPrint = WriteTextFile(filesRegistryRoot, "registry-after.txt",
+                "synthetic registry after-target evidence (must be absent after restore)\n");
+            FileManifestEntry schoolBAfterPrint = WriteBinaryFile(filesSchoolBRoot, "evidence-after.bin",
+                SyntheticBytes("school-b-after"));
+            FileManifestEntry schoolAAfterPrint = WriteBinaryFile(filesSchoolARoot, "evidence-after.bin",
+                SyntheticBytes("school-a-after"));
+            Assert.Contains(registryAfterPrint, ComputeTreeManifest(filesRegistryRoot));
+            Assert.Contains(schoolBAfterPrint, ComputeTreeManifest(filesSchoolBRoot));
 
             // Post-target HTTP writes: B's must be absent after replay; A keeps going.
             await SaveAbsenceAsync(pilotB, "w9wal-b-after", hours: 2, afterDate);
@@ -174,25 +238,31 @@ public sealed class Wave9WalRecoveryExperimentTests(ITestOutputHelper output)
                 ""));
             File.WriteAllText(Path.Combine(restoredDataDir, "recovery.signal"), string.Empty);
 
+            var restoreWatch = Stopwatch.StartNew();
             long restoreStartMs = await RunToolTimedAsync(
                 pgCtl,
                 ["-D", restoredDataDir, "-l", Path.Combine(workDir, "restored-cluster.log"), "-w", "-t", "120", "start"],
                 pgPassword: null, "pg_ctl start restored cluster");
             restoredStarted = true;
             await WaitPromotedAsync(ReplacePort(db.AdminA, restorePort));
+            restoreWatch.Stop();
+            long restoreUntilReadyMs = restoreWatch.ElapsedMilliseconds;
 
             // Operator contract on the RESTORED registry: raise B's access
             // generation (the registry trigger accepts an increase and
             // rejects a decrease), so pre-restore B sessions cannot revive.
             string restoredRegistryAdmin = ReplacePort(db.RegistryAdmin, restorePort);
+            var invalidateWatch = Stopwatch.StartNew();
             await ExecuteAsync(restoredRegistryAdmin, """
                 UPDATE registry.tenants SET access_generation = access_generation + 1
                 WHERE tenant_id = @tenant_id
                 """, command => command.Parameters.AddWithValue("tenant_id", db.IdB));
             RoutingState routingB1 = await ReadRoutingAsync(restoredRegistryAdmin, db.IdB);
             Assert.True(routingB1.AccessGeneration > routingB0.AccessGeneration);
+            Assert.Equal(db.SchoolBDatabaseName, routingB1.DatabaseName);
             RoutingState routingA1Restored = await ReadRoutingAsync(restoredRegistryAdmin, db.IdA);
             Assert.Equal(routingA0.AccessGeneration, routingA1Restored.AccessGeneration);
+            Assert.Equal(db.SchoolADatabaseName, routingA1Restored.DatabaseName);
 
             // New real HTTP host bound to the RESTORED cluster only.
             var credentials2 = new MutableCredentials();
@@ -218,6 +288,8 @@ public sealed class Wave9WalRecoveryExperimentTests(ITestOutputHelper output)
             Pencil2ApiException rejected = await Assert.ThrowsAsync<Pencil2ApiException>(
                 () => stalePilotB.GetMeAsync());
             Assert.Equal(HttpStatusCode.Unauthorized, rejected.StatusCode);
+            invalidateWatch.Stop();
+            long invalidateMs = invalidateWatch.ElapsedMilliseconds;
 
             // Fresh B login on the restored cluster: pre-target present,
             // post-target absent, tenant identity is B, then write+read back.
@@ -245,6 +317,30 @@ public sealed class Wave9WalRecoveryExperimentTests(ITestOutputHelper output)
             Assert.Empty(
                 (await pilotA2.GetDailyAbsencesScreenAsync(Year, "1APIC-1", afterDate)).AbsenceDays);
 
+            // Wave-10 file-tree restore (operator contract): replace each
+            // restored-target tree with its at-target snapshot, then prove
+            // count + SHA-256 manifest equality and after-file absence.
+            // School A's live tree on the source is never touched.
+            var filesVerifyWatch = Stopwatch.StartNew();
+            RestoreTree(filesRegistrySnapshot, filesRegistryRoot);
+            RestoreTree(filesSchoolBSnapshot, filesSchoolBRoot);
+            IReadOnlyList<FileManifestEntry> restoredRegistryManifest = ComputeTreeManifest(filesRegistryRoot);
+            IReadOnlyList<FileManifestEntry> restoredSchoolBManifest = ComputeTreeManifest(filesSchoolBRoot);
+            Assert.Equal(registryTargetManifest, restoredRegistryManifest);
+            Assert.Equal(schoolBTargetManifest, restoredSchoolBManifest);
+            Assert.Equal(registryBeforePrint, Assert.Single(restoredRegistryManifest));
+            Assert.Equal(schoolBBeforePrint, Assert.Single(restoredSchoolBManifest));
+            Assert.False(File.Exists(Path.Combine(filesRegistryRoot, "registry-after.txt")));
+            Assert.False(File.Exists(Path.Combine(filesSchoolBRoot, "evidence-after.bin")));
+            Assert.Equal(schoolATargetManifest, ComputeTreeManifest(filesSchoolASnapshot));
+            Assert.False(File.Exists(Path.Combine(filesSchoolASnapshot, "evidence-after.bin")));
+            IReadOnlyList<FileManifestEntry> liveSchoolAManifest = ComputeTreeManifest(filesSchoolARoot);
+            Assert.Equal(2, liveSchoolAManifest.Count);
+            Assert.Contains(schoolABeforePrint, liveSchoolAManifest);
+            Assert.Contains(schoolAAfterPrint, liveSchoolAManifest);
+            filesVerifyWatch.Stop();
+            long filesVerifyMs = filesVerifyWatch.ElapsedMilliseconds;
+
             // DB-level counts on the restored cluster: B has pre + post-restore
             // rows only (2); the source B still has pre + post-target (2).
             string restoredAdminB = ReplacePort(db.AdminB, restorePort);
@@ -256,7 +352,10 @@ public sealed class Wave9WalRecoveryExperimentTests(ITestOutputHelper output)
                 "SELECT count(*) FROM absence_days WHERE student_code = '100'"));
 
             // File integrity of the base backup actually replayed.
+            var pgVerifyWatch = Stopwatch.StartNew();
             int verifyExit = await RunToolAsync(pgVerifybackup, [baseBackupDir], pgPassword: null);
+            pgVerifyWatch.Stop();
+            long pgVerifyBackupMs = pgVerifyWatch.ElapsedMilliseconds;
             Assert.Equal(0, verifyExit);
             int archivedSegments = Directory.GetFiles(archiveDir).Length;
             Assert.True(archivedSegments >= 2, "Expected at least two archived WAL segments.");
@@ -274,15 +373,20 @@ public sealed class Wave9WalRecoveryExperimentTests(ITestOutputHelper output)
                 (await pilotA.GetDailyAbsencesScreenAsync(Year, "1APIC-1", postRestoreDate)).AbsenceDays).Hours);
 
             _output.WriteLine(
-                "wave9-wal-experiment restoreKind=physical-pg_basebackup+WAL-replay "
+                "wave9-wal-experiment wave10-wal-runbook-experiment restoreKind=physical-pg_basebackup+WAL-replay "
                 + "generationB {0}->{1} generationA-source={2} generationA-restored={3} "
-                + "backupMs={4} restoreStartMs={5} pgVerifybackupExit={6} archivedSegments={7} "
+                + "backupMs={4} restoreStartMs={5} restoreUntilReadyMs={6} pgVerifybackupExit={7} pgVerifyBackupMs={8} invalidateMs={9} filesVerifyMs={10} archivedSegments={11} "
+                + "filesRegistryCount={12} filesRegistryBeforeSha256={13} filesSchoolBCount={14} filesSchoolBBeforeSha256={15} filesSchoolABeforeSha256={16} "
                 + "preTargetPresent=true postTargetAbsentInRestored=true staleSession401=true "
                 + "freshLoginReadWrite=true restoredASnapshotAtTarget=true schoolA-sourceUnaffected=true "
+                + "registryRestoredAtTarget=true registryFilesRestoredAtTarget=true schoolFilesRestoredAtTarget=true sourceSchoolAFilesUnaffected=true "
                 + "simulationOnly=true acceptedForOperations=false d03Judgment=none-pending",
                 routingB0.AccessGeneration, routingB1.AccessGeneration,
                 routingA0.AccessGeneration, routingA1Restored.AccessGeneration,
-                backupMs, restoreStartMs, verifyExit, archivedSegments);
+                backupMs, restoreStartMs, restoreUntilReadyMs, verifyExit, pgVerifyBackupMs,
+                invalidateMs, filesVerifyMs, archivedSegments,
+                restoredRegistryManifest.Count, registryBeforePrint.Sha256Hex,
+                restoredSchoolBManifest.Count, schoolBBeforePrint.Sha256Hex, schoolABeforePrint.Sha256Hex);
         }
         finally
         {
@@ -578,6 +682,65 @@ public sealed class Wave9WalRecoveryExperimentTests(ITestOutputHelper output)
 
     private static string Slash(string path) => path.Replace('\\', '/');
 
+    // ------------------------------------------------------------------
+    // Wave-10 permanent-file trees (synthetic; SHA-256 manifest contract)
+    // ------------------------------------------------------------------
+
+    private static FileManifestEntry WriteTextFile(string root, string name, string content)
+    {
+        string path = Path.Combine(root, name);
+        File.WriteAllText(path, content);
+        return FingerprintOf(path, name);
+    }
+
+    private static FileManifestEntry WriteBinaryFile(string root, string name, byte[] bytes)
+    {
+        string path = Path.Combine(root, name);
+        File.WriteAllBytes(path, bytes);
+        return FingerprintOf(path, name);
+    }
+
+    private static byte[] SyntheticBytes(string seed)
+    {
+        byte[] seedBytes = Encoding.UTF8.GetBytes(seed);
+        byte[] result = new byte[seedBytes.Length + 256];
+        Array.Copy(seedBytes, result, seedBytes.Length);
+        for (int value = 0; value < 256; value++)
+        {
+            result[seedBytes.Length + value] = (byte)value;
+        }
+        return result;
+    }
+
+    private static FileManifestEntry FingerprintOf(string path, string relativePath)
+    {
+        byte[] bytes = File.ReadAllBytes(path);
+        string sha256 = Convert.ToHexString(SHA256.HashData(bytes)).ToLowerInvariant();
+        return new FileManifestEntry(relativePath.Replace('\\', '/'), bytes.LongLength, sha256);
+    }
+
+    private static List<FileManifestEntry> ComputeTreeManifest(string root)
+    {
+        string[] files = Directory.GetFiles(root, "*", SearchOption.AllDirectories);
+        Array.Sort(files, StringComparer.Ordinal);
+        var entries = new List<FileManifestEntry>(files.Length);
+        foreach (string file in files)
+        {
+            string relative = Path.GetRelativePath(root, file);
+            entries.Add(FingerprintOf(file, relative));
+        }
+        return entries;
+    }
+
+    private static void RestoreTree(string snapshotRoot, string liveRoot)
+    {
+        if (Directory.Exists(liveRoot))
+        {
+            Directory.Delete(liveRoot, recursive: true);
+        }
+        CopyDirectory(snapshotRoot, liveRoot);
+    }
+
     private static string[] BaseBackupArguments(string adminConnectionString, string outputDir)
     {
         (string host, int port, string user) = PgTarget(adminConnectionString);
@@ -678,17 +841,21 @@ public sealed class Wave9WalRecoveryExperimentTests(ITestOutputHelper output)
         return null;
     }
 
-    private static string RequireLabDirectory(string variable)
+    private static string RequireLabDirectory(params string[] variables)
     {
-        string? value = Environment.GetEnvironmentVariable(variable);
-        if (string.IsNullOrWhiteSpace(value) || !Directory.Exists(value))
+        foreach (string variable in variables)
         {
-            Assert.Fail(
-                $"Wave-9 WAL recovery experiment requires the lab driver: set {variable} to an existing "
-                + "directory inside the disposable lab (run-wal-recovery-experiment.ps1 sets both).");
-            throw new InvalidOperationException($"{variable} missing.");
+            string? value = Environment.GetEnvironmentVariable(variable);
+            if (!string.IsNullOrWhiteSpace(value) && Directory.Exists(value))
+            {
+                return value;
+            }
         }
-        return value;
+        Assert.Fail(
+            "Wave-9/Wave-10 WAL recovery experiment requires the lab driver: set one of "
+            + string.Join(" / ", variables)
+            + " to an existing directory inside the disposable lab (run-wal-recovery-experiment.ps1 sets them).");
+        throw new InvalidOperationException($"{variables[0]} missing.");
     }
 
     private static int FreeLoopbackPort()

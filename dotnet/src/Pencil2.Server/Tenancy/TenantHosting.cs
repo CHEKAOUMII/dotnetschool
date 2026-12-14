@@ -1,8 +1,10 @@
 using Npgsql;
+using NpgsqlTypes;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Server.Persistence;
 using Pencil2.Server.Tenancy.Routing;
 using Pencil2.Server.Tenancy.Subscriptions;
+using Pencil2.Server.Tenancy.Support;
 
 namespace Pencil2.Server.Tenancy;
 
@@ -13,13 +15,24 @@ internal static class TenantHosting
     internal static IServiceCollection AddTenantHosting(this IServiceCollection services,
         string registryConnection, ITenantCredentialResolver credentials,
         bool subscriptionGateEnabled = false,
-        bool platformPanelEnabled = false)
+        bool platformPanelEnabled = false,
+        SubscriptionSchedulingOptions? subscriptionScheduling = null,
+        bool subscriptionExportDeliveryEnabled = false,
+        string? subscriptionExportAllowedRoot = null,
+        string? subscriptionExportDestinationRoot = null,
+        IPlatformOperatorMfaProvider? platformOperatorMfaProvider = null,
+        PlatformOperatorMfaService? platformOperatorMfaService = null,
+        string? supportAuditAppenderConnection = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(registryConnection);
         ArgumentNullException.ThrowIfNull(credentials);
         services.AddTenantSchoolPersistence();
         services.AddSingleton(credentials);
-        services.AddSingleton(_ => new RoutingRegistry(registryConnection));
+        // Wave-10 coordinator merge: the registry instance is created eagerly
+        // (still a single singleton) so the subscription scheduler below can
+        // capture a live per-tenant operational resolver at registration.
+        var routingRegistry = new RoutingRegistry(registryConnection);
+        services.AddSingleton(routingRegistry);
         // Wave-7 feature-15 wiring: the store object is inert while the gate
         // is off (TenantRouter never queries it). Enabling requires the
         // operator subscriptions migration + seeded contracts; absent rows
@@ -35,6 +48,17 @@ internal static class TenantHosting
             sp.GetRequiredService<RegistrySubscriptionStore>(),
             sp.GetService<TimeProvider>(),
             subscriptionGateEnabled));
+        // Wave-10 local trial export delivery (coordinator merge): inert
+        // while disabled/unconfigured (fails closed per call, creates
+        // nothing, no HTTP route, no retention scheduler). No existing
+        // call site passes an enabled destination; production destination
+        // and SoD scope remain human decisions.
+        services.AddSingleton(sp => new SubscriptionLocalExportDeliveryWriter(
+            new SubscriptionExportDeliveryOptions(
+                subscriptionExportDeliveryEnabled,
+                subscriptionExportAllowedRoot,
+                subscriptionExportDestinationRoot),
+            sp.GetService<TimeProvider>()));
         // Wave-9 platform-admin wiring (coordinator): registry-backed audit
         // sink + dual-control service (in-memory pending store, MFA null =
         // fail-closed until an operator MFA composition lands; the panel
@@ -45,13 +69,46 @@ internal static class TenantHosting
         // contracts seeded before any ledger write is enabled.
         services.AddSingleton<IPlatformAdminAuditSink>(sp =>
             new RegistryPlatformAdminAuditSink(sp.GetRequiredService<RoutingRegistry>().Source));
-        services.AddSingleton(sp => new PlatformDualControlService(
-            sp.GetRequiredService<PlatformAdminService>(),
-            mfa: null,
-            store: null,
-            auditSink: sp.GetRequiredService<IPlatformAdminAuditSink>(),
-            clock: sp.GetService<TimeProvider>(),
-            panelEnabled: platformPanelEnabled));
+        // Wave-10 limited-support audit (coordinator merge): composed ONLY
+        // when the caller supplies the INSERT-only audit-appender registry
+        // credential explicitly. Registration alone changes no behaviour
+        // (support options default disabled, no HTTP endpoint is mapped);
+        // resolution without the durable sink fails closed by design.
+        // Absent credential (every current call site) registers nothing.
+        if (!string.IsNullOrWhiteSpace(supportAuditAppenderConnection))
+        {
+            services.AddSupportAccessWithDurableSink(supportAuditAppenderConnection);
+        }
+        // Wave-10 per-operator MFA binding (coordinator merge): only when
+        // the caller explicitly supplies a provider do we compose through
+        // the fail-closed factory (fresh factor assertion required for
+        // approvals). Absent provider = the wave-9 registration verbatim
+        // (mfa: null, approvals fail closed at the panel boundary).
+        if (platformOperatorMfaProvider is not null)
+        {
+            services.AddSingleton<IPlatformOperatorMfaProvider>(platformOperatorMfaProvider);
+            if (platformOperatorMfaService is not null)
+            {
+                services.AddSingleton(platformOperatorMfaService);
+            }
+
+            services.AddSingleton(sp => platformOperatorMfaProvider.CreateDualControl(
+                sp.GetRequiredService<PlatformAdminService>(),
+                sp.GetService<PlatformOperatorMfaService>() ?? platformOperatorMfaService,
+                sp.GetRequiredService<IPlatformAdminAuditSink>(),
+                sp.GetService<TimeProvider>(),
+                panelEnabled: platformPanelEnabled));
+        }
+        else
+        {
+            services.AddSingleton(sp => new PlatformDualControlService(
+                sp.GetRequiredService<PlatformAdminService>(),
+                mfa: null,
+                store: null,
+                auditSink: sp.GetRequiredService<IPlatformAdminAuditSink>(),
+                clock: sp.GetService<TimeProvider>(),
+                panelEnabled: platformPanelEnabled));
+        }
         services.AddSingleton(sp => new TenantRouter(
             sp.GetRequiredService<RoutingRegistry>().Source,
             sp.GetRequiredService<ITenantCredentialResolver>(),
@@ -60,7 +117,40 @@ internal static class TenantHosting
             subscriptionGateEnabled: subscriptionGateEnabled,
             subscriptionClock: sp.GetService<TimeProvider>()));
         services.AddSingleton<TenantOperations>();
+        // Wave-10 subscription state-advance scheduling (coordinator merge):
+        // registered inert unless the caller supplies explicitly enabled
+        // options (absent/null = disabled, no hosted service, zero store
+        // queries; the ledger prerequisite stays false at every existing
+        // call site). The resolver reads each tenant's routing status live
+        // from the registry on every tick; it never caches across tenants.
+        services.AddSubscriptionStateAdvanceScheduling(
+            subscriptionScheduling ?? new SubscriptionSchedulingOptions(),
+            tenantId => ResolveLiveOperationalStateAsync(routingRegistry.Source, tenantId));
         return services;
+    }
+
+    private static async Task<TenantOperationalState> ResolveLiveOperationalStateAsync(
+        NpgsqlDataSource source, Guid tenantId)
+    {
+        if (tenantId == Guid.Empty)
+        {
+            throw new ArgumentException("Tenant id must not be empty.", nameof(tenantId));
+        }
+
+        await using NpgsqlConnection connection = source.CreateConnection();
+        await connection.OpenAsync().ConfigureAwait(false);
+        await using NpgsqlCommand command = connection.CreateCommand();
+        command.CommandText = "SELECT status FROM registry.routing WHERE tenant_id = @tenant_id";
+        command.Parameters.Add(new NpgsqlParameter("tenant_id", NpgsqlDbType.Uuid) { Value = tenantId });
+        string? status = await command.ExecuteScalarAsync().ConfigureAwait(false) as string;
+        if (status is null)
+        {
+            throw new TenantNotFoundException();
+        }
+
+        return SubscriptionDecisionIsolated.TryParseOperationalState(status, out TenantOperationalState state)
+            ? state
+            : TenantOperationalState.Unknown;
     }
 
     internal static void MapTenantHealth(this IEndpointRouteBuilder endpoints)

@@ -30,6 +30,18 @@
 // view-model): there is intentionally NO in-memory, local-file or
 // other-school fallback, in production or by retry.
 //
+// Wave 10 (client): this store now (a) sends X-Session-Token when the
+// optional session-token provider supplied at composition returns one for
+// the request's normalized login code (see the constructor; the provider
+// returns null when no session exists, e.g. before first sign-in, in which
+// case the activation-proof tier applies server-side), (b) tracks the last
+// ETag revision observed per (tenant, login code) — revision 0 after an
+// empty GET — and sends it as If-Match on PUT, and (c) maps HTTP 409 by the
+// server error code: FIRST_SETUP_SCHOOL_MISMATCH stays a pin mismatch while
+// FIRST_SETUP_PROGRESS_CONFLICT (or any other/unreadable 409 from this
+// endpoint) raises FirstSetupProgressStoreConflictException so the wizard
+// can keep the user's local edits and surface the conflict distinctly.
+//
 // Wave 9 by-code load: LoadByLoginCodeAsync issues the same GET on the same
 // path with the same headers but WITHOUT the tenantId query, for the
 // pre-sign-in interruption where only the login code is still known locally.
@@ -43,6 +55,7 @@
 // and is reachable only when the coordinator composes the wizard with
 // ServerPilot:FirstSetupEnabled=true and the matching server gate.
 
+using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Json;
@@ -106,7 +119,12 @@ public sealed class FirstSetupProgressStoreUnavailableException : Exception
 /// <see cref="FirstSetupProgressStoreUnavailableException"/> and is never
 /// returned to the caller as usable progress. Invalid requested codes return
 /// "no progress" without any network call, so no school database can be
-/// probed without a routable code. Failure bodies are discarded unread.
+/// probed without a routable code. Failure bodies are discarded unread
+/// except the stable 409 error code used for the mismatch/conflict split.
+/// Since wave 10 the store also tracks the last observed ETag revision per
+/// pin and sends it as <c>If-Match</c> on PUT, and sends
+/// <c>X-Session-Token</c> when the optional session-token provider returns
+/// a token for the request's school.
 /// </summary>
 public sealed class FirstSetupProgressHttpStore : IFirstSetupProgressStore, IDisposable
 {
@@ -118,19 +136,36 @@ public sealed class FirstSetupProgressHttpStore : IFirstSetupProgressStore, IDis
     private readonly ServerPilotOptions _options;
     private readonly Uri _baseUri;
     private readonly Func<Uri, HttpClient>? _httpClientFactory;
+    private readonly Func<string, string?>? _sessionTokenProvider;
+    private readonly Dictionary<(Guid TenantId, string LoginCode), long> _revisions = [];
     private readonly Lock _sync = new();
     private HttpClient? _httpClient;
     private bool _disposed;
 
-    public FirstSetupProgressHttpStore(ServerPilotOptions options, Uri serverBaseUri)
-        : this(options, serverBaseUri, httpClientFactory: null)
+    /// <summary>
+    /// Creates the store. <paramref name="sessionTokenProvider"/> (wave 10,
+    /// optional) receives the request's normalized login code and returns the
+    /// current session token <b>for that school</b>, or <see langword="null"/>
+    /// when no session exists (before first sign-in, or for another school).
+    /// The coordinator composes it from the pilot session snapshot
+    /// (identity + token captured together); this store sends the returned
+    /// token as <c>X-Session-Token</c> and never retains or logs it. Absent a
+    /// provider no token is sent and the server's activation-proof tier
+    /// applies, exactly as before.
+    /// </summary>
+    public FirstSetupProgressHttpStore(
+        ServerPilotOptions options,
+        Uri serverBaseUri,
+        Func<string, string?>? sessionTokenProvider = null)
+        : this(options, serverBaseUri, httpClientFactory: null, sessionTokenProvider)
     {
     }
 
     internal FirstSetupProgressHttpStore(
         ServerPilotOptions options,
         Uri serverBaseUri,
-        Func<Uri, HttpClient>? httpClientFactory)
+        Func<Uri, HttpClient>? httpClientFactory,
+        Func<string, string?>? sessionTokenProvider = null)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
         ArgumentNullException.ThrowIfNull(serverBaseUri);
@@ -143,6 +178,7 @@ public sealed class FirstSetupProgressHttpStore : IFirstSetupProgressStore, IDis
 
         _baseUri = authorizedUri;
         _httpClientFactory = httpClientFactory;
+        _sessionTokenProvider = sessionTokenProvider;
     }
 
     public async Task<FirstSetupProgress?> LoadAsync(Guid tenantId, string loginCode, CancellationToken ct = default)
@@ -177,12 +213,16 @@ public sealed class FirstSetupProgressHttpStore : IFirstSetupProgressStore, IDis
         {
             if (response.StatusCode == HttpStatusCode.NotFound)
             {
+                // Revision 0 is now known for this pin: the first PUT sends
+                // If-Match "v0", so a second creator conflicts instead of
+                // silently overwriting the first creator's row.
+                TrackRevision(tenantId, normalized, 0);
                 return null; // No progress stored for this school yet.
             }
 
             if (response.StatusCode == HttpStatusCode.Conflict)
             {
-                throw new FirstSetupProgressStoreMismatchException(tenantId);
+                await ThrowForConflictAsync(response, tenantId, ct).ConfigureAwait(false);
             }
 
             if (!response.IsSuccessStatusCode)
@@ -192,6 +232,7 @@ public sealed class FirstSetupProgressHttpStore : IFirstSetupProgressStore, IDis
 
             FirstSetupProgressWire? wire = await ReadWireAsync(response, ct).ConfigureAwait(false);
             EnsureMatches(wire, tenantId, normalized);
+            TrackRevisionFromETag(response, tenantId, normalized);
             return ToProgress(wire!);
         }
     }
@@ -234,7 +275,7 @@ public sealed class FirstSetupProgressHttpStore : IFirstSetupProgressStore, IDis
 
             if (response.StatusCode == HttpStatusCode.Conflict)
             {
-                throw new FirstSetupProgressStoreMismatchException(Guid.Empty);
+                await ThrowForConflictAsync(response, Guid.Empty, ct).ConfigureAwait(false);
             }
 
             if (!response.IsSuccessStatusCode)
@@ -254,6 +295,7 @@ public sealed class FirstSetupProgressHttpStore : IFirstSetupProgressStore, IDis
                 throw new FirstSetupProgressStoreMismatchException(wire.TenantId);
             }
 
+            TrackRevisionFromETag(response, wire.TenantId, normalized);
             return ToProgress(wire);
         }
     }
@@ -278,6 +320,12 @@ public sealed class FirstSetupProgressHttpStore : IFirstSetupProgressStore, IDis
             Content = JsonContent.Create(ToWire(progress, normalized), options: JsonOptions),
         };
         AttachHeaders(message, normalized);
+        if (TryGetTrackedRevision(progress.TenantId, normalized, out long trackedRevision))
+        {
+            message.Headers.TryAddWithoutValidation(
+                "If-Match",
+                $"\"v{trackedRevision.ToString(CultureInfo.InvariantCulture)}\"");
+        }
 
         HttpResponseMessage response;
         try
@@ -293,9 +341,12 @@ public sealed class FirstSetupProgressHttpStore : IFirstSetupProgressStore, IDis
         {
             if (response.StatusCode == HttpStatusCode.Conflict)
             {
-                // Required server outcome for "stored under a different login
-                // code": the stored row stands; surface the pin mismatch.
-                throw new FirstSetupProgressStoreMismatchException(progress.TenantId);
+                // Distinct 409 mapping by server code: pin mismatch vs
+                // optimistic-concurrency conflict. Either way the stored row
+                // stands and this client's edit is NOT saved — the conflict
+                // exception keeps it visible to the wizard, which preserves
+                // the local edits instead of advancing.
+                await ThrowForConflictAsync(response, progress.TenantId, ct).ConfigureAwait(false);
             }
 
             if (!response.IsSuccessStatusCode)
@@ -310,6 +361,7 @@ public sealed class FirstSetupProgressHttpStore : IFirstSetupProgressStore, IDis
 
             FirstSetupProgressWire? wire = await ReadWireAsync(response, ct).ConfigureAwait(false);
             EnsureMatches(wire, progress.TenantId, normalized);
+            TrackRevisionFromETag(response, progress.TenantId, normalized);
             return ToProgress(wire!);
         }
     }
@@ -333,6 +385,136 @@ public sealed class FirstSetupProgressHttpStore : IFirstSetupProgressStore, IDis
         message.Headers.TryAddWithoutValidation(
             Pencil2HttpHeaders.AppVersion,
             _options.EffectiveClientAppVersion);
+        string? sessionToken = TryGetSessionToken(normalizedLoginCode);
+        if (!string.IsNullOrWhiteSpace(sessionToken))
+        {
+            message.Headers.TryAddWithoutValidation(
+                Pencil2HttpHeaders.SessionToken, sessionToken.Trim());
+        }
+    }
+
+    private string? TryGetSessionToken(string normalizedLoginCode)
+    {
+        if (_sessionTokenProvider is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return _sessionTokenProvider(normalizedLoginCode);
+        }
+        catch (Exception)
+        {
+            // Provider contract: return null when no session is available for
+            // this school. A throwing provider (e.g. a signed-out session
+            // accessor) is treated the same — never crash the pre-sign-in
+            // activation-tier save and never send a partial token.
+            return null;
+        }
+    }
+
+    private void TrackRevision(Guid tenantId, string normalizedLoginCode, long revision)
+    {
+        lock (_sync)
+        {
+            _revisions[(tenantId, normalizedLoginCode)] = revision;
+        }
+    }
+
+    private void TrackRevisionFromETag(HttpResponseMessage response, Guid tenantId, string normalizedLoginCode)
+    {
+        if (ParseRevision(response.Headers.ETag?.Tag) is { } revision)
+        {
+            TrackRevision(tenantId, normalizedLoginCode, revision);
+        }
+    }
+
+    private bool TryGetTrackedRevision(Guid tenantId, string normalizedLoginCode, out long revision)
+    {
+        lock (_sync)
+        {
+            return _revisions.TryGetValue((tenantId, normalizedLoginCode), out revision);
+        }
+    }
+
+    private static long? ParseRevision(string? etagTag)
+    {
+        if (string.IsNullOrWhiteSpace(etagTag))
+        {
+            return null;
+        }
+
+        string value = etagTag.Trim();
+        if (value.StartsWith("W/", StringComparison.Ordinal))
+        {
+            value = value[2..].Trim();
+        }
+
+        value = value.Trim('"');
+        if (value.StartsWith('v'))
+        {
+            value = value[1..];
+        }
+
+        return long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out long revision)
+            && revision >= 0
+                ? revision
+                : null;
+    }
+
+    /// <summary>
+    /// Maps an HTTP 409 response by its stable server error code. The body
+    /// message is discarded unread (only the code token is interpreted);
+    /// <c>FIRST_SETUP_SCHOOL_MISMATCH</c> stays a pin mismatch, while
+    /// <c>FIRST_SETUP_PROGRESS_CONFLICT</c> and any other or unreadable 409
+    /// from this endpoint become a distinct optimistic-concurrency conflict
+    /// (this endpoint has no other 409 outcome). Always throws.
+    /// </summary>
+    private static async Task ThrowForConflictAsync(HttpResponseMessage response, Guid tenantId, CancellationToken ct)
+    {
+        string? code = await ReadErrorCodeAsync(response, ct).ConfigureAwait(false);
+        if (string.Equals(code, "FIRST_SETUP_SCHOOL_MISMATCH", StringComparison.Ordinal))
+        {
+            throw new FirstSetupProgressStoreMismatchException(tenantId);
+        }
+
+        throw new FirstSetupProgressStoreConflictException(tenantId);
+    }
+
+    private static async Task<string?> ReadErrorCodeAsync(HttpResponseMessage response, CancellationToken ct)
+    {
+        try
+        {
+            string body = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+            if (string.IsNullOrWhiteSpace(body))
+            {
+                return null;
+            }
+
+            using JsonDocument document = JsonDocument.Parse(body);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return null;
+            }
+
+            // The real server serializes web-default camelCase ("code"); test
+            // doubles may serialize default PascalCase ("Code"). Accept both.
+            foreach (string name in new[] { "code", "Code" })
+            {
+                if (document.RootElement.TryGetProperty(name, out JsonElement value)
+                    && value.ValueKind == JsonValueKind.String)
+                {
+                    return value.GetString();
+                }
+            }
+
+            return null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
     }
 
     private static async Task<FirstSetupProgressWire?> ReadWireAsync(HttpResponseMessage response, CancellationToken ct)

@@ -12,6 +12,16 @@
 // Held sessions live in memory only and never survive a process restart;
 // credential material is supplied by a coordinator-owned store (secret
 // storage stays with the coordinator/operator provisioning, not here).
+// Wave-10 per-operator factor binding (additive, same service): an operator
+// factor may be REVOKED for one operator only (RevokeOperatorFactor kills
+// that operator's session immediately and blocks further authentication
+// until a synthetic/coordinator enrollment clears the revocation with a
+// new factor generation), and a login-free TOTP factor verification
+// (TryVerifyTotpFactor) sharing this service's monotonic accepted-step
+// replay state lets the wave-10 provider assert a FRESH factor proof for
+// dual-control approval without issuing a second session. The production
+// provider, durable credential store and enrollment policy remain human
+// (D08) decisions; nothing here registers a provider anywhere.
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -39,6 +49,14 @@ public sealed record PlatformOperatorCredentialMaterial(
 public interface IPlatformOperatorCredentialStore
 {
     bool TryGetByUsername(string username, out PlatformOperatorCredentialMaterial? credential);
+
+    /// <summary>
+    /// Wave-10: lookup by the operator's own id (never by a supplied
+    /// username) so a factor proof can be bound to exactly one operator
+    /// identity. Implementations must return the material enrolled for
+    /// that id alone.
+    /// </summary>
+    bool TryGetByOperatorId(Guid operatorId, out PlatformOperatorCredentialMaterial? credential);
 }
 
 /// <summary>
@@ -48,17 +66,33 @@ public interface IPlatformOperatorCredentialStore
 public sealed class InMemoryPlatformOperatorCredentialStore : IPlatformOperatorCredentialStore
 {
     private readonly ConcurrentDictionary<string, PlatformOperatorCredentialMaterial> _byUsername = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<Guid, PlatformOperatorCredentialMaterial> _byOperatorId = new();
 
     public void Add(PlatformOperatorCredentialMaterial credential)
     {
         ArgumentNullException.ThrowIfNull(credential);
+        // Re-enrollment of the same operator under a new username must not
+        // leave the old username resolving to the new material.
+        if (_byOperatorId.TryGetValue(credential.OperatorId, out PlatformOperatorCredentialMaterial? previous)
+            && previous.Username != credential.Username)
+        {
+            _byUsername.TryRemove(previous.Username, out _);
+        }
+
         _byUsername[credential.Username] = credential;
+        _byOperatorId[credential.OperatorId] = credential;
     }
 
     public bool TryGetByUsername(string username, out PlatformOperatorCredentialMaterial? credential)
     {
         credential = null;
         return username is not null && _byUsername.TryGetValue(username, out credential);
+    }
+
+    public bool TryGetByOperatorId(Guid operatorId, out PlatformOperatorCredentialMaterial? credential)
+    {
+        credential = null;
+        return operatorId != Guid.Empty && _byOperatorId.TryGetValue(operatorId, out credential);
     }
 }
 
@@ -150,7 +184,11 @@ public sealed class PlatformOperatorMfaService
             return null;
         }
 
-        ParsedCredential? parsed = credential is { Enabled: true } ? ParsedCredential.TryCreate(credential) : null;
+        // A revoked operator factor fails closed exactly like disabled or
+        // malformed material (dummy PBKDF2 work, no distinguishing reply).
+        ParsedCredential? parsed = credential is { Enabled: true } && !state.IsFactorRevoked
+            ? ParsedCredential.TryCreate(credential)
+            : null;
         if (!VerifyPassword(parsed, username, password))
         {
             return null;
@@ -220,6 +258,125 @@ public sealed class PlatformOperatorMfaService
         {
             state.Revoke(token);
         }
+    }
+
+    /// <summary>
+    /// True when <paramref name="token"/> is the live session of
+    /// <paramref name="operatorId"/> AND it was issued within
+    /// <paramref name="maxAge"/> (a still-valid but older session is not
+    /// fresh). Revoking the operator factor clears the session, so a
+    /// revoked operator is never fresh.
+    /// </summary>
+    public bool IsAuthenticatedFresh(Guid operatorId, string? token, TimeSpan maxAge)
+    {
+        if (operatorId == Guid.Empty || string.IsNullOrEmpty(token) || maxAge <= TimeSpan.Zero)
+        {
+            return false;
+        }
+
+        return _states.TryGetValue(operatorId, out OperatorAuthState? state)
+            && state.IsSessionFresh(token, _clock, maxAge);
+    }
+
+    /// <summary>
+    /// Wave-10 session-free factor verification for one operator: verifies
+    /// a TOTP proof against the material enrolled for
+    /// <paramref name="operatorId"/> alone, consuming the SAME monotonic
+    /// accepted step as <see cref="Authenticate"/> (a code already spent on
+    /// login — or on an earlier factor verification — can never be spent
+    /// again, for any operator). Issues no session. Returns false for an
+    /// unknown/disabled/revoked operator, a malformed, wrong, replayed or
+    /// out-of-window (±1 step) code, and MFA disabled. Dummy password work
+    /// still runs on the unknown/revoked paths.
+    /// </summary>
+    public bool TryVerifyTotpFactor(Guid operatorId, string? totpCode, out long factorGeneration)
+    {
+        factorGeneration = 0;
+        if (!_options.Enabled || operatorId == Guid.Empty)
+        {
+            return false;
+        }
+
+        if (!_store.TryGetByOperatorId(operatorId, out PlatformOperatorCredentialMaterial? credential)
+            || credential is not { Enabled: true })
+        {
+            _ = DummyHolder.Dummy.TryConsumeAttempt(_clock, _options);
+            BurnDummyPasswordWork();
+            return false;
+        }
+
+        OperatorAuthState state = _states.GetOrAdd(credential.OperatorId, static _ => new OperatorAuthState());
+        if (!state.TryConsumeAttempt(_clock, _options))
+        {
+            return false;
+        }
+
+        factorGeneration = state.FactorGeneration;
+        ParsedCredential? parsed = state.IsFactorRevoked ? null : ParsedCredential.TryCreate(credential);
+        if (parsed is null)
+        {
+            BurnDummyPasswordWork();
+            return false;
+        }
+
+        long? step = parsed.FindTotpStep(totpCode, _clock.GetUtcNow());
+        return step is not null && state.TryAcceptStep(step.Value);
+    }
+
+    /// <summary>
+    /// Wave-10: immediately revokes ONE operator's factor — its live
+    /// session dies at once and further authentication / factor
+    /// verification for that operator alone fails closed until a
+    /// (synthetic or coordinator) enrollment clears the revocation.
+    /// Other operators are untouched. Idempotent.
+    /// </summary>
+    public void RevokeOperatorFactor(Guid operatorId)
+    {
+        if (operatorId == Guid.Empty)
+        {
+            return;
+        }
+
+        _states.GetOrAdd(operatorId, static _ => new OperatorAuthState()).RevokeFactor();
+    }
+
+    /// <summary>
+    /// Clears a factor revocation (the synthetic/coordinator enrollment
+    /// seam) and bumps the operator's factor generation, so every
+    /// assertion minted under an earlier generation stops being current.
+    /// Production enrollment policy is a human decision, not made here.
+    /// </summary>
+    public bool ClearOperatorFactorRevocation(Guid operatorId)
+    {
+        if (operatorId == Guid.Empty)
+        {
+            return false;
+        }
+
+        _states.GetOrAdd(operatorId, static _ => new OperatorAuthState()).ClearFactorRevocation();
+        return true;
+    }
+
+    /// <summary>True when this operator's factor was revoked (and not re-enrolled since).</summary>
+    public bool IsOperatorFactorRevoked(Guid operatorId) =>
+        operatorId != Guid.Empty
+        && _states.TryGetValue(operatorId, out OperatorAuthState? state)
+        && state.IsFactorRevoked;
+
+    /// <summary>Current factor generation for one operator (0 when unknown). Bumps on revoke/re-enroll.</summary>
+    public long GetOperatorFactorGeneration(Guid operatorId) =>
+        operatorId != Guid.Empty && _states.TryGetValue(operatorId, out OperatorAuthState? state)
+            ? state.FactorGeneration
+            : 0;
+
+    private static void BurnDummyPasswordWork()
+    {
+        // Same PBKDF2 cost as a real verification, result discarded: keeps
+        // unknown/revoked factor probes indistinguishable in work.
+        Span<byte> hash = stackalloc byte[32];
+        Rfc2898DeriveBytes.Pbkdf2(
+            "operator-factor-dummy-password"u8, DummySalt, hash, Iterations, HashAlgorithmName.SHA256);
+        CryptographicOperations.ZeroMemory(hash);
     }
 
     private static bool VerifyPassword(ParsedCredential? parsed, string? username, string? password)
@@ -339,6 +496,64 @@ public sealed class PlatformOperatorMfaService
         private long _sessionIssuedAtTimestamp;
         private TimeSpan _sessionLifetime = TimeSpan.FromMinutes(15);
         private long _lastAcceptedStep = -1;
+        private bool _factorRevoked;
+        private long _factorGeneration = 1;
+
+        internal bool IsFactorRevoked
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _factorRevoked;
+                }
+            }
+        }
+
+        internal long FactorGeneration
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _factorGeneration;
+                }
+            }
+        }
+
+        internal void RevokeFactor()
+        {
+            lock (_gate)
+            {
+                _factorRevoked = true;
+                _factorGeneration++;
+                _sessionTokenHash = null;
+            }
+        }
+
+        internal void ClearFactorRevocation()
+        {
+            lock (_gate)
+            {
+                _factorRevoked = false;
+                _factorGeneration++;
+            }
+        }
+
+        /// <summary>Consumes a TOTP step for session-free factor verification (shared replay state).</summary>
+        internal bool TryAcceptStep(long step)
+        {
+            lock (_gate)
+            {
+                if (_factorRevoked || step <= _lastAcceptedStep)
+                {
+                    return false;
+                }
+
+                _lastAcceptedStep = step;
+                return true;
+            }
+        }
 
         internal bool TryConsumeAttempt(TimeProvider clock, PlatformOperatorMfaOptions options)
         {
@@ -365,7 +580,7 @@ public sealed class PlatformOperatorMfaService
             string token = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
             lock (_gate)
             {
-                if (step <= _lastAcceptedStep)
+                if (_factorRevoked || step <= _lastAcceptedStep)
                 {
                     return null;
                 }
@@ -383,20 +598,41 @@ public sealed class PlatformOperatorMfaService
         {
             lock (_gate)
             {
-                if (_sessionTokenHash is null
-                    || clock.GetElapsedTime(_sessionIssuedAtTimestamp) >= _sessionLifetime)
-                {
-                    _sessionTokenHash = null;
-                    return false;
-                }
-
-                byte[] presented = SHA256.HashData(Encoding.ASCII.GetBytes(token));
-                bool matches = presented.Length == _sessionTokenHash.Length
-                    && CryptographicOperations.FixedTimeEquals(
-                        MemoryMarshal.AsBytes(presented.AsSpan()), MemoryMarshal.AsBytes(_sessionTokenHash.AsSpan()));
-                CryptographicOperations.ZeroMemory(presented);
-                return matches;
+                return MatchesLiveSessionLocked(token, clock, out _);
             }
+        }
+
+        internal bool IsSessionFresh(string token, TimeProvider clock, TimeSpan maxAge)
+        {
+            lock (_gate)
+            {
+                return MatchesLiveSessionLocked(token, clock, out TimeSpan age) && age < maxAge;
+            }
+        }
+
+        // Caller must hold _gate. Clears an expired session exactly as the
+        // wave-8 path did; a revoked factor never has a live session.
+        private bool MatchesLiveSessionLocked(string token, TimeProvider clock, out TimeSpan age)
+        {
+            age = TimeSpan.Zero;
+            if (_factorRevoked || _sessionTokenHash is null)
+            {
+                return false;
+            }
+
+            age = clock.GetElapsedTime(_sessionIssuedAtTimestamp);
+            if (age >= _sessionLifetime)
+            {
+                _sessionTokenHash = null;
+                return false;
+            }
+
+            byte[] presented = SHA256.HashData(Encoding.ASCII.GetBytes(token));
+            bool matches = presented.Length == _sessionTokenHash.Length
+                && CryptographicOperations.FixedTimeEquals(
+                    MemoryMarshal.AsBytes(presented.AsSpan()), MemoryMarshal.AsBytes(_sessionTokenHash.AsSpan()));
+            CryptographicOperations.ZeroMemory(presented);
+            return matches;
         }
 
         internal void Revoke(string token)

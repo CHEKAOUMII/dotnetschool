@@ -6,6 +6,7 @@ using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 
 namespace Pencil2.Server.Tenancy.Subscriptions;
 
@@ -217,6 +218,150 @@ public sealed record ExportPackageManifestIsolated
 
         return ComputeSha256Hex(Encoding.UTF8.GetBytes(builder.ToString()));
     }
+
+    /// <summary>
+    /// Canonical JSON form of this manifest (wave-10 delivery surface):
+    /// fixed property order, files sorted by path, invariant timestamps.
+    /// This byte form is what a local delivery writer persists and what
+    /// <see cref="ParseCanonicalJson"/> accepts — re-serializing a parsed
+    /// manifest must reproduce the input byte-for-byte, so any single-byte
+    /// edit to the persisted manifest is detectable even before the
+    /// per-file fingerprints are consulted.
+    /// </summary>
+    public string ToCanonicalJson()
+    {
+        var builder = new StringBuilder(512);
+        builder.Append("{\n");
+        builder.Append("  \"tenant_id\": ").Append(JsonString(TenantId.ToString("D", CultureInfo.InvariantCulture))).Append(",\n");
+        builder.Append("  \"export_operation_id\": ").Append(JsonString(ExportOperationId)).Append(",\n");
+        builder.Append("  \"created_at_utc\": ").Append(JsonString(CreatedAtUtc.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture))).Append(",\n");
+        builder.Append("  \"files\": [");
+        ExportFileEntryIsolated[] sorted = Files
+            .OrderBy(static entry => entry.RelativePath, StringComparer.Ordinal)
+            .ToArray();
+        for (int i = 0; i < sorted.Length; i++)
+        {
+            ExportFileEntryIsolated entry = sorted[i];
+            if (i > 0)
+            {
+                builder.Append(',');
+            }
+
+            builder.Append('\n');
+            builder.Append("    {");
+            builder.Append("\"path\": ").Append(JsonString(entry.RelativePath)).Append(", ");
+            builder.Append("\"sha256\": ").Append(JsonString(entry.Sha256Hex.ToLowerInvariant())).Append(", ");
+            builder.Append("\"size_bytes\": ").Append(entry.SizeBytes.ToString(CultureInfo.InvariantCulture));
+            builder.Append('}');
+        }
+
+        if (sorted.Length > 0)
+        {
+            builder.Append('\n');
+            builder.Append("  ");
+        }
+
+        builder.Append("]\n");
+        builder.Append("}\n");
+        return builder.ToString();
+    }
+
+    /// <summary>
+    /// Parses the canonical JSON form written by <see cref="ToCanonicalJson"/>.
+    /// Strict by design: exactly the four manifest properties (and exactly
+    /// the three file-entry properties), a parseable tenant/timestamp, and a
+    /// byte-for-byte canonical round-trip are all required. Any deviation
+    /// throws <see cref="FormatException"/> carrying no manifest content, so
+    /// callers can map it to a fail-closed integrity denial without leaking
+    /// package detail into logs or exceptions.
+    /// </summary>
+    public static ExportPackageManifestIsolated ParseCanonicalJson(ReadOnlySpan<byte> utf8Bytes)
+    {
+        try
+        {
+            using JsonDocument document = JsonDocument.Parse(utf8Bytes.ToArray());
+            JsonElement root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object
+                || !HasExactProperties(root, "tenant_id", "export_operation_id", "created_at_utc", "files"))
+            {
+                throw NotCanonical();
+            }
+
+            if (!Guid.TryParseExact(root.GetProperty("tenant_id").GetString(), "D", out Guid tenantId))
+            {
+                throw NotCanonical();
+            }
+
+            string? createdText = root.GetProperty("created_at_utc").GetString();
+            if (!DateTimeOffset.TryParseExact(
+                    createdText, "O", CultureInfo.InvariantCulture,
+                    DateTimeStyles.RoundtripKind, out DateTimeOffset createdAtUtc))
+            {
+                throw NotCanonical();
+            }
+
+            JsonElement filesElement = root.GetProperty("files");
+            if (filesElement.ValueKind != JsonValueKind.Array || filesElement.GetArrayLength() == 0)
+            {
+                throw NotCanonical();
+            }
+
+            var entries = new List<ExportFileEntryIsolated>();
+            foreach (JsonElement fileElement in filesElement.EnumerateArray())
+            {
+                if (fileElement.ValueKind != JsonValueKind.Object
+                    || !HasExactProperties(fileElement, "path", "sha256", "size_bytes")
+                    || fileElement.GetProperty("size_bytes").ValueKind != JsonValueKind.Number
+                    || !fileElement.GetProperty("size_bytes").TryGetInt64(out long sizeBytes))
+                {
+                    throw NotCanonical();
+                }
+
+                entries.Add(new ExportFileEntryIsolated(
+                    fileElement.GetProperty("path").GetString() ?? string.Empty,
+                    fileElement.GetProperty("sha256").GetString() ?? string.Empty,
+                    sizeBytes));
+            }
+
+            var manifest = new ExportPackageManifestIsolated(
+                tenantId,
+                root.GetProperty("export_operation_id").GetString() ?? string.Empty,
+                createdAtUtc,
+                entries);
+            if (!Encoding.UTF8.GetBytes(manifest.ToCanonicalJson()).AsSpan().SequenceEqual(utf8Bytes))
+            {
+                throw NotCanonical();
+            }
+
+            return manifest;
+        }
+        catch (Exception ex) when (ex is JsonException or ArgumentException or InvalidOperationException)
+        {
+            throw NotCanonical();
+        }
+    }
+
+    private static bool HasExactProperties(JsonElement element, params string[] expected)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (JsonProperty property in element.EnumerateObject())
+        {
+            if (!seen.Add(property.Name))
+            {
+                return false;
+            }
+        }
+
+        return seen.Count == expected.Length && expected.All(seen.Contains);
+    }
+
+    private static readonly JsonSerializerOptions CanonicalJsonOptions = new();
+
+    private static string JsonString(string value) =>
+        JsonSerializer.Serialize(value, CanonicalJsonOptions);
+
+    private static FormatException NotCanonical() =>
+        new("Export package manifest is not in canonical form.");
 
     /// <summary>
     /// Verifies the presented payload files against this manifest for the

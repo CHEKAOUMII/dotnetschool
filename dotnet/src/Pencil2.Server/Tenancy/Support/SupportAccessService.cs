@@ -1,4 +1,9 @@
-// Wave-9 track 6 (security S2 / P12A-02, P12A-03 support half, O11):
+// Wave-9 track 6 (security S2 / P12A-02, P12A-03 support half, O11);
+// wave-10 path 5 adds the injected TimeProvider clock overloads, the
+// per-tenant bulk revocation (RevokeAllForTenant) and moves DI registration
+// to SupportAccessServiceCollectionExtensions.cs, which fails closed
+// unless a DurableSupportAccessAuditSink is registered (the wave-9 helper
+// silently fell back to the in-memory sink and is gone):
 // stateful limited support-access path built on the wave-8 pure gate
 // (PlatformSupportSessionGate). This is the service the wave-7/8 reports
 // recorded as missing: a platform operator may obtain access to ONE tenant
@@ -30,9 +35,6 @@
 //     closed pending those decisions; this service is unwired in every host.
 using System.Security.Cryptography;
 using System.Text;
-using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.DependencyInjection.Extensions;
-using Microsoft.Extensions.Options;
 using Pencil2.Server.Tenancy.Subscriptions;
 
 namespace Pencil2.Server.Tenancy.Support;
@@ -76,6 +78,19 @@ public sealed record SupportAccessRevocation(
     string ReasonCode,
     Guid? SessionId,
     Guid TenantId);
+
+/// <summary>
+/// Result of a per-tenant bulk revocation: how many live sessions were
+/// revoked now, how many were closed as already-expired at that instant,
+/// and how many were skipped (already revoked before this call). Every
+/// revoked/expired session is individually audited.
+/// </summary>
+public sealed record SupportAccessBulkRevocation(
+    Guid TenantId,
+    int RevokedCount,
+    int ExpiredCount,
+    int SkippedCount,
+    IReadOnlyList<SupportAccessRevocation> Results);
 
 /// <summary>
 /// Secret-free snapshot of a stored session for coordinator review. Carries
@@ -137,14 +152,33 @@ public sealed class SupportAccessService
 
     private readonly PlatformSupportSessionOptions _options;
     private readonly ISupportAccessAuditSink _audit;
+    private readonly TimeProvider _clock;
     private readonly object _gate = new();
     private readonly Dictionary<Guid, SessionRecord> _sessions = [];
 
-    /// <summary>Creates the service. Both dependencies are required; a missing sink is never silently tolerated.</summary>
+    /// <summary>Creates the service over the system clock.</summary>
     public SupportAccessService(PlatformSupportSessionOptions options, ISupportAccessAuditSink audit)
+        : this(options, audit, TimeProvider.System)
+    {
+    }
+
+    /// <summary>
+    /// Creates the service with an injected clock. The clock-driven
+    /// overloads (Issue/AuthorizeRead/AuthorizeWrite/Revoke without an
+    /// explicit instant) read <see cref="TimeProvider.GetUtcNow"/> from it,
+    /// so expiry is testable at an exact injected instant; the explicit-
+    /// instant overloads remain for callers that already hold a <c>now</c>.
+    /// Both dependencies are required; a missing sink is never silently
+    /// tolerated.
+    /// </summary>
+    public SupportAccessService(
+        PlatformSupportSessionOptions options,
+        ISupportAccessAuditSink audit,
+        TimeProvider clock)
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _audit = audit ?? throw new ArgumentNullException(nameof(audit));
+        _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     }
 
     /// <summary>Stable reason: token unknown to this process.</summary>
@@ -227,6 +261,37 @@ public sealed class SupportAccessService
             true, decision.ReasonCode, record.SessionId, token,
             request.TenantId, decision.ExpiresAtUtc, decision.CanEdit);
     }
+
+    /// <summary>Clock-driven issue: same rules as the explicit-instant overload, evaluated at the injected clock's now.</summary>
+    public SupportAccessIssueResult Issue(
+        PlatformSupportSessionRequest request,
+        TenantOperationalState liveOperationalState,
+        long liveAccessGeneration) =>
+        Issue(request, liveOperationalState, liveAccessGeneration, _clock.GetUtcNow());
+
+    /// <summary>Clock-driven read authorization at the injected clock's now.</summary>
+    public SupportAccessAuthorization AuthorizeRead(
+        string? token,
+        Guid tenantId,
+        TenantOperationalState liveOperationalState,
+        long liveAccessGeneration) =>
+        AuthorizeRead(token, tenantId, liveOperationalState, liveAccessGeneration, _clock.GetUtcNow());
+
+    /// <summary>Clock-driven write authorization at the injected clock's now.</summary>
+    public SupportAccessAuthorization AuthorizeWrite(
+        string? token,
+        Guid tenantId,
+        TenantOperationalState liveOperationalState,
+        long liveAccessGeneration,
+        TenantWriteAdmissionDecision? admission) =>
+        AuthorizeWrite(token, tenantId, liveOperationalState, liveAccessGeneration, _clock.GetUtcNow(), admission);
+
+    /// <summary>Clock-driven revocation at the injected clock's now.</summary>
+    public SupportAccessRevocation Revoke(
+        Guid sessionId,
+        SupportAccessRevoker revoker,
+        string? reason) =>
+        Revoke(sessionId, revoker, reason, _clock.GetUtcNow());
 
     /// <summary>Authorizes one read against a presented token, re-evaluating the gate live.</summary>
     public SupportAccessAuthorization AuthorizeRead(
@@ -424,7 +489,77 @@ public sealed class SupportAccessService
 
         lock (_gate)
         {
-            SupportAccessRevocation DenyRevoke(string code, SessionRecord? record)
+            return RevokeLocked(sessionId, revoker, sanitizedReason, now);
+        }
+    }
+
+    /// <summary>Clock-driven per-tenant bulk revocation at the injected clock's now.</summary>
+    public SupportAccessBulkRevocation RevokeAllForTenant(
+        Guid tenantId,
+        SupportAccessRevoker revoker,
+        string? reason) =>
+        RevokeAllForTenant(tenantId, revoker, reason, _clock.GetUtcNow());
+
+    /// <summary>
+    /// Revokes every session of ONE tenant immediately (wave-10 O11 bulk
+    /// revocation): each live session is revoked through the same per-session
+    /// rules and individually audited (<see cref="SupportAccessAuditKinds.Revoked"/>);
+    /// sessions already at/past expiry are closed as expired (audited once),
+    /// already-revoked sessions are skipped without overwriting the first
+    /// revocation, and unauthorized revokers are denied per session (each
+    /// denial audited). Sessions of other tenants are never touched.
+    /// </summary>
+    public SupportAccessBulkRevocation RevokeAllForTenant(
+        Guid tenantId,
+        SupportAccessRevoker revoker,
+        string? reason,
+        DateTimeOffset nowUtc)
+    {
+        ArgumentNullException.ThrowIfNull(revoker);
+        DateTimeOffset now = nowUtc.ToUniversalTime();
+        string sanitizedReason = Sanitize(reason);
+
+        lock (_gate)
+        {
+            if (tenantId == Guid.Empty)
+            {
+                _audit.Append(new SupportAccessAuditEvent(
+                    now, SupportAccessAuditKinds.RevokeDenied, "SupportAccessInvalidTenant",
+                    null, null, RevokerOperatorId(revoker), RevokerSchoolUserId(revoker),
+                    sanitizedReason.Length == 0 ? null : sanitizedReason,
+                    CanEdit: false, ExpiresAtUtc: null));
+                return new SupportAccessBulkRevocation(
+                    Guid.Empty, 0, 0, 0, []);
+            }
+
+            Guid[] sessionIds = _sessions.Values
+                .Where(record => record.Request.TenantId == tenantId)
+                .OrderBy(record => record.Request.IssuedAtUtc)
+                .ThenBy(record => record.SessionId)
+                .Select(record => record.SessionId)
+                .ToArray();
+            SupportAccessRevocation[] results = sessionIds
+                .Select(id => RevokeLocked(id, revoker, sanitizedReason, now))
+                .ToArray();
+            int revoked = results.Count(result => result.Revoked);
+            int expired = results.Count(result => !result.Revoked && result.ReasonCode == ExpiredCode);
+            return new SupportAccessBulkRevocation(
+                tenantId, revoked, expired, results.Length - revoked - expired, results);
+        }
+    }
+
+    // Caller must hold _gate. Former Revoke body, unchanged apart from the
+    // extracted lock: state first, audit append second is intentional for
+    // revocation (a failed append propagates but the revocation stands);
+    // see the wave-10 report for the residual audit gap when the database
+    // is unreachable at the revocation instant.
+    private SupportAccessRevocation RevokeLocked(
+        Guid sessionId,
+        SupportAccessRevoker revoker,
+        string sanitizedReason,
+        DateTimeOffset now)
+    {
+        SupportAccessRevocation DenyRevoke(string code, SessionRecord? record)
             {
                 _audit.Append(new SupportAccessAuditEvent(
                     now, SupportAccessAuditKinds.RevokeDenied, code,
@@ -484,9 +619,8 @@ public sealed class SupportAccessService
                 record.Request.TenantId, record.SessionId,
                 RevokerOperatorId(revoker), RevokerSchoolUserId(revoker),
                 sanitizedReason, record.CanEdit, record.Request.ExpiresAtUtc.ToUniversalTime()));
-            return new SupportAccessRevocation(
-                true, false, RevokedCode, record.SessionId, record.Request.TenantId);
-        }
+        return new SupportAccessRevocation(
+            true, false, RevokedCode, record.SessionId, record.Request.TenantId);
     }
 
     /// <summary>Returns the secret-free snapshot of one session, or null if unknown.</summary>
@@ -588,27 +722,5 @@ public sealed class SupportAccessService
     }
 }
 
-/// <summary>Registration helper for the coordinator (no host file is edited by this track).</summary>
-public static class SupportAccessServiceCollectionExtensions
-{
-    /// <summary>Proposed configuration section prefix (Tenancy:SupportAccess:Enabled, durations).</summary>
-    public const string SectionName = "Tenancy:SupportAccess";
-
-    /// <summary>
-    /// Registers the options, the audit sink (TryAdd: register a persistent
-    /// sink BEFORE calling this) and the singleton service. Registration
-    /// alone changes nothing while Enabled remains false (the default).
-    /// </summary>
-    public static IServiceCollection AddSupportAccess(
-        this IServiceCollection services,
-        Action<PlatformSupportSessionOptions>? configure = null)
-    {
-        ArgumentNullException.ThrowIfNull(services);
-        services.Configure<PlatformSupportSessionOptions>(options => configure?.Invoke(options));
-        services.TryAddSingleton<ISupportAccessAuditSink, InMemorySupportAccessAuditSink>();
-        services.TryAddSingleton(sp => new SupportAccessService(
-            sp.GetRequiredService<IOptions<PlatformSupportSessionOptions>>().Value,
-            sp.GetRequiredService<ISupportAccessAuditSink>()));
-        return services;
-    }
-}
+// DI registration lives in SupportAccessServiceCollectionExtensions.cs
+// (wave-10: fail-closed without a durable sink; see that file's header).

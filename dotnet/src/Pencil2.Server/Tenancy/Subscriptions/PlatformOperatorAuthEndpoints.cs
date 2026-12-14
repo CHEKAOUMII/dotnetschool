@@ -11,6 +11,11 @@
 // coordinator wiring notes are in the wave-9 agent-5 report. Production
 // transport (HTTPS termination, source throttling in front of this route)
 // stays coordinator-owned, exactly as for the monitoring auth pattern.
+// Wave-10: an optional per-operator MFA provider may be composed; when
+// it is, a disabled provider maps nothing and a login whose operator
+// factor stands revoked is denied (and any just-issued session revoked)
+// even if the underlying service minted one — defense in depth behind
+// the service-level revocation. Absent provider = wave-9 behavior.
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 
@@ -40,11 +45,13 @@ public static class PlatformOperatorAuthEndpoints
         this IEndpointRouteBuilder endpoints,
         PlatformOperatorMfaService? mfa,
         PlatformOperatorAuthOptions options,
-        IPlatformAdminAuditSink? auditSink = null)
+        IPlatformAdminAuditSink? auditSink = null,
+        IPlatformOperatorMfaProvider? mfaProvider = null)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(options);
-        if (!options.Enabled || mfa is null || !mfa.Enabled)
+        if (!options.Enabled || mfa is null || !mfa.Enabled
+            || (mfaProvider is not null && !mfaProvider.Enabled))
         {
             return;
         }
@@ -56,6 +63,15 @@ public static class PlatformOperatorAuthEndpoints
             PlatformOperatorSession? session = request is null
                 ? null
                 : mfa.Authenticate(request.Username, request.Password, request.TotpCode);
+            if (session is not null && mfaProvider is not null
+                && mfaProvider.IsOperatorFactorRevoked(session.OperatorId))
+            {
+                // Provider says this operator's factor stands revoked:
+                // kill the just-minted session and deny as a failed login.
+                mfa.Revoke(session.OperatorId, session.Token);
+                session = null;
+            }
+
             if (session is null)
             {
                 await AuditQuietlyAsync(auditSink, new PlatformAdminAuditEvent(

@@ -39,8 +39,11 @@ public sealed record PlatformPanelContractRequest(
 /// <summary>Suspend request body.</summary>
 public sealed record PlatformPanelSuspendRequest(Guid OperationId, string Reason);
 
-/// <summary>Approve/reject request body (dual control).</summary>
-public sealed record PlatformPanelApprovalRequest(string Reason);
+/// <summary>Approve/reject request body (dual control). The factor proof is
+/// optional on the wire: without a composed provider it is ignored (wave-9
+/// session-only approvals); with one, approval requires a fresh proof for
+/// the approving operator (wave-10 binding) and fails closed without it.</summary>
+public sealed record PlatformPanelApprovalRequest(string Reason, string? FactorProofTotpCode = null);
 
 /// <summary>Minimal response DTO for an applied (or replayed) mutation.</summary>
 public sealed record PlatformPanelMutationResponse(
@@ -88,7 +91,9 @@ public static class PlatformPanelEndpoints
         PlatformPanelOptions options,
         PlatformOperatorMfaService? mfa,
         Func<Guid, CancellationToken, Task<TenantOperationalState>>? operationalResolver = null,
-        PlatformDualControlService? dualControl = null)
+        PlatformDualControlService? dualControl = null,
+        IPlatformOperatorMfaProvider? mfaProvider = null,
+        IPlatformAdminAuditSink? auditSink = null)
     {
         ArgumentNullException.ThrowIfNull(endpoints);
         ArgumentNullException.ThrowIfNull(panel);
@@ -243,8 +248,17 @@ public static class PlatformPanelEndpoints
 
             try
             {
-                PlatformSubscriptionMutationResult result = await dualControl.ApproveAndExecuteAsync(
-                    operatorId, token, tenantId, operationId, request.Reason, ct).ConfigureAwait(false);
+                // Wave-10 MFA binding: with a provider composed, approval
+                // additionally requires the approver's own fresh factor
+                // proof (audited step-up inside the helper); without one
+                // this is exactly the wave-9 session-only call.
+                PlatformSubscriptionMutationResult result = mfaProvider is null
+                    ? await dualControl.ApproveAndExecuteAsync(
+                        operatorId, token, tenantId, operationId, request.Reason, ct).ConfigureAwait(false)
+                    : await dualControl.ApproveWithFreshFactorAsync(
+                        mfaProvider, auditSink, operatorId, token,
+                        request.FactorProofTotpCode, tenantId, operationId,
+                        request.Reason, ct).ConfigureAwait(false);
                 return Results.Ok(ToMutationResponse(result));
             }
             catch (PlatformDualControlDeniedException ex)
@@ -321,8 +335,12 @@ public static class PlatformPanelEndpoints
     }
 
     private static IResult DeniedResult(PlatformDualControlDeniedException ex) =>
+        // Wave-10: missing/failed fresh factor proof is an authentication
+        // failure (401), like a missing session — not a 403 authorization.
         ex.ReasonCode is PlatformDualControlDeniedException.NoSessionCode
             or PlatformDualControlDeniedException.DisabledCode
+            or PlatformDualControlDeniedException.AssertionRequiredCode
+            or PlatformDualControlDeniedException.AssertionVerificationFailedCode
             ? Results.Unauthorized()
             : Results.StatusCode(StatusCodes.Status403Forbidden);
 

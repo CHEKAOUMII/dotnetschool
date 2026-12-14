@@ -34,10 +34,15 @@ public sealed class FirstSetupProgressHttpStoreTests
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private static FirstSetupProgressHttpStore NewHttpStore(FakeProgressServerHandler handler) =>
+        NewHttpStore(handler, sessionTokenProvider: null);
+
+    private static FirstSetupProgressHttpStore NewHttpStore(
+        FakeProgressServerHandler handler, Func<string, string?>? sessionTokenProvider) =>
         new(
             new ServerPilotOptions(Enabled: true) { TenantRoutingEnabled = true },
             ServerUri,
-            _ => new HttpClient(handler) { BaseAddress = ServerUri });
+            _ => new HttpClient(handler) { BaseAddress = ServerUri },
+            sessionTokenProvider);
 
     private static FirstSetupWizardViewModel NewWizard(
         FakeFirstSetupGateway gateway,
@@ -399,8 +404,116 @@ public sealed class FirstSetupProgressHttpStoreTests
         }
     }
 
+    // Wave 10: a session token is sent only when the provider returns one for
+    // the request's normalized school code; absent/throwing providers send
+    // none and the save still proceeds (activation-tier path).
+    [Fact]
+    public async Task SessionTokenIsSentOnlyWhenProviderReturnsOneForThatSchool()
+    {
+        const string sessionSentinel = "WAVE10-SESSION-SENTINEL-7c31";
+        FirstSetupProgress candidate = new(
+            TenantA, "DEMO-A", FirstSetupStep.DocumentIdentity,
+            [FirstSetupStep.VerifyAndActivate], ["op-w10-session-token"],
+            importDeferred: false, teamMembers: null, DateTimeOffset.UtcNow);
+
+        var server = new FakeProgressServerHandler();
+        string? providerSchool = null;
+        FirstSetupProgressHttpStore store = NewHttpStore(server, code =>
+        {
+            providerSchool = code;
+            return code == "DEMO-A" ? sessionSentinel : null;
+        });
+        await store.SaveAsync(candidate);
+        Assert.Equal("DEMO-A", providerSchool);
+        Assert.Equal(sessionSentinel, Assert.Single(server.Requests).SessionHeader);
+
+        var noSessionServer = new FakeProgressServerHandler();
+        await NewHttpStore(noSessionServer).SaveAsync(candidate);
+        Assert.Null(Assert.Single(noSessionServer.Requests).SessionHeader);
+
+        var throwingServer = new FakeProgressServerHandler();
+        FirstSetupProgressHttpStore throwingStore = NewHttpStore(
+            throwingServer, _ => throw new InvalidOperationException("synthetic signed-out provider"));
+        await throwingStore.SaveAsync(candidate);
+        Assert.Null(Assert.Single(throwingServer.Requests).SessionHeader);
+        Assert.NotNull(throwingServer.StoredFor(TenantA));
+    }
+
+    // Wave 10: ETag revisions are tracked from GET (including revision 0
+    // after an empty GET) and PUT responses, sent as If-Match, and a stale
+    // writer gets the distinct conflict exception — never a pin mismatch —
+    // while the winning writer's stored progress stands.
+    [Fact]
+    public async Task IfMatchIsTrackedFromResponsesAndStaleWriterConflictsDistinctly()
+    {
+        var server = new FakeProgressServerHandler();
+        var store1 = NewHttpStore(server);
+        Assert.Null(await store1.LoadAsync(TenantA, "DEMO-A")); // tracks revision 0
+
+        await store1.SaveAsync(Candidate("op-w10-writer1", "مؤسسة الكاتب الأول"));
+        Assert.Equal("\"v0\"", server.Requests.Last(request => request.Method == "PUT").IfMatchHeader);
+
+        var store2 = NewHttpStore(server);
+        Assert.NotNull(await store2.LoadAsync(TenantA, "DEMO-A")); // tracks v1 from GET ETag
+        await store2.SaveAsync(Candidate("op-w10-writer2", "مؤسسة الكاتب الثاني"));
+        Assert.Equal("\"v1\"", server.Requests.Last(request => request.Method == "PUT").IfMatchHeader);
+        Assert.Equal(2, server.RevisionFor(TenantA));
+
+        // store1 still holds v1: its next save conflicts distinctly and the
+        // stored (second writer's) progress is unchanged.
+        FirstSetupProgressStoreConflictException conflict =
+            await Assert.ThrowsAsync<FirstSetupProgressStoreConflictException>(
+                () => store1.SaveAsync(Candidate("op-w10-writer1-retry", "تعديل الكاتب الأول المتأخر")));
+        Assert.Equal("FIRST_SETUP_PROGRESS_CONFLICT", conflict.Code);
+        Assert.Equal("مؤسسة الكاتب الثاني", server.StoredFor(TenantA)!.DocumentSchoolName);
+        Assert.Equal(2, server.RevisionFor(TenantA));
+    }
+
+    // Wave 10: a save-time 409 conflict in the wizard does not advance, does
+    // not lose the user's on-screen edits, is surfaced distinctly
+    // (HasProgressConflict + message), and clears only on explicit resume.
+    [Fact]
+    public async Task SaveConflictInWizardPreservesLocalEditsAndDoesNotAdvance()
+    {
+        var server = new FakeProgressServerHandler();
+        FirstSetupWizardViewModel vm = await ActivatedAsync(new FakeFirstSetupGateway(), server);
+
+        // Another writer moves the stored progress past this wizard's revision.
+        var otherStore = NewHttpStore(server);
+        Assert.NotNull(await otherStore.LoadAsync(TenantA, "DEMO-A"));
+        await otherStore.SaveAsync(new FirstSetupProgress(
+            TenantA, "DEMO-A", FirstSetupStep.DocumentIdentity,
+            [FirstSetupStep.VerifyAndActivate], ["op-w10-other-writer"],
+            importDeferred: false, teamMembers: null, DateTimeOffset.UtcNow)
+        {
+            DocumentSchoolName = "محفوظ من كاتب آخر",
+        });
+
+        FillDocuments(vm);
+        Assert.False(await vm.CompleteCurrentStepAsync("op-w10-documents"));
+        Assert.True(vm.HasProgressConflict);
+        Assert.Equal(FirstSetupStep.DocumentIdentity, vm.CurrentStep);
+        Assert.Equal("مؤسسة أ التجريبية", vm.DocumentSchoolName);
+        Assert.False(string.IsNullOrEmpty(vm.ErrorMessage));
+        Assert.Equal("محفوظ من كاتب آخر", server.StoredFor(TenantA)!.DocumentSchoolName);
+
+        // Explicit resume reloads the stored progress and clears the flag.
+        Assert.True(await vm.ResumeAsync(TenantA, "DEMO-A"));
+        Assert.False(vm.HasProgressConflict);
+        Assert.Equal("محفوظ من كاتب آخر", vm.DocumentSchoolName);
+    }
+
+    private static FirstSetupProgress Candidate(string operationId, string schoolName) => new(
+        TenantA, "DEMO-A", FirstSetupStep.DocumentIdentity,
+        [FirstSetupStep.VerifyAndActivate], [operationId],
+        importDeferred: false, teamMembers: null, DateTimeOffset.UtcNow)
+    {
+        DocumentSchoolName = schoolName,
+    };
+
     private sealed record RecordedProgressRequest(
-        string Method, string Path, string? SchoolHeader, string? AppVersionHeader, string Body);
+        string Method, string Path, string? SchoolHeader, string? AppVersionHeader, string Body,
+        string? SessionHeader = null, string? IfMatchHeader = null);
 
     /// <summary>
     /// Test double for the required server point: persists one progress wire
@@ -411,6 +524,7 @@ public sealed class FirstSetupProgressHttpStoreTests
     {
         private readonly object _gate = new();
         private readonly Dictionary<Guid, FirstSetupProgressWire> _stored = [];
+        private readonly Dictionary<Guid, long> _revisions = [];
 
         public List<RecordedProgressRequest> Requests { get; } = [];
         public bool FailPut { get; set; }
@@ -430,6 +544,15 @@ public sealed class FirstSetupProgressHttpStoreTests
             lock (_gate)
             {
                 _stored[wire.TenantId] = wire;
+                _revisions[wire.TenantId] = 1;
+            }
+        }
+
+        public long RevisionFor(Guid tenantId)
+        {
+            lock (_gate)
+            {
+                return _revisions.GetValueOrDefault(tenantId);
             }
         }
 
@@ -442,6 +565,14 @@ public sealed class FirstSetupProgressHttpStoreTests
             string? appVersionHeader = request.Headers.TryGetValues(Pencil2HttpHeaders.AppVersion, out IEnumerable<string>? version)
                 ? Assert.Single(version)
                 : null;
+            string? sessionHeader = request.Headers.TryGetValues(
+                    Pencil2HttpHeaders.SessionToken, out IEnumerable<string>? tokens)
+                ? Assert.Single(tokens)
+                : null;
+            string? ifMatchHeader = request.Headers.TryGetValues(
+                    "If-Match", out IEnumerable<string>? ifMatchValues)
+                ? Assert.Single(ifMatchValues)
+                : null;
             string body = request.Content is null
                 ? string.Empty
                 : await request.Content.ReadAsStringAsync(cancellationToken);
@@ -449,7 +580,8 @@ public sealed class FirstSetupProgressHttpStoreTests
             lock (_gate)
             {
                 Requests.Add(new RecordedProgressRequest(
-                    request.Method.Method, path, schoolHeader, appVersionHeader, body));
+                    request.Method.Method, path, schoolHeader, appVersionHeader, body,
+                    sessionHeader, ifMatchHeader));
             }
 
             if (request.Method == HttpMethod.Get)
@@ -469,10 +601,13 @@ public sealed class FirstSetupProgressHttpStoreTests
                     return new HttpResponseMessage(HttpStatusCode.NotFound);
                 }
 
-                return new HttpResponseMessage(HttpStatusCode.OK)
+                var getResponse = new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = JsonContent.Create(stored),
                 };
+                getResponse.Headers.ETag =
+                    new System.Net.Http.Headers.EntityTagHeaderValue($"\"v{RevisionFor(tenantId)}\"");
+                return getResponse;
             }
 
             if (request.Method == HttpMethod.Put)
@@ -502,6 +637,7 @@ public sealed class FirstSetupProgressHttpStoreTests
                     return new HttpResponseMessage(HttpStatusCode.BadRequest);
                 }
 
+                long nextRevision;
                 lock (_gate)
                 {
                     if (_stored.TryGetValue(wire.TenantId, out FirstSetupProgressWire? existing)
@@ -514,16 +650,34 @@ public sealed class FirstSetupProgressHttpStoreTests
                         };
                     }
 
+                    long currentRevision = _revisions.GetValueOrDefault(wire.TenantId);
+                    if (ifMatchHeader is not null
+                        && ParseRevisionHeader(ifMatchHeader) != currentRevision)
+                    {
+                        // Web-default (camelCase "code") body, like the real server.
+                        return new HttpResponseMessage(HttpStatusCode.Conflict)
+                        {
+                            Content = JsonContent.Create(new ApiErrorResponse(
+                                "FIRST_SETUP_PROGRESS_CONFLICT", "synthetic stale revision"),
+                                options: JsonOptions),
+                        };
+                    }
+
+                    nextRevision = currentRevision + 1;
+                    _revisions[wire.TenantId] = nextRevision;
                     _stored[wire.TenantId] = wire;
                 }
 
                 FirstSetupProgressWire responseWire = RogueForeignWire
                     ? wire with { LoginCode = "DEMO-B" }
                     : wire;
-                return new HttpResponseMessage(HttpStatusCode.OK)
+                var putResponse = new HttpResponseMessage(HttpStatusCode.OK)
                 {
                     Content = JsonContent.Create(responseWire),
                 };
+                putResponse.Headers.ETag =
+                    new System.Net.Http.Headers.EntityTagHeaderValue($"\"v{nextRevision}\"");
+                return putResponse;
             }
 
             return new HttpResponseMessage(HttpStatusCode.MethodNotAllowed);
@@ -533,6 +687,17 @@ public sealed class FirstSetupProgressHttpStoreTests
             tenantId, loginCode, FirstSetupStep.Team.ToString(),
             [FirstSetupStep.VerifyAndActivate.ToString()], ["op-w8-rogue"],
             false, [], "", "", "", "", "", "", [], DateTimeOffset.UtcNow);
+
+        private static long? ParseRevisionHeader(string header)
+        {
+            string value = header.Trim().Trim('"');
+            if (value.StartsWith('v'))
+            {
+                value = value[1..];
+            }
+
+            return long.TryParse(value, out long revision) ? revision : null;
+        }
 
         private static Guid ParseTenantId(Uri? uri)
         {

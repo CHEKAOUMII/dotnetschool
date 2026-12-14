@@ -21,6 +21,8 @@ using Pencil2.Server.Realtime;
 using Pencil2.Server.Security;
 using Pencil2.Server.Tenancy;
 using Pencil2.Server.Tenancy.Routing;
+using Pencil2.Server.Tenancy.Subscriptions;
+using Pencil2.Server.Tenancy.Support;
 using Xunit;
 using Xunit.Abstractions;
 
@@ -48,6 +50,14 @@ namespace Pencil2.Server.Tests.MultiSchool;
 /// and are documented as gaps in the O11 evidence template, not invented
 /// here. Repeated use after suspension/revocation stays denied
 /// (P12A-07), including at the live <see cref="TenantRouter"/>.
+///
+/// Wave-10 path 5 automated extension (this file): bulk per-tenant support
+/// revocation, full audit-kind completeness over a scripted
+/// grant/use/reject/revoke sequence, over-privilege write rejections, and
+/// an S9 per-session logout characterization. The two HUMAN O11 exercises
+/// remain open and unexecuted by name: P12A-05 (human tabletop with an
+/// incident lead) and P12A-06 (notification decision, D07). No human
+/// signature is claimed or implied by the automated halves.
 /// </summary>
 public sealed class Batch12aO11SupportAndIncidentTests(
     DisposableCluster cluster,
@@ -549,11 +559,26 @@ public sealed class Batch12aO11SupportAndIncidentTests(
             await host.StartAsync();
             try
             {
+                // The class fixture is shared between the S9 host tests,
+                // which use the same tenant ids/codes: clear any rows a
+                // sibling host test left behind before inserting.
+                await ExecuteAsync(db.RegistryAdmin,
+                    "DELETE FROM registry.tenants WHERE tenant_id = $1 OR tenant_id = $2",
+                    UuidParameter("tenant_id", db.IdA), UuidParameter("tenant_id", db.IdB));
                 await InsertTenantWithRefAsync(db.RegistryAdmin, db.IdA, S9CodeA, db.SchoolA, "vault://w8s9-a");
                 await InsertTenantWithRefAsync(db.RegistryAdmin, db.IdB, S9CodeB, db.SchoolB, "vault://w8s9-b");
                 string hash = host.Services.GetRequiredService<IPasswordHasher>().Hash(S9Password);
-                await SeedDirectorAsync(db.AdminA, hash);
-                await SeedDirectorAsync(db.AdminB, hash);
+                // The shared class fixture's school databases may already
+                // carry the seeded directeur from a sibling S9 host test.
+                if (await ScalarLongAsync(db.AdminA, "SELECT count(*) FROM users WHERE id = 1") == 0)
+                {
+                    await SeedDirectorAsync(db.AdminA, hash);
+                }
+
+                if (await ScalarLongAsync(db.AdminB, "SELECT count(*) FROM users WHERE id = 1") == 0)
+                {
+                    await SeedDirectorAsync(db.AdminB, hash);
+                }
             }
             catch
             {
@@ -686,6 +711,306 @@ public sealed class Batch12aO11SupportAndIncidentTests(
     private sealed class FixedClock : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => new(2026, 12, 13, 10, 0, 0, TimeSpan.Zero);
+    }
+
+    // ------------------------------------------------------------------
+    // Wave-10 path 5, O11 automated half: bulk revocation, audit
+    // completeness and over-privilege rejection over the limited
+    // support-access service (pure, in-memory sink; the durable-sink
+    // permanent-audit halves live in Wave10SupportDurableAuditTests).
+    // P12A-05 (human tabletop) and P12A-06 (notification decision / D07)
+    // remain OPEN human items - named here, never claimed as executed.
+    // ------------------------------------------------------------------
+
+    private static readonly DateTimeOffset W10Now = new(2026, 12, 14, 10, 0, 0, TimeSpan.Zero);
+    private static readonly Guid W10Requester = Guid.NewGuid();
+    private static readonly Guid W10SecondApprover = Guid.NewGuid();
+    private static readonly Guid W10SchoolApprover = Guid.NewGuid();
+
+    private static PlatformSupportSessionRequest W10ValidRequest(Guid tenantId) => new(
+        RequestingActor: ActorIdentityIsolated.FromPlatformOperator(new PlatformOperatorIdentityIsolated(W10Requester)),
+        TenantId: tenantId,
+        AccessGeneration: 3,
+        IssuedAtUtc: W10Now.AddMinutes(-1),
+        ExpiresAtUtc: W10Now.AddMinutes(29),
+        MfaVerified: true,
+        MfaVerifiedAtUtc: W10Now.AddMinutes(-1),
+        Approval: new SupportApprovalRecord(
+            tenantId, W10SchoolApprover, SchoolRole.Directeur, W10SecondApprover,
+            W10Now.AddMinutes(-1), "Synthetic wave-10 O11 support exercise"),
+        EditApproval: null);
+
+    private static SupportAccessService W10Service(ISupportAccessAuditSink sink) =>
+        new(new PlatformSupportSessionOptions { Enabled = true }, sink, new MutableClock(W10Now));
+
+    [Fact]
+    public void W10O11BulkRevocationRevokesEverySessionOfOneTenantAndLeavesTheOtherTenantWorking()
+    {
+        var audit = new InMemorySupportAccessAuditSink();
+        SupportAccessService service = W10Service(audit);
+        Guid tenantA = Guid.NewGuid();
+        Guid tenantB = Guid.NewGuid();
+
+        SupportAccessIssueResult a1 = service.Issue(W10ValidRequest(tenantA), TenantOperationalState.Active, 3, W10Now);
+        SupportAccessIssueResult a2 = service.Issue(W10ValidRequest(tenantA), TenantOperationalState.Active, 3, W10Now);
+        SupportAccessIssueResult b1 = service.Issue(W10ValidRequest(tenantB), TenantOperationalState.Active, 3, W10Now);
+        Assert.True(a1.Allowed && a2.Allowed && b1.Allowed);
+        Assert.True(service.AuthorizeRead(a1.Token, tenantA, TenantOperationalState.Active, 3, W10Now).Allowed);
+        Assert.True(service.AuthorizeRead(a2.Token, tenantA, TenantOperationalState.Active, 3, W10Now).Allowed);
+
+        // Bulk revocation by A's Directeur: both A sessions die at once,
+        // each individually audited; B is untouched.
+        SupportAccessBulkRevocation bulk = service.RevokeAllForTenant(
+            tenantA,
+            SupportAccessRevoker.FromSchool(tenantA, W10SchoolApprover, SchoolRole.Directeur),
+            "Incident exercise: close tenant A support window",
+            W10Now.AddMinutes(2));
+        Assert.Equal(tenantA, bulk.TenantId);
+        Assert.Equal(2, bulk.RevokedCount);
+        Assert.Equal(0, bulk.ExpiredCount);
+        Assert.Equal(0, bulk.SkippedCount);
+        Assert.Equal(2, audit.Snapshot().Count(e => e.Kind == SupportAccessAuditKinds.Revoked));
+
+        foreach (string? token in new[] { a1.Token, a2.Token })
+        {
+            SupportAccessAuthorization denied = service.AuthorizeRead(
+                token, tenantA, TenantOperationalState.Active, 3, W10Now.AddMinutes(2));
+            Assert.False(denied.Allowed);
+            Assert.Equal(SupportAccessService.RevokedCode, denied.ReasonCode);
+            Assert.Equal(401, SupportAccessAuthorizationHttp.StatusFor(denied));
+        }
+
+        Assert.True(service.AuthorizeRead(b1.Token, tenantB, TenantOperationalState.Active, 3, W10Now.AddMinutes(2)).Allowed);
+
+        // Repeating the bulk revocation revokes nothing new and never
+        // overwrites the first revocations (skipped, audited as denials).
+        SupportAccessBulkRevocation repeat = service.RevokeAllForTenant(
+            tenantA,
+            SupportAccessRevoker.FromPlatformOperator(W10SecondApprover),
+            "repeat bulk revocation",
+            W10Now.AddMinutes(3));
+        Assert.Equal(0, repeat.RevokedCount);
+        Assert.Equal(2, repeat.SkippedCount);
+        Assert.Equal(2, audit.Snapshot().Count(e => e.Kind == SupportAccessAuditKinds.Revoked));
+
+        // A foreign Directeur cannot bulk-revoke another tenant's session,
+        // and that session stays live; the denial is audited.
+        Guid tenantC = Guid.NewGuid();
+        SupportAccessIssueResult c1 = service.Issue(W10ValidRequest(tenantC), TenantOperationalState.Active, 3, W10Now);
+        Assert.True(c1.Allowed);
+        SupportAccessBulkRevocation foreignBulk = service.RevokeAllForTenant(
+            tenantC,
+            SupportAccessRevoker.FromSchool(tenantB, Guid.NewGuid(), SchoolRole.Directeur),
+            "foreign bulk revocation attempt",
+            W10Now.AddMinutes(4));
+        Assert.Equal(0, foreignBulk.RevokedCount);
+        Assert.Equal(1, foreignBulk.SkippedCount);
+        Assert.True(service.AuthorizeRead(c1.Token, tenantC, TenantOperationalState.Active, 3, W10Now.AddMinutes(4)).Allowed);
+        Assert.Contains(audit.Snapshot(), e => e.Kind == SupportAccessAuditKinds.RevokeDenied
+            && e.ReasonCode == "SupportAccessRevokerNotAuthorized");
+    }
+
+    [Fact]
+    public void W10O11AuditCompletenessEveryGrantUseRejectionAndRevocationIsRecordedInOrder()
+    {
+        var audit = new InMemorySupportAccessAuditSink();
+        SupportAccessService service = W10Service(audit);
+        Guid tenantId = Guid.NewGuid();
+        PlatformSupportSessionRequest valid = W10ValidRequest(tenantId);
+        var allowingAdmission = new TenantWriteAdmissionDecision(
+            true, "ok", SubscriptionState.Active, GateEnabled: true);
+        var denyingAdmission = new TenantWriteAdmissionDecision(
+            false, "SubscriptionReadOnly", SubscriptionState.ReadOnly, GateEnabled: true);
+
+        // Four rejected issues (over-privilege / forged shapes): each is an
+        // audited Denied and stores no session.
+        Assert.False(service.Issue(valid with
+        {
+            Approval = valid.Approval! with { OpsApproverOperatorId = W10Requester },
+        }, TenantOperationalState.Active, 3, W10Now).Allowed);
+        Assert.False(service.Issue(valid with { MfaVerifiedAtUtc = W10Now.AddMinutes(-6) },
+            TenantOperationalState.Active, 3, W10Now).Allowed);
+        Assert.False(service.Issue(valid with
+        {
+            Approval = valid.Approval! with { SchoolApproverRole = SchoolRole.Censeur },
+        }, TenantOperationalState.Active, 3, W10Now).Allowed);
+        Assert.False(service.Issue(valid with
+        {
+            RequestingActor = ActorIdentityIsolated.FromSchool(
+                new SchoolActorIdentityIsolated(tenantId, W10SchoolApprover, SchoolRole.Directeur)),
+        }, TenantOperationalState.Active, 3, W10Now).Allowed);
+        Assert.Empty(service.ListSessionsForTenant(tenantId));
+
+        // Read-only grant: write denied even with an allowing admission.
+        SupportAccessIssueResult readOnly = service.Issue(valid, TenantOperationalState.Active, 3, W10Now);
+        Assert.True(readOnly.Allowed);
+        SupportAccessAuthorization writeDenied = service.AuthorizeWrite(
+            readOnly.Token, tenantId, TenantOperationalState.Active, 3, W10Now, allowingAdmission);
+        Assert.False(writeDenied.Allowed);
+        Assert.Equal("SupportEditNotAuthorized", writeDenied.ReasonCode);
+
+        // Edit-approved grant: write denied without admission, then denied
+        // by a denying admission; only the composition of both allows.
+        SupportAccessIssueResult edit = service.Issue(
+            valid with
+            {
+                EditApproval = new SupportEditApprovalRecord(
+                    "synthetic-rollback-w10", W10SchoolApprover, W10SecondApprover, W10Now),
+            },
+            TenantOperationalState.Active, 3, W10Now);
+        Assert.True(edit.Allowed);
+        Assert.True(edit.CanEdit);
+        Assert.False(service.AuthorizeWrite(
+            edit.Token, tenantId, TenantOperationalState.Active, 3, W10Now, admission: null).Allowed);
+        Assert.False(service.AuthorizeWrite(
+            edit.Token, tenantId, TenantOperationalState.Active, 3, W10Now, denyingAdmission).Allowed);
+        Assert.True(service.AuthorizeWrite(
+            edit.Token, tenantId, TenantOperationalState.Active, 3, W10Now, allowingAdmission).Allowed);
+
+        // Revoke, then reuse is denied - all audited, in this exact order.
+        Assert.True(service.Revoke(edit.SessionId!.Value,
+            SupportAccessRevoker.FromPlatformOperator(W10SecondApprover),
+            "O11 exercise closed", W10Now.AddMinutes(1)).Revoked);
+        Assert.False(service.AuthorizeRead(
+            edit.Token, tenantId, TenantOperationalState.Active, 3, W10Now.AddMinutes(1)).Allowed);
+
+        string[] expectedKinds =
+        [
+            SupportAccessAuditKinds.Denied, SupportAccessAuditKinds.Denied,
+            SupportAccessAuditKinds.Denied, SupportAccessAuditKinds.Denied,
+            SupportAccessAuditKinds.Granted, SupportAccessAuditKinds.AccessDenied,
+            SupportAccessAuditKinds.Granted, SupportAccessAuditKinds.AccessDenied,
+            SupportAccessAuditKinds.AccessDenied, SupportAccessAuditKinds.Authorized,
+            SupportAccessAuditKinds.Revoked, SupportAccessAuditKinds.AccessDenied,
+        ];
+        Assert.Equal(expectedKinds, audit.Snapshot().Select(e => e.Kind).ToArray());
+
+        string joined = string.Join("\n", audit.Snapshot().Select(e => e.ToString()));
+        Assert.DoesNotContain(readOnly.Token!, joined, StringComparison.Ordinal);
+        Assert.DoesNotContain(edit.Token!, joined, StringComparison.Ordinal);
+    }
+
+    // ------------------------------------------------------------------
+    // Wave-10 S9 extension (live): after a foreign-code logout refusal
+    // the origin session still works; logging out the origin token
+    // revokes only that session - a second live session stays valid.
+    // ------------------------------------------------------------------
+
+    [MultiSchoolPostgreSqlFact]
+    public async Task W10S9LogoutRevokesOnlyThePresentedOriginSessionAfterForeignCodeRefusal()
+    {
+        MultiSchoolFixture db = await cluster.GetAsync();
+        var root = Directory.CreateTempSubdirectory("pencil2-w10s9-host-");
+        WebApplication? host = null;
+        try
+        {
+            var credentials = new MapCredentialResolver(new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["vault://w8s9-a"] = db.SchoolA,
+                ["vault://w8s9-b"] = db.SchoolB,
+            });
+            var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
+            builder.WebHost.UseTestServer();
+            builder.Configuration["InputProtection:DeploymentId"] = Guid.NewGuid().ToString();
+            builder.Configuration["InputProtection:MasterKey"] = Convert.ToBase64String(
+                System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+            builder.Configuration["InputProtection:Enabled:students-movement"] = "true";
+            builder.Logging.ClearProviders();
+            builder.Services.AddSingleton<TimeProvider>(new FixedClock());
+            host = SyntheticSchoolHost.Build(builder, db.RegistryReader, credentials, root.FullName);
+            await host.StartAsync();
+            try
+            {
+                // The class fixture is shared between the S9 host tests,
+                // which use the same tenant ids/codes: clear any rows a
+                // sibling host test left behind before inserting.
+                await ExecuteAsync(db.RegistryAdmin,
+                    "DELETE FROM registry.tenants WHERE tenant_id = $1 OR tenant_id = $2",
+                    UuidParameter("tenant_id", db.IdA), UuidParameter("tenant_id", db.IdB));
+                await InsertTenantWithRefAsync(db.RegistryAdmin, db.IdA, S9CodeA, db.SchoolA, "vault://w8s9-a");
+                await InsertTenantWithRefAsync(db.RegistryAdmin, db.IdB, S9CodeB, db.SchoolB, "vault://w8s9-b");
+                string hash = host.Services.GetRequiredService<IPasswordHasher>().Hash(S9Password);
+                // The shared class fixture's school databases may already
+                // carry the seeded directeur from a sibling S9 host test.
+                if (await ScalarLongAsync(db.AdminA, "SELECT count(*) FROM users WHERE id = 1") == 0)
+                {
+                    await SeedDirectorAsync(db.AdminA, hash);
+                }
+
+                if (await ScalarLongAsync(db.AdminB, "SELECT count(*) FROM users WHERE id = 1") == 0)
+                {
+                    await SeedDirectorAsync(db.AdminB, hash);
+                }
+            }
+            catch
+            {
+                await host.DisposeAsync();
+                host = null;
+                throw;
+            }
+
+            using var http = host.GetTestClient();
+            var pilotA = new Pencil2HttpPilotClient(http)
+            {
+                AppVersion = Pencil2HttpHeaders.SyntheticTenantVersion,
+                SchoolCode = S9CodeA,
+            };
+            string token1 = (await pilotA.LoginAsync(new LoginRequest("directeur", S9Password))).SessionToken;
+            string token2 = (await pilotA.LoginAsync(new LoginRequest("directeur", S9Password))).SessionToken;
+            Assert.False(string.IsNullOrWhiteSpace(token1));
+            Assert.False(string.IsNullOrWhiteSpace(token2));
+            Assert.NotEqual(token1, token2);
+
+            // Foreign-code logout: refused (401), both origin sessions live.
+            using (HttpResponseMessage foreign = await SendLogoutAsync(http, S9CodeB, token1))
+            {
+                Assert.Equal(System.Net.HttpStatusCode.Unauthorized, foreign.StatusCode);
+            }
+
+            using (HttpResponseMessage me1 = await SendMeAsync(http, S9CodeA, token1))
+            {
+                Assert.Equal(System.Net.HttpStatusCode.OK, me1.StatusCode);
+            }
+
+            // Origin-code logout revokes only the presented session.
+            using (HttpResponseMessage own = await SendLogoutAsync(http, S9CodeA, token1))
+            {
+                Assert.Equal(System.Net.HttpStatusCode.NoContent, own.StatusCode);
+            }
+
+            using (HttpResponseMessage me1After = await SendMeAsync(http, S9CodeA, token1))
+            {
+                Assert.Equal(System.Net.HttpStatusCode.Unauthorized, me1After.StatusCode);
+            }
+
+            using (HttpResponseMessage me2After = await SendMeAsync(http, S9CodeA, token2))
+            {
+                Assert.Equal(System.Net.HttpStatusCode.OK, me2After.StatusCode);
+            }
+        }
+        finally
+        {
+            if (host is not null)
+            {
+                await host.DisposeAsync();
+            }
+
+            // Leave the shared class fixture clean for the sibling S9 test.
+            try
+            {
+                await ExecuteAsync(db.RegistryAdmin,
+                    "DELETE FROM registry.tenants WHERE tenant_id = $1 OR tenant_id = $2",
+                    UuidParameter("tenant_id", db.IdA), UuidParameter("tenant_id", db.IdB));
+            }
+            catch (NpgsqlException) { /* best-effort fixture cleanup */ }
+
+            try { root.Delete(recursive: true); } catch (IOException) { /* best-effort temp cleanup */ }
+        }
+    }
+
+    private sealed class MutableClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
     }
 
     // ------------------------------------------------------------------

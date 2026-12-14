@@ -55,26 +55,43 @@ internal static class SyntheticSchoolHost
         host.MapTenantHealth();
         host.MapTenantOfficeRealtime();
         // Wave-8 feature-15 panel: maps NOTHING while Tenancy:PlatformPanelEnabled
-        // is not explicitly true (default false). No MFA credential store is
-        // composed in this candidate host (mfa: null), so even an enabled panel
-        // here fails closed with 401 until operator composition lands.
+        // is not explicitly true (default false). Wave-10 (coordinator): an
+        // operator MFA service/provider is used ONLY if the caller composed
+        // one into DI before Build; absent (every current call site) stays
+        // mfa: null and the panel fails closed with 401. Nothing here
+        // constructs or registers an MFA provider by itself.
         bool panelEnabled = builder.Configuration.GetValue<bool>("Tenancy:PlatformPanelEnabled");
+        PlatformOperatorMfaService? mfaService = host.Services.GetService<PlatformOperatorMfaService>();
+        IPlatformOperatorMfaProvider? mfaProvider = host.Services.GetService<IPlatformOperatorMfaProvider>();
+        IPlatformAdminAuditSink? auditSink = host.Services.GetService<IPlatformAdminAuditSink>();
         var panel = new PlatformPanelService(
             host.Services.GetRequiredService<RegistrySubscriptionStore>(),
             host.Services.GetRequiredService<PlatformAdminService>(),
-            mfa: null,
+            mfa: mfaService,
             clock: TimeProvider.System,
             panelEnabled: panelEnabled,
-            auditSink: host.Services.GetService<IPlatformAdminAuditSink>());
-        // Wave-9 (coordinator): dual control composed (MFA still null, so
-        // approvals fail closed until operator MFA lands); mutation routes
-        // create pending requests and never execute directly.
+            auditSink: auditSink);
+        // Wave-9 dual control (wave-10 MFA binding): mutation routes create
+        // pending requests and never execute directly; approvals require
+        // the panel MFA session and, when a provider is composed, the
+        // approver's fresh factor proof (see PlatformPanelEndpoints).
         host.MapPlatformPanelEndpoints(
             panel,
             new PlatformPanelOptions { Enabled = panelEnabled },
-            mfa: null,
+            mfa: mfaService,
             operationalResolver: null,
-            dualControl: host.Services.GetService<PlatformDualControlService>());
+            dualControl: host.Services.GetService<PlatformDualControlService>(),
+            mfaProvider: mfaProvider,
+            auditSink: auditSink);
+        host.MapPlatformOperatorAuthEndpoints(
+            mfaService,
+            new PlatformOperatorAuthOptions
+            {
+                Enabled = builder.Configuration.GetValue<bool>(
+                    PlatformOperatorAuthOptions.ProposedConfigurationKey),
+            },
+            auditSink: auditSink,
+            mfaProvider: mfaProvider);
         host.UseTenantSourceGuard();
         host.UseTenantAuthentication();
         host.UseTenantAcademics();

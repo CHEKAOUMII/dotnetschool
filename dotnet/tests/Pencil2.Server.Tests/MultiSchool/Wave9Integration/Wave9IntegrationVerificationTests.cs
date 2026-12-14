@@ -142,12 +142,18 @@ public sealed class Wave9IntegrationVerificationTests
         LoginResponse specialistA = await LoginOkAsync(http, CodeA, "specialiste2", SpecialistNewPassword);
         Assert.Equal(db.IdA, (await WhoAmIOkAsync(http, CodeA, specialistA.SessionToken)).TenantId);
 
-        // Same credentials under school B's code fail uniformly (no account there yet),
-        // and A's session token is meaningless under B's code.
+        // Same credentials under school B's code fail uniformly (no account there yet).
+        // A's session token under B's code before B activates: exact 503
+        // TENANT_NOT_ACTIVE (routing/state gate precedes session proof;
+        // strengthened in wave 10 from the weak "not OK" assertion, W-2/G-1).
         Assert.Equal(HttpStatusCode.Unauthorized,
             (await LoginAsync(http, CodeB, "specialiste2", SpecialistNewPassword)).Status);
-        Assert.NotEqual(HttpStatusCode.OK,
-            (await WhoAmIAsync(http, CodeB, specialistA.SessionToken)).StatusCode);
+        using HttpResponseMessage crossBeforeActivation =
+            await WhoAmIAsync(http, CodeB, specialistA.SessionToken);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, crossBeforeActivation.StatusCode);
+        ApiErrorResponse crossError = (await crossBeforeActivation.Content
+            .ReadFromJsonAsync<ApiErrorResponse>(JsonOptions))!;
+        Assert.Equal("TENANT_NOT_ACTIVE", crossError.Code);
 
         // B activates with its own token/password; B's data stays B's.
         HttpResponseMessage activateB = await PostInvitationAsync(http, "activate", CodeB,

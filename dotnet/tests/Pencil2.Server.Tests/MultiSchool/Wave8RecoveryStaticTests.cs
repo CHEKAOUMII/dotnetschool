@@ -95,6 +95,13 @@ public sealed class Wave8RecoveryStaticTests
     [InlineData("RepresentativeSchoolVolumeAgeRoundTripTimingRecordedWithoutAcceptance")]
     [InlineData("HttpLoginReadWriteAfterPointInTimeRestoreOfSchoolBWhileSchoolAUnaffected")]
     [InlineData("O04OneFailingTargetIsIsolatedAndHealthyTargetsStayRecoverable")]
+    // Wave-10 additions: physical WAL restore (lab driver + PG19 binaries)
+    // and the Windows-pwsh runbook guard invocations; mandatory on a lab host.
+    [InlineData("HttpLoginReadWriteAfterPhysicalWalRestoreOfSchoolBWhileSchoolAUnaffected")]
+    [InlineData("DefaultModePerformsNoOperationAndCreatesNothing")]
+    [InlineData("MutatingModeWithoutConfirmationIsRefusedBeforeCreatingLab")]
+    [InlineData("NonLoopbackHostIsRefusedInLabContext")]
+    [InlineData("LabRootOutsideOperationsRootIsRefused")]
     public void CiExcludesAgeAndPgToolDependentLabsByName(string testName)
     {
         string workflow = ReadRepoFile(".github/workflows/dotnet.yml");

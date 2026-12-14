@@ -17,9 +17,16 @@
 //   closed instead of redacting silently (a scrubbed history would not be
 //   the history). The chain is verified before packaging; a broken chain
 //   also fails closed.
-// * Delivery is NOT implemented here: the export destination/mechanism is
-//   an undecided contract question (wave-7/8 remaining). This service
-//   returns the verified package in memory; the coordinator owns transport.
+// * Production delivery is intentionally NOT implemented here: the export
+//   destination/mechanism is an undecided contract question (wave-7/8
+//   remaining). Wave 10 adds SubscriptionLocalExportDeliveryWriter, an
+//   EXPERIMENT-ONLY local-folder writer (explicit operator destination
+//   inside an allowed root, atomic publish, per-tenant isolation,
+//   integrity-checked reads, opt-in retention) in
+//   SubscriptionExportDelivery.cs; it sends nothing over any network and
+//   the production destination plus the final separation-of-duties scope
+//   for full export remain open human decisions. This service still
+//   returns the verified package in memory.
 //
 // DISABLED BY DEFAULT in the sense that nothing registers or calls this
 // service yet; building a package changes no production state.

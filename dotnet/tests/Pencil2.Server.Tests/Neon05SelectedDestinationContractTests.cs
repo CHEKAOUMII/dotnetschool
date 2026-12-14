@@ -232,9 +232,14 @@ public sealed class Neon05SelectedDestinationContractTests(Pencil2ServerTestFact
                     ConfirmedCorrection: new ConfirmedCorrectionEnvelope("synthetic", "synthetic reason")),
                 Guid.NewGuid().ToString("N"));
             using HttpResponseMessage correctResponse = await http.SendAsync(correct);
-            // Past the page guard now: the synthetic correction token is refused
-            // for correction reasons, not by the inert legacy page row.
-            Assert.NotEqual(HttpStatusCode.Forbidden, correctResponse.StatusCode);
+            // Past the page guard now (wave-10 strengthening of W-1): the
+            // synthetic correction token is refused exactly as a malformed
+            // confirmed-correction token — 422 CORRECTION_TOKEN_INVALID —
+            // proving the legacy page row did not decide the outcome.
+            Assert.Equal(HttpStatusCode.UnprocessableEntity, correctResponse.StatusCode);
+            ApiErrorResponse correctionError = (await correctResponse.Content
+                .ReadFromJsonAsync<ApiErrorResponse>())!;
+            Assert.Equal("CORRECTION_TOKEN_INVALID", correctionError.Code);
         }
         finally
         {

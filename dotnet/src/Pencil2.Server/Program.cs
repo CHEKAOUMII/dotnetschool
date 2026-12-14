@@ -23,6 +23,7 @@ using Pencil2.Server.Realtime;
 using Pencil2.Server.Security;
 using Pencil2.Server.Settings;
 using Pencil2.Server.Staff;
+using Pencil2.Server.Tenancy;
 using Pencil2.Server.Tenancy.Invitations;
 using Serilog;
 using Pencil2.Contracts;
@@ -34,6 +35,28 @@ builder.Services.AddSerilog((services, loggerConfiguration) =>
         .ReadFrom.Configuration(builder.Configuration)
         .ReadFrom.Services(services)
         .Enrich.FromLogContext());
+
+// Wave-10 candidate multi-school composition (track 2, DISABLED BY DEFAULT):
+// absent/false CandidateMultiSchool:Enabled registers and maps nothing, so
+// the single-school composition below is unchanged. When explicitly enabled
+// (synthetic lab only in wave 10; the delegated synthetic host requires the
+// Testing environment) the candidate host is built instead and this process
+// runs it. Production enablement additionally needs a real
+// ITenantCredentialResolver and lifting the synthetic host's Testing guard
+// (coordinator/operator decision, pending D08) -- neither is done here.
+if (CandidateMultiSchoolComposition.IsEnabled(builder.Configuration))
+{
+    var candidateRuntime = new CandidateMultiSchoolRuntime(
+        Environment.GetEnvironmentVariable("PENCIL2_CANDIDATE_REGISTRY_READER_CS") ?? string.Empty,
+        null /* TODO(coordinator/D08): register the production ITenantCredentialResolver here */,
+        StorageRoot: Environment.GetEnvironmentVariable("PENCIL2_CANDIDATE_STORAGE_ROOT") ?? string.Empty);
+    WebApplication? candidateApp = await CandidateMultiSchoolComposition.BuildCandidateHostAsync(builder, candidateRuntime);
+    if (candidateApp is not null)
+    {
+        await candidateApp.RunAsync();
+        return;
+    }
+}
 
 builder.Services.Configure<ServerOptions>(
     builder.Configuration.GetSection(ServerOptions.SectionName));

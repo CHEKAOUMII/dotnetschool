@@ -218,6 +218,22 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
 
     public bool HasError => !string.IsNullOrEmpty(_errorMessage);
 
+    private bool _hasProgressConflict;
+
+    /// <summary>
+    /// True after the last save was refused with an optimistic-concurrency
+    /// conflict (HTTP 409 <c>FIRST_SETUP_PROGRESS_CONFLICT</c>): another
+    /// writer moved the stored progress past the revision this wizard based
+    /// its edits on. The wizard did not advance and the user's current field
+    /// edits remain on screen untouched; the flag clears on the next
+    /// successful save, on an explicit resume (reload), or on Reset.
+    /// </summary>
+    public bool HasProgressConflict
+    {
+        get => _hasProgressConflict;
+        private set => SetProperty(ref _hasProgressConflict, value);
+    }
+
     public FirstSetupStep CurrentStep
     {
         get => _currentStep;
@@ -619,6 +635,7 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
         SetProperty(ref _loginCodeInput, loaded.LoginCode, nameof(LoginCodeInput));
         ApplyProgress(loaded);
         NotifyPinChanged();
+        HasProgressConflict = false;
         ErrorMessage = null;
     }
 
@@ -969,6 +986,7 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
         _selectedTeamRole = null;
         _pendingTeamOperationId = null;
         _pendingTeamKey = null;
+        HasProgressConflict = false;
         ErrorMessage = null;
         CurrentStep = FirstSetupStep.VerifyAndActivate;
         NotifyPinChanged();
@@ -995,6 +1013,24 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
         {
             throw;
         }
+        catch (FirstSetupProgressStoreConflictException ex)
+        {
+            // Wave-10 distinct 409 handling: the stored progress changed
+            // under this wizard's edits. Nothing is applied, the wizard does
+            // not advance, and every field the user just typed stays on
+            // screen (the candidate snapshot is discarded, the live fields
+            // are not). The error is reported and shown, never swallowed;
+            // recorded operation ids are unchanged, so the same operation
+            // can be retried after an explicit resume/reload instead of
+            // silently overwriting the other writer's progress.
+            if (generation != _generation) { return false; }
+            ReportError(ex);
+            HasProgressConflict = true;
+            ErrorMessage = Label(
+                "Pilot.FirstSetup.SaveConflict",
+                "تغيّر تقدم الإعداد من مصدر آخر قبل الحفظ. لم يُحفظ تعديلك بعد، لكنه ما يزال على الشاشة كما أدخلته. استأنف التقدم المحفوظ أولاً ثم أعد إدخال تعديلك.");
+            return false;
+        }
         catch (BusinessRuleException ex)
         {
             if (generation != _generation) { return false; }
@@ -1008,6 +1044,11 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
             ReportError(ex);
             ErrorMessage = Label("Pilot.FirstSetup.SaveUnavailable", "تعذر حفظ تقدم الإعداد. أعد المحاولة.");
             return false;
+        }
+
+        if (generation == _generation)
+        {
+            HasProgressConflict = false;
         }
 
         return generation == _generation;

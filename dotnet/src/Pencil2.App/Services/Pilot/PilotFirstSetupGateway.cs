@@ -231,6 +231,24 @@ public interface IFirstSetupProgressStore
     Task<FirstSetupProgress> SaveAsync(FirstSetupProgress progress, CancellationToken ct = default);
 }
 
+/// <summary>
+/// Raised by a progress store when the server reports an optimistic-concurrency
+/// conflict (<c>FIRST_SETUP_PROGRESS_CONFLICT</c>, HTTP 409): the stored
+/// progress moved past the revision this client based its edit on. Distinct
+/// from <see cref="FirstSetupProgressStoreMismatchException"/> (foreign pin):
+/// the wizard keeps the user's local edits on screen, does not advance, and
+/// surfaces this error instead of silently overwriting or swallowing it.
+/// Carries no school data beyond the attempted tenant id.
+/// </summary>
+public sealed class FirstSetupProgressStoreConflictException : BusinessRuleException
+{
+    public FirstSetupProgressStoreConflictException(Guid tenantId)
+        : base("تغيّر تقدم الإعداد من مصدر آخر قبل الحفظ.", "FIRST_SETUP_PROGRESS_CONFLICT") =>
+        TenantId = tenantId;
+
+    public Guid TenantId { get; }
+}
+
 /// <summary>Raised by a progress store when a save would overwrite another school's pin. Carries no school data beyond the attempted tenant id.</summary>
 public sealed class FirstSetupProgressStoreMismatchException : BusinessRuleException
 {

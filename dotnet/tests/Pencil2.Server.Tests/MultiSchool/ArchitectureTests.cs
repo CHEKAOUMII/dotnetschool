@@ -96,6 +96,20 @@ public sealed class ArchitectureTests
                 $"owner: tenancy routing; reason: per-operation tenant data source created from the verified destination; review by: {ReviewPoint}",
             ["dotnet/src/Pencil2.Server/Tenancy/TenantHosting.cs"] =
                 $"owner: tenancy hosting; reason: registry routing data source for the composition root; review by: {ReviewPoint}",
+            // Wave-10 coordinator additions (reviewed 2026-12-14): each site
+            // creates connections only from operator/coordinator-supplied
+            // registry or destination material at a composition seam, never
+            // from client input and never as a school-state fallback.
+            ["dotnet/src/Pencil2.Migrator/Schools/Invitations/RegistryInvitationStore.cs"] =
+                $"owner: migration tooling; reason: offline operator invitation registry store; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/CandidateMultiSchoolComposition.cs"] =
+                $"owner: tenancy hosting; reason: candidate boot preflight reads only the registry routing view via the operator-supplied reader connection, only when explicitly enabled; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Invitations/InvitationActivationPortAdapter.cs"] =
+                $"owner: invitations; reason: live activation port writes the first directeur through the verified destination connection; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Invitations/InvitationActivationServiceCollectionExtensions.cs"] =
+                $"owner: invitations; reason: composition of the activation port over the registry activation data source; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Support/DurableSupportAccessAuditSink.cs"] =
+                $"owner: support; reason: durable INSERT-only support audit sink over the coordinator-supplied appender credential; review by: {ReviewPoint}",
         };
 
     private static readonly IReadOnlyDictionary<string, string> CredentialLiteralAllowlist =
@@ -113,6 +127,77 @@ public sealed class ArchitectureTests
         {
             ["dotnet/src/Pencil2.Server/Tenancy/Routing/TenantRouter.cs:ExpectedPostgreSqlMigrationIds"] =
                 $"owner: tenancy routing; reason: process-wide EF migration catalogue, identical for every tenant and never mutated after load; review by: {ReviewPoint}",
+            // Wave-10 coordinator review (2026-12-14): every entry below is a
+            // process-wide constant, catalogue, immutable delegate or computed
+            // get-only property. None carries per-school or per-request state;
+            // any mutable collection here is built once at type init and only
+            // read afterwards on production paths.
+            ["dotnet/src/Pencil2.Server/Tenancy/CandidateMultiSchoolComposition.cs:InlineSecretLeafTokens"] =
+                $"owner: tenancy hosting; reason: fixed token catalogue for inline-secret detection, read-only; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Invitations/FirstSetupProgressContracts.cs:All"] =
+                $"owner: invitations; reason: fixed first-setup step catalogue, built once and only read; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Invitations/FirstSetupProgressStore.cs:None"] =
+                $"owner: invitations; reason: computed expected-revision factory, no backing state; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Invitations/FirstSetupProgressStore.cs:Star"] =
+                $"owner: invitations; reason: computed expected-revision factory, no backing state; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Invitations/FirstSetupProgressStore.cs:WebJson"] =
+                $"owner: invitations; reason: shared immutable JsonSerializerOptions instance; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Invitations/InvitationActivationPortAdapter.cs:ExpectedPostgreSqlMigrationIds"] =
+                $"owner: invitations; reason: process-wide EF migration catalogue, identical for every tenant and never mutated after load; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Routing/TenantRouter.cs:LogSubscriptionDenied"] =
+                $"owner: tenancy routing; reason: LoggerMessage delegate, immutable and thread-safe by design; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/ExportPackageManifestIsolated.cs:CanonicalJsonOptions"] =
+                $"owner: subscriptions; reason: shared immutable JsonSerializerOptions instance; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/PlatformDualControlService.cs:DefaultAssertionMaxAge"] =
+                $"owner: subscriptions; reason: fixed TimeSpan default, value type; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/PlatformOperatorMfa.cs:DummySalt"] =
+                $"owner: subscriptions; reason: fixed all-zero PBKDF2 dummy salt for timing equalization, never written; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/PlatformOperatorMfa.cs:DummyHash"] =
+                $"owner: subscriptions; reason: fixed all-zero PBKDF2 dummy hash for timing equalization, never written; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/PlatformOperatorMfa.cs:Dummy"] =
+                $"owner: subscriptions; reason: fixed dummy auth state for unknown-operator timing equalization, never mutated on production paths; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/SubscriptionExportDelivery.cs:PathComparison"] =
+                $"owner: subscriptions; reason: fixed StringComparison value, enum; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/SubscriptionLedger.cs:ForbiddenMarkers"] =
+                $"owner: subscriptions; reason: fixed sensitive-marker catalogue, read-only; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/SubscriptionLedgerExport.cs:JsonOptions"] =
+                $"owner: subscriptions; reason: shared immutable JsonSerializerOptions instance; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/SubscriptionSchedulingExtensions.cs:LogTickFailure"] =
+                $"owner: subscriptions; reason: LoggerMessage delegate, immutable and thread-safe by design; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/SubscriptionWriteGate.cs:W"] =
+                $"owner: subscriptions; reason: enum shorthand constant for the write-path inventory catalogue; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/SubscriptionWriteGate.cs:P"] =
+                $"owner: subscriptions; reason: enum shorthand constant for the write-path inventory catalogue; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/SubscriptionWriteGate.cs:S"] =
+                $"owner: subscriptions; reason: enum shorthand constant for the write-path inventory catalogue; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/SubscriptionWriteGate.cs:R"] =
+                $"owner: subscriptions; reason: enum shorthand constant for the write-path inventory catalogue; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/SubscriptionWriteGate.cs:A"] =
+                $"owner: subscriptions; reason: enum shorthand constant for the write-path inventory catalogue; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/SubscriptionWriteGate.cs:U"] =
+                $"owner: subscriptions; reason: enum shorthand constant for the write-path inventory catalogue; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/SubscriptionWriteGate.cs:}"] =
+                $"owner: subscriptions; reason: get-only write-path inventory property (Entries), fixed catalogue built at type init and only read; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/SubscriptionWriteGate.cs:WriteGatedEntries"] =
+                $"owner: subscriptions; reason: computed get-only view over the fixed inventory, no backing state; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/SubscriptionWritePolicy.cs:W"] =
+                $"owner: subscriptions; reason: enum shorthand constant for the write-route rule catalogue; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/SubscriptionWritePolicy.cs:P"] =
+                $"owner: subscriptions; reason: enum shorthand constant for the write-route rule catalogue; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/SubscriptionWritePolicy.cs:S"] =
+                $"owner: subscriptions; reason: enum shorthand constant for the write-route rule catalogue; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/SubscriptionWritePolicy.cs:Rq"] =
+                $"owner: subscriptions; reason: enum shorthand constant for the write-route rule catalogue; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/SubscriptionWritePolicy.cs:A"] =
+                $"owner: subscriptions; reason: enum shorthand constant for the write-route rule catalogue; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/SubscriptionWritePolicy.cs:U"] =
+                $"owner: subscriptions; reason: enum shorthand constant for the write-route rule catalogue; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/SubscriptionWritePolicy.cs:}"] =
+                $"owner: subscriptions; reason: get-only write-route rule property (Rules), fixed catalogue built at type init and only read; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Subscriptions/SubscriptionWritePolicy.cs:WriteGatedRules"] =
+                $"owner: subscriptions; reason: computed get-only view over the fixed rule catalogue, no backing state; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Server/Tenancy/Support/TenantRoutingFailureMasking.cs:}"] =
+                $"owner: support; reason: get-only fixed generic-unauthenticated response property, constructs a fresh value per access; review by: {ReviewPoint}",
         };
 
     /// <summary>Per-flow scope mechanics (not shared school state).</summary>
@@ -345,13 +430,17 @@ public sealed class ArchitectureTests
             nameof(RegistrySchema.GrantAsync), BindingFlags.Public | BindingFlags.Static);
         Assert.NotNull(grant);
         ParameterInfo[] grantParameters = grant.GetParameters();
-        Assert.Equal(5, grantParameters.Length);
+        // Wave-9 coordinator: optional fourth (subscriptions) role before
+        // the token; null/default keeps every earlier call site unchanged.
+        Assert.Equal(6, grantParameters.Length);
         Assert.Equal(typeof(NpgsqlConnection), grantParameters[0].ParameterType);
         Assert.Equal(typeof(string), grantParameters[1].ParameterType);
         Assert.Equal(typeof(string), grantParameters[2].ParameterType);
         Assert.Equal(typeof(string), grantParameters[3].ParameterType);
-        Assert.Equal(typeof(CancellationToken), grantParameters[4].ParameterType);
+        Assert.Equal(typeof(string), grantParameters[4].ParameterType);
         Assert.True(grantParameters[4].HasDefaultValue);
+        Assert.Equal(typeof(CancellationToken), grantParameters[5].ParameterType);
+        Assert.True(grantParameters[5].HasDefaultValue);
     }
 
     [Fact]

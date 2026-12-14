@@ -191,7 +191,13 @@ public partial class LoginWindow : Window, IDisposable
             ResolveFirstSetupResumeIdentity(SchoolCodeBox.Text, capturedPin, snapshot);
 
         using var gateway = new PilotFirstSetupGateway(options, serverUri!);
-        using var progressStore = new FirstSetupProgressHttpStore(options, serverUri!);
+        using var progressStore = new FirstSetupProgressHttpStore(options, serverUri!,
+            sessionTokenProvider: code =>
+                _pilotSession.IsAuthenticated
+                && _pilotSession.School is { } school
+                && string.Equals(school.LoginCode, code, StringComparison.Ordinal)
+                    ? _pilotSession.RequireClient().SessionToken
+                    : null);
         var viewModel = new FirstSetupWizardViewModel(
             gateway, progressStore, _errors, new FirstSetupWizardOptions(options.FirstSetupEnabled), _localizer);
 

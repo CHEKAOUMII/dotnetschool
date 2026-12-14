@@ -10,6 +10,7 @@ using Pencil2.Contracts.Tenancy;
 using Pencil2.Domain.Identity;
 using Pencil2.Infrastructure.Audit;
 using Pencil2.Infrastructure.Data;
+using Pencil2.Server.Security;
 
 namespace Pencil2.Server.Tenancy.Invitations;
 
@@ -19,7 +20,17 @@ namespace Pencil2.Server.Tenancy.Invitations;
 /// the target school database that this user is still an enabled
 /// <c>directeur</c> before any read/write is allowed.
 /// </summary>
-public sealed record FirstSetupProgressPrincipal(long UserId, string UserName, string Role);
+public sealed record FirstSetupProgressPrincipal(long UserId, string UserName, string Role)
+{
+    /// <summary>
+    /// Tenant the approved session was issued for, when the authorizer knows
+    /// it. Wave-10 bound-session mode (<see cref="FirstSetupProgressOptions.SessionBindingEnabled"/>)
+    /// requires this to equal the resolved destination tenant exactly (a
+    /// missing binding is rejected); the legacy wave-9 session tier ignores
+    /// it, so existing authorizers keep their behaviour literally.
+    /// </summary>
+    public Guid? TenantId { get; init; }
+}
 
 /// <summary>Context handed to a session authorizer. The session token is passed for validation only and must never be logged.</summary>
 public sealed record FirstSetupProgressAuthorizationContext(
@@ -39,12 +50,91 @@ public sealed record FirstSetupProgressAuthorizationContext(
 /// tier (see <see cref="DbFirstSetupProgressStore"/>), which matches the
 /// current desktop client that sends no session token to this pre-session
 /// endpoint. Registering an authorizer without teaching the client to send
-/// <c>X-Session-Token</c> therefore fails closed (403), never open.
+/// <c>X-Session-Token</c> therefore fails closed (403), never open. Wave-10
+/// exception: with <see cref="FirstSetupProgressOptions.SessionBindingEnabled"/>
+/// explicitly true, a token-less call keeps the activation-proof tier and a
+/// presented token is strict (bound to this tenant, no fallback); see
+/// <see cref="DbFirstSetupProgressStore"/>.
 /// </summary>
 public interface IFirstSetupProgressAuthorizer
 {
     Task<FirstSetupProgressPrincipal?> AuthorizeAsync(
         FirstSetupProgressAuthorizationContext context, CancellationToken ct);
+}
+
+/// <summary>
+/// Production session authorizer for the progress endpoints (wave 10): validates
+/// the presented opaque token through the host's
+/// <see cref="IOpaqueSessionStore"/> <b>without touching</b> its sliding expiry
+/// (this pre-session endpoint must never extend a session's life; ordinary
+/// authenticated activity touches through the normal pipeline), then requires
+/// the session to be bound to the exact destination tenant and to carry the
+/// <c>directeur</c> role. The store additionally re-verifies inside the target
+/// school database that the account is still an enabled directeur, so a
+/// session for another account (or a since-disabled directeur) is rejected
+/// even when the token itself is valid. Unknown, revoked, expired and
+/// foreign-bound tokens all return <see langword="null"/>; any session-store
+/// failure (including a tenant-bound store used outside an entered tenant
+/// operation) also fails closed as <see langword="null"/> rather than throwing
+/// or falling back. The token is never logged.
+/// </summary>
+/// <remarks>
+/// Composition note for the coordinator: in hosts whose
+/// <see cref="IOpaqueSessionStore"/> is tenant-operation-bound
+/// (<c>AddTenantSchoolPersistence</c>), validation requires an entered
+/// <c>TenantOperationScope</c>; this endpoint resolves its invitation
+/// destination without entering one, so such a host must compose this
+/// authorizer with a session store that can validate for the resolved
+/// destination (or enter the operation around the progress call) — until
+/// then the bound-session tier fails closed 403 for presented tokens and the
+/// activation-proof tier remains the working pre-sign-in path.
+/// </remarks>
+public sealed class OpaqueSessionFirstSetupProgressAuthorizer : IFirstSetupProgressAuthorizer
+{
+    private readonly IOpaqueSessionStore _sessions;
+
+    public OpaqueSessionFirstSetupProgressAuthorizer(IOpaqueSessionStore sessions) =>
+        _sessions = sessions ?? throw new ArgumentNullException(nameof(sessions));
+
+    public async Task<FirstSetupProgressPrincipal?> AuthorizeAsync(
+        FirstSetupProgressAuthorizationContext context, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        if (string.IsNullOrWhiteSpace(context.SessionToken))
+        {
+            return null;
+        }
+
+        OpaqueSessionRecord? session;
+        try
+        {
+            session = await _sessions.ValidateWithoutTouchAsync(
+                context.SessionToken.Trim(), ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            // Fail closed: an unavailable or mis-composed session store must
+            // never approve progress access. No token or store detail is logged.
+            return null;
+        }
+
+        if (session is null
+            || session.TenantId != context.TenantId
+            || !string.Equals(
+                Roles.Normalize(session.Role), Roles.Directeur, StringComparison.Ordinal))
+        {
+            return null;
+        }
+
+        return new FirstSetupProgressPrincipal(session.UserId, session.UserName, Roles.Directeur)
+        {
+            TenantId = session.TenantId,
+        };
+    }
 }
 
 /// <summary>Expected revision carried by a PUT (parsed from <c>If-Match</c> by the endpoints).</summary>
@@ -121,7 +211,14 @@ public interface IFirstSetupProgressStore
 /// registers an <see cref="IFirstSetupProgressAuthorizer"/>, a valid approved
 /// session for an enabled directeur of this same school is required instead
 /// (this also covers a directeur handover mid-setup). The owner user id is
-/// recorded with every revision.
+/// recorded with every revision. Wave-10 bound-session mode
+/// (<see cref="FirstSetupProgressOptions.SessionBindingEnabled"/>, absent =
+/// false = the preceding paragraph literally) chooses the tier per request:
+/// no token keeps the activation-proof tier above, while a presented token
+/// is strict — approved for this exact tenant
+/// (<see cref="FirstSetupProgressPrincipal.TenantId"/> must match) and an
+/// enabled directeur of this school — with no fallback to the activation
+/// proof when the token is rejected for any reason.
 /// </para>
 /// <para>
 /// Concurrency: writes run in a READ COMMITTED transaction that takes the
@@ -133,10 +230,12 @@ public interface IFirstSetupProgressStore
 /// Optimistic concurrency uses the monotonic revision:
 /// callers may send <c>If-Match: "v{revision}"</c> (see endpoints); a stale
 /// expectation is <see cref="FirstSetupProgressOutcome.Conflict"/> with the
-/// stored row unchanged. The current desktop client sends no If-Match yet,
-/// so until the coordinator teaches it to, concurrent saves are
-/// serialized last-write-wins under the lock — pin- and permission-safe, but
-/// not optimistic-checked.
+/// stored row unchanged. Since wave 10 the desktop
+/// <c>FirstSetupProgressHttpStore</c> tracks the last ETag it observed (from
+/// GET or PUT, revision 0 after an empty GET) and sends it as If-Match on
+/// PUT; a client that sends none keeps the serialized last-write-wins
+/// behaviour under the lock — pin- and permission-safe, but not
+/// optimistic-checked.
 /// </para>
 /// <para>
 /// Fail closed everywhere: unknown destinations, corrupt stored payloads,
@@ -148,7 +247,8 @@ public interface IFirstSetupProgressStore
 public sealed class DbFirstSetupProgressStore(
     IInvitationTenantDestinationResolver? resolver,
     TimeProvider clock,
-    IFirstSetupProgressAuthorizer? authorizer = null) : IFirstSetupProgressStore
+    IFirstSetupProgressAuthorizer? authorizer = null,
+    FirstSetupProgressOptions? options = null) : IFirstSetupProgressStore
 {
     internal const string PayloadSettingKey = "first_setup.progress";
     internal const string RevisionSettingKey = "first_setup.progress.revision";
@@ -166,6 +266,11 @@ public sealed class DbFirstSetupProgressStore(
     private readonly IInvitationTenantDestinationResolver? _resolver = resolver;
     private readonly TimeProvider _clock = clock ?? throw new ArgumentNullException(nameof(clock));
     private readonly IFirstSetupProgressAuthorizer? _authorizer = authorizer;
+
+    // Wave-10 bound-session switch. Absent options (direct construction in
+    // older compositions/tests) mean false: the wave-9 tier selection below
+    // is preserved literally in that case.
+    private readonly bool _sessionBindingEnabled = options?.SessionBindingEnabled ?? false;
 
     public async Task<FirstSetupProgressResult> LoadAsync(
         string normalizedLoginCode, Guid tenantId, string? sessionToken, CancellationToken ct)
@@ -198,11 +303,20 @@ public sealed class DbFirstSetupProgressStore(
             await using IDbContextTransaction transaction =
                 await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct).ConfigureAwait(false);
 
-            if (_authorizer is not null)
+            // Wave-10 tier selection. Binding disabled/absent = wave 9
+            // literally (registered authorizer => session tier for every
+            // call; otherwise activation tier). Binding enabled chooses per
+            // request: a presented token is strict session tier with no
+            // fallback, no token keeps the activation tier (pre-sign-in).
+            bool useSessionTier = _sessionBindingEnabled
+                ? !string.IsNullOrWhiteSpace(sessionToken)
+                : _authorizer is not null;
+            if (useSessionTier)
             {
                 FirstSetupProgressPrincipal? principal = await AuthorizeAsync(
                     destination, isWrite: false, sessionToken, [], ct).ConfigureAwait(false);
                 if (principal is null
+                    || (_sessionBindingEnabled && principal.TenantId != destination.TenantId)
                     || await FindEnabledDirecteurAsync(db, principal.UserId, ct).ConfigureAwait(false) is null)
                 {
                     return Forbidden();
@@ -221,7 +335,7 @@ public sealed class DbFirstSetupProgressStore(
                 return Mismatch();
             }
 
-            if (_authorizer is null && await FindActivationProofAsync(db, ct).ConfigureAwait(false) is null)
+            if (!useSessionTier && await FindActivationProofAsync(db, ct).ConfigureAwait(false) is null)
             {
                 return Forbidden();
             }
@@ -291,8 +405,15 @@ public sealed class DbFirstSetupProgressStore(
                     return Mismatch();
                 }
 
+                // Same wave-10 tier selection as LoadAsync: binding mode
+                // spends a presented token only on the strict session tier
+                // (no activation fallback on rejection); token-less calls
+                // keep the activation-proof tier for the pre-sign-in path.
+                bool useSessionTier = _sessionBindingEnabled
+                    ? !string.IsNullOrWhiteSpace(sessionToken)
+                    : _authorizer is not null;
                 long ownerUserId;
-                if (_authorizer is not null)
+                if (useSessionTier)
                 {
                     FirstSetupProgressPrincipal? principal = await AuthorizeAsync(
                         destination, isWrite: true, sessionToken, canonical.RecordedOperationIds, ct)
@@ -300,7 +421,8 @@ public sealed class DbFirstSetupProgressStore(
                     UserAccount? directeur = principal is null
                         ? null
                         : await FindEnabledDirecteurAsync(db, principal.UserId, ct).ConfigureAwait(false);
-                    if (directeur is null)
+                    if (directeur is null
+                        || (_sessionBindingEnabled && principal!.TenantId != destination.TenantId))
                     {
                         await RollbackQuietlyAsync(transaction).ConfigureAwait(false);
                         return Forbidden();

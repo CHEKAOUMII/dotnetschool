@@ -129,6 +129,18 @@ public static class PlatformSupportSessionGate
             return Deny(request.TenantId, "SupportGateDisabled");
         }
 
+        // Wave-10 fail-closed options guard: a non-positive duration bound
+        // is a misconfiguration, not a policy. Without this check a zero
+        // approval/MFA bound would still admit same-instant assertions;
+        // deny the whole evaluation instead. (Upper bounds stay a D08
+        // coordinator-configuration decision; see the wave-10 report.)
+        if (options.MaxDuration <= TimeSpan.Zero
+            || options.MaxApprovalAge <= TimeSpan.Zero
+            || options.MaxMfaAge <= TimeSpan.Zero)
+        {
+            return Deny(request.TenantId, "SupportOptionsInvalid");
+        }
+
         // Isolation priority: suspension/maintenance/provisioning/etc. wins
         // over every approval, exactly as operational state wins over any
         // subscription state in the subscription layer.

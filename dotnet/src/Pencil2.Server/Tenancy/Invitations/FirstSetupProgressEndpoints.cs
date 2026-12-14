@@ -3,6 +3,7 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using Pencil2.Contracts;
 using Pencil2.Contracts.Tenancy;
+using Pencil2.Server.Security;
 
 namespace Pencil2.Server.Tenancy.Invitations;
 
@@ -19,6 +20,22 @@ public sealed class FirstSetupProgressOptions
 
     /// <summary>Master switch for the progress routes. Default false.</summary>
     public bool Enabled { get; set; }
+
+    /// <summary>
+    /// Wave-10 bound-session tier switch (<c>FirstSetupProgress:SessionBindingEnabled</c>).
+    /// <b>Absent or false is the wave-9 behaviour literally:</b> when the host
+    /// registered an <see cref="IFirstSetupProgressAuthorizer"/> every call goes
+    /// through the session tier, otherwise every call goes through the
+    /// activation-proof tier. When explicitly true the tier is chosen per
+    /// request: no session token means the activation-proof tier (the
+    /// pre-first-sign-in path), while a presented token is strict — it must be
+    /// approved for this exact tenant and an enabled directeur of this school,
+    /// with <b>no fallback</b> to the activation proof when the token is
+    /// unknown, revoked, expired, bound to another school or bound to another
+    /// account. The 404/403 by-code probe distinction is unchanged in both
+    /// modes and remains a D08 residue; this switch decides nothing about it.
+    /// </summary>
+    public bool SessionBindingEnabled { get; set; }
 }
 
 /// <summary>
@@ -37,7 +54,11 @@ public sealed class FirstSetupProgressOptions
 /// limiting (<see cref="AuthEndpointProtection"/> policy metadata, before
 /// any registry/school contact), (2) exactly one valid school-code header,
 /// (3) the secondary per-school invitation limiter when registered, and only
-/// then (4) the progress store. Outcomes: GET 200 wire / 404 no progress /
+/// then (4) the progress store (which applies the activation-proof tier, the
+/// wave-9 session tier, or — only when
+/// <see cref="FirstSetupProgressOptions.SessionBindingEnabled"/> is explicitly
+/// true — the per-request bound-session tier described on the options).
+/// Outcomes: GET 200 wire / 404 no progress /
 /// 409 <c>FIRST_SETUP_SCHOOL_MISMATCH</c>; PUT 200 stored wire (+ETag) /
 /// 409 mismatch or <c>FIRST_SETUP_PROGRESS_CONFLICT</c> (stale If-Match) /
 /// 403 <c>FIRST_SETUP_PROGRESS_FORBIDDEN</c> (no activation proof or session
@@ -67,10 +88,34 @@ public static class FirstSetupProgressEndpoints
         ArgumentNullException.ThrowIfNull(services);
         services.Configure<FirstSetupProgressOptions>(options => configure?.Invoke(options));
         services.TryAddSingleton<TimeProvider>(_ => TimeProvider.System);
-        services.TryAddSingleton<IFirstSetupProgressStore>(sp => new DbFirstSetupProgressStore(
-            sp.GetService<IInvitationTenantDestinationResolver>(),
-            sp.GetService<TimeProvider>() ?? TimeProvider.System,
-            sp.GetService<IFirstSetupProgressAuthorizer>()));
+        services.TryAddSingleton<IFirstSetupProgressStore>(sp =>
+        {
+            FirstSetupProgressOptions options =
+                sp.GetService<IOptions<FirstSetupProgressOptions>>()?.Value
+                ?? new FirstSetupProgressOptions();
+            IFirstSetupProgressAuthorizer? authorizer =
+                sp.GetService<IFirstSetupProgressAuthorizer>();
+            if (authorizer is null && options.SessionBindingEnabled)
+            {
+                // Wave-10: with the bound-session tier explicitly enabled and no
+                // host authorizer, compose the opaque-session authorizer from
+                // the host's session store when one is registered. Without a
+                // session store the authorizer stays null and a presented token
+                // fails closed (403) under the bound-session rules. With the
+                // switch absent/false nothing here changes wave-9 composition.
+                IOpaqueSessionStore? sessions = sp.GetService<IOpaqueSessionStore>();
+                if (sessions is not null)
+                {
+                    authorizer = new OpaqueSessionFirstSetupProgressAuthorizer(sessions);
+                }
+            }
+
+            return new DbFirstSetupProgressStore(
+                sp.GetService<IInvitationTenantDestinationResolver>(),
+                sp.GetService<TimeProvider>() ?? TimeProvider.System,
+                authorizer,
+                options);
+        });
         return services;
     }
 

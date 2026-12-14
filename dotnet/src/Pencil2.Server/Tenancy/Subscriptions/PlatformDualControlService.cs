@@ -17,6 +17,15 @@
 // lifetime is a proposed operational parameter pending a human/D08
 // decision; it decides no subscription contract value — every contract
 // date stays an explicit request payload.
+// Wave-10 fresh-assertion binding (additive): when a per-operator MFA
+// provider is composed, approval additionally requires a CURRENT and
+// FRESH provider assertion bound to the approving (second, distinct)
+// operator — minted moments earlier by IPlatformOperatorMfaProvider and
+// invalidated the instant that operator's factor is revoked/re-enrolled.
+// When no provider is composed the wave-9 session-only path is unchanged
+// (backward compatibility); the coordinator-facing factory in
+// PlatformAdminMfaBindingExtensions refuses to build a provider-less
+// service, so production composition cannot silently fall back.
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -68,6 +77,13 @@ public sealed class PlatformDualControlDeniedException : UnauthorizedAccessExcep
     public const string TenantMismatchCode = "DualControlTenantMismatch";
     public const string PayloadConflictCode = "DualControlPayloadConflict";
     public const string InvalidRequestCode = "DualControlInvalidRequest";
+
+    // Wave-10 fresh MFA assertion denials (provider-composed services only).
+    public const string AssertionRequiredCode = "DualControlMfaAssertionRequired";
+    public const string AssertionOperatorMismatchCode = "DualControlMfaAssertionOperatorMismatch";
+    public const string AssertionNotCurrentCode = "DualControlMfaAssertionNotCurrent";
+    public const string AssertionStaleCode = "DualControlMfaAssertionStale";
+    public const string AssertionVerificationFailedCode = "DualControlMfaVerificationFailed";
 
     public PlatformDualControlDeniedException(string reasonCode, string operation)
         : base($"Platform dual-control operation '{operation}' denied ({reasonCode}).")
@@ -219,6 +235,16 @@ public sealed class PlatformDualControlService
     private readonly TimeProvider _clock;
     private readonly bool _panelEnabled;
     private readonly PlatformDualControlOptions _options;
+    private readonly IPlatformOperatorMfaProvider? _mfaProvider;
+    private readonly TimeSpan _assertionMaxAge;
+
+    /// <summary>
+    /// Proposed maximum age of a fresh MFA assertion at approval
+    /// (5 minutes, mirroring the support gate's proposed MaxMfaAge).
+    /// Operational parameter only — NOT an approved value (D08 open);
+    /// it decides no subscription contract term.
+    /// </summary>
+    public static readonly TimeSpan DefaultAssertionMaxAge = TimeSpan.FromMinutes(5);
 
     public PlatformDualControlService(
         PlatformAdminService admin,
@@ -227,7 +253,9 @@ public sealed class PlatformDualControlService
         IPlatformAdminAuditSink? auditSink,
         TimeProvider? clock,
         bool panelEnabled,
-        PlatformDualControlOptions? options = null)
+        PlatformDualControlOptions? options = null,
+        IPlatformOperatorMfaProvider? mfaProvider = null,
+        TimeSpan? assertionMaxAge = null)
     {
         ArgumentNullException.ThrowIfNull(admin);
         _admin = admin;
@@ -240,6 +268,13 @@ public sealed class PlatformDualControlService
         if (_options.PendingLifetime <= TimeSpan.Zero)
         {
             throw new ArgumentOutOfRangeException(nameof(options), "Pending lifetime must be positive.");
+        }
+
+        _mfaProvider = mfaProvider;
+        _assertionMaxAge = assertionMaxAge ?? DefaultAssertionMaxAge;
+        if (_assertionMaxAge <= TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(assertionMaxAge), "Assertion maximum age must be positive.");
         }
     }
 
@@ -276,14 +311,40 @@ public sealed class PlatformDualControlService
     /// audited before any store access. Replaying an executed approval
     /// returns the stored result without a second effect or audit row.
     /// </summary>
-    public async Task<PlatformSubscriptionMutationResult> ApproveAndExecuteAsync(
+    public Task<PlatformSubscriptionMutationResult> ApproveAndExecuteAsync(
         Guid approverOperatorId, string? sessionToken, Guid tenantId, Guid operationId,
-        string approvalReason, CancellationToken ct = default)
+        string approvalReason, CancellationToken ct = default) =>
+        ApproveAndExecuteCoreAsync(approverOperatorId, sessionToken, assertion: null,
+            assertionProvided: false, tenantId, operationId, approvalReason, ct);
+
+    /// <summary>
+    /// Wave-10 approval with a fresh per-operator MFA assertion: on a
+    /// provider-composed service the assertion must be current (factor
+    /// not revoked/re-enrolled since minting), bound to
+    /// <paramref name="approverOperatorId"/> alone, and fresh (age at
+    /// most <see cref="DefaultAssertionMaxAge"/> unless overridden).
+    /// The approver must still differ from the requester
+    /// (<see cref="PlatformDualControlDeniedException.SelfApprovalCode"/>).
+    /// On a provider-less service this overload behaves exactly like the
+    /// wave-9 session-only approval (backward compatibility).
+    /// </summary>
+    public Task<PlatformSubscriptionMutationResult> ApproveAndExecuteAsync(
+        Guid approverOperatorId, string? sessionToken, PlatformOperatorMfaAssertion? assertion,
+        Guid tenantId, Guid operationId, string approvalReason, CancellationToken ct = default) =>
+        ApproveAndExecuteCoreAsync(approverOperatorId, sessionToken, assertion,
+            assertionProvided: true, tenantId, operationId, approvalReason, ct);
+
+    private async Task<PlatformSubscriptionMutationResult> ApproveAndExecuteCoreAsync(
+        Guid approverOperatorId, string? sessionToken, PlatformOperatorMfaAssertion? assertion,
+        bool assertionProvided, Guid tenantId, Guid operationId,
+        string approvalReason, CancellationToken ct)
     {
         const string operation = "subscription.approve";
         await RequireLiveSessionAsync(approverOperatorId, sessionToken, operation, tenantId, operationId, ct)
             .ConfigureAwait(false);
         ValidateReason(approvalReason, operation);
+        await RequireFreshAssertionAsync(approverOperatorId, assertion, assertionProvided,
+            tenantId, operationId, approvalReason, ct).ConfigureAwait(false);
 
         if (!_store.TryGet(operationId, out PlatformDualControlPending? pending) || pending is null)
         {
@@ -592,6 +653,57 @@ public sealed class PlatformDualControlService
         }
 
         return pending.ToView();
+    }
+
+    // Wave-10: with a provider composed, NO approval without a current,
+    // fresh assertion bound to the approving operator alone. Without a
+    // provider this is a no-op (wave-9 session-only path, unchanged).
+    // Denials are audited best-effort like every other denial here; the
+    // denial itself always stands.
+    private async Task RequireFreshAssertionAsync(
+        Guid approverOperatorId, PlatformOperatorMfaAssertion? assertion, bool assertionProvided,
+        Guid tenantId, Guid operationId, string approvalReason, CancellationToken ct)
+    {
+        if (_mfaProvider is null)
+        {
+            return;
+        }
+
+        string? code = null;
+        if (!_mfaProvider.Enabled)
+        {
+            code = PlatformDualControlDeniedException.DisabledCode;
+        }
+        else if (!assertionProvided || assertion is null)
+        {
+            code = PlatformDualControlDeniedException.AssertionRequiredCode;
+        }
+        else if (assertion.OperatorId == Guid.Empty || assertion.OperatorId != approverOperatorId)
+        {
+            code = PlatformDualControlDeniedException.AssertionOperatorMismatchCode;
+        }
+        else if (!_mfaProvider.IsAssertionCurrent(assertion))
+        {
+            // Factor revoked or re-enrolled since minting (generation moved).
+            code = PlatformDualControlDeniedException.AssertionNotCurrentCode;
+        }
+        else
+        {
+            TimeSpan age = _clock.GetUtcNow() - assertion.VerifiedAtUtc.ToUniversalTime();
+            if (age < TimeSpan.Zero || age > _assertionMaxAge)
+            {
+                code = PlatformDualControlDeniedException.AssertionStaleCode;
+            }
+        }
+
+        if (code is null)
+        {
+            return;
+        }
+
+        await AuditDeniedQuietlyAsync(operationId, tenantId, approverOperatorId,
+            PlatformAdminAuditActions.DualControlDenied, approvalReason, code, ct).ConfigureAwait(false);
+        throw new PlatformDualControlDeniedException(code, "subscription.approve");
     }
 
     private async Task RequireLiveSessionAsync(

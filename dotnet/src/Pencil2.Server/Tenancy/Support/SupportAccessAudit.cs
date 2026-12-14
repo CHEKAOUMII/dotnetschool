@@ -10,12 +10,14 @@
 // revocation reasons are sanitized (control characters stripped, length
 // capped) by the service before they reach the sink.
 //
-// The in-memory sink below is the development/test default. It is
-// process-local and loses history on restart, so before the gate is ever
-// enabled in a host the coordinator MUST register a persistent
-// ISupportAccessAuditSink (registry.audit_events append via the existing
-// INSERT-only appender role is the intended production sink) BEFORE calling
-// AddSupportAccess; the helper uses TryAdd semantics and will not replace it.
+// The in-memory sink below is a development/test seam ONLY: it is
+// process-local and loses history on restart. Wave-10 adds the durable
+// PostgreSQL sink (DurableSupportAccessAuditSink.cs, INSERT-only over
+// registry.audit_events via the audit-appender role) and the DI helper in
+// SupportAccessServiceCollectionExtensions.cs now FAILS CLOSED instead of
+// falling back to this sink: resolving SupportAccessService from DI throws
+// unless an IDurableSupportAccessAuditSink is registered. Direct
+// construction with this sink stays available for the pure unit tests.
 namespace Pencil2.Server.Tenancy.Support;
 
 /// <summary>Stable audit event kinds for the support-access path.</summary>

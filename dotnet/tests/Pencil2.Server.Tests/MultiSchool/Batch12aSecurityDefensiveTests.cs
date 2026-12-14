@@ -1488,6 +1488,124 @@ public sealed class Batch12aSecurityDefensiveTests(DisposableCluster cluster) : 
     }
 
     // ------------------------------------------------------------------
+    // Wave-10 path 5 extensions (defensive/fail-closed only; the S3/S6/S8
+    // policy shapes themselves remain D08/coordinator decisions - see the
+    // wave-10 agent-5 report):
+    //  * S3: while locked, correct and wrong passwords are
+    //    indistinguishable (both LOCKED_OUT, zero verification work).
+    //  * S8: a success from the legitimate source never clears another
+    //    source's delay (per-source isolation in both directions).
+    //  * Support gate: non-positive duration options, future approvals,
+    //    inverted windows and zero generations fail closed; a forged
+    //    edit approval naming the requester as ops approver degrades to
+    //    read-only instead of widening access.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public async Task W10S3LockedAccountIsIndistinguishableForCorrectAndWrongPasswordWithZeroVerification()
+    {
+        var now = new DateTimeOffset(2026, 12, 14, 0, 0, 0, TimeSpan.Zero);
+        long nowMs = now.ToUnixTimeMilliseconds();
+        var hasher = new CountingHasher();
+        var credential = new UserCredential(
+            Id: 1, Name: "directeur", Email: null, Role: "directeur", PasswordHash: "hash:correct-horse");
+        var lockedAttempts = new LockoutPolicy.AttemptRecord(
+            Attempts: LockoutPolicy.MaxAttemptsBeforeLock,
+            LockedUntilMs: nowMs + 30_000,
+            UpdatedAtMs: nowMs);
+        var service = new LoginService(
+            hasher, new FakeCredentialStore(credential, lockedAttempts), new SessionContext(), new FixedClock(now));
+
+        LoginResult correctWhileLocked = await service.LoginAsync("directeur", "correct-horse");
+        Assert.False(correctWhileLocked.Succeeded);
+        Assert.Equal("LOCKED_OUT", correctWhileLocked.ErrorCode);
+        Assert.Equal(0, hasher.VerifyCalls);
+
+        LoginResult wrongWhileLocked = await service.LoginAsync("directeur", "wrong-password");
+        Assert.False(wrongWhileLocked.Succeeded);
+        Assert.Equal(correctWhileLocked.ErrorCode, wrongWhileLocked.ErrorCode);
+        Assert.Equal(0, hasher.VerifyCalls);
+    }
+
+    [Fact]
+    public void W10S8SuccessFromOneSourceNeverClearsAnotherSourcesDelay()
+    {
+        var throttle = new AccountLoginThrottle();
+        Guid tenantId = Guid.NewGuid();
+        DateTimeOffset now = SupportNow;
+        const string attacker = "198.51.100.99";
+        const string legitimate = "192.0.2.20";
+
+        for (int i = 0; i < 5; i++)
+        {
+            throttle.RecordFailure(tenantId, "directeur", attacker, now);
+        }
+
+        Assert.True(throttle.Evaluate(tenantId, "directeur", attacker, now).Delay > TimeSpan.Zero);
+
+        // The legitimate source succeeds: only its own (zero) counter is
+        // touched; the attacker's delay must survive untouched.
+        throttle.RecordSuccess(tenantId, "directeur", legitimate);
+        Assert.Equal(TimeSpan.Zero, throttle.Evaluate(tenantId, "directeur", legitimate, now).Delay);
+        Assert.True(throttle.Evaluate(tenantId, "directeur", attacker, now).Delay > TimeSpan.Zero);
+
+        // And the attacker's own later success clears only the attacker.
+        throttle.RecordSuccess(tenantId, "directeur", attacker);
+        Assert.Equal(TimeSpan.Zero, throttle.Evaluate(tenantId, "directeur", attacker, now).Delay);
+    }
+
+    [Fact]
+    public void W10SupportGateInvalidOptionsFutureApprovalAndForgedEditApprovalFailClosed()
+    {
+        Guid tenantId = Guid.NewGuid();
+        PlatformSupportSessionRequest valid = ValidSupportRequest(tenantId);
+
+        PlatformSupportSessionDecision zeroBound = PlatformSupportSessionGate.Evaluate(
+            valid, TenantOperationalState.Active, 3, SupportNow,
+            new PlatformSupportSessionOptions { Enabled = true, MaxApprovalAge = TimeSpan.Zero });
+        Assert.False(zeroBound.Allowed);
+        Assert.Equal("SupportOptionsInvalid", zeroBound.ReasonCode);
+
+        PlatformSupportSessionDecision negativeWindow = PlatformSupportSessionGate.Evaluate(
+            valid, TenantOperationalState.Active, 3, SupportNow,
+            new PlatformSupportSessionOptions { Enabled = true, MaxDuration = TimeSpan.FromMinutes(-1) });
+        Assert.False(negativeWindow.Allowed);
+        Assert.Equal("SupportOptionsInvalid", negativeWindow.ReasonCode);
+
+        PlatformSupportSessionDecision futureApproval = PlatformSupportSessionGate.Evaluate(
+            valid with { Approval = valid.Approval! with { ApprovedAtUtc = SupportNow.AddMinutes(1) } },
+            TenantOperationalState.Active, 3, SupportNow, SupportOptions());
+        Assert.False(futureApproval.Allowed);
+        Assert.Equal("SupportApprovalInFuture", futureApproval.ReasonCode);
+
+        PlatformSupportSessionDecision invertedWindow = PlatformSupportSessionGate.Evaluate(
+            valid with { ExpiresAtUtc = valid.IssuedAtUtc.AddMinutes(-1) },
+            TenantOperationalState.Active, 3, SupportNow, SupportOptions());
+        Assert.False(invertedWindow.Allowed);
+        Assert.Equal("SupportInvalidWindow", invertedWindow.ReasonCode);
+
+        PlatformSupportSessionDecision zeroGeneration = PlatformSupportSessionGate.Evaluate(
+            valid with { AccessGeneration = 0 },
+            TenantOperationalState.Active, 3, SupportNow, SupportOptions());
+        Assert.False(zeroGeneration.Allowed);
+        Assert.Equal("SupportGenerationMismatch", zeroGeneration.ReasonCode);
+
+        // Over-privilege attempt: an edit approval whose ops approver is the
+        // requester himself never widens the session beyond read-only.
+        PlatformSupportSessionDecision forgedEdit = PlatformSupportSessionGate.Evaluate(
+            valid with
+            {
+                EditApproval = new SupportEditApprovalRecord(
+                    "synthetic-rollback-forged", SupportSchoolApprover, SupportRequester, SupportNow),
+            },
+            TenantOperationalState.Active, 3, SupportNow, SupportOptions());
+        Assert.True(forgedEdit.Allowed);
+        Assert.True(forgedEdit.IsReadOnly);
+        Assert.False(forgedEdit.CanEdit);
+        Assert.False(PlatformSupportSessionGate.CanEditTenant(forgedEdit, tenantId, SupportNow));
+    }
+
+    // ------------------------------------------------------------------
     // Helpers (same style as Batch12aO11SupportAndIncidentTests)
     // ------------------------------------------------------------------
 

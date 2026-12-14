@@ -30,6 +30,17 @@ public sealed class FirstSetupProgressEndpointContractTests
 
     private const string ProgressPath = "/api/v1/auth/invitations/first-setup/progress";
 
+    // Wave 10: both switches are off by default; an absent
+    // FirstSetupProgress section therefore keeps wave-9 behaviour literally
+    // (no routes, activation tier unless a legacy authorizer is registered).
+    [Fact]
+    public void ProgressOptionsDefaultToDisabledWithBoundSessionOff()
+    {
+        var options = new FirstSetupProgressOptions();
+        Assert.False(options.Enabled);
+        Assert.False(options.SessionBindingEnabled);
+    }
+
     [Fact]
     public async Task DisabledByDefaultMapsNoProgressRoutes()
     {
