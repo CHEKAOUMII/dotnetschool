@@ -151,6 +151,9 @@ public sealed class LoginViewModel : PageViewModel
     /// absent from appsettings.json). Hidden means byte-identical login.</summary>
     public bool IsFirstSetupVisible => IsPilotMode && _pilotSession!.Options.FirstSetupEnabled;
 
+    /// <summary>Caption of the first-setup entry button (resource key already shipped in ar; fr added by patch 04).</summary>
+    public string FirstSetupOpenLabel => _localizer.GetString("Pilot.FirstSetup.Open");
+
     public string SchoolCodeLabel => _localizer.GetString("Pilot.SchoolCodeLabel");
 
     /// <summary>

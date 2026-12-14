@@ -7,6 +7,7 @@
         Style="{StaticResource Ui.Window}"
         FlowDirection="RightToLeft"
         Background="{DynamicResource Pencil.Surface}" Foreground="{DynamicResource Pencil.TextMain}">
+  <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
   <StackPanel Margin="24">
     <TextBlock Text="{Binding WindowTitleLabel, FallbackValue='تفعيل مؤسسة جديدة وإعدادها الأول'}"
                Style="{StaticResource Ui.Text.Display}" Margin="0,0,0,4" />
@@ -21,8 +22,26 @@
     <TextBlock x:Name="ErrorText" Text="{Binding ErrorMessage}"
                Style="{StaticResource Ui.Text.Body}"
                Foreground="{DynamicResource Pencil.Danger}" TextWrapping="Wrap"
+               AutomationProperties.LiveSetting="Polite"
                Visibility="{Binding HasError, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"
                Margin="0,0,0,12" />
+
+    <StackPanel Orientation="Horizontal" Margin="0,0,0,8"
+                Visibility="{Binding IsBusy, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
+      <ProgressBar Width="120" Height="8" IsIndeterminate="True" Margin="0,0,8,0" VerticalAlignment="Center" />
+      <TextBlock Text="{Binding BusyLabel}" Style="{StaticResource Ui.Text.Caption}" />
+    </StackPanel>
+    <TextBlock Text="{Binding PreviewExpiresLabel}" Style="{StaticResource Ui.Text.Caption}"
+               Foreground="{DynamicResource Pencil.Warning}" TextWrapping="Wrap"
+               Visibility="{Binding HasPreview, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"
+               Margin="0,0,0,8" AutomationProperties.LiveSetting="Polite" />
+
+    <!-- The 409 text already instructs "resume the saved progress first";
+         this button is the affordance that instruction needs. -->
+    <Button Content="استئناف التقدم المحفوظ" Style="{StaticResource Ui.Button.Secondary.Large}"
+            Click="ResumeProgress_Click" Margin="0,0,0,12"
+            Visibility="{Binding HasProgressConflict, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"
+            AutomationProperties.Name="استئناف التقدم المحفوظ وإعادة تحميله" />
 
     <!-- التحقق من المؤسسة وتفعيل مدير المؤسسة -->
     <StackPanel x:Name="VerifyPanel"
@@ -31,11 +50,15 @@
       <TextBox x:Name="LoginCodeBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
                FlowDirection="LeftToRight" Margin="0,0,0,12" AutomationProperties.Name="رمز دخول المؤسسة" />
       <TextBlock Text="رمز الدعوة" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
-      <PasswordBox x:Name="TokenBox" Height="{DynamicResource Pencil.ControlHeightLarge}"
+      <PasswordBox x:Name="TokenBox" KeyDown="TokenBox_KeyDown" Height="{DynamicResource Pencil.ControlHeightLarge}"
                    Margin="0,0,0,12" AutomationProperties.Name="رمز الدعوة" />
       <StackPanel Orientation="Horizontal" Margin="0,0,0,12">
         <Button Content="التحقق من المؤسسة" Style="{StaticResource Ui.Button.Primary.Large}"
                 Margin="0,0,8,0" Click="Preview_Click" AutomationProperties.Name="التحقق من المؤسسة" />
+        <Button Content="بدء إعداد مؤسسة أخرى" Style="{StaticResource Ui.Button.Secondary.Large}"
+                Margin="0,0,8,0" Click="Reset_Click"
+                Visibility="{Binding HasPin, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"
+                AutomationProperties.Name="بدء إعداد مؤسسة أخرى" />
         <Button Content="خروج" IsCancel="True" Style="{StaticResource Ui.Button.Secondary.Large}" />
       </StackPanel>
       <TextBlock Text="اسم المؤسسة" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
@@ -61,7 +84,7 @@
     <StackPanel x:Name="DocumentPanel"
                 Visibility="{Binding IsDocumentIdentityStep, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
       <TextBlock Text="الأكاديمية" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
-      <TextBox Text="{Binding DocumentAcademy, UpdateSourceTrigger=PropertyChanged}"
+      <TextBox x:Name="DocumentAcademyBox" Text="{Binding DocumentAcademy, UpdateSourceTrigger=PropertyChanged}"
                Height="{DynamicResource Pencil.ControlHeightLarge}" Margin="0,0,0,12" AutomationProperties.Name="الأكاديمية" />
       <TextBlock Text="المديرية" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
       <TextBox Text="{Binding DocumentDirectorate, UpdateSourceTrigger=PropertyChanged}"
@@ -83,7 +106,7 @@
     <StackPanel x:Name="CalendarPanel"
                 Visibility="{Binding IsCalendarStep, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
       <TextBlock Text="السنة الدراسية الحالية" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
-      <TextBox Text="{Binding CurrentSchoolYear, UpdateSourceTrigger=PropertyChanged}"
+      <TextBox x:Name="CurrentSchoolYearBox" Text="{Binding CurrentSchoolYear, UpdateSourceTrigger=PropertyChanged}"
                Height="{DynamicResource Pencil.ControlHeightLarge}" FlowDirection="LeftToRight"
                Margin="0,0,0,12" AutomationProperties.Name="السنة الدراسية الحالية" />
       <TextBlock Text="الأسلاك التعليمية المدعومة" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,8" />
@@ -103,7 +126,7 @@
       <TextBlock Text="أضف الناظر والحارس العام والمختص. تُسجّل الإضافة مرة واحدة لكل عملية، وتُستكمل بقية الحسابات لاحقاً من إدارة المستخدمين."
                  Style="{StaticResource Ui.Text.Body}" TextWrapping="Wrap" Margin="0,0,0,12" />
       <TextBlock Text="الاسم الكامل" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
-      <TextBox Text="{Binding NewTeamFullName, UpdateSourceTrigger=PropertyChanged}"
+      <TextBox x:Name="NewTeamFullNameBox" Text="{Binding NewTeamFullName, UpdateSourceTrigger=PropertyChanged}"
                Height="{DynamicResource Pencil.ControlHeightLarge}" Margin="0,0,0,12" AutomationProperties.Name="الاسم الكامل لعضو الفريق" />
       <TextBlock Text="اسم المستخدم" Style="{StaticResource Ui.Text.Label}" Margin="0,0,0,4" />
       <TextBox Text="{Binding NewTeamUserName, UpdateSourceTrigger=PropertyChanged}"
@@ -132,11 +155,13 @@
                 Visibility="{Binding IsImportStep, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}">
       <TextBlock Text="يمكن تأجيل الاستيراد صراحة واستكماله لاحقاً من مركز الاستيراد. التأجيل لا يعتمد أي استيراد."
                  Style="{StaticResource Ui.Text.Body}" TextWrapping="Wrap" Margin="0,0,0,16" />
+      <TextBlock Text="تسجيل استيراد معتمد سيُفعَّل عند ربطه بعملية استيراد حقيقية من مركز الاستيراد؛ حتى ذلك لا تُسجَّل أي عملية استيراد من هذه الخطوة."
+                 Style="{StaticResource Ui.Text.Caption}" TextWrapping="Wrap" Margin="0,0,0,12" />
       <StackPanel Orientation="Horizontal">
-        <Button Content="تأجيل الاستيراد ومتابعة" IsDefault="True" Style="{StaticResource Ui.Button.Primary.Large}"
+        <Button x:Name="DeferImportButton" Content="تأجيل الاستيراد ومتابعة" IsDefault="True" Style="{StaticResource Ui.Button.Primary.Large}"
                 Margin="0,0,8,0" Click="DeferImport_Click" AutomationProperties.Name="تأجيل استيراد البيانات" />
         <Button Content="تسجيل الاستيراد المعتمد" Style="{StaticResource Ui.Button.Secondary.Large}"
-                Click="RecordImport_Click" AutomationProperties.Name="تسجيل عملية الاستيراد المعتمدة" />
+                IsEnabled="False" AutomationProperties.Name="تسجيل عملية الاستيراد المعتمدة" />
       </StackPanel>
     </StackPanel>
 
@@ -158,4 +183,5 @@
               Click="Finish_Click" AutomationProperties.Name="إنهاء الإعداد الأول وفتح لوحة القيادة" />
     </StackPanel>
   </StackPanel>
+  </ScrollViewer>
 </Window>

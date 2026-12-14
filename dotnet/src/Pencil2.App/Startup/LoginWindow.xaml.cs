@@ -286,7 +286,7 @@ public partial class LoginWindow : Window, IDisposable
     private void OnPasswordChangeRequired()
     {
         PasswordBox.Clear();
-        HeadingText.Text = "تغيير كلمة المرور";
+        HeadingText.Text = _localizer.GetString("Pilot.ChangePasswordHeading");
         LoginPanel.Visibility = Visibility.Collapsed;
         ChangePanel.Visibility = Visibility.Visible;
         ErrorText.Visibility = Visibility.Collapsed;

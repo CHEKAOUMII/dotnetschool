@@ -6,6 +6,7 @@
 
 using System.ComponentModel;
 using System.Windows;
+using System.Windows.Input;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Services;
 using Pencil2.App.Services.Pilot;
@@ -78,6 +79,10 @@ public partial class FirstSetupWizardWindow : Window, IDisposable
 
     private async void OnWindowLoadedAsync(object sender, RoutedEventArgs e)
     {
+        // NoResize + SizeToContent must never push the verify panel's bottom
+        // actions off a short work area: bound the height, the ScrollViewer
+        // in the markup provides the rest.
+        MaxHeight = System.Math.Max(320, SystemParameters.WorkArea.Height - 48);
         try
         {
             if (_resumeTenantId is { } tenantId && !string.IsNullOrWhiteSpace(_resumeLoginCode))
@@ -110,10 +115,10 @@ public partial class FirstSetupWizardWindow : Window, IDisposable
             LoginCodeBox.Text = _viewModel.LoginCodeInput;
         }
 
-        if (e.PropertyName == nameof(FirstSetupWizardViewModel.CurrentStep)
-            && _viewModel.CurrentStep == FirstSetupStep.Completed)
+        if (e.PropertyName == nameof(FirstSetupWizardViewModel.CurrentStep))
         {
-            // Stay open on the completed panel; Finish_Click closes the dialog.
+            FocusFirstFieldForStep(_viewModel.CurrentStep);
+            // Completed stays open on its panel; Finish_Click closes the dialog.
         }
     }
 
@@ -165,10 +170,64 @@ public partial class FirstSetupWizardWindow : Window, IDisposable
     private async void DeferImport_Click(object sender, RoutedEventArgs e) =>
         await _viewModel.DeferImportCommand.ExecuteAsync(Guid.NewGuid().ToString("N"));
 
-    private async void RecordImport_Click(object sender, RoutedEventArgs e) =>
-        // PROVISIONAL (coordinator seam): the real window driver passes the last
-        // approved import attempt's operation id from the import center here.
-        await _viewModel.RecordApprovedImportCommand.ExecuteAsync(Guid.NewGuid().ToString("N"));
+    // RecordImport_Click is intentionally inert and unbound: the button is
+    // disabled in markup until the coordinator wires the real approved import
+    // attempt OperationId from the import center. This handler must never
+    // invent an operation id — a fabricated id marked the import step
+    // complete without any import having happened (review P0-1).
+    private void RecordImport_Click(object sender, RoutedEventArgs e)
+    {
+    }
+
+    private async void ResumeProgress_Click(object sender, RoutedEventArgs e)
+    {
+        if (_viewModel.PinnedTenantId is { } tenantId && _viewModel.PinnedLoginCode is { } code)
+        {
+            await _viewModel.ResumeAsync(tenantId, code);
+        }
+        else if (_viewModel.PinnedLoginCode is { } loginCode)
+        {
+            await _viewModel.ResumeByLoginCodeAsync(loginCode);
+        }
+    }
+
+    private void Reset_Click(object sender, RoutedEventArgs e)
+    {
+        _viewModel.Reset();
+        LoginCodeBox.Text = string.Empty;
+        LoginCodeBox.Focus();
+    }
+
+    private void TokenBox_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            Preview_Click(sender, e);
+        }
+    }
+
+    private void FocusFirstFieldForStep(FirstSetupStep step)
+    {
+        switch (step)
+        {
+            case FirstSetupStep.VerifyAndActivate:
+                LoginCodeBox.Focus();
+                break;
+            case FirstSetupStep.DocumentIdentity:
+                DocumentAcademyBox.Focus();
+                break;
+            case FirstSetupStep.CalendarAndCycles:
+                CurrentSchoolYearBox.Focus();
+                break;
+            case FirstSetupStep.Team:
+                NewTeamFullNameBox.Focus();
+                break;
+            case FirstSetupStep.Import:
+                DeferImportButton.Focus();
+                break;
+        }
+    }
 
     private async void AddTeam_Click(object sender, RoutedEventArgs e) =>
         await _viewModel.AddTeamMemberCommand.ExecuteAsync(null);

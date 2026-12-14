@@ -212,10 +212,23 @@ public sealed partial class HostTests
             UserLifecycleTestSupport.AttemptAsync(() => first.SetUserDisabledAsync(2, new(true, 0), "disable-2")),
             UserLifecycleTestSupport.AttemptAsync(() => other.SetUserDisabledAsync(1, new(true, 0), "disable-1")));
         var disabled = Assert.Single(outcomes, x => x.Value is not null).Value!;
-        Assert.Single(outcomes, x => x.Error is not null);
+        // Wave-11 strengthening (was W-4): pin the loser reason. Its actor
+        // account was disabled by the winner (revision 0 here never reaches
+        // the revision check), so exactly 401 ACCOUNT_DISABLED or
+        // 403 FORBIDDEN — never LAST_DIRECTEUR/REVISION_CONFLICT.
+        Pencil2ApiException raceLoser = Assert.Single(outcomes, x => x.Error is not null).Error!;
+        Assert.Contains(
+            (raceLoser.StatusCode, raceLoser.ErrorCode),
+            new[]
+            {
+                (HttpStatusCode.Unauthorized, "ACCOUNT_DISABLED"),
+                (HttpStatusCode.Forbidden, "FORBIDDEN"),
+            });
         var removed = disabled.Id == 1 ? first : other;
         var survivor = disabled.Id == 1 ? other : first;
-        await Assert.ThrowsAsync<Pencil2ApiException>(() => removed.GetMeAsync());
+        Pencil2ApiException removedError =
+            await Assert.ThrowsAsync<Pencil2ApiException>(() => removed.GetMeAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, removedError.StatusCode);
         Assert.Equal(db.IdA, (await survivor.GetMeAsync()).School?.TenantId);
         Assert.Single(await survivor.GetUserDirectoryAsync(), x => !x.Disabled);
         Assert.Equal(2, (await control.GetUserDirectoryAsync()).Count(x => !x.Disabled));

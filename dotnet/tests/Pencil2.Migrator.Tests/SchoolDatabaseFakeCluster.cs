@@ -41,6 +41,11 @@ internal sealed class SchoolDatabaseFakeCluster : ISchoolDatabaseSqlExecutor
     internal bool SchemaUsageGranted { get; set; }
     internal bool RuntimeCanCreate { get; set; }
     internal bool TableDmlGranted { get; set; }
+    // Wave-11 (agent-4 P1-1): carve-out outcome flags. The broad public grant
+    // sets AuditLogUpdateAllowed; the audit_log REVOKE clears it. Tests may
+    // set it directly to simulate a cluster where the carve-out is missing.
+    internal bool AuditLogUpdateAllowed { get; set; }
+    internal bool MigrationHistoryUpdateAllowed { get; set; }
     internal bool SequenceGranted { get; set; }
     internal bool DefaultPrivilegesSet { get; set; }
     internal bool ProbeTableCreated { get; set; }
@@ -199,6 +204,17 @@ internal sealed class SchoolDatabaseFakeCluster : ISchoolDatabaseSqlExecutor
         if (sql.Contains("ON ALL TABLES IN SCHEMA public", StringComparison.Ordinal))
         {
             TableDmlGranted = true;
+            AuditLogUpdateAllowed = true;
+        }
+
+        if (sql.Contains("REVOKE UPDATE, DELETE ON public.\"audit_log\"", StringComparison.Ordinal))
+        {
+            AuditLogUpdateAllowed = false;
+        }
+
+        if (sql.Contains("REVOKE INSERT, UPDATE, DELETE ON public.\"__EFMigrationsHistory\"", StringComparison.Ordinal))
+        {
+            MigrationHistoryUpdateAllowed = false;
         }
 
         if (sql.Contains("ON ALL SEQUENCES IN SCHEMA public", StringComparison.Ordinal))
@@ -256,6 +272,31 @@ internal sealed class SchoolDatabaseFakeCluster : ISchoolDatabaseSqlExecutor
     {
         cancellationToken.ThrowIfCancellationRequested();
         Queries.Add(sql);
+
+        // Wave-11: table-privilege probes must be answered before the
+        // migration-history branch below, whose SELECT form shares the
+        // __EFMigrationsHistory fragment.
+        if (sql.Contains("has_table_privilege", StringComparison.Ordinal))
+        {
+            if (sql.Contains("\"audit_log\"", StringComparison.Ordinal))
+            {
+                bool allowed = sql.Contains("'INSERT'", StringComparison.Ordinal)
+                    || sql.Contains("'SELECT'", StringComparison.Ordinal)
+                    ? TableDmlGranted
+                    : AuditLogUpdateAllowed;
+                return Task.FromResult<string?>(Bool(allowed));
+            }
+
+            if (sql.Contains("__EFMigrationsHistory", StringComparison.Ordinal))
+            {
+                bool allowed = sql.Contains("'SELECT'", StringComparison.Ordinal)
+                    ? TableDmlGranted
+                    : MigrationHistoryUpdateAllowed;
+                return Task.FromResult<string?>(Bool(allowed));
+            }
+
+            return Task.FromResult<string?>(Bool(TableDmlGranted));
+        }
 
         if (sql.Contains("__EFMigrationsHistory", StringComparison.Ordinal))
         {

@@ -19,6 +19,8 @@
 // Roles.Labels (ADR-0004 / GLOSSARY), never re-typed here.
 
 using System.ComponentModel;
+using System.Globalization;
+using System.Net.Http;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
@@ -199,6 +201,19 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
     /// <summary>Invitation expiry shown at preview when the server sends one; null otherwise.</summary>
     public DateTimeOffset? PreviewExpiresAtUtc => _previewExpiresAtUtc;
 
+    /// <summary>
+    /// Human-readable invitation expiry for the wizard window (wave 11):
+    /// empty until a preview pins an expiry, so the directeur learns the
+    /// deadline before filling credentials instead of only at rejection.
+    /// </summary>
+    public string PreviewExpiresLabel => _previewExpiresAtUtc is { } expires
+        ? Label("Pilot.FirstSetup.ExpiresAt", "تنتهي صلاحية رمز الدعوة في:")
+            + " " + expires.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
+        : string.Empty;
+
+    /// <summary>Busy caption bound by the wizard window while a guarded command runs.</summary>
+    public string BusyLabel => Label("Pilot.FirstSetup.Busy", "جارٍ تنفيذ العملية…");
+
     public string PinnedSchoolLabel => _pinnedDisplayName is null
         ? (_pinnedLoginCode ?? string.Empty)
         : $"{_pinnedDisplayName} ({_pinnedLoginCode})";
@@ -350,6 +365,25 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
         {
             preview = await _gateway.PreviewAsync(token, normalized, ct).ConfigureAwait(true);
         }
+        catch (Exception ex) when (IsTransportUnavailable(ex) && !ct.IsCancellationRequested)
+        {
+            // Availability is not invalidity: a transport failure (or the
+            // gateway's HTTP 503 signal) must not tell the directeur that a
+            // possibly valid invitation was rejected. Nothing is pinned.
+            if (generation != _generation) { return false; }
+            ReportError(ex);
+            ErrorMessage = UniformPreviewUnavailableLabel();
+            return false;
+        }
+        catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            // HttpClient timeout surfacing as cancellation of the transport,
+            // not a user cancellation of this command.
+            if (generation != _generation) { return false; }
+            ReportError(ex);
+            ErrorMessage = UniformPreviewUnavailableLabel();
+            return false;
+        }
         catch (OperationCanceledException)
         {
             throw;
@@ -455,6 +489,20 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
                     operationId),
                 ct).ConfigureAwait(true);
         }
+        catch (Exception ex) when (IsTransportUnavailable(ex) && !ct.IsCancellationRequested)
+        {
+            if (generation != _generation) { return false; }
+            ReportError(ex);
+            ErrorMessage = Label("Pilot.FirstSetup.ActivationUnavailable", "تعذر الاتصال بالخادم. أعد المحاولة بنفس العملية.");
+            return false;
+        }
+        catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            if (generation != _generation) { return false; }
+            ReportError(ex);
+            ErrorMessage = Label("Pilot.FirstSetup.ActivationUnavailable", "تعذر الاتصال بالخادم. أعد المحاولة بنفس العملية.");
+            return false;
+        }
         catch (OperationCanceledException)
         {
             throw;
@@ -532,6 +580,24 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
         {
             loaded = await _progressStore.LoadAsync(tenantId, normalized, ct).ConfigureAwait(true);
         }
+        catch (Exception ex) when (IsTransportUnavailable(ex) && !ct.IsCancellationRequested)
+        {
+            // The store distinguishes "cannot tell" (unavailable) from
+            // "nothing stored" (null -> uniform rejection below). Do not
+            // collapse the first into the second: the user would be told no
+            // progress exists when it was never checked.
+            if (generation != _generation) { return false; }
+            ReportError(ex);
+            ErrorMessage = UniformResumeUnavailableLabel();
+            return false;
+        }
+        catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            if (generation != _generation) { return false; }
+            ReportError(ex);
+            ErrorMessage = UniformResumeUnavailableLabel();
+            return false;
+        }
         catch (OperationCanceledException)
         {
             throw;
@@ -589,6 +655,20 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
         try
         {
             loaded = await _progressStore.LoadByLoginCodeAsync(normalized, ct).ConfigureAwait(true);
+        }
+        catch (Exception ex) when (IsTransportUnavailable(ex) && !ct.IsCancellationRequested)
+        {
+            if (generation != _generation) { return false; }
+            ReportError(ex);
+            ErrorMessage = UniformResumeUnavailableLabel();
+            return false;
+        }
+        catch (TaskCanceledException ex) when (!ct.IsCancellationRequested)
+        {
+            if (generation != _generation) { return false; }
+            ReportError(ex);
+            ErrorMessage = UniformResumeUnavailableLabel();
+            return false;
         }
         catch (OperationCanceledException)
         {
@@ -944,6 +1024,11 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
         }
 
         ApplyProgress(candidate);
+        // The member is recorded; leaving the typed fields in place invites
+        // an apparent duplicate add (the idempotency guard hides it, which
+        // reads as "nothing happened"). Clear the entry fields, keep the role.
+        NewTeamFullName = string.Empty;
+        NewTeamUserName = string.Empty;
         ClearPendingTeamOperation(resolvedOperationId);
         ErrorMessage = null;
         return true;
@@ -1082,7 +1167,9 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
             DocumentSchoolName = _documentSchoolName.Trim(),
             DocumentCommune = _documentCommune.Trim(),
             DocumentDirectorName = _documentDirectorName.Trim(),
-            CurrentSchoolYear = _currentSchoolYear.Trim(),
+            // Validation accepts Arabic-Indic/Persian digits via
+            // NormalizeDigits; persist the same normalized form (wave 11).
+            CurrentSchoolYear = NormalizeDigits(_currentSchoolYear.Trim()),
             SelectedCycleCodes = SelectedCycleCodes,
         };
     }
@@ -1223,6 +1310,7 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
         OnPropertyChanged(nameof(HasPreview));
         OnPropertyChanged(nameof(HasPin));
         OnPropertyChanged(nameof(PreviewExpiresAtUtc));
+        OnPropertyChanged(nameof(PreviewExpiresLabel));
     }
 
     private void NotifyFormChanged()
@@ -1264,6 +1352,23 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
 
     private string DisabledLabel() =>
         Label("Pilot.FirstSetup.Disabled", "إعداد المؤسسة الجديدة غير مفعّل في هذا الإصدار.");
+
+    /// <summary>
+    /// True for failures that say nothing about the invitation or the stored
+    /// progress: the progress store's unavailable signal, the gateway's
+    /// unavailable signal (patch 01b), or a raw transport exception from a
+    /// test double. User cancellation is excluded by the catch filters.
+    /// </summary>
+    private static bool IsTransportUnavailable(Exception ex) =>
+        ex is FirstSetupProgressStoreUnavailableException
+        || ex is FirstSetupGatewayUnavailableException
+        || ex is HttpRequestException;
+
+    private string UniformPreviewUnavailableLabel() =>
+        Label("Pilot.FirstSetup.PreviewUnavailable", "تعذر الاتصال بالخادم للتحقق من رمز الدعوة. لم تُرفض الدعوة؛ تحقق من الاتصال ثم أعد المحاولة.");
+
+    private string UniformResumeUnavailableLabel() =>
+        Label("Pilot.FirstSetup.ResumeUnavailable", "تعذر الاتصال بالخادم لاستئناف التقدم المحفوظ. لم يُفقد شيء ولم يُرفض؛ تحقق من الاتصال ثم أعد المحاولة.");
 
     private string UniformPreviewRejectedLabel() =>
         Label("Pilot.FirstSetup.PreviewRejected", "رمز الدعوة غير صالح أو منتهٍ، أو المؤسسة غير مطابقة. تحقق من الرمزين وحاول مجدداً.");

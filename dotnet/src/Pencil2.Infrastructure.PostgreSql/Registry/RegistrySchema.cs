@@ -115,6 +115,37 @@ public static class RegistrySchema
             """;
 
         await using var transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
+
+        // Wave-11 (agent-4 P2-1): convergence must also cover the tables
+        // added after the original three objects, otherwise stale wider
+        // grants survive every re-run. Existence-guarded: provisioning,
+        // fleet and invitation tables are created by the Migrator schema
+        // steps and may legitimately be absent on a base registry. When no
+        // subscriptions role is supplied this still converges the three
+        // known roles; a former subscriptions role cannot be revoked by
+        // name when the caller no longer passes it (documented residual).
+        string revokeeList = subscriptionsIdentifier is null
+            ? $"{routerIdentifier}, {appenderIdentifier}, {supportIdentifier}"
+            : $"{routerIdentifier}, {appenderIdentifier}, {supportIdentifier}, {subscriptionsIdentifier}";
+        string convergenceSql = $$"""
+            DO $conv$
+            DECLARE r text;
+            BEGIN
+                FOREACH r IN ARRAY ARRAY['registry.tenant_subscriptions','registry.subscription_ledger',
+                    'registry.provisioning_operations','registry.provisioning_steps',
+                    'registry.fleet_progress','registry.invitations']
+                LOOP
+                    IF to_regclass(r) IS NOT NULL THEN
+                        EXECUTE format('REVOKE ALL PRIVILEGES ON %s FROM {{revokeeList}}', r);
+                    END IF;
+                END LOOP;
+            END
+            $conv$;
+            """;
+        await using var convergenceCommand =
+            new NpgsqlCommand(convergenceSql, connection, transaction);
+        await convergenceCommand.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+
         await using var command = new NpgsqlCommand(sql, connection, transaction);
         await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
 

@@ -136,6 +136,27 @@ DEFAULT_REQUIRED_TESTS = (
     "Pencil2.Migrator.Tests.Wave8InvitationContractTests.MigrationStoresOnlyFingerprintsWithLifetimeAndUniquenessGuards",
     "Pencil2.Migrator.Tests.Wave8InvitationContractTests.MigrationHeaderKeepsFeatureDisabledAndLifetimeUnapproved",
     "Pencil2.Migrator.Tests.Wave8InvitationContractTests.StoreEmbeddedSchemaMatchesMigrationContract",
+    # Wave-9/10 integration cycles (wave-11; names verified verbatim in the
+    # test sources and against the wave-11 coordinator TRX runs). These pin
+    # the live cycle + default-off methods so their deletion/rename cannot
+    # pass CI silently (spec 2.3). Wave-10 left this list at the wave-2
+    # batches 02-04 set; wave-11 closes that deletion-blindness for the
+    # wave-9/10 cycle classes only.
+    f"{SCHOOL}.Wave9Integration.Wave9IntegrationVerificationTests.InvitationToLoginToUserAdminTwoSchoolsStayIsolatedWhenChainedOnOneHost",
+    f"{SCHOOL}.Wave9Integration.Wave9IntegrationVerificationTests.SubscriptionExpiryAndRecoveryOperationalSuspensionWinsOverRenewalOtherSchoolUnaffected",
+    f"{SCHOOL}.Wave9Integration.Wave9IntegrationVerificationTests.GateOnMissingSubscriptionFailsClosedForThatTenantOnly",
+    f"{SCHOOL}.Wave9Integration.Wave9IntegrationVerificationTests.SubscriptionPolicyEnabledOnCombinedHostDeniesExpiredSchoolWriteOnly",
+    f"{SCHOOL}.Wave9Integration.Wave9IntegrationVerificationTests.FlagsDisabledByDefaultInvitationsUnmappedAndGateOffIgnoresExpiredSubscription",
+    f"{SCHOOL}.Wave9Integration.Wave9DefaultOffPolicyTests.FeatureOptionsDefaultToDisabled",
+    f"{SCHOOL}.Wave9Integration.Wave9DefaultOffPolicyTests.WritePathInventoryCoversEveryWriteVerbRoute",
+    f"{SCHOOL}.Wave9Integration.Wave9DefaultOffPolicyTests.ShippedConfigFilesKeepFeaturesOffAndDesktopInServerPilotMode",
+    f"{SCHOOL}.Wave10.Wave10ReadinessRegressionTests.InviteActivateFirstSetupLoginAndUserAdminCycleKeepsTwoSchoolsIsolated",
+    f"{SCHOOL}.Wave10.Wave10ReadinessRegressionTests.ExpiredSubscriptionRealWriteDeniedWithCodeAndEmptyReadBackActiveSchoolSucceeds",
+    f"{SCHOOL}.Wave10.Wave10ReadinessRegressionTests.OperationalSuspensionThenReactivationKillsOldSessionAndAdmitsFreshLoginOnly",
+    f"{SCHOOL}.Wave10.Wave10ReadinessRegressionTests.DefaultsDisabledAbsentKeysChangeNoBehaviourExpiredSchoolWritesFully",
+    f"{SCHOOL}.Wave10.Wave10DefaultOffPolicyTests.FeatureOptionsDefaultToDisabled",
+    f"{SCHOOL}.Wave10.Wave10DefaultOffPolicyTests.WritePathInventoryCoversEveryWriteVerbRoute",
+    f"{SCHOOL}.Wave10.Wave10DefaultOffPolicyTests.ShippedConfigFilesKeepFeaturesOffAndDesktopInServerPilotMode",
 )
 
 

@@ -22,7 +22,7 @@ internal static class SchoolCommand
         }
 
         if (core is not [var action, "--manifest", var path]
-            || action is not ("plan" or "provision" or "resume" or "verify" or "suspend" or "reactivate" or "reissue" or "fleet-plan" or "adopt"))
+            || action is not ("plan" or "provision" or "resume" or "verify" or "suspend" or "reactivate" or "reissue" or "fleet-plan" or "adopt" or "invite"))
         {
             await error.WriteLineAsync("SCHOOL_INVALID_COMMAND").ConfigureAwait(false);
             return 2;
@@ -88,6 +88,24 @@ internal static class SchoolCommand
                 var report = await Fleet.SchoolFleetOperator.PlanAsync(settings, targets, ct).ConfigureAwait(false);
                 await output.WriteLineAsync(JsonSerializer.Serialize(report)).ConfigureAwait(false);
                 return report.Succeeded ? 0 : 1;
+            }
+            if (action == "invite")
+            {
+                // Wave-11: issue one first-director invitation for the
+                // manifest tenant. The plaintext token is emitted once on
+                // stdout for the operator hand-off; it is never written to
+                // the registry audit log or any file here. Lifetime comes
+                // explicitly from the operator environment (no default).
+                var issuance = await Invitations.SchoolInviteOperator.IssueAsync(settings, request, ct).ConfigureAwait(false);
+                await output.WriteLineAsync(JsonSerializer.Serialize(new
+                {
+                    request.TenantId,
+                    request.OperationId,
+                    invitationId = issuance.Invitation.InvitationId,
+                    issuance.Invitation.ExpiresAtUtc,
+                    invitationToken = issuance.PlaintextToken,
+                })).ConfigureAwait(false);
+                return 0;
             }
             if (action == "adopt")
             {

@@ -170,8 +170,19 @@ public static class InvitationEndpoints
             return Unavailable(httpContext);
         }
 
-        InvitationPreviewResponse? preview = await port.PreviewAsync(
-            normalizedLoginCode, request.InvitationToken.Trim(), ct).ConfigureAwait(false);
+        InvitationPreviewResponse? preview;
+        try
+        {
+            preview = await port.PreviewAsync(
+                normalizedLoginCode, request.InvitationToken.Trim(), ct).ConfigureAwait(false);
+        }
+        catch (InvitationActivationUnavailableException)
+        {
+            // Wave-11 fail-closed composition: documented 503, never a DI
+            // 500 and never a uniform-401 that would make an operator
+            // mistake look like an invalid invitation.
+            return Unavailable(httpContext);
+        }
         return preview is null ? InvalidInvitation(httpContext) : Results.Ok(preview);
     }
 
@@ -210,8 +221,16 @@ public static class InvitationEndpoints
             request.FullName?.Trim(),
             request.Email?.Trim(),
             request.NewPassword);
-        InvitationActivationResponse? response = await port.ActivateAsync(
-            normalizedLoginCode, trimmed, ct).ConfigureAwait(false);
+        InvitationActivationResponse? response;
+        try
+        {
+            response = await port.ActivateAsync(
+                normalizedLoginCode, trimmed, ct).ConfigureAwait(false);
+        }
+        catch (InvitationActivationUnavailableException)
+        {
+            return Unavailable(httpContext);
+        }
         return response is null ? InvalidInvitation(httpContext) : Results.Ok(response);
     }
 

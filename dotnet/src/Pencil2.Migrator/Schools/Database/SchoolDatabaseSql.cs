@@ -260,6 +260,14 @@ internal static class SchoolDatabaseSql
         Plain(
             $"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public " +
             $"TO {QuoteIdentifier(request.RuntimeRoleName)}"),
+        // Wave-11 (agent-4 P1-1): carve the academic audit log back out of
+        // the broad grant (parity with deploy/postgresql/initdb/01-create-app-role.sh
+        // and scripts/harden-postgresql.sh): the runtime role appends audit
+        // rows but must never rewrite history. audit_log exists whenever the
+        // schema history is non-empty (migration 0001), which
+        // GrantRuntimeAccessAfterSchemaAsync has just proven.
+        Plain(
+            $"REVOKE UPDATE, DELETE ON public.\"audit_log\" FROM {QuoteIdentifier(request.RuntimeRoleName)}"),
         Plain(
             $"REVOKE INSERT, UPDATE, DELETE ON public.\"__EFMigrationsHistory\" FROM {QuoteIdentifier(request.RuntimeRoleName)}"),
         Plain(

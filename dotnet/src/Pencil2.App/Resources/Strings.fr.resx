@@ -778,4 +778,48 @@
   <data name="Pilot.YearState.Active" xml:space="preserve"><value>Active</value></data>
   <data name="Pilot.YearState.Closed" xml:space="preserve"><value>Clôturée</value></data>
   <data name="Pilot.YearState.Reopened" xml:space="preserve"><value>Rouverte temporairement</value></data>
+  <data name="Pilot.FirstSetup.Open" xml:space="preserve"><value>Activer un nouvel établissement</value></data>
+  <data name="Pilot.FirstSetup.Title" xml:space="preserve"><value>Activer un nouvel établissement et effectuer sa première configuration</value></data>
+  <data name="Pilot.FirstSetup.StepOf" xml:space="preserve"><value>Étape</value></data>
+  <data name="Pilot.FirstSetup.Of" xml:space="preserve"><value>sur</value></data>
+  <data name="Pilot.FirstSetup.CompletedTitle" xml:space="preserve"><value>Configuration terminée</value></data>
+  <data name="Pilot.FirstSetup.FinalDone" xml:space="preserve"><value>La première configuration de cet établissement est terminée. Le reste peut être complété plus tard dans les paramètres.</value></data>
+  <data name="Pilot.FirstSetup.FinalSummary" xml:space="preserve"><value>Étapes précédentes terminées</value></data>
+  <data name="Pilot.FirstSetup.ImportDeferredSummary" xml:space="preserve"><value> — l’import est reporté et sera complété plus tard.</value></data>
+  <data name="Pilot.FirstSetup.TeamSummary" xml:space="preserve"><value>Membres de l’équipe enregistrés :</value></data>
+  <data name="Pilot.FirstSetup.Step.Verify" xml:space="preserve"><value>Vérification de l’établissement et activation du directeur</value></data>
+  <data name="Pilot.FirstSetup.Step.Documents" xml:space="preserve"><value>Identité des documents</value></data>
+  <data name="Pilot.FirstSetup.Step.Calendar" xml:space="preserve"><value>Calendrier et cycles scolaires</value></data>
+  <data name="Pilot.FirstSetup.Step.Team" xml:space="preserve"><value>Équipe de travail</value></data>
+  <data name="Pilot.FirstSetup.Step.Import" xml:space="preserve"><value>Importation des données</value></data>
+  <data name="Pilot.FirstSetup.Step.Final" xml:space="preserve"><value>Vérification finale</value></data>
+  <data name="Pilot.FirstSetup.CodePinned" xml:space="preserve"><value>Le code de l’établissement est verrouillé pour cet établissement. Redémarrez la configuration pour changer d’établissement.</value></data>
+  <data name="Pilot.FirstSetup.TokenRequired" xml:space="preserve"><value>Le code d’invitation est requis.</value></data>
+  <data name="Pilot.FirstSetup.CodeInvalid" xml:space="preserve"><value>Le code de l’établissement est invalide. Saisissez le code tel qu’il vous a été remis.</value></data>
+  <data name="Pilot.FirstSetup.PreviewFirst" xml:space="preserve"><value>Vérifiez d’abord l’établissement avant l’activation.</value></data>
+  <data name="Pilot.FirstSetup.DirecteurUserNameRequired" xml:space="preserve"><value>Choisissez un nom d’utilisateur pour le compte du directeur.</value></data>
+  <data name="Pilot.FirstSetup.PasswordsMismatch" xml:space="preserve"><value>Les deux mots de passe ne correspondent pas.</value></data>
+  <data name="Pilot.FirstSetup.PasswordTooShort" xml:space="preserve"><value>Le mot de passe est requis (8 caractères minimum).</value></data>
+  <data name="Pilot.FirstSetup.ActivationUnavailable" xml:space="preserve"><value>Impossible de joindre le serveur. Réessayez avec la même opération.</value></data>
+  <data name="Pilot.FirstSetup.OutOfOrder" xml:space="preserve"><value>Terminez les étapes dans l’ordre. Vous ne pouvez pas passer à une étape ultérieure.</value></data>
+  <data name="Pilot.FirstSetup.StepViaActivation" xml:space="preserve"><value>Cette étape s’effectue par la vérification et l’activation, et non par une validation ordinaire.</value></data>
+  <data name="Pilot.FirstSetup.ImportExplicitChoice" xml:space="preserve"><value>Choisissez explicitement : reporter l’import ou enregistrer l’import approuvé.</value></data>
+  <data name="Pilot.FirstSetup.DocumentsRequired" xml:space="preserve"><value>L’académie, la direction provinciale et le nom de l’établissement sont requis pour l’identité des documents.</value></data>
+  <data name="Pilot.FirstSetup.SchoolYearInvalid" xml:space="preserve"><value>Saisissez l’année scolaire actuelle au format 2026/2027.</value></data>
+  <data name="Pilot.FirstSetup.CycleRequired" xml:space="preserve"><value>Choisissez au moins un cycle scolaire.</value></data>
+  <data name="Pilot.FirstSetup.TeamFieldsRequired" xml:space="preserve"><value>Le nom complet et le nom d’utilisateur sont requis pour l’équipe.</value></data>
+  <data name="Pilot.FirstSetup.TeamRoleInvalid" xml:space="preserve"><value>Choisissez un rôle parmi : le censeur, le surveillant général ou le spécialiste.</value></data>
+  <data name="Pilot.FirstSetup.SaveRejected" xml:space="preserve"><value>Impossible d’enregistrer l’avancement de la configuration pour cet établissement.</value></data>
+  <data name="Pilot.FirstSetup.SaveUnavailable" xml:space="preserve"><value>Impossible d’enregistrer l’avancement de la configuration. Réessayez.</value></data>
+  <data name="Pilot.FirstSetup.SaveConflict" xml:space="preserve"><value>L’avancement de la configuration a été modifié depuis une autre source avant l’enregistrement. Votre modification n’a pas encore été enregistrée, mais elle reste affichée telle que saisie. Reprenez d’abord l’avancement enregistré, puis ressaisissez votre modification.</value></data>
+  <data name="Pilot.FirstSetup.PreviewUnavailable" xml:space="preserve"><value>Impossible de joindre le serveur pour vérifier le code d’invitation. L’invitation n’a pas été rejetée ; vérifiez la connexion puis réessayez.</value></data>
+  <data name="Pilot.FirstSetup.ResumeUnavailable" xml:space="preserve"><value>Impossible de joindre le serveur pour reprendre l’avancement enregistré. Rien n’a été perdu ni rejeté ; vérifiez la connexion puis réessayez.</value></data>
+  <data name="Pilot.FirstSetup.Busy" xml:space="preserve"><value>Opération en cours…</value></data>
+  <data name="Pilot.FirstSetup.ExpiresAt" xml:space="preserve"><value>Le code d’invitation expire le :</value></data>
+  <data name="Pilot.ChangePasswordHeading" xml:space="preserve"><value>Changer le mot de passe</value></data>
+  <data name="Pilot.FirstSetup.Disabled" xml:space="preserve"><value>La configuration d’un nouvel établissement n’est pas activée dans cette version.</value></data>
+  <data name="Pilot.FirstSetup.PreviewRejected" xml:space="preserve"><value>Le code d’invitation est invalide ou expiré, ou l’établissement ne correspond pas. Vérifiez les deux codes et réessayez.</value></data>
+  <data name="Pilot.FirstSetup.ActivationRejected" xml:space="preserve"><value>L’activation de l’établissement avec ces données a échoué. Vérifiez le code d’invitation, le nom d’utilisateur et le mot de passe, puis réessayez.</value></data>
+  <data name="Pilot.FirstSetup.ResumeRejected" xml:space="preserve"><value>Aucun avancement de configuration enregistré pour cet établissement.</value></data>
+  <data name="Pilot.FirstSetup.Role.Directeur" xml:space="preserve"><value>Directeur de l’établissement</value></data>
 </root>

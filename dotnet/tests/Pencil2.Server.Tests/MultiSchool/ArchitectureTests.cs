@@ -26,7 +26,11 @@ namespace Pencil2.Server.Tests.MultiSchool;
 /// </summary>
 public sealed class ArchitectureTests
 {
-    private const string ReviewPoint = "before batch 05, no later than 2027-03-31";
+    // Wave-11 (agent-8 F7): the original "before batch 05" wording is
+    // time-expired for the wave-9/10 sites added later; keep the single
+    // hard deadline and let owners record real per-site review dates
+    // when they next touch each exception.
+    private const string ReviewPoint = "reviewed exception; re-review no later than 2027-03-31";
 
     private static readonly string RepoRootPath = FindRepoRoot();
 

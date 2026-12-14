@@ -596,6 +596,40 @@ public static class SchoolDatabaseProvisioner
                     : (false, "Runtime role is missing table DML grants on schema public.");
             }).ConfigureAwait(false));
 
+        // Wave-11 (agent-4 P1-1): the broad public grant must not leave the
+        // runtime role able to rewrite the academic audit log or the
+        // migration history; verify both append-only/read-only outcomes
+        // practically instead of trusting the grant step.
+        checks.Add(await RunCheckAsync(
+            "runtime-audit-log-append-only",
+            async () =>
+            {
+                string? insert = await QueryScalarAsync(runtimeExecutor,
+                    SchoolDatabaseSql.SelectTablePrivilege(request.RuntimeRoleName, "audit_log", "INSERT"),
+                    SchoolDatabaseStep.GrantRuntimeSchemaAccess, cancellationToken).ConfigureAwait(false);
+                string? update = await QueryScalarAsync(runtimeExecutor,
+                    SchoolDatabaseSql.SelectTablePrivilege(request.RuntimeRoleName, "audit_log", "UPDATE"),
+                    SchoolDatabaseStep.GrantRuntimeSchemaAccess, cancellationToken).ConfigureAwait(false);
+                string? delete = await QueryScalarAsync(runtimeExecutor,
+                    SchoolDatabaseSql.SelectTablePrivilege(request.RuntimeRoleName, "audit_log", "DELETE"),
+                    SchoolDatabaseStep.GrantRuntimeSchemaAccess, cancellationToken).ConfigureAwait(false);
+                return IsTrue(insert) && IsFalse(update) && IsFalse(delete)
+                    ? (true, "Runtime role can append audit rows but cannot UPDATE/DELETE audit_log.")
+                    : (false, "Runtime role audit_log privileges are not append-only; re-run the grant step.");
+            }).ConfigureAwait(false));
+
+        checks.Add(await RunCheckAsync(
+            "runtime-migration-history-read-only",
+            async () =>
+            {
+                string? update = await QueryScalarAsync(runtimeExecutor,
+                    SchoolDatabaseSql.SelectTablePrivilege(request.RuntimeRoleName, "__EFMigrationsHistory", "UPDATE"),
+                    SchoolDatabaseStep.GrantRuntimeSchemaAccess, cancellationToken).ConfigureAwait(false);
+                return IsFalse(update)
+                    ? (true, "Runtime role cannot update __EFMigrationsHistory.")
+                    : (false, "Runtime role can still update the migration history.");
+            }).ConfigureAwait(false));
+
         return new SchoolDatabaseVerificationResult(checks);
     }
 

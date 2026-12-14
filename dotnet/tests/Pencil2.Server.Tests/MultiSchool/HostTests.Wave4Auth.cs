@@ -282,9 +282,11 @@ public sealed partial class HostTests
         Assert.Equal(db.IdA, (await pilotA.GetMeAsync()).School?.TenantId);
 
         using HttpResponseMessage replay = await W4AuthChangePasswordRawAsync(http, W4AuthCodeA, legitimate);
-        Assert.True(
-            replay.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Conflict,
-            $"Replayed reference returned {replay.StatusCode}.");
+        // Wave-11 strengthening (was W-6): sequential replay after a completed
+        // change fails authentication with the old password first — exactly
+        // 401 INVALID_CREDENTIALS (the reference is never reached).
+        Assert.Equal(HttpStatusCode.Unauthorized, replay.StatusCode);
+        Assert.Equal("INVALID_CREDENTIALS", (await W4AuthReadErrorAsync(replay)).Code);
 
         using HttpResponseMessage loginBAgain = await W4AuthLoginRawAsync(http, W4AuthCodeB, "directeur", Password);
         Assert.Equal(HttpStatusCode.Forbidden, loginBAgain.StatusCode);
@@ -303,10 +305,16 @@ public sealed partial class HostTests
             new ChangePasswordRequest("temp-second", Password, "WinnerTwo#2026") { PasswordChangeReference = referenceSecond });
         HttpResponseMessage[] attempts = await Task.WhenAll(attempt1, attempt2);
         Assert.Single(attempts, response => response.StatusCode == HttpStatusCode.OK);
-        Assert.All(attempts.Where(response => response.StatusCode != HttpStatusCode.OK),
-            response => Assert.True(
-                response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Conflict,
-                $"Losing concurrent change returned {response.StatusCode}."));
+        // Wave-11 strengthening (was W-6): exact loser contract, see
+        // TenantAuthTests twin (400 reference-invalid or 401 invalid-credentials).
+        HttpResponseMessage changeLoser = Assert.Single(attempts, response => response.StatusCode != HttpStatusCode.OK);
+        Assert.Contains(
+            (changeLoser.StatusCode, (await W4AuthReadErrorAsync(changeLoser)).Code),
+            new[]
+            {
+                (HttpStatusCode.BadRequest, "PASSWORD_CHANGE_REFERENCE_INVALID"),
+                (HttpStatusCode.Unauthorized, "INVALID_CREDENTIALS"),
+            });
         foreach (HttpResponseMessage attempt in attempts)
         {
             attempt.Dispose();
@@ -316,9 +324,9 @@ public sealed partial class HostTests
         Assert.Equal(HttpStatusCode.Unauthorized, tempLogin.StatusCode);
         using HttpResponseMessage winnerOne = await W4AuthLoginRawAsync(http, W4AuthCodeA, "temp-second", "WinnerOne#2026");
         using HttpResponseMessage winnerTwo = await W4AuthLoginRawAsync(http, W4AuthCodeA, "temp-second", "WinnerTwo#2026");
-        bool oneWorks = winnerOne.StatusCode == HttpStatusCode.OK;
-        bool twoWorks = winnerTwo.StatusCode == HttpStatusCode.OK;
-        Assert.True(oneWorks ^ twoWorks, $"Exactly one new password must work (one={winnerOne.StatusCode}, two={winnerTwo.StatusCode}).");
+        // Wave-11 strengthening (was W-5): loser is exactly 401.
+        Assert.Equal(1, new[] { winnerOne.StatusCode, winnerTwo.StatusCode }.Count(status => status == HttpStatusCode.OK));
+        Assert.Equal(1, new[] { winnerOne.StatusCode, winnerTwo.StatusCode }.Count(status => status == HttpStatusCode.Unauthorized));
     });
 
     [PostgreSql19Fact]
@@ -386,13 +394,23 @@ public sealed partial class HostTests
             UserLifecycleTestSupport.AttemptAsync(() => directeurTwo.SetUserDisabledAsync(1, new SetUserDisabledRequest(true, revisionOfOne), "w4auth-disable-one")));
         UserAdminDto disabled = Assert.Single(outcomes, outcome => outcome.Value is not null).Value!;
         Pencil2ApiException loser = Assert.Single(outcomes, outcome => outcome.Error is not null).Error!;
-        Assert.NotEqual(HttpStatusCode.InternalServerError, loser.StatusCode);
+        // Wave-11 strengthening (was W-3): exact loser contract (see
+        // HostTests.Wave3 twin). "Not 500" accepted any refusal reason.
+        Assert.Contains(
+            (loser.StatusCode, loser.ErrorCode),
+            new[]
+            {
+                (HttpStatusCode.Unauthorized, "ACCOUNT_DISABLED"),
+                (HttpStatusCode.Forbidden, "FORBIDDEN"),
+            });
 
         Pencil2HttpPilotClient removed = disabled.Id == 1 ? directeurOne : directeurTwo;
         Pencil2HttpPilotClient survivor = disabled.Id == 1 ? directeurTwo : directeurOne;
         long survivorId = disabled.Id == 1 ? 2L : 1L;
 
-        await Assert.ThrowsAsync<Pencil2ApiException>(() => removed.GetMeAsync());
+        Pencil2ApiException removedError =
+            await Assert.ThrowsAsync<Pencil2ApiException>(() => removed.GetMeAsync());
+        Assert.Equal(HttpStatusCode.Unauthorized, removedError.StatusCode);
         Assert.Equal(db.IdA, (await survivor.GetMeAsync()).School?.TenantId);
         Assert.Equal(1L, await W4AuthActiveDirectorsAsync(db.AdminA));
         Assert.Equal(2L, await W4AuthActiveDirectorsAsync(db.AdminB));
@@ -400,8 +418,13 @@ public sealed partial class HostTests
         Assert.Equal(db.IdB, (await controlBTwo.GetMeAsync()).School?.TenantId);
 
         long survivorRevision = (await survivor.GetUserByIdAsync(survivorId))!.Revision;
-        await Assert.ThrowsAsync<Pencil2ApiException>(() =>
+        // Wave-11 strengthening: the sequential self-disable retry is refused
+        // by the store self-disable check (422 SELF_DISABLE) before the
+        // last-directeur guard — pin it instead of any-exception.
+        Pencil2ApiException selfDisable = await Assert.ThrowsAsync<Pencil2ApiException>(() =>
             survivor.SetUserDisabledAsync(survivorId, new SetUserDisabledRequest(true, survivorRevision), "w4auth-disable-self"));
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, selfDisable.StatusCode);
+        Assert.Equal(UserAdminException.SelfDisableCode, selfDisable.ErrorCode);
         Assert.Equal(1L, await W4AuthActiveDirectorsAsync(db.AdminA));
     });
 

@@ -811,6 +811,12 @@
   <data name="Pilot.FirstSetup.TeamRoleInvalid" xml:space="preserve"><value>اختر دوراً من أدوار فريق العمل: الناظر أو الحارس العام أو المختص.</value></data>
   <data name="Pilot.FirstSetup.SaveRejected" xml:space="preserve"><value>تعذر حفظ تقدم الإعداد لهذه المؤسسة.</value></data>
   <data name="Pilot.FirstSetup.SaveUnavailable" xml:space="preserve"><value>تعذر حفظ تقدم الإعداد. أعد المحاولة.</value></data>
+  <data name="Pilot.FirstSetup.SaveConflict" xml:space="preserve"><value>تغيّر تقدم الإعداد من مصدر آخر قبل الحفظ. لم يُحفظ تعديلك بعد، لكنه ما يزال على الشاشة كما أدخلته. استأنف التقدم المحفوظ أولاً ثم أعد إدخال تعديلك.</value></data>
+  <data name="Pilot.FirstSetup.PreviewUnavailable" xml:space="preserve"><value>تعذر الاتصال بالخادم للتحقق من رمز الدعوة. لم تُرفض الدعوة؛ تحقق من الاتصال ثم أعد المحاولة.</value></data>
+  <data name="Pilot.FirstSetup.ResumeUnavailable" xml:space="preserve"><value>تعذر الاتصال بالخادم لاستئناف التقدم المحفوظ. لم يُفقد شيء ولم يُرفض؛ تحقق من الاتصال ثم أعد المحاولة.</value></data>
+  <data name="Pilot.FirstSetup.Busy" xml:space="preserve"><value>جارٍ تنفيذ العملية…</value></data>
+  <data name="Pilot.FirstSetup.ExpiresAt" xml:space="preserve"><value>تنتهي صلاحية رمز الدعوة في:</value></data>
+  <data name="Pilot.ChangePasswordHeading" xml:space="preserve"><value>تغيير كلمة المرور</value></data>
   <data name="Pilot.FirstSetup.Disabled" xml:space="preserve"><value>إعداد المؤسسة الجديدة غير مفعّل في هذا الإصدار.</value></data>
   <data name="Pilot.FirstSetup.PreviewRejected" xml:space="preserve"><value>رمز الدعوة غير صالح أو منتهٍ، أو المؤسسة غير مطابقة. تحقق من الرمزين وحاول مجدداً.</value></data>
   <data name="Pilot.FirstSetup.ActivationRejected" xml:space="preserve"><value>تعذر تفعيل المؤسسة بهذه البيانات. تحقق من رمز الدعوة واسم المستخدم وكلمة المرور وحاول مجدداً.</value></data>

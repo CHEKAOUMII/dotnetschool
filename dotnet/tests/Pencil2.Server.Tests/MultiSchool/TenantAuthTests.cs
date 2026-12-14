@@ -447,10 +447,18 @@ public sealed class TenantAuthTests(Xunit.Abstractions.ITestOutputHelper output)
             new ChangePasswordRequest("temp-second", TempPassword, "WinnerTwo#2026") { PasswordChangeReference = referenceSecond });
         HttpResponseMessage[] attempts = await Task.WhenAll(attempt1, attempt2);
         Assert.Single(attempts, response => response.StatusCode == HttpStatusCode.OK);
-        Assert.All(attempts.Where(response => response.StatusCode != HttpStatusCode.OK),
-            response => Assert.True(
-                response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Conflict,
-                $"Losing attempt returned {response.StatusCode}."));
+        // Wave-11 strengthening (was W-6): pin the exact loser contract. The
+        // loser either loses the one-use reference consume
+        // (400 PASSWORD_CHANGE_REFERENCE_INVALID) or authenticates after the
+        // winner already changed the password (401 INVALID_CREDENTIALS).
+        HttpResponseMessage loser = Assert.Single(attempts, response => response.StatusCode != HttpStatusCode.OK);
+        Assert.Contains(
+            (loser.StatusCode, (await ReadErrorAsync(loser)).Code),
+            new[]
+            {
+                (HttpStatusCode.BadRequest, "PASSWORD_CHANGE_REFERENCE_INVALID"),
+                (HttpStatusCode.Unauthorized, "INVALID_CREDENTIALS"),
+            });
         foreach (HttpResponseMessage attempt in attempts)
         {
             attempt.Dispose();
@@ -461,9 +469,10 @@ public sealed class TenantAuthTests(Xunit.Abstractions.ITestOutputHelper output)
         Assert.Equal(HttpStatusCode.Unauthorized, tempLogin);
         (HttpStatusCode winnerOne, _, _) = await LoginAsync(http, CodeA, "temp-second", "WinnerOne#2026");
         (HttpStatusCode winnerTwo, _, _) = await LoginAsync(http, CodeA, "temp-second", "WinnerTwo#2026");
-        Assert.True(
-            (winnerOne == HttpStatusCode.OK) ^ (winnerTwo == HttpStatusCode.OK),
-            $"Exactly one new password must work (one={winnerOne}, two={winnerTwo}).");
+        // Wave-11 strengthening (was W-5): the loser is exactly 401, never a
+        // 500/404 counted as "the other password lost".
+        Assert.Equal(1, new[] { winnerOne, winnerTwo }.Count(status => status == HttpStatusCode.OK));
+        Assert.Equal(1, new[] { winnerOne, winnerTwo }.Count(status => status == HttpStatusCode.Unauthorized));
     }
 
     [PostgreSql19Fact]
@@ -568,10 +577,20 @@ public sealed class TenantAuthTests(Xunit.Abstractions.ITestOutputHelper output)
         HttpResponseMessage[] responses = await Task.WhenAll(disableTwo, disableOne);
 
         Assert.Single(responses, response => response.StatusCode == HttpStatusCode.OK);
-        Assert.All(responses.Where(response => response.StatusCode != HttpStatusCode.OK),
-            response => Assert.True(
-                response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.UnprocessableEntity,
-                $"Losing attempt returned {response.StatusCode}."));
+        // Wave-11 strengthening (was W-7/T07): the losing directeur's account
+        // was disabled by the winner, so the loser is refused exactly as
+        // 401 ACCOUNT_DISABLED (session live check) or 403 FORBIDDEN
+        // (endpoint actor re-read under the account lock). LAST_DIRECTEUR
+        // cannot be the race loser: RequireActiveDirecteurAsync runs before
+        // the last-directeur guard in EfUserAdminStore.ChangeAsync.
+        HttpResponseMessage disableLoser = Assert.Single(responses, response => response.StatusCode != HttpStatusCode.OK);
+        Assert.Contains(
+            (disableLoser.StatusCode, (await ReadErrorAsync(disableLoser)).Code),
+            new[]
+            {
+                (HttpStatusCode.Unauthorized, "ACCOUNT_DISABLED"),
+                (HttpStatusCode.Forbidden, "FORBIDDEN"),
+            });
         foreach (HttpResponseMessage response in responses)
         {
             response.Dispose();

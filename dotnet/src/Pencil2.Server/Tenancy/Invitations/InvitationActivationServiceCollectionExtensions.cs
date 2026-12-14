@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Npgsql;
 using Pencil2.Application.Auth;
+using Pencil2.Contracts;
 using Pencil2.Infrastructure.Auth;
 using Pencil2.Server.Tenancy.Routing;
 
@@ -46,18 +47,61 @@ public static class InvitationActivationServiceCollectionExtensions
         services.TryAddSingleton<TimeProvider>(_ => TimeProvider.System);
         services.AddSingleton(sp => NpgsqlDataSource.Create(registryActivationConnectionString));
         services.AddSingleton<IInvitationTenantDestinationResolver>(sp =>
-            new LimitedInvitationDestinationResolver(
-                sp.GetRequiredService<NpgsqlDataSource>(),
-                sp.GetRequiredService<ITenantCredentialResolver>(),
-                schoolDatabaseVerifiedEmptyProvider));
+            // Wave-11 fail-closed (agent-2 G-11-2-04): without a composed
+            // credential resolver the limited resolver cannot verify any
+            // school destination. Resolve "nowhere" instead of throwing on
+            // first use (which surfaced as HTTP 500); consumers already map
+            // a null destination to 503.
+            sp.GetService<ITenantCredentialResolver>() is { } credentials
+                ? new LimitedInvitationDestinationResolver(
+                    sp.GetRequiredService<NpgsqlDataSource>(),
+                    credentials,
+                    schoolDatabaseVerifiedEmptyProvider)
+                : new FailingInvitationDestinationResolver());
         services.AddSingleton<IInvitationActivationPort>(sp =>
-            new InvitationActivationPortAdapter(
-                sp.GetRequiredService<IInvitationTenantDestinationResolver>(),
-                sp.GetRequiredService<NpgsqlDataSource>(),
-                sp.GetRequiredService<IPasswordHasher>(),
-                sp.GetRequiredService<TimeProvider>(),
-                actor,
-                reason));
+            // Same gate for the activation port: absent resolver => the
+            // unavailable port (endpoints map it to documented 503), never a
+            // DI construction failure leaking as 500.
+            sp.GetService<ITenantCredentialResolver>() is null
+                ? new UnavailableInvitationActivationPort()
+                : (IInvitationActivationPort)new InvitationActivationPortAdapter(
+                    sp.GetRequiredService<IInvitationTenantDestinationResolver>(),
+                    sp.GetRequiredService<NpgsqlDataSource>(),
+                    sp.GetRequiredService<IPasswordHasher>(),
+                    sp.GetRequiredService<TimeProvider>(),
+                    actor,
+                    reason));
         return services;
     }
+}
+
+/// <summary>Fail-closed marker: invitation activation was composed without a
+/// tenant credential resolver, so no school destination can be proven.</summary>
+internal sealed class InvitationActivationUnavailableException : InvalidOperationException
+{
+    public InvitationActivationUnavailableException()
+        : base("Invitation activation is not composed (no tenant credential resolver).")
+    {
+    }
+}
+
+/// <summary>Destination resolver that proves nothing; callers fail closed.</summary>
+internal sealed class FailingInvitationDestinationResolver : IInvitationTenantDestinationResolver
+{
+    public Task<InvitationTenantDestination?> ResolveAsync(
+        string normalizedLoginCode, CancellationToken ct) =>
+        Task.FromResult<InvitationTenantDestination?>(null);
+}
+
+/// <summary>Port placeholder used when no credential resolver is composed;
+/// the HTTP endpoints translate the marker exception to 503.</summary>
+internal sealed class UnavailableInvitationActivationPort : IInvitationActivationPort
+{
+    public Task<InvitationPreviewResponse?> PreviewAsync(
+        string normalizedLoginCode, string invitationToken, CancellationToken ct) =>
+        Task.FromException<InvitationPreviewResponse?>(new InvitationActivationUnavailableException());
+
+    public Task<InvitationActivationResponse?> ActivateAsync(
+        string normalizedLoginCode, InvitationActivationRequest request, CancellationToken ct) =>
+        Task.FromException<InvitationActivationResponse?>(new InvitationActivationUnavailableException());
 }
