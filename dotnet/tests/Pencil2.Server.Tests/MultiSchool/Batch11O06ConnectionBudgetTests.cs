@@ -124,6 +124,13 @@ public sealed class Batch11O06ConnectionBudgetTests(ITestOutputHelper output)
                 var burst = await Task.WhenAll(burstA.Concat<Task<(Batch11WorkerSession? Session, Batch11OpSample Sample)>>(
                     burstB.Select(t => t)));
                 var loginSamples = burst.Select(static x => x.Sample).ToList();
+                // Wave-8 coordinator diagnostic: surface per-login failure kinds
+                // in test output (previously only the aggregate count was visible).
+                foreach (Batch11OpSample sample in loginSamples)
+                {
+                    output.WriteLine($"login sample school={sample.School} success={sample.Success} kind={sample.ErrorKind} ms={sample.DurationMs:F0}");
+                }
+
                 sessions.AddRange(burst.Select(static x => x.Session).OfType<Batch11WorkerSession>());
 
                 Assert.Equal(workersPerSchool * 2, sessions.Count);
@@ -404,13 +411,13 @@ public sealed class Batch11O06ConnectionBudgetTests(ITestOutputHelper output)
     /// operational EF contexts of an operation because both tenant factories
     /// resolve the same <see cref="TenantDestination"/> from
     /// <see cref="TenantOperationScope"/> and pass
-    /// <c>UseNpgsql(destination.DataSource)</c>. The router builds that source
-    /// fresh per operation from the CURRENT credential version (hard cap
-    /// MaxPoolSize=min(4, configured)), the operation owner disposes it at the
-    /// end of the request/tick (HTTP: TenantOperations.RunAsync; watch tick:
-    /// TenantOfficeWatchGate), and rotation is picked up by the NEXT resolve.
-    /// There is intentionally no cross-request source cache to evict — what
-    /// this test proves is: sharing within an operation, pool-wait behaviour at
+    /// <c>UseNpgsql(destination.DataSource)</c>. Since the wave-8 O06 fix the
+    /// router builds that source once per route fingerprint from the CURRENT
+    /// credential version (pooling respected from the credential string, MaxPoolSize=clamp(1,8) when pooling), caches
+    /// it router-side (<see cref="TenantDestination.IsSharedSource"/>), and
+    /// callers must not dispose it; rotation is fenced and disposed by the
+    /// router on the NEXT resolve whose fingerprint changed. What this test
+    /// proves is: sharing within an operation, pool-wait behaviour at
     /// the budget-5 ceiling, drain to zero backends after disposal, and that a
     /// credential-version bump (new password) plus a destination change are
     /// honoured/refused by the next resolve while the old source is disposed.
@@ -490,6 +497,9 @@ public sealed class Batch11O06ConnectionBudgetTests(ITestOutputHelper output)
             await using var connection = await first.DataSource.OpenConnectionAsync(ct);
         });
         Assert.Equal(db.SchoolADatabaseName, await CurrentDatabaseAsync(second, ct));
+        Assert.True(second.IsSharedSource);
+        // Test teardown only: release the router-cached pool so the drain
+        // assertion below can observe zero backends. The router is not used again.
         await second.DataSource.DisposeAsync();
 
         // --- Pool ceiling at the budget-5 starting point: the 6th borrow waits. ---
@@ -505,7 +515,7 @@ public sealed class Batch11O06ConnectionBudgetTests(ITestOutputHelper output)
             LabOnly = "Synthetic role password rotation on the lab cluster only.",
             PoolWaitForSixthBorrowMs = Math.Round(poolWaitMs, 1),
             PoolCeilingTested = Batch11O06Thresholds.BudgetPerSchoolStart,
-            RouterPoolCapNote = "TenantRouter caps each per-operation source at MaxPoolSize=min(4, configured); the direct-source wait above uses the spec budget of 5 to measure borrow behaviour at the ceiling.",
+            RouterPoolCapNote = "TenantRouter caps each fingerprint-shared source at MaxPoolSize=clamp(1,8) and RESPECTS the credential string's pooling flag (wave-8 O06 fix; coordinator stopped forcing pooling after solo O06 evidence of shared-pool starvation/peak inflation, credential attempts use fresh sources); the direct-source wait above uses the spec budget of 5 to measure borrow behaviour at the ceiling.",
         };
         output.WriteLine(Batch11O06Harness.WriteReport("shared-source", report));
     }

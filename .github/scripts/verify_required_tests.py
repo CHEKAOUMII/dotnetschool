@@ -117,6 +117,25 @@ DEFAULT_REQUIRED_TESTS = (
     "Pencil2.Migrator.Tests.SchoolFleetRunnerTests.O09RollbackWindowStopsBatchBeforeReserveIsConsumed",
     "Pencil2.Infrastructure.Tests.PostgreSql.PostgresMigrationTests.BlankInstallMigratesEmptyDatabaseToLatestWithHistoryAndConstraints",
     "Pencil2.Infrastructure.Tests.PostgreSql.PostgresMigrationTests.RepeatMigrationRunAtLatestIsNoOp",
+    # Wave-8 independent contract/regression set (pure; server TRX).
+    f"{SCHOOL}.Wave8ContractRegressionTests.StoredGraceWithoutGraceEndFailsClosedInBothLayers",
+    f"{SCHOOL}.Wave8ContractRegressionTests.DatelessContractFailsClosedGateOn",
+    f"{SCHOOL}.Wave8ContractRegressionTests.ForeignTenantSubscriptionNeverGovernsGateOnButGateOffParityHolds",
+    f"{SCHOOL}.Wave8ContractRegressionTests.DerivedExpiredIsReadOnlyAndNeverDeletesData",
+    f"{SCHOOL}.Wave8ContractRegressionTests.UndefinedOperationalStateDeniesInBothGatePositions",
+    f"{SCHOOL}.Wave8ContractRegressionTests.DecisionTextNeverCarriesTenantOrSecretMaterial",
+    f"{SCHOOL}.Wave8ContractRegressionTests.InvitationResponsesCarryNoSecretShapedMember",
+    f"{SCHOOL}.Wave8ContractRegressionTests.InvitationOptionsDefaultToDisabled",
+    f"{SCHOOL}.Wave8RecoveryStaticTests.PitrScriptIsProbeOnlySimulationAndRejectsOperationalAcceptanceClaims",
+    f"{SCHOOL}.Wave8RecoveryStaticTests.EncryptedRoundtripScriptRejectsCorruptionAndStaysLoopbackOnly",
+    f"{SCHOOL}.Wave8RecoveryStaticTests.BackupScriptStreamsAgeEncryptionInsideMoroccoWithRetention",
+    f"{SCHOOL}.Wave8RecoveryStaticTests.WalChainCheckerIsReadOnlyEvidenceValidation",
+    f"{SCHOOL}.Wave8RecoveryStaticTests.Batch11LabHelpersFailExplicitlyWhenAgeOrPgToolsAreMissing",
+    f"{SCHOOL}.Wave8RecoveryStaticTests.CiExcludesAgeAndPgToolDependentLabsByName",
+    # Wave-8 migrator invitation-schema contracts (pure; provisioning TRX).
+    "Pencil2.Migrator.Tests.Wave8InvitationContractTests.MigrationStoresOnlyFingerprintsWithLifetimeAndUniquenessGuards",
+    "Pencil2.Migrator.Tests.Wave8InvitationContractTests.MigrationHeaderKeepsFeatureDisabledAndLifetimeUnapproved",
+    "Pencil2.Migrator.Tests.Wave8InvitationContractTests.StoreEmbeddedSchemaMatchesMigrationContract",
 )
 
 

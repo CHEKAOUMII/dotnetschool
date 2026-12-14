@@ -15,28 +15,46 @@ namespace Pencil2.App.Startup;
 public partial class FirstSetupWizardWindow : Window, IDisposable
 {
     private readonly FirstSetupWizardViewModel _viewModel;
+    private readonly Guid? _resumeTenantId;
+    private readonly string? _resumeLoginCode;
     private bool _disposed;
 
-    public FirstSetupWizardWindow(FirstSetupWizardViewModel viewModel)
+    public FirstSetupWizardWindow(
+        FirstSetupWizardViewModel viewModel,
+        Guid? resumeTenantId = null,
+        string? resumeLoginCode = null)
     {
         ArgumentNullException.ThrowIfNull(viewModel);
         InitializeComponent();
         _viewModel = viewModel;
+        _resumeTenantId = resumeTenantId;
+        _resumeLoginCode = resumeLoginCode;
         DataContext = _viewModel;
         _viewModel.PropertyChanged += OnViewModelChanged;
         LoginCodeBox.Text = _viewModel.LoginCodeInput;
-        Loaded += (_, _) => LoginCodeBox.Focus();
+        Loaded += OnWindowLoadedAsync;
         Closed += (_, _) => Dispose();
     }
 
-    /// <summary>Coordinator convenience constructor: builds the view-model from the gateway/store seams.</summary>
+    /// <summary>
+    /// Coordinator convenience constructor: builds the view-model from the
+    /// gateway/store seams. When a resume identity is supplied (the login
+    /// snapshot's tenant id + login code), the window resumes that school's
+    /// stored progress on open; a missing or foreign progress surfaces the
+    /// view-model's uniform Arabic rejection and leaves the verify step.
+    /// </summary>
     public FirstSetupWizardWindow(
         IFirstSetupGateway gateway,
         IFirstSetupProgressStore progressStore,
         ICommandErrorSink errors,
         FirstSetupWizardOptions? options = null,
-        ILocalizer? localizer = null)
-        : this(new FirstSetupWizardViewModel(gateway, progressStore, errors, options, localizer))
+        ILocalizer? localizer = null,
+        Guid? resumeTenantId = null,
+        string? resumeLoginCode = null)
+        : this(
+            new FirstSetupWizardViewModel(gateway, progressStore, errors, options, localizer),
+            resumeTenantId,
+            resumeLoginCode)
     {
     }
 
@@ -54,6 +72,26 @@ public partial class FirstSetupWizardWindow : Window, IDisposable
         _viewModel.PropertyChanged -= OnViewModelChanged;
         _viewModel.Dispose();
         GC.SuppressFinalize(this);
+    }
+
+    private async void OnWindowLoadedAsync(object sender, RoutedEventArgs e)
+    {
+        if (_resumeTenantId is { } tenantId && !string.IsNullOrWhiteSpace(_resumeLoginCode))
+        {
+            try
+            {
+                await _viewModel.ResumeAsync(tenantId, _resumeLoginCode);
+            }
+            catch (OperationCanceledException)
+            {
+                // Window closed while resuming: the view-model discards the reply.
+            }
+        }
+
+        if (_viewModel.IsVerifyStep)
+        {
+            LoginCodeBox.Focus();
+        }
     }
 
     private void OnViewModelChanged(object? sender, PropertyChangedEventArgs e)

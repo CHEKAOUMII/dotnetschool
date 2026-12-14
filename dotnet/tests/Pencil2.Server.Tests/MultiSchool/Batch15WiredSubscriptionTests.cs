@@ -1,7 +1,9 @@
+using System.Buffers.Binary;
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Security.Cryptography;
 using System.Text;
 using Npgsql;
 using NpgsqlTypes;
@@ -633,6 +635,426 @@ public sealed class Batch15WiredSubscriptionTests(
             TenantOperationalState.Active, record, GraceEnd, isWrite: true, gateEnabled: true).Allowed);
         Assert.True(SubscriptionEnforcement.Decide(
             TenantOperationalState.Active, record, GraceEnd, isWrite: false, gateEnabled: true).Allowed);
+    }
+
+    // ------------------------------------------- wave-8 write gate / panel MFA
+
+    private static SubscriptionWritePathEntry InventoryEntry(string file, string route, string handler) =>
+        SubscriptionWritePathInventory.Entries.Single(e =>
+            e.EndpointFile == file && e.RouteTemplate == route && e.HandlerName == handler);
+
+    [Fact]
+    public void Wave8InventoryCoversEveryWriteVerbRouteExactlyOnceWithExpectedKindCounts()
+    {
+        IReadOnlyList<SubscriptionWritePathEntry> entries = SubscriptionWritePathInventory.Entries;
+
+        // 124 POST/PUT/DELETE/PATCH mappings scanned across Endpoints/*.cs.
+        Assert.Equal(124, entries.Count);
+        Assert.Equal(124, entries.Distinct().Count());
+
+        Assert.Equal(97, entries.Count(e => e.Kind == SubscriptionWritePathKind.BusinessWrite));
+        Assert.Equal(2, entries.Count(e => e.Kind == SubscriptionWritePathKind.ImportPreview));
+        Assert.Equal(1, entries.Count(e => e.Kind == SubscriptionWritePathKind.SideEffectRead));
+        Assert.Equal(19, entries.Count(e => e.Kind == SubscriptionWritePathKind.ReadQuery));
+        Assert.Equal(3, entries.Count(e => e.Kind == SubscriptionWritePathKind.Authentication));
+        Assert.Equal(2, entries.Count(e => e.Kind == SubscriptionWritePathKind.AuditContinuation));
+        Assert.Equal(100, SubscriptionWritePathInventory.WriteGatedEntries.Count());
+
+        // Sensitive commits and staged previews are write-gated.
+        Assert.True(InventoryEntry("ImportCenterEndpoints.cs", "/commit", "CommitAsync").IsWriteGated);
+        Assert.True(InventoryEntry("ImportCenterEndpoints.cs", "/preview", "PreviewAsync").IsWriteGated);
+        Assert.True(InventoryEntry("MassarRosterPreviewEndpoints.cs", "/preview", "PreviewAsync").IsWriteGated);
+        Assert.Equal(SubscriptionWritePathKind.ImportPreview,
+            InventoryEntry("ImportCenterEndpoints.cs", "/preview", "PreviewAsync").Kind);
+
+        // Side-effect read: preparing a confirmed correction mutates state.
+        Assert.Equal(SubscriptionWritePathKind.SideEffectRead,
+            InventoryEntry("DailyAbsencesEndpoints.cs", "/corrections/prepare", "PrepareCorrection").Kind);
+
+        // POST-as-read queries are not write-gated.
+        Assert.False(InventoryEntry("GradeStoreEndpoints.cs", "/list", "ListAsync").IsWriteGated);
+        Assert.False(InventoryEntry("RosterEndpoints.cs", "/search", "SearchStudentsAsync").IsWriteGated);
+        Assert.False(InventoryEntry("TimetableRedistributionEndpoints.cs", "/grade-impact", "EvaluateGradeImpactAsync").IsWriteGated);
+        Assert.False(InventoryEntry("StudentManagementEndpoints.cs", "/status/query", "QueryStatusAsync").IsWriteGated);
+
+        // Authentication and audit continuations stay available read-only.
+        Assert.False(InventoryEntry("AuthEndpoints.cs", "/login", "LoginAsync").IsWriteGated);
+        Assert.False(InventoryEntry("AuthEndpoints.cs", "/change-password", "ChangePasswordAsync").IsWriteGated);
+        Assert.False(InventoryEntry("StudentAccessOutputEndpoints.cs", "/api/v1/students/access-codes/output-audit", "RecordAsync").IsWriteGated);
+        Assert.False(InventoryEntry("TimetableAndImportExtrasEndpoints.cs", "/audit", "RecordAuditAsync").IsWriteGated);
+    }
+
+    [Fact]
+    public async Task Wave8WriteGateOffNeverQueriesStore()
+    {
+        // Offline datasource (nothing listening): gate off must not open it.
+        await using NpgsqlDataSource offline = new NpgsqlDataSourceBuilder(
+            "Host=127.0.0.1;Port=1;Database=postgres;Username=postgres").Build();
+        SubscriptionWriteGate gate = new(new RegistrySubscriptionStore(offline), TimeProvider.System, gateEnabled: false);
+
+        SubscriptionEnforcementDecision allowed = await gate.RequireWriteAllowedAsync(TenantA, TenantOperationalState.Active);
+        Assert.True(allowed.Allowed);
+        Assert.False(allowed.GateEnabled);
+
+        SubscriptionWriteDeniedException denied = await Assert.ThrowsAsync<SubscriptionWriteDeniedException>(
+            () => gate.RequireWriteAllowedAsync(TenantA, TenantOperationalState.Suspended));
+        Assert.Equal(SubscriptionEnforcement.GateDisabledOperationalInactiveCode, denied.ReasonCode);
+    }
+
+    private static string MakePasswordHash(string password)
+    {
+        byte[] salt = RandomNumberGenerator.GetBytes(16);
+        Span<byte> hash = stackalloc byte[32];
+        Rfc2898DeriveBytes.Pbkdf2(password.AsSpan(), salt, hash, 600_000, HashAlgorithmName.SHA256);
+        return Convert.ToBase64String(salt) + "." + Convert.ToBase64String(hash);
+    }
+
+    private static string TotpCode(string base32Secret, DateTimeOffset now)
+    {
+        const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+        byte[] key = new byte[20];
+        int buffer = 0;
+        int bufferedBits = 0;
+        int output = 0;
+        foreach (char digit in base32Secret)
+        {
+            int value = alphabet.IndexOf(digit);
+            buffer = (buffer << 5) | value;
+            bufferedBits += 5;
+            if (bufferedBits >= 8)
+            {
+                bufferedBits -= 8;
+                key[output++] = (byte)(buffer >> bufferedBits);
+                buffer &= (1 << bufferedBits) - 1;
+            }
+        }
+
+        Span<byte> counter = stackalloc byte[8];
+        Span<byte> digest = stackalloc byte[20];
+        long step = now.ToUnixTimeSeconds() / 30;
+        BinaryPrimitives.WriteInt64BigEndian(counter, step);
+#pragma warning disable CA5350
+        HMACSHA1.HashData(key, counter, digest);
+#pragma warning restore CA5350
+        int offset = digest[^1] & 0x0f;
+        int codeValue = (BinaryPrimitives.ReadInt32BigEndian(digest[offset..]) & int.MaxValue) % 1_000_000;
+        return codeValue.ToString("D6", CultureInfo.InvariantCulture);
+    }
+
+    private static (PlatformOperatorMfaService Service, string PasswordA, string SecretA, string PasswordB, string SecretB)
+        MakeMfaService(bool enabled, TimeSpan? sessionLifetime = null)
+    {
+        const string secretA = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+        const string secretB = "ZYXWVUTSRQPONMLKJIHGFEDCBA765432";
+        string passwordA = "synthetic-operator-a-password";
+        string passwordB = "synthetic-operator-b-password";
+        var store = new InMemoryPlatformOperatorCredentialStore();
+        store.Add(new PlatformOperatorCredentialMaterial(OperatorId, "operator-a", MakePasswordHash(passwordA), secretA, Enabled: true));
+        store.Add(new PlatformOperatorCredentialMaterial(
+            Guid.Parse("55555555-5555-5555-5555-555555555555"), "operator-b", MakePasswordHash(passwordB), secretB, Enabled: true));
+        var options = new PlatformOperatorMfaOptions
+        {
+            Enabled = enabled,
+            SessionLifetime = sessionLifetime ?? TimeSpan.FromMinutes(15),
+        };
+        return (new PlatformOperatorMfaService(store, TimeProvider.System, options), passwordA, secretA, passwordB, secretB);
+    }
+
+    [Fact]
+    public void Wave8MfaDisabledByDefaultDeniesEvenValidCredentials()
+    {
+        (PlatformOperatorMfaService disabled, string passwordA, string secretA, _, _) = MakeMfaService(enabled: false);
+        Assert.False(disabled.Enabled);
+        Assert.Null(disabled.Authenticate("operator-a", passwordA, TotpCode(secretA, DateTimeOffset.UtcNow)));
+
+        // The parameterless options object is disabled by definition.
+        Assert.False(new PlatformOperatorMfaOptions().Enabled);
+        Assert.False(new PlatformPanelOptions().Enabled);
+    }
+
+    [Fact]
+    public void Wave8MfaIsPerOperatorWithReplayProtectionAndNoSharedToken()
+    {
+        (PlatformOperatorMfaService mfa, string passwordA, string secretA, string passwordB, string secretB) =
+            MakeMfaService(enabled: true);
+        Guid operatorB = Guid.Parse("55555555-5555-5555-5555-555555555555");
+        string codeA = TotpCode(secretA, DateTimeOffset.UtcNow);
+
+        // Wrong password and unknown operator are indistinguishable failures.
+        Assert.Null(mfa.Authenticate("operator-a", "wrong-password", codeA));
+        Assert.Null(mfa.Authenticate("operator-unknown", passwordA, codeA));
+        Assert.Null(mfa.Authenticate("operator-a", passwordA, "000000"));
+
+        PlatformOperatorSession? sessionA = mfa.Authenticate("operator-a", passwordA, codeA);
+        Assert.NotNull(sessionA);
+        Assert.Equal(OperatorId, sessionA.OperatorId);
+        Assert.True(mfa.IsAuthenticated(OperatorId, sessionA.Token));
+        Assert.True(mfa.TryGetOperatorId(sessionA.Token, out Guid resolvedA));
+        Assert.Equal(OperatorId, resolvedA);
+
+        // Replay of the same TOTP code is rejected (monotonic step), even
+        // with the correct password.
+        Assert.Null(mfa.Authenticate("operator-a", passwordA, codeA));
+
+        // Operator B is fully independent: its code works, its session does
+        // not authenticate as A and vice versa, and revoking A leaves B live.
+        PlatformOperatorSession? sessionB = mfa.Authenticate("operator-b", passwordB, TotpCode(secretB, DateTimeOffset.UtcNow));
+        Assert.NotNull(sessionB);
+        Assert.False(mfa.IsAuthenticated(OperatorId, sessionB.Token));
+        Assert.False(mfa.IsAuthenticated(operatorB, sessionA.Token));
+
+        mfa.Revoke(OperatorId, sessionA.Token);
+        Assert.False(mfa.IsAuthenticated(OperatorId, sessionA.Token));
+        Assert.False(mfa.TryGetOperatorId(sessionA!.Token, out _));
+        Assert.True(mfa.IsAuthenticated(operatorB, sessionB.Token));
+    }
+
+    [Fact]
+    public void Wave8MfaExpiredSessionIsRejected()
+    {
+        (PlatformOperatorMfaService mfa, string passwordA, string secretA, _, _) =
+            MakeMfaService(enabled: true, sessionLifetime: TimeSpan.Zero);
+
+        PlatformOperatorSession? session = mfa.Authenticate("operator-a", passwordA, TotpCode(secretA, DateTimeOffset.UtcNow));
+        Assert.NotNull(session);
+        Assert.False(mfa.IsAuthenticated(OperatorId, session.Token));
+        Assert.False(mfa.TryGetOperatorId(session.Token, out _));
+    }
+
+    [Fact]
+    public async Task Wave8PanelWithoutLiveOperatorSessionIsDeniedBeforeStoreAccess()
+    {
+        await using NpgsqlDataSource offline = new NpgsqlDataSourceBuilder(
+            "Host=127.0.0.1;Port=1;Database=postgres;Username=postgres").Build();
+        RegistrySubscriptionStore store = new(offline);
+        PlatformAdminService admin = new(store);
+        (PlatformOperatorMfaService mfa, string passwordA, string secretA, _, _) = MakeMfaService(enabled: true);
+        PlatformOperatorSession? session = mfa.Authenticate("operator-a", passwordA, TotpCode(secretA, DateTimeOffset.UtcNow));
+        Assert.NotNull(session);
+
+        // Panel disabled: even a live MFA session is refused.
+        PlatformPanelService disabledPanel = new(store, admin, mfa, TimeProvider.System, panelEnabled: false);
+        await Assert.ThrowsAsync<PlatformPanelAccessDeniedException>(() =>
+            disabledPanel.RenewAsync(OperatorId, session!.Token, TenantA, Guid.NewGuid(),
+                PeriodStart, PeriodEnd, GraceEnd, RetentionEnd, "synthetic"));
+
+        // Panel enabled but no / bogus / foreign-operator token: refused
+        // before the (offline) store could ever be opened.
+        PlatformPanelService panel = new(store, admin, mfa, TimeProvider.System, panelEnabled: true);
+        await Assert.ThrowsAsync<PlatformPanelAccessDeniedException>(() =>
+            panel.RenewAsync(OperatorId, null, TenantA, Guid.NewGuid(),
+                PeriodStart, PeriodEnd, GraceEnd, RetentionEnd, "synthetic"));
+        await Assert.ThrowsAsync<PlatformPanelAccessDeniedException>(() =>
+            panel.SuspendSubscriptionAsync(OperatorId, "bogus-token", TenantA, Guid.NewGuid(), "synthetic"));
+        await Assert.ThrowsAsync<PlatformPanelAccessDeniedException>(() =>
+            panel.GetSubscriptionViewAsync(
+                Guid.Parse("55555555-5555-5555-5555-555555555555"), session!.Token, TenantA, TenantOperationalState.Active));
+        await Assert.ThrowsAsync<PlatformPanelAccessDeniedException>(() =>
+            panel.ExtendAsync(OperatorId, null, TenantA, Guid.NewGuid(),
+                PeriodStart, PeriodEnd, GraceEnd, RetentionEnd, "synthetic"));
+    }
+
+    [MultiSchoolPostgreSqlFact]
+    public async Task Wave8WriteGateEnforcesRepresentativePathsOnScram()
+    {
+        MultiSchoolFixture db = await cluster.GetAsync();
+        await ApplyMigrationAsync(db);
+        Guid tenantId = await InsertTenantAsync(db.RegistryAdmin, "Active", "B15W8G");
+
+        await using NpgsqlDataSource source = new NpgsqlDataSourceBuilder(db.RegistryAdmin).Build();
+        RegistrySubscriptionStore store = new(source);
+        PlatformAdminService service = new(store);
+        SubscriptionWriteGate gate = new(store, TimeProvider.System, gateEnabled: true);
+
+        // Guarded-write evidence: the delegate runs only past the gate.
+        int guardedWrites = 0;
+        async Task GuardedWriteAsync(TenantOperationalState operational)
+        {
+            await gate.RequireWriteAllowedAsync(tenantId, operational);
+            guardedWrites++;
+        }
+
+        // Missing subscription: fail closed for writes and reads (gate on).
+        SubscriptionWriteDeniedException missing = await Assert.ThrowsAsync<SubscriptionWriteDeniedException>(
+            () => GuardedWriteAsync(TenantOperationalState.Active));
+        Assert.Equal(SubscriptionEnforcement.SubscriptionMissingCode, missing.ReasonCode);
+        Assert.Equal(0, guardedWrites);
+        await Assert.ThrowsAsync<SubscriptionWriteDeniedException>(
+            () => gate.RequireAllowedAsync(tenantId, TenantOperationalState.Active, isWrite: false));
+
+        // Active contract (clock pinned inside the period by a fixed provider
+        // is unavailable here; the contract spans 2026 and the lab clock is
+        // real, so use a window around today with explicit synthetic dates).
+        DateTimeOffset start = DateTimeOffset.UtcNow.AddDays(-30);
+        DateTimeOffset end = DateTimeOffset.UtcNow.AddDays(30);
+        await service.RenewAsync(Operator(), tenantId, Guid.NewGuid(), start, end, end.AddDays(7), end.AddDays(90),
+            "synthetic wave8 write-gate contract");
+
+        await GuardedWriteAsync(TenantOperationalState.Active);
+        Assert.Equal(1, guardedWrites);
+
+        // Operational suspension wins over an active subscription.
+        SubscriptionWriteDeniedException suspendedOp = await Assert.ThrowsAsync<SubscriptionWriteDeniedException>(
+            () => GuardedWriteAsync(TenantOperationalState.Suspended));
+        Assert.Equal("OperationalSuspended", suspendedOp.ReasonCode);
+        Assert.Equal(1, guardedWrites);
+
+        // Commercial suspension: writes denied, reads continue.
+        await service.SuspendSubscriptionAsync(Operator(), tenantId, Guid.NewGuid(), "synthetic wave8 suspension");
+        SubscriptionWriteDeniedException readOnly = await Assert.ThrowsAsync<SubscriptionWriteDeniedException>(
+            () => GuardedWriteAsync(TenantOperationalState.Active));
+        Assert.Equal("SubscriptionReadOnly", readOnly.ReasonCode);
+        Assert.Equal(1, guardedWrites);
+        SubscriptionEnforcementDecision read = await gate.RequireAllowedAsync(
+            tenantId, TenantOperationalState.Active, isWrite: false);
+        Assert.True(read.Allowed);
+        Assert.Equal(SubscriptionState.ReadOnly, read.EffectiveSubscriptionState);
+
+        // Derived expiry (period + grace in the past): read-only outcome.
+        DateTimeOffset oldStart = DateTimeOffset.UtcNow.AddDays(-400);
+        DateTimeOffset oldEnd = DateTimeOffset.UtcNow.AddDays(-370);
+        await service.RenewAsync(Operator(), tenantId, Guid.NewGuid(), oldStart, oldEnd, oldEnd.AddDays(7), oldEnd.AddDays(90),
+            "synthetic wave8 expired contract");
+        SubscriptionWriteDeniedException expired = await Assert.ThrowsAsync<SubscriptionWriteDeniedException>(
+            () => GuardedWriteAsync(TenantOperationalState.Active));
+        Assert.Equal("SubscriptionReadOnly", expired.ReasonCode);
+        Assert.Equal(1, guardedWrites);
+        Assert.True((await gate.RequireAllowedAsync(tenantId, TenantOperationalState.Active, isWrite: false)).Allowed);
+    }
+
+    [MultiSchoolPostgreSqlFact]
+    public async Task Wave8PanelWithMfaSessionRenewsAndSuspendsOnScramWithoutTouchingGenerations()
+    {
+        MultiSchoolFixture db = await cluster.GetAsync();
+        await ApplyMigrationAsync(db);
+        Guid tenantId = await InsertTenantAsync(db.RegistryAdmin, "Active", "B15W8P");
+        (long RevisionBefore, long GenerationBefore) = await TenantCountersAsync(db.RegistryAdmin, tenantId);
+
+        await using NpgsqlDataSource source = new NpgsqlDataSourceBuilder(db.RegistryAdmin).Build();
+        RegistrySubscriptionStore store = new(source);
+        PlatformAdminService admin = new(store);
+        (PlatformOperatorMfaService mfa, string passwordA, string secretA, _, _) = MakeMfaService(enabled: true);
+        PlatformPanelService panel = new(store, admin, mfa, TimeProvider.System, panelEnabled: true);
+
+        // No session: denied, and the subscription revision does not move.
+        await Assert.ThrowsAsync<PlatformPanelAccessDeniedException>(() =>
+            panel.RenewAsync(OperatorId, null, tenantId, Guid.NewGuid(),
+                PeriodStart, PeriodEnd, GraceEnd, RetentionEnd, "synthetic no-session renew"));
+        Assert.Null(await store.GetAsync(tenantId));
+
+        PlatformOperatorSession? session = mfa.Authenticate("operator-a", passwordA, TotpCode(secretA, DateTimeOffset.UtcNow));
+        Assert.NotNull(session);
+
+        PlatformSubscriptionMutationResult renewed = await panel.RenewAsync(
+            OperatorId, session!.Token, tenantId, Guid.NewGuid(),
+            PeriodStart, PeriodEnd, GraceEnd, RetentionEnd, "synthetic panel renewal");
+        Assert.False(renewed.AlreadyApplied);
+        Assert.Equal(SubscriptionState.Active, renewed.Subscription.StoredState);
+
+        PlatformSubscriptionMutationResult suspended = await panel.SuspendSubscriptionAsync(
+            OperatorId, session.Token, tenantId, Guid.NewGuid(), "synthetic panel suspension");
+        Assert.Equal(SubscriptionState.ReadOnly, suspended.Subscription.StoredState);
+
+        PlatformPanelSubscriptionView view = await panel.GetSubscriptionViewAsync(
+            OperatorId, session.Token, tenantId, TenantOperationalState.Active);
+        Assert.Equal(SubscriptionState.ReadOnly, view.EffectiveSubscriptionState);
+
+        // School actors still cannot mutate through the admin service.
+        await Assert.ThrowsAsync<PlatformSubscriptionAccessDeniedException>(() =>
+            admin.SuspendSubscriptionAsync(School(tenantId, SchoolRole.Directeur), tenantId, Guid.NewGuid(), "directeur denied"));
+
+        (long revisionAfter, long generationAfter) = await TenantCountersAsync(db.RegistryAdmin, tenantId);
+        Assert.Equal(RevisionBefore, revisionAfter);
+        Assert.Equal(GenerationBefore, generationAfter);
+
+        string auditText = await ScalarStringAsync(
+            db.RegistryAdmin,
+            "SELECT string_agg(actor || '|' || action, ';') FROM registry.audit_events WHERE tenant_id = @tenant_id",
+            new NpgsqlParameter("tenant_id", NpgsqlDbType.Uuid) { Value = tenantId });
+        Assert.Contains("platform-operator:" + OperatorId.ToString("D"), auditText);
+        Assert.Contains("subscription.renew", auditText);
+        Assert.Contains("subscription.suspend", auditText);
+    }
+
+    [MultiSchoolPostgreSqlFact]
+    public async Task Wave8ConcurrentRenewAndSuspendLeaveGenerationsUntouchedOnScram()
+    {
+        MultiSchoolFixture db = await cluster.GetAsync();
+        await ApplyMigrationAsync(db);
+        Guid tenantId = await InsertTenantAsync(db.RegistryAdmin, "Active", "B15W8C");
+        (long RevisionBefore, long GenerationBefore) = await TenantCountersAsync(db.RegistryAdmin, tenantId);
+
+        async Task<PlatformAdminService> NewServiceAsync()
+        {
+            NpgsqlDataSource source = new NpgsqlDataSourceBuilder(db.RegistryAdmin).Build();
+            return new PlatformAdminService(new RegistrySubscriptionStore(source));
+        }
+
+        PlatformAdminService seedService = await NewServiceAsync();
+        await seedService.RenewAsync(Operator(), tenantId, Guid.NewGuid(),
+            PeriodStart, PeriodEnd, GraceEnd, RetentionEnd, "synthetic wave8 seed");
+
+        Guid renewOperation = Guid.NewGuid();
+        Guid suspendOperation = Guid.NewGuid();
+        PlatformAdminService renewService = await NewServiceAsync();
+        PlatformAdminService suspendService = await NewServiceAsync();
+
+        PlatformSubscriptionMutationResult[] results = await Task.WhenAll(
+            Task.Run(() => renewService.RenewAsync(Operator(), tenantId, renewOperation,
+                PeriodStart, PeriodEnd.AddYears(1), GraceEnd.AddYears(1), RetentionEnd.AddYears(1),
+                "synthetic concurrent renew")),
+            Task.Run(() => suspendService.SuspendSubscriptionAsync(Operator(), tenantId, suspendOperation,
+                "synthetic concurrent suspend")));
+
+        Assert.All(results, r => Assert.False(r.AlreadyApplied));
+        Assert.Equal(1, await AuditCountAsync(db.RegistryAdmin, tenantId, renewOperation));
+        Assert.Equal(1, await AuditCountAsync(db.RegistryAdmin, tenantId, suspendOperation));
+
+        await using NpgsqlDataSource verifySource = new NpgsqlDataSourceBuilder(db.RegistryAdmin).Build();
+        RegistrySubscriptionRecord? final = await new RegistrySubscriptionStore(verifySource).GetAsync(tenantId);
+        Assert.NotNull(final);
+        // Seed (rev 1) + exactly two applied mutations; whichever landed last
+        // owns the stored state, and both operation markers survive.
+        Assert.Equal(3L, final.Revision);
+        Assert.Contains(final.StoredState, new[] { SubscriptionState.Active, SubscriptionState.ReadOnly });
+        Assert.Equal(renewOperation.ToString("D"), final.LastRenewalOperationId);
+        Assert.Equal(suspendOperation.ToString("D"), final.LastSuspensionOperationId);
+
+        (long revisionAfter, long generationAfter) = await TenantCountersAsync(db.RegistryAdmin, tenantId);
+        Assert.Equal(RevisionBefore, revisionAfter);
+        Assert.Equal(GenerationBefore, generationAfter);
+    }
+
+    [MultiSchoolPostgreSqlFact]
+    public async Task Wave8ConcurrentSameOperationRenewAppliesOnceOnScram()
+    {
+        MultiSchoolFixture db = await cluster.GetAsync();
+        await ApplyMigrationAsync(db);
+        Guid tenantId = await InsertTenantAsync(db.RegistryAdmin, "Active", "B15W8S");
+
+        async Task<PlatformAdminService> NewServiceAsync() =>
+            new(new RegistrySubscriptionStore(new NpgsqlDataSourceBuilder(db.RegistryAdmin).Build()));
+
+        PlatformAdminService seedService = await NewServiceAsync();
+        await seedService.RenewAsync(Operator(), tenantId, Guid.NewGuid(),
+            PeriodStart, PeriodEnd, GraceEnd, RetentionEnd, "synthetic wave8 seed");
+
+        Guid sharedOperation = Guid.NewGuid();
+        PlatformAdminService serviceA = await NewServiceAsync();
+        PlatformAdminService serviceB = await NewServiceAsync();
+
+        PlatformSubscriptionMutationResult[] results = await Task.WhenAll(
+            Task.Run(() => serviceA.RenewAsync(Operator(), tenantId, sharedOperation,
+                PeriodStart, PeriodEnd.AddYears(1), GraceEnd.AddYears(1), RetentionEnd.AddYears(1),
+                "synthetic same-operation renew A")),
+            Task.Run(() => serviceB.RenewAsync(Operator(), tenantId, sharedOperation,
+                PeriodStart, PeriodEnd.AddYears(2), GraceEnd.AddYears(2), RetentionEnd.AddYears(2),
+                "synthetic same-operation renew B")));
+
+        Assert.Equal(1, results.Count(r => !r.AlreadyApplied));
+        Assert.Equal(1, results.Count(r => r.AlreadyApplied));
+        Assert.Equal(results[0].Subscription, results[1].Subscription);
+        Assert.Equal(1, await AuditCountAsync(db.RegistryAdmin, tenantId, sharedOperation));
     }
 
     // ------------------------------------------------------------ PG helpers

@@ -47,6 +47,11 @@
         <Button x:Name="LoginButton" Content="دخول" IsDefault="True"
                 Style="{StaticResource Ui.Button.Primary.Large}"
                 Margin="0,0,8,0" Click="Login_Click" />
+        <Button Content="تفعيل مؤسسة جديدة"
+                Style="{StaticResource Ui.Button.Secondary.Large}"
+                Margin="0,0,8,0" Click="FirstSetup_Click"
+                Visibility="{Binding IsFirstSetupVisible, Converter={StaticResource Ui.BoolToVisibility}, FallbackValue=Collapsed}"
+                AutomationProperties.Name="تفعيل مؤسسة جديدة" />
         <Button Content="خروج" IsCancel="True"
                 Style="{StaticResource Ui.Button.Secondary.Large}" />
       </StackPanel>

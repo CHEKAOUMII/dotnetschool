@@ -7,13 +7,17 @@ namespace Pencil2.Infrastructure.Data;
 /// the tenant identity, its physical database on a cluster, the access generation
 /// and registry revision observed when the routing decision was made, the credential
 /// version the data source was built with, and the verified data source itself.
-/// The caller owns <see cref="DataSource"/> and disposes it; entering a scope never
-/// transfers that ownership. <see cref="ToString"/> never includes connection-string
-/// or credential material from the data source. A destination is single-operation:
-/// when the router later observes a superseded route for the same tenant (rotated
-/// credential, moved destination or raised access generation) it fences the old
-/// route and initiates disposal of its <see cref="DataSource"/>, so callers must not
-/// cache a destination across operations; disposing it again afterwards is harmless.
+/// Ownership of <see cref="DataSource"/> depends on <see cref="IsSharedSource"/>:
+/// router-issued destinations share one source per route fingerprint, owned and
+/// disposed by the router when the fingerprint changes, and callers must not
+/// dispose it; destinations built manually by older call paths remain
+/// caller-owned (disposing twice stays harmless). <see cref="ToString"/> never
+/// includes connection-string or credential material from the data source. A
+/// destination snapshot is single-operation: when the router later observes a
+/// superseded route for the same tenant (rotated credential, moved destination
+/// or raised access generation) it fences the old route and initiates disposal
+/// of its <see cref="DataSource"/>, so callers must not cache a destination
+/// across operations.
 /// </summary>
 public sealed record TenantDestination
 {
@@ -64,6 +68,9 @@ public sealed record TenantDestination
     public long CredentialVersion { get; init; }
 
     public NpgsqlDataSource DataSource { get; init; }
+
+    /// <summary>True when the router owns the source (shared per route fingerprint); callers must not dispose it.</summary>
+    public bool IsSharedSource { get; init; }
 
     public void Deconstruct(
         out Guid TenantId,

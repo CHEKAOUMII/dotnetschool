@@ -1,7 +1,8 @@
 // Feature 14 (first-setup wizard) pilot gateway — DISABLED BY DEFAULT, not wired
 // into production composition. The coordinator owns the login entry point, the
 // ServerPilot:FirstSetupEnabled option (default false) and the real
-// school-database progress endpoint; this file only carries the desktop side of
+// school-database progress endpoint (required contract documented in
+// FirstSetupProgressHttpStore.cs); this file only carries the desktop side of
 // the invitation contract plus the persistence seam the wizard saves through.
 //
 // Contract shape: bound to the Track-4-owned Pencil2.Contracts
@@ -228,9 +229,10 @@ public sealed class FirstSetupProgressStoreMismatchException : BusinessRuleExcep
 }
 
 /// <summary>
-/// In-memory fake progress store for tests and the unwired wizard shell. It is
-/// deliberately not production persistence: it loses everything on process exit
-/// and must be replaced by the school-database endpoint before any real use.
+/// In-memory fake progress store for tests and the unwired wizard shell only.
+/// Production composition must use <see cref="FirstSetupProgressHttpStore"/>
+/// (once the coordinator maps its required server point) and never this type:
+/// it loses everything on process exit and cannot survive a restart.
 /// It enforces the same pin rule as the isolated wizard state service
 /// (wave 6): a save for a tenant whose stored login code differs is rejected
 /// and the stored progress stands.

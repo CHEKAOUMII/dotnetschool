@@ -205,7 +205,10 @@ public sealed class TenantBackgroundJobRunner
                 }
                 finally
                 {
-                    await destination.DataSource.DisposeAsync().ConfigureAwait(false);
+                    if (!destination.IsSharedSource)
+                    {
+                        await destination.DataSource.DisposeAsync().ConfigureAwait(false);
+                    }
                 }
             }, linked.Token).ConfigureAwait(false);
             return new TenantBackgroundJobOutcome(

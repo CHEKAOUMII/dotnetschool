@@ -33,6 +33,7 @@
 --   GRANT SELECT (tenant_id, login_code_normalized, display_name, status)
 --       ON registry.tenants TO __INVITATION_ACTIVATION_ROLE__;
 --   GRANT UPDATE (status) ON registry.tenants TO __INVITATION_ACTIVATION_ROLE__;
+--   GRANT SELECT ON registry.routing TO __INVITATION_ACTIVATION_ROLE__;
 --   GRANT SELECT, INSERT, UPDATE ON registry.invitations
 --       TO __INVITATION_ACTIVATION_ROLE__;
 --   GRANT INSERT ON registry.audit_events TO __INVITATION_ACTIVATION_ROLE__;

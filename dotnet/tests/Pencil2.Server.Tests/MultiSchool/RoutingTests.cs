@@ -352,12 +352,10 @@ public sealed class RoutingTests : IClassFixture<RoutingFixture>
         TenantRouter router = new TenantRouter(fixture.RegistrySource!, resolver);
 
         TenantDestination first = await router.ResolveAsync("ROUTING-CACHE");
-        await using (NpgsqlDataSource firstSource = first.DataSource)
-        {
-            Assert.Same(firstSource, first.DataSource);
-            Assert.Equal(1L, first.AccessGeneration);
-            Assert.Equal(1L, first.Revision);
-        }
+        // Wave-8: the router owns the shared source; callers must not dispose it.
+        Assert.True(first.IsSharedSource);
+        Assert.Equal(1L, first.AccessGeneration);
+        Assert.Equal(1L, first.Revision);
 
         await using NpgsqlConnection registryConnection = new NpgsqlConnection(fixture.RegistryConnectionString);
         await registryConnection.OpenAsync();
@@ -369,8 +367,8 @@ public sealed class RoutingTests : IClassFixture<RoutingFixture>
         }
 
         TenantDestination second = await router.ResolveAsync("ROUTING-CACHE");
-        await using NpgsqlDataSource secondSource = second.DataSource;
-        Assert.Same(secondSource, second.DataSource);
+        Assert.True(second.IsSharedSource);
+        Assert.NotSame(first.DataSource, second.DataSource);
 
         Assert.Equal(2L, second.AccessGeneration);
         Assert.Equal(2L, second.Revision);
@@ -378,7 +376,7 @@ public sealed class RoutingTests : IClassFixture<RoutingFixture>
     }
 
     [MultiSchoolPostgreSqlFact]
-    public async Task ResolveAsyncConcurrentResolvesReturnDistinctVerifiedSourcesForOwnTenant()
+    public async Task ResolveAsyncConcurrentResolvesShareOneVerifiedSourcePerTenant()
     {
         RoutingFixture fixture = Live;
         RecordingCredentialResolver resolver = new RecordingCredentialResolver(fixture.CredentialConnectionStrings);
@@ -397,15 +395,25 @@ public sealed class RoutingTests : IClassFixture<RoutingFixture>
             Assert.Equal(fixture.TenantBId, destinations[3].TenantId);
             Assert.Equal(fixture.TenantBId, destinations[4].TenantId);
             Assert.Equal(fixture.TenantBId, destinations[5].TenantId);
+            // Wave-8 O06 design: one pooled, verified source per tenant route
+            // fingerprint, shared by concurrent resolves (callers never dispose
+            // it); the two tenants never share a source.
+            Assert.All(destinations, d => Assert.True(d.IsSharedSource));
+            Assert.Same(destinations[0].DataSource, destinations[1].DataSource);
+            Assert.Same(destinations[0].DataSource, destinations[2].DataSource);
+            Assert.Same(destinations[3].DataSource, destinations[4].DataSource);
+            Assert.Same(destinations[3].DataSource, destinations[5].DataSource);
+            Assert.NotSame(destinations[0].DataSource, destinations[3].DataSource);
             Assert.Equal(
-                destinations.Length,
+                2,
                 new HashSet<NpgsqlDataSource>(destinations.Select(d => d.DataSource)).Count);
         }
         finally
         {
-            foreach (TenantDestination destination in destinations)
+            // Test teardown only: release each distinct pooled source once.
+            foreach (NpgsqlDataSource source in destinations.Select(d => d.DataSource).Distinct())
             {
-                await destination.DataSource.DisposeAsync();
+                await source.DisposeAsync();
             }
         }
     }

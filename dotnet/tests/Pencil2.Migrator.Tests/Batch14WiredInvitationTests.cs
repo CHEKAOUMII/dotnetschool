@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using NpgsqlTypes;
+using Pencil2.Contracts;
 using Pencil2.Domain.Identity;
 using Pencil2.Infrastructure.Auth;
 using Pencil2.Infrastructure.Data;
@@ -431,6 +432,117 @@ public sealed class Batch14WiredInvitationTests
     }
 
     [Fact]
+    public async Task Wave8BackendPreviewActivateAndSameOperationResume()
+    {
+        await using Lab? lab = await Lab.TryCreateAsync();
+        if (lab is null)
+        {
+            return;
+        }
+
+        RegistryInvitationIssuance issuance = await IssueAsync(lab, lab.TenantA, "Demo A School", "issue-op-1");
+        Wave8InvitationActivationBackend backend = Wave8Backend(lab);
+
+        InvitationPreviewResponse? preview = await backend.PreviewAsync(
+            "DEMO-A", issuance.PlaintextToken, CancellationToken.None);
+        Assert.NotNull(preview);
+        Assert.Equal(lab.TenantA, preview.TenantId);
+        Assert.Equal("DEMO-A", preview.LoginCode);
+        Assert.Equal("Demo A School", preview.SchoolDisplayName);
+        Assert.DoesNotContain(issuance.PlaintextToken, preview.ToString(), StringComparison.Ordinal);
+
+        var request = new InvitationActivationRequest(
+            issuance.PlaintextToken, "wave8-activate-op-1", "directeur",
+            "Demo Director A", null, "Wave8ChosenPassword1!");
+        InvitationActivationResponse? receipt = await backend.ActivateAsync(
+            "DEMO-A", request, CancellationToken.None);
+        Assert.NotNull(receipt);
+        Assert.Equal(InvitationTenantStatuses.Active, receipt.Status);
+        Assert.Equal(lab.TenantA, receipt.TenantId);
+        Assert.True(receipt.UserId > 0);
+        Assert.DoesNotContain(issuance.PlaintextToken, receipt.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("Wave8ChosenPassword1!", receipt.ToString(), StringComparison.Ordinal);
+
+        UserAccount created = Assert.Single(await UsersAsync(lab.FactoryA));
+        Assert.Equal(receipt.UserId, created.Id);
+        Assert.Equal("Active", await TenantStatusAsync(lab, lab.TenantA));
+
+        // Same-operation resume returns the identical stable receipt, hash untouched.
+        InvitationActivationResponse? resumed = await backend.ActivateAsync(
+            "DEMO-A", request, CancellationToken.None);
+        Assert.Equal(receipt, resumed);
+        Assert.Equal(created.PasswordHash,
+            Assert.Single(await UsersAsync(lab.FactoryA)).PasswordHash);
+
+        // Consumed token no longer previews; the other tenant is untouched.
+        Assert.Null(await backend.PreviewAsync("DEMO-A", issuance.PlaintextToken, CancellationToken.None));
+        Assert.Empty(await UsersAsync(lab.FactoryB));
+        Assert.Equal("AwaitingActivation", await TenantStatusAsync(lab, lab.TenantB));
+    }
+
+    [Fact]
+    public async Task Wave8BackendConcurrentActivationsHaveOneWinnerAndUniformRejections()
+    {
+        await using Lab? lab = await Lab.TryCreateAsync();
+        if (lab is null)
+        {
+            return;
+        }
+
+        RegistryInvitationIssuance issuance = await IssueAsync(lab, lab.TenantA, "Demo A School", "issue-op-1");
+        Wave8InvitationActivationBackend backend = Wave8Backend(lab);
+        const string winnerPassword = "Wave8WinnerPassword1!";
+
+        Task<InvitationActivationResponse?>[] attempts = Enumerable.Range(0, 16)
+            .Select(index => backend.ActivateAsync("DEMO-A", new InvitationActivationRequest(
+                issuance.PlaintextToken, $"wave8-op-{index}", "directeur", "Demo Director A", null,
+                index == 0 ? winnerPassword : $"Wave8LoserPassword{index}!"), CancellationToken.None))
+            .ToArray();
+        InvitationActivationResponse?[] results = await Task.WhenAll(attempts);
+
+        Assert.Equal(1, results.Count(result => result is not null));
+        InvitationActivationResponse winner = results.Single(result => result is not null)!;
+        Assert.Equal(InvitationTenantStatuses.Active, winner.Status);
+
+        UserAccount directeur = Assert.Single(await UsersAsync(lab.FactoryA));
+        Assert.True(lab.Hasher.Verify(winnerPassword, directeur.PasswordHash));
+        Assert.False(lab.Hasher.Verify("Wave8LoserPassword3!", directeur.PasswordHash));
+        Assert.Equal(winner.UserId, directeur.Id);
+
+        // Foreign and expired presentations are uniform nulls with no effects.
+        Assert.Null(await backend.PreviewAsync("DEMO-B", issuance.PlaintextToken, CancellationToken.None));
+        Assert.Null(await backend.ActivateAsync("DEMO-B", new InvitationActivationRequest(
+            issuance.PlaintextToken, "wave8-cross-op", "directeur", "Demo Director B", null,
+            "Wave8CrossPassword1!"), CancellationToken.None));
+        Assert.Empty(await UsersAsync(lab.FactoryB));
+
+        RegistryInvitationIssuance expiredIssuance = await IssueAsync(
+            lab, lab.TenantB, "Demo B School", "issue-op-expired", T0, TimeSpan.FromHours(1));
+        lab.Clock.Now = T0.AddHours(2);
+        Assert.Null(await backend.PreviewAsync("DEMO-B", expiredIssuance.PlaintextToken, CancellationToken.None));
+        Assert.Null(await backend.ActivateAsync("DEMO-B", new InvitationActivationRequest(
+            expiredIssuance.PlaintextToken, "wave8-late-op", "directeur", "Demo Director B", null,
+            "Wave8LatePassword1!"), CancellationToken.None));
+        Assert.Empty(await UsersAsync(lab.FactoryB));
+        Assert.Equal("AwaitingActivation", await TenantStatusAsync(lab, lab.TenantB));
+    }
+
+    private static Wave8InvitationActivationBackend Wave8Backend(Lab lab) =>
+        new(lab.Store, new Wave8DestinationResolver(lab), lab.Hasher, lab.Clock);
+
+    private sealed class Wave8DestinationResolver(Lab lab) : IWave8InvitationDestinationResolver
+    {
+        public Task<Wave8InvitationDestination?> ResolveAsync(
+            string normalizedLoginCode, CancellationToken ct) =>
+            Task.FromResult<Wave8InvitationDestination?>(normalizedLoginCode switch
+            {
+                "DEMO-A" => new Wave8InvitationDestination(lab.TenantA, "DEMO-A", lab.FactoryA, true),
+                "DEMO-B" => new Wave8InvitationDestination(lab.TenantB, "DEMO-B", lab.FactoryB, true),
+                _ => null,
+            });
+    }
+
+    [Fact]
     public void MigrationSqlFileCarriesTheStoreSchema()
     {
         string? path = FindMigrationFile();
@@ -444,6 +556,13 @@ public sealed class Batch14WiredInvitationTests
 
     private static string? FindMigrationFile()
     {
+        // Explicit override for isolated --artifacts-path runs outside the repo tree.
+        string? overridePath = Environment.GetEnvironmentVariable("PENCIL2_INVITATIONS_MIGRATION_SQL");
+        if (!string.IsNullOrWhiteSpace(overridePath) && File.Exists(overridePath))
+        {
+            return overridePath;
+        }
+
         DirectoryInfo? dir = new(AppContext.BaseDirectory);
         while (dir is not null)
         {

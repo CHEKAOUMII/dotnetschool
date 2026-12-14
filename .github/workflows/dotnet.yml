@@ -65,9 +65,18 @@ jobs:
       - name: Test PostgreSQL 19 server acceptance
         run: dotnet test tests/Pencil2.Server.Tests/Pencil2.Server.Tests.csproj -c Release --filter "FullyQualifiedName~Phase2PostgreSqlAcceptanceTests|FullyQualifiedName~PostgreSqlTests" --results-directory "$PG_RESULTS" --logger "trx;LogFileName=postgres19-phase2.trx" -- xUnit.MaxParallelThreads=2
       - name: Test PostgreSQL 19 provisioning and fleet migrations
-        run: dotnet test tests/Pencil2.Migrator.Tests/Pencil2.Migrator.Tests.csproj -c Release -p:EnableWindowsTargeting=true -p:UseAppHost=false --filter "FullyQualifiedName~Pencil2.Migrator.Tests.School" --results-directory "$PG_RESULTS" --logger "trx;LogFileName=postgres19-provisioning.trx" -- xUnit.MaxParallelThreads=2
+        run: dotnet test tests/Pencil2.Migrator.Tests/Pencil2.Migrator.Tests.csproj -c Release -p:EnableWindowsTargeting=true -p:UseAppHost=false --filter "FullyQualifiedName~Pencil2.Migrator.Tests.School|FullyQualifiedName~Pencil2.Migrator.Tests.Wave8InvitationContractTests" --results-directory "$PG_RESULTS" --logger "trx;LogFileName=postgres19-provisioning.trx" -- xUnit.MaxParallelThreads=2
+      # Conscious exclusions (wave-8): the lab tests below need a local
+      # PostgreSQL 19 client bin dir (PENCIL2_TEST_PG_BIN) and/or the age
+      # binary (PENCIL2_TEST_AGE_BIN), which this hosted job does not
+      # provision. They fail explicitly (never silently pass) on a lab host
+      # and remain mandatory there; excluding them by name here keeps CI
+      # honest instead of green-by-skip. Batch11O06 is a solo lab-host load
+      # measurement (coordinator-run only, never on shared CI runners).
+      # Wave8RecoveryStaticTests.CiExcludesAgeAndPgToolDependentLabsByName
+      # pins this list against the workflow text.
       - name: Test PostgreSQL 19 multi-school batches 02-10 except timing
-        run: dotnet test tests/Pencil2.Server.Tests/Pencil2.Server.Tests.csproj -c Release --no-build --filter "FullyQualifiedName~Pencil2.Server.Tests.MultiSchool&FullyQualifiedName!~T02LoginFailureTimingIsUniformAcrossRounds" --results-directory "$PG_RESULTS" --logger "trx;LogFileName=postgres19-multischool.trx" -- xUnit.MaxParallelThreads=2
+        run: dotnet test tests/Pencil2.Server.Tests/Pencil2.Server.Tests.csproj -c Release --no-build --filter "FullyQualifiedName~Pencil2.Server.Tests.MultiSchool&FullyQualifiedName!~T02LoginFailureTimingIsUniformAcrossRounds&FullyQualifiedName!~AgeRoundTripRestoresNonEmptySchoolDatabaseAndPermanentFilesIntoSeparateEmptyDatabase&FullyQualifiedName!~PointInTimeRestoreInvalidatesPreRestoreSessionByAccessGenerationWhileHealthySchoolKeepsWorking&FullyQualifiedName!~RestoreMeasurementLargerSyntheticDatasetAgeRoundTripTimingRecordedWithoutAcceptance&FullyQualifiedName!~RepresentativeSchoolVolumeAgeRoundTripTimingRecordedWithoutAcceptance&FullyQualifiedName!~HttpLoginReadWriteAfterPointInTimeRestoreOfSchoolBWhileSchoolAUnaffected&FullyQualifiedName!~O04OneFailingTargetIsIsolatedAndHealthyTargetsStayRecoverable&FullyQualifiedName!~Batch11O06" --results-directory "$PG_RESULTS" --logger "trx;LogFileName=postgres19-multischool.trx" -- xUnit.MaxParallelThreads=2
       - name: Measure T02 alone after other PostgreSQL tests exit
         run: dotnet test tests/Pencil2.Server.Tests/Pencil2.Server.Tests.csproj -c Release --no-build --filter "FullyQualifiedName=Pencil2.Server.Tests.MultiSchool.TenantAuthTests.T02LoginFailureTimingIsUniformAcrossRounds" --results-directory "$PG_RESULTS" --logger "trx;LogFileName=postgres19-t02.trx" -- xUnit.MaxParallelThreads=2
       - name: Self-test TRX required-test gate

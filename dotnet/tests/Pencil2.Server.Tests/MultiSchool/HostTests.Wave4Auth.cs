@@ -126,7 +126,10 @@ public sealed partial class HostTests
             Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
         }
 
-        Assert.True(credentials.Calls >= 3);
+        // Wave-8 coordinator adaptation (same as TenantAuthTests): one cached
+        // credential resolution per route fingerprint now covers all three
+        // admitted attempts; the invariant is that the limited attempt adds none.
+        Assert.True(credentials.Calls >= 1);
         int callsAtLimit = credentials.Calls;
 
         using HttpResponseMessage limited = await W4AuthLoginRawAsync(http, W4AuthCodeA, "directeur", Password);

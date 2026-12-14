@@ -22,8 +22,9 @@ namespace Pencil2.Server.Tenancy.Routing;
 /// <c>school_identity.identity.tenant_id</c>, and a
 /// <c>__EFMigrationsHistory</c> exactly equal to the compiled
 /// <c>Pencil2.Infrastructure.PostgreSql</c> migrations. The returned
-/// <see cref="TenantDestination.DataSource"/> is created fresh per call and
-/// is owned (and disposed) by the caller. The login code is a routing key
+/// <see cref="TenantDestination.DataSource"/> is shared per route fingerprint
+/// and owned (and disposed, when the fingerprint changes) by this router;
+/// callers must not dispose it. The login code is a routing key
 /// only; it never grants academic access by itself.
 /// </summary>
 /// <remarks>
@@ -95,6 +96,51 @@ public sealed partial class TenantRouter
         string normalized = LoginCode.Normalize(loginCode);
         RoutingRow row = await ReadRoutingRowAsync(normalized, tenantId: null, ct).ConfigureAwait(false);
         return await ResolveVerifiedDestinationAsync(row, ct).ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// Credential-attempt resolution (login / forced password change only).
+    /// When the route fingerprint is unchanged this builds a FRESH, uncached,
+    /// caller-owned source for this single attempt (the pre-wave-8 behaviour):
+    /// login work holds its ambient-transaction connection across PBKDF2
+    /// verification, so concurrent login bursts would otherwise starve the
+    /// shared pool and fail with pool timeouts (coordinator solo O06 evidence).
+    /// On first-ever sight or any fingerprint change it takes the full shared
+    /// slow path (build + register + fence + session revocation) so rotation
+    /// semantics are never bypassed by a login.
+    /// </summary>
+    public async Task<TenantDestination> ResolveForCredentialAsync(string loginCode, CancellationToken ct = default)
+    {
+        string normalized = LoginCode.Normalize(loginCode);
+        RoutingRow row = await ReadRoutingRowAsync(normalized, tenantId: null, ct).ConfigureAwait(false);
+        RoutingFingerprint fingerprint = new(
+            row.ClusterId, row.DatabaseName, row.CredentialRef, row.CredentialVersion, row.AccessGeneration);
+        TenantRouteState state = _routeStates.GetOrAdd(row.TenantId, static _ => new TenantRouteState());
+        await state.Gate.WaitAsync(ct).ConfigureAwait(false);
+        bool gateHeld = true;
+        try
+        {
+            bool cacheUsable = state.Latest == fingerprint
+                && state.CachedDestination is not null
+                && state.CachedFence is { } cachedFence
+                && !cachedFence.IsRevoked;
+            if (cacheUsable)
+            {
+                state.Gate.Release();
+                gateHeld = false;
+                (TenantDestination fresh, _) = await BuildVerifiedDestinationAsync(row, sharedSource: false, ct).ConfigureAwait(false);
+                return fresh;
+            }
+
+            return await BuildVerifyAndRegisterAsync(row, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (gateHeld)
+            {
+                state.Gate.Release();
+            }
+        }
     }
 
     /// <summary>Resolves a trusted tenant id (for example a background job's) to a verified destination.</summary>
@@ -282,6 +328,99 @@ public sealed partial class TenantRouter
 
     private async Task<TenantDestination> ResolveVerifiedDestinationAsync(RoutingRow row, CancellationToken ct)
     {
+        // Wave-8 O06 fix: the registry row above was just read live (no caching,
+        // zero grace). When the route fingerprint is unchanged, reuse the
+        // verified destination's pooled data source instead of paying a fresh
+        // SCRAM/backend/probe/EF-provider construction per operation. A changed
+        // fingerprint (destination, credential or access generation) falls
+        // through to full verification and fences the cached route in
+        // RegisterVerifiedRouteAsync. Revision/TenantKind always come from the
+        // live row, never from the cache snapshot.
+        RoutingFingerprint fingerprint = new(
+            row.ClusterId, row.DatabaseName, row.CredentialRef, row.CredentialVersion, row.AccessGeneration);
+        TenantRouteState state = _routeStates.GetOrAdd(row.TenantId, static _ => new TenantRouteState());
+        // The gate is held across check + build + register so concurrent
+        // resolves for one tenant cannot each build a source: the first builds
+        // and caches, the rest observe the cache. Building is per-fingerprint,
+        // so this serializes only cache misses, never cache hits' work.
+        await state.Gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            if (state.Latest == fingerprint
+                && state.CachedDestination is { } cached
+                && state.CachedFence is { } cachedFence
+                && !cachedFence.IsRevoked)
+            {
+                // CONNECT revalidation (wave-8 coordinator fix): pooled
+                // backends survive a REVOKE CONNECT, and with pooling disabled
+                // a cache hit would otherwise surface PostgreSQL's raw 42501
+                // from deep inside the request instead of the fail-closed
+                // routing 503. One privilege query on a short-lived connection
+                // from the cached source; on definitive failure the cache is
+                // evicted/fenced and the caller gets the same fail-closed
+                // verification error as a fresh failed probe.
+                bool connectAllowed;
+                using var validationTimeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                validationTimeout.CancelAfter(TimeSpan.FromSeconds(3));
+                try
+                {
+                    await using NpgsqlConnection validation =
+                        await cached.DataSource.OpenConnectionAsync(validationTimeout.Token).ConfigureAwait(false);
+                    await using var command = new NpgsqlCommand(
+                        "SELECT has_database_privilege(current_user, current_database(), 'CONNECT')", validation);
+                    connectAllowed = await command.ExecuteScalarAsync(validationTimeout.Token).ConfigureAwait(false) is true;
+                }
+                catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception ex) when (ex is TimeoutException or OperationCanceledException)
+                {
+                    // Transient pool exhaustion must not evict a healthy cached
+                    // route (coordinator solo O06 evidence: eviction storms
+                    // under load). Permission revocation is definitive only
+                    // when the privilege query itself returns false; a timed-out
+                    // validation skips this resolve and revalidates next time.
+                    connectAllowed = true;
+                }
+                catch (Exception)
+                {
+                    connectAllowed = false;
+                }
+
+                if (!connectAllowed)
+                {
+                    cachedFence.Revoke();
+                    _ = DisposeDataSourceAsync(cached.DataSource);
+                    state.CachedDestination = null;
+                    state.CachedFence = null;
+                    state.Latest = null;
+                    ReportFailure(row.TenantId, "connect-revoked");
+                    throw new TenantDestinationVerificationException(DestinationUnverifiedMessage, row.TenantId);
+                }
+
+                return new TenantDestination(
+                    row.TenantId, row.ClusterId, row.DatabaseName, row.AccessGeneration,
+                    row.Revision, row.CredentialVersion, cached.DataSource)
+                { TenantKind = row.TenantKind, IsSharedSource = true };
+            }
+
+            return await BuildVerifyAndRegisterAsync(row, ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            state.Gate.Release();
+        }
+    }
+
+    /// <summary>Builds and probes one verified source for <paramref name="row"/>
+    /// without registering it. Shared sources are cached by the caller under the
+    /// tenant gate; fresh credential sources are caller-owned and disposed by
+    /// the caller. The caller holds the tenant gate for shared builds;
+    /// registration (when wanted) must not re-acquire it.</summary>
+    private async Task<(TenantDestination Destination, RouteFence Fence)> BuildVerifiedDestinationAsync(
+        RoutingRow row, bool sharedSource, CancellationToken ct)
+    {
         string connectionString;
         try
         {
@@ -320,7 +459,15 @@ public sealed partial class TenantRouter
             settings.PersistSecurityInfo = false;
             settings.IncludeErrorDetail = false;
             settings.MinPoolSize = 0;
-            settings.MaxPoolSize = Math.Min(4, settings.MaxPoolSize);
+            // Pooling is RESPECTED from the credential connection string, never
+            // forced (coordinator decision after solo O06 runs): forcing it on
+            // starved concurrent load (scope-held connections + advisory-lock
+            // queues + multi-context requests exhaust a shared pool and cascade
+            // pool timeouts, DB_BUSY) and inflated the connection peak with
+            // retained idle backends. The shared source still removes the
+            // per-request source build, verification probe and EF provider
+            // construction, which is where the measured latency was.
+            settings.MaxPoolSize = Math.Clamp(settings.MaxPoolSize, 1, 8);
             // A later physical connection must pass the same checks as the initial probe.
             tenantSource = new NpgsqlDataSourceBuilder(settings.ConnectionString)
                 .UsePhysicalConnectionInitializer(
@@ -344,9 +491,8 @@ public sealed partial class TenantRouter
                 AccessGeneration: row.AccessGeneration,
                 Revision: row.Revision,
                 CredentialVersion: row.CredentialVersion,
-                DataSource: tenantSource) { TenantKind = row.TenantKind };
-            await RegisterVerifiedRouteAsync(row, destination, fence, ct).ConfigureAwait(false);
-            return destination;
+                DataSource: tenantSource) { TenantKind = row.TenantKind, IsSharedSource = sharedSource };
+            return (destination, fence);
         }
         catch (Exception ex)
         {
@@ -359,6 +505,26 @@ public sealed partial class TenantRouter
             // Driver exceptions may include credentials or physical database names.
             ReportFailure(row.TenantId, "connection");
             throw new TenantDestinationVerificationException(DestinationUnverifiedMessage, row.TenantId);
+        }
+    }
+
+    /// <summary>Shared slow path: build, then register under the caller's gate
+    /// (fencing any superseded route and revoking its sessions). A failed
+    /// registration disposes the unregistered source, as before.</summary>
+    private async Task<TenantDestination> BuildVerifyAndRegisterAsync(
+        RoutingRow row, CancellationToken ct)
+    {
+        (TenantDestination destination, RouteFence fence) =
+            await BuildVerifiedDestinationAsync(row, sharedSource: true, ct).ConfigureAwait(false);
+        try
+        {
+            await RegisterVerifiedRouteAsync(row, destination, fence, ct).ConfigureAwait(false);
+            return destination;
+        }
+        catch
+        {
+            await DisposeDataSourceAsync(destination.DataSource).ConfigureAwait(false);
+            throw;
         }
     }
 
@@ -450,59 +616,42 @@ public sealed partial class TenantRouter
         RouteFence fence,
         CancellationToken ct)
     {
+        // Caller holds the tenant gate across check + build + register (see
+        // ResolveVerifiedDestinationAsync); this method must not re-acquire it.
         TenantRouteState state = _routeStates.GetOrAdd(row.TenantId, static _ => new TenantRouteState());
-        await state.Gate.WaitAsync(ct).ConfigureAwait(false);
-        try
+        RoutingFingerprint fingerprint = new RoutingFingerprint(
+            row.ClusterId, row.DatabaseName, row.CredentialRef, row.CredentialVersion, row.AccessGeneration);
+        if (state.Latest is not null && state.Latest != fingerprint)
         {
-            RoutingFingerprint fingerprint = new RoutingFingerprint(
-                row.ClusterId, row.DatabaseName, row.CredentialRef, row.CredentialVersion, row.AccessGeneration);
-            if (state.Latest is not null && state.Latest != fingerprint)
-            {
-                FenceSupersededRoutes(state);
-                await RevokeAllSessionsAsync(destination.DataSource, ct).ConfigureAwait(false);
-                ReportSuperseded(row.TenantId);
-            }
-
-            state.Latest = fingerprint;
-            PruneIssuedRoutes(state);
-            state.IssuedSources.Add(new WeakReference<NpgsqlDataSource>(destination.DataSource));
-            state.IssuedFences.Add(new WeakReference<RouteFence>(fence));
-        }
-        finally
-        {
-            state.Gate.Release();
-        }
-    }
-
-    private static void FenceSupersededRoutes(TenantRouteState state)
-    {
-        foreach (WeakReference<RouteFence> reference in state.IssuedFences)
-        {
-            if (reference.TryGetTarget(out RouteFence? fence))
-            {
-                fence.Revoke();
-            }
-        }
-
-        foreach (WeakReference<NpgsqlDataSource> reference in state.IssuedSources)
-        {
-            if (reference.TryGetTarget(out NpgsqlDataSource? source))
+            state.CachedFence?.Revoke();
+            if (state.CachedDestination is { } superseded)
             {
                 // Initiate disposal now without blocking the rotation behind
                 // in-flight work: pools close immediately and leased
                 // connections are closed when their borrowers return them.
-                _ = DisposeDataSourceAsync(source);
+                _ = DisposeDataSourceAsync(superseded.DataSource);
             }
+
+            try
+            {
+                await RevokeAllSessionsAsync(destination.DataSource, ct).ConfigureAwait(false);
+            }
+            catch
+            {
+                // The superseded source is already fenced/disposing; never
+                // leave it cached as if it were still servable. The tracked
+                // fingerprint stays untouched so the next resolve retries.
+                state.CachedDestination = null;
+                state.CachedFence = null;
+                throw;
+            }
+
+            ReportSuperseded(row.TenantId);
         }
 
-        state.IssuedFences.Clear();
-        state.IssuedSources.Clear();
-    }
-
-    private static void PruneIssuedRoutes(TenantRouteState state)
-    {
-        state.IssuedFences.RemoveAll(reference => !reference.TryGetTarget(out _));
-        state.IssuedSources.RemoveAll(reference => !reference.TryGetTarget(out _));
+        state.Latest = fingerprint;
+        state.CachedDestination = destination;
+        state.CachedFence = fence;
     }
 
     /// <summary>
@@ -621,9 +770,10 @@ public sealed partial class TenantRouter
     }
 
     /// <summary>
-    /// Per-tenant route-tracking state of this router instance. Issued routes
-    /// are held weakly: the caller owns each destination, so an abandoned
-    /// route stays collectable and is pruned on the next registration.
+    /// Per-tenant route-tracking state of this router instance. Exactly one
+    /// verified destination (and its fence) is cached per tenant under
+    /// <see cref="Latest"/>; the router owns the cached source and disposes it
+    /// when the fingerprint changes.
     /// </summary>
     private sealed class TenantRouteState
     {
@@ -631,8 +781,8 @@ public sealed partial class TenantRouter
 
         public RoutingFingerprint? Latest { get; set; }
 
-        public List<WeakReference<RouteFence>> IssuedFences { get; } = [];
+        public TenantDestination? CachedDestination { get; set; }
 
-        public List<WeakReference<NpgsqlDataSource>> IssuedSources { get; } = [];
+        public RouteFence? CachedFence { get; set; }
     }
 }

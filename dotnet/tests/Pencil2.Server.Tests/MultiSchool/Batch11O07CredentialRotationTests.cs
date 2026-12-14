@@ -120,7 +120,7 @@ public sealed class Batch11O07CredentialRotationTests
             }
             finally
             {
-                await DisposeQuietlyAsync(routeA.DataSource);
+                await DisposeRouteQuietlyAsync(routeA);
             }
 
             Assert.True(await SessionValidAsync(operations, sessions, CodeA, sessionA));
@@ -130,12 +130,12 @@ public sealed class Batch11O07CredentialRotationTests
         {
             if (oldRoute is not null)
             {
-                await DisposeQuietlyAsync(oldRoute.DataSource);
+                await DisposeRouteQuietlyAsync(oldRoute);
             }
 
             if (newRoute is not null)
             {
-                await DisposeQuietlyAsync(newRoute.DataSource);
+                await DisposeRouteQuietlyAsync(newRoute);
             }
         }
     }
@@ -187,7 +187,7 @@ public sealed class Batch11O07CredentialRotationTests
         {
             if (routeB is not null)
             {
-                await DisposeQuietlyAsync(routeB.DataSource);
+                await DisposeRouteQuietlyAsync(routeB);
             }
         }
 
@@ -320,7 +320,7 @@ public sealed class Batch11O07CredentialRotationTests
             }
             finally
             {
-                await DisposeQuietlyAsync(again.DataSource);
+                await DisposeRouteQuietlyAsync(again);
             }
 
             Assert.True(await SessionValidAsync(operations, sessions, CodeA, sessionA));
@@ -329,12 +329,12 @@ public sealed class Batch11O07CredentialRotationTests
         {
             if (oldRoute is not null)
             {
-                await DisposeQuietlyAsync(oldRoute.DataSource);
+                await DisposeRouteQuietlyAsync(oldRoute);
             }
 
             if (newRoute is not null)
             {
-                await DisposeQuietlyAsync(newRoute.DataSource);
+                await DisposeRouteQuietlyAsync(newRoute);
             }
 
             if (movedCreated)
@@ -418,15 +418,15 @@ public sealed class Batch11O07CredentialRotationTests
                 Assert.Equal(2L, route.AccessGeneration);
             }
 
-            Assert.Equal(
-                routes.Length,
-                routes.Select(route => route.DataSource).Distinct().Count());
+            // Wave-8: parallel resolves share the single winner's pooled source.
+            Assert.All(routes, route => Assert.True(route.IsSharedSource));
+            Assert.Single(routes.Select(route => route.DataSource).Distinct());
         }
         finally
         {
             foreach (TenantDestination route in routes)
             {
-                await DisposeQuietlyAsync(route.DataSource);
+                await DisposeRouteQuietlyAsync(route);
             }
         }
 
@@ -532,6 +532,17 @@ public sealed class Batch11O07CredentialRotationTests
         }
 
         Assert.Fail("The superseded data source was not fenced within the polling window.");
+    }
+
+    // Wave-8 coordinator adaptation: router-shared sources are owned by the
+    // router; disposing one in a test finally would poison its cache for later
+    // resolves in the same test (ObjectDisposedException on the next resolve).
+    private static async Task DisposeRouteQuietlyAsync(TenantDestination route)
+    {
+        if (!route.IsSharedSource)
+        {
+            await DisposeQuietlyAsync(route.DataSource);
+        }
     }
 
     private static async Task DisposeQuietlyAsync(NpgsqlDataSource source)

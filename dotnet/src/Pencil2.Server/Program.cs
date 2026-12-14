@@ -107,14 +107,25 @@ builder.Services.AddSignalR()
     .AddHubOptions<OfficeRealtimeHub>(options => options.AddFilter<MonitoringOfficeFilter>());
 builder.Services.AddTransient<OfficeRevisionReader>();
 AuthEndpointProtection.Add(builder);
-// Wave-7 feature-14 wiring (DISABLED BY DEFAULT): Invitations:Enabled
+// Wave-7/8 feature-14 wiring (DISABLED BY DEFAULT): Invitations:Enabled
 // defaults to false, so MapInvitationEndpoints maps no routes and behaviour
-// is unchanged. Enabling additionally requires a registered
-// IInvitationActivationPort adapter (not yet bound - endpoints fail safe
-// with 503 until the operator adapter lands; see wave-7 final report).
+// is unchanged. When explicitly enabled, the wave-8 live port adapter is
+// registered against the least-privilege activation-role connection string
+// from the environment (never appsettings); it additionally requires a
+// registered ITenantCredentialResolver in this composition, which the
+// operator integration must supply before enabling.
 builder.Services.Configure<InvitationActivationOptions>(
     builder.Configuration.GetSection(InvitationActivationOptions.SectionName));
 builder.Services.AddInvitationActivationServices();
+if (builder.Configuration.GetValue<bool>("Invitations:Enabled"))
+{
+    string activationCs = Environment.GetEnvironmentVariable("PENCIL2_INVITATION_ACTIVATION_CS")
+        ?? throw new InvalidOperationException(
+            "PENCIL2_INVITATION_ACTIVATION_CS is required when Invitations:Enabled is true.");
+    builder.Services.AddLiveInvitationActivationPort(
+        activationCs,
+        schoolDatabaseVerifiedEmptyProvider: null /* TODO: wire provisioning attestation; null = resume-only, fail-safe */);
+}
 builder.Services.AddMonitoringAuth();
 builder.Services.AddMonitoringMetrics();
 
@@ -148,8 +159,7 @@ catch (Exception ex) when (ex is not OperationCanceledException)
 AuthEndpointProtection.Use(app);
 app.UseMonitoringMetrics();
 app.UseExceptionHandler();
-app.UseWhen(context => !context.Request.Path.StartsWithSegments("/monitor")
-        && !context.Request.Path.StartsWithSegments("/api/v1/auth/invitations"),
+app.UseWhen(context => !context.Request.Path.StartsWithSegments("/monitor"),
     school => school.UseMiddleware<ServerContextMiddleware>());
 app.MapMonitoringConsole();
 

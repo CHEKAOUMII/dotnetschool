@@ -1,13 +1,18 @@
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Net;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using Npgsql;
 using NpgsqlTypes;
 using Pencil2.Application.Auth;
+using Pencil2.Contracts.Tenancy;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Server.Tenancy;
 using Pencil2.Server.Tenancy.Routing;
 using Pencil2.Server.Tenancy.Subscriptions;
+using Pencil2.Server.Tenancy.Support;
 using Xunit;
 
 namespace Pencil2.Server.Tests.MultiSchool;
@@ -643,6 +648,495 @@ public sealed class Batch12aSecurityDefensiveTests(DisposableCluster cluster) : 
                 "DELETE FROM registry.tenants WHERE tenant_id = $1",
                 UuidParameter("tenant_id", markerTenantId));
         }
+    }
+
+    // ------------------------------------------------------------------
+    // Wave-8 track 1: S1 source guard + routing-failure masking. The guard
+    // throttles every tenant path BEFORE routing when the coordinator
+    // enables it (default off, unwired today); masking collapses every
+    // routing failure for not-yet-proven callers to one generic response.
+    // These tests prove the owned components only — they do not claim the
+    // coordinator patch is applied.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public async Task W8S1SourceGuardDisabledPassesThroughAndBypassPathsNeverConsumePermits()
+    {
+        int downstream = 0;
+        RequestDelegate next = context =>
+        {
+            downstream++;
+            context.Response.StatusCode = StatusCodes.Status200OK;
+            return Task.CompletedTask;
+        };
+        using var limiter = new TenantSourceLimiter(2, TimeSpan.FromMinutes(1));
+
+        var disabled = new TenantSourceGuardMiddleware(
+            next, Options.Create(new TenantSourceGuardOptions { Enabled = false }));
+        for (int i = 0; i < 5; i++)
+        {
+            DefaultHttpContext context = GuardContext("/api/v1/auth/me", "203.0.113.10");
+            await disabled.InvokeAsync(context, limiter);
+            Assert.Equal(StatusCodes.Status200OK, context.Response.StatusCode);
+        }
+
+        Assert.Equal(5, downstream);
+
+        var enabled = new TenantSourceGuardMiddleware(
+            next, Options.Create(new TenantSourceGuardOptions { Enabled = true, PermitLimit = 2, WindowSeconds = 60 }));
+        for (int i = 0; i < 5; i++)
+        {
+            DefaultHttpContext context = GuardContext("/readyz", "203.0.113.10");
+            await enabled.InvokeAsync(context, limiter);
+            Assert.Equal(StatusCodes.Status200OK, context.Response.StatusCode);
+        }
+
+        Assert.Equal(10, downstream);
+    }
+
+    [Fact]
+    public async Task W8S1SourceGuardEnabledRejectsOverLimitBeforeDownstreamWithGeneric429AndOtherSourcesUnaffected()
+    {
+        int downstream = 0;
+        RequestDelegate next = context =>
+        {
+            downstream++;
+            context.Response.StatusCode = StatusCodes.Status200OK;
+            return Task.CompletedTask;
+        };
+        using var limiter = new TenantSourceLimiter(3, TimeSpan.FromMinutes(1));
+        var guard = new TenantSourceGuardMiddleware(
+            next, Options.Create(new TenantSourceGuardOptions { Enabled = true, PermitLimit = 3, WindowSeconds = 60 }));
+
+        for (int i = 0; i < 3; i++)
+        {
+            DefaultHttpContext admitted = GuardContext("/api/v1/students", "198.51.100.7");
+            await guard.InvokeAsync(admitted, limiter);
+            Assert.Equal(StatusCodes.Status200OK, admitted.Response.StatusCode);
+        }
+
+        DefaultHttpContext rejected = GuardContext("/api/v1/students", "198.51.100.7");
+        await guard.InvokeAsync(rejected, limiter);
+        Assert.Equal(StatusCodes.Status429TooManyRequests, rejected.Response.StatusCode);
+        Assert.Equal(3, downstream);
+        string body = await ReadBodyAsync(rejected);
+        Assert.Contains("RATE_LIMITED", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("TENANT_NOT_FOUND", body, StringComparison.Ordinal);
+        Assert.DoesNotContain("TENANT_NOT_ACTIVE", body, StringComparison.Ordinal);
+
+        // A different source keeps its own budget.
+        DefaultHttpContext otherSource = GuardContext("/api/v1/students", "198.51.100.8");
+        await guard.InvokeAsync(otherSource, limiter);
+        Assert.Equal(StatusCodes.Status200OK, otherSource.Response.StatusCode);
+        Assert.Equal(4, downstream);
+    }
+
+    [Fact]
+    public void W8S1RoutingFailureMaskingCollapsesEveryFailureForUnauthenticatedCallersAndPreservesAuthenticatedMapping()
+    {
+        Guid tenantId = Guid.NewGuid();
+        Exception[] failures =
+        [
+            new TenantNotFoundException("Tenant was not found.", tenantId, "DEMO-X"),
+            new TenantNotActiveException("Tenant is not active.", tenantId, "Suspended"),
+            new TenantRegistryUnavailableException(),
+            new TenantCredentialResolutionException(),
+            new TenantDestinationVerificationException(),
+            new InvalidOperationException("synthetic-marker-secret"),
+        ];
+
+        TenantRoutingFailureResponse generic = TenantRoutingFailureMasking.ForUnauthenticated(failures[0]);
+        Assert.Equal(StatusCodes.Status401Unauthorized, generic.StatusCode);
+        Assert.Equal("UNAUTHENTICATED", generic.Code);
+        foreach (Exception failure in failures)
+        {
+            Assert.Equal(generic, TenantRoutingFailureMasking.ForUnauthenticated(failure));
+            Assert.DoesNotContain("Suspended", generic.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("DEMO-X", generic.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain(tenantId.ToString("D"), generic.Message, StringComparison.Ordinal);
+            Assert.DoesNotContain("synthetic-marker-secret", generic.Message, StringComparison.Ordinal);
+        }
+
+        Assert.True(TenantRoutingFailureMasking.IsRoutingFailure(failures[1]));
+        Assert.False(TenantRoutingFailureMasking.IsRoutingFailure(failures[5]));
+
+        // Proven callers (coordinator downstream of session validation) keep detail.
+        Assert.Equal(404, TenantRoutingFailureMasking.ForAuthenticated(failures[0]).StatusCode);
+        Assert.Equal(503, TenantRoutingFailureMasking.ForAuthenticated(failures[1]).StatusCode);
+        Assert.Equal("TENANT_NOT_ACTIVE", TenantRoutingFailureMasking.ForAuthenticated(failures[1]).Code);
+        Assert.Equal(503, TenantRoutingFailureMasking.ForAuthenticated(failures[4]).StatusCode);
+    }
+
+    private static DefaultHttpContext GuardContext(string path, string remoteIp)
+    {
+        var context = new DefaultHttpContext
+        {
+            TraceIdentifier = "wave8-s1-synthetic",
+        };
+        context.Request.Path = path;
+        context.Connection.RemoteIpAddress = IPAddress.Parse(remoteIp);
+        context.Response.Body = new MemoryStream();
+        return context;
+    }
+
+    private static async Task<string> ReadBodyAsync(DefaultHttpContext context)
+    {
+        context.Response.Body.Position = 0;
+        using var reader = new StreamReader(context.Response.Body, leaveOpen: true);
+        return await reader.ReadToEndAsync();
+    }
+
+    // ------------------------------------------------------------------
+    // Wave-8 track 1: S2 / P12A-02 support-session model (pure decision
+    // model, disabled by default, issues nothing). Rejection halves plus
+    // the single valid read-only control; no full service is faked.
+    // ------------------------------------------------------------------
+
+    private static readonly DateTimeOffset SupportNow = new(2026, 12, 14, 10, 0, 0, TimeSpan.Zero);
+    private static readonly Guid SupportRequester = Guid.NewGuid();
+    private static readonly Guid SupportSecondApprover = Guid.NewGuid();
+    private static readonly Guid SupportSchoolApprover = Guid.NewGuid();
+
+    private static PlatformSupportSessionRequest ValidSupportRequest(Guid tenantId) =>
+        new(
+            RequestingActor: ActorIdentityIsolated.FromPlatformOperator(new PlatformOperatorIdentityIsolated(SupportRequester)),
+            TenantId: tenantId,
+            AccessGeneration: 3,
+            IssuedAtUtc: SupportNow.AddMinutes(-1),
+            ExpiresAtUtc: SupportNow.AddMinutes(29),
+            MfaVerified: true,
+            MfaVerifiedAtUtc: SupportNow.AddMinutes(-1),
+            Approval: new SupportApprovalRecord(
+                tenantId, SupportSchoolApprover, SchoolRole.Directeur, SupportSecondApprover,
+                SupportNow.AddMinutes(-1), "Synthetic support diagnosis for DEMO-A"),
+            EditApproval: null);
+
+    private static PlatformSupportSessionOptions SupportOptions(bool enabled = true) =>
+        new() { Enabled = enabled };
+
+    [Fact]
+    public void W8P12A02SupportGateDisabledByDefaultDeniesEvenCompleteDualApproval()
+    {
+        Guid tenantId = Guid.NewGuid();
+        PlatformSupportSessionDecision decision = PlatformSupportSessionGate.Evaluate(
+            ValidSupportRequest(tenantId), TenantOperationalState.Active, liveAccessGeneration: 3,
+            SupportNow, new PlatformSupportSessionOptions());
+        Assert.False(decision.Allowed);
+        Assert.Equal("SupportGateDisabled", decision.ReasonCode);
+        Assert.False(PlatformSupportSessionGate.CanReadTenant(decision, tenantId, SupportNow));
+    }
+
+    [Fact]
+    public void W8P12A02ValidSupportSessionIsReadOnlySingleTenantAndGenerationBound()
+    {
+        Guid tenantId = Guid.NewGuid();
+        PlatformSupportSessionRequest request = ValidSupportRequest(tenantId);
+        PlatformSupportSessionDecision decision = PlatformSupportSessionGate.Evaluate(
+            request, TenantOperationalState.Active, liveAccessGeneration: 3, SupportNow, SupportOptions());
+
+        Assert.True(decision.Allowed);
+        Assert.Equal(PlatformSupportSessionDecision.AllowedCode, decision.ReasonCode);
+        Assert.True(decision.IsReadOnly);
+        Assert.False(decision.CanEdit);
+        Assert.True(PlatformSupportSessionGate.CanReadTenant(decision, tenantId, SupportNow));
+        Assert.False(PlatformSupportSessionGate.CanReadTenant(decision, Guid.NewGuid(), SupportNow));
+        Assert.False(PlatformSupportSessionGate.CanEditTenant(decision, tenantId, SupportNow));
+        Assert.False(PlatformSupportSessionGate.CanReadTenant(decision, tenantId, request.ExpiresAtUtc));
+    }
+
+    [Fact]
+    public void W8P12A02SupportGateRejectsMissingApprovalSelfApprovalStaleMfaWrongTenantGenerationAndSuspension()
+    {
+        Guid tenantId = Guid.NewGuid();
+        PlatformSupportSessionRequest valid = ValidSupportRequest(tenantId);
+
+        void ExpectDeny(PlatformSupportSessionRequest request, string reason,
+            TenantOperationalState operational = TenantOperationalState.Active, long liveGeneration = 3)
+        {
+            PlatformSupportSessionDecision decision = PlatformSupportSessionGate.Evaluate(
+                request, operational, liveGeneration, SupportNow, SupportOptions());
+            Assert.False(decision.Allowed);
+            Assert.Equal(reason, decision.ReasonCode);
+        }
+
+        ExpectDeny(valid with { Approval = null }, "SupportMissingDualApproval");
+        ExpectDeny(valid with
+        {
+            Approval = valid.Approval! with { TenantId = Guid.NewGuid() },
+        }, "SupportApprovalTenantMismatch");
+        ExpectDeny(valid with
+        {
+            Approval = valid.Approval! with { SchoolApproverRole = SchoolRole.Censeur },
+        }, "SupportSchoolApproverNotDirecteur");
+        ExpectDeny(valid with
+        {
+            Approval = valid.Approval! with { SchoolApproverRole = (SchoolRole)999 },
+        }, "SupportSchoolApproverNotDirecteur");
+        ExpectDeny(valid with
+        {
+            Approval = valid.Approval! with { OpsApproverOperatorId = SupportRequester },
+        }, "SupportApproversNotIndependent");
+        ExpectDeny(valid with
+        {
+            Approval = valid.Approval! with { ProblemStatement = " " },
+        }, "SupportMissingProblemStatement");
+        ExpectDeny(valid with
+        {
+            Approval = valid.Approval! with { ApprovedAtUtc = SupportNow.AddMinutes(-16) },
+        }, "SupportApprovalStale");
+        ExpectDeny(valid with { MfaVerified = false }, "SupportMfaNotVerified");
+        ExpectDeny(valid with { MfaVerifiedAtUtc = SupportNow.AddMinutes(-6) }, "SupportMfaStale");
+        ExpectDeny(valid with { MfaVerifiedAtUtc = SupportNow.AddMinutes(1) }, "SupportMfaInFuture");
+        ExpectDeny(valid, "SupportGenerationMismatch", liveGeneration: 4);
+        ExpectDeny(valid with { ExpiresAtUtc = valid.IssuedAtUtc.AddMinutes(31) }, "SupportInvalidWindow");
+        ExpectDeny(valid with { ExpiresAtUtc = SupportNow }, "SupportExpired");
+        ExpectDeny(valid, "SupportOperationalNotActive", operational: TenantOperationalState.Suspended);
+        ExpectDeny(valid, "SupportOperationalNotActive", operational: (TenantOperationalState)999);
+        ExpectDeny(valid with
+        {
+            RequestingActor = ActorIdentityIsolated.FromSchool(
+                new SchoolActorIdentityIsolated(tenantId, SupportSchoolApprover, SchoolRole.Directeur)),
+        }, "SupportRequesterNotPlatformOperator");
+    }
+
+    // ------------------------------------------------------------------
+    // Wave-8 track 1: S5 / P12A-03 live write admission. Composes the
+    // coordinator-aligned enforcement (Expired = read-only outcome) with
+    // isWrite: true; gate-off parity and isolation priority are pinned.
+    // Live HTTP write-path wiring remains coordinator work (S5 residual).
+    // ------------------------------------------------------------------
+
+    private static RegistrySubscriptionRecord SubscriptionRecord(
+        Guid tenantId, SubscriptionState storedState, DateTimeOffset? periodEnd = null) =>
+        new(tenantId, storedState, PeriodStart, periodEnd ?? PeriodEnd, GraceEnd, RetentionEnd, null, null, revision: 1);
+
+    [Fact]
+    public void W8P12A03WriteAdmissionDeniesReadOnlyAndExpiredWritesWhileExpiredReadsContinue()
+    {
+        Guid tenantId = Guid.NewGuid();
+        var readOnly = SubscriptionRecord(tenantId, SubscriptionState.ReadOnly);
+        TenantWriteAdmissionDecision readOnlyWrite = TenantWriteAdmission.DecideWrite(
+            TenantOperationalState.Active, readOnly, tenantId, NowInsidePeriod, subscriptionGateEnabled: true);
+        Assert.False(readOnlyWrite.Allowed);
+
+        // Stored Active past its period end with no grace derives Expired,
+        // whose coordinator-aligned outcome is read-only: writes denied.
+        var expiredRecord = new RegistrySubscriptionRecord(
+            tenantId, SubscriptionState.Active, PeriodStart, PeriodEnd,
+            graceEndUtc: null, RetentionEnd, null, null, revision: 1);
+        DateTimeOffset afterEnd = PeriodEnd.AddDays(1);
+        TenantWriteAdmissionDecision expiredWrite = TenantWriteAdmission.DecideWrite(
+            TenantOperationalState.Active, expiredRecord, tenantId, afterEnd, subscriptionGateEnabled: true);
+        Assert.False(expiredWrite.Allowed);
+        Assert.Equal(SubscriptionState.ReadOnly, expiredWrite.EffectiveSubscriptionState);
+
+        SubscriptionEnforcementDecision expiredRead = SubscriptionEnforcement.Decide(
+            TenantOperationalState.Active, expiredRecord, tenantId, afterEnd,
+            isWrite: false, gateEnabled: true);
+        Assert.True(expiredRead.Allowed);
+    }
+
+    [Fact]
+    public void W8P12A03WriteAdmissionGateOffParitySuspensionPriorityAndTenantMismatch()
+    {
+        Guid tenantId = Guid.NewGuid();
+        var readOnly = SubscriptionRecord(tenantId, SubscriptionState.ReadOnly);
+        var active = SubscriptionRecord(tenantId, SubscriptionState.Active);
+
+        TenantWriteAdmissionDecision gateOff = TenantWriteAdmission.DecideWrite(
+            TenantOperationalState.Active, readOnly, tenantId, NowInsidePeriod, subscriptionGateEnabled: false);
+        Assert.True(gateOff.Allowed);
+        Assert.False(gateOff.GateEnabled);
+
+        TenantWriteAdmissionDecision gateOffSuspended = TenantWriteAdmission.DecideWrite(
+            TenantOperationalState.Suspended, active, tenantId, NowInsidePeriod, subscriptionGateEnabled: false);
+        Assert.False(gateOffSuspended.Allowed);
+        Assert.Equal(TenantWriteAdmission.OperationalNotActiveCode, gateOffSuspended.ReasonCode);
+
+        TenantWriteAdmissionDecision gateOnSuspended = TenantWriteAdmission.DecideWrite(
+            TenantOperationalState.Suspended, active, tenantId, NowInsidePeriod, subscriptionGateEnabled: true);
+        Assert.False(gateOnSuspended.Allowed);
+        Assert.Equal(TenantWriteAdmission.OperationalNotActiveCode, gateOnSuspended.ReasonCode);
+
+        TenantWriteAdmissionDecision wrongTenant = TenantWriteAdmission.DecideWrite(
+            TenantOperationalState.Active, active, Guid.NewGuid(), NowInsidePeriod, subscriptionGateEnabled: true);
+        Assert.False(wrongTenant.Allowed);
+        Assert.Equal(SubscriptionEnforcement.SubscriptionTenantMismatchCode, wrongTenant.ReasonCode);
+    }
+
+    [Fact]
+    public void W8P12A03SupportWriteNeedsLiveEditApprovalAndAllowingWriteAdmission()
+    {
+        Guid tenantId = Guid.NewGuid();
+        PlatformSupportSessionRequest request = ValidSupportRequest(tenantId);
+        PlatformSupportSessionDecision readOnlySession = PlatformSupportSessionGate.Evaluate(
+            request, TenantOperationalState.Active, 3, SupportNow, SupportOptions());
+        Assert.True(readOnlySession.Allowed);
+        Assert.False(readOnlySession.CanEdit);
+
+        var allowingAdmission = new TenantWriteAdmissionDecision(
+            Allowed: true, "ok", SubscriptionState.Active, GateEnabled: true);
+        Assert.False(TenantWriteAdmission.DecideSupportWrite(
+            readOnlySession, allowingAdmission, tenantId, SupportNow).Allowed);
+
+        var editRequest = request with
+        {
+            EditApproval = new SupportEditApprovalRecord(
+                "synthetic-rollback-1", SupportSchoolApprover, SupportSecondApprover, SupportNow),
+        };
+        PlatformSupportSessionDecision editSession = PlatformSupportSessionGate.Evaluate(
+            editRequest, TenantOperationalState.Active, 3, SupportNow, SupportOptions());
+        Assert.True(editSession.CanEdit);
+
+        TenantWriteAdmissionDecision allowed = TenantWriteAdmission.DecideSupportWrite(
+            editSession, allowingAdmission, tenantId, SupportNow);
+        Assert.True(allowed.Allowed);
+
+        var denyingAdmission = new TenantWriteAdmissionDecision(
+            Allowed: false, "SubscriptionReadOnly", SubscriptionState.ReadOnly, GateEnabled: true);
+        TenantWriteAdmissionDecision denied = TenantWriteAdmission.DecideSupportWrite(
+            editSession, denyingAdmission, tenantId, SupportNow);
+        Assert.False(denied.Allowed);
+        Assert.Equal("SubscriptionReadOnly", denied.ReasonCode);
+
+        // A blanket edit approval minted before the session was issued is void.
+        var earlyEditRequest = request with
+        {
+            EditApproval = new SupportEditApprovalRecord(
+                "synthetic-rollback-early", SupportSchoolApprover, SupportSecondApprover,
+                request.IssuedAtUtc.AddMinutes(-5)),
+        };
+        PlatformSupportSessionDecision earlyEdit = PlatformSupportSessionGate.Evaluate(
+            earlyEditRequest, TenantOperationalState.Active, 3, SupportNow, SupportOptions());
+        Assert.True(earlyEdit.Allowed);
+        Assert.False(earlyEdit.CanEdit);
+    }
+
+    // ------------------------------------------------------------------
+    // Wave-8 track 1: S8 account-throttle model. Attacker-source failures
+    // must never delay or deny the legitimate source; delay is per source,
+    // the account-global counter only raises an alert flag.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void W8S8AttackerSourceFailuresNeverDelayOrDenyLegitimateSourceButRaiseAccountAlert()
+    {
+        var throttle = new AccountLoginThrottle();
+        Guid tenantId = Guid.NewGuid();
+        DateTimeOffset now = SupportNow;
+        const string attacker = "198.51.100.66";
+        const string legitimate = "192.0.2.10";
+
+        for (int i = 0; i < 25; i++)
+        {
+            throttle.RecordFailure(tenantId, "directeur", attacker, now);
+        }
+
+        AccountLoginThrottleDecision legitimateView = throttle.Evaluate(tenantId, "directeur", legitimate, now);
+        Assert.True(legitimateView.Allowed);
+        Assert.Equal(TimeSpan.Zero, legitimateView.Delay);
+        Assert.True(legitimateView.AccountAlert);
+
+        AccountLoginThrottleDecision attackerView = throttle.Evaluate(tenantId, "directeur", attacker, now);
+        Assert.True(attackerView.Allowed);
+        Assert.True(attackerView.Delay > TimeSpan.Zero);
+
+        // Other accounts and other tenants are independent.
+        Assert.Equal(TimeSpan.Zero, throttle.Evaluate(tenantId, "censeur", attacker, now).Delay);
+        Assert.Equal(TimeSpan.Zero, throttle.Evaluate(Guid.NewGuid(), "directeur", attacker, now).Delay);
+    }
+
+    [Fact]
+    public void W8S8SourceDelayGrowsAfterFreeFailuresSuccessResetsOnlyThatSourceAndMalformedContextDenies()
+    {
+        var throttle = new AccountLoginThrottle();
+        Guid tenantId = Guid.NewGuid();
+        DateTimeOffset now = SupportNow;
+
+        for (int failures = 1; failures <= 3; failures++)
+        {
+            throttle.RecordFailure(tenantId, " DIRECTEUR ", "203.0.113.5", now);
+        }
+
+        Assert.Equal(TimeSpan.Zero, throttle.Evaluate(tenantId, "directeur", "203.0.113.5", now).Delay);
+        throttle.RecordFailure(tenantId, "directeur", "203.0.113.5", now);
+        Assert.Equal(TimeSpan.FromSeconds(1), throttle.Evaluate(tenantId, "directeur", "203.0.113.5", now).Delay);
+        throttle.RecordFailure(tenantId, "directeur", "203.0.113.5", now);
+        Assert.Equal(TimeSpan.FromSeconds(2), throttle.Evaluate(tenantId, "directeur", "203.0.113.5", now).Delay);
+
+        throttle.RecordSuccess(tenantId, "directeur", "203.0.113.5");
+        Assert.Equal(TimeSpan.Zero, throttle.Evaluate(tenantId, "directeur", "203.0.113.5", now).Delay);
+
+        Assert.False(throttle.Evaluate(Guid.Empty, "directeur", "203.0.113.5", now).Allowed);
+        Assert.False(throttle.Evaluate(tenantId, " ", "203.0.113.5", now).Allowed);
+        Assert.False(throttle.Evaluate(tenantId, "directeur", null, now).Allowed);
+    }
+
+    // ------------------------------------------------------------------
+    // Wave-8 track 1: S3 extension. Only the LOCKED_OUT reply is a
+    // zero-work/distinct oracle (existing test above); the must-change and
+    // temporary-expired replies are correct-credential signals produced
+    // AFTER one verification — pinned here so the S3 re-grade rests on
+    // evidence, not on the endpoint mapping alone.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public async Task W8S3MustChangeAndTemporaryExpiredRepliesRequireOneCorrectVerification()
+    {
+        var now = new DateTimeOffset(2026, 12, 14, 0, 0, 0, TimeSpan.Zero);
+        var hasher = new CountingHasher();
+
+        var mustChange = new UserCredential(
+            Id: 1, Name: "directeur", Email: null, Role: "directeur",
+            PasswordHash: "hash:correct-horse", MustChangePassword: true);
+        var mustChangeService = new LoginService(
+            hasher, new FakeCredentialStore(mustChange, null), new SessionContext(), new FixedClock(now));
+
+        LoginResult correct = await mustChangeService.LoginAsync("directeur", "correct-horse");
+        Assert.False(correct.Succeeded);
+        Assert.Equal(LoginService.PasswordChangeRequiredCode, correct.ErrorCode);
+        Assert.Equal(1, hasher.VerifyCalls);
+
+        hasher.VerifyCalls = 0;
+        LoginResult wrong = await mustChangeService.LoginAsync("directeur", "wrong-password");
+        Assert.Equal("INVALID_CREDENTIALS", wrong.ErrorCode);
+        Assert.Equal(1, hasher.VerifyCalls);
+
+        var tempExpired = new UserCredential(
+            Id: 2, Name: "censeur", Email: null, Role: "censeur",
+            PasswordHash: "hash:correct-horse", MustChangePassword: true,
+            TemporaryPasswordExpiresAtUtc: now.AddHours(-1));
+        var tempService = new LoginService(
+            hasher, new FakeCredentialStore(tempExpired, null), new SessionContext(), new FixedClock(now));
+        hasher.VerifyCalls = 0;
+        LoginResult expired = await tempService.LoginAsync("censeur", "correct-horse");
+        Assert.False(expired.Succeeded);
+        Assert.Equal(LoginService.TemporaryPasswordExpiredCode, expired.ErrorCode);
+        Assert.Equal(1, hasher.VerifyCalls);
+    }
+
+    // ------------------------------------------------------------------
+    // Wave-8 track 1: S10 pure re-verification (destination redaction and
+    // login-code error hygiene). Live log hygiene is already proven by
+    // P12A05MismatchedDestination... above.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public async Task W8S10TenantDestinationToStringRedactsDataSourceAndLoginCodeErrorsEchoNoInput()
+    {
+        Guid tenantId = Guid.NewGuid();
+        await using NpgsqlDataSource source = NpgsqlDataSource.Create(
+            "Host=localhost;Database=synthetic_db;Username=synthetic;Password=marker-secret-value");
+        var destination = new TenantDestination(
+            tenantId, "synthetic-cluster", "synthetic_db", 1, 1, 1, source);
+        string text = destination.ToString();
+        Assert.Contains("<redacted>", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("marker-secret-value", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("Password=", text, StringComparison.Ordinal);
+
+        ArgumentException loginCodeError = Assert.Throws<ArgumentException>(
+            () => LoginCode.Normalize("bad code synthetic-marker!"));
+        Assert.DoesNotContain("synthetic-marker", loginCodeError.Message, StringComparison.Ordinal);
     }
 
     // ------------------------------------------------------------------

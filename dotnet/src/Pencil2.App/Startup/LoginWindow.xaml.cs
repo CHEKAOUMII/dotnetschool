@@ -11,6 +11,9 @@ namespace Pencil2.App.Startup;
 public partial class LoginWindow : Window, IDisposable
 {
     private readonly LoginViewModel _viewModel;
+    private readonly PilotSessionState? _pilotSession;
+    private readonly ILocalizer _localizer;
+    private readonly ICommandErrorSink _errors;
     private bool _disposed;
 
     public LoginWindow(
@@ -22,6 +25,9 @@ public partial class LoginWindow : Window, IDisposable
         ILocalizer? localizer = null)
     {
         InitializeComponent();
+        _pilotSession = pilotSession;
+        _localizer = localizer ?? new ResxLocalizer();
+        _errors = errors;
         _viewModel = new LoginViewModel(login, remembered, errors, pilotSession, rememberedPilot, localizer);
         DataContext = _viewModel;
         _viewModel.LoginSucceeded += () => DialogResult = true;
@@ -93,6 +99,39 @@ public partial class LoginWindow : Window, IDisposable
             PasswordBox.Clear();
             LoginButton.IsEnabled = true;
         }
+    }
+
+    /// <summary>Wave-8 first-setup entry (visible only when FirstSetupEnabled).
+    /// Activation issues no session: on wizard completion the ordinary login
+    /// path below is used unchanged. Resume identity comes from the current
+    /// pilot snapshot when a directeur session already exists.</summary>
+    private void FirstSetup_Click(object sender, RoutedEventArgs e)
+    {
+        _viewModel.ServerUrl = ServerUrlBox.Text;
+        _viewModel.SchoolCode = SchoolCodeBox.Text;
+        if (_pilotSession is null || !_viewModel.IsFirstSetupVisible)
+        {
+            return;
+        }
+
+        ServerPilotOptions options = _pilotSession.Options;
+        if (!ServerPilotOptions.TryValidateAuthorizedBaseUrl(ServerUrlBox.Text, options, out Uri? serverUri, out string errorKey))
+        {
+            ErrorText.Text = _localizer.GetString(errorKey);
+            ErrorText.Visibility = Visibility.Visible;
+            return;
+        }
+
+        var gateway = new PilotFirstSetupGateway(options, serverUri!);
+        var progressStore = new FirstSetupProgressHttpStore(options, serverUri!);
+        var viewModel = new FirstSetupWizardViewModel(
+            gateway, progressStore, _errors, new FirstSetupWizardOptions(options.FirstSetupEnabled), _localizer);
+        var wizard = new FirstSetupWizardWindow(
+            viewModel, _pilotSession.School?.TenantId, _pilotSession.School?.LoginCode)
+        {
+            Owner = this,
+        };
+        wizard.ShowDialog();
     }
 
     private async void ChangePassword_Click(object sender, RoutedEventArgs e)

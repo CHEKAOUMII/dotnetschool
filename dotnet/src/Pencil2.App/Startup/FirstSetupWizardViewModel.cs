@@ -524,7 +524,12 @@ public sealed class FirstSetupWizardViewModel : PageViewModel
 
         _pinnedTenantId = loaded.TenantId;
         _pinnedLoginCode = loaded.LoginCode;
-        _pinnedDisplayName = null;
+        // Progress carries no preview display name; fall back to the document
+        // school name saved with the progress so a resumed wizard still shows
+        // the school in Arabic instead of a blank label.
+        _pinnedDisplayName = string.IsNullOrWhiteSpace(loaded.DocumentSchoolName)
+            ? null
+            : loaded.DocumentSchoolName.Trim();
         _previewExpiresAtUtc = null;
         _invitationToken = null;
         _activationOperationId = null;

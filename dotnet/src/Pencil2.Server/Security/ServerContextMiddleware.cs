@@ -279,7 +279,11 @@ public sealed class ServerContextMiddleware(RequestDelegate next)
     private static bool IsExemptRoute(PathString path) =>
         IsHealthRoute(path)
         || path.Equals("/api/v1/auth/login", StringComparison.OrdinalIgnoreCase)
-        || path.Equals("/api/v1/auth/change-password", StringComparison.OrdinalIgnoreCase);
+        || path.Equals("/api/v1/auth/change-password", StringComparison.OrdinalIgnoreCase)
+        // Wave-8: invitation routes carry no school session (AwaitingActivation
+        // tenants cannot have one), but the client-version floor above still
+        // applies to them; the exempt branch returns before session checks.
+        || path.StartsWithSegments("/api/v1/auth/invitations", StringComparison.OrdinalIgnoreCase);
 
     private static bool IsHealthRoute(PathString path) =>
         path.Equals("/healthz", StringComparison.OrdinalIgnoreCase)

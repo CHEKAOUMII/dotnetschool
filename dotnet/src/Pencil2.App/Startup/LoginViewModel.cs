@@ -146,6 +146,11 @@ public sealed class LoginViewModel : PageViewModel
     /// <summary>Tenant routing is opt-in; single mode hides the school field entirely.</summary>
     public bool IsSchoolCodeVisible => IsPilotMode && _pilotSession!.Options.TenantRoutingEnabled;
 
+    /// <summary>Wave-8 first-setup entry: visible only when the pilot session
+    /// explicitly enabled it (ServerPilot:FirstSetupEnabled, default false and
+    /// absent from appsettings.json). Hidden means byte-identical login.</summary>
+    public bool IsFirstSetupVisible => IsPilotMode && _pilotSession!.Options.FirstSetupEnabled;
+
     public string SchoolCodeLabel => _localizer.GetString("Pilot.SchoolCodeLabel");
 
     /// <summary>

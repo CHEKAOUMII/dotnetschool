@@ -163,16 +163,24 @@ internal static class TenantAuthentication
             }
             TenantOperations operations = context.RequestServices.GetRequiredService<TenantOperations>();
             TenantOperationScope scope = context.RequestServices.GetRequiredService<TenantOperationScope>();
+            async Task<bool> RunInScope(CancellationToken ct)
+            {
+                TenantDestination destination = scope.RequireCurrent();
+                context.SetTenantBinding(new TenantRequestBinding(destination.TenantId, normalized,
+                    destination.AccessGeneration, destination.TenantKind));
+                await next(context).ConfigureAwait(false);
+                return true;
+            }
+
             try
             {
-                await operations.RunAsync(normalized, async ct =>
-                {
-                    TenantDestination destination = scope.RequireCurrent();
-                    context.SetTenantBinding(new TenantRequestBinding(destination.TenantId, normalized,
-                        destination.AccessGeneration, destination.TenantKind));
-                    await next(context).ConfigureAwait(false);
-                    return true;
-                }, context.RequestAborted).ConfigureAwait(false);
+                // Wave-8: credential attempts resolve through the fresh-source
+                // credential path (login work holds its connection across
+                // PBKDF2 verification; shared-pool bursts starve and time out).
+                // All other paths use the shared cached destination.
+                await (IsCredentialPath(context.Request.Path)
+                    ? operations.RunForCredentialAsync(normalized, RunInScope, context.RequestAborted)
+                    : operations.RunAsync(normalized, RunInScope, context.RequestAborted)).ConfigureAwait(false);
             }
             catch (TenantNotFoundException)
             {
@@ -227,7 +235,12 @@ internal static class TenantAuthentication
 
     private static bool IsBypassedPath(PathString path) =>
         IsHealthRoute(path)
-        || path.StartsWithSegments("/monitor");
+        || path.StartsWithSegments("/monitor")
+        // Wave-8: the platform panel (operator MFA session, mapped default-off)
+        // and invitation activation (no school session by design) must not be
+        // rejected by tenant routing; each carries its own auth/limiting.
+        || path.StartsWithSegments("/api/v1/platform")
+        || path.StartsWithSegments("/api/v1/auth/invitations");
 
     private static bool IsHealthRoute(PathString path) =>
         path.Equals("/healthz", StringComparison.OrdinalIgnoreCase)

@@ -144,13 +144,16 @@ public sealed class OfficeWatchGate
 
         if (pinned is not null && !pinned.Matches(destination))
         {
-            await DisposeQuietlyAsync(destination.DataSource).ConfigureAwait(false);
+            if (!destination.IsSharedSource)
+            {
+                await DisposeQuietlyAsync(destination.DataSource).ConfigureAwait(false);
+            }
+
             throw new HubException(DeniedMessage);
         }
 
         try
         {
-            await using var ownedSource = destination.DataSource;
             using var operation = tenantScope.Enter(destination, ct);
             await RequireLiveAsync(token, cycle, page, ct).ConfigureAwait(false);
             string revision = await ReadRevisionAsync(target, year, cycle, ct).ConfigureAwait(false);
@@ -170,6 +173,13 @@ public sealed class OfficeWatchGate
             // stream generically; details (which may name another tenant's
             // infrastructure) never reach the subscribing client.
             throw new HubException(DeniedMessage);
+        }
+        finally
+        {
+            if (!destination.IsSharedSource)
+            {
+                await DisposeQuietlyAsync(destination.DataSource).ConfigureAwait(false);
+            }
         }
     }
 

@@ -778,4 +778,42 @@
   <data name="Pilot.YearState.Active" xml:space="preserve"><value>نشطة</value></data>
   <data name="Pilot.YearState.Closed" xml:space="preserve"><value>مغلقة</value></data>
   <data name="Pilot.YearState.Reopened" xml:space="preserve"><value>مفتوحة مؤقتاً</value></data>
+  <data name="Pilot.FirstSetup.Open" xml:space="preserve"><value>تفعيل مؤسسة جديدة</value></data>
+  <data name="Pilot.FirstSetup.Title" xml:space="preserve"><value>تفعيل مؤسسة جديدة وإعدادها الأول</value></data>
+  <data name="Pilot.FirstSetup.StepOf" xml:space="preserve"><value>الخطوة</value></data>
+  <data name="Pilot.FirstSetup.Of" xml:space="preserve"><value>من</value></data>
+  <data name="Pilot.FirstSetup.CompletedTitle" xml:space="preserve"><value>اكتمل الإعداد</value></data>
+  <data name="Pilot.FirstSetup.FinalDone" xml:space="preserve"><value>اكتمل الإعداد الأول لهذه المؤسسة. يمكن استكمال الباقي لاحقاً من الإعدادات.</value></data>
+  <data name="Pilot.FirstSetup.FinalSummary" xml:space="preserve"><value>اكتملت الخطوات السابقة</value></data>
+  <data name="Pilot.FirstSetup.ImportDeferredSummary" xml:space="preserve"><value> — الاستيراد مؤجل وسيُستكمل لاحقاً.</value></data>
+  <data name="Pilot.FirstSetup.TeamSummary" xml:space="preserve"><value>أعضاء الفريق المسجلون:</value></data>
+  <data name="Pilot.FirstSetup.Step.Verify" xml:space="preserve"><value>التحقق من المؤسسة وتفعيل مدير المؤسسة</value></data>
+  <data name="Pilot.FirstSetup.Step.Documents" xml:space="preserve"><value>هوية الوثائق</value></data>
+  <data name="Pilot.FirstSetup.Step.Calendar" xml:space="preserve"><value>التقويم والأسلاك التعليمية</value></data>
+  <data name="Pilot.FirstSetup.Step.Team" xml:space="preserve"><value>فريق العمل</value></data>
+  <data name="Pilot.FirstSetup.Step.Import" xml:space="preserve"><value>استيراد البيانات</value></data>
+  <data name="Pilot.FirstSetup.Step.Final" xml:space="preserve"><value>التحقق النهائي</value></data>
+  <data name="Pilot.FirstSetup.CodePinned" xml:space="preserve"><value>رمز المؤسسة مثبت لهذه المؤسسة. أعد بدء الإعداد لتغيير المؤسسة.</value></data>
+  <data name="Pilot.FirstSetup.TokenRequired" xml:space="preserve"><value>رمز الدعوة مطلوب.</value></data>
+  <data name="Pilot.FirstSetup.CodeInvalid" xml:space="preserve"><value>رمز المؤسسة غير صالح. أدخل الرمز كما سُلّم إليك.</value></data>
+  <data name="Pilot.FirstSetup.PreviewFirst" xml:space="preserve"><value>تحقق من المؤسسة أولاً قبل التفعيل.</value></data>
+  <data name="Pilot.FirstSetup.DirecteurUserNameRequired" xml:space="preserve"><value>اختر اسم مستخدم لحساب مدير المؤسسة.</value></data>
+  <data name="Pilot.FirstSetup.PasswordsMismatch" xml:space="preserve"><value>كلمتا المرور غير متطابقتين.</value></data>
+  <data name="Pilot.FirstSetup.PasswordTooShort" xml:space="preserve"><value>كلمة المرور مطلوبة (8 أحرف على الأقل).</value></data>
+  <data name="Pilot.FirstSetup.ActivationUnavailable" xml:space="preserve"><value>تعذر الاتصال بالخادم. أعد المحاولة بنفس العملية.</value></data>
+  <data name="Pilot.FirstSetup.OutOfOrder" xml:space="preserve"><value>أكمل الخطوات بالترتيب. لا يمكن تخطي خطوة أمامية.</value></data>
+  <data name="Pilot.FirstSetup.StepViaActivation" xml:space="preserve"><value>هذه الخطوة تتم عبر التحقق والتفعيل، لا عبر إكمال عادي.</value></data>
+  <data name="Pilot.FirstSetup.ImportExplicitChoice" xml:space="preserve"><value>اختر صراحة: تأجيل الاستيراد، أو تسجيل الاستيراد المعتمد.</value></data>
+  <data name="Pilot.FirstSetup.DocumentsRequired" xml:space="preserve"><value>الأكاديمية والمديرية واسم المؤسسة مطلوبة لهوية الوثائق.</value></data>
+  <data name="Pilot.FirstSetup.SchoolYearInvalid" xml:space="preserve"><value>أدخل السنة الدراسية الحالية بصيغة مثل 2026/2027.</value></data>
+  <data name="Pilot.FirstSetup.CycleRequired" xml:space="preserve"><value>اختر سلكاً تعليمياً واحداً على الأقل.</value></data>
+  <data name="Pilot.FirstSetup.TeamFieldsRequired" xml:space="preserve"><value>الاسم الكامل واسم المستخدم مطلوبان لفريق العمل.</value></data>
+  <data name="Pilot.FirstSetup.TeamRoleInvalid" xml:space="preserve"><value>اختر دوراً من أدوار فريق العمل: الناظر أو الحارس العام أو المختص.</value></data>
+  <data name="Pilot.FirstSetup.SaveRejected" xml:space="preserve"><value>تعذر حفظ تقدم الإعداد لهذه المؤسسة.</value></data>
+  <data name="Pilot.FirstSetup.SaveUnavailable" xml:space="preserve"><value>تعذر حفظ تقدم الإعداد. أعد المحاولة.</value></data>
+  <data name="Pilot.FirstSetup.Disabled" xml:space="preserve"><value>إعداد المؤسسة الجديدة غير مفعّل في هذا الإصدار.</value></data>
+  <data name="Pilot.FirstSetup.PreviewRejected" xml:space="preserve"><value>رمز الدعوة غير صالح أو منتهٍ، أو المؤسسة غير مطابقة. تحقق من الرمزين وحاول مجدداً.</value></data>
+  <data name="Pilot.FirstSetup.ActivationRejected" xml:space="preserve"><value>تعذر تفعيل المؤسسة بهذه البيانات. تحقق من رمز الدعوة واسم المستخدم وكلمة المرور وحاول مجدداً.</value></data>
+  <data name="Pilot.FirstSetup.ResumeRejected" xml:space="preserve"><value>لا يوجد تقدم إعداد محفوظ لهذه المؤسسة.</value></data>
+  <data name="Pilot.FirstSetup.Role.Directeur" xml:space="preserve"><value>مدير المؤسسة</value></data>
 </root>

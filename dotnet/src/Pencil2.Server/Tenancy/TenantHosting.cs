@@ -25,6 +25,15 @@ internal static class TenantHosting
         // fail closed. Default remains false at every existing call site.
         services.AddSingleton(sp => new RegistrySubscriptionStore(
             sp.GetRequiredService<RoutingRegistry>().Source));
+        // Wave-8 feature-15 wiring: administration + write gate objects are
+        // inert while the gate is off (the gate loads nothing and queries no
+        // subscription row). Write-path call sites remain coordinator wiring.
+        services.AddSingleton(sp => new PlatformAdminService(
+            sp.GetRequiredService<RegistrySubscriptionStore>()));
+        services.AddSingleton(sp => new SubscriptionWriteGate(
+            sp.GetRequiredService<RegistrySubscriptionStore>(),
+            sp.GetService<TimeProvider>(),
+            subscriptionGateEnabled));
         services.AddSingleton(sp => new TenantRouter(
             sp.GetRequiredService<RoutingRegistry>().Source,
             sp.GetRequiredService<ITenantCredentialResolver>(),
@@ -61,6 +70,9 @@ internal static class TenantHosting
 
     private sealed class RoutingRegistry(string connection) : IAsyncDisposable
     {
+        // Pooling respected as configured (coordinator wave-8 decision, same
+        // rationale as TenantRouter: forcing it on changed connection-peak and
+        // starvation semantics; the singleton source itself is the reuse win).
         internal NpgsqlDataSource Source { get; } = NpgsqlDataSource.Create(connection);
         public ValueTask DisposeAsync() => Source.DisposeAsync();
     }
@@ -83,9 +95,52 @@ internal sealed class TenantOperations(TenantRouter router, TenantOperationScope
         try
         {
             var destination = await router.ResolveAsync(loginCode, ct).ConfigureAwait(false);
-            await using var source = destination.DataSource;
             using var operation = scope.Enter(destination, ct);
-            return await work(ct).ConfigureAwait(false);
+            try
+            {
+                return await work(ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                // Shared router sources are owned by the router (wave-8 O06 fix);
+                // caller-owned manual destinations keep the old disposal.
+                if (!destination.IsSharedSource)
+                {
+                    await destination.DataSource.DisposeAsync().ConfigureAwait(false);
+                }
+            }
+        }
+        finally
+        {
+            _slots.Release();
+        }
+    }
+
+    /// <summary>Credential-attempt variant: resolves through
+    /// <see cref="TenantRouter.ResolveForCredentialAsync"/> (fresh uncached
+    /// source per attempt when the fingerprint is unchanged; the shared
+    /// registered route on first sight/rotation). Disposal follows the same
+    /// <see cref="TenantDestination.IsSharedSource"/> rule as <see cref="RunAsync{T}"/>.</summary>
+    public async Task<T> RunForCredentialAsync<T>(string loginCode, Func<CancellationToken, Task<T>> work, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(work);
+        TenantOperationScope.RequireUnbound();
+        await _slots.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            var destination = await router.ResolveForCredentialAsync(loginCode, ct).ConfigureAwait(false);
+            using var operation = scope.Enter(destination, ct);
+            try
+            {
+                return await work(ct).ConfigureAwait(false);
+            }
+            finally
+            {
+                if (!destination.IsSharedSource)
+                {
+                    await destination.DataSource.DisposeAsync().ConfigureAwait(false);
+                }
+            }
         }
         finally
         {

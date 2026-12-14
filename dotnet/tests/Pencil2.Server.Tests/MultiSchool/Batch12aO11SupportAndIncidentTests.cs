@@ -1,11 +1,21 @@
 using System.Diagnostics;
 using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
+using System.Net.Http.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.SignalR;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 using NpgsqlTypes;
+using Pencil2.Application.Auth;
 using Pencil2.Contracts;
+using Pencil2.Contracts.Client;
+using Pencil2.Contracts.Tenancy;
+using Pencil2.Domain.Grading;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Server.Realtime;
 using Pencil2.Server.Security;
@@ -472,6 +482,210 @@ public sealed class Batch12aO11SupportAndIncidentTests(
         Assert.DoesNotContain(TenantB.ToString("D"), denied.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("tenant_a", denied.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("tenant_b", denied.Message, StringComparison.Ordinal);
+    }
+
+    // ------------------------------------------------------------------
+    // Wave-8 track 1 (live SCRAM proof): on a SCRAM-configured PostgreSQL 19
+    // lab the fixture's limited roles authenticate with their generated
+    // passwords and a wrong password is refused with 28P01. On a trust lab
+    // this test fails by design — that failure is the point (it proves the
+    // authentication method actually in force instead of assuming it).
+    // ------------------------------------------------------------------
+
+    [MultiSchoolPostgreSqlFact]
+    public async Task W8LiveScramClusterRejectsWrongPasswordForLimitedRoleWith28P01()
+    {
+        MultiSchoolFixture db = await cluster.GetAsync();
+
+        // Control: the generated limited-role credential connects.
+        Assert.Equal(1, await ScalarLongAsync(db.SchoolA, "SELECT 1"));
+
+        string wrongPassword = new NpgsqlConnectionStringBuilder(db.SchoolA)
+        {
+            Password = "definitely-wrong-synthetic-password",
+            Pooling = false,
+        }.ConnectionString;
+        await using var connection = new NpgsqlConnection(wrongPassword);
+        PostgresException denied = await Assert.ThrowsAsync<PostgresException>(() => connection.OpenAsync());
+        Assert.Equal("28P01", denied.SqlState);
+    }
+
+    // ------------------------------------------------------------------
+    // Wave-8 track 1: S9 characterization (live HTTP, honest anchor of
+    // CURRENT behaviour — update this test when the desktop-coordinated fix
+    // lands: the client must revoke the origin-school session under its
+    // ORIGINAL school code/snapshot before switching schools, because the
+    // server can only revoke inside the routed school). Today a logout
+    // presented under school B's code is refused (401, token unknown in B)
+    // and the origin school-A session survives; a logout under A revokes.
+    // ------------------------------------------------------------------
+
+    private const string S9Password = "Synthetic-W8-S9-Logout-902!";
+    private const string S9CodeA = "W8S9-A";
+    private const string S9CodeB = "W8S9-B";
+
+    [MultiSchoolPostgreSqlFact]
+    public async Task W8S9CharacterizationLogoutUnderForeignSchoolCodeDoesNotRevokeOriginSession()
+    {
+        MultiSchoolFixture db = await cluster.GetAsync();
+        var root = Directory.CreateTempSubdirectory("pencil2-w8s9-host-");
+        WebApplication? host = null;
+        try
+        {
+            var credentials = new MapCredentialResolver(new Dictionary<string, string>(StringComparer.Ordinal)
+            {
+                ["vault://w8s9-a"] = db.SchoolA,
+                ["vault://w8s9-b"] = db.SchoolB,
+            });
+            var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
+            builder.WebHost.UseTestServer();
+            builder.Configuration["InputProtection:DeploymentId"] = Guid.NewGuid().ToString();
+            builder.Configuration["InputProtection:MasterKey"] = Convert.ToBase64String(
+                System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+            builder.Configuration["InputProtection:Enabled:students-movement"] = "true";
+            builder.Logging.ClearProviders();
+            builder.Services.AddSingleton<TimeProvider>(new FixedClock());
+            host = SyntheticSchoolHost.Build(builder, db.RegistryReader, credentials, root.FullName);
+            await host.StartAsync();
+            try
+            {
+                await InsertTenantWithRefAsync(db.RegistryAdmin, db.IdA, S9CodeA, db.SchoolA, "vault://w8s9-a");
+                await InsertTenantWithRefAsync(db.RegistryAdmin, db.IdB, S9CodeB, db.SchoolB, "vault://w8s9-b");
+                string hash = host.Services.GetRequiredService<IPasswordHasher>().Hash(S9Password);
+                await SeedDirectorAsync(db.AdminA, hash);
+                await SeedDirectorAsync(db.AdminB, hash);
+            }
+            catch
+            {
+                await host.DisposeAsync();
+                host = null;
+                throw;
+            }
+
+            using var http = host.GetTestClient();
+            var pilotA = new Pencil2HttpPilotClient(http)
+            {
+                AppVersion = Pencil2HttpHeaders.SyntheticTenantVersion,
+                SchoolCode = S9CodeA,
+            };
+            LoginResponse login = await pilotA.LoginAsync(new LoginRequest("directeur", S9Password));
+            Assert.Equal(db.IdA, login.Session.School?.TenantId);
+            string tokenA = login.SessionToken;
+            Assert.False(string.IsNullOrWhiteSpace(tokenA));
+
+            // Logout presented under school B's code: the token is unknown
+            // inside B, so the request is refused before the endpoint.
+            using (HttpResponseMessage foreignLogout = await SendLogoutAsync(http, S9CodeB, tokenA))
+            {
+                Assert.Equal(System.Net.HttpStatusCode.Unauthorized, foreignLogout.StatusCode);
+            }
+
+            // Characterization of the gap: the origin session is still live.
+            using (HttpResponseMessage meAfterForeignLogout = await SendMeAsync(http, S9CodeA, tokenA))
+            {
+                Assert.Equal(System.Net.HttpStatusCode.OK, meAfterForeignLogout.StatusCode);
+            }
+
+            // Control: logout under the origin code revokes the session.
+            using (HttpResponseMessage ownLogout = await SendLogoutAsync(http, S9CodeA, tokenA))
+            {
+                Assert.Equal(System.Net.HttpStatusCode.NoContent, ownLogout.StatusCode);
+            }
+
+            using (HttpResponseMessage meAfterOwnLogout = await SendMeAsync(http, S9CodeA, tokenA))
+            {
+                Assert.Equal(System.Net.HttpStatusCode.Unauthorized, meAfterOwnLogout.StatusCode);
+            }
+        }
+        finally
+        {
+            if (host is not null)
+            {
+                await host.DisposeAsync();
+            }
+
+            try { root.Delete(recursive: true); } catch (IOException) { /* best-effort temp cleanup */ }
+        }
+    }
+
+    private static async Task<HttpResponseMessage> SendLogoutAsync(HttpClient http, string code, string token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/logout");
+        request.Headers.TryAddWithoutValidation(Pencil2HttpHeaders.SchoolCode, code);
+        request.Headers.TryAddWithoutValidation(Pencil2HttpHeaders.AppVersion, Pencil2HttpHeaders.SyntheticTenantVersion);
+        request.Headers.TryAddWithoutValidation(Pencil2HttpHeaders.SessionToken, token);
+        request.Headers.TryAddWithoutValidation(Pencil2HttpHeaders.CycleCode, CycleCodes.Collegial);
+        return await http.SendAsync(request);
+    }
+
+    private static async Task<HttpResponseMessage> SendMeAsync(HttpClient http, string code, string token)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/v1/auth/me");
+        request.Headers.TryAddWithoutValidation(Pencil2HttpHeaders.SchoolCode, code);
+        request.Headers.TryAddWithoutValidation(Pencil2HttpHeaders.AppVersion, Pencil2HttpHeaders.SyntheticTenantVersion);
+        request.Headers.TryAddWithoutValidation(Pencil2HttpHeaders.SessionToken, token);
+        request.Headers.TryAddWithoutValidation(Pencil2HttpHeaders.CycleCode, CycleCodes.Collegial);
+        return await http.SendAsync(request);
+    }
+
+    private static async Task InsertTenantWithRefAsync(
+        string connectionString, Guid tenantId, string loginCode, string schoolConnectionString, string credentialRef)
+    {
+        await ExecuteAsync(
+            connectionString,
+            """
+            INSERT INTO registry.tenants
+                (tenant_id, login_code_normalized, tenant_kind, display_name, status, cluster_id, database_name, credential_ref)
+            VALUES ($1, $2, 'Demo', 'Synthetic W8S9 school', 'Active', 'synthetic', $3, $4)
+            """,
+            UuidParameter("tenant_id", tenantId),
+            TextParameter("login_code", LoginCode.Normalize(loginCode)),
+            TextParameter("database_name", new NpgsqlConnectionStringBuilder(schoolConnectionString).Database!),
+            TextParameter("credential_ref", credentialRef));
+    }
+
+    private static async Task SeedDirectorAsync(string adminConnectionString, string passwordHash)
+    {
+        // One statement per call: Npgsql cannot prepare multi-command SQL
+        // with parameters (42601).
+        await ExecuteAsync(
+            adminConnectionString,
+            """
+            INSERT INTO users(id,name,role,disabled,must_change_password,created_at,password_hash)
+                VALUES (1,'directeur','directeur',false,false,$1,$2)
+            """,
+            TextParameter("now", "2026-12-13T10:00:00.000Z"),
+            TextParameter("hash", passwordHash));
+        await ExecuteAsync(
+            adminConnectionString,
+            """
+            INSERT INTO school_years(school_year,state,start_date,end_date,created_at,updated_at)
+                VALUES ('2026/2027','active','2026-08-01','2027-07-31',$1,$1)
+            """,
+            TextParameter("now", "2026-12-13T10:00:00.000Z"));
+        await ExecuteAsync(
+            adminConnectionString,
+            """
+            INSERT INTO cycles(code,label_ar,sort_order,is_active,created_at,updated_at)
+                VALUES ('secondary_collegial','إعدادي',2,true,$1,$1)
+            """,
+            TextParameter("now", "2026-12-13T10:00:00.000Z"));
+    }
+
+    private sealed class MapCredentialResolver(IReadOnlyDictionary<string, string> byReference) : ITenantCredentialResolver
+    {
+        public Task<string> ResolveAsync(string clusterId, string credentialRef, long credentialVersion, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            return byReference.TryGetValue(credentialRef, out string? connectionString)
+                ? Task.FromResult(connectionString)
+                : throw new InvalidOperationException("Unknown synthetic credential reference.");
+        }
+    }
+
+    private sealed class FixedClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2026, 12, 13, 10, 0, 0, TimeSpan.Zero);
     }
 
     // ------------------------------------------------------------------
