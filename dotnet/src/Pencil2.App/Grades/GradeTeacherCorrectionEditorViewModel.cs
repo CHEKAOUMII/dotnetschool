@@ -1,10 +1,8 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
-using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.Application.Grades;
-using Pencil2.Domain.Common;
 
 namespace Pencil2.App.Grades;
 

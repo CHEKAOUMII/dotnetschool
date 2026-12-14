@@ -129,8 +129,7 @@ public sealed class EfUnresolvedEntityWriter : IUnresolvedEntityWriter
 
         PropertyEntry target = entry.Property(property.Name);
         object? current = target.CurrentValue;
-        if (current is not null
-            && !string.Equals(current as string, string.Empty, StringComparison.Ordinal))
+        if (current is not null && current is not "")
         {
             return 0;
         }

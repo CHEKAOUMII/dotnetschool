@@ -68,7 +68,7 @@ public sealed class PilotImportCenterGateway : IImportCenterPilotGateway, IDispo
     private readonly PilotSessionState _sessionState;
     private readonly Func<Uri, HttpClient>? _httpClientFactory;
     private readonly IImportCenterPilotClient? _clientOverride;
-    private readonly object _sync = new();
+    private readonly Lock _sync = new();
     private HttpClient? _httpClient;
     private ImportCenterPilotClient? _ownedClient;
     private Uri? _baseUri;
@@ -469,10 +469,7 @@ public sealed class PilotImportCenterGateway : IImportCenterPilotGateway, IDispo
 
             _httpClient?.Dispose();
             HttpClient httpClient = _httpClientFactory?.Invoke(baseUri) ?? CreateHttpClient(baseUri);
-            if (httpClient.BaseAddress is null)
-            {
-                httpClient.BaseAddress = baseUri;
-            }
+            httpClient.BaseAddress ??= baseUri;
 
             _httpClient = httpClient;
             _baseUri = baseUri;

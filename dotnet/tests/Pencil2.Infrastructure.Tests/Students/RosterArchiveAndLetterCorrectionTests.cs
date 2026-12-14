@@ -165,7 +165,20 @@ public sealed class RosterArchiveAndLetterCorrectionTests
         Assert.Equal("أستاذ محفوظ", Assert.Single(await new EfAssignmentReviewRepository(db.Factory, db.Scope)
             .ListForTeacherAsync(teacherId, Year)).TeacherName);
         var duplicate = new Teacher { FullName = "آخر", Ppr = "123456", SchoolYear = Year, Active = true };
-        Assert.Throws<RosterArchiveException>(() => teachers.Add(duplicate));
+        var conflict = Assert.Throws<RosterArchiveException>(() => teachers.Add(duplicate));
+        Assert.Equal(teacherId, conflict.MatchId);
+        Assert.NotNull(conflict.ArchivedAt);
+
+        var imports = new EfTeacherImportStore(db.Factory, db.Scope);
+        duplicate.Ppr = " 123456 ";
+        var importConflict = await Assert.ThrowsAsync<RosterArchiveException>(() => imports.AddAsync(duplicate));
+        Assert.Equal(conflict.MatchId, importConflict.MatchId);
+        Assert.Equal(conflict.ArchivedAt, importConflict.ArchivedAt);
+        Assert.Equal(conflict.Message, importConflict.Message);
+
+        var archived = new Teacher { Id = teacherId, SchoolYear = Year, FullName = "Archived", Ppr = null };
+        Assert.Throws<RosterArchiveException>(() => teachers.Update(archived));
+        await Assert.ThrowsAsync<RosterArchiveException>(() => imports.UpdateAsync(archived));
 
         await using Pencil2DbContext read = db.Open();
         Assert.Null((await read.StudentMovements.SingleAsync()).DeletedAt);

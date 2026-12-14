@@ -1,6 +1,5 @@
 using System.Globalization;
 using Pencil2.Server.Realtime;
-using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;

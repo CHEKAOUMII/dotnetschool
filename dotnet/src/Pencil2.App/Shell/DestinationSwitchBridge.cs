@@ -2,7 +2,6 @@
 // import center cannot depend on it directly. This singleton is the seam: App
 // attaches the shell once it exists, and SwitchAsync is false until then.
 
-using Pencil2.App.Common.Session;
 
 namespace Pencil2.App.Shell;
 

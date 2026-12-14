@@ -2,9 +2,7 @@
 // Official A4 institutional Daily Report covering Teachers, Compensations, Students,
 // and Day Log (Activities & Visits), ending with the signature block.
 
-using System.Globalization;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
 using Pencil2.App.Common.Documents;
@@ -28,39 +26,19 @@ public interface IDailyReportPrintService
     Task PrintAsync(DailyReportPrintRequest request, CancellationToken ct = default);
 }
 
-public sealed class FlowDocumentDailyReportPrintService : IDailyReportPrintService
+public sealed class FlowDocumentDailyReportPrintService(ISchoolIdentityStore? identityStore = null) : IDailyReportPrintService
 {
-    private readonly ISchoolIdentityStore? _identityStore;
-
-    public FlowDocumentDailyReportPrintService(ISchoolIdentityStore? identityStore = null)
-    {
-        _identityStore = identityStore;
-    }
+    private static readonly Thickness CellPadding = new(4, 2, 4, 2);
+    private static readonly Thickness TableMargin = new(0, 0, 0, 4);
 
     public async Task PrintAsync(DailyReportPrintRequest request, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         ct.ThrowIfCancellationRequested();
 
-        DocumentBrandingSnapshot? branding = request.Branding;
-        if (branding is null && _identityStore is not null)
-        {
-            SchoolIdentity identity = await _identityStore.GetAsync(ct).ConfigureAwait(true);
-            branding = DocumentBrandingSnapshot.FromIdentity(
-                identity,
-                documentSchoolYear: request.Report.SchoolYear,
-                showSeal: request.ShowSeal);
-        }
-
-        FlowDocument document = BuildDocument(request, branding);
-        PrintDialog dialog = new();
-        if (dialog.ShowDialog() == true)
-        {
-            document.PageWidth = dialog.PrintableAreaWidth;
-            document.PageHeight = dialog.PrintableAreaHeight;
-            dialog.PrintDocument(
-                ((IDocumentPaginatorSource)document).DocumentPaginator, "التقرير اليومي");
-        }
+        DocumentBrandingSnapshot? branding = await StaffReportPrintHelper.ResolveBrandingAsync(
+            request.Branding, identityStore, request.Report.SchoolYear, request.ShowSeal, ct).ConfigureAwait(true);
+        StaffReportPrintHelper.ShowPrintDialog(BuildDocument(request, branding), "التقرير اليومي");
     }
 
     internal static FlowDocument BuildDocument(
@@ -69,322 +47,175 @@ public sealed class FlowDocumentDailyReportPrintService : IDailyReportPrintServi
     {
         DocumentBrandingSnapshot? effectiveBranding = branding ?? request.Branding;
         DailyReportDto report = request.Report;
-        CultureInfo arabic = CultureInfo.GetCultureInfo("ar-MA");
-        string dateText = report.Date.ToString("dd/MM/yyyy", arabic);
-        string printedAt = request.PrintedAt.ToString("dd/MM/yyyy HH:mm", arabic);
+        string dateText = report.Date.ToString("dd/MM/yyyy", StaffReportPrintHelper.ArabicCulture);
+        string printedAt = request.PrintedAt.ToString("dd/MM/yyyy HH:mm", StaffReportPrintHelper.ArabicCulture);
         string contextText = DailyReportService.FormatCycleLabel(request.ContextLabel);
         int compensatedTodayCount = (report.CompensatedToday ?? []).Count;
-        FontFamily font = (FontFamily?)System.Windows.Application.Current?.TryFindResource("Pencil.FontMain")
-            ?? new FontFamily(new Uri("pack://application:,,,/Pencil2.UI;component/Fonts/"), "./#IBM Plex Sans Arabic");
+        FontFamily font = StaffReportPrintHelper.ResolveArabicFont();
 
-        FlowDocument document = new()
-        {
-            FlowDirection = FlowDirection.RightToLeft,
-            FontFamily = font,
-            FontSize = 12,
-            PagePadding = new Thickness(42),
-            Foreground = ThemeBrushes.Get("Pencil.Print.Text", SystemColors.WindowTextColor),
-        };
-
-        if (effectiveBranding is not null)
-        {
-            FlowDocumentBrandingBuilder.AddLetterhead(
-                document,
-                effectiveBranding,
-                document.Foreground,
-                documentSchoolYear: report.SchoolYear);
-        }
-
-        document.Blocks.Add(new Paragraph(new Run("التقرير اليومي للمؤسسة"))
-        {
-            FontSize = 20,
-            FontWeight = FontWeights.Bold,
-            TextAlignment = TextAlignment.Center,
-            Margin = new Thickness(0, 0, 0, 4),
-        });
-        document.Blocks.Add(new Paragraph(new Run(
-            $"التاريخ: {dateText}    السلك: {contextText}    سنة الوثيقة: {report.SchoolYear}"))
-        {
-            FontSize = 13,
-            TextAlignment = TextAlignment.Center,
-            Margin = new Thickness(0, 0, 0, 4),
-        });
-        document.Blocks.Add(new Paragraph(new Run(
+        FlowDocument document = StaffReportPrintHelper.CreateDocument(
+            font, 42, effectiveBranding, report.SchoolYear,
+            "التقرير اليومي للمؤسسة",
+            $"التاريخ: {dateText}    السلك: {contextText}    سنة الوثيقة: {report.SchoolYear}", 13, 4,
             $"أساتذة غائبون: {report.AbsentTeachers}    تأخرات: {report.Lates}    ساعات ضائعة: {report.LostHours:0}    " +
             $"حصص معوّضة اليوم: {compensatedTodayCount}    تلاميذ غائبون: {report.AbsentStudents}    " +
-            $"أنشطة وزيارات: {report.Tags.Count}"))
-        {
-            FontSize = 11,
-            TextAlignment = TextAlignment.Center,
-            Margin = new Thickness(0, 0, 0, 12),
-        });
+            $"أنشطة وزيارات: {report.Tags.Count}");
 
-        AddHeading(document, "1. غياب وتأخر الأساتذة والحصص المتضررة", font);
+        AppendStaffSection(document, report, font);
+        AppendStudentsSection(document, report.StudentSections ?? [], font);
+        AppendDayLogSection(document, report.Tags, font);
+
+        string[] sigLabels = effectiveBranding is null
+            ? ["الناظر(ة) / الحارس(ة) العام(ة)", "المدير(ة)"]
+            : ["الناظر(ة) / الحارس(ة) العام(ة)"];
+        document.Blocks.Add(StaffReportPrintHelper.CreateSignatureTable(font, 20, sigLabels));
+
+        StaffReportPrintHelper.AddFooter(
+            document, effectiveBranding, request.PrintedAt, request.ShowSeal,
+            $"تاريخ الطباعة: {printedAt}   برنامج التدبير المدرسي — {report.SchoolYear}");
+
+        return document;
+    }
+
+    private static void AppendStaffSection(FlowDocument document, DailyReportDto report, FontFamily font)
+    {
+        document.Blocks.Add(StaffReportPrintHelper.SectionHeading("1. غياب وتأخر الأساتذة والحصص المتضررة", font));
         if (report.Absences.Count == 0)
         {
-            AddParagraph(document, "✓ لا توجد غيابات للأساتذة مسجلة في هذا اليوم.", font);
+            document.Blocks.Add(StaffReportPrintHelper.BodyParagraph("✓ لا توجد غيابات للأساتذة مسجلة في هذا اليوم.", font));
         }
         else
         {
-            Table absences = NewTable(font, 5,
-                ["الأستاذ(ة)", "المادة", "الحصص والأقسام المتضررة", "السبب", "السلك"]);
-            TableRowGroup body = new();
-            foreach (DailyReportAbsenceRow row in report.Absences)
-            {
-                List<DailyReportSessionRow> teacherSessions = report.SessionsNeedingCompensation
-                    .Where(s => string.Equals(s.TeacherName, row.TeacherName, StringComparison.Ordinal))
-                    .ToList();
-                string sessionsSummary = teacherSessions.Count > 0
-                    ? string.Join(" · ", teacherSessions.Select(s => $"{s.PeriodSlot} ({s.Section})"))
-                    : string.Join("، ", row.AffectedSections);
-
-                TableRow tableRow = new();
-                tableRow.Cells.Add(BodyCell(row.TeacherName, font, false));
-                tableRow.Cells.Add(BodyCell(row.Subject, font, false));
-                tableRow.Cells.Add(BodyCell(sessionsSummary, font, true));
-                tableRow.Cells.Add(BodyCell(row.Reason ?? "—", font, false));
-                tableRow.Cells.Add(BodyCell(DailyReportService.FormatCycleLabel(row.LinkedCycleLabel), font, true));
-                body.Rows.Add(tableRow);
-            }
-
-            absences.RowGroups.Add(body);
-            document.Blocks.Add(absences);
+            AddSectionTable(
+                document, font,
+                ["الأستاذ(ة)", "المادة", "الحصص والأقسام المتضررة", "السبب", "السلك"],
+                report.Absences.Select(row =>
+                {
+                    List<DailyReportSessionRow> sessions = [.. report.SessionsNeedingCompensation
+                        .Where(s => string.Equals(s.TeacherName, row.TeacherName, StringComparison.Ordinal))];
+                    string summary = sessions.Count > 0
+                        ? string.Join(" · ", sessions.Select(s => $"{s.PeriodSlot} ({s.Section})"))
+                        : string.Join("، ", row.AffectedSections);
+                    return new (string?, bool)[]
+                    {
+                        (row.TeacherName, false), (row.Subject, false), (summary, true),
+                        (row.Reason ?? "—", false), (DailyReportService.FormatCycleLabel(row.LinkedCycleLabel), true),
+                    };
+                }));
         }
 
         if (report.Tardiness.Count > 0)
         {
-            AddHeading(document, "تأخرات الأساتذة", font);
-            Table lates = NewTable(font, 4, ["الأستاذ(ة)", "وقت الوصول", "المدة", "السبب"]);
-            TableRowGroup body = new();
-            foreach (DailyReportTardinessRow row in report.Tardiness)
-            {
-                TableRow tableRow = new();
-                tableRow.Cells.Add(BodyCell(row.TeacherName, font, false));
-                tableRow.Cells.Add(BodyCell(row.ArrivalTime ?? "—", font, true));
-                tableRow.Cells.Add(BodyCell(row.LateDuration is { } minutes ? $"{minutes} دقيقة" : "—", font, true));
-                tableRow.Cells.Add(BodyCell(row.Reason ?? "—", font, false));
-                body.Rows.Add(tableRow);
-            }
-
-            lates.RowGroups.Add(body);
-            document.Blocks.Add(lates);
+            document.Blocks.Add(StaffReportPrintHelper.SectionHeading("تأخرات الأساتذة", font));
+            AddSectionTable(
+                document, font,
+                ["الأستاذ(ة)", "وقت الوصول", "المدة", "السبب"],
+                report.Tardiness.Select(row => new (string?, bool)[]
+                {
+                    (row.TeacherName, false),
+                    (row.ArrivalTime ?? "—", true),
+                    (row.LateDuration is { } m ? $"{m} دقيقة" : "—", true),
+                    (row.Reason ?? "—", false),
+                }));
         }
 
         IReadOnlyList<DailyReportCompensatedSessionRow> compensatedToday = report.CompensatedToday ?? [];
         if (compensatedToday.Count > 0)
         {
-            AddHeading(document, "الحصص التعويضية المنجزة اليوم", font);
-            Table compTable = NewTable(font, 4, ["الأستاذ(ة)", "القسم", "الحصة", "عن غياب بتاريخ"]);
-            TableRowGroup body = new();
-            foreach (DailyReportCompensatedSessionRow row in compensatedToday)
-            {
-                TableRow tableRow = new();
-                tableRow.Cells.Add(BodyCell(row.TeacherName, font, false));
-                tableRow.Cells.Add(BodyCell(row.Section, font, true));
-                tableRow.Cells.Add(BodyCell(
-                    string.IsNullOrWhiteSpace(row.PeriodTime) ? row.PeriodSlot : $"{row.PeriodSlot} ({row.PeriodTime})",
-                    font, true));
-                tableRow.Cells.Add(BodyCell(row.AbsenceDate.ToString("dd/MM/yyyy", arabic), font, true));
-                body.Rows.Add(tableRow);
-            }
+            document.Blocks.Add(StaffReportPrintHelper.SectionHeading("الحصص التعويضية المنجزة اليوم", font));
+            AddSectionTable(
+                document, font,
+                ["الأستاذ(ة)", "القسم", "الحصة", "عن غياب بتاريخ"],
+                compensatedToday.Select(row => new (string?, bool)[]
+                {
+                    (row.TeacherName, false),
+                    (row.Section, true),
+                    (string.IsNullOrWhiteSpace(row.PeriodTime) ? row.PeriodSlot : $"{row.PeriodSlot} ({row.PeriodTime})", true),
+                    (row.AbsenceDate.ToString("dd/MM/yyyy", StaffReportPrintHelper.ArabicCulture), true),
+                }));
+        }
+    }
 
-            compTable.RowGroups.Add(body);
-            document.Blocks.Add(compTable);
+    private static void AppendStudentsSection(FlowDocument document, IReadOnlyList<DailyReportStudentSectionRow> sections, FontFamily font)
+    {
+        document.Blocks.Add(StaffReportPrintHelper.SectionHeading("2. ملخص غياب التلاميذ والحصص اليومي حسب الأقسام", font));
+        if (sections.Count == 0)
+        {
+            document.Blocks.Add(StaffReportPrintHelper.BodyParagraph("✓ لم يُسجّل غياب للتلاميذ في هذا اليوم.", font));
+            return;
         }
 
-        AddHeading(document, "2. ملخص غياب التلاميذ والحصص اليومي حسب الأقسام", font);
-        IReadOnlyList<DailyReportStudentSectionRow> studentSections = report.StudentSections ?? [];
-        if (studentSections.Count == 0)
-        {
-            AddParagraph(document, "✓ لم يُسجّل غياب للتلاميذ في هذا اليوم.", font);
-        }
-        else
-        {
-            Table studentsTable = NewTable(font, 5,
-                ["القسم", "عدد الغائبين", "غير مبرر (س)", "مبرر (س)", "ملاحظات / حصص غير منجزة"]);
-            TableRowGroup body = new();
-            foreach (DailyReportStudentSectionRow row in studentSections)
+        AddSectionTable(
+            document, font,
+            ["القسم", "عدد الغائبين", "غير مبرر (س)", "مبرر (س)", "ملاحظات / حصص غير منجزة"],
+            sections.Select(row =>
             {
                 List<string> notes = [];
                 if (row.UnheldSlots.Count > 0)
                 {
                     notes.Add($"غير منجزة: {string.Join("، ", row.UnheldSlots)}");
                 }
-
                 if (row.FullDayStudents.Count > 0)
                 {
                     notes.Add($"يوم كامل: {string.Join("، ", row.FullDayStudents)}");
                 }
 
-                TableRow tableRow = new();
-                tableRow.Cells.Add(BodyCell(row.Section, font, true));
-                tableRow.Cells.Add(BodyCell($"{row.AbsentStudents}", font, true));
-                tableRow.Cells.Add(BodyCell($"{row.UnjustifiedHours:0.#}", font, true));
-                tableRow.Cells.Add(BodyCell($"{row.JustifiedHours:0.#}", font, true));
-                tableRow.Cells.Add(BodyCell(notes.Count == 0 ? "—" : string.Join(" | ", notes), font, false));
-                body.Rows.Add(tableRow);
-            }
-
-            studentsTable.RowGroups.Add(body);
-            document.Blocks.Add(studentsTable);
-        }
-
-        AddHeading(document, "3. سجل اليوم (الأنشطة، الزيارات، والوقائع)", font);
-        if (report.Tags.Count == 0)
-        {
-            AddParagraph(document, "لا توجد أنشطة أو زيارات مسجلة في هذا اليوم.", font);
-        }
-        else
-        {
-            foreach (DailyReportTagRow tag in report.Tags)
-            {
-                string time = string.IsNullOrEmpty(tag.EventTime) ? string.Empty : $" [{tag.EventTime}]";
-                string title = string.IsNullOrWhiteSpace(tag.Title) ? string.Empty : $" — {tag.Title}";
-                string mentions = tag.Mentions.Count == 0
-                    ? string.Empty
-                    : $"  ({string.Join("، ", tag.Mentions)})";
-                document.Blocks.Add(new Paragraph(new Run(
-                    $"• {tag.TagLabel}{time}{title}{mentions}"))
+                return new (string?, bool)[]
                 {
-                    FontSize = 11,
-                    Margin = new Thickness(0, 0, 0, 2),
+                    (row.Section, true), ($"{row.AbsentStudents}", true),
+                    ($"{row.UnjustifiedHours:0.#}", true), ($"{row.JustifiedHours:0.#}", true),
+                    (notes.Count == 0 ? "—" : string.Join(" | ", notes), false),
+                };
+            }));
+    }
+
+    private static void AppendDayLogSection(FlowDocument document, IReadOnlyList<DailyReportTagRow> tags, FontFamily font)
+    {
+        document.Blocks.Add(StaffReportPrintHelper.SectionHeading("3. سجل اليوم (الأنشطة، الزيارات، والوقائع)", font));
+        if (tags.Count == 0)
+        {
+            document.Blocks.Add(StaffReportPrintHelper.BodyParagraph("لا توجد أنشطة أو زيارات مسجلة في هذا اليوم.", font));
+            return;
+        }
+
+        foreach (DailyReportTagRow tag in tags)
+        {
+            string time = string.IsNullOrEmpty(tag.EventTime) ? string.Empty : $" [{tag.EventTime}]";
+            string title = string.IsNullOrWhiteSpace(tag.Title) ? string.Empty : $" — {tag.Title}";
+            string mentions = tag.Mentions.Count == 0 ? string.Empty : $"  ({string.Join("، ", tag.Mentions)})";
+            document.Blocks.Add(new Paragraph(new Run($"• {tag.TagLabel}{time}{title}{mentions}"))
+            {
+                FontSize = 11,
+                Margin = new Thickness(0, 0, 0, 2),
+            });
+            if (!string.IsNullOrWhiteSpace(tag.NoteText))
+            {
+                document.Blocks.Add(new Paragraph(new Run(tag.NoteText))
+                {
+                    FontSize = 10,
+                    Margin = new Thickness(16, 0, 0, 6),
+                    Foreground = ThemeBrushes.Get("Pencil.TextMuted", Colors.DimGray),
                 });
-                if (!string.IsNullOrWhiteSpace(tag.NoteText))
-                {
-                    document.Blocks.Add(new Paragraph(new Run(tag.NoteText))
-                    {
-                        FontSize = 10,
-                        Margin = new Thickness(16, 0, 0, 6),
-                        Foreground = ThemeBrushes.Get("Pencil.TextMuted", Colors.DimGray),
-                    });
-                }
             }
         }
-
-        Table signature = new() { CellSpacing = 0, Margin = new Thickness(0, 20, 0, 0) };
-        signature.Columns.Add(new TableColumn { Width = new GridLength(1, GridUnitType.Star) });
-        if (effectiveBranding is null)
-        {
-            signature.Columns.Add(new TableColumn { Width = new GridLength(1, GridUnitType.Star) });
-        }
-
-        TableRow signatureRow = new();
-        signatureRow.Cells.Add(SignatureCell("الناظر(ة) / الحارس(ة) العام(ة)", font));
-        if (effectiveBranding is null)
-        {
-            signatureRow.Cells.Add(SignatureCell("المدير(ة)", font));
-        }
-
-        TableRowGroup group = new();
-        group.Rows.Add(signatureRow);
-        signature.RowGroups.Add(group);
-        document.Blocks.Add(signature);
-
-        if (effectiveBranding is not null)
-        {
-            FlowDocumentBrandingBuilder.AddApprovalFooter(
-                document,
-                effectiveBranding,
-                new DateTimeOffset(request.PrintedAt),
-                request.ShowSeal || effectiveBranding.ShowSeal,
-                document.Foreground);
-        }
-        else
-        {
-            document.Blocks.Add(new Paragraph(new Run(
-                $"تاريخ الطباعة: {printedAt}   برنامج التدبير المدرسي — {report.SchoolYear}"))
-            {
-                FontSize = 9,
-                TextAlignment = TextAlignment.Center,
-                Margin = new Thickness(0, 16, 0, 0),
-                Foreground = ThemeBrushes.Get("Pencil.TextMuted", Colors.DimGray),
-            });
-        }
-
-        return document;
     }
 
-    private static void AddHeading(FlowDocument document, string text, FontFamily font) =>
-        document.Blocks.Add(new Paragraph(new Run(text))
-        {
-            FontFamily = font,
-            FontSize = 14,
-            FontWeight = FontWeights.Bold,
-            Margin = new Thickness(0, 12, 0, 4),
-        });
-
-    private static void AddParagraph(FlowDocument document, string text, FontFamily font) =>
-        document.Blocks.Add(new Paragraph(new Run(text))
-        {
-            FontFamily = font,
-            FontSize = 11,
-            Margin = new Thickness(0, 0, 0, 4),
-        });
-
-    private static Table NewTable(FontFamily font, int columns, IReadOnlyList<string> headers)
+    private static void AddSectionTable(
+        FlowDocument document,
+        FontFamily font,
+        IReadOnlyList<string> headers,
+        IEnumerable<(string? Text, bool Centered)[]> rows)
     {
-        Table table = new() { CellSpacing = 0, Margin = new Thickness(0, 0, 0, 4) };
-        for (int i = 0; i < columns; i++)
+        GridLength[] widths = [.. Enumerable.Range(0, headers.Count)
+            .Select(i => new GridLength(i == 0 ? 1.4 : 1, GridUnitType.Star))];
+        Table table = StaffReportPrintHelper.CreateTable(font, widths, headers, 10, CellPadding, TableMargin);
+        TableRowGroup body = new();
+        foreach ((string? Text, bool Centered)[] cells in rows)
         {
-            table.Columns.Add(new TableColumn
-            {
-                Width = i == 0 ? new GridLength(1.4, GridUnitType.Star) : new GridLength(1, GridUnitType.Star),
-            });
+            body.Rows.Add(StaffReportPrintHelper.CreateRow(font, 10, CellPadding, cells));
         }
 
-        TableRow header = new() { Background = ThemeBrushes.Get("Pencil.SurfaceAlt", Colors.WhiteSmoke) };
-        foreach (string text in headers)
-        {
-            TableCell cell = new(new Paragraph(new Run(text))
-            {
-                FontFamily = font,
-                FontWeight = FontWeights.Bold,
-                FontSize = 10,
-                TextAlignment = TextAlignment.Center,
-                Margin = new Thickness(2),
-            });
-            StyleCell(cell, header: true);
-            header.Cells.Add(cell);
-        }
-
-        TableRowGroup group = new();
-        group.Rows.Add(header);
-        table.RowGroups.Add(group);
-        return table;
-    }
-
-    private static TableCell BodyCell(string? text, FontFamily font, bool centered)
-    {
-        TableCell cell = new(new Paragraph(new Run(string.IsNullOrWhiteSpace(text) ? "—" : text))
-        {
-            FontFamily = font,
-            FontSize = 10,
-            TextAlignment = centered ? TextAlignment.Center : TextAlignment.Right,
-            Margin = new Thickness(2),
-        });
-        StyleCell(cell, header: false);
-        return cell;
-    }
-
-    private static TableCell SignatureCell(string text, FontFamily font)
-    {
-        TableCell cell = new(new Paragraph(new Run(text))
-        {
-            FontFamily = font,
-            FontSize = 12,
-            FontWeight = FontWeights.Bold,
-            TextAlignment = TextAlignment.Center,
-            Margin = new Thickness(24, 8, 24, 8),
-        });
-        cell.BorderBrush = ThemeBrushes.Get("Pencil.Border", Colors.LightGray);
-        cell.BorderThickness = new Thickness(0, 1, 0, 0);
-        return cell;
-    }
-
-    private static void StyleCell(TableCell cell, bool header)
-    {
-        cell.BorderBrush = ThemeBrushes.Get("Pencil.Border", Colors.LightGray);
-        cell.BorderThickness = new Thickness(header ? 1 : 0, 0, 1, 1);
-        cell.Padding = new Thickness(4, 2, 4, 2);
+        table.RowGroups.Add(body);
+        document.Blocks.Add(table);
     }
 }

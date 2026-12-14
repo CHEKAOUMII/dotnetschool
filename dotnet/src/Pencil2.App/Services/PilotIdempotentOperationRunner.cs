@@ -304,7 +304,7 @@ public sealed class PilotIdempotentOperationRunner
 
     private sealed class PendingOperation(string fingerprint, string operationId)
     {
-        private readonly object _sync = new();
+        private readonly Lock _sync = new();
         private Task<object>? _preparation;
 
         public string Fingerprint { get; } = fingerprint;

@@ -15,7 +15,6 @@ using Pencil2.App.Services;
 using Pencil2.App.Services.Pilot;
 using Pencil2.App.StudentProfile.Tabs;
 using Pencil2.Application.Auth;
-using Pencil2.Application.Absences;
 using Pencil2.Application.Issuance;
 using Pencil2.Application.Profile;
 using Pencil2.Application.StageRules;

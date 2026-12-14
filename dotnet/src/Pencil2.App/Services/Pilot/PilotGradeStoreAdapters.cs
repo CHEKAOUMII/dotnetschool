@@ -219,7 +219,7 @@ internal sealed class PilotGradeStoreGateway : IDisposable
     private readonly PilotSessionState _sessionState;
     private readonly PilotIdempotentOperationRunner _idempotency;
     private readonly IGradeStoreHttpClient? _injectedClient;
-    private readonly object _sync = new();
+    private readonly Lock _sync = new();
     private HttpClient? _httpClient;
     private IGradeStoreHttpClient? _client;
     private Uri? _baseUri;

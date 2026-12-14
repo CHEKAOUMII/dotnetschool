@@ -1,7 +1,6 @@
 using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Common;
-using Pencil2.Server.Security;
 
 namespace Pencil2.Server.Security;
 

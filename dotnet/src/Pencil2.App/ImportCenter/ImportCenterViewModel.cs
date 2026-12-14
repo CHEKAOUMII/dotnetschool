@@ -4,7 +4,6 @@
 using System.Collections.ObjectModel;
 using Pencil2.Domain.Importing;
 using System.ComponentModel;
-using System.IO;
 using System.Text;
 using System.Windows;
 using System.Globalization;
@@ -13,11 +12,9 @@ using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
-using Pencil2.App.Common.Session;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Services.Pilot;
-using Pencil2.App.Students;
 using Pencil2.Contracts;
 using Pencil2.Contracts.Client;
 using Pencil2.Application.Absences;
@@ -32,7 +29,6 @@ using Pencil2.Application.ImportCenter.NotesCc;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
 using Pencil2.Application.Teachers;
-using Pencil2.Domain.Students;
 using Pencil2.Infrastructure.Audit;
 using Serilog;
 
@@ -1040,162 +1036,32 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
 
     private async Task<bool> TryBuildDestinationContextAsync(int revision, CancellationToken ct)
     {
-        if (IsPilotMode)
-        {
-            return await TryBuildPilotDestinationContextAsync(revision, ct).ConfigureAwait(true);
-        }
-
         try
         {
-            SchoolIdentity identity = await Task.Run(() => _schoolIdentityStore.GetAsync(ct), ct).ConfigureAwait(true);
-            ct.ThrowIfCancellationRequested();
-            ActorContext actor = _actorProvider.Current;
-            string? activeYear = await _schoolYearProvider.GetActiveAsync(ct).ConfigureAwait(true);
-            ct.ThrowIfCancellationRequested();
-            if (revision != _destinationRevision)
+            SchoolIdentity? identity = null;
+            if (!IsPilotMode)
             {
-                return false;
-            }
-
-            Context = new ImportContext(
-                SchoolYear: activeYear ?? string.Empty,
-                InstitutionCode: identity.SchoolCode,
-                CycleCode: actor.CycleCode,
-                ActorUserId: actor.UserId,
-                InstitutionName: identity.SchoolName);
-        }
-        catch (OperationCanceledException)
-        {
-            throw;
-        }
-        catch (Exception ex)
-        {
-            ct.ThrowIfCancellationRequested();
-            if (revision != _destinationRevision)
-            {
-                return false;
-            }
-            UserError error = DescribeError(ex);
-            if (error.Kind == ErrorKind.Cancelled)
-            {
-                return false;
-            }
-
-            // Fail closed: preview/commit report DESTINATION_CONTEXT_UNAVAILABLE.
-            Context = new ImportContext(string.Empty, string.Empty, string.Empty, 0);
-            _destinationContextFailed = true;
-            StatusKey = "Import_Failed";
-            FailureMessage = error.Kind is ErrorKind.Expected or ErrorKind.Known
-                ? error.Message
-                : _localizer.GetString("Import_Error_DESTINATION_CONTEXT_UNAVAILABLE") + error.ReferenceSuffix;
-            foreach (var card in Cards)
-            {
-                card.IsEnabled = false;
-                card.DisabledReason = FailureMessage;
-            }
-
-            await RefreshRecentImportsIfVisibleAsync(allowUndo: false, ct).ConfigureAwait(true);
-            return false;
-        }
-
-        OnPropertyChanged(nameof(CanWrite));
-        NotifyHistoricalYearState();
-        OnPropertyChanged(nameof(CanCommit));
-
-        bool yearMissing = string.IsNullOrWhiteSpace(Context.SchoolYear);
-        bool cycleMissing = string.IsNullOrWhiteSpace(Context.CycleCode);
-        if (yearMissing || cycleMissing)
-        {
-            _destinationContextFailed = true;
-            StatusKey = "Import_Failed";
-            if (cycleMissing && !yearMissing)
-            {
-                FailureMessage = _localizer.GetString("Import_Error_NO_USABLE_CYCLE");
-            }
-            else
-            {
-                var details = ImportPipeline.DestinationUnavailableDetails(Context, _localizer.GetString);
-                FailureMessage = details.Count > 0
-                    ? details[0]
-                    : _localizer.GetString("Import_Error_DESTINATION_CONTEXT_UNAVAILABLE");
-            }
-
-            foreach (var card in Cards)
-            {
-                card.IsEnabled = false;
-                card.DisabledReason = FailureMessage;
-            }
-
-            // Load recent audit entries for imports even if destination is unavailable
-            await RefreshRecentImportsIfVisibleAsync(allowUndo: false, ct).ConfigureAwait(true);
-            return false;
-        }
-
-        if (_destinationContextFailed)
-        {
-            _destinationContextFailed = false;
-            StatusKey = "Import_Idle";
-            FailureMessage = null;
-        }
-
-        return true;
-    }
-
-    private async Task<bool> TryBuildPilotDestinationContextAsync(int revision, CancellationToken ct)
-    {
-        try
-        {
-            ActorContext actor = _actorProvider.Current;
-            string? activeYear = await _schoolYearProvider.GetActiveAsync(ct).ConfigureAwait(true);
-            ct.ThrowIfCancellationRequested();
-            if (revision != _destinationRevision)
-            {
-                return false;
-            }
-
-            string? institutionCode = _pilotSession?.Bootstrap?.SchoolCode;
-            string? institutionName = _pilotSession?.Bootstrap?.SchoolName;
-            _lastServerState = null;
-
-            string trimmedYear = activeYear?.Trim() ?? string.Empty;
-            string trimmedCycle = actor.CycleCode?.Trim() ?? string.Empty;
-
-            if (trimmedYear.Length > 0 && trimmedCycle.Length > 0)
-            {
-                if (_pilotGateway is null)
-                {
-                    FailPilotUnavailable();
-                    return false;
-                }
-
-                ImportCenterStateResponse state = await _pilotGateway.GetStateAsync(trimmedYear, ct).ConfigureAwait(true);
+                identity = await Task.Run(() => _schoolIdentityStore.GetAsync(ct), ct).ConfigureAwait(true);
                 ct.ThrowIfCancellationRequested();
-                if (revision != _destinationRevision)
-                {
-                    return false;
-                }
-
-                _lastServerState = state;
-                _serverYearState = state.SchoolYearState;
-                _serverReopenUntilUtc = state.ReopenUntilUtc;
-                _serverAvailableKinds.Clear();
-                foreach (ImportKind kind in state.AvailableKinds)
-                {
-                    _serverAvailableKinds.Add(kind);
-                }
-
-                institutionCode = state.InstitutionCode ?? institutionCode;
-                institutionName = state.InstitutionName ?? institutionName;
-                trimmedYear = state.SchoolYear;
-                trimmedCycle = state.CycleCode;
             }
 
-            Context = new ImportContext(
-                SchoolYear: trimmedYear,
-                InstitutionCode: institutionCode ?? string.Empty,
-                CycleCode: trimmedCycle,
-                ActorUserId: actor.UserId,
-                InstitutionName: institutionName ?? string.Empty);
+            ActorContext actor = _actorProvider.Current;
+            string? activeYear = await _schoolYearProvider.GetActiveAsync(ct).ConfigureAwait(true);
+            ct.ThrowIfCancellationRequested();
+            if (revision != _destinationRevision)
+            {
+                return false;
+            }
+
+            if (identity is not null)
+            {
+                Context = new ImportContext(activeYear ?? string.Empty, identity.SchoolCode,
+                    actor.CycleCode, actor.UserId, InstitutionName: identity.SchoolName);
+            }
+            else if (!await TrySetPilotContextAsync(actor, activeYear, revision, ct).ConfigureAwait(true))
+            {
+                return false;
+            }
         }
         catch (OperationCanceledException)
         {
@@ -1216,21 +1082,10 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
             }
 
             Context = new ImportContext(string.Empty, string.Empty, string.Empty, 0);
-            _lastServerState = null;
-            _serverYearState = null;
-            _serverReopenUntilUtc = null;
-            _destinationContextFailed = true;
-            StatusKey = "Import_Failed";
-            FailureMessage = error.Kind is ErrorKind.Expected or ErrorKind.Known
+            string message = error.Kind is ErrorKind.Expected or ErrorKind.Known
                 ? error.Message
                 : _localizer.GetString("Import_Error_DESTINATION_CONTEXT_UNAVAILABLE") + error.ReferenceSuffix;
-            foreach (var card in Cards)
-            {
-                card.IsEnabled = false;
-                card.DisabledReason = FailureMessage;
-            }
-
-            return false;
+            return await RejectDestinationAsync(message, ct).ConfigureAwait(true);
         }
 
         OnPropertyChanged(nameof(CanWrite));
@@ -1241,30 +1096,11 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         bool cycleMissing = string.IsNullOrWhiteSpace(Context.CycleCode);
         if (yearMissing || cycleMissing)
         {
-            _destinationContextFailed = true;
-            _lastServerState = null;
-            _serverYearState = null;
-            _serverReopenUntilUtc = null;
-            StatusKey = "Import_Failed";
-            if (cycleMissing && !yearMissing)
-            {
-                FailureMessage = _localizer.GetString("Import_Error_NO_USABLE_CYCLE");
-            }
-            else
-            {
-                var details = ImportPipeline.DestinationUnavailableDetails(Context, _localizer.GetString);
-                FailureMessage = details.Count > 0
-                    ? details[0]
-                    : _localizer.GetString("Import_Error_DESTINATION_CONTEXT_UNAVAILABLE");
-            }
-
-            foreach (var card in Cards)
-            {
-                card.IsEnabled = false;
-                card.DisabledReason = FailureMessage;
-            }
-
-            return false;
+            string message = cycleMissing && !yearMissing
+                ? _localizer.GetString("Import_Error_NO_USABLE_CYCLE")
+                : ImportPipeline.DestinationUnavailableDetails(Context, _localizer.GetString) is [var first, ..]
+                    ? first : _localizer.GetString("Import_Error_DESTINATION_CONTEXT_UNAVAILABLE");
+            return await RejectDestinationAsync(message, ct).ConfigureAwait(true);
         }
 
         if (_destinationContextFailed)
@@ -1273,18 +1109,79 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
             StatusKey = "Import_Idle";
             FailureMessage = null;
         }
-
         return true;
     }
 
-    private void FailPilotUnavailable()
+    private async Task<bool> TrySetPilotContextAsync(ActorContext actor, string? activeYear, int revision, CancellationToken ct)
+    {
+        string? institutionCode = _pilotSession?.Bootstrap?.SchoolCode;
+        string? institutionName = _pilotSession?.Bootstrap?.SchoolName;
+        _lastServerState = null;
+
+        string trimmedYear = activeYear?.Trim() ?? string.Empty;
+        string trimmedCycle = actor.CycleCode?.Trim() ?? string.Empty;
+
+        if (trimmedYear.Length > 0 && trimmedCycle.Length > 0)
+        {
+            if (_pilotGateway is null)
+            {
+                FailPilotUnavailable();
+                return false;
+            }
+
+            ImportCenterStateResponse state = await _pilotGateway.GetStateAsync(trimmedYear, ct).ConfigureAwait(true);
+            ct.ThrowIfCancellationRequested();
+            if (revision != _destinationRevision)
+            {
+                return false;
+            }
+
+            ApplyServerState(state);
+            institutionCode = state.InstitutionCode ?? institutionCode;
+            institutionName = state.InstitutionName ?? institutionName;
+            trimmedYear = state.SchoolYear;
+            trimmedCycle = state.CycleCode;
+        }
+
+        Context = new ImportContext(
+            SchoolYear: trimmedYear,
+            InstitutionCode: institutionCode ?? string.Empty,
+            CycleCode: trimmedCycle,
+            ActorUserId: actor.UserId,
+            InstitutionName: institutionName ?? string.Empty);
+        return true;
+    }
+
+    private void ApplyServerState(ImportCenterStateResponse state)
+    {
+        _lastServerState = state;
+        _serverYearState = state.SchoolYearState;
+        _serverReopenUntilUtc = state.ReopenUntilUtc;
+        _serverAvailableKinds.Clear();
+        _serverAvailableKinds.UnionWith(state.AvailableKinds);
+    }
+
+    private async Task<bool> RejectDestinationAsync(string message, CancellationToken ct)
+    {
+        DisableImportCards(message);
+        if (!IsPilotMode)
+        {
+            await RefreshRecentImportsIfVisibleAsync(allowUndo: false, ct).ConfigureAwait(true);
+        }
+        return false;
+    }
+
+    private void FailPilotUnavailable() =>
+        DisableImportCards(PilotNotSupportedMessage("العمليات على الخادم المركزي لمركز الاستيراد غير متاحة حالياً."));
+
+    private void DisableImportCards(string message)
     {
         _lastServerState = null;
         _serverYearState = null;
         _serverReopenUntilUtc = null;
         _destinationContextFailed = true;
         StatusKey = "Import_Failed";
-        FailureMessage = PilotNotSupportedMessage("العمليات على الخادم المركزي لمركز الاستيراد غير متاحة حالياً.");
+        FailureMessage = message;
         foreach (var card in Cards)
         {
             card.IsEnabled = false;
@@ -1316,38 +1213,46 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
             return;
         }
 
+        ApplyStudentCount(counts.Students);
+        ApplyDependentCards(counts.Students, counts.Grades, counts.Absences);
+        await RefreshRecentImportsIfVisibleAsync(allowUndo: true, ct).ConfigureAwait(true);
+    }
+
+    private void ApplyStudentCount(int students)
+    {
         var studentCard = Cards.FirstOrDefault(c => c.Kind == ImportKind.MassarStudents);
         if (studentCard is not null)
         {
-            studentCard.RecordCount = counts.Students;
-            studentCard.Status = counts.Students > 0 ? ImportCardStatus.Imported : ImportCardStatus.NotImported;
+            studentCard.RecordCount = students;
+            studentCard.Status = students > 0 ? ImportCardStatus.Imported : ImportCardStatus.NotImported;
             studentCard.IsEnabled = true;
             studentCard.DisabledReason = null;
         }
+    }
 
-        // R11.3: the Grades card shows the marks stored for the active year/cycle.
+    private void ApplyDependentCards(int students, int? grades, int? absences)
+    {
         var gradesCard = Cards.FirstOrDefault(c => c.Kind == ImportKind.Grades);
-        if (gradesCard is not null && counts.Grades is int markCount)
+        if (gradesCard is not null && grades is int markCount)
         {
             gradesCard.RecordCount = markCount;
             gradesCard.Status = markCount > 0 ? ImportCardStatus.Imported : ImportCardStatus.NotImported;
         }
 
         var absencesCard = Cards.FirstOrDefault(c => c.Kind == ImportKind.Absences);
-        if (absencesCard is not null && counts.Absences is int absenceCount)
+        if (absencesCard is not null && absences is int absenceCount)
         {
             absencesCard.RecordCount = absenceCount;
-            absencesCard.Status = counts.Students > 0 && absenceCount > 0 ? ImportCardStatus.Imported : ImportCardStatus.NotImported;
+            absencesCard.Status = students > 0 && absenceCount > 0 ? ImportCardStatus.Imported : ImportCardStatus.NotImported;
         }
 
-        // Prerequisites update
         foreach (ImportKind dependent in new[] { ImportKind.Grades, ImportKind.Absences, ImportKind.StudentStatus })
         {
             var card = Cards.FirstOrDefault(c => c.Kind == dependent);
             if (card is not null)
             {
-                card.IsEnabled = counts.Students > 0;
-                card.DisabledReason = counts.Students == 0 ? _localizer.GetString("Import_Error_STUDENTS_REQUIRED") : null;
+                card.IsEnabled = students > 0;
+                card.DisabledReason = students == 0 ? _localizer.GetString("Import_Error_STUDENTS_REQUIRED") : null;
             }
         }
 
@@ -1358,8 +1263,6 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
             card.IsEnabled && card.Status == ImportCardStatus.NotImported
             && card.Kind is (ImportKind.MassarStudents or ImportKind.PprTeachers or ImportKind.FetTimetable
                 or ImportKind.Grades or ImportKind.Absences));
-
-        await RefreshRecentImportsIfVisibleAsync(allowUndo: true, ct).ConfigureAwait(true);
     }
 
     private async Task RefreshPilotCardsAndCountsAsync(int revision, ImportContext context, CancellationToken ct)
@@ -1381,25 +1284,9 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
             return;
         }
 
-        _lastServerState = state;
-        _serverYearState = state.SchoolYearState;
-        _serverReopenUntilUtc = state.ReopenUntilUtc;
-        _serverAvailableKinds.Clear();
-        foreach (ImportKind kind in state.AvailableKinds)
-        {
-            _serverAvailableKinds.Add(kind);
-        }
-
+        ApplyServerState(state);
         NotifyHistoricalYearState();
-
-        var studentCard = Cards.FirstOrDefault(c => c.Kind == ImportKind.MassarStudents);
-        if (studentCard is not null)
-        {
-            studentCard.RecordCount = state.StudentsCount;
-            studentCard.Status = state.StudentsCount > 0 ? ImportCardStatus.Imported : ImportCardStatus.NotImported;
-            studentCard.IsEnabled = true;
-            studentCard.DisabledReason = null;
-        }
+        ApplyStudentCount(state.StudentsCount);
 
         var teachersCard = Cards.FirstOrDefault(c => c.Kind == ImportKind.PprTeachers);
         if (teachersCard is not null)
@@ -1415,28 +1302,20 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
         if (fetCard is not null)
         {
             IsFetTimetableLoaded = state.IsFetTimetableLoaded;
-            if (!state.IsFetTimetableLoaded)
+            FetPendingSummary? summary = state.IsFetTimetableLoaded
+                ? new(state.FetTeacherCount ?? 0, state.FetUnresolvedTeacherCount,
+                    state.FetUnresolvedSubjectCount, state.FetUnresolvedSectionCount)
+                : null;
+            if (summary is null)
             {
                 SetFetCardNotLoaded(fetCard);
             }
             else
             {
-                SetFetCardLoaded(
-                    fetCard,
-                    new FetPendingSummary(
-                        state.FetTeacherCount ?? 0,
-                        state.FetUnresolvedTeacherCount,
-                        state.FetUnresolvedSubjectCount,
-                        state.FetUnresolvedSectionCount));
+                SetFetCardLoaded(fetCard, summary);
             }
 
-            _fetPendingSummary = state.IsFetTimetableLoaded
-                ? new FetPendingSummary(
-                    state.FetTeacherCount ?? 0,
-                    state.FetUnresolvedTeacherCount,
-                    state.FetUnresolvedSubjectCount,
-                    state.FetUnresolvedSectionCount)
-                : null;
+            _fetPendingSummary = summary;
             _fetMappingsNeedRefresh = false;
             ClearFetMappings();
             IsMappingPanelVisible = false;
@@ -1445,42 +1324,7 @@ public sealed partial class ImportCenterViewModel : PageViewModel, IPageActivati
             fetCard.DisabledReason = null;
         }
 
-        var gradesCard = Cards.FirstOrDefault(c => c.Kind == ImportKind.Grades);
-        if (gradesCard is not null)
-        {
-            gradesCard.RecordCount = state.GradesCount;
-            gradesCard.Status = state.GradesCount > 0 ? ImportCardStatus.Imported : ImportCardStatus.NotImported;
-        }
-
-        var absencesCard = Cards.FirstOrDefault(c => c.Kind == ImportKind.Absences);
-        if (absencesCard is not null)
-        {
-            absencesCard.RecordCount = state.AbsencesCount;
-            absencesCard.Status = state.StudentsCount > 0 && state.AbsencesCount > 0
-                ? ImportCardStatus.Imported
-                : ImportCardStatus.NotImported;
-        }
-
-        foreach (ImportKind dependent in new[] { ImportKind.Grades, ImportKind.Absences, ImportKind.StudentStatus })
-        {
-            var card = Cards.FirstOrDefault(c => c.Kind == dependent);
-            if (card is not null)
-            {
-                card.IsEnabled = state.StudentsCount > 0;
-                card.DisabledReason = state.StudentsCount == 0
-                    ? _localizer.GetString("Import_Error_STUDENTS_REQUIRED")
-                    : null;
-            }
-        }
-
-        ApplyCommitterAvailability();
-        RefreshStudentAccessCardState();
-
-        RecommendedCard = Cards.FirstOrDefault(card =>
-            card.IsEnabled && card.Status == ImportCardStatus.NotImported
-            && card.Kind is (ImportKind.MassarStudents or ImportKind.PprTeachers or ImportKind.FetTimetable
-                or ImportKind.Grades or ImportKind.Absences));
-
+        ApplyDependentCards(state.StudentsCount, state.GradesCount, state.AbsencesCount);
         await RefreshRecentImportsIfVisibleAsync(allowUndo: true, ct).ConfigureAwait(true);
     }
 

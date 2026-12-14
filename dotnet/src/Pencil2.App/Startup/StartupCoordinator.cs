@@ -2,7 +2,6 @@
 // Keeps all key/DB orchestration out of App.xaml.cs and out of the views.
 using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
-using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Settings;
 using Pencil2.Application.Calendar;
@@ -10,7 +9,6 @@ using Pencil2.Application.Auth;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Common;
-using Pencil2.Domain.Grading;
 using Pencil2.Domain.Identity;
 using Pencil2.Infrastructure.Backup;
 using Pencil2.Infrastructure.Data;
@@ -39,7 +37,6 @@ public sealed class StartupCoordinator
     private readonly DatabaseKeySource _keySource;
     private readonly IDbContextFactory<Pencil2DbContext> _factory;
     private readonly ISchoolYearProvider _schoolYearProvider;
-    private readonly ISchoolIdentityStore _identityStore;
     private readonly IBackupService _backup;
     private readonly DatabaseLifecycle _lifecycle;
     private readonly ISchoolCalendar? _calendar;
@@ -66,7 +63,7 @@ public sealed class StartupCoordinator
         _keySource = keySource;
         _factory = factory;
         _schoolYearProvider = schoolYearProvider;
-        _identityStore = identityStore;
+        _ = identityStore;
         _backup = backup;
         _lifecycle = lifecycle;
         _calendar = calendar;

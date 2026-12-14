@@ -1,4 +1,3 @@
-using System.IO;
 
 namespace Pencil2.Infrastructure.Reporting;
 

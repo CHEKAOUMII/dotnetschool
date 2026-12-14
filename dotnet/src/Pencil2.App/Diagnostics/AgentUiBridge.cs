@@ -122,11 +122,6 @@ internal sealed class AgentUiBridge : IDisposable
         GC.SuppressFinalize(this);
     }
 
-    internal bool TryResolveControlRef(string refId, out object? target)
-    {
-        return _refs.TryResolve(refId, out target);
-    }
-
     private async Task ServeAsync(CancellationToken ct)
     {
         while (!ct.IsCancellationRequested)
@@ -568,37 +563,15 @@ internal sealed class AgentUiBridge : IDisposable
         return element.GetType().Name;
     }
 
-    private static string? ResolveSafeValue(FrameworkElement element, string kind)
+    private static string? ResolveSafeValue(FrameworkElement element, string kind) => kind switch
     {
-        switch (kind)
-        {
-            case "TextBox":
-            case "PasswordBox":
-            case "DataGrid":
-            case "ListBox":
-                return null;
-            case "CheckBox":
-                return ((CheckBox)element).IsChecked?.ToString().ToLowerInvariant();
-            case "RadioButton":
-                return ((RadioButton)element).IsChecked?.ToString().ToLowerInvariant();
-            case "ToggleButton":
-                return ((ToggleButton)element).IsChecked?.ToString().ToLowerInvariant();
-            case "DatePicker":
-                return ((DatePicker)element).SelectedDate?.ToString(
-                    "dd/MM/yyyy",
-                    System.Globalization.CultureInfo.InvariantCulture);
-            case "Slider":
-                return ((Slider)element).Value.ToString(
-                    "0.###",
-                    System.Globalization.CultureInfo.InvariantCulture);
-            case "ComboBox":
-                return ResolveSafeComboValue((ComboBox)element);
-            case "LookupPicker":
-                return ResolveSafeLookupValue((LookupPicker)element);
-            default:
-                return null;
-        }
-    }
+        "CheckBox" or "RadioButton" or "ToggleButton" => ((ToggleButton)element).IsChecked?.ToString().ToLowerInvariant(),
+        "DatePicker" => ((DatePicker)element).SelectedDate?.ToString("dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture),
+        "Slider" => ((Slider)element).Value.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture),
+        "ComboBox" => ResolveSafeComboValue((ComboBox)element),
+        "LookupPicker" => ResolveSafeLookupValue((LookupPicker)element),
+        _ => null,
+    };
 
     private static string? ResolveSafeLookupValue(LookupPicker picker)
     {

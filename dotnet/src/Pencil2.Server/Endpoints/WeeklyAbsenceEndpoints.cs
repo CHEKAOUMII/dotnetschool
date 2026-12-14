@@ -34,7 +34,7 @@ internal static class WeeklyAbsenceEndpoints
     }
 
     private static async Task<IResult> AnnualRegisterAsync(string schoolYear, ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory, AbsenceService absences, CancellationToken ct)
+        AbsenceService absences, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
             accessor,
@@ -45,8 +45,7 @@ internal static class WeeklyAbsenceEndpoints
     }
 
     private static async Task<IResult> SaveAnnualAbsenceAsync(
-        Absence row, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        AbsenceService absences, CancellationToken ct)
+        Absence row, ServerRequestContextAccessor accessor, AbsenceService absences, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(row);
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
@@ -61,8 +60,7 @@ internal static class WeeklyAbsenceEndpoints
     }
 
     private static async Task<IResult> DeleteAnnualAbsenceAsync(
-        long id, string schoolYear, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        AbsenceService absences, CancellationToken ct)
+        long id, string schoolYear, ServerRequestContextAccessor accessor, AbsenceService absences, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
             accessor,
@@ -76,7 +74,7 @@ internal static class WeeklyAbsenceEndpoints
 
     private static async Task<IResult> DeleteAnnualAbsencesByYearAsync(
         AnnualAbsenceDeleteYearRequest request, ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory, AbsenceService absences, IAbsenceRepository repo,
+        AbsenceService absences, IAbsenceRepository repo,
         IAcademicWriteGuard guard, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -91,7 +89,7 @@ internal static class WeeklyAbsenceEndpoints
     }
 
     private static async Task<IResult> CatalogAsync(string schoolYear, ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory, IStudentRepository students, CancellationToken ct)
+        IStudentRepository students, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
             accessor,
@@ -106,8 +104,7 @@ internal static class WeeklyAbsenceEndpoints
     }
 
     private static async Task<IResult> SectionAsync(string schoolYear, string section, DateOnly weekStart,
-        ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        IStudentRepository students, IAbsenceRepository absences, CancellationToken ct)
+        ServerRequestContextAccessor accessor, IStudentRepository students, IAbsenceRepository absences, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
             accessor,

@@ -20,7 +20,7 @@ public sealed class PilotSessionState : IDisposable
     private readonly Func<Uri, IPencil2PilotClient> _clientFactory;
     private readonly TimeProvider _timeProvider;
     private readonly List<HttpClient> _ownedHttpClients = [];
-    private readonly object _sync = new();
+    private readonly Lock _sync = new();
 
     private IPencil2PilotClient? _client;
     private Uri? _serverBaseUri;
@@ -116,17 +116,6 @@ public sealed class PilotSessionState : IDisposable
     }
 
     public long LastConfigVersion => Volatile.Read(ref _lastConfigVersion);
-
-    public IReadOnlyList<string> AllowedCycles
-    {
-        get
-        {
-            lock (_sync)
-            {
-                return _sessionInfo?.AllowedCycles ?? [];
-            }
-        }
-    }
 
     public string? DefaultSchoolYear
     {

@@ -1,6 +1,5 @@
 // Matcher and parser for Massar student exports.
 // Ported from js/import-center/students-import-parser.js and massar-templates.json.
-using System.Reflection;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -44,14 +43,7 @@ public sealed record SheetMetadata(
         new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
 }
 
-public sealed record ParsedSheetResult(
-    string SheetName,
-    SheetMetadata Metadata,
-    HeaderBinding Binding,
-    IReadOnlyList<ImportRow> Rows,
-    IReadOnlyList<RowReject> Diagnostics);
-
-public static class MassarTemplateMatcher
+public static partial class MassarTemplateMatcher
 {
     private const int ExactMatchBonus = 1000;
     private const int MaxHeaderScanRowsDefault = 60;
@@ -84,8 +76,11 @@ public static class MassarTemplateMatcher
 
     private static readonly JsonSerializerOptions CatalogJsonOptions = new() { PropertyNameCaseInsensitive = true };
     private static readonly char[] ColonChars = new[] { ':', '：' };
-    private static readonly Regex TrailingSectionNumber = new(@"[-_\s]?\d+$", RegexOptions.Compiled);
-    private static readonly Regex CompactSeparatorRegex = new(@"[\s\-_]+", RegexOptions.Compiled);
+    [GeneratedRegex(@"[-_\s]?\d+$")]
+    private static partial Regex TrailingSectionNumber { get; }
+
+    [GeneratedRegex(@"[\s\-_]+")]
+    private static partial Regex CompactSeparatorRegex { get; }
 
     private static readonly (string Code, string Name)[] NonQualifiantLevels =
     {

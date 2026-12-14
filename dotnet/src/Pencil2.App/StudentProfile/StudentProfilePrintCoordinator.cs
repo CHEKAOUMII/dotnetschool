@@ -4,7 +4,6 @@ using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Issuance;
-using Pencil2.Application.Students;
 using Pencil2.Contracts.Client;
 using Pencil2.Domain.Issuance;
 
@@ -66,14 +65,13 @@ public sealed record ProfilePrintPreviewFrame(
     public static ProfilePrintPreviewFrame Capture(
         StudentProfilePrintRequest request,
         IActorProvider? actorProvider,
-        ISchoolYearProvider? schoolYears,
         string? activeSessionYear = null)
     {
         FrozenPrintContent frozen = IssuanceFreeze.Capture(request);
         AcademicGradingSnapshot? profileSnapshot = request.Profile is null || frozen.IsBlank
             ? null
             : AcademicGradingSnapshot.FromProfile(request.Profile, frozen.DocumentSchoolYear, string.Empty, blank: false);
-        ProfilePrintPreviewFrame frame = FromFrozen(frozen, actorProvider, schoolYears, activeSessionYear, profileSnapshot);
+        ProfilePrintPreviewFrame frame = FromFrozen(frozen, actorProvider, activeSessionYear, profileSnapshot);
         string? contentError = ValidateAcademicContent(frame);
         if (contentError is not null)
         {
@@ -85,7 +83,6 @@ public sealed record ProfilePrintPreviewFrame(
     internal static ProfilePrintPreviewFrame FromFrozen(
         FrozenPrintContent frozen,
         IActorProvider? actorProvider,
-        ISchoolYearProvider? schoolYears,
         string? activeSessionYear = null,
         AcademicGradingSnapshot? profileSnapshot = null)
     {
@@ -402,7 +399,6 @@ public sealed class StudentProfilePrintCoordinator : IStudentProfilePrintCoordin
         var frame = ProfilePrintPreviewFrame.FromFrozen(
             frozen,
             _actor,
-            _schoolYears,
             capturedContext.SessionSchoolYear,
             profileSnapshot);
 

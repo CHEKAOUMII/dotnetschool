@@ -3,7 +3,6 @@
 // shows a SaveFileDialog and writes the service-produced content verbatim (the
 // performance CSV already starts with the legacy UTF-8 BOM).
 
-using System.IO;
 using System.Text;
 using Microsoft.Win32;
 

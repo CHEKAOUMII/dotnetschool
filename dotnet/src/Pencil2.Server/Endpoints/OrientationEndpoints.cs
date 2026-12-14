@@ -1,9 +1,7 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Pencil2.Application.Auth;
-using Pencil2.Application.Calendar;
 using Pencil2.Application.Councils;
 using Pencil2.Application.Profile;
 using Pencil2.Contracts;
@@ -74,10 +72,9 @@ public static class OrientationEndpoints
         int? page,
         int? pageSize,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         CancellationToken ct)
     {
-        ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
+        ServerRequestContext requestContext = EndpointRequestHelpers.RequireActiveContext(requestContextAccessor);
         ServerPageAccessGuard.RequirePageAccess(
             requestContext.Session.Role,
             OrientationService.OrientationPageId);
@@ -85,13 +82,13 @@ public static class OrientationEndpoints
         string? resolvedSchoolYear = ResolveSchoolYear(schoolYear, requestContext);
         if (string.IsNullOrWhiteSpace(resolvedSchoolYear))
         {
-            return BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "The schoolYear query parameter is required.");
+            return EndpointRequestHelpers.BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "The schoolYear query parameter is required.");
         }
 
         if (requestContext.SelectedSchoolYear is { } sessionYear
             && !string.Equals(sessionYear.Trim(), resolvedSchoolYear, StringComparison.Ordinal))
         {
-            return BadRequest(
+            return EndpointRequestHelpers.BadRequest(
                 httpContext,
                 "ORIENTATION_SCOPE_MISMATCH",
                 "The orientation school year must match the session school year.");
@@ -104,7 +101,7 @@ public static class OrientationEndpoints
         }
         catch (ArgumentException ex)
         {
-            return BadRequest(httpContext, "INVALID_SCHOOL_YEAR", ex.Message);
+            return EndpointRequestHelpers.BadRequest(httpContext, "INVALID_SCHOOL_YEAR", ex.Message);
         }
 
         if (!TryValidateFilterLength(httpContext, search, nameof(search), out IResult? lengthError)
@@ -125,7 +122,7 @@ public static class OrientationEndpoints
             }
             catch (BusinessRuleException ex)
             {
-                return BadRequest(httpContext, ex.Code ?? "INVALID_ORIENTATION_STATUS", ex.Message);
+                return EndpointRequestHelpers.BadRequest(httpContext, ex.Code ?? "INVALID_ORIENTATION_STATUS", ex.Message);
             }
         }
 
@@ -199,7 +196,6 @@ public static class OrientationEndpoints
         HttpContext httpContext,
         SaveOrientationChoicesRequest request,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -217,7 +213,6 @@ public static class OrientationEndpoints
         HttpContext httpContext,
         ApproveOrientationDecisionRequest request,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -235,7 +230,6 @@ public static class OrientationEndpoints
         HttpContext httpContext,
         ReopenOrientationDecisionRequest request,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -307,7 +301,7 @@ public static class OrientationEndpoints
     {
         if (!string.IsNullOrEmpty(value) && value.Trim().Length > MaxFilterLength)
         {
-            errorResult = BadRequest(
+            errorResult = EndpointRequestHelpers.BadRequest(
                 httpContext,
                 "FILTER_TOO_LONG",
                 $"The '{parameterName}' query parameter exceeds {MaxFilterLength} characters.");
@@ -316,22 +310,6 @@ public static class OrientationEndpoints
 
         errorResult = null;
         return true;
-    }
-
-    private static ServerRequestContext RequireActiveContext(ServerRequestContextAccessor accessor)
-    {
-        ServerRequestContext? context = accessor.Current;
-        if (context is null)
-        {
-            throw new AuthorizationException(AuthorizationErrorCodes.AuthRequired, "Authentication is required.");
-        }
-
-        if (string.IsNullOrWhiteSpace(context.ActiveCycleCode))
-        {
-            throw new AuthorizationException(AuthorizationErrorCodes.CycleRequired, "An active education cycle is required.");
-        }
-
-        return context;
     }
 
     private static string? ResolveSchoolYear(string? requestedSchoolYear, ServerRequestContext requestContext)
@@ -345,7 +323,4 @@ public static class OrientationEndpoints
             ? null
             : requestContext.SelectedSchoolYear.Trim();
     }
-
-    private static IResult BadRequest(HttpContext httpContext, string code, string message) =>
-        Results.BadRequest(new ApiErrorResponse(code, message, "Validation", httpContext.TraceIdentifier));
 }

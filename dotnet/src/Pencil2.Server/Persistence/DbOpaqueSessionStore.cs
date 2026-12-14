@@ -1,6 +1,7 @@
 using System.Data;
 using System.Data.Common;
 using System.Globalization;
+using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -424,9 +425,5 @@ public sealed class DbOpaqueSessionStore(
         return Convert.ToHexString(SHA256.HashData(bytes));
     }
 
-    private static string EncodeBase64Url(byte[] bytes) =>
-        Convert.ToBase64String(bytes)
-            .Replace('+', '-')
-            .Replace('/', '_')
-            .TrimEnd('=');
+    private static string EncodeBase64Url(byte[] bytes) => Base64Url.EncodeToString(bytes);
 }

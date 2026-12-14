@@ -12,11 +12,10 @@ using Pencil2.Domain.Teachers;
 
 namespace Pencil2.Infrastructure.ImportCenter.Readers;
 
-public sealed class PprXmlReader : IKindImportReader
+public sealed partial class PprXmlReader : IKindImportReader
 {
-    private static readonly Regex ExportFileName = new(
-        @"^\d{5}[A-Z]_(?<date>\d{8})",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    [GeneratedRegex(@"^\d{5}[A-Z]_(?<date>\d{8})", RegexOptions.CultureInvariant)]
+    private static partial Regex ExportFileName { get; }
 
     private static readonly string[] ServiceJsonFields =
     [

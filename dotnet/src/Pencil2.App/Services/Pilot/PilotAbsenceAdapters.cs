@@ -47,7 +47,7 @@ public sealed class PilotDailyAbsencesGateway(
 
         if (screen.IsHoliday)
         {
-            _holidayProvider.MarkHoliday(absenceDate, screen.HolidayName);
+            _holidayProvider.MarkHoliday(absenceDate);
         }
 
         return screen;

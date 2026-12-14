@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.IO;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;
 using Pencil2.App.Common.Errors;

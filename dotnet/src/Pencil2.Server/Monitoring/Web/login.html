@@ -15,8 +15,15 @@
   <a class="skip" href="#main">تخطي إلى المحتوى</a>
   <div class="shell">
     <main id="main" tabindex="-1">
-      <h1 id="login-title">مراقبة نبراس</h1>
-      <p class="lede">دخول خاص بمسؤول تطوير نبراس.</p>
+      <div class="login-brand">
+        <span class="login-brand-mark" aria-hidden="true">
+          <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"><path d="M2 8 12 3 22 8 12 13Z M2 12 12 17 22 12 M2 16 12 21 22 16"/></svg>
+        </span>
+        <div>
+          <h1 id="login-title">مراقبة نبراس</h1>
+          <p class="lede">دخول آمن لمسؤول التطوير</p>
+        </div>
+      </div>
       <div class="login-layout">
         <form id="login-form" action="/monitor/login" method="post" novalidate aria-labelledby="login-title">
           <div class="field">
@@ -39,8 +46,14 @@
           <p id="login-status" class="error" aria-live="assertive" aria-atomic="true"></p>
         </form>
         <aside class="notes" aria-label="حدود هذا الدخول">
-          <p>استخدم بيانات الدخول التقنية ورمزًا جديدًا من تطبيق المصادقة.</p>
-          <p>حسابات المؤسسة، بما فيها حساب المدير، لا تفتح هذه اللوحة.</p>
+          <h2>وصول تقني محمي</h2>
+          <div class="access-signals" aria-label="متطلبات الدخول">
+            <span><i aria-hidden="true"></i> بيانات تقنية</span>
+            <span><i aria-hidden="true"></i> تحقق ثنائي</span>
+            <span><i aria-hidden="true"></i> جلسة مؤقتة</span>
+          </div>
+          <p>استخدم بيانات الدخول المخصصة للخدمة ورمزًا جديدًا من تطبيق المصادقة.</p>
+          <p>حسابات المؤسسة، بما فيها حساب المدير، لا تفتح لوحة المراقبة.</p>
         </aside>
       </div>
       <noscript>

@@ -324,9 +324,7 @@ public sealed class ImportCenterPilotQueueTests
             gateway.GatedFileName = "grades1.xlsx";
 
             Task load = vm.LoadFilesAsync(QueuePaths("grades1.xlsx", "grades2.xlsx"));
-            Task started = await Task.WhenAny(
-                gateway.PreviewStarted.Task, Task.Delay(TimeSpan.FromSeconds(10)));
-            Assert.Same(gateway.PreviewStarted.Task, started);
+            await gateway.PreviewStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
             vm.Context = change switch
             {
@@ -535,7 +533,7 @@ public sealed class ImportCenterPilotQueueTests
     [Fact]
     public async Task PilotQueueClosingScreenCancelsPendingWaitingOnly()
     {
-        (ImportCenterViewModel vm, FakePilotQueueGateway gateway, _) =
+        (ImportCenterViewModel vm, _, _) =
             await CreatePilotQueueViewModelAsync(ImportKind.Grades);
         try
         {

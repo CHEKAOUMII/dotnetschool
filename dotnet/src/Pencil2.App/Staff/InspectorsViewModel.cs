@@ -6,10 +6,8 @@
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using CommunityToolkit.Mvvm.Input;
-using Pencil2.App.Common;
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
-using Pencil2.App.Common.Session;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.Application.Auth;

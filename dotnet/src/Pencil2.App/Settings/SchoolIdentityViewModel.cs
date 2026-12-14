@@ -11,9 +11,7 @@ using Pencil2.App.Common.Documents;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Navigation;
 using Pencil2.Application.Auth;
-using Pencil2.Application.Common;
 using Pencil2.Application.SettingsMin;
-using Pencil2.Application.Students;
 
 namespace Pencil2.App.Settings;
 

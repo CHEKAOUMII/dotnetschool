@@ -3,11 +3,9 @@
 // transaction. The single-file flow stays available for every other card and for
 // the view-model tests that preset a review.
 using System.Collections.ObjectModel;
-using System.Diagnostics.CodeAnalysis;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Errors;
-using Pencil2.App.Common.Session;
 using Pencil2.App.Services;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Application.ImportCenter.Fet;

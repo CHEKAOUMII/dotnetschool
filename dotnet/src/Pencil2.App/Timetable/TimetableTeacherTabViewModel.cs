@@ -26,7 +26,6 @@ public sealed class TimetableTeacherTabViewModel : ObservableObject, IDisposable
     private bool _isEditMode;
     private readonly HashSet<string> _selectedActivityIds = new(StringComparer.Ordinal);
 
-    private string? _selectedSubjectFilter;
     private TeacherIdentity? _selectedTeacher;
 
     private bool _isMoving;
@@ -43,11 +42,8 @@ public sealed class TimetableTeacherTabViewModel : ObservableObject, IDisposable
     public ITimetableWorkspace Workspace => _workspace;
     public bool CanWrite { get; }
 
-    public ObservableCollection<string> AvailableSubjectsFilter { get; } = new();
-    public ObservableCollection<TeacherIdentity> AvailableTeachers { get; } = new();
     public ObservableCollection<TimetableGridCellViewModel> GridCells { get; } = new();
     public ObservableCollection<TimetableGridCellViewModel> SelectedCells { get; } = new();
-    public IReadOnlySet<string> SelectedActivityIds => _selectedActivityIds;
 
     public Func<TimetableTeacherEditViewModel, bool>? DialogOpener { get; set; }
 
@@ -67,18 +63,6 @@ public sealed class TimetableTeacherTabViewModel : ObservableObject, IDisposable
                     CancelMove();
                 }
                 NotifyEditingCommandsCanExecute();
-            }
-        }
-    }
-
-    public string? SelectedSubjectFilter
-    {
-        get => _selectedSubjectFilter;
-        set
-        {
-            if (SetProperty(ref _selectedSubjectFilter, value))
-            {
-                FilterTeachers();
             }
         }
     }
@@ -232,7 +216,7 @@ public sealed class TimetableTeacherTabViewModel : ObservableObject, IDisposable
         CancelMoveCommand = PageViewModel.CreateGuardedSyncCommand(_errorSink, CancelMove, () => IsMoving);
 
         BuildGridCells();
-        PopulateTeachersAndSubjects();
+        SelectedTeacher = InitialTeacher(_workspace.DraftDocument);
 
         _workspace.DraftChanged += OnWorkspaceDraftChanged;
     }
@@ -261,81 +245,26 @@ public sealed class TimetableTeacherTabViewModel : ObservableObject, IDisposable
             && string.Equals(c.SlotKey, slotKey, StringComparison.OrdinalIgnoreCase));
     }
 
-    public void PopulateTeachersAndSubjects()
+    private static TeacherIdentity? InitialTeacher(TimetableDocument document)
     {
-        var subjects = _workspace.DraftDocument.Activities
-            .Select(a => a.Subject?.SubjectName)
-            .Where(s => !string.IsNullOrWhiteSpace(s))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .OrderBy(s => s, StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        AvailableSubjectsFilter.Clear();
-        AvailableSubjectsFilter.Add("جميع المواد");
-        foreach (string? s in subjects)
+        var teachers = new Dictionary<string, TeacherIdentity>(StringComparer.OrdinalIgnoreCase);
+        foreach (var activity in document.Activities)
         {
-            if (s is not null)
+            string key = activity.TeacherKey;
+            if (!string.IsNullOrWhiteSpace(key) && !teachers.ContainsKey(key))
             {
-                AvailableSubjectsFilter.Add(s);
-            }
-        }
-        _selectedSubjectFilter = AvailableSubjectsFilter[0];
-
-        FilterTeachers();
-    }
-
-    private void FilterTeachers()
-    {
-        var activities = _workspace.DraftDocument.Activities;
-        var distinctTeachers = new Dictionary<string, TeacherIdentity>(StringComparer.OrdinalIgnoreCase);
-
-        foreach (TimetableActivity a in activities)
-        {
-            if (string.IsNullOrWhiteSpace(a.TeacherKey))
-            {
-                continue;
-            }
-
-            if (!string.IsNullOrWhiteSpace(_selectedSubjectFilter)
-                && _selectedSubjectFilter != "جميع المواد"
-                && !string.Equals(a.Subject?.SubjectName, _selectedSubjectFilter, StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            if (!distinctTeachers.ContainsKey(a.TeacherKey))
-            {
-                TeacherIdentity teacher = a.Teacher ?? _workspace.DraftDocument.ResolveTeacher(a.TeacherKey);
-                distinctTeachers[a.TeacherKey] = teacher;
+                teachers.Add(key, activity.Teacher ?? document.ResolveTeacher(key));
             }
         }
 
-        if (distinctTeachers.Count == 0 && _workspace.DraftDocument.TeacherMetaByKey.Count > 0)
+        if (teachers.Count == 0)
         {
-            foreach (string key in _workspace.DraftDocument.TeacherMetaByKey.Keys)
+            foreach (string key in document.TeacherMetaByKey.Keys)
             {
-                distinctTeachers[key] = _workspace.DraftDocument.ResolveTeacher(key);
+                teachers[key] = document.ResolveTeacher(key);
             }
         }
-
-        AvailableTeachers.Clear();
-        foreach (TeacherIdentity t in distinctTeachers.Values.OrderBy(t => t.GetSafeDisplayName(), StringComparer.OrdinalIgnoreCase))
-        {
-            AvailableTeachers.Add(t);
-        }
-
-        if (_selectedTeacher is not null && distinctTeachers.TryGetValue(_selectedTeacher.TeacherKey, out TeacherIdentity? current))
-        {
-            SelectedTeacher = current;
-        }
-        else if (AvailableTeachers.Count > 0)
-        {
-            SelectedTeacher = AvailableTeachers[0];
-        }
-        else
-        {
-            SelectedTeacher = null;
-        }
+        return teachers.Values.MinBy(t => t.GetSafeDisplayName(), StringComparer.OrdinalIgnoreCase);
     }
 
     public void RefreshGrid()

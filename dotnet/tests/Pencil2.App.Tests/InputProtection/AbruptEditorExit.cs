@@ -26,7 +26,7 @@ internal static class AbruptEditorExit
                         await write(directory, async () =>
                         {
                             await File.WriteAllTextAsync(Path.Combine(directory, "ready"), "ok");
-                            await Task.Delay(TimeSpan.FromSeconds(45));
+                            await finished.Task.WaitAsync(TimeSpan.FromSeconds(45));
                         });
                     }
                     catch (Exception ex) { finished.TrySetException(ex); }
@@ -57,10 +57,11 @@ internal static class AbruptEditorExit
             try
             {
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(40));
+                using var poll = new PeriodicTimer(TimeSpan.FromMilliseconds(100));
                 while (!File.Exists(Path.Combine(root.FullName, "ready")))
                 {
                     if (worker.HasExited) { Assert.Fail(await output); }
-                    await Task.Delay(100, timeout.Token);
+                    await poll.WaitForNextTickAsync(timeout.Token);
                 }
             }
             finally

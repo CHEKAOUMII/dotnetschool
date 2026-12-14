@@ -1314,7 +1314,7 @@ public sealed class ShellViewModel : PageViewModel, IDisposable
 
         string? previousCycle = _appSession?.ActiveCycle;
         await _pilotSession.RefreshMeAsync(ct).ConfigureAwait(true);
-        _appSession?.SyncPilotAllowedCycles(_pilotSession.AllowedCycles);
+        _appSession?.RefreshCycleCatalog();
         await _pilotSession.RefreshBootstrapAsync(ct).ConfigureAwait(true);
         await _registry.LoadOverridesAsync(ct).ConfigureAwait(true);
         if (_schoolCalendar is not null)

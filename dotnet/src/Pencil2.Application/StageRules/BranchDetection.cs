@@ -205,7 +205,7 @@ public static class BranchDetection
 /// Collegial (1APIC/2APIC/3APIC) level matching from section labels.
 /// Mirrors js/shared/education/collegial-levels.js.
 /// </summary>
-public static class CollegialLevels
+public static partial class CollegialLevels
 {
     public static readonly IReadOnlyList<(string Code, string Name, int Order)> Levels =
         new (string, string, int)[]
@@ -215,10 +215,17 @@ public static class CollegialLevels
             ("3APIC", "الثالثة إعدادي مسار دولي", 3),
         };
 
-    private static readonly Regex SectionSuffix = new(@"[-_\s]?\d+$", RegexOptions.Compiled);
-    private static readonly Regex Level1 = new(@"^(?:ال)?اول(?:ى)?\s+اعدادي(?:ة)?(?=\s|$)", RegexOptions.Compiled);
-    private static readonly Regex Level2 = new(@"^(?:ال)?ثاني(?:ة)?\s+اعدادي(?:ة)?(?=\s|$)", RegexOptions.Compiled);
-    private static readonly Regex Level3 = new(@"^(?:ال)?ثالث(?:ة)?\s+اعدادي(?:ة)?(?=\s|$)", RegexOptions.Compiled);
+    [GeneratedRegex(@"[-_\s]?\d+$")]
+    private static partial Regex SectionSuffix { get; }
+
+    [GeneratedRegex(@"^(?:ال)?اول(?:ى)?\s+اعدادي(?:ة)?(?=\s|$)")]
+    private static partial Regex Level1 { get; }
+
+    [GeneratedRegex(@"^(?:ال)?ثاني(?:ة)?\s+اعدادي(?:ة)?(?=\s|$)")]
+    private static partial Regex Level2 { get; }
+
+    [GeneratedRegex(@"^(?:ال)?ثالث(?:ة)?\s+اعدادي(?:ة)?(?=\s|$)")]
+    private static partial Regex Level3 { get; }
 
     /// <summary>Matches a section label to a collegial level; null when no match (never BAC/TC).</summary>
     public static (string? Code, string? Label) MatchFromSection(string? section)

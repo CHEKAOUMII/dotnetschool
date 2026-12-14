@@ -137,7 +137,7 @@ public sealed class MonitoringPerformance
 
     internal static int BucketCount => BucketUpperBoundsMs.Length + 1;
 
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private readonly TimeProvider _clock;
     private readonly MinuteBucket[] _minutes;
     private long _inFlight;
@@ -170,18 +170,8 @@ public sealed class MonitoringPerformance
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(next);
 
-        int moduleIndex = Classify(context.Request.Path);
+        int moduleIndex = ClassifyRequest(context);
         if (moduleIndex < 0)
-        {
-            await next(context).ConfigureAwait(false);
-            return;
-        }
-
-        // SignalR installs WebSocket middleware inside its endpoint, after this observer.
-        // The hub filter counts successful handshakes. Never time the transport lifetime as HTTP.
-        if (moduleIndex == OfficeSyncModule &&
-            (context.WebSockets.IsWebSocketRequest || HttpMethods.IsConnect(context.Request.Method)
-             || string.Equals(context.Request.Headers.Upgrade, "websocket", StringComparison.OrdinalIgnoreCase)))
         {
             await next(context).ConfigureAwait(false);
             return;
@@ -333,6 +323,16 @@ public sealed class MonitoringPerformance
             Interlocked.Read(ref _officeConnections),
             cancelledCount,
             conflicts);
+    }
+
+    internal static ReadOnlySpan<string> Modules => ModuleNames;
+
+    internal static int ClassifyRequest(HttpContext context)
+    {
+        int module = Classify(context.Request.Path);
+        // SignalR installs WebSocket middleware inside its endpoint. Exclude the transport lifetime.
+        return module == OfficeSyncModule && (context.WebSockets.IsWebSocketRequest || HttpMethods.IsConnect(context.Request.Method)
+            || string.Equals(context.Request.Headers.Upgrade, "websocket", StringComparison.OrdinalIgnoreCase)) ? -1 : module;
     }
 
     private static int Classify(PathString path)

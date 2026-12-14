@@ -345,17 +345,6 @@ public sealed class ProfilePrintPreviewWindowTests
             throw failure;
     }
 
-    private static (FlowDocument Document, ProfilePrintPreviewFrame Frame) CreatePreparedPreview(
-        StudentProfilePrintRequest request,
-        IActorProvider actor,
-        ISchoolYearProvider years)
-    {
-        ProfilePrintPreviewFrame frame = ProfilePrintPreviewFrame.Capture(request, actor, years, request.SchoolYear);
-        FlowDocument document = WpfTestApp.Run(() =>
-            StudentProfilePrintService.BuildDocumentFromFrozen(frame.Frozen!, SchoolIdentity.Defaults));
-        return (document, frame);
-    }
-
     private static StudentProfilePrintRequest CreateRequest(StudentProfileDto? profile = null, bool blank = false) =>
         new(profile ?? CreateSeededProfile(), "2025/2026", SensitiveTabs, null, null, blank);
 
@@ -411,7 +400,7 @@ public sealed class ProfilePrintPreviewWindowTests
             FakePrinterAdapter printer = new();
             StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, years);
             StudentProfilePrintRequest request = CreateRequest();
-            var preview = CreatePreparedPreview(request, actor, years);
+            var preview = ProfilePreviewFixture.Render(request, actor);
             List<(string Title, string Message)> feedback = [];
             ProfilePrintPreviewController controller = CreateController(preview, request, coordinator, actor, store, feedback);
             try
@@ -446,7 +435,7 @@ public sealed class ProfilePrintPreviewWindowTests
         StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, years);
         StudentProfilePrintRequest request = CreateRequest();
         List<(string Title, string Message)> feedback = [];
-        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = CreatePreparedPreview(request, actor, years);
+        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = ProfilePreviewFixture.Render(request, actor);
         ProfilePrintPreviewController controller = WpfTestApp.Run(() =>
         {
             ProfilePrintPreviewController created = CreateController(preview, request, coordinator, actor, store, feedback);
@@ -485,7 +474,7 @@ public sealed class ProfilePrintPreviewWindowTests
         StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, years);
         StudentProfilePrintRequest request = CreateRequest();
         List<(string Title, string Message)> feedback = [];
-        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = CreatePreparedPreview(request, actor, years);
+        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = ProfilePreviewFixture.Render(request, actor);
         ProfilePrintPreviewController controller = WpfTestApp.Run(() =>
         {
             ProfilePrintPreviewController created = CreateController(preview, request, coordinator, actor, store, feedback);
@@ -527,7 +516,7 @@ public sealed class ProfilePrintPreviewWindowTests
         StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, years);
         StudentProfilePrintRequest request = CreateRequest();
         List<(string Title, string Message)> feedback = [];
-        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = CreatePreparedPreview(request, actor, years);
+        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = ProfilePreviewFixture.Render(request, actor);
         ProfilePrintPreviewController controller = WpfTestApp.Run(() =>
         {
             ProfilePrintPreviewController created = CreateController(preview, request, coordinator, actor, store, feedback);
@@ -581,7 +570,7 @@ public sealed class ProfilePrintPreviewWindowTests
         StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, years);
         StudentProfilePrintRequest request = CreateRequest();
         List<(string Title, string Message)> feedback = [];
-        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = CreatePreparedPreview(request, actor, years);
+        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = ProfilePreviewFixture.Render(request, actor);
         ProfilePrintPreviewController controller = WpfTestApp.Run(() =>
         {
             ProfilePrintPreviewController created = CreateController(preview, request, coordinator, actor, store, feedback);
@@ -631,7 +620,7 @@ public sealed class ProfilePrintPreviewWindowTests
         StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, years);
         StudentProfilePrintRequest request = CreateRequest();
         List<(string Title, string Message)> feedback = [];
-        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = CreatePreparedPreview(request, actor, years);
+        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = ProfilePreviewFixture.Render(request, actor);
         ProfilePrintPreviewController controller = WpfTestApp.Run(() =>
         {
             ProfilePrintPreviewController created = CreateController(preview, request, coordinator, actor, store, feedback, callerCt: callerCts.Token);
@@ -671,7 +660,7 @@ public sealed class ProfilePrintPreviewWindowTests
         List<(string Title, string Message)> feedback = [];
         StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, years);
         StudentProfilePrintRequest request = CreateRequest();
-        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = CreatePreparedPreview(request, actor, years);
+        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = ProfilePreviewFixture.Render(request, actor);
         ProfilePrintPreviewController? controller = null;
         WpfTestApp.Run(() =>
         {
@@ -709,7 +698,7 @@ public sealed class ProfilePrintPreviewWindowTests
         List<(string Title, string Message)> feedback = [];
         StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, years);
         StudentProfilePrintRequest request = CreateRequest();
-        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = CreatePreparedPreview(request, actor, years);
+        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = ProfilePreviewFixture.Render(request, actor);
         ProfilePrintPreviewController? controller = null;
         WpfTestApp.Run(() =>
         {
@@ -748,7 +737,7 @@ public sealed class ProfilePrintPreviewWindowTests
         List<(string Title, string Message)> feedback = [];
         StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, years);
         StudentProfilePrintRequest request = CreateRequest();
-        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = CreatePreparedPreview(request, actor, years);
+        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = ProfilePreviewFixture.Render(request, actor);
         ProfilePrintPreviewController? controller = null;
         WpfTestApp.Run(() =>
         {
@@ -787,7 +776,7 @@ public sealed class ProfilePrintPreviewWindowTests
         StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, years);
         StudentProfilePrintRequest request = CreateRequest();
         List<(string Title, string Message)> feedback = [];
-        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = CreatePreparedPreview(request, actor, years);
+        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = ProfilePreviewFixture.Render(request, actor);
         ProfilePrintPreviewController controller = WpfTestApp.Run(() =>
         {
             ProfilePrintPreviewController created = CreateController(preview, request, coordinator, actor, store, feedback);
@@ -824,7 +813,7 @@ public sealed class ProfilePrintPreviewWindowTests
         StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, years);
         StudentProfilePrintRequest request = CreateRequest();
         List<(string Title, string Message)> feedback = [];
-        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = CreatePreparedPreview(request, actor, years);
+        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = ProfilePreviewFixture.Render(request, actor);
         ProfilePrintPreviewController controller = WpfTestApp.Run(() =>
         {
             ProfilePrintPreviewController created = CreateController(preview, request, coordinator, actor, store, feedback);
@@ -860,7 +849,7 @@ public sealed class ProfilePrintPreviewWindowTests
         FakeSchoolYearProvider years = new("2025/2026");
         StudentProfilePrintRequest request = CreateRequest();
         List<(string Title, string Message)> feedback = [];
-        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = CreatePreparedPreview(request, actor, years);
+        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = ProfilePreviewFixture.Render(request, actor);
         ProfilePrintPreviewController controller = WpfTestApp.Run(() =>
         {
             // No coordinator: the production boundary is unavailable.
@@ -896,7 +885,7 @@ public sealed class ProfilePrintPreviewWindowTests
         StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, years);
         StudentProfilePrintRequest request = CreateRequest();
         List<(string Title, string Message)> feedback = [];
-        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = CreatePreparedPreview(request, actor, years);
+        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = ProfilePreviewFixture.Render(request, actor);
         ProfilePrintPreviewController controller = WpfTestApp.Run(() =>
         {
             ProfilePrintPreviewController created = CreateController(preview, request, coordinator, actor, store, feedback);
@@ -933,7 +922,7 @@ public sealed class ProfilePrintPreviewWindowTests
         StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, years);
         StudentProfilePrintRequest request = CreateRequest(blank: true);
         List<(string Title, string Message)> feedback = [];
-        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = CreatePreparedPreview(request, actor, years);
+        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = ProfilePreviewFixture.Render(request, actor);
         ProfilePrintPreviewController controller = WpfTestApp.Run(() =>
         {
             ProfilePrintPreviewController created = CreateController(preview, request, coordinator, actor, store, feedback);
@@ -974,7 +963,7 @@ public sealed class ProfilePrintPreviewWindowTests
         profile = profile with { Averages = profile.Averages with { Metadata = metadata } };
         StudentProfilePrintRequest request = CreateRequest(profile);
         List<(string Title, string Message)> feedback = [];
-        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = CreatePreparedPreview(request, actor, years);
+        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = ProfilePreviewFixture.Render(request, actor);
         ProfilePrintPreviewController controller = WpfTestApp.Run(() =>
         {
             ProfilePrintPreviewController created = CreateController(preview, request, coordinator, actor, store, feedback);
@@ -1010,7 +999,7 @@ public sealed class ProfilePrintPreviewWindowTests
         StudentProfileDto profile = CreateSeededProfile() with { Averages = null, RulesAvailable = false, Preliminary = true };
         StudentProfilePrintRequest request = CreateRequest(profile);
         List<(string Title, string Message)> feedback = [];
-        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = CreatePreparedPreview(request, actor, years);
+        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = ProfilePreviewFixture.Render(request, actor);
         ProfilePrintPreviewController controller = WpfTestApp.Run(() =>
         {
             ProfilePrintPreviewController created = CreateController(preview, request, coordinator, actor, store, feedback);
@@ -1151,7 +1140,7 @@ public sealed class ProfilePrintPreviewWindowTests
         var throwing = new ThrowingCoordinator(new InvalidOperationException("SECRET_TECHNICAL_PREVIEW_DETAIL"));
         StudentProfilePrintRequest request = CreateRequest();
         List<(string Title, string Message)> feedback = [];
-        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = CreatePreparedPreview(request, actor, years);
+        (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = ProfilePreviewFixture.Render(request, actor);
         ProfilePrintPreviewController controller = WpfTestApp.Run(() =>
         {
             ProfilePrintPreviewController created = CreateController(preview, request, throwing, actor, store, feedback, errorSink: sink);

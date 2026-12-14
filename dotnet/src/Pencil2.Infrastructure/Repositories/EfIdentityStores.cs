@@ -4,12 +4,10 @@
 
 using System.Data;
 using System.Data.Common;
-using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
-using Pencil2.Application.Data;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Domain.Identity;
 using Pencil2.Domain.Students;

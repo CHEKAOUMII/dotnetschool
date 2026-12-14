@@ -1,5 +1,4 @@
 using System.Data.Common;
-using System.Diagnostics;
 using System.Globalization;
 using System.Text;
 using Microsoft.Data.Sqlite;
@@ -392,13 +391,14 @@ public sealed class StagedUploadPurgeTests : IDisposable
     public async Task WorkerNonTransientFailureDoesNotRetryWithinSameRunAndServiceSurvives()
     {
         FakeStagedUploadStore store = new(failuresBeforeSuccess: int.MaxValue, failure: new InvalidOperationException("boom"));
-        StagedUploadPurgeService service = new(store);
+        BackgroundJobMetrics metrics = new();
+        using StagedUploadPurgeService service = new(store, metrics);
 
         await service.StartAsync(CancellationToken.None);
         try
         {
-            await WaitUntilAsync(() => store.PurgeCalls >= 1, TimeSpan.FromSeconds(10));
-            await Task.Delay(300);
+            await WaitUntilAsync(() => metrics.ReadPurge().Status == "waiting", TimeSpan.FromSeconds(10));
+            Assert.Equal("failed", metrics.ReadPurge().LastOutcome);
             Assert.Equal(1, store.PurgeCalls);
         }
         finally
@@ -530,25 +530,16 @@ public sealed class StagedUploadPurgeTests : IDisposable
 
     private static async Task WaitUntilAsync(Func<bool> condition, TimeSpan timeout)
     {
-        Stopwatch stopwatch = Stopwatch.StartNew();
+        using var deadline = new CancellationTokenSource(timeout);
+        using var poll = new PeriodicTimer(TimeSpan.FromMilliseconds(25));
         while (!condition())
         {
-            if (stopwatch.Elapsed > timeout)
-            {
-                Assert.Fail($"Condition was not met within {timeout}.");
-            }
-
-            await Task.Delay(25);
+            await poll.WaitForNextTickAsync(deadline.Token);
         }
     }
 
-    private static async Task StopPromptlyAsync(StagedUploadPurgeService service)
-    {
-        Task stopTask = service.StopAsync(CancellationToken.None);
-        Task completed = await Task.WhenAny(stopTask, Task.Delay(TimeSpan.FromSeconds(10)));
-        Assert.Same(stopTask, completed);
-        await stopTask;
-    }
+    private static Task StopPromptlyAsync(StagedUploadPurgeService service) =>
+        service.StopAsync(CancellationToken.None).WaitAsync(TimeSpan.FromSeconds(10));
 
     private sealed record SeededUpload(string UploadId, string RelativePath, string FullPath);
 

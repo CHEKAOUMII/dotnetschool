@@ -24,7 +24,7 @@ public interface IStudentDashboardRemoteSource
 public sealed class PilotStudentDashboardRemoteSource(PilotSessionState session) : IStudentDashboardRemoteSource, IDisposable
 {
     private readonly PilotSessionState _session = session ?? throw new ArgumentNullException(nameof(session));
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private HttpClient? _http;
     private Uri? _baseUri;
 

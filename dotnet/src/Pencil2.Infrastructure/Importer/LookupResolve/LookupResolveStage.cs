@@ -4,7 +4,6 @@
 // (exact → alias → normalized auto-apply; fuzzy never auto-applies), unresolved
 // buffering with a status-preserving flush, and the mapping report.
 using System.Data.Common;
-using System.Globalization;
 using System.Text;
 using Pencil2.Domain.Lookups;
 

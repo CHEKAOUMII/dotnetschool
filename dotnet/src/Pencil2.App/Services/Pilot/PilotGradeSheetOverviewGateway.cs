@@ -15,7 +15,7 @@ public sealed class PilotGradeSheetOverviewGateway : IGradeSheetOverviewClient, 
 {
     private readonly PilotSessionState _session;
     private readonly Func<Uri, HttpClient>? _httpClientFactory;
-    private readonly object _sync = new();
+    private readonly Lock _sync = new();
     private HttpClient? _httpClient;
     private GradeSheetOverviewHttpClient? _client;
     private Uri? _baseUri;
@@ -119,10 +119,7 @@ public sealed class PilotGradeSheetOverviewGateway : IGradeSheetOverviewClient, 
             _client = null;
             previous?.Dispose();
             HttpClient httpClient = _httpClientFactory?.Invoke(baseUri) ?? CreateHttpClient(baseUri);
-            if (httpClient.BaseAddress is null)
-            {
-                httpClient.BaseAddress = baseUri;
-            }
+            httpClient.BaseAddress ??= baseUri;
 
             _httpClient = httpClient;
             _baseUri = baseUri;

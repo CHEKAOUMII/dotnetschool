@@ -14,7 +14,6 @@ using Pencil2.Application.ImportCenter;
 using Pencil2.Application.Students;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Pencil2.Domain.Calendar;
 using Pencil2.Domain.Students;
 using StudentMovementType = Pencil2.Domain.Students.MovementType;
 

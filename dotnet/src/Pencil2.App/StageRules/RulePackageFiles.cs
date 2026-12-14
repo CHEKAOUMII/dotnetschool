@@ -1,4 +1,3 @@
-using System.IO;
 using System.Text;
 using Microsoft.Win32;
 using Pencil2.Application.StageRules.Packages;

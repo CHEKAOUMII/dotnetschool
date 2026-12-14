@@ -543,7 +543,7 @@ public sealed partial class DailyAbsencesViewModel : PageViewModel, IPageActivat
     {
         if (_draft is not null && (IsDirty || _sending))
         {
-            _ = ChangeAfterLeaveAsync(apply, revert);
+            ChangeAfterLeaveAsync(apply, revert).LogFault(nameof(ChangeAfterLeaveAsync));
             return;
         }
         if (IsDirty && _messages is not null)

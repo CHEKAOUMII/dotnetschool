@@ -25,7 +25,7 @@ public interface IStudentProfileRemoteSource
 public sealed class PilotStudentProfileRemoteSource(PilotSessionState session) : IStudentProfileRemoteSource, IDisposable
 {
     private readonly PilotSessionState _session = session ?? throw new ArgumentNullException(nameof(session));
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private HttpClient? _http;
     private Uri? _baseUri;
 

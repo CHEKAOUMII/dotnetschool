@@ -658,7 +658,7 @@ public sealed partial class StaffAttendanceViewModel
             string msg = _localizer.GetString("StaffAttendance.SelectTeacherRequired");
             TeacherError = msg;
             errors.Add(msg);
-            firstInvalidField ??= "Teacher";
+            firstInvalidField = "Teacher";
         }
 
         if (!TryParseDate(FromDate, out from))

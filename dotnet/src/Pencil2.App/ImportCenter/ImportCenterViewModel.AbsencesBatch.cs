@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using System.IO;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Errors;
 using Pencil2.Application.ImportCenter;

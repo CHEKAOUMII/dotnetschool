@@ -1,7 +1,6 @@
 using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
-using Pencil2.App.Settings;
 
 namespace Pencil2.App.Settings.Views;
 

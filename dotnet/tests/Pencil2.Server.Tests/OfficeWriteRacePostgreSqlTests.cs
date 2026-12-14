@@ -185,6 +185,7 @@ public sealed class OfficeWriteRacePostgreSqlTests : IAsyncLifetime, IDisposable
     {
         // The registrar is blocked by the queued exclusive request, rather than
         // by our shared lock, so use PostgreSQL's waiter table for this queue.
+        using var poll = new PeriodicTimer(TimeSpan.FromMilliseconds(20));
         while (!request.IsCompleted)
         {
             int waiting = await blocker.Database.SqlQuery<int>($"""
@@ -198,7 +199,7 @@ public sealed class OfficeWriteRacePostgreSqlTests : IAsyncLifetime, IDisposable
                 return;
             }
 
-            await Task.Delay(20, ct);
+            await poll.WaitForNextTickAsync(ct);
         }
 
         await request;

@@ -7,7 +7,6 @@ using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Documents;
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
-using Pencil2.App.Common.Session;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Services.Pilot;
@@ -182,10 +181,7 @@ public sealed class TimetableViewModel : PageViewModel, IPageActivation, INaviga
         _remoteSource = remoteSource;
         _pilotTimetableStore = timetableDataStore as PilotTimetableDataStore;
         _pilotSession = pilotSession;
-        if (_schoolYearProvider is not null)
-        {
-            _schoolYearProvider.ActiveYearChanged += OnRemoteSchoolYearChanged;
-        }
+        _schoolYearProvider.ActiveYearChanged += OnRemoteSchoolYearChanged;
 
         SwitchTabCommand = GuardedSyncCommand<TimetableTab>(tab => ActiveTab = tab);
         ExecuteTeacherSearchCommand = GuardedSyncCommand(ExecuteTeacherSearch);

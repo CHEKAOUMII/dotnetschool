@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Pencil2.Application.Auth;
@@ -291,7 +290,7 @@ public sealed class EfStudentMovementCorrectionStore : IStudentMovementCorrectio
             }
         }
 
-        RequireTrackedStateMatchesTrusted(context, student, targetMovement, request);
+        RequireTrackedStateMatchesTrusted(context, student, targetMovement);
 
         // Load tracked entities
         StudentMovement trackedMovement = await context.StudentMovements
@@ -374,7 +373,7 @@ public sealed class EfStudentMovementCorrectionStore : IStudentMovementCorrectio
     }
 
     private static void RequireTrackedStateMatchesTrusted(
-        Pencil2DbContext context, Student trustedStudent, StudentMovement trustedMovement, StudentMovementCorrectionRequest request)
+        Pencil2DbContext context, Student trustedStudent, StudentMovement trustedMovement)
     {
         EntityEntry<Student>? studentEntry = context.ChangeTracker.Entries<Student>()
             .FirstOrDefault(e => e.Entity.Id == trustedStudent.Id);

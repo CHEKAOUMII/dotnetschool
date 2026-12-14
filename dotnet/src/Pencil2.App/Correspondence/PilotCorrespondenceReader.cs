@@ -47,6 +47,7 @@ public interface ICorrespondencePilotReader
 /// </summary>
 public sealed class PilotCorrespondenceReader : ICorrespondencePilotReader, IDisposable
 {
+    internal const string UnconfirmedMessage = "لم يتأكد الطلب السابق. أعد إرساله بنفس البيانات قبل حفظ تعديل لاحق.";
     private const string SaveOperationKey = "correspondence.save";
     private const string SaveBatchOperationKey = "correspondence.save-batch";
     private const string MarkPrintedOperationKey = "correspondence.mark-printed";
@@ -55,8 +56,8 @@ public sealed class PilotCorrespondenceReader : ICorrespondencePilotReader, IDis
     private readonly PilotSessionState _sessionState;
     private readonly PilotIdempotentOperationRunner _operations;
     private readonly Func<Uri, HttpClient>? _httpClientFactory;
-    private readonly object _sync = new();
-    private readonly object _claims = new();
+    private readonly Lock _sync = new();
+    private readonly Lock _claims = new();
     private readonly Dictionary<string, string> _unresolvedFingerprints = new(StringComparer.Ordinal);
     private readonly List<HttpClient> _ownedHttpClients = [];
     private string? _boundSessionToken;
@@ -234,8 +235,7 @@ public sealed class PilotCorrespondenceReader : ICorrespondencePilotReader, IDis
                 && !string.Equals(held, fingerprint, StringComparison.Ordinal))
             {
                 throw new BusinessRuleException(
-                    "لم يتأكد الطلب السابق. أعد إرساله بنفس البيانات قبل حفظ تعديل لاحق.",
-                    "OPERATION_UNCONFIRMED");
+                    UnconfirmedMessage, "OPERATION_UNCONFIRMED");
             }
         }
 

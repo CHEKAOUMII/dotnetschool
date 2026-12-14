@@ -46,7 +46,7 @@ internal sealed class OfficeWatchSubscription : IDisposable
         measurements = pilot.Measurements;
         this.current = current;
         this.status = status;
-        _ = RunAsync(pilot.Options, watch, uri, scope, blocked, refresh);
+        RunAsync(pilot.Options, watch, uri, scope, blocked, refresh).LogFault(nameof(RunAsync));
     }
 
     internal static OfficeWatchSubscription? Start(PilotSessionState? pilot, OfficeWatch watch, string year,

@@ -60,7 +60,7 @@ internal sealed class OfficeMetrics
         nameof(OfficeScreen.StudentMovements)
     ];
 
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private readonly TimeProvider _clock;
     private readonly MinuteBucket[] _minutes;
     private readonly Dictionary<(Guid Installation, string SessionKey), PresenceEntry> _presence = new();

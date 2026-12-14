@@ -81,7 +81,7 @@ public sealed class StaffOperationsPilotGateway : IDisposable
     private readonly PilotIdempotentOperationRunner _operations;
     private readonly Func<Uri, IStaffOperationsClient> _clientFactory;
     private readonly Dictionary<string, IStaffOperationsClient> _clients = new(StringComparer.OrdinalIgnoreCase);
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private bool _disposed;
 
     public StaffOperationsPilotGateway(

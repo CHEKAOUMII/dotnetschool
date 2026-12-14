@@ -36,6 +36,8 @@ function element(tag) {
     value: "",
     className: "",
     listeners: {},
+    classList: { add(name) { el.className += " " + name; } },
+    appendChild(child) { el.append(child); return child; },
     append(...nodes) {
       el.children.push(...nodes);
     },
@@ -142,7 +144,7 @@ const loginApi = load("login.js").NibrasMonitorLogin;
 const dashboardApi = load("dashboard.js").NibrasMonitorDashboard;
 
 function pageText(doc) {
-  return ["status-sentence", "alert-banner", "evidence-log", "readings-log", "measured-at", "started-at", "priorities-log", "storage-gauge", "server-log", "database-log", "performance-log", "backup-extra-log", "events-log", "offices-log", "incidents-log", "incidents-summary", "jobs-log", "storage-trend-log", "releases-log", "chart-stats", "chart-description", "metric-response", "metric-errors", "metric-uptime", "login-status", "username-error", "password-error", "code-error"]
+  return ["status-sentence", "alert-banner", "evidence-log", "readings-log", "measured-at", "started-at", "priorities-log", "storage-gauge", "server-log", "database-log", "insights-log", "performance-log", "backup-extra-log", "events-log", "offices-log", "incidents-log", "incidents-summary", "jobs-log", "storage-trend-log", "releases-log", "chart-stats", "chart-description", "metric-response", "metric-errors", "metric-uptime", "login-status", "username-error", "password-error", "code-error"]
     .map((id) => doc.getElementById(id)?.textContent || "")
     .join("\n");
 }
@@ -176,7 +178,7 @@ async function submitLogin(env, fields) {
 }
 
 function bindDashboard(fetchImpl, options = {}) {
-  const doc = createDocument(["status-sentence", "alert-banner", "refresh-button", "auto-refresh", "export-link", "logout-button", "evidence-log", "readings-log", "measured-at", "started-at", "main", "theme-button", "zone-button", "priorities-log", "priority-filter-issues", "priority-filter-all", "storage-gauge", "server-log", "database-log", "performance-log", "backup-extra-log", "events-log", "offices-log", "incidents-log", "incidents-summary", "jobs-log", "jobs-filter-issues", "jobs-filter-all", "office-filter-issues", "office-filter-all", "incident-status-filter", "incident-component-filter", "incident-duration-filter", "metric-response", "metric-errors", "metric-uptime", "section-button-overview", "section-button-server", "section-button-database", "section-button-charts", "section-button-performance", "section-button-offices", "section-button-jobs", "section-button-backup", "section-button-releases", "section-button-events", "section-overview", "section-server", "section-database", "section-charts", "section-performance", "section-offices", "section-jobs", "section-backup", "section-releases", "section-events", "storage-trend-log", "releases-log", "chart-window", "chart-metric", "chart-plot", "chart-stats", "chart-description"]);
+  const doc = createDocument(["status-sentence", "alert-banner", "refresh-button", "auto-refresh", "export-link", "logout-button", "evidence-log", "readings-log", "measured-at", "started-at", "main", "theme-button", "zone-button", "priorities-log", "priority-filter-issues", "priority-filter-all", "storage-gauge", "server-log", "database-log", "insights-log", "insights-filter", "performance-log", "backup-extra-log", "events-log", "offices-log", "incidents-log", "incidents-summary", "jobs-log", "jobs-filter-issues", "jobs-filter-all", "office-filter-issues", "office-filter-all", "incident-status-filter", "incident-component-filter", "incident-duration-filter", "metric-response", "metric-errors", "metric-uptime", "section-button-overview", "section-button-server", "section-button-database", "section-button-charts", "section-button-performance", "section-button-offices", "section-button-jobs", "section-button-backup", "section-button-releases", "section-button-events", "section-overview", "section-server", "section-database", "section-charts", "section-performance", "section-offices", "section-jobs", "section-backup", "section-releases", "section-events", "storage-trend-log", "releases-log", "chart-window", "chart-metric", "chart-plot", "chart-stats", "chart-description"]);
   if (options.charts) {
     const get = doc.getElementById;
     const extra = new Map(["storage-window", "history-window", "brand-mark", "chart-inspector", "chart-index", "chart-reading", "health-summary", "health-symbol", "overview-heading", "database-state", "external-state", "issue-total", "summary-time", "response-scale", "history-plot"].map(id => [id, element(id)]));
@@ -184,6 +186,20 @@ function bindDashboard(fetchImpl, options = {}) {
     doc.getElementById("brand-mark").namespaceURI = "http://www.w3.org/2000/svg";
     doc.createElementNS = (ns, tag) => element(tag);
     for (const id of ["storage-window", "chart-window", "history-window"]) doc.getElementById(id).value = "60";
+    if (options.pulse) {
+      const html = readWeb("dashboard.html");
+      const outputs = [...html.matchAll(/id="(pulse-[\w-]+)" data-pulse-output/g)].map(m => m[1]);
+      for (const id of [...outputs, "pulse-title", "pulse-window"]) extra.set(id, element(id));
+      extra.get("pulse-window").value = "60";
+      doc.querySelectorAll = selector => selector === "[data-pulse-output]" ? outputs.map(id => extra.get(id)) : [];
+      const ui = { document: doc, console: { error(message, error) { throw error || Error(message); } } };
+      ui.window = ui;
+      doc.defaultView = ui;
+      vm.createContext(ui);
+      for (const [,file] of html.matchAll(/src="\/monitor\/(pulse-[\w-]+\.js)"/g)) {
+        vm.runInContext(readWeb(file), ui, {filename: file});
+      }
+    }
   }
   doc.getElementById("auto-refresh").checked = options.auto !== false;
   doc.getElementById("refresh-button").textContent = "تحديث";
@@ -736,6 +752,38 @@ function releasesSample(overrides = {}) {
   };
 }
 
+function insightsSample(overrides = {}) {
+  return {
+    queries: [
+      { queryId: "101", calls: 2500, totalMs: 12500, meanMs: 5, maxMs: 900 },
+      { queryId: "202", calls: 40, totalMs: 800, meanMs: 20, maxMs: 60 }
+    ],
+    tables: [
+      { table: "students", seqScans: 900, indexScans: 12, seqRows: 720000 },
+      { table: "grades", seqScans: 30, indexScans: 0, seqRows: 4500 }
+    ],
+    locks: [
+      { waitingPid: 41, blockingPid: 17, waitMs: 2500 }
+    ],
+    transactions: [
+      { pid: 55, ageMs: 125000, idle: true },
+      { pid: 56, ageMs: 45000, idle: false }
+    ],
+    apm: {
+      windowMinutes: 60,
+      modules: [
+        { name: "grades", requests: 300, commands: 900, dbMs: 4000, requestMs: 5000 },
+        { name: "absences", requests: 100, commands: 150, dbMs: 100, requestMs: 2000 }
+      ]
+    },
+    plans: [
+      { name: "grade-sheet", seqScans: 3, indexScans: 0, totalCost: 28700.5 },
+      { name: "roster", seqScans: 0, indexScans: 5, totalCost: 120 }
+    ],
+    ...overrides
+  };
+}
+
 function routedFetch(routes, calls = []) {
   return (url, options) => {
     calls.push({ url, options });
@@ -747,6 +795,7 @@ function routedFetch(routes, calls = []) {
     if (url === "/monitor/recovery") return Promise.resolve(routes.recovery ?? jsonResponse(recoverySample()));
     if (url === "/monitor/jobs") return Promise.resolve(routes.jobs ?? jsonResponse(jobsSample()));
     if (url === "/monitor/releases") return Promise.resolve(routes.releases ?? jsonResponse(releasesSample()));
+    if (url === "/monitor/insights") return Promise.resolve(routes.insights ?? jsonResponse(insightsSample()));
     if (url.startsWith("/monitor/history")) return Promise.resolve(routes.history ?? jsonResponse(historySample()));
     if (url === "/monitor/export") return Promise.resolve(http(200, { headers: { "content-type": "application/json" } }));
     if (url === "/monitor/logout") return Promise.resolve(http(204));
@@ -754,7 +803,72 @@ function routedFetch(routes, calls = []) {
   };
 }
 
-test("the approved dark design, eight sections, and toggles are present in the page", () => {
+test("Pulse draws validated readings, synchronizes periods and clears all panels on session loss", async () => {
+  const calls = [];
+  const routes = {};
+  const env = bindDashboard(routedFetch(routes, calls), {charts:true, pulse:true});
+  await env.bound;
+  const get = env.doc.getElementById;
+  const panels = env.doc.querySelectorAll("[data-pulse-output]");
+  for (const panel of panels) {
+    assert.ok(panel.textContent, panel.tagName);
+    assert.doesNotMatch(panel.textContent, /NaN|undefined|Infinity|تعذّر عرض الملخص/);
+  }
+  assert.match(get("pulse-meters").textContent, /42\.5/);
+  assert.match(get("pulse-database").textContent, /99\.5/);
+  assert.match(get("pulse-performance").textContent, /الغياب/);
+  assert.match(get("pulse-releases").textContent, /1\.2\.3\.0/);
+  assert.match(get("pulse-values").textContent, /15\.5 ms/);
+  get("pulse-window").value = "1440";
+  await dispatch(get("pulse-window"), "change");
+  assert.equal(get("chart-window").value, "1440");
+  assert.ok(calls.some(c => c.url === "/monitor/history?minutes=1440"));
+  routes.history = http(401);
+  await dispatch(get("refresh-button"), "click");
+  assert.equal(env.location.assigned, "/monitor/login");
+  for (const panel of panels) assert.equal(panel.textContent, "", panel.tagName);
+});
+
+test("Pulse distinguishes missing data, no requests and disabled recording", async () => {
+  const missing = { status:"unknown", measuredAtUtc:null };
+  const env = bindDashboard(routedFetch({
+    snapshot:snapshot({localBackup:missing, externalBackup:missing, restoreDrill:missing, storageUsedPercent:null}),
+    history:jsonResponse({state:"disabled",points:[],events:[]}),
+    performance:jsonResponse({requestCount:0, errorCount:0, windowMinutes:60}),
+    details:jsonResponse({memoryUsedBytes:187170816, memoryLimitBytes:null, cpuPercent:1.8}),
+    jobs:http(503), offices:http(503), incidents:http(503), recovery:http(503)
+  }), {charts:true, pulse:true});
+  await env.bound;
+  const get = env.doc.getElementById;
+  assert.equal(get("pulse-strip").textContent, "");
+  assert.match(get("pulse-trace").textContent, /غير مفعّل/);
+  assert.match(get("pulse-meters").textContent, /178\.5/);
+  assert.match(get("pulse-backup-mini").textContent, /لا دليل/);
+  assert.match(get("pulse-performance").textContent, /لا طلبات/);
+  assert.doesNotMatch(get("pulse-values").textContent, /0 ms/);
+  assert.doesNotMatch(get("pulse-events").textContent, /لا حوادث/);
+});
+
+test("Pulse breaks each series on missing values and restarts and labels P95 overflow", async () => {
+  const points = [1,null,3,4,5].map((value,i) => ({
+    measuredAtUtc: new Date(+NOW-(4-i)*60000).toISOString(), serviceAvailable:i!==2,
+    startedAtUtc: i < 3 ? "2026-12-12T08:00:00Z" : "2026-12-12T12:28:15Z",
+    httpMeanMs:value, httpP95Ms:60000
+  }));
+  const env = bindDashboard(routedFetch({history:jsonResponse({points,events:[]})}), {charts:true,pulse:true});
+  await env.bound;
+  const trace = env.doc.getElementById("pulse-trace");
+  const paths = trace.children[0].children[1].children.filter(e => e.attrs.class?.startsWith("ph-line"));
+  assert.equal(paths.length, 2);
+  assert.equal(paths[0].attrs.d.match(/M/g).length, 3);
+  assert.equal(paths[1].attrs.d.match(/M/g).length, 2);
+  assert.match(trace.children[2].textContent, /≥60 s/);
+  assert.match(env.doc.getElementById("pulse-strip").textContent, /4 \/ 5/);
+  const parsed = dashboardApi.interpretHistory({points,events:[]}, NOW);
+  assert.equal(dashboardApi.buildChartSummary(parsed,"httpMeanMs").count, 4);
+});
+
+test("the approved dark design, ten sections, and toggles are present in the page", () => {
   const dashboard = readWeb("dashboard.html");
   const css = readWeb("styles.css");
   const js = readWeb("dashboard.js");
@@ -1669,4 +1783,241 @@ test("late server details replace the historical disk reading without rebuilding
   await env.bound;
   assert.match(get("storage-trend-log").textContent, /قرص البيانات الآن/);
   assert.equal(get("chart-plot").children[0], chart);
+});
+
+test("insights interpreter keeps unavailable distinct from empty and drops invalid or leaked fields", () => {
+  const view = dashboardApi.interpretInsights(insightsSample());
+  assert.equal(view.queries[0].queryId, "101");
+  assert.equal(view.queries[0].calls, 2500);
+  assert.equal(view.tables[0].table, "students");
+  assert.equal(view.locks[0].waitMs, 2500);
+  assert.equal(view.transactions[0].idle, true);
+  assert.equal(view.apm.windowMinutes, 60);
+  assert.equal(view.apm.modules[0].dbMs, 4000);
+  assert.equal(view.plans[0].name, "grade-sheet");
+
+  const split = dashboardApi.interpretInsights({
+    queries: null, tables: [], locks: null, transactions: [], apm: null, plans: []
+  });
+  assert.equal(split.queries, null);
+  assert.equal(Array.isArray(split.tables), true);
+  assert.equal(split.tables.length, 0);
+  assert.equal(split.locks, null);
+  assert.equal(Array.isArray(split.transactions), true);
+  assert.equal(split.transactions.length, 0);
+  assert.equal(split.apm, null);
+  assert.equal(Array.isArray(split.plans), true);
+  assert.equal(split.plans.length, 0);
+  assert.equal(dashboardApi.interpretInsights({ queries: [] }).tables, null);
+  assert.equal(dashboardApi.interpretInsights({ apm: { windowMinutes: 60, modules: [] } }).apm.modules.length, 0);
+
+  const messy = dashboardApi.interpretInsights({
+    queries: [
+      { queryId: "101", calls: 10, totalMs: 100, meanMs: 10, maxMs: 20, queryText: "SELECT * FROM students", person: "تلميذ-سري-99" },
+      { queryId: "abc", calls: 1, totalMs: 1, meanMs: 1, maxMs: 1 },
+      { queryId: "202", calls: "10", totalMs: 1, meanMs: 1, maxMs: 1 },
+      "x", null
+    ],
+    tables: [
+      { table: "students; DROP TABLE students", seqScans: 1, indexScans: 0, seqRows: 1 },
+      { table: "bad-name", seqScans: 1, indexScans: 0, seqRows: 1 },
+      { table: "public.grades", seqScans: 2, indexScans: 3, seqRows: 4 }
+    ],
+    locks: [
+      { waitingPid: 41, blockingPid: 17, waitMs: null },
+      { waitingPid: 1, blockingPid: 2, waitMs: "soon" },
+      { waitingPid: -1, blockingPid: 2, waitMs: 5 }
+    ],
+    transactions: [
+      { pid: 55, ageMs: 40000, idle: true },
+      { pid: 56, ageMs: 40000, idle: "yes" }
+    ],
+    apm: { windowMinutes: 60, modules: [
+      { name: "grades", requests: null, commands: 5, dbMs: null, requestMs: 100 },
+      { requests: 1, commands: 1, dbMs: 1, requestMs: 1 }
+    ]},
+    plans: [
+      { name: "ok-plan", seqScans: 1, indexScans: 0, totalCost: 42.5 },
+      { name: "bad-plan", seqScans: 1, indexScans: 0, totalCost: -1 }
+    ]
+  });
+  assert.equal(messy.queries.length, 1);
+  assert.equal(messy.tables.length, 1);
+  assert.equal(messy.tables[0].table, "public.grades");
+  assert.equal(messy.locks.length, 1);
+  assert.equal(messy.locks[0].waitMs, null);
+  assert.equal(messy.transactions.length, 1);
+  assert.equal(messy.apm.modules.length, 1);
+  assert.equal(messy.apm.modules[0].requests, null);
+  assert.equal(messy.plans.length, 1);
+  const serialized = JSON.stringify(messy);
+  assert.equal(serialized.includes("تلميذ-سري-99"), false);
+  assert.equal(serialized.includes("SELECT"), false);
+  assert.equal(serialized.includes("DROP"), false);
+
+  const negative = { queryId: "-9223372036854775808", calls: 1, totalMs: 1, meanMs: 1, maxMs: 1 };
+  assert.equal(dashboardApi.interpretInsights({ queries: [negative] }).queries[0].queryId, negative.queryId);
+  assert.equal(dashboardApi.interpretInsights({ queries: [{ queryId: "x" }] }).queries, null);
+  const many = dashboardApi.interpretInsights({
+    queries: Array.from({ length: 12 }, (_, i) => ({ queryId: String(100 + i), calls: 1, totalMs: 1, meanMs: 1, maxMs: 1 }))
+  });
+  assert.equal(many.queries.length, 10);
+  assert.equal(dashboardApi.interpretInsights(null), null);
+  assert.equal(dashboardApi.interpretInsights({}), null);
+  assert.equal(dashboardApi.interpretInsights(snapshot()), null);
+});
+
+test("insights rows state units and limits, advise only on evidence, and never fake zero for missing", () => {
+  assert.equal(dashboardApi.buildInsightsRows(null, "pending")[0].value, "بانتظار القراءة");
+  assert.match(dashboardApi.buildInsightsRows(null, "pending")[0].note, /فتح قسم التخزين/);
+  assert.equal(dashboardApi.buildInsightsRows(null, "unavailable")[0].value, "غير متوفر");
+
+  const rows = dashboardApi.buildInsightsRows(dashboardApi.interpretInsights(insightsSample()), "ok");
+  const byKey = (key) => rows.find((row) => row.key === key);
+  assert.match(byKey("insights-limits").note, /تراكمية منذ آخر إعادة ضبط/);
+  assert.match(byKey("insights-limits").note, /لقطة حالية/);
+  assert.match(byKey("insights-limits").note, /النافذة المبلّغة/);
+  assert.equal(byKey("insights-query-101").value, "12500 مللي ثانية");
+  assert.match(byKey("insights-query-101").note, /الأعلى زمنًا تراكميًا/);
+  assert.match(byKey("insights-query-101").note, /مكالمات 2500/);
+  assert.match(byKey("insights-query-101").note, /دون نص الاستعلام/);
+  assert.doesNotMatch(byKey("insights-query-202").note, /الأعلى زمنًا/);
+  assert.equal(byKey("insights-table-students").value, "مسح متسلسل 900");
+  assert.match(byKey("insights-table-students").note, /لا يثبت الحاجة إلى فهرس/);
+  assert.doesNotMatch(byKey("insights-table-students").note, /كل الوصول المبلّغ لهذا الجدول متسلسل/);
+  assert.match(byKey("insights-table-grades").note, /كل الوصول المبلّغ لهذا الجدول متسلسل/);
+  assert.equal(byKey("insights-lock-0").status, "caution");
+  assert.match(byKey("insights-lock-0").label, /تنتظر عملية 17/);
+  assert.match(byKey("insights-lock-0").note, /دون نص استعلام أو هوية جلسة/);
+  assert.match(byKey("insights-transaction-0").value, /خاملة/);
+  assert.match(byKey("insights-transaction-0").note, /خاملة أقدم من 30 ثانية/);
+  assert.match(byKey("insights-transaction-1").note, /غير خاملة أقدم من 30 ثانية/);
+  assert.equal(byKey("insights-apm-window").value, "60 دقيقة");
+  assert.match(byKey("insights-apm-window").note, /لا يُقاس زمن الشبكة بشكل منفصل/);
+  assert.equal(byKey("insights-apm-grades").status, "caution");
+  assert.match(byKey("insights-apm-grades").note, /نصف زمن الطلبات على الأقل/);
+  assert.equal(byKey("insights-apm-absences").status, "plain");
+  assert.doesNotMatch(byKey("insights-apm-absences").note, /نصف زمن الطلبات على الأقل/);
+  assert.equal(byKey("insights-plan-0").value, "تكلفة 28700.5");
+  assert.match(byKey("insights-plan-0").note, /لا يكفي وحده لإثبات الحاجة إلى فهرس/);
+  assert.doesNotMatch(byKey("insights-plan-1").note, /تتضمن مسحًا متسلسلًا/);
+
+  const noWait = dashboardApi.buildInsightsRows(dashboardApi.interpretInsights({
+    locks: [{ waitingPid: 41, blockingPid: 17, waitMs: null }]
+  }), "ok");
+  assert.equal(noWait.find((row) => row.key === "insights-lock-0").value, "مدة الانتظار غير متوفرة");
+
+  const missing = dashboardApi.buildInsightsRows(dashboardApi.interpretInsights({
+    queries: null, tables: null, locks: null, transactions: null, apm: null, plans: null
+  }), "ok");
+  for (const key of ["insights-queries", "insights-tables", "insights-locks", "insights-transactions", "insights-apm", "insights-plans"]) {
+    assert.equal(missing.find((row) => row.key === key).value, "غير متوفر", key);
+    assert.equal(missing.find((row) => row.key === key).status, "unknown", key);
+  }
+  assert.equal(missing.some((row) => /^0( |$| مللي)/.test(row.value)), false);
+
+  const empty = dashboardApi.buildInsightsRows(dashboardApi.interpretInsights({
+    queries: [], tables: [], locks: [], transactions: [],
+    apm: { windowMinutes: 60, modules: [] }, plans: []
+  }), "ok");
+  const emptyByKey = (key) => empty.find((row) => row.key === key);
+  assert.equal(emptyByKey("insights-queries").value, "لا بيانات");
+  assert.equal(emptyByKey("insights-tables").value, "لا بيانات");
+  assert.equal(emptyByKey("insights-locks").value, "لا انتظار حالي");
+  assert.equal(emptyByKey("insights-locks").status, "ok");
+  assert.equal(emptyByKey("insights-transactions").value, "لا معاملات قديمة مبلغة");
+  assert.equal(emptyByKey("insights-apm-modules").value, "لا وحدات مبلغة");
+  assert.equal(emptyByKey("insights-plans").value, "لا خطط مبلغة");
+
+  const snapshotView = dashboardApi.interpretSnapshot(snapshot(), NOW);
+  const priorities = dashboardApi.buildPriorities(snapshotView, {
+    insights: dashboardApi.interpretInsights(insightsSample())
+  });
+  assert.equal(priorities.find((item) => item.id === "insights-locks").status, "caution");
+  assert.match(priorities.find((item) => item.id === "insights-transactions").note, /منها 1 خاملة/);
+  const emptyPriorities = dashboardApi.buildPriorities(snapshotView, {
+    insights: dashboardApi.interpretInsights({ locks: [], transactions: [] })
+  });
+  assert.equal(emptyPriorities.some((item) => item.id.startsWith("insights-")), false);
+  assert.equal(dashboardApi.buildPriorities(snapshotView, {}).some((item) => item.id.startsWith("insights-")), false);
+});
+
+test("insights load lazily only while the database section is open and stay independent of the snapshot", async () => {
+  const html = readWeb("dashboard.html");
+  const css = readWeb("styles.css");
+  const js = readWeb("dashboard.js");
+  assert.match(html, /id="insights-heading"/);
+  assert.match(html, /id="insights-log"/);
+  assert.ok(html.indexOf('id="section-database"') < html.indexOf('id="insights-log"'));
+  assert.ok(html.indexOf('id="insights-log"') < html.indexOf('id="section-charts"'));
+  assert.match(html, /تراكمية منذ آخر إعادة ضبط لإحصاءات PostgreSQL/);
+  assert.match(html, /غياب القياس لا صفرًا/);
+  assert.match(html, /المسح المتسلسل وحده لا يثبت الحاجة إلى فهرس/);
+  assert.match(js, /\/monitor\/insights/);
+  assert.match(css, /\.insights-heading/);
+  assert.match(css, /\.insights-log/);
+
+  const calls = [];
+  const env = bindDashboard(routedFetch({}, calls));
+  await env.bound;
+  const insightsCalls = () => calls.filter((call) => call.url === "/monitor/insights");
+  assert.equal(insightsCalls().length, 0);
+  assert.match(env.doc.getElementById("insights-log").textContent, /بانتظار القراءة/);
+
+  await dispatch(env.doc.getElementById("section-button-database"), "click");
+  assert.equal(insightsCalls().length, 1);
+  assert.equal(insightsCalls()[0].options.method, "GET");
+  assert.equal(insightsCalls()[0].options.credentials, "same-origin");
+  assert.equal(insightsCalls()[0].options.cache, "no-store");
+  assert.equal(env.doc.getElementById("section-database").hidden, false);
+  const log = env.doc.getElementById("insights-log").textContent;
+  assert.match(log, /استعلام 101/);
+  assert.match(log, /12500 مللي ثانية/);
+  assert.match(log, /جدول students/);
+  assert.match(log, /مسح متسلسل 900/);
+  assert.match(log, /تنتظر عملية 17/);
+  assert.match(log, /خاملة/);
+  assert.match(log, /وحدة النقط/);
+  assert.match(log, /متوسط الأوامر لكل طلب/);
+  assert.match(log, /خطة grade-sheet/);
+  assert.match(log, /28700\.5/);
+  assert.match(env.doc.getElementById("priorities-log").textContent, /انتظار أقفال PostgreSQL/);
+  const filter = env.doc.getElementById("insights-filter");
+  filter.value = "locks";
+  await dispatch(filter, "change");
+  const filtered = env.doc.getElementById("insights-log").textContent;
+  assert.match(filtered, /تنتظر عملية 17/);
+  assert.match(filtered, /خاملة/);
+  assert.doesNotMatch(filtered, /جدول students|استعلام 101|وحدة النقط/);
+  assert.equal(insightsCalls().length, 1);
+
+  await dispatch(env.doc.getElementById("refresh-button"), "click");
+  assert.equal(insightsCalls().length, 2);
+
+  await dispatch(env.doc.getElementById("section-button-overview"), "click");
+  await dispatch(env.doc.getElementById("refresh-button"), "click");
+  assert.equal(insightsCalls().length, 2);
+
+  await dispatch(env.doc.getElementById("section-button-database"), "click");
+  assert.equal(insightsCalls().length, 3);
+  assert.equal(pageText(env.doc).includes("تلميذ-سري-99"), false);
+});
+
+test("a missing insights endpoint is explicit, and an unauthorized one returns to login", async () => {
+  const missing = bindDashboard(routedFetch({
+    insights: http(404, { headers: { "content-type": "application/json" }, json: {} })
+  }));
+  await missing.bound;
+  await dispatch(missing.doc.getElementById("section-button-database"), "click");
+  assert.match(missing.doc.getElementById("status-sentence").textContent, /سليمة/);
+  assert.match(missing.doc.getElementById("insights-log").textContent, /غير متوفر/);
+  assert.doesNotMatch(missing.doc.getElementById("priorities-log").textContent, /انتظار أقفال PostgreSQL/);
+  assert.equal(missing.location.assigned, "");
+
+  const denied = bindDashboard(routedFetch({ insights: http(401) }));
+  await denied.bound;
+  await dispatch(denied.doc.getElementById("section-button-database"), "click");
+  assert.equal(denied.location.assigned, "/monitor/login");
+  assert.equal(denied.doc.getElementById("insights-log").textContent, "");
+  assert.equal(denied.doc.getElementById("readings-log").textContent, "");
 });

@@ -1,4 +1,3 @@
-using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -21,16 +20,15 @@ internal sealed record FetSlotContext(IReadOnlyList<string> Subjects, IReadOnlyL
 /// unit of work and audit call. Unknown JSON fields survive patching
 /// because patching only rewrites the known teacher fields in place.
 /// </summary>
-internal sealed class FetSavedDocument
+internal sealed partial class FetSavedDocument
 {
     internal static readonly JsonSerializerOptions JsonOptions = new()
     {
         Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         WriteIndented = false,
     };
-    private static readonly Regex SubgroupSuffix = new(
-        @":G\d+$",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    [GeneratedRegex(@":G\d+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SubgroupSuffix { get; }
 
     private readonly JsonObject _teacherMetadataByKey;
     private readonly JsonArray _unresolvedKeys;

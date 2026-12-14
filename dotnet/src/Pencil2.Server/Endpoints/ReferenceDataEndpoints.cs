@@ -44,8 +44,7 @@ internal static class ReferenceDataEndpoints
     }
 
     private static async Task<IResult> UpsertCoefficientAsync(
-        UpsertCoefficientRequest request, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        IReferenceDataService referenceData, IConfigVersionService configVersion, CancellationToken ct)
+        UpsertCoefficientRequest request, ServerRequestContextAccessor accessor, IReferenceDataService referenceData, IConfigVersionService configVersion, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, request.SchoolYear, PageId, ct).ConfigureAwait(false);
@@ -56,8 +55,7 @@ internal static class ReferenceDataEndpoints
     }
 
     private static async Task<IResult> UpsertExamCountAsync(
-        UpsertExamCountRequest request, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        IReferenceDataService referenceData, IConfigVersionService configVersion, CancellationToken ct)
+        UpsertExamCountRequest request, ServerRequestContextAccessor accessor, IReferenceDataService referenceData, IConfigVersionService configVersion, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, request.SchoolYear, PageId, ct).ConfigureAwait(false);
@@ -68,8 +66,7 @@ internal static class ReferenceDataEndpoints
     }
 
     private static async Task<IResult> UpsertWeightAsync(
-        UpsertWeightRequest request, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        IReferenceDataService referenceData, IConfigVersionService configVersion, CancellationToken ct)
+        UpsertWeightRequest request, ServerRequestContextAccessor accessor, IReferenceDataService referenceData, IConfigVersionService configVersion, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, request.SchoolYear, PageId, ct).ConfigureAwait(false);
@@ -80,8 +77,7 @@ internal static class ReferenceDataEndpoints
     }
 
     private static async Task<IResult> ResetCoefficientAsync(
-        ResetCoefficientRequest request, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        IReferenceDataService referenceData, IConfigVersionService configVersion, CancellationToken ct)
+        ResetCoefficientRequest request, ServerRequestContextAccessor accessor, IReferenceDataService referenceData, IConfigVersionService configVersion, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, request.SchoolYear, PageId, ct).ConfigureAwait(false);
@@ -93,8 +89,7 @@ internal static class ReferenceDataEndpoints
     }
 
     private static async Task<IResult> ResetExamCountAsync(
-        ResetExamCountRequest request, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        IReferenceDataService referenceData, IConfigVersionService configVersion, CancellationToken ct)
+        ResetExamCountRequest request, ServerRequestContextAccessor accessor, IReferenceDataService referenceData, IConfigVersionService configVersion, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, request.SchoolYear, PageId, ct).ConfigureAwait(false);
@@ -106,8 +101,7 @@ internal static class ReferenceDataEndpoints
     }
 
     private static async Task<IResult> ResetWeightAsync(
-        ResetWeightRequest request, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        IReferenceDataService referenceData, IConfigVersionService configVersion, CancellationToken ct)
+        ResetWeightRequest request, ServerRequestContextAccessor accessor, IReferenceDataService referenceData, IConfigVersionService configVersion, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, request.SchoolYear, PageId, ct).ConfigureAwait(false);
@@ -119,8 +113,7 @@ internal static class ReferenceDataEndpoints
     }
 
     private static async Task<IResult> UpdateLabelAsync(
-        UpdateLabelRequest request, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        IReferenceDataService referenceData, IConfigVersionService configVersion, CancellationToken ct)
+        UpdateLabelRequest request, ServerRequestContextAccessor accessor, IReferenceDataService referenceData, IConfigVersionService configVersion, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, request.SchoolYear, PageId, ct).ConfigureAwait(false);
@@ -132,8 +125,7 @@ internal static class ReferenceDataEndpoints
     }
 
     private static async Task<IResult> ResetLabelAsync(
-        ResetLabelRequest request, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        IReferenceDataService referenceData, IConfigVersionService configVersion, CancellationToken ct)
+        ResetLabelRequest request, ServerRequestContextAccessor accessor, IReferenceDataService referenceData, IConfigVersionService configVersion, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
         await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, request.SchoolYear, PageId, ct).ConfigureAwait(false);
@@ -146,8 +138,7 @@ internal static class ReferenceDataEndpoints
 
     private static async Task<IResult> GetSectionAsync(
         string section, string schoolYear, string? level, string? stream, int? limit,
-        ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        IReferenceDataService referenceData, CancellationToken ct)
+        ServerRequestContextAccessor accessor, IReferenceDataService referenceData, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
             accessor,

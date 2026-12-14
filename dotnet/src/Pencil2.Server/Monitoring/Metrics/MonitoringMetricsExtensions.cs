@@ -9,6 +9,10 @@ public static class MonitoringMetricsExtensions
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<MonitoringMetrics>();
         services.TryAddSingleton<MonitoringDetailsReader>();
+        services.TryAddSingleton<QueryInsightsReader>();
+        services.TryAddSingleton<LockInsightsReader>();
+        services.TryAddSingleton<PlanInsightsReader>();
+        services.TryAddSingleton<RequestDbMetrics>();
         services.TryAddSingleton<MonitoringPerformance>();
         services.TryAddSingleton<OfficeMetrics>();
         services.TryAddSingleton<BackgroundJobMetrics>();
@@ -22,6 +26,8 @@ public static class MonitoringMetricsExtensions
     {
         MonitoringMetrics metrics = app.ApplicationServices.GetRequiredService<MonitoringMetrics>();
         MonitoringPerformance performance = app.ApplicationServices.GetRequiredService<MonitoringPerformance>();
+        var database = app.ApplicationServices.GetRequiredService<RequestDbMetrics>();
+        app.Use(database.ObserveAsync);
         return app.Use((context, next) =>
         {
             if (!context.Response.HasStarted)

@@ -5,7 +5,6 @@
 using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
 using Pencil2.Domain.Calendar;
-using Pencil2.Domain.Common;
 using Pencil2.Domain.Teachers;
 
 namespace Pencil2.Application.Teachers;

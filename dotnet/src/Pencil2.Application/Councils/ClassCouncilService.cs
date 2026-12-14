@@ -1,7 +1,6 @@
 using System.Globalization;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Grades;
-using Pencil2.Application.StageRules;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Councils;
 using Pencil2.Domain.Grading;

@@ -55,7 +55,7 @@ public static class TimetableReadSliceEndpoints
 
         if (!TryNormalizeViewKind(viewKind, out string normalizedViewKind))
         {
-            return BadRequest(httpContext, "INVALID_VIEW_KIND", "The viewKind query parameter must be 'section', 'teacher', or 'room'.");
+            return EndpointRequestHelpers.BadRequest(httpContext, "INVALID_VIEW_KIND", "The viewKind query parameter must be 'section', 'teacher', or 'room'.");
         }
 
         ServerPageAccessGuard.RequirePageAccess(
@@ -497,7 +497,7 @@ public static class TimetableReadSliceEndpoints
             cycleCode = string.Empty;
             schoolYear = string.Empty;
             role = string.Empty;
-            error = BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "The session school year (X-School-Year) is required.");
+            error = EndpointRequestHelpers.BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "The session school year (X-School-Year) is required.");
             return false;
         }
 
@@ -510,7 +510,7 @@ public static class TimetableReadSliceEndpoints
             cycleCode = string.Empty;
             schoolYear = string.Empty;
             role = string.Empty;
-            error = BadRequest(
+            error = EndpointRequestHelpers.BadRequest(
                 httpContext,
                 "SESSION_SCHOOL_YEAR_MISMATCH",
                 "The requested school year must match the session school year.");
@@ -541,7 +541,4 @@ public static class TimetableReadSliceEndpoints
 
         return false;
     }
-
-    private static IResult BadRequest(HttpContext httpContext, string code, string message) =>
-        Results.BadRequest(new ApiErrorResponse(code, message, "Validation", httpContext.TraceIdentifier));
 }

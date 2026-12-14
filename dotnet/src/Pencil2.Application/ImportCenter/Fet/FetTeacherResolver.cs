@@ -116,11 +116,10 @@ internal sealed class FetTeacherDirectory
 }
 
 /// <summary>Deterministic FET teacher matching; suggestions never become automatic matches.</summary>
-public static class FetTeacherResolver
+public static partial class FetTeacherResolver
 {
-    private static readonly Regex PlaceholderPattern = new(
-        @"^[A-Z]{2,}\d{2}$",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    [GeneratedRegex(@"^[A-Z]{2,}\d{2}$", RegexOptions.CultureInvariant)]
+    private static partial Regex PlaceholderPattern { get; }
 
     internal static FetTeacherDirectory CreateDirectory(
         IReadOnlyCollection<Teacher> teachers,

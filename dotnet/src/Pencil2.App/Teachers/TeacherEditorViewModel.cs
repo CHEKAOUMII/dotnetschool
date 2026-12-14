@@ -9,7 +9,6 @@ using System.Runtime.CompilerServices;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Common.Mvvm;
-using Pencil2.App.Common.Session;
 using Pencil2.App.Services;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Students;

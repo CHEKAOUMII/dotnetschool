@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
@@ -49,7 +48,6 @@ public static class CorrespondenceEndpoints
         HttpContext httpContext,
         string? schoolYear,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         ICorrespondenceRepository correspondenceRepository,
         IAbsenceStudentResolver studentResolver,
         IUnitOfWork unitOfWork,
@@ -57,14 +55,14 @@ public static class CorrespondenceEndpoints
         IAcademicWriteGuard writeGuard,
         CancellationToken ct)
     {
-        ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
+        ServerRequestContext requestContext = EndpointRequestHelpers.RequireActiveContext(requestContextAccessor);
         ServerPageAccessGuard.RequirePageAccess(
             requestContext.Session.Role,
             CorrespondencePageKey);
 
         if (string.IsNullOrWhiteSpace(requestContext.SelectedSchoolYear))
         {
-            return BadRequest(
+            return EndpointRequestHelpers.BadRequest(
                 httpContext,
                 "SCHOOL_YEAR_REQUIRED",
                 "The session school year (X-School-Year) is required.");
@@ -76,7 +74,7 @@ public static class CorrespondenceEndpoints
             : schoolYear.Trim();
         if (!string.Equals(resolvedSchoolYear, sessionSchoolYear, StringComparison.Ordinal))
         {
-            return BadRequest(
+            return EndpointRequestHelpers.BadRequest(
                 httpContext,
                 "CORRESPONDENCE_SCOPE_MISMATCH",
                 "The correspondence school year must match the session school year.");
@@ -133,7 +131,6 @@ public static class CorrespondenceEndpoints
     private static async Task<IResult> SaveLetterAsync(
         CorrespondenceLetter letter,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         CorrespondenceService correspondenceService,
         CancellationToken ct)
     {
@@ -152,7 +149,6 @@ public static class CorrespondenceEndpoints
     private static async Task<IResult> SaveBatchAsync(
         IReadOnlyList<CorrespondenceLetter> letters,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         CorrespondenceService correspondenceService,
         CancellationToken ct)
     {
@@ -179,7 +175,6 @@ public static class CorrespondenceEndpoints
         long id,
         string schoolYear,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         CorrespondenceService correspondenceService,
         CancellationToken ct)
     {
@@ -196,7 +191,6 @@ public static class CorrespondenceEndpoints
     private static async Task<IResult> MarkPrintedBatchAsync(
         MarkCorrespondencePrintedBatchRequest request,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         CorrespondenceService correspondenceService,
         CancellationToken ct)
     {
@@ -210,23 +204,4 @@ public static class CorrespondenceEndpoints
             request.Ids, context.SelectedSchoolYear!, ct).ConfigureAwait(false);
         return Results.Ok(true);
     }
-
-    private static ServerRequestContext RequireActiveContext(ServerRequestContextAccessor accessor)
-    {
-        ServerRequestContext? context = accessor.Current;
-        if (context is null)
-        {
-            throw new AuthorizationException(AuthorizationErrorCodes.AuthRequired, "Authentication is required.");
-        }
-
-        if (string.IsNullOrWhiteSpace(context.ActiveCycleCode))
-        {
-            throw new AuthorizationException(AuthorizationErrorCodes.CycleRequired, "An active education cycle is required.");
-        }
-
-        return context;
-    }
-
-    private static IResult BadRequest(HttpContext httpContext, string code, string message) =>
-        Results.BadRequest(new ApiErrorResponse(code, message, "Validation", httpContext.TraceIdentifier));
 }

@@ -20,7 +20,6 @@ using Pencil2.Application.Auth;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
-using Pencil2.Domain.Profile;
 using Pencil2.Domain.Students;
 
 namespace Pencil2.App.Students;
@@ -49,7 +48,6 @@ public sealed class StudentsListViewModel :
 
     internal const int SearchDebounceMs = 300;
 
-    private readonly StudentQueryService _queries;
     private readonly StudentCommandService _commands;
     private readonly IActorProvider _actor;
     private readonly IUserPrompts _prompts;
@@ -135,7 +133,7 @@ public sealed class StudentsListViewModel :
         IStudentProfileRemoteSource? remoteProfile = null)
         : base(errors)
     {
-        _queries = queries;
+        _ = queries;
         _commands = commands;
         _actor = actor;
         _prompts = prompts;

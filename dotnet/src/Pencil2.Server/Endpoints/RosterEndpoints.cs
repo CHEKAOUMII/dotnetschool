@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
 using Pencil2.Contracts;
@@ -45,7 +44,6 @@ public static class RosterEndpoints
         HttpContext httpContext,
         StudentListRequest request,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IStudentRepository studentRepository,
         CancellationToken ct)
     {
@@ -157,7 +155,6 @@ public static class RosterEndpoints
         HttpContext httpContext,
         StudentSearchRequest request,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IStudentRepository studentRepository,
         CancellationToken ct)
     {
@@ -306,7 +303,6 @@ public static class RosterEndpoints
         HttpContext httpContext,
         string? schoolYear,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IStudentAgeRiskQueryService ageRisk,
         CancellationToken ct)
     {
@@ -335,7 +331,6 @@ public static class RosterEndpoints
         string? schoolYear,
         string? scope,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         RosterArchiveService archive,
         CancellationToken ct)
     {
@@ -360,7 +355,6 @@ public static class RosterEndpoints
         string? schoolYear,
         string? scope,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         RosterArchiveService archive,
         CancellationToken ct)
     {
@@ -385,7 +379,6 @@ public static class RosterEndpoints
         string? schoolYear,
         string? code,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         RosterArchiveService archive,
         CancellationToken ct)
     {
@@ -414,7 +407,6 @@ public static class RosterEndpoints
         HttpContext httpContext,
         RosterArchiveRequest request,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         RosterArchiveService archive,
         CancellationToken ct)
     {
@@ -437,7 +429,6 @@ public static class RosterEndpoints
         HttpContext httpContext,
         RosterArchiveRequest request,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         RosterArchiveService archive,
         CancellationToken ct)
     {

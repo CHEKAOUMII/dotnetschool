@@ -2,7 +2,6 @@
 // the pipeline cards this card writes nothing to the database and calls no
 // server endpoint: it reads Excel files on this machine and hands the entries
 // to the access codes page through a one-time, session-scoped store.
-using System.IO;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.Input;
 using Microsoft.Win32;

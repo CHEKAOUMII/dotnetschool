@@ -187,7 +187,6 @@ public sealed class ProfileTabService
     private readonly IActorProvider _actor;
     private readonly IAcademicWriteGuard _guard;
     private readonly IProfileCorrectionStore? _correctionStore;
-    private readonly IUnitOfWork? _unitOfWork;
     private readonly ICorrectionSession? _session;
     private readonly ISessionSwitchGate? _switchGate;
     private readonly TimeProvider _clock;
@@ -207,7 +206,7 @@ public sealed class ProfileTabService
         _repo = repo;
         _actor = actor;
         _correctionStore = correctionStore;
-        _unitOfWork = unitOfWork;
+        _ = unitOfWork;
         _clock = clock ?? TimeProvider.System;
         _session = session;
         _switchGate = switchGate;

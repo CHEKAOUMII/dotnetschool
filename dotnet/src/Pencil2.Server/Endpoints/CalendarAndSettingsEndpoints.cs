@@ -1,7 +1,6 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Calendar;
 using Pencil2.Application.Grades;
@@ -79,7 +78,7 @@ public static class CalendarAndSettingsEndpoints
         IConfigVersionService configVersion,
         CancellationToken ct)
     {
-        ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
+        ServerRequestContext requestContext = EndpointRequestHelpers.RequireActiveContext(requestContextAccessor);
         string cycleCode = requestContext.ActiveCycleCode!.Trim();
 
         // Always read authoritative school years and holidays directly from DB so we never pair a stale
@@ -167,7 +166,7 @@ public static class CalendarAndSettingsEndpoints
         IConfigVersionService configVersion,
         CancellationToken ct)
     {
-        RequireActiveContext(requestContextAccessor);
+        EndpointRequestHelpers.RequireActiveContext(requestContextAccessor);
 
         string unescapedYear = Uri.UnescapeDataString(year ?? string.Empty);
         string normalizedYear;
@@ -177,17 +176,17 @@ public static class CalendarAndSettingsEndpoints
         }
         catch (ArgumentException ex)
         {
-            return BadRequest(httpContext, "INVALID_SCHOOL_YEAR", ex.Message);
+            return EndpointRequestHelpers.BadRequest(httpContext, "INVALID_SCHOOL_YEAR", ex.Message);
         }
 
         if (request is null || string.IsNullOrWhiteSpace(request.TargetState))
         {
-            return BadRequest(httpContext, "INVALID_INPUT", "TargetState is required.");
+            return EndpointRequestHelpers.BadRequest(httpContext, "INVALID_INPUT", "TargetState is required.");
         }
 
         if (!TryParseTargetState(request.TargetState, out SchoolYearState targetState))
         {
-            return BadRequest(
+            return EndpointRequestHelpers.BadRequest(
                 httpContext,
                 "INVALID_TARGET_STATE",
                 $"Unsupported target state '{request.TargetState.Trim()}'.");
@@ -252,7 +251,7 @@ public static class CalendarAndSettingsEndpoints
                 break;
 
             default:
-                return BadRequest(
+                return EndpointRequestHelpers.BadRequest(
                     httpContext,
                     "INVALID_TARGET_STATE",
                     $"Unsupported target state '{request.TargetState.Trim()}'.");
@@ -382,7 +381,6 @@ public static class CalendarAndSettingsEndpoints
 
     private static async Task<IResult> GetSchoolIdentityAsync(
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         ISchoolIdentityStore identityStore,
         CancellationToken ct)
     {
@@ -394,7 +392,7 @@ public static class CalendarAndSettingsEndpoints
 
     private static async Task<IResult> SaveSchoolIdentityAsync(
         SchoolIdentityUpdateRequest request, HttpContext httpContext, ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory, AmbientDbScope dbScope, ISchoolIdentityService identityService,
+        AmbientDbScope dbScope, ISchoolIdentityService identityService,
         IConfigVersionService configVersion, CancellationToken ct)
     {
         ServerRequestContext context = RequireAuthenticatedContext(accessor);
@@ -553,7 +551,7 @@ public static class CalendarAndSettingsEndpoints
 
         if (userId <= 0)
         {
-            return BadRequest(httpContext, "INVALID_USER_ID", "Target user ID must be a positive integer.");
+            return EndpointRequestHelpers.BadRequest(httpContext, "INVALID_USER_ID", "Target user ID must be a positive integer.");
         }
 
         // The store re-reads the target under the account lock and throws
@@ -587,17 +585,6 @@ public static class CalendarAndSettingsEndpoints
     {
         return accessor.Current
             ?? throw new AuthorizationException(AuthorizationErrorCodes.AuthRequired, "Authentication is required.");
-    }
-
-    private static ServerRequestContext RequireActiveContext(ServerRequestContextAccessor accessor)
-    {
-        ServerRequestContext context = RequireAuthenticatedContext(accessor);
-        if (string.IsNullOrWhiteSpace(context.ActiveCycleCode))
-        {
-            throw new AuthorizationException(AuthorizationErrorCodes.CycleRequired, "An active education cycle is required.");
-        }
-
-        return context;
     }
 
     private static bool TryParseTargetState(string rawState, out SchoolYearState targetState)
@@ -637,7 +624,4 @@ public static class CalendarAndSettingsEndpoints
 
     private static string? NullIfWhiteSpace(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-
-    private static IResult BadRequest(HttpContext httpContext, string code, string message) =>
-        Results.BadRequest(new ApiErrorResponse(code, message, "Validation", httpContext.TraceIdentifier));
 }

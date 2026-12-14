@@ -1,9 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Grades;
-using Pencil2.Application.Students;
 using Pencil2.Contracts;
-using Pencil2.Domain.Common;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Server.Reliability;
 using Pencil2.Server.Security;
@@ -32,7 +30,7 @@ internal static class GradeWorkflowEndpoints
 
     private static async Task<IResult> GetMarksCatalogAsync(
         string schoolYear, string? section, ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory, IContinuousAssessmentMarksQuery marks,
+        IContinuousAssessmentMarksQuery marks,
         CancellationToken ct)
     {
         await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, schoolYear, ContinuousAssessmentMarksPage.Id, ct)
@@ -42,8 +40,7 @@ internal static class GradeWorkflowEndpoints
 
     private static async Task<IResult> GetMarksScreenAsync(
         string schoolYear, string section, string semester, string subject,
-        ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        IContinuousAssessmentMarksQuery marks, CancellationToken ct)
+        ServerRequestContextAccessor accessor, IContinuousAssessmentMarksQuery marks, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
             accessor,
@@ -56,7 +53,7 @@ internal static class GradeWorkflowEndpoints
 
     private static async Task<IResult> GetPeriodicSheetOptionsAsync(
         string schoolYear, ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory, IPeriodicGradeSheetQuery sheets, CancellationToken ct)
+        IPeriodicGradeSheetQuery sheets, CancellationToken ct)
     {
         await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, schoolYear, PeriodicGradeSheetConstants.PageId, ct)
             .ConfigureAwait(false);
@@ -65,7 +62,7 @@ internal static class GradeWorkflowEndpoints
 
     private static async Task<IResult> GetPeriodicExamCountAsync(
         string schoolYear, string section, string? subject, ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory, IPeriodicGradeSheetQuery sheets, CancellationToken ct)
+        IPeriodicGradeSheetQuery sheets, CancellationToken ct)
     {
         await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, schoolYear, PeriodicGradeSheetConstants.PageId, ct)
             .ConfigureAwait(false);
@@ -74,7 +71,7 @@ internal static class GradeWorkflowEndpoints
 
     private static async Task<IResult> BuildPeriodicSheetAsync(
         PeriodicGradeSheetRequest request, ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory, IPeriodicGradeSheetQuery sheets, CancellationToken ct)
+        IPeriodicGradeSheetQuery sheets, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
             accessor,
@@ -91,7 +88,7 @@ internal static class GradeWorkflowEndpoints
 
     private static async Task<IResult> GetClassResultsAsync(
         ClassResultsQuery query, ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory, IClassResultsCalculationService results, CancellationToken ct)
+        IClassResultsCalculationService results, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, query.SchoolYear, "grades-results", ct)
             .ConfigureAwait(false);
@@ -110,7 +107,7 @@ internal static class GradeWorkflowEndpoints
 
     private static async Task<IResult> GetExamPaperTrackingAsync(
         ExamPaperTrackingFilter filter, ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory, IExamPaperTracking tracking, CancellationToken ct)
+        IExamPaperTracking tracking, CancellationToken ct)
     {
         await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, filter.SchoolYear, ExamPaperTrackingService.PageId, ct)
             .ConfigureAwait(false);
@@ -119,7 +116,7 @@ internal static class GradeWorkflowEndpoints
 
     private static async Task<IResult> RecordExamPaperReceiptAsync(
         RecordExamPaperReceiptRequest request, ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory, IExamPaperTracking tracking, CancellationToken ct)
+        IExamPaperTracking tracking, CancellationToken ct)
     {
         await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, request.SchoolYear, ExamPaperTrackingService.PageId, ct)
             .ConfigureAwait(false);
@@ -128,7 +125,7 @@ internal static class GradeWorkflowEndpoints
 
     private static async Task<IResult> CorrectExamPaperReceiptAsync(
         CorrectExamPaperReceiptRequest request, ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory, IExamPaperTracking tracking, CancellationToken ct)
+        IExamPaperTracking tracking, CancellationToken ct)
     {
         await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, request.SchoolYear, ExamPaperTrackingService.PageId, ct)
             .ConfigureAwait(false);

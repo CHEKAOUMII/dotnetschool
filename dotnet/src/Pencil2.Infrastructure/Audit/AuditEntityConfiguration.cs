@@ -2,7 +2,6 @@
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
-using Pencil2.Domain.Common;
 
 namespace Pencil2.Infrastructure.Audit;
 

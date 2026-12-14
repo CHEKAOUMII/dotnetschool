@@ -1,4 +1,3 @@
-using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Pencil2.Contracts;
@@ -19,7 +18,7 @@ internal sealed class DraftFile<T> : IDisposable
     internal string NewOperationId() => DraftOperationIds.Create(_receiptKey);
     private byte[]? _etag;
     private long _revision;
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private bool _closed;
 
     internal DraftFile(string directory, DraftAccessResponse access, DraftTarget target)

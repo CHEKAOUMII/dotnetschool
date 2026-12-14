@@ -80,6 +80,40 @@ public sealed class TimetableReferenceAlignmentTests
         Assert.Contains("2", report.SchoolClashSummaryText);
     }
 
+    [Theory]
+    [InlineData(TimetableTab.Teachers, " t2 ", 1)]
+    [InlineData(TimetableTab.Students, "1AM1", 1)]
+    [InlineData(TimetableTab.Students, "1AM1:g1", 1)]
+    [InlineData(TimetableTab.Students, "1AM1:G2", 0)]
+    [InlineData(TimetableTab.Rooms, " salle   1 ", 1)]
+    [InlineData(TimetableTab.Rooms, "Salle 2", 0)]
+    [InlineData(TimetableTab.Rooms, " ", 0)]
+    public void SelectedResourceUsesFirstMatchingActivityAndPreservesIssueOrder(
+        TimetableTab tab, string key, int expectedClashes)
+    {
+        var span = new TimetableSpan(TimetableDays.Monday, DayPeriod.Morning, "H1", 1);
+        var subject = new SubjectIdentity("MATH", "Math");
+        var first = new TimetableActivity("a", "T2", subject, "1AM1:G1", new RoomIdentity("Salle 1"), span);
+        var duplicate = new TimetableActivity("a", "T3", subject, "1AM1:G2", new RoomIdentity("Salle 2"), span);
+        var document = new TimetableDocument { Activities = [first, duplicate] };
+        var validation = new TimetableValidationResult(
+            [
+                new TimetableViolation(TimetableViolationKind.TeacherOverlap, ViolationSeverity.Blocking,
+                    "Overlap", activityId: "other", conflictingActivityId: "a"),
+                new TimetableViolation(TimetableViolationKind.DurationOverflow, ViolationSeverity.Blocking,
+                    "Overflow", activityId: "a"),
+            ],
+            [TimetableValidationDiagnostic.IncompleteCheck("MISSING", "Notice", teacherKey: "unrelated")]);
+
+        var report = TimetableIssueReport.Build(validation, document, tab, key);
+
+        Assert.Equal((1, 1, 1), (report.SchoolClashCount, report.SchoolRuleFailureCount, report.SchoolNoticeCount));
+        Assert.Equal(expectedClashes, report.SelectedResourceClashCount);
+        Assert.Equal(expectedClashes, report.SelectedResourceRuleFailureCount);
+        Assert.Equal(0, report.SelectedResourceNoticeCount);
+        Assert.Equal(report.AllSchoolIssues.Take(expectedClashes * 2), report.SelectedResourceIssues);
+    }
+
     [Fact]
     public void PhaseARoomClashDetectionChecksActualOverlaps()
     {
@@ -118,6 +152,53 @@ public sealed class TimetableReferenceAlignmentTests
         Assert.Equal(7, TimetableGridModel.PeriodToGridColumn(DayPeriod.Afternoon, 2));
         Assert.Equal(8, TimetableGridModel.PeriodToGridColumn(DayPeriod.Afternoon, 3));
         Assert.Equal(9, TimetableGridModel.PeriodToGridColumn(DayPeriod.Afternoon, 4));
+    }
+
+    [Fact]
+    public void GridLabelsAndLegendsReflectTheSelectedResource()
+    {
+        var document = new TimetableDocument();
+        var activity = new TimetableActivity("a", "T1", new("MATH", "Math"), "1AM1", new("Lab"),
+            new(TimetableDays.Monday, DayPeriod.Afternoon, "H2", 2), new("T1", 1, "Sara"));
+
+        var teacher = TimetableGridModel.FromTeacher([activity], document);
+        var room = TimetableGridModel.FromRoom([activity], document);
+        var section = TimetableGridModel.FromClass([activity], document);
+
+        Assert.Equal("Math، 1AM1، Lab، 2 س", Assert.Single(teacher.Cells).AccessibleName);
+        Assert.Equal("Math، 1AM1، Sara، 2 س", Assert.Single(room.Cells).AccessibleName);
+        Assert.Equal("Math، Sara، Lab", Assert.Single(section.Cells).AccessibleName);
+        Assert.Equal("Math", room.Cells[0].HeaderSecondaryText);
+        Assert.Equal("Sara", section.Cells[0].BodyText);
+        Assert.Equal("1AM1", teacher.Cells[0].HeaderPrimaryText);
+        Assert.Equal(Assert.Single(teacher.LegendItems), Assert.Single(room.LegendItems));
+        Assert.Equal("MATH", Assert.Single(section.LegendItems).SubjectName);
+        Assert.Equal(TimetableCategoryPalette.GetSubjectColor("MATH").BackgroundKey, section.Cells[0].BackgroundResourceKey);
+    }
+
+    [Fact]
+    public void ParallelLessonsKeepIndividualWarningsAndFlagTheWholeCell()
+    {
+        var span = new TimetableSpan(TimetableDays.Monday, DayPeriod.Morning, "H1", 1);
+        var first = new TimetableActivity("a", "T1", new("MATH", "Math"), "1AM1:G1", new("Lab"), span);
+        var second = new TimetableActivity("b", "T2", new("FR", "French"), "1AM1:G2", new("R2"), span);
+        var validation = new TimetableValidationResult([
+            new(TimetableViolationKind.RoomOverlap, ViolationSeverity.Blocking, "", conflictingActivityId: "B"),
+            new(TimetableViolationKind.MissingRequiredValue, ViolationSeverity.Warning, "", activityId: "A"),
+        ]);
+
+        var grid = TimetableGridModel.FromClass([first, second], new(), validation);
+        var cell = Assert.Single(grid.Cells);
+
+        Assert.True(cell.HasConflict);
+        Assert.True(cell.HasNotice);
+        Assert.False(cell.Lessons[0].HasConflict);
+        Assert.True(cell.Lessons[0].HasNotice);
+        Assert.True(cell.Lessons[1].HasConflict);
+        Assert.False(cell.Lessons[1].HasNotice);
+        Assert.Equal(TimetableCategoryPalette.NeutralBackgroundKey, cell.BackgroundResourceKey);
+        Assert.Equal("Math / French", cell.BodyText);
+        Assert.Equal((1, 2, 2, 2), TimetableGridModel.CalculateStudentStats([first, second]));
     }
 
     [Fact]

@@ -6,7 +6,6 @@ using Pencil2.Application.ImportCenter;
 using Pencil2.Application.ImportCenter.Fet;
 using Pencil2.Application.Timetable;
 using Pencil2.Contracts;
-using Pencil2.Domain.Common;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Teachers;
 using Pencil2.Infrastructure.Data;
@@ -69,7 +68,6 @@ public static class TimetableAndImportExtrasEndpoints
         HttpContext httpContext,
         string? schoolYear,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         ITimetableDataStore store,
         CancellationToken ct)
     {
@@ -89,7 +87,6 @@ public static class TimetableAndImportExtrasEndpoints
         HttpContext httpContext,
         string? schoolYear,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         ITimetableDataStore store,
         CancellationToken ct)
     {
@@ -117,7 +114,6 @@ public static class TimetableAndImportExtrasEndpoints
         HttpContext httpContext,
         TimetableDataUpsertRequest? request,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         ITimetableDataStore store,
         IImportLifecycleAuditSink importAuditSink,
         IAcademicWriteGuard writeGuard,
@@ -127,7 +123,7 @@ public static class TimetableAndImportExtrasEndpoints
     {
         if (request is null)
         {
-            return BadRequest(httpContext, "INVALID_INPUT", "Request body is required.");
+            return EndpointRequestHelpers.BadRequest(httpContext, "INVALID_INPUT", "Request body is required.");
         }
 
         if (!TryResolveScope(httpContext, accessor, request.SchoolYear, out string cycleCode, out string resolvedYear, out IResult? error))
@@ -170,7 +166,6 @@ public static class TimetableAndImportExtrasEndpoints
         HttpContext httpContext,
         string? schoolYear,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         ITimetableDataStore store,
         IAcademicWriteGuard writeGuard,
         IUnitOfWork unitOfWork,
@@ -207,7 +202,6 @@ public static class TimetableAndImportExtrasEndpoints
         TimetableAuditRequest? request,
         ServerRequestContextAccessor accessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         ITimetableAuditSink auditSink,
         IAcademicWriteGuard writeGuard,
         IUnitOfWork unitOfWork,
@@ -215,7 +209,7 @@ public static class TimetableAndImportExtrasEndpoints
     {
         if (request is null)
         {
-            return BadRequest(httpContext, "INVALID_INPUT", "Request body is required.");
+            return EndpointRequestHelpers.BadRequest(httpContext, "INVALID_INPUT", "Request body is required.");
         }
 
         if (!TryResolveScope(httpContext, accessor, request.SchoolYear, out string cycleCode, out string resolvedYear, out IResult? error))
@@ -259,7 +253,6 @@ public static class TimetableAndImportExtrasEndpoints
     private static async Task<IResult> ListSubjectAliasesAsync(
         HttpContext httpContext,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         ISubjectAliasStore store,
         CancellationToken ct)
     {
@@ -268,7 +261,7 @@ public static class TimetableAndImportExtrasEndpoints
             return error!;
         }
 
-        await RequireImportPageAsync(accessor, dbFactory, ct).ConfigureAwait(false);
+        RequireImportPage(accessor);
         IReadOnlyList<SubjectAlias> rows = await store.ListByCycleAsync(cycleCode, ct).ConfigureAwait(false);
         return Results.Ok(rows.Select(ToDto).ToArray());
     }
@@ -277,7 +270,6 @@ public static class TimetableAndImportExtrasEndpoints
         HttpContext httpContext,
         SubjectAliasUpsertRequest? request,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         ISubjectAliasStore store,
         IAcademicWriteGuard writeGuard,
         IUnitOfWork unitOfWork,
@@ -285,7 +277,7 @@ public static class TimetableAndImportExtrasEndpoints
     {
         if (request is null)
         {
-            return BadRequest(httpContext, "INVALID_INPUT", "Request body is required.");
+            return EndpointRequestHelpers.BadRequest(httpContext, "INVALID_INPUT", "Request body is required.");
         }
 
         if (!TryResolveScope(httpContext, accessor, null, out string cycleCode, out string schoolYear, out IResult? error))
@@ -319,7 +311,6 @@ public static class TimetableAndImportExtrasEndpoints
         HttpContext httpContext,
         string? schoolYear,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         ISectionStore store,
         CancellationToken ct)
     {
@@ -328,7 +319,7 @@ public static class TimetableAndImportExtrasEndpoints
             return error!;
         }
 
-        await RequireImportPageAsync(accessor, dbFactory, ct).ConfigureAwait(false);
+        RequireImportPage(accessor);
         IReadOnlyList<Section> rows = await store.ListActiveByYearAndCycleAsync(resolvedYear, cycleCode, ct)
             .ConfigureAwait(false);
         return Results.Ok(rows.Select(ToDto).ToArray());
@@ -337,7 +328,6 @@ public static class TimetableAndImportExtrasEndpoints
     private static async Task<IResult> ListSectionAliasesAsync(
         HttpContext httpContext,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         ISectionStore store,
         CancellationToken ct)
     {
@@ -346,7 +336,7 @@ public static class TimetableAndImportExtrasEndpoints
             return error!;
         }
 
-        await RequireImportPageAsync(accessor, dbFactory, ct).ConfigureAwait(false);
+        RequireImportPage(accessor);
         IReadOnlyList<SectionAlias> rows = await store.ListAliasesByCycleAsync(cycleCode, ct).ConfigureAwait(false);
         return Results.Ok(rows.Select(ToDto).ToArray());
     }
@@ -355,7 +345,6 @@ public static class TimetableAndImportExtrasEndpoints
         HttpContext httpContext,
         string? schoolYear,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IFetSectionMappingStore store,
         CancellationToken ct)
     {
@@ -364,7 +353,7 @@ public static class TimetableAndImportExtrasEndpoints
             return error!;
         }
 
-        await RequireImportPageAsync(accessor, dbFactory, ct).ConfigureAwait(false);
+        RequireImportPage(accessor);
         IReadOnlyList<FetSectionMapping> rows = await store.ListByYearAndCycleAsync(
             resolvedYear, cycleCode, ct).ConfigureAwait(false);
         return Results.Ok(rows.Select(ToDto).ToArray());
@@ -374,7 +363,6 @@ public static class TimetableAndImportExtrasEndpoints
         HttpContext httpContext,
         FetSectionMappingUpsertRequest? request,
         ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IFetSectionMappingStore store,
         IAcademicWriteGuard writeGuard,
         IUnitOfWork unitOfWork,
@@ -382,7 +370,7 @@ public static class TimetableAndImportExtrasEndpoints
     {
         if (request is null)
         {
-            return BadRequest(httpContext, "INVALID_INPUT", "Request body is required.");
+            return EndpointRequestHelpers.BadRequest(httpContext, "INVALID_INPUT", "Request body is required.");
         }
 
         if (!TryResolveScope(httpContext, accessor, request.SchoolYear, out string cycleCode, out string resolvedYear, out IResult? error))
@@ -412,10 +400,7 @@ public static class TimetableAndImportExtrasEndpoints
         }, ct).ConfigureAwait(false);
     }
 
-    private static async Task RequireImportPageAsync(
-        ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
-        CancellationToken ct)
+    private static void RequireImportPage(ServerRequestContextAccessor accessor)
     {
         ServerRequestContext context = accessor.Current
             ?? throw new AuthorizationException(AuthorizationErrorCodes.AuthRequired, "Authentication is required.");
@@ -454,7 +439,7 @@ public static class TimetableAndImportExtrasEndpoints
         {
             cycleCode = string.Empty;
             schoolYear = string.Empty;
-            error = BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "The session school year is required.");
+            error = EndpointRequestHelpers.BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "The session school year is required.");
             return false;
         }
 
@@ -466,7 +451,7 @@ public static class TimetableAndImportExtrasEndpoints
         {
             cycleCode = string.Empty;
             schoolYear = string.Empty;
-            error = BadRequest(
+            error = EndpointRequestHelpers.BadRequest(
                 httpContext,
                 "SESSION_SCHOOL_YEAR_MISMATCH",
                 "The requested school year must match the session school year.");
@@ -530,7 +515,4 @@ public static class TimetableAndImportExtrasEndpoints
 
     private static FetSectionMappingDto ToDto(FetSectionMapping row) =>
         new(row.SchoolYear, row.CycleCode, row.SourceName, row.SectionCode);
-
-    private static IResult BadRequest(HttpContext httpContext, string code, string message) =>
-        Results.BadRequest(new ApiErrorResponse(code, message, "Validation", httpContext.TraceIdentifier));
 }

@@ -3,7 +3,6 @@
 // reject, withdraw-on-soft-delete, and the re-resolve action. Fail-closed:
 // accepting without a suggestion, without the required scope, or for a reviewed
 // row throws; cycles have no alias table (inference, not aliases).
-using System.Globalization;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
 using Pencil2.Domain.Common;
@@ -64,9 +63,6 @@ public sealed class UnresolvedWorklistService
     /// <summary>Visible unresolved count (pending rows).</summary>
     public Task<long> PendingCountAsync(CancellationToken ct = default) =>
         _sink.CountAsync(UnresolvedStatus.Pending, ct);
-
-    public Task<long> CountByStatusAsync(string status, CancellationToken ct = default) =>
-        _sink.CountAsync(status, ct);
 
     public async Task<IReadOnlyList<UnresolvedWorklistItem>> PendingAsync(int take = 200, CancellationToken ct = default)
     {

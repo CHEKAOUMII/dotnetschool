@@ -46,10 +46,34 @@ internal static class MonitoringConsole
         RouteGroupBuilder console = app.MapMonitoringAuth();
         console.MapGet("/", () => Asset("dashboard.html", "text/html"));
         console.MapGet("/dashboard.js", () => Asset("dashboard.js", "text/javascript"));
+        console.MapGet("/pulse-shell.css", () => Asset("pulse-shell.css", "text/css"));
+        console.MapGet("/pulse-resources.css", () => Asset("pulse-resources.css", "text/css"));
+        console.MapGet("/pulse-activity.css", () => Asset("pulse-activity.css", "text/css"));
+        console.MapGet("/pulse-recovery.css", () => Asset("pulse-recovery.css", "text/css"));
+        console.MapGet("/pulse-history.css", () => Asset("pulse-history.css", "text/css"));
+        console.MapGet("/pulse-resources.js", () => Asset("pulse-resources.js", "text/javascript"));
+        console.MapGet("/pulse-activity.js", () => Asset("pulse-activity.js", "text/javascript"));
+        console.MapGet("/pulse-recovery.js", () => Asset("pulse-recovery.js", "text/javascript"));
+        console.MapGet("/pulse-history.js", () => Asset("pulse-history.js", "text/javascript"));
         console.MapGet("/snapshot", async (MonitoringMetrics metrics, CancellationToken ct) =>
             Results.Json(await metrics.ReadAsync(ct).ConfigureAwait(false), JsonSerializerOptions.Web));
         console.MapGet("/details", async (MonitoringDetailsReader details, CancellationToken ct) =>
             Results.Json(await details.ReadAsync(ct).ConfigureAwait(false), JsonSerializerOptions.Web));
+        console.MapGet("/insights", async (QueryInsightsReader queryReader, LockInsightsReader lockReader,
+            PlanInsightsReader planReader, RequestDbMetrics metrics, CancellationToken ct) =>
+        {
+            var query = queryReader.ReadAsync(ct);
+            var activity = lockReader.ReadAsync(ct);
+            var plans = planReader.ReadAsync(ct);
+            await Task.WhenAll(query, activity, plans).ConfigureAwait(false);
+            var usage = await query.ConfigureAwait(false);
+            var waits = await activity.ConfigureAwait(false);
+            return Results.Json(new
+            {
+                usage.Queries, usage.Tables, waits.Locks, waits.Transactions,
+                Apm = metrics.Read(), Plans = await plans.ConfigureAwait(false)
+            }, JsonSerializerOptions.Web);
+        });
         console.MapGet("/performance", (MonitoringPerformance performance) =>
             Results.Json(performance.Read(), JsonSerializerOptions.Web));
         console.MapGet("/offices", (OfficeMetrics offices) =>

@@ -1,4 +1,3 @@
-using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using Pencil2.Application.Auth;
@@ -67,7 +66,7 @@ public sealed class PilotTimetableRedistributionGateway : IPilotTimetableRedistr
     private readonly Func<Uri, ITimetableRedistributionClient> _clientFactory;
     private readonly List<HttpClient> _ownedHttpClients = [];
     private readonly Dictionary<string, ITimetableRedistributionClient> _clients = new(StringComparer.OrdinalIgnoreCase);
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private bool _disposed;
 
     public PilotTimetableRedistributionGateway(

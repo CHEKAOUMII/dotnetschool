@@ -4,11 +4,9 @@
 // Composition root calls RegisterFactories() with a VM resolver; this file never
 // constructs VMs itself (most require services / cycle scope owned by other workers).
 using Pencil2.Application.Exams;
-using Pencil2.Application.Grades;
 using Pencil2.Application.Profile;
 using Pencil2.Application.Teachers;
 using Pencil2.App.Services;
-using Pencil2.App.Timetable;
 using Pencil2.Contracts.Client;
 using Pencil2.Infrastructure.Reporting;
 

@@ -55,52 +55,20 @@ public sealed class FlowDocumentOrientationPrintService : IOrientationPrintServi
     {
         ArgumentNullException.ThrowIfNull(snapshot);
 
-        CultureInfo arabic = CultureInfo.GetCultureInfo("ar-MA");
-        string date = snapshot.CapturedAt.DateTime.ToString("dd/MM/yyyy", arabic);
+        string date = FlowDocumentPrintHelper.FormatArabicDate(snapshot.CapturedAt);
         FontFamily font = FlowDocumentPrintHelper.ResolveDocumentFont();
 
-        FlowDocument document = new()
-        {
-            FlowDirection = FlowDirection.RightToLeft,
-            FontFamily = font,
-            FontSize = 11,
-            PagePadding = new Thickness(36),
-            Foreground = ThemeBrushes.Get("Pencil.Print.Text", SystemColors.WindowTextColor),
-        };
+        FlowDocument document = FlowDocumentPrintHelper.CreateDocument(font, fontSize: 11, pagePadding: 36);
+        FlowDocumentPrintHelper.AddLetterhead(document, snapshot.Branding, snapshot.DocumentSchoolYear);
 
-        if (snapshot.Branding is not null)
-        {
-            FlowDocumentBrandingBuilder.AddLetterhead(
-                document,
-                snapshot.Branding,
-                document.Foreground,
-                documentSchoolYear: snapshot.DocumentSchoolYear);
-        }
-
-        document.Blocks.Add(new Paragraph(new Run(OrientationDocumentSnapshot.DocumentTitle))
-        {
-            FontSize = 18,
-            FontWeight = FontWeights.Bold,
-            TextAlignment = TextAlignment.Center,
-            Margin = new Thickness(0, 0, 0, 4),
-        });
-
-        document.Blocks.Add(new Paragraph(new Run(
-            $"سنة الوثيقة: {snapshot.DocumentSchoolYear}   |   السلك: {snapshot.CycleLabel}   |   النطاق: {snapshot.FilterContext}   |   التاريخ: {date}"))
-        {
-            FontSize = 10,
-            TextAlignment = TextAlignment.Center,
-            Margin = new Thickness(0, 0, 0, 8),
-        });
-
-        document.Blocks.Add(new Paragraph(new Run(
-            $"المجموع: {snapshot.Summary.TotalStudents}   •   بدون طلب: {snapshot.Summary.NoRequestCount}   •   قيد المراجعة: {snapshot.Summary.UnderReviewCount}   •   معتمد: {snapshot.Summary.ApprovedCount}   •   منتقلون: {snapshot.Summary.TransferredCount}"))
-        {
-            FontSize = 10,
-            FontWeight = FontWeights.SemiBold,
-            TextAlignment = TextAlignment.Center,
-            Margin = new Thickness(0, 0, 0, 12),
-        });
+        document.Blocks.Add(FlowDocumentPrintHelper.CenteredParagraph(
+            OrientationDocumentSnapshot.DocumentTitle, 18, FontWeights.Bold, 4));
+        document.Blocks.Add(FlowDocumentPrintHelper.CenteredParagraph(
+            $"سنة الوثيقة: {snapshot.DocumentSchoolYear}   |   السلك: {snapshot.CycleLabel}   |   النطاق: {snapshot.FilterContext}   |   التاريخ: {date}",
+            10, FontWeights.Normal, 8));
+        document.Blocks.Add(FlowDocumentPrintHelper.CenteredParagraph(
+            $"المجموع: {snapshot.Summary.TotalStudents}   •   بدون طلب: {snapshot.Summary.NoRequestCount}   •   قيد المراجعة: {snapshot.Summary.UnderReviewCount}   •   معتمد: {snapshot.Summary.ApprovedCount}   •   منتقلون: {snapshot.Summary.TransferredCount}",
+            10, FontWeights.SemiBold, 12));
 
         int globalIndex = 1;
         foreach (IGrouping<string, (OrientationCaseDto Case, OrientationPdfRow Row)> group in GroupRows(snapshot))
@@ -130,10 +98,8 @@ public sealed class FlowDocumentOrientationPrintService : IOrientationPrintServi
             document.Blocks.Add(BuildStreamStatsTable(snapshot.Summary.StreamStats));
         }
 
-        if (snapshot.Branding is not null)
-        {
-            FlowDocumentBrandingBuilder.AddApprovalFooter(document, snapshot.Branding, snapshot.CapturedAt, snapshot.ShowSeal, document.Foreground);
-        }
+        FlowDocumentPrintHelper.AddApprovalFooter(
+            document, snapshot.Branding, snapshot.CapturedAt, snapshot.ShowSeal);
 
         return document;
     }
@@ -142,34 +108,19 @@ public sealed class FlowDocumentOrientationPrintService : IOrientationPrintServi
         IEnumerable<(OrientationCaseDto Case, OrientationPdfRow Row)> rows,
         ref int globalIndex)
     {
-        Table table = new()
-        {
-            CellSpacing = 0,
-            BorderBrush = ThemeBrushes.Get("Pencil.Print.Border", Colors.Gray),
-            BorderThickness = new Thickness(0.5),
-            Margin = new Thickness(0, 0, 0, 8),
-        };
-
         double[] colWidths = [28, 76, 120, 62, 110, 100, 105, 98, 72, 95];
-        foreach (double width in colWidths)
-        {
-            table.Columns.Add(new TableColumn { Width = new GridLength(width) });
-        }
+        Table table = FlowDocumentPrintHelper.CreateTable(
+            colWidths.Select(FlowDocumentPrintHelper.FixedWidth),
+            margin: new Thickness(0, 0, 0, 8),
+            borderBrush: ThemeBrushes.Get("Pencil.Print.Border", Colors.Gray),
+            borderThickness: new Thickness(0.5));
 
-        TableRowGroup headerGroup = new();
-        TableRow headerRow = new()
-        {
-            Background = ThemeBrushes.Get("Pencil.Print.HeaderBg", Colors.WhiteSmoke),
-        };
-        foreach (string h in TableHeaders)
-        {
-            headerRow.Cells.Add(CreateCell(h, isHeader: true));
-        }
+        FlowDocumentPrintHelper.AddHeaderRow(
+            table,
+            ThemeBrushes.Get("Pencil.Print.HeaderBg", Colors.WhiteSmoke),
+            TableHeaders.Select(h => CreateCell(h, isHeader: true)));
 
-        headerGroup.Rows.Add(headerRow);
-        table.RowGroups.Add(headerGroup);
-
-        TableRowGroup bodyGroup = new();
+        TableRowGroup body = new();
         foreach ((_, OrientationPdfRow r) in rows)
         {
             TableRow tr = new();
@@ -183,45 +134,36 @@ public sealed class FlowDocumentOrientationPrintService : IOrientationPrintServi
             tr.Cells.Add(CreateCell(r.ReceivingInstitution));
             tr.Cells.Add(CreateCell(r.StatusLabel));
             tr.Cells.Add(CreateCell(r.DeviationReason));
-            bodyGroup.Rows.Add(tr);
+            body.Rows.Add(tr);
         }
 
-        table.RowGroups.Add(bodyGroup);
+        table.RowGroups.Add(body);
         return table;
     }
 
     private static Table BuildStreamStatsTable(IReadOnlyList<OrientationStreamStat> stats)
     {
-        Table statsTable = new()
-        {
-            CellSpacing = 0,
-            BorderBrush = ThemeBrushes.Get("Pencil.Print.Border", Colors.Gray),
-            BorderThickness = new Thickness(0.5),
-            Margin = new Thickness(0, 0, 0, 10),
-        };
-        statsTable.Columns.Add(new TableColumn { Width = new GridLength(240) });
-        statsTable.Columns.Add(new TableColumn { Width = new GridLength(80) });
+        Table statsTable = FlowDocumentPrintHelper.CreateTable(
+            [FlowDocumentPrintHelper.FixedWidth(240), FlowDocumentPrintHelper.FixedWidth(80)],
+            margin: new Thickness(0, 0, 0, 10),
+            borderBrush: ThemeBrushes.Get("Pencil.Print.Border", Colors.Gray),
+            borderThickness: new Thickness(0.5));
 
-        TableRowGroup headerGroup = new();
-        TableRow headerRow = new()
-        {
-            Background = ThemeBrushes.Get("Pencil.Print.HeaderBg", Colors.WhiteSmoke),
-        };
-        headerRow.Cells.Add(CreateCell("المسلك النهائي", isHeader: true));
-        headerRow.Cells.Add(CreateCell("العدد", isHeader: true));
-        headerGroup.Rows.Add(headerRow);
-        statsTable.RowGroups.Add(headerGroup);
+        FlowDocumentPrintHelper.AddHeaderRow(
+            statsTable,
+            ThemeBrushes.Get("Pencil.Print.HeaderBg", Colors.WhiteSmoke),
+            [CreateCell("المسلك النهائي", isHeader: true), CreateCell("العدد", isHeader: true)]);
 
-        TableRowGroup bodyGroup = new();
+        TableRowGroup body = new();
         foreach (OrientationStreamStat stat in stats)
         {
             TableRow tr = new();
             tr.Cells.Add(CreateCell($"{stat.StreamLabel} ({stat.StreamCode})"));
             tr.Cells.Add(CreateCell(stat.Count.ToString(CultureInfo.InvariantCulture)));
-            bodyGroup.Rows.Add(tr);
+            body.Rows.Add(tr);
         }
 
-        statsTable.RowGroups.Add(bodyGroup);
+        statsTable.RowGroups.Add(body);
         return statsTable;
     }
 

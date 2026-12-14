@@ -1,3 +1,4 @@
+using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -210,43 +211,17 @@ public sealed class CalculationPreviewTokenService(TimeProvider clock, IOptions<
     private static byte[] DerivePurposeKey(byte[] signingKey) =>
         HMACSHA256.HashData(signingKey, PurposeKeyLabel);
 
-    private static string EncodeBase64Url(byte[] bytes) =>
-        Convert.ToBase64String(bytes)
-            .Replace('+', '-')
-            .Replace('/', '_')
-            .TrimEnd('=');
+    private static string EncodeBase64Url(byte[] bytes) => Base64Url.EncodeToString(bytes);
 
     private static bool TryDecodeBase64Url(string input, out byte[] bytes)
     {
-        bytes = [];
-        if (string.IsNullOrWhiteSpace(input))
+        if (string.IsNullOrWhiteSpace(input) || !Base64Url.IsValid(input))
         {
+            bytes = [];
             return false;
         }
 
-        string padded = input.Replace('-', '+').Replace('_', '/');
-        int remainder = padded.Length % 4;
-        if (remainder == 1)
-        {
-            return false;
-        }
-
-        if (remainder == 2)
-        {
-            padded += "==";
-        }
-        else if (remainder == 3)
-        {
-            padded += "=";
-        }
-
-        byte[] buffer = new byte[(padded.Length / 4) * 3];
-        if (!Convert.TryFromBase64String(padded, buffer, out int bytesWritten))
-        {
-            return false;
-        }
-
-        bytes = buffer[..bytesWritten];
+        bytes = Base64Url.DecodeFromChars(input);
         return true;
     }
 

@@ -14,7 +14,6 @@ using Pencil2.App.Services.Pilot;
 using Pencil2.Application.Auth;
 using Pencil2.Contracts;
 using Pencil2.Contracts.Client;
-using Serilog;
 
 namespace Pencil2.App.Startup;
 

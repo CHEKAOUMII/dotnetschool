@@ -1,5 +1,4 @@
 using System.Net.Http;
-using Pencil2.App.Services;
 using Pencil2.Application.Auth;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Application.ImportCenter.Fet;
@@ -424,7 +423,7 @@ internal sealed class PilotExtrasTransport : IDisposable
 {
     private readonly PilotSessionState _sessionState;
     private readonly Func<Uri, ITimetableAndImportExtrasHttpClient> _clientFactory;
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private Uri? _clientUri;
     private ITimetableAndImportExtrasHttpClient? _client;
     private bool _disposed;

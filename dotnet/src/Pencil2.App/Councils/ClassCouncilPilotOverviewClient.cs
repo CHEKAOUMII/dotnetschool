@@ -23,7 +23,7 @@ public sealed class ClassCouncilPilotOverviewClient(
 {
     private readonly PilotSessionState _sessionState = sessionState ?? throw new ArgumentNullException(nameof(sessionState));
     private readonly PilotIdempotentOperationRunner _operations = operations ?? new PilotIdempotentOperationRunner();
-    private readonly object _httpGate = new();
+    private readonly Lock _httpGate = new();
     private HttpClient? _httpClient;
     private ClassCouncilOverviewHttpClient? _overviewClient;
     private Uri? _boundBaseUri;

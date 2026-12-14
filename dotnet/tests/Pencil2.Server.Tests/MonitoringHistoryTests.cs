@@ -36,7 +36,7 @@ public sealed class MonitoringHistoryTests
         Assert.Equal(
             ["cpuPercent", "databaseReady", "dbActive", "dbBlocked", "dbConnections", "dbSizeBytes",
                 "dbWaiting", "diskFreeBytes", "diskTotalBytes", "errorCount", "httpErrorCount",
-                "httpP95Ms", "httpRequestCount", "measuredAtUtc", "memoryLimitBytes", "memoryUsedBytes",
+                "httpMeanMs", "httpP95Ms", "httpRequestCount", "measuredAtUtc", "memoryLimitBytes", "memoryUsedBytes",
                 "networkReceiveBytesPerSecond", "networkSendBytesPerSecond", "officeConnections",
                 "responseMs", "serviceAvailable", "startedAtUtc", "storageUsedPercent"],
             point.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
@@ -50,6 +50,7 @@ public sealed class MonitoringHistoryTests
         Assert.Equal(JsonValueKind.Null, point.GetProperty("storageUsedPercent").ValueKind);
         Assert.Equal(JsonValueKind.Null, point.GetProperty("cpuPercent").ValueKind);
         Assert.Equal(JsonValueKind.Null, point.GetProperty("httpP95Ms").ValueKind);
+        Assert.Equal(JsonValueKind.Null, point.GetProperty("httpMeanMs").ValueKind);
 
         JsonElement historyEvent = root.GetProperty("events")[0];
         Assert.Equal(["atUtc", "kind", "status"],
@@ -304,6 +305,7 @@ public sealed class MonitoringHistoryTests
             Assert.Equal(0, point.HttpRequestCount);
             Assert.Equal(0, point.OfficeConnections);
             Assert.Null(point.HttpP95Ms);
+            Assert.Null(point.HttpMeanMs);
         }
         finally
         {

@@ -2,11 +2,9 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.Application.Auth;
 using Pencil2.Application.SettingsMin;
-using Pencil2.Domain.Grading;
 using Pencil2.Domain.Students;
 
 namespace Pencil2.App.Settings;

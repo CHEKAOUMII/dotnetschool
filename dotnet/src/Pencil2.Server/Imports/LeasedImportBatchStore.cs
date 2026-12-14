@@ -103,7 +103,8 @@ public sealed class LeasedImportBatchStore : IImportBatchStore, IAsyncDisposable
             }
             catch (Exception cleanupError)
             {
-                System.Diagnostics.Trace.TraceWarning("Could not close import attempt {0} after lease failure: {1}", batchId, cleanupError);
+                Serilog.Log.Warning("Could not close import attempt {BatchId} after lease failure. ErrorType={ErrorType}",
+                    batchId, cleanupError.GetType().Name);
             }
 
             throw;
@@ -225,7 +226,7 @@ public sealed class LeasedImportBatchStore : IImportBatchStore, IAsyncDisposable
                 }
                 catch (Exception error) when (error is DbException or TimeoutException or ImportLeaseConflictException)
                 {
-                    System.Diagnostics.Trace.TraceWarning("Import lease renewal failed, will retry: {0}", error);
+                    Serilog.Log.Warning("Import lease renewal failed, will retry. ErrorType={ErrorType}", error.GetType().Name);
                 }
             }
         }
@@ -258,7 +259,7 @@ public sealed class LeasedImportBatchStore : IImportBatchStore, IAsyncDisposable
             }
             catch (Exception error)
             {
-                System.Diagnostics.Trace.TraceError("Import lease renewal stopped unexpectedly: {0}", error);
+                Serilog.Log.Error("Import lease renewal stopped unexpectedly. ErrorType={ErrorType}", error.GetType().Name);
             }
         }
 

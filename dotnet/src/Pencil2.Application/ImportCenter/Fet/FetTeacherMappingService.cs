@@ -1,11 +1,9 @@
 using System.Globalization;
-using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Calendar;
 using Pencil2.Application.Data;
-using Pencil2.Application.Grades;
 using Pencil2.Application.Grading;
 using Pencil2.Application.Staff;
 using Pencil2.Application.Teachers;
@@ -686,7 +684,6 @@ public sealed class FetTeacherMappingService
 
         List<FetTeacherCandidate> candidates = BuildCandidates(
             metadata,
-            slots,
             resolution,
             directory,
             primarySubjectCode,
@@ -708,7 +705,6 @@ public sealed class FetTeacherMappingService
 
     private static List<FetTeacherCandidate> BuildCandidates(
         FetSavedTeacherMetadata metadata,
-        FetSlotContext slots,
         FetTeacherResolution resolution,
         TeacherDirectory directory,
         string? primarySubjectCode,

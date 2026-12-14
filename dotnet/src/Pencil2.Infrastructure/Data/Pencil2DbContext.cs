@@ -34,49 +34,25 @@ public partial class Pencil2DbContext : DbContext
     internal PlanSublist<StudentFileCorrectionPlan> StudentFileCorrectionPlans => new(CorrectionPlans);
     internal PlanSublist<GradeTeacherCorrectionPlan> GradeTeacherCorrectionPlans => new(CorrectionPlans);
     internal PlanSublist<StudentMovementCorrectionPlan> StudentMovementCorrectionPlans => new(CorrectionPlans);
-    internal PlanSublist<FetMappingCorrectionPlan> FetMappingCorrectionPlans => new(CorrectionPlans);
 
-    internal sealed class PlanSublist<T> : IEnumerable<T> where T : class, ICorrectionPlan
+    internal sealed class PlanSublist<T>(List<ICorrectionPlan> plans) : IEnumerable<T> where T : class, ICorrectionPlan
     {
-        private readonly List<ICorrectionPlan> _plans;
-        public PlanSublist(List<ICorrectionPlan> plans)
-        {
-            _plans = plans;
-        }
+        public T[] ToArray() => plans.OfType<T>().ToArray();
 
-        public T[] ToArray()
-        {
-            return _plans.OfType<T>().ToArray();
-        }
-
-        public void Clear()
-        {
-            _plans.RemoveAll(p => p is T);
-        }
+        public void Clear() => plans.RemoveAll(static plan => plan is T);
 
         public void AddRange(IEnumerable<T> items)
         {
-            foreach (T item in items)
+            foreach (T plan in items)
             {
-                _plans.Add(item);
+                plans.Add(plan);
             }
         }
 
-        public IEnumerator<T> GetEnumerator()
-        {
-            return _plans.OfType<T>().GetEnumerator();
-        }
+        public IEnumerator<T> GetEnumerator() => plans.OfType<T>().GetEnumerator();
 
-        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator()
-        {
-            return GetEnumerator();
-        }
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
     }
-
-
-
-
-
 
     public Pencil2DbContext(
         DbContextOptions<Pencil2DbContext> options,

@@ -26,8 +26,10 @@ public sealed class EfTeacherRosterQuery : ITeacherRosterQuery
         {
             return [];
         }
+
         await using DbContextLease lease = _db.Lease();
-        Pencil2DbContext context = lease.Context;        var sections = await context.Sections.AsNoTracking()
+        Pencil2DbContext context = lease.Context;
+        var sections = await context.Sections.AsNoTracking()
             .Where(s => s.SchoolYear == year && s.CycleCode == cycle && s.IsActive && s.DeletedAt == null)
             .Select(s => new { s.SectionCode, s.LevelCode })
             .ToListAsync(ct).ConfigureAwait(false);
@@ -35,28 +37,44 @@ public sealed class EfTeacherRosterQuery : ITeacherRosterQuery
             .Where(l => l.CycleCode == cycle && l.DeletedAt == null)
             .Select(l => new { l.LevelCode, l.LabelAr })
             .ToListAsync(ct).ConfigureAwait(false);
-        var counts = await context.Students.AsNoTracking()
+        var pupils = await context.Students.AsNoTracking()
             .Where(s => s.SchoolYear == year && s.CycleCode == cycle
                 && s.Section != null && s.Section != string.Empty)
             .GroupBy(s => s.Section!)
             .Select(g => new { Section = g.Key, Count = g.Count() })
-            .ToListAsync(ct).ConfigureAwait(false);        Dictionary<string, int> pupils = counts.ToDictionary(
-            c => c.Section, c => c.Count, StringComparer.OrdinalIgnoreCase);
+            .ToDictionaryAsync(c => c.Section, c => c.Count, StringComparer.OrdinalIgnoreCase, ct)
+            .ConfigureAwait(false);
+
+        Dictionary<string, string?> sectionLevels = new(sections.Count, StringComparer.OrdinalIgnoreCase);
+        foreach (var section in sections)
+        {
+            sectionLevels.TryAdd(section.SectionCode, section.LevelCode);
+        }
+
         Dictionary<string, string> labels = levels
             .GroupBy(l => l.LevelCode, StringComparer.OrdinalIgnoreCase)
             .ToDictionary(g => g.Key, g => g.First().LabelAr, StringComparer.OrdinalIgnoreCase);
-        HashSet<string> codes = new(sections.Select(s => s.SectionCode), StringComparer.OrdinalIgnoreCase);
-        codes.UnionWith(pupils.Keys);
-        List<TeacherRosterSection> rows = [];
-        foreach (string code in codes)
+        return BuildRoster(sectionLevels, labels, pupils);
+    }
+
+    private static List<TeacherRosterSection> BuildRoster(
+        Dictionary<string, string?> sectionLevels,
+        Dictionary<string, string> labels,
+        Dictionary<string, int> pupils)
+    {
+        foreach (string code in pupils.Keys)
         {
-            string? levelCode = sections
-                .FirstOrDefault(s => string.Equals(s.SectionCode, code, StringComparison.OrdinalIgnoreCase))?.LevelCode;
-            string? label = levelCode is not null && labels.TryGetValue(levelCode, out string? found)
-                ? found : levelCode;
-            rows.Add(new TeacherRosterSection(code, levelCode, label, pupils.GetValueOrDefault(code)));
+            sectionLevels.TryAdd(code, null);
         }
-        return rows.OrderBy(r => r.LevelLabel ?? string.Empty, StringComparer.Ordinal)
-            .ThenBy(r => r.SectionCode, StringComparer.Ordinal).ToList();
+
+        List<TeacherRosterSection> rows = new(sectionLevels.Count);
+        foreach (var (code, level) in sectionLevels)
+        {
+            string? label = level is null ? null : labels.GetValueOrDefault(level, level);
+            rows.Add(new TeacherRosterSection(code, level, label, pupils.GetValueOrDefault(code)));
+        }
+
+        return rows.OrderBy(row => row.LevelLabel ?? string.Empty, StringComparer.Ordinal)
+            .ThenBy(row => row.SectionCode, StringComparer.Ordinal).ToList();
     }
 }

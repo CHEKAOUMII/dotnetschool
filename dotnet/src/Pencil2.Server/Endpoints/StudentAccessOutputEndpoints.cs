@@ -22,8 +22,7 @@ internal static class StudentAccessOutputEndpoints
     }
 
     private static async Task<IResult> RecordAsync(StudentAccessOutputNotice[] notices,
-        ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> factory,
-        IStudentAccessOutputAudit audit, TimeProvider clock, CancellationToken ct)
+        ServerRequestContextAccessor accessor, IStudentAccessOutputAudit audit, TimeProvider clock, CancellationToken ct)
     {
         ServerRequestContext context = accessor.Current
             ?? throw new AuthorizationException(AuthorizationErrorCodes.AuthRequired, "Authentication is required.");

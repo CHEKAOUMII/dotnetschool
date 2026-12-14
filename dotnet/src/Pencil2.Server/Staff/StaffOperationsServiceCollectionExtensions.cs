@@ -1,9 +1,7 @@
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Grades;
-using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Staff;
 using Pencil2.Application.Students;
 using Pencil2.Application.Teachers;

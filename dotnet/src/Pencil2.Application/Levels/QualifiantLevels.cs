@@ -9,7 +9,7 @@ namespace Pencil2.Application.Levels;
 /// <summary>
 /// Canonical 41-code qualifiant level catalog with section-to-level matching.
 /// </summary>
-public static class QualifiantLevels
+public static partial class QualifiantLevels
 {
     public static readonly IReadOnlyList<(string Code, string Name, int Order)> Levels =
         new (string, string, int)[]
@@ -57,7 +57,8 @@ public static class QualifiantLevels
             ("2BACAO", "الثانية باكالوريا تعليم أصيل", 20),
         };
 
-    private static readonly Regex TrailingSectionNumber = new(@"[-_\s]?\d+$", RegexOptions.Compiled);
+    [GeneratedRegex(@"[-_\s]?\d+$")]
+    private static partial Regex TrailingSectionNumber { get; }
 
     private static readonly IReadOnlyList<string> KeysByDescendingLength =
         Levels.Select(level => level.Code).OrderByDescending(code => code.Length).ToArray();

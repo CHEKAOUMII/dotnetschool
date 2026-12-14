@@ -188,7 +188,7 @@ internal sealed class GradeTeacherCorrectionPlan : IDisposable, ICorrectionPlan
                 "التصحيح مخصص للسنوات السابقة فقط.", AcademicWriteGuardErrorCodes.NonCurrentYear);
         }
 
-        RequireManager(actor, request);
+        RequireManager(actor);
 
         string gradeIdStr = grade.Id.ToString(CultureInfo.InvariantCulture);
         var priorAuditEntities = await context.AuditLog.AsNoTracking()
@@ -597,7 +597,7 @@ internal sealed class GradeTeacherCorrectionPlan : IDisposable, ICorrectionPlan
 
     private void RequireManagerAndDestination()
     {
-        RequireManager(actor, request);
+        RequireManager(actor);
         confirmation.RequireValid();
 
         if (actor.Current.UserId != confirmation.ActorId)
@@ -621,7 +621,7 @@ internal sealed class GradeTeacherCorrectionPlan : IDisposable, ICorrectionPlan
         }
     }
 
-    private static void RequireManager(IActorProvider actor, GradeTeacherCorrectionRequest request)
+    private static void RequireManager(IActorProvider actor)
     {
         ActorContext actorContext = actor.Current;
         AccessPolicy.Require(actorContext, Capability.YearReopen);

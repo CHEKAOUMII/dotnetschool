@@ -1134,19 +1134,12 @@ public sealed partial class EfReferenceDataService : IReferenceDataService, IRul
         await using IDbContextTransaction? transaction = _db.HasActiveUnit
             ? null
             : await db.Database.BeginTransactionAsync(ct);
-        RuleEditResult result;
-        switch (table)
+        RuleEditResult result = table switch
         {
-            case ReferenceDataTables.Levels:
-                result = await UpdateLevelLabelAsync(db, cycleCode, catalogCode, label, reason, memoRef, ct);
-                break;
-            case ReferenceDataTables.Streams:
-                result = await UpdateStreamLabelAsync(db, cycleCode, catalogCode, label, reason, memoRef, ct);
-                break;
-            default:
-                result = await UpdateSubjectLabelAsync(db, catalogCode, label, reason, memoRef, ct);
-                break;
-        }
+            ReferenceDataTables.Levels => await UpdateLevelLabelAsync(db, cycleCode, catalogCode, label, reason, memoRef, ct),
+            ReferenceDataTables.Streams => await UpdateStreamLabelAsync(db, cycleCode, catalogCode, label, reason, memoRef, ct),
+            _ => await UpdateSubjectLabelAsync(db, catalogCode, label, reason, memoRef, ct),
+        };
 
         if (!result.Ok)
         {
@@ -1193,19 +1186,12 @@ public sealed partial class EfReferenceDataService : IReferenceDataService, IRul
         await using IDbContextTransaction? transaction = _db.HasActiveUnit
             ? null
             : await db.Database.BeginTransactionAsync(ct);
-        RuleEditResult result;
-        switch (table)
+        RuleEditResult result = table switch
         {
-            case ReferenceDataTables.Levels:
-                result = await ResetLevelLabelAsync(db, cycleCode, catalogCode, reason, memoRef, ct);
-                break;
-            case ReferenceDataTables.Streams:
-                result = await ResetStreamLabelAsync(db, cycleCode, catalogCode, reason, memoRef, ct);
-                break;
-            default:
-                result = await ResetSubjectLabelAsync(db, catalogCode, reason, memoRef, ct);
-                break;
-        }
+            ReferenceDataTables.Levels => await ResetLevelLabelAsync(db, cycleCode, catalogCode, reason, memoRef, ct),
+            ReferenceDataTables.Streams => await ResetStreamLabelAsync(db, cycleCode, catalogCode, reason, memoRef, ct),
+            _ => await ResetSubjectLabelAsync(db, catalogCode, reason, memoRef, ct),
+        };
 
         if (!result.Ok)
         {

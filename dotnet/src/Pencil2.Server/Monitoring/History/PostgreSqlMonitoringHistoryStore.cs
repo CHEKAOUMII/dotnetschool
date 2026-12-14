@@ -38,6 +38,7 @@ public sealed class PostgreSqlMonitoringHistoryStore(string? connectionString) :
             http_error_count bigint NULL,
             http_p95_ms double precision NULL,
             office_connections bigint NULL,
+            http_mean_ms double precision NULL,
             PRIMARY KEY (measured_at_utc, started_at_utc)
         )
         """;
@@ -60,7 +61,8 @@ public sealed class PostgreSqlMonitoringHistoryStore(string? connectionString) :
             ADD COLUMN IF NOT EXISTS http_request_count bigint NULL,
             ADD COLUMN IF NOT EXISTS http_error_count bigint NULL,
             ADD COLUMN IF NOT EXISTS http_p95_ms double precision NULL,
-            ADD COLUMN IF NOT EXISTS office_connections bigint NULL
+            ADD COLUMN IF NOT EXISTS office_connections bigint NULL,
+            ADD COLUMN IF NOT EXISTS http_mean_ms double precision NULL
         """;
 
     private const string CreatePointsIndex = """
@@ -90,14 +92,14 @@ public sealed class PostgreSqlMonitoringHistoryStore(string? connectionString) :
              db_size_bytes, db_connections, db_active, db_waiting, db_blocked,
              disk_free_bytes, disk_total_bytes,
              network_receive_bytes_per_second, network_send_bytes_per_second,
-             http_request_count, http_error_count, http_p95_ms, office_connections)
+             http_request_count, http_error_count, http_p95_ms, office_connections, http_mean_ms)
         VALUES (@measured_at_utc, @service_available, @database_ready, @response_ms,
              @storage_used_percent, @error_count, @started_at_utc,
              @cpu_percent, @memory_used_bytes, @memory_limit_bytes,
              @db_size_bytes, @db_connections, @db_active, @db_waiting, @db_blocked,
              @disk_free_bytes, @disk_total_bytes,
              @network_receive_bytes_per_second, @network_send_bytes_per_second,
-             @http_request_count, @http_error_count, @http_p95_ms, @office_connections)
+             @http_request_count, @http_error_count, @http_p95_ms, @office_connections, @http_mean_ms)
         ON CONFLICT (measured_at_utc, started_at_utc) DO NOTHING
         """;
 
@@ -130,7 +132,7 @@ public sealed class PostgreSqlMonitoringHistoryStore(string? connectionString) :
             db_size_bytes, db_connections, db_active, db_waiting, db_blocked,
             disk_free_bytes, disk_total_bytes,
             network_receive_bytes_per_second, network_send_bytes_per_second,
-            http_request_count, http_error_count, http_p95_ms, office_connections
+            http_request_count, http_error_count, http_p95_ms, office_connections, http_mean_ms
         FROM monitoring_history_points
         JOIN (SELECT * FROM sampled UNION SELECT * FROM latest) AS selected
             USING (measured_at_utc, started_at_utc)
@@ -172,7 +174,7 @@ public sealed class PostgreSqlMonitoringHistoryStore(string? connectionString) :
                    db_size_bytes, db_connections, db_active, db_waiting, db_blocked,
                    disk_free_bytes, disk_total_bytes,
                    network_receive_bytes_per_second, network_send_bytes_per_second,
-                   http_request_count, http_error_count, http_p95_ms, office_connections
+                   http_request_count, http_error_count, http_p95_ms, office_connections, http_mean_ms
             FROM monitoring_history_points
             WHERE measured_at_utc BETWEEN @cutoff AND @now
             ORDER BY measured_at_utc DESC LIMIT 1
@@ -207,7 +209,8 @@ public sealed class PostgreSqlMonitoringHistoryStore(string? connectionString) :
         HttpRequestCount = reader.IsDBNull(19) ? null : reader.GetInt64(19),
         HttpErrorCount = reader.IsDBNull(20) ? null : reader.GetInt64(20),
         HttpP95Ms = reader.IsDBNull(21) ? null : reader.GetDouble(21),
-        OfficeConnections = reader.IsDBNull(22) ? null : reader.GetInt64(22)
+        OfficeConnections = reader.IsDBNull(22) ? null : reader.GetInt64(22),
+        HttpMeanMs = reader.IsDBNull(23) ? null : reader.GetDouble(23)
     };
 
     public async Task AppendSampleAsync(
@@ -269,6 +272,7 @@ public sealed class PostgreSqlMonitoringHistoryStore(string? connectionString) :
         command.Parameters.AddWithValue("http_request_count", (object?)point.HttpRequestCount ?? DBNull.Value);
         command.Parameters.AddWithValue("http_error_count", (object?)point.HttpErrorCount ?? DBNull.Value);
         command.Parameters.AddWithValue("http_p95_ms", (object?)point.HttpP95Ms ?? DBNull.Value);
+        command.Parameters.AddWithValue("http_mean_ms", (object?)point.HttpMeanMs ?? DBNull.Value);
         command.Parameters.AddWithValue("office_connections", (object?)point.OfficeConnections ?? DBNull.Value);
     }
 

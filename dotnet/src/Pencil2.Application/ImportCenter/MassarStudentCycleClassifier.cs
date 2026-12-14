@@ -6,38 +6,33 @@ using Pencil2.Domain.Grading;
 
 namespace Pencil2.Application.ImportCenter;
 
-internal static class MassarStudentCycleClassifier
+internal static partial class MassarStudentCycleClassifier
 {
     private const string SectionFromSheetName = "__section_from_sheet_name";
     private const string LevelFromSheetName = "__level_from_sheet_name";
 
-    private static readonly Regex CycleCodeSignal = new(
-        @"(?<![A-Z0-9])(?:(?<collegial>[1-3]\s*A\s*" +
+    [GeneratedRegex(@"(?<![A-Z0-9])(?:(?<collegial>[1-3]\s*A\s*" +
         @"(?:P\s*I\s*C|C(?:\s*S\s*M)?|S\s*C\s*G))|" +
         @"(?<primary>[1-6]\s*A\s*P)|" +
         @"(?<massarPrimary>10[1-6])|" +
         @"(?<massarCollegial>2\s*A(?:[0-9]{8}|[1-3]))|" +
         @"(?<massarQualifiant>3\s*A(?:[0-9]{8}|[1-3]))|" +
         @"(?<qualifiant>[1-3]\s*B\s*A\s*C[A-Z0-9]{0,4}|T\s*C[A-Z0-9]{0,3}|B\s*A\s*C))" +
-        @"(?![A-Z0-9])",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        @"(?![A-Z0-9])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex CycleCodeSignal { get; }
 
-    private static readonly Regex CodeSeparators = new(
-        @"[\s_\-]+",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    [GeneratedRegex(@"[\s_\-]+", RegexOptions.CultureInvariant)]
+    private static partial Regex CodeSeparators { get; }
 
-    private static readonly Regex PrimaryLevelSignal = new(
-        @"(?<![\p{L}\p{N}])(?:(?:ال)?ابتدايي(?:ه)?|primaire|primary)(?![\p{L}\p{N}])",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    [GeneratedRegex(@"(?<![\p{L}\p{N}])(?:(?:ال)?ابتدايي(?:ه)?|primaire|primary)(?![\p{L}\p{N}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex PrimaryLevelSignal { get; }
 
-    private static readonly Regex CollegialLevelSignal = new(
-        @"(?<![\p{L}\p{N}])(?:(?:ال)?اعدادي(?:ه)?|collegial|collegiale|college)(?![\p{L}\p{N}])",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    [GeneratedRegex(@"(?<![\p{L}\p{N}])(?:(?:ال)?اعدادي(?:ه)?|collegial|collegiale|college)(?![\p{L}\p{N}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex CollegialLevelSignal { get; }
 
-    private static readonly Regex QualifiantLevelSignal = new(
-        @"(?<![\p{L}\p{N}])(?:(?:ال)?تاهيلي(?:ه)?|(?:ال)?(?:باكالوريا|بكالوريا|باك)|" +
-        @"(?:ال)?جذع|qualifiant|qualifiante|baccalaureat|bac|tronc\s+commun)(?![\p{L}\p{N}])",
-        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    [GeneratedRegex(@"(?<![\p{L}\p{N}])(?:(?:ال)?تاهيلي(?:ه)?|(?:ال)?(?:باكالوريا|بكالوريا|باك)|" +
+        @"(?:ال)?جذع|qualifiant|qualifiante|baccalaureat|bac|tronc\s+commun)(?![\p{L}\p{N}])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex QualifiantLevelSignal { get; }
 
     /// <summary>
     /// Source-evidence classification of one row as normalized cycle evidence:

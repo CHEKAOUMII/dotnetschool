@@ -24,7 +24,7 @@ internal static class StudentTransferEndpoints
     }
 
     private static async Task<IResult> ListAsync(string schoolYear, MovementType direction,
-        ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> factory,
+        ServerRequestContextAccessor accessor,
         IStudentTransferOperations transfers, CancellationToken ct)
     {
         await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, schoolYear, PageId(direction), ct).ConfigureAwait(false);
@@ -32,7 +32,7 @@ internal static class StudentTransferEndpoints
     }
 
     private static async Task<IResult> LinkAsync(StudentTransferLinkRequest request,
-        ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> factory,
+        ServerRequestContextAccessor accessor,
         IStudentTransferOperations transfers, CancellationToken ct)
     {
         await ServerPageAccessGuard.RequireAcademicPageAsync(accessor, request.SchoolYear, PageId(request.Direction), ct).ConfigureAwait(false);

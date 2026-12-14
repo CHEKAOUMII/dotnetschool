@@ -105,7 +105,7 @@ public static class StudentAgeRiskEvaluator
                     : RiskLevel.Normal;
         RiskLevel? final = Worst(ageRisk, repetitionRisk);
 
-        string reason = BuildReason(age, expectedAge, gap, ageRisk, repetitionRisk,
+        string reason = BuildReason(age, expectedAge, gap, repetitionRisk,
             currentLevelRepetitions, repetitions, historyAvailable);
         return new(canonicalLevelKey, age, validBirthDate, expectedAge, gap, compulsory,
             historyAvailable, currentLevelRepetitions, repetitions, ageRisk,
@@ -178,7 +178,6 @@ public static class StudentAgeRiskEvaluator
         int? age,
         int? expected,
         int? gap,
-        RiskLevel? ageRisk,
         RiskLevel? repetitionRisk,
         int currentRepetitions,
         int repetitions,

@@ -27,7 +27,7 @@ public sealed class PilotTimetableReadSliceSource : ITimetableReadSliceSource, I
     private readonly Func<Uri, ITimetableReadSliceClient> _clientFactory;
     private readonly List<HttpClient> _ownedHttpClients = [];
     private readonly Dictionary<string, ITimetableReadSliceClient> _clients = new(StringComparer.OrdinalIgnoreCase);
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private bool _disposed;
 
     public PilotTimetableReadSliceSource(

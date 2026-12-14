@@ -72,7 +72,7 @@ public sealed class AbsencesCommitter : IKindImportCommitter, IImportCommitLock
 
         RequireActorDestination(context);
         return _unitOfWork.ExecuteAsync(
-            token => CommitCoreAsync(validRows, review, context, metadata, sourceSha256, token),
+            token => CommitCoreAsync(validRows, review, context, metadata, token),
             ct);
     }
 
@@ -120,7 +120,6 @@ public sealed class AbsencesCommitter : IKindImportCommitter, IImportCommitLock
         ImportReviewReport review,
         ImportContext context,
         IReadOnlyDictionary<string, string?> metadata,
-        string? sourceSha256,
         CancellationToken ct)
     {
         // Re-verify at write time (inside the unit): the session actor must still

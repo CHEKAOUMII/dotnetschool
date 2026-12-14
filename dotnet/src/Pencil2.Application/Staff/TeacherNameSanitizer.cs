@@ -6,10 +6,11 @@
 // The sanitizer is the golden-tested seam: what it rejects here never appears as a
 // teacher option or performance row.
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Pencil2.Application.Staff;
 
-public static class TeacherNameSanitizer
+public static partial class TeacherNameSanitizer
 {
     /// <summary>
     /// Returns the cleaned display name, or <see cref="string.Empty"/> when the
@@ -115,21 +116,17 @@ public static class TeacherNameSanitizer
 
     private static partial class RegexCache
     {
-        // ^\d+([.,]\d+)?$
-        public static readonly System.Text.RegularExpressions.Regex PureNumber = new(
-            @"^\d+([.,]\d+)?$",
-            System.Text.RegularExpressions.RegexOptions.Compiled);
+        [GeneratedRegex(@"^\d+([.,]\d+)?$")]
+        public static partial Regex PureNumber { get; }
 
         // ^(TCS|[12]BAC[A-Z]*)\s*[-_]?\s*\d*$ applied to the whitespace-stripped
         // text (so the inner \s* are already moot), case-insensitive like the /i flag.
-        public static readonly System.Text.RegularExpressions.Regex ClassCode = new(
+        public static readonly Regex ClassCode = new(
             @"^(TCS|[12]BAC[A-Z]*)[-_]?\d*$",
-            System.Text.RegularExpressions.RegexOptions.Compiled | System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+            RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-        // \s+
-        public static readonly System.Text.RegularExpressions.Regex Whitespace = new(
-            @"\s+",
-            System.Text.RegularExpressions.RegexOptions.Compiled);
+        [GeneratedRegex(@"\s+")]
+        public static partial Regex Whitespace { get; }
     }
 
     /// <summary>Placeholder header names that must never become teachers (legacy

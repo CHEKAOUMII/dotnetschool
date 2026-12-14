@@ -150,15 +150,4 @@ public static class TimestampNormalizer
         return DateTimeOffset.FromUnixTimeMilliseconds(epochMs).UtcDateTime
             .ToString(Format, CultureInfo.InvariantCulture);
     }
-
-    /// <summary>
-    /// Backfills <c>CreatedAt</c>/<c>UpdatedAt</c> for imported rows:
-    /// <c>UpdatedAt = CreatedAt</c> when absent.
-    /// </summary>
-    public static (string CreatedAt, string UpdatedAt) BackfillAudits(
-        string? createdAt, string? updatedAt, string importTimeUtc)
-    {
-        string created = createdAt ?? importTimeUtc;
-        return (created, updatedAt ?? created);
-    }
 }

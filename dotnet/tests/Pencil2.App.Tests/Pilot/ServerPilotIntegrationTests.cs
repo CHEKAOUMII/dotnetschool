@@ -45,6 +45,24 @@ namespace Pencil2.App.Tests.Pilot;
 public sealed class ServerPilotIntegrationTests
 {
     [Fact]
+    public void HolidayCalendarIncludesBothEndsAndReplacesPreviousDates()
+    {
+        PilotHolidayProvider holidays = new();
+        var start = new DateOnly(2026, 12, 31);
+        holidays.ReplaceFromCalendar([
+            new(1, "Break", start, start.AddDays(2), null),
+            new(2, "Overlap", start.AddDays(1), start.AddDays(2), null),
+            new(3, "Reversed", start.AddDays(5), start.AddDays(4), null),
+        ]);
+        holidays.MarkHoliday(start.AddDays(7));
+
+        Assert.Equal([start, start.AddDays(1), start.AddDays(2), start.AddDays(5), start.AddDays(7)],
+            holidays.GetHolidays().Order());
+        holidays.ReplaceFromCalendar(null);
+        Assert.Empty(holidays.GetHolidays());
+    }
+
+    [Fact]
     public void CorrectionPreparationContractRequiresReasonMember()
     {
         const string json = """

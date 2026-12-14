@@ -4,7 +4,6 @@ using Pencil2.Application.Auth;
 using Pencil2.Application.ImportCenter;
 using Pencil2.Contracts;
 using Pencil2.Domain.Calendar;
-using Pencil2.Domain.Common;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Server.ImportCenter;
 using Pencil2.Server.Reliability;
@@ -61,7 +60,6 @@ public static class ImportCenterEndpoints
         string? schoolYear,
         ServerRequestContextAccessor requestContextAccessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         ServerImportCenterService importService,
         CancellationToken ct)
     {
@@ -85,7 +83,6 @@ public static class ImportCenterEndpoints
         ImportCenterStagedPreviewRequest? request,
         ServerRequestContextAccessor requestContextAccessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         ServerImportCenterService importService,
         CancellationToken ct)
     {
@@ -132,7 +129,6 @@ public static class ImportCenterEndpoints
         ImportCenterCommitRequest? request,
         ServerRequestContextAccessor requestContextAccessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         ServerImportCenterService importService,
         CancellationToken ct)
     {
@@ -155,13 +151,11 @@ public static class ImportCenterEndpoints
         MassarRosterStagedCommitRequest? request,
         ServerRequestContextAccessor requestContextAccessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         ServerImportCenterService importService,
         CancellationToken ct)
     {
         ServerRequestContext requestContext = RequireAuthorizedImportContext(requestContextAccessor, actorProvider);
-        await RequireMassarRosterCommitPageAccessAsync(dbFactory, requestContext.Session.Role, ct)
-            .ConfigureAwait(false);
+        RequireMassarRosterCommitPageAccess(requestContext.Session.Role);
 
         if (!TryResolveSchoolYear(httpContext, requestContext, request?.SchoolYear, out string resolvedYear, out IResult? error))
         {
@@ -188,7 +182,6 @@ public static class ImportCenterEndpoints
         int batchId,
         ServerRequestContextAccessor requestContextAccessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         ServerImportCenterService importService,
         CancellationToken ct)
     {
@@ -199,7 +192,7 @@ public static class ImportCenterEndpoints
 
         if (batchId <= 0)
         {
-            return BadRequest(httpContext, "INVALID_BATCH_ID", "BatchId must be a positive integer.");
+            return EndpointRequestHelpers.BadRequestWithActivityTraceId(httpContext, "INVALID_BATCH_ID", "BatchId must be a positive integer.");
         }
 
         if (!TryResolveSchoolYear(httpContext, requestContext, requestedSchoolYear: null, out string resolvedYear, out IResult? error))
@@ -217,7 +210,6 @@ public static class ImportCenterEndpoints
         ImportDepartedStatusRequest? request,
         ServerRequestContextAccessor requestContextAccessor,
         IActorProvider actorProvider,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         ServerImportCenterService importService,
         CancellationToken ct)
     {
@@ -228,7 +220,7 @@ public static class ImportCenterEndpoints
 
         if (request is null)
         {
-            return BadRequest(httpContext, "INVALID_INPUT", "Request body is required.");
+            return EndpointRequestHelpers.BadRequestWithActivityTraceId(httpContext, "INVALID_INPUT", "Request body is required.");
         }
 
         if (!TryResolveSchoolYear(httpContext, requestContext, request.SchoolYear, out string resolvedYear, out IResult? error))
@@ -324,10 +316,7 @@ public static class ImportCenterEndpoints
         return context;
     }
 
-    private static async Task RequireMassarRosterCommitPageAccessAsync(
-        IDbContextFactory<Pencil2DbContext> dbFactory,
-        string? role,
-        CancellationToken ct)
+    private static void RequireMassarRosterCommitPageAccess(string? role)
     {
         try
         {
@@ -357,7 +346,7 @@ public static class ImportCenterEndpoints
         if (candidate is null)
         {
             validSchoolYear = string.Empty;
-            errorResult = BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "SchoolYear is required.");
+            errorResult = EndpointRequestHelpers.BadRequestWithActivityTraceId(httpContext, "SCHOOL_YEAR_REQUIRED", "SchoolYear is required.");
             return false;
         }
 
@@ -368,7 +357,7 @@ public static class ImportCenterEndpoints
         catch (ArgumentException ex)
         {
             validSchoolYear = string.Empty;
-            errorResult = BadRequest(httpContext, "INVALID_SCHOOL_YEAR", ex.Message);
+            errorResult = EndpointRequestHelpers.BadRequestWithActivityTraceId(httpContext, "INVALID_SCHOOL_YEAR", ex.Message);
             return false;
         }
 
@@ -382,14 +371,14 @@ public static class ImportCenterEndpoints
             catch (ArgumentException ex)
             {
                 validSchoolYear = string.Empty;
-                errorResult = BadRequest(httpContext, "INVALID_SCHOOL_YEAR", ex.Message);
+                errorResult = EndpointRequestHelpers.BadRequestWithActivityTraceId(httpContext, "INVALID_SCHOOL_YEAR", ex.Message);
                 return false;
             }
 
             if (!string.Equals(normalizedSessionYear, validSchoolYear, StringComparison.Ordinal))
             {
                 validSchoolYear = string.Empty;
-                errorResult = BadRequest(
+                errorResult = EndpointRequestHelpers.BadRequestWithActivityTraceId(
                     httpContext,
                     "SCHOOL_YEAR_MISMATCH",
                     "The requested school year does not match the session school year.");
@@ -445,9 +434,6 @@ public static class ImportCenterEndpoints
 
     private static string? Normalize(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-
-    private static IResult BadRequest(HttpContext httpContext, string code, string message) =>
-        Results.BadRequest(new ApiErrorResponse(code, message, "Validation", GetTraceId(httpContext)));
 
     private static string GetTraceId(HttpContext httpContext) =>
         Activity.Current?.Id ?? httpContext.TraceIdentifier;

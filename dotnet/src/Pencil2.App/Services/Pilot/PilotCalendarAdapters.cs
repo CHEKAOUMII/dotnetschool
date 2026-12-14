@@ -119,49 +119,32 @@ public sealed class PilotSchoolYearCalendarSnapshot : ISchoolYearCalendarSnapsho
 /// </summary>
 public sealed class PilotHolidayProvider : IHolidayProvider
 {
-    private readonly object _sync = new();
+    private readonly Lock _sync = new();
     private HashSet<DateOnly> _holidays = [];
-    private Dictionary<DateOnly, string> _holidayNames = [];
 
     public void ReplaceFromCalendar(IEnumerable<CalendarHolidayDto>? holidays)
     {
         HashSet<DateOnly> dates = [];
-        Dictionary<DateOnly, string> names = [];
-        if (holidays is not null)
+        foreach (CalendarHolidayDto holiday in holidays ?? [])
         {
-            foreach (CalendarHolidayDto holiday in holidays)
+            DateOnly end = holiday.EndDate >= holiday.StartDate ? holiday.EndDate : holiday.StartDate;
+            for (DateOnly day = holiday.StartDate; day <= end; day = day.AddDays(1))
             {
-                DateOnly current = holiday.StartDate;
-                DateOnly end = holiday.EndDate >= holiday.StartDate ? holiday.EndDate : holiday.StartDate;
-                while (current <= end)
-                {
-                    dates.Add(current);
-                    if (!string.IsNullOrWhiteSpace(holiday.Name))
-                    {
-                        names[current] = holiday.Name.Trim();
-                    }
-
-                    current = current.AddDays(1);
-                }
+                dates.Add(day);
             }
         }
 
         lock (_sync)
         {
             _holidays = dates;
-            _holidayNames = names;
         }
     }
 
-    public void MarkHoliday(DateOnly date, string? name = null)
+    public void MarkHoliday(DateOnly date)
     {
         lock (_sync)
         {
             _holidays.Add(date);
-            if (!string.IsNullOrWhiteSpace(name))
-            {
-                _holidayNames[date] = name.Trim();
-            }
         }
     }
 
@@ -170,14 +153,6 @@ public sealed class PilotHolidayProvider : IHolidayProvider
         lock (_sync)
         {
             return _holidays.Contains(targetDate);
-        }
-    }
-
-    public string? GetHolidayName(DateOnly targetDate)
-    {
-        lock (_sync)
-        {
-            return _holidayNames.GetValueOrDefault(targetDate);
         }
     }
 

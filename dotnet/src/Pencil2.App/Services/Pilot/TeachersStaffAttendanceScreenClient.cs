@@ -45,7 +45,7 @@ public sealed class TeachersStaffAttendanceScreenClient : ITeachersStaffAttendan
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private readonly HttpClient _httpClient;
-    private readonly object _scopeSync = new();
+    private readonly Lock _scopeSync = new();
     private string? _activeCycleCode;
     private string? _selectedSchoolYear;
 

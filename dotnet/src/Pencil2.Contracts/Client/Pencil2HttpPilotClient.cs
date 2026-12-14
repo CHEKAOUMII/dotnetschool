@@ -10,7 +10,6 @@ using Pencil2.Application.Students;
 using Pencil2.Application.Teachers;
 using Pencil2.Domain.Absences;
 using Pencil2.Domain.Lookups;
-using Pencil2.Domain.Staff;
 using Pencil2.Domain.Students;
 using Pencil2.Domain.Teachers;
 
@@ -22,7 +21,7 @@ public sealed class Pencil2HttpPilotClient : IPencil2PilotClient
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private readonly HttpClient _httpClient;
-    private readonly object _scopeSync = new();
+    private readonly Lock _scopeSync = new();
     private string? _activeCycleCode;
     private string? _selectedSchoolYear;
     private long _lastObservedConfigVersion;

@@ -3,12 +3,10 @@
 // users/login, page access. Everything else is bound to UnavailablePort<T> until
 // its persistence adapter exists (see docs/dotnet-migration/decisions.md).
 using System.Net.Http;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Common.Documents;
 using Pencil2.App.Absences.Documents;
-using Pencil2.App.Common.Session;
 using Pencil2.App.Correspondence;
 using Pencil2.App.Councils;
 using Pencil2.App.Dashboard;
@@ -43,7 +41,6 @@ using Pencil2.Contracts;
 using Pencil2.Contracts.Client;
 using Pencil2.App.StudentProfile;
 using Pencil2.Domain.Common;
-using Pencil2.Infrastructure.Data;
 using Pencil2.Infrastructure.Repositories;
 using Pencil2.Infrastructure.Reporting;
 using Serilog;
@@ -485,7 +482,7 @@ public static class AppComposition
         : IPilotMassarRosterPreviewClient, IDisposable
     {
         private readonly PilotSessionState _sessionState = sessionState ?? throw new ArgumentNullException(nameof(sessionState));
-        private readonly object _sync = new();
+        private readonly Lock _sync = new();
         private HttpClient? _httpClient;
         private PilotMassarRosterPreviewClient? _client;
         private bool _disposed;

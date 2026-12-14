@@ -4,12 +4,13 @@ using Pencil2.Application.ImportCenter;
 namespace Pencil2.Application.Teachers;
 
 /// <summary>Normalization helpers for teacher identifiers used by timetable imports.</summary>
-public static class TeacherCode
+public static partial class TeacherCode
 {
-    private static readonly Regex CinPattern = new(
-        @"^(?<prefix>[A-Za-z]+)(?<number>[0-9]+)$",
-        RegexOptions.Compiled | RegexOptions.CultureInvariant);
-    private static readonly Regex Whitespace = new(@"\s+", RegexOptions.Compiled);
+    [GeneratedRegex(@"^(?<prefix>[A-Za-z]+)(?<number>[0-9]+)$", RegexOptions.CultureInvariant)]
+    private static partial Regex CinPattern { get; }
+
+    [GeneratedRegex(@"\s+")]
+    private static partial Regex Whitespace { get; }
 
     /// <summary>
     /// Returns an uppercase-letter/decimal CIN key in <c>PREFIX|NUMBER</c> form,

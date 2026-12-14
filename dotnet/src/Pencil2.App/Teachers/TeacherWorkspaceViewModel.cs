@@ -14,7 +14,6 @@ using Pencil2.App.Services;
 using Pencil2.App.Teachers.Documents;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Teachers;
-using Pencil2.Application.Timetable;
 using Pencil2.Domain.Teachers;
 
 namespace Pencil2.App.Teachers;

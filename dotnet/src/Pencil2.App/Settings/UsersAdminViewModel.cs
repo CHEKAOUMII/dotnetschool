@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Globalization;
 // Users administration (settings-users page, ADR 0004). Only a Directeur reaches
 // this page. The directory is searchable by full name, username or email and
 // shows the Arabic role label, status, password-change requirement and last
@@ -32,7 +34,10 @@ public sealed record UserAccountRow(UserAdminDto Account, string RoleLabel)
     public string StatusLabel => Account.Disabled ? "معطل" : "نشط";
     public bool Disabled => Account.Disabled;
     public bool MustChangePassword => Account.MustChangePassword;
-    public string LastLoginAt => Account.LastLoginAt ?? "—";
+    public string LastLoginAt => DateTimeOffset.TryParse(
+        Account.LastLoginAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var timestamp)
+        ? timestamp.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)
+        : "—";
     public long Revision => Account.Revision;
 }
 
@@ -50,14 +55,7 @@ public sealed class UsersAdminViewModel : PageViewModel, IPageActivation
     private readonly SessionContext? _sessionContext;
     private readonly Func<IReadOnlyDictionary<string, string>?>? _roleLabelsProvider;
 
-    private readonly IAsyncRelayCommand _saveProfileCommand;
-    private readonly IAsyncRelayCommand _changeRoleCommand;
-    private readonly IAsyncRelayCommand _resetPasswordCommand;
-    private readonly IAsyncRelayCommand _disableCommand;
-    private readonly IAsyncRelayCommand _reactivateCommand;
-    private readonly IAsyncRelayCommand _revokeSessionsCommand;
-    private readonly IAsyncRelayCommand _loadHistoryCommand;
-    private readonly IAsyncRelayCommand _loadMoreHistoryCommand;
+    private readonly List<IAsyncRelayCommand> _commands = [];
 
     public UsersAdminViewModel(
         UserAdminService service,
@@ -108,33 +106,49 @@ public sealed class UsersAdminViewModel : PageViewModel, IPageActivation
         _roleLabelsProvider = roleLabelsProvider;
 
         RoleOptions = BuildRoleOptions();
-        LoadCommand = GuardedCommand(ct => LoadAsync(ct));
-        CreateCommand = GuardedCommand(ct => CreateAsync(ct), () => CanEdit);
-        _saveProfileCommand = GuardedCommand(ct => SaveProfileAsync(ct), () => CanEdit && HasSelection);
-        SaveProfileCommand = _saveProfileCommand;
-        _changeRoleCommand = GuardedCommand(ct => ChangeRoleAsync(ct),
-            () => CanEdit && HasSelection && Selected is { Disabled: false });
-        ChangeRoleCommand = _changeRoleCommand;
-        _resetPasswordCommand = GuardedCommand(ct => ResetPasswordAsync(ct), () => CanEdit && HasSelection);
-        ResetPasswordCommand = _resetPasswordCommand;
-        _disableCommand = GuardedCommand(ct => DisableAsync(ct),
-            () => CanEdit && HasSelection && Selected is { Disabled: false });
-        DisableCommand = _disableCommand;
-        _reactivateCommand = GuardedCommand(ct => ReactivateAsync(ct),
-            () => CanEdit && HasSelection && Selected is { Disabled: true });
-        ReactivateCommand = _reactivateCommand;
-        _revokeSessionsCommand = GuardedCommand(ct => RevokeSessionsAsync(ct), () => CanEdit && HasSelection);
-        RevokeSessionsCommand = _revokeSessionsCommand;
-        _loadHistoryCommand = GuardedCommand(ct => LoadHistoryAsync(append: false, ct), () => CanEdit && HasSelection);
-        LoadHistoryCommand = _loadHistoryCommand;
-        _loadMoreHistoryCommand = GuardedCommand(ct => LoadHistoryAsync(append: true, ct),
-            () => CanEdit && HasSelection && HistoryHasMore);
-        LoadMoreHistoryCommand = _loadMoreHistoryCommand;
-        CancelActionsCommand = GuardedCommand(_ =>
+        IAsyncRelayCommand Command(Func<CancellationToken, Task> run, Func<bool> enabled,
+            Func<bool>? discardsEdits = null)
+        {
+            bool Available() => !IsBusy && enabled();
+            var command = CreateGuardedAsyncCommand(errors, async ct =>
+            {
+                if (!Available())
+                {
+                    return;
+                }
+
+                using IDisposable busy = BeginBusy();
+                if (discardsEdits?.Invoke() == true && !await ConfirmSensitiveAsync(
+                    "تعديلات غير محفوظة", $"ستُلغى التعديلات الأخرى على حساب {SelectedAccountLabel} عند نجاح العملية. هل تريد المتابعة؟",
+                    "متابعة", ct).ConfigureAwait(true))
+                {
+                    return;
+                }
+
+                await run(ct).ConfigureAwait(true);
+            }, Available);
+            _commands.Add(command);
+            return command;
+        }
+
+        bool CanAct() => CanEdit && HasSelection;
+        LoadCommand = Command(LoadAsync, () => true, () => HasAccountEdits);
+        CreateCommand = Command(CreateAsync, () => CanEdit, () => HasAccountEdits);
+        SaveProfileCommand = Command(SaveProfileAsync, CanAct, () => RoleEdited || PasswordEdited);
+        ChangeRoleCommand = Command(ChangeRoleAsync, () => CanEdit && SelectedIsEnabled,
+            () => ProfileEdited || PasswordEdited);
+        ResetPasswordCommand = Command(ResetPasswordAsync, CanAct, () => ProfileEdited || RoleEdited);
+        DisableCommand = Command(DisableAsync, () => CanDisable, () => HasAccountEdits);
+        ReactivateCommand = Command(ReactivateAsync, () => CanEdit && SelectedIsDisabled,
+            () => ProfileEdited || PasswordEdited);
+        RevokeSessionsCommand = Command(RevokeSessionsAsync, CanAct, () => HasAccountEdits);
+        LoadHistoryCommand = Command(ct => LoadHistoryAsync(false, ct), CanAct);
+        LoadMoreHistoryCommand = Command(ct => LoadHistoryAsync(true, ct), () => CanAct() && HistoryHasMore);
+        CancelActionsCommand = Command(_ =>
         {
             CancelActions();
             return Task.CompletedTask;
-        });
+        }, CanAct);
     }
 
     public ICommand LoadCommand { get; }
@@ -187,6 +201,7 @@ public sealed class UsersAdminViewModel : PageViewModel, IPageActivation
             OnPropertyChanged(nameof(SelectedAccountLabel));
             OnPropertyChanged(nameof(SelectedIsDisabled));
             OnPropertyChanged(nameof(SelectedIsEnabled));
+            OnPropertyChanged(nameof(CanDisable));
             if (value is not null)
             {
                 EditFullName = value.FullName;
@@ -208,6 +223,40 @@ public sealed class UsersAdminViewModel : PageViewModel, IPageActivation
     public bool HasSelection => Selected is not null;
     public bool SelectedIsDisabled => Selected is { Disabled: true };
     public bool SelectedIsEnabled => Selected is { Disabled: false };
+
+    public bool CanDisable => CanEdit && SelectedIsEnabled && Selected!.Id != CurrentUserId();
+    public bool IsIdle => !IsBusy;
+    private bool ProfileEdited => Selected is { } row && (EditFullName != row.FullName
+        || EditUserName != row.Name || EditEmail != (row.Email ?? string.Empty));
+    private bool RoleEdited => Selected is { } row && SelectedRole != (row.Disabled ? null : row.Role);
+    private bool PasswordEdited => ResetPassword.Length > 0;
+    public bool HasAccountEdits => ProfileEdited || RoleEdited || PasswordEdited;
+    public bool CanBrowse => !HasAccountEdits;
+
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        switch (e.PropertyName)
+        {
+            case nameof(IsBusy):
+                OnPropertyChanged(nameof(IsIdle));
+                RefreshCommands();
+                break;
+            case nameof(Selected) or nameof(EditFullName) or nameof(EditUserName) or nameof(EditEmail)
+                or nameof(SelectedRole) or nameof(ResetPassword):
+                OnPropertyChanged(nameof(HasAccountEdits));
+                OnPropertyChanged(nameof(CanBrowse));
+                UpdateDirtyState();
+                break;
+            case nameof(NewFullName) or nameof(NewUserName) or nameof(NewEmail)
+                or nameof(NewRole) or nameof(NewPassword):
+                UpdateDirtyState();
+                break;
+        }
+    }
+
+    private void UpdateDirtyState() => IsDirty = HasAccountEdits || NewFullName.Length > 0
+        || NewUserName.Length > 0 || NewEmail.Length > 0 || NewRole is not null || NewPassword.Length > 0;
 
     /// <summary>The selected account named the way confirmations address it.</summary>
     public string SelectedAccountLabel => Selected is null
@@ -274,33 +323,39 @@ public sealed class UsersAdminViewModel : PageViewModel, IPageActivation
         {
             if (SetProperty(ref _historyHasMore, value))
             {
-                _loadMoreHistoryCommand.NotifyCanExecuteChanged();
+                RefreshCommands();
             }
         }
     }
 
     private int _historyPage;
 
-    public Task ActivateAsync(CancellationToken ct = default) => LoadAsync(ct);
+    public Task ActivateAsync(CancellationToken ct = default) =>
+        IsBusy || IsDirty ? Task.CompletedTask : LoadAsync(ct);
 
-    public async Task LoadAsync(CancellationToken ct = default)
+    public Task LoadAsync(CancellationToken ct = default) => ReloadAsync(ct);
+
+    private async Task<bool> ReloadAsync(CancellationToken ct)
     {
         using IDisposable busy = BeginBusy();
         try
         {
-            RefreshRoleLabels();
             long? selectedId = Selected?.Id;
             IReadOnlyList<UserAdminDto> accounts = await _directory.ListAsync(ct).ConfigureAwait(true);
+            RefreshRoleLabels();
             _allRows = accounts.Select(ToRow).ToArray();
             ApplyFilter();
             if (selectedId is { } id)
             {
                 Selected = Users.FirstOrDefault(row => row.Id == id);
+                CancelActions();
             }
+            return true;
         }
         catch (Exception ex)
         {
             ReportError(ex);
+            return false;
         }
     }
 
@@ -505,7 +560,7 @@ public sealed class UsersAdminViewModel : PageViewModel, IPageActivation
 
     public async Task DisableAsync(CancellationToken ct = default)
     {
-        if (_service is null || _prompts is null || Selected is null)
+        if (_service is null || _prompts is null || Selected is null || !CanDisable)
         {
             return;
         }
@@ -705,7 +760,16 @@ public sealed class UsersAdminViewModel : PageViewModel, IPageActivation
             ? label
             : Roles.Labels.TryGetValue(slug, out string? fallback) ? fallback : slug;
 
-    private void RefreshRoleLabels() => RoleOptions = BuildRoleOptions();
+    private void RefreshRoleLabels()
+    {
+        var options = BuildRoleOptions();
+        if (!RoleOptions.SequenceEqual(options))
+        {
+            string? draftRole = NewRole;
+            RoleOptions = options;
+            NewRole = draftRole;
+        }
+    }
 
     private UserAccountRow ToRow(UserAdminDto dto) => new(dto, RoleLabelFor(dto.Role));
 
@@ -844,19 +908,22 @@ public sealed class UsersAdminViewModel : PageViewModel, IPageActivation
 
     private async Task OnRevisionConflictAsync(CancellationToken ct)
     {
-        // The account changed since it was loaded: never overwrite newer data.
-        // Show the reload prompt, then refresh before any further edit.
-        string message = "تم تغيير بيانات هذا الحساب منذ تحميله. أُعيد تحميل القائمة بأحدث البيانات؛ راجعها ثم حاول مجدداً.";
+        if (!await ConfirmSensitiveAsync("تغيّرت بيانات الحساب",
+            "عدّل مستخدم آخر هذا الحساب. هل تريد إلغاء تعديلاتك وتحميل أحدث البيانات؟",
+            "إعادة التحميل", ct).ConfigureAwait(true) || !await ReloadAsync(ct).ConfigureAwait(true))
+        {
+            return;
+        }
+
+        const string message = "أُعيد تحميل القائمة بأحدث البيانات. راجعها ثم حاول مجدداً.";
         if (_messages is not null)
         {
             _messages.Toast(message, MessageSeverity.Warning);
         }
         else
         {
-            _prompts?.Toast(message, isError: true);
+            _prompts?.Toast(message);
         }
-
-        await LoadAsync(ct).ConfigureAwait(true);
     }
 
     private static bool IsRevisionConflict(Exception ex) =>
@@ -907,13 +974,9 @@ public sealed class UsersAdminViewModel : PageViewModel, IPageActivation
 
     private void RefreshCommands()
     {
-        _saveProfileCommand.NotifyCanExecuteChanged();
-        _changeRoleCommand.NotifyCanExecuteChanged();
-        _resetPasswordCommand.NotifyCanExecuteChanged();
-        _disableCommand.NotifyCanExecuteChanged();
-        _reactivateCommand.NotifyCanExecuteChanged();
-        _revokeSessionsCommand.NotifyCanExecuteChanged();
-        _loadHistoryCommand.NotifyCanExecuteChanged();
-        _loadMoreHistoryCommand.NotifyCanExecuteChanged();
+        foreach (var command in _commands)
+        {
+            command.NotifyCanExecuteChanged();
+        }
     }
 }

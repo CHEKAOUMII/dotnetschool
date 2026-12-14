@@ -384,7 +384,7 @@ public static class GradeStoreEndpoints
         if (request.ConfirmedCorrection is null
             || string.IsNullOrWhiteSpace(request.ConfirmedCorrection.Reason))
         {
-            return BadRequest(
+            return EndpointRequestHelpers.BadRequest(
                 httpContext,
                 "CORRECTION_CONFIRMATION_REQUIRED",
                 "A confirmed correction envelope with a reason is required.");
@@ -490,7 +490,7 @@ public static class GradeStoreEndpoints
         if (request.ConfirmedCorrection is null
             || string.IsNullOrWhiteSpace(request.ConfirmedCorrection.Reason))
         {
-            return BadRequest(
+            return EndpointRequestHelpers.BadRequest(
                 httpContext,
                 "CORRECTION_CONFIRMATION_REQUIRED",
                 "A confirmed correction envelope with a reason is required.");
@@ -672,7 +672,4 @@ public static class GradeStoreEndpoints
 
     private static IResult NotFound(HttpContext httpContext, string code, string message) =>
         Results.NotFound(new ApiErrorResponse(code, message, "NotFound", httpContext.TraceIdentifier));
-
-    private static IResult BadRequest(HttpContext httpContext, string code, string message) =>
-        Results.BadRequest(new ApiErrorResponse(code, message, "Validation", httpContext.TraceIdentifier));
 }

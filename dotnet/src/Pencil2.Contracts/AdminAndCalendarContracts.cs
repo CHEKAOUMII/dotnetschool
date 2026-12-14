@@ -1,6 +1,5 @@
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.StageRules;
-using Pencil2.Domain.Grading;
 
 namespace Pencil2.Contracts;
 

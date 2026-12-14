@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Net.Http.Json;
 using System.Text;
-using System.Text.Json;
 using Pencil2.Application.Staff;
 
 namespace Pencil2.Contracts.Client;
@@ -113,13 +112,11 @@ public sealed class StaffOperationsClient : IStaffOperationsClient, IDisposable
     public const string StaffMinutesPageId = "staff-minutes";
     public const string PerformancePageId = "tracking-teachers-performance";
 
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-
     private readonly HttpClient _httpClient;
-    private readonly object _scopeSync = new();
+    private readonly Lock _scopeSync = new();
     private string? _activeCycleCode;
     private string? _selectedSchoolYear;
-    private long _lastObservedConfigVersion;
+    private readonly ConfigVersionTracker _configVersions = new();
 
     public StaffOperationsClient(HttpClient httpClient)
     {
@@ -381,14 +378,10 @@ public sealed class StaffOperationsClient : IStaffOperationsClient, IDisposable
         ObserveConfigVersion(response);
         if (!response.IsSuccessStatusCode)
         {
-            throw await CreateApiExceptionAsync(response, ct).ConfigureAwait(false);
+            throw await Pencil2ClientHttp.CreateApiExceptionAsync(response, ct).ConfigureAwait(false);
         }
 
-        TResponse? result = await response.Content.ReadFromJsonAsync<TResponse>(JsonOptions, ct).ConfigureAwait(false);
-        return result ?? throw new Pencil2ApiException(
-            response.StatusCode,
-            "EMPTY_RESPONSE",
-            "Server returned an empty JSON response.");
+        return await Pencil2ClientHttp.ReadJsonAsync<TResponse>(response, ct).ConfigureAwait(false);
     }
 
     private HttpRequestMessage CreateRequest(
@@ -398,59 +391,25 @@ public sealed class StaffOperationsClient : IStaffOperationsClient, IDisposable
         string? operationId)
     {
         HttpRequestMessage request = new(method, new Uri(relativePath.TrimStart('/'), UriKind.Relative));
-        AttachOptionalHeader(request, Pencil2HttpHeaders.SessionToken, SessionToken);
+        Pencil2ClientHttp.AttachOptionalHeader(request, Pencil2HttpHeaders.SessionToken, SessionToken);
         lock (_scopeSync)
         {
-            AttachOptionalHeader(request, Pencil2HttpHeaders.CycleCode, _activeCycleCode);
-            AttachOptionalHeader(request, Pencil2HttpHeaders.SchoolYear, _selectedSchoolYear);
+            Pencil2ClientHttp.AttachOptionalHeader(request, Pencil2HttpHeaders.CycleCode, _activeCycleCode);
+            Pencil2ClientHttp.AttachOptionalHeader(request, Pencil2HttpHeaders.SchoolYear, _selectedSchoolYear);
         }
 
-        AttachOptionalHeader(request, Pencil2HttpHeaders.AppVersion, AppVersion);
-        AttachOptionalHeader(request, Pencil2HttpHeaders.OperationId, operationId);
+        Pencil2ClientHttp.AttachOptionalHeader(request, Pencil2HttpHeaders.AppVersion, AppVersion);
+        Pencil2ClientHttp.AttachOptionalHeader(request, Pencil2HttpHeaders.OperationId, operationId);
         if (body is not null)
         {
-            request.Content = JsonContent.Create(body, options: JsonOptions);
+            request.Content = JsonContent.Create(body, options: Pencil2ClientHttp.JsonOptions);
         }
 
         return request;
     }
 
-    private void ObserveConfigVersion(HttpResponseMessage response)
-    {
-        if (!response.Headers.TryGetValues(Pencil2HttpHeaders.ConfigVersion, out IEnumerable<string>? values))
-        {
-            return;
-        }
-
-        foreach (string rawValue in values)
-        {
-            if (!long.TryParse(rawValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out long version))
-            {
-                continue;
-            }
-
-            bool updated = false;
-            while (true)
-            {
-                long observed = Volatile.Read(ref _lastObservedConfigVersion);
-                if (version <= observed)
-                {
-                    break;
-                }
-
-                if (Interlocked.CompareExchange(ref _lastObservedConfigVersion, version, observed) == observed)
-                {
-                    updated = true;
-                    break;
-                }
-            }
-
-            if (updated)
-            {
-                ConfigVersionChanged?.Invoke(version);
-            }
-        }
-    }
+    private void ObserveConfigVersion(HttpResponseMessage response) =>
+        _configVersions.Observe(response, version => ConfigVersionChanged?.Invoke(version));
 
     private static void AppendOptionalQuery(StringBuilder builder, string key, string? value)
     {
@@ -458,49 +417,5 @@ public sealed class StaffOperationsClient : IStaffOperationsClient, IDisposable
         {
             builder.Append('&').Append(key).Append('=').Append(Uri.EscapeDataString(value.Trim()));
         }
-    }
-
-    private static void AttachOptionalHeader(HttpRequestMessage request, string name, string? value)
-    {
-        if (!string.IsNullOrWhiteSpace(value))
-        {
-            request.Headers.TryAddWithoutValidation(name, value.Trim());
-        }
-    }
-
-    private static async Task<Pencil2ApiException> CreateApiExceptionAsync(
-        HttpResponseMessage response,
-        CancellationToken ct)
-    {
-        string rawBody = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-        string fallbackCode = "HTTP_" + ((int)response.StatusCode).ToString(CultureInfo.InvariantCulture);
-        string fallbackMessage = $"API request failed with status {(int)response.StatusCode}.";
-        if (!string.IsNullOrWhiteSpace(rawBody))
-        {
-            try
-            {
-                ApiErrorResponse? apiError = JsonSerializer.Deserialize<ApiErrorResponse>(rawBody, JsonOptions);
-                if (apiError is not null
-                    && (!string.IsNullOrWhiteSpace(apiError.Code) || !string.IsNullOrWhiteSpace(apiError.Message)))
-                {
-                    string code = string.IsNullOrWhiteSpace(apiError.Code) ? fallbackCode : apiError.Code;
-                    string message = (int)response.StatusCode >= 500 || string.IsNullOrWhiteSpace(apiError.Message)
-                        ? fallbackMessage
-                        : apiError.Message;
-                    return new Pencil2ApiException(
-                        response.StatusCode,
-                        code,
-                        message,
-                        apiError.FailureKind,
-                        apiError.TraceId);
-                }
-            }
-            catch (JsonException)
-            {
-                // Reverse proxies can return arbitrary content instead of a structured API error.
-            }
-        }
-
-        return new Pencil2ApiException(response.StatusCode, fallbackCode, fallbackMessage);
     }
 }

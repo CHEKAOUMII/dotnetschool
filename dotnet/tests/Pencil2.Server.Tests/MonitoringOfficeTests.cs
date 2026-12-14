@@ -122,16 +122,17 @@ public sealed class MonitoringOfficeTests(Phase2PostgreSqlAcceptanceFixture fixt
                 };
             }).Build();
         await connection.StartAsync(timeout.Token);
+        using var poll = new PeriodicTimer(TimeSpan.FromMilliseconds(20));
         while (performance.Read().OfficeConnections == 0)
         {
-            await Task.Delay(20, timeout.Token);
+            await poll.WaitForNextTickAsync(timeout.Token);
         }
         Assert.Equal(1, performance.Read().OfficeConnections);
         Assert.Equal(0, performance.Read().InFlight);
         await connection.StopAsync(timeout.Token);
         while (performance.Read().OfficeConnections != 0)
         {
-            await Task.Delay(20, timeout.Token);
+            await poll.WaitForNextTickAsync(timeout.Token);
         }
         Assert.Equal(before.RequestCount, performance.Read().RequestCount);
     }

@@ -3,7 +3,6 @@ using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Pencil2.Application.Auth;
-using Pencil2.Application.Grades;
 using Pencil2.Application.Grading;
 using Pencil2.Application.Teachers;
 using Pencil2.Contracts;
@@ -48,7 +47,7 @@ public static partial class AcademicFacadesEndpoints
         IDbContextFactory<Pencil2DbContext> dbFactory,
         CancellationToken ct)
     {
-        ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
+        ServerRequestContext requestContext = EndpointRequestHelpers.RequireActiveContext(requestContextAccessor);
         ServerPageAccessGuard.RequirePageAccess(
             requestContext.Session.Role,
             "teachers-list");
@@ -57,7 +56,7 @@ public static partial class AcademicFacadesEndpoints
         string? resolvedSchoolYear = ResolveSchoolYear(schoolYear, requestContext);
         if (string.IsNullOrWhiteSpace(resolvedSchoolYear))
         {
-            return BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "The schoolYear query parameter is required.");
+            return EndpointRequestHelpers.BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "The schoolYear query parameter is required.");
         }
 
         int resolvedPage = Math.Max(1, page ?? 1);
@@ -164,7 +163,7 @@ public static partial class AcademicFacadesEndpoints
         IDbContextFactory<Pencil2DbContext> dbFactory,
         CancellationToken ct)
     {
-        ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
+        ServerRequestContext requestContext = EndpointRequestHelpers.RequireActiveContext(requestContextAccessor);
         ServerPageAccessGuard.RequirePageAccess(
             requestContext.Session.Role,
             "staff-attendance");
@@ -173,7 +172,7 @@ public static partial class AcademicFacadesEndpoints
         string? resolvedSchoolYear = ResolveSchoolYear(schoolYear, requestContext);
         if (string.IsNullOrWhiteSpace(resolvedSchoolYear))
         {
-            return BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "The schoolYear query parameter is required.");
+            return EndpointRequestHelpers.BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "The schoolYear query parameter is required.");
         }
 
         if (string.IsNullOrWhiteSpace(date)
@@ -184,7 +183,7 @@ public static partial class AcademicFacadesEndpoints
                 DateTimeStyles.None,
                 out DateOnly attendanceDate))
         {
-            return BadRequest(httpContext, "INVALID_DATE", "The date query parameter must be formatted as yyyy-MM-dd.");
+            return EndpointRequestHelpers.BadRequest(httpContext, "INVALID_DATE", "The date query parameter must be formatted as yyyy-MM-dd.");
         }
 
         await using Pencil2DbContext db = await dbFactory.CreateDbContextAsync(ct).ConfigureAwait(false);
@@ -287,7 +286,7 @@ public static partial class AcademicFacadesEndpoints
         IDbContextFactory<Pencil2DbContext> dbFactory,
         CancellationToken ct)
     {
-        ServerRequestContext requestContext = RequireActiveContext(requestContextAccessor);
+        ServerRequestContext requestContext = EndpointRequestHelpers.RequireActiveContext(requestContextAccessor);
         ServerPageAccessGuard.RequirePageAccess(
             requestContext.Session.Role,
             "grades-sheets");
@@ -296,18 +295,18 @@ public static partial class AcademicFacadesEndpoints
         string? resolvedSchoolYear = ResolveSchoolYear(schoolYear, requestContext);
         if (string.IsNullOrWhiteSpace(resolvedSchoolYear))
         {
-            return BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "The schoolYear query parameter is required.");
+            return EndpointRequestHelpers.BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "The schoolYear query parameter is required.");
         }
 
         if (string.IsNullOrWhiteSpace(section))
         {
-            return BadRequest(httpContext, "SECTION_REQUIRED", "The section query parameter is required.");
+            return EndpointRequestHelpers.BadRequest(httpContext, "SECTION_REQUIRED", "The section query parameter is required.");
         }
 
         int resolvedSemester = semester ?? 1;
         if (resolvedSemester is not (1 or 2))
         {
-            return BadRequest(httpContext, "INVALID_SEMESTER", "The semester query parameter must be 1 or 2.");
+            return EndpointRequestHelpers.BadRequest(httpContext, "INVALID_SEMESTER", "The semester query parameter must be 1 or 2.");
         }
 
         GradesSheetOverviewResponse sheet = await LoadGradeSheetAsync(
@@ -404,22 +403,6 @@ public static partial class AcademicFacadesEndpoints
             .Replace("%", "\\%", StringComparison.Ordinal)
             .Replace("_", "\\_", StringComparison.Ordinal);
 
-    private static ServerRequestContext RequireActiveContext(ServerRequestContextAccessor accessor)
-    {
-        ServerRequestContext? context = accessor.Current;
-        if (context is null)
-        {
-            throw new AuthorizationException(AuthorizationErrorCodes.AuthRequired, "Authentication is required.");
-        }
-
-        if (string.IsNullOrWhiteSpace(context.ActiveCycleCode))
-        {
-            throw new AuthorizationException(AuthorizationErrorCodes.CycleRequired, "An active education cycle is required.");
-        }
-
-        return context;
-    }
-
     private static string? ResolveSchoolYear(string? requestedSchoolYear, ServerRequestContext requestContext)
     {
         string? sessionYear = string.IsNullOrWhiteSpace(requestContext.SelectedSchoolYear)
@@ -439,7 +422,4 @@ public static partial class AcademicFacadesEndpoints
 
         return explicitYear ?? sessionYear;
     }
-
-    private static IResult BadRequest(HttpContext httpContext, string code, string message) =>
-        Results.BadRequest(new ApiErrorResponse(code, message, "Validation", httpContext.TraceIdentifier));
 }

@@ -299,11 +299,12 @@ public sealed class MonitoringDetailsTests
     [Fact]
     public async Task SecondReadReportsCpuOnlyAsRealBoundedAverageAndCallerCancellationPropagates()
     {
-        MonitoringDetailsReader reader = CreateReader(clock: TimeProvider.System);
+        var clock = new FixedClock();
+        MonitoringDetailsReader reader = CreateReader(clock: clock);
 
         MonitoringDetails first = await reader.ReadAsync();
         Assert.Null(first.CpuPercent);
-        await Task.Delay(25);
+        clock.UtcNow = Now.AddMilliseconds(25);
         MonitoringDetails second = await reader.ReadAsync();
         if (second.CpuPercent is not null)
         {
@@ -331,7 +332,8 @@ public sealed class MonitoringDetailsTests
 
     private sealed class FixedClock : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => Now;
+        public DateTimeOffset UtcNow { get; set; } = Now;
+        public override DateTimeOffset GetUtcNow() => UtcNow;
     }
 
     private sealed class TestDbFactory(DbContextOptions<Pencil2DbContext> options)

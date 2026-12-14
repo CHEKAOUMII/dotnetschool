@@ -14,7 +14,7 @@ namespace Pencil2.Server.Monitoring;
 /// </summary>
 public sealed class BackgroundJobMetrics(TimeProvider? clock = null)
 {
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private readonly TimeProvider _clock = clock ?? TimeProvider.System;
 
     private string _status = "unknown";

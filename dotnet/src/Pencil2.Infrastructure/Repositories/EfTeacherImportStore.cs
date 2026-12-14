@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Pencil2.Application.Students;
 using Pencil2.Application.Teachers;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Teachers;
@@ -41,7 +40,7 @@ public sealed class EfTeacherImportStore : ITeacherImportStore
         ArgumentNullException.ThrowIfNull(teacher);
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
-        await RefuseArchivedTeacherAsync(context, teacher.SchoolYear, teacher.Ppr, exceptId: 0, ct).ConfigureAwait(false);
+        await CheckPprAsync(context, teacher, exceptId: 0, ct).ConfigureAwait(false);
         context.Teachers.Add(teacher);
         await context.SaveChangesAsync(ct).ConfigureAwait(false);
         return teacher.Id;
@@ -52,14 +51,10 @@ public sealed class EfTeacherImportStore : ITeacherImportStore
         ArgumentNullException.ThrowIfNull(teacher);
         await using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
-        Teacher? stored = await context.Teachers.AsNoTracking()
-            .FirstOrDefaultAsync(row => row.Id == teacher.Id, ct).ConfigureAwait(false);
-        if (stored?.ArchivedAt is DateTime archivedAt)
-        {
-            throw RosterArchiveException.ForTeacher(stored.Id, stored.Ppr, archivedAt);
-        }
-
-        await RefuseArchivedTeacherAsync(context, teacher.SchoolYear, teacher.Ppr, teacher.Id, ct).ConfigureAwait(false);
+        TeacherArchiveCheck? stored = await TeacherArchiveCheck.ById(context, teacher.Id)
+            .FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        stored?.ThrowIfArchived();
+        await CheckPprAsync(context, teacher, teacher.Id, ct).ConfigureAwait(false);
         context.Teachers.Update(teacher);
         await context.SaveChangesAsync(ct).ConfigureAwait(false);
     }
@@ -201,21 +196,12 @@ public sealed class EfTeacherImportStore : ITeacherImportStore
         existing.NormalizerVersion = LookupNormalizer.Version;
     }
 
-    private static async Task RefuseArchivedTeacherAsync(
-        Pencil2DbContext context, string schoolYear, string? ppr, int exceptId, CancellationToken ct)
+    private static async Task CheckPprAsync(Pencil2DbContext context, Teacher teacher, int exceptId, CancellationToken ct)
     {
-        if (string.IsNullOrWhiteSpace(ppr))
+        if (TeacherArchiveCheck.ByPpr(context, teacher, exceptId) is { } query)
         {
-            return;
-        }
-
-        string normalized = ppr.Trim();
-        Teacher? holder = await context.Teachers.AsNoTracking().FirstOrDefaultAsync(
-            row => row.SchoolYear == schoolYear && row.Ppr == normalized && row.Id != exceptId && row.ArchivedAt != null,
-            ct).ConfigureAwait(false);
-        if (holder?.ArchivedAt is DateTime archivedAt)
-        {
-            throw RosterArchiveException.ForTeacher(holder.Id, holder.Ppr, archivedAt);
+            TeacherArchiveCheck? holder = await query.FirstOrDefaultAsync(ct).ConfigureAwait(false);
+            holder?.ThrowIfArchived();
         }
     }
 

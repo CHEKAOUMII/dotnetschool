@@ -118,8 +118,11 @@ public sealed class MonitoringAcceptanceTests(Pencil2ServerTestFactory factory)
         using HttpResponseMessage me = await http.GetAsync("/api/v1/auth/me");
         Assert.Equal(HttpStatusCode.OK, me.StatusCode);
         foreach (string path in new[] { "/monitor/", "/monitor/dashboard.js", "/monitor/snapshot", "/monitor/export",
+            "/monitor/pulse-history.js", "/monitor/pulse-shell.css", "/monitor/pulse-activity.js",
+            "/monitor/pulse-recovery.js", "/monitor/pulse-resources.js", "/monitor/pulse-history.css",
+            "/monitor/pulse-resources.css", "/monitor/pulse-activity.css", "/monitor/pulse-recovery.css",
             "/monitor/details", "/monitor/performance", "/monitor/history?minutes=60", "/monitor/offices", "/monitor/incidents",
-            "/monitor/recovery", "/monitor/jobs", "/monitor/releases" })
+            "/monitor/recovery", "/monitor/jobs", "/monitor/releases", "/monitor/insights" })
         {
             using HttpResponseMessage response = await http.GetAsync(path);
             Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
@@ -163,6 +166,8 @@ public sealed class MonitoringAcceptanceTests(Pencil2ServerTestFactory factory)
         using HttpClient http = host.CreateClient();
         await LoginTechnicalAsync(http);
         foreach (string path in new[] { "login", "login.js", "styles.css", "", "dashboard.js",
+            "pulse-history.js", "pulse-shell.css", "pulse-activity.js", "pulse-recovery.js", "pulse-resources.js",
+            "pulse-history.css", "pulse-resources.css", "pulse-activity.css", "pulse-recovery.css",
             "regular.ttf", "semibold.ttf", "OFL.txt" })
         {
             using HttpResponseMessage page = await http.GetAsync("/monitor/" + path);
@@ -302,7 +307,7 @@ public sealed class MonitoringAcceptanceTests(Pencil2ServerTestFactory factory)
         await LoginTechnicalAsync(http);
         var before = await http.GetFromJsonAsync<JsonElement>("/monitor/performance");
         foreach (string path in new[] { "/monitor/details", "/monitor/history?minutes=60", "/monitor/offices", "/monitor/incidents",
-            "/monitor/recovery", "/monitor/jobs", "/monitor/releases", "/monitor/performance" })
+            "/monitor/recovery", "/monitor/jobs", "/monitor/releases", "/monitor/insights", "/monitor/performance" })
         {
             using HttpResponseMessage response = await http.GetAsync(path);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -324,6 +329,14 @@ public sealed class MonitoringAcceptanceTests(Pencil2ServerTestFactory factory)
             {
                 Assert.Equal(before.GetProperty("requestCount").GetInt64(), root.GetProperty("requestCount").GetInt64());
                 Assert.Equal(JsonValueKind.Array, root.GetProperty("modules").ValueKind);
+            }
+            else if (path == "/monitor/insights")
+            {
+                foreach (string field in new[] { "queries", "tables", "plans", "locks", "transactions" })
+                {
+                    Assert.Equal(JsonValueKind.Null, root.GetProperty(field).ValueKind);
+                }
+                Assert.Empty(root.GetProperty("apm").GetProperty("modules").EnumerateArray());
             }
             else if (path == "/monitor/incidents")
             {
@@ -358,7 +371,7 @@ public sealed class MonitoringAcceptanceTests(Pencil2ServerTestFactory factory)
         using var logout = await http.PostAsync("/monitor/logout", null);
         Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
         foreach (string path in new[] { "/monitor/details", "/monitor/performance", "/monitor/history", "/monitor/offices", "/monitor/incidents",
-            "/monitor/recovery", "/monitor/jobs", "/monitor/releases" })
+            "/monitor/recovery", "/monitor/jobs", "/monitor/releases", "/monitor/insights" })
         {
             using var response = await http.GetAsync(path);
             Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);

@@ -1,16 +1,13 @@
 // Composition-root glue: session -> actor/cycle/audit-user adapters and the
 // prompts adapter that view-models use (IUserPrompts over IMessageService).
-using Pencil2.App.Navigation;
 using Pencil2.App.Students;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Students;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
 using Pencil2.Domain.Students;
-using Pencil2.Infrastructure.Repositories;
 
 using Pencil2.Application.Calendar;
-using Pencil2.Application.SettingsMin;
 using Pencil2.App.Services.Pilot;
 using Pencil2.Domain.Calendar;
 using Serilog;
@@ -30,6 +27,9 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
         (CycleCodes.Primary, "الابتدائي", "preview"),
     ];
 
+    private static readonly string[] CycleCodesByDisplayOrder = Catalog.Select(c => c.Code).ToArray();
+    private static readonly string? DefaultCycle = Catalog.FirstOrDefault(c => c.Capability == "supported").Code;
+
     internal static string? GetCycleLabel(string? cycleCode) => Catalog
         .FirstOrDefault(cycle => string.Equals(cycle.Code, cycleCode, StringComparison.OrdinalIgnoreCase)).Label;
 
@@ -42,7 +42,7 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
     private readonly PilotSessionState? _pilotSession;
 
     private IReadOnlyList<string> _allowed = [];
-    private readonly object _destinationSync = new();
+    private readonly Lock _destinationSync = new();
     private SessionDestination _destination;
     private long _contextGeneration;
     // Serializes combined destination switches so a late completion can never
@@ -103,8 +103,8 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
         _ = _session.Current ?? throw new InvalidOperationException("No signed-in user.");
         // ADR 0004: every stored role may select every supported education cycle;
         // there are no per-account cycle assignments to load.
-        _allowed = Catalog.Select(c => c.Code).ToList();
-        string? activeCycle = _allowed.FirstOrDefault(c => Catalog.Any(k => k.Code == c && k.Capability == "supported"));
+        _allowed = CycleCodesByDisplayOrder;
+        string? activeCycle = DefaultCycle;
 
         string defaultYear = _pilotSession is { IsPilotMode: true }
             && !string.IsNullOrWhiteSpace(_pilotSession.DefaultSchoolYear)
@@ -129,20 +129,18 @@ public sealed class AppSession : IActorProvider, ICycleProvider, ISchoolYearProv
     /// Refreshes the catalog for the current identity. Per-account assignments
     /// are retired, so every stored role can select every supported cycle.
     /// </summary>
-    public void SyncPilotAllowedCycles(IReadOnlyList<string> allowedCycles)
+    public void RefreshCycleCatalog()
     {
         if (_session.Current is null)
         {
             return;
         }
 
-        _allowed = Catalog.Select(c => c.Code).ToList();
+        _allowed = CycleCodesByDisplayOrder;
         if (ActiveCycle is { } activeCycle && !_allowed.Contains(activeCycle))
         {
-            string? newCycle = _allowed.FirstOrDefault(cycle =>
-                Catalog.Any(option => option.Code == cycle && option.Capability == "supported"));
-            _pilotSession?.SyncDestination(newCycle, ActiveSchoolYear);
-            PublishDestination(new SessionDestination(ActiveSchoolYear, newCycle));
+            _pilotSession?.SyncDestination(DefaultCycle, ActiveSchoolYear);
+            PublishDestination(new SessionDestination(ActiveSchoolYear, DefaultCycle));
         }
     }
 

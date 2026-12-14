@@ -73,24 +73,9 @@ internal static class AccountPreflightRules
         "teacher", "admin-assistant", "viewer",
     ];
 
-    private static readonly HashSet<string> KnownCurrentRoleSet =
-        new(KnownCurrentRoles, StringComparer.Ordinal);
-
-    private static readonly HashSet<string> DirecteurInputs =
-        new(StringComparer.Ordinal) { "admin", "principal", "director", "staff", "directeur" };
-
-    private static readonly HashSet<string> RetiredPlaceholderRoles =
-        new(StringComparer.Ordinal) { "teacher", "admin-assistant", "viewer" };
-
     /// <summary>Maps one stored value (trimmed, case-folded) to its four-role slug, or null when unknown.</summary>
     internal static string? MapRole(string? role) =>
         Pencil2.Infrastructure.Importer.LegacyAccountRole.ConvertRole(role).Role;
-
-    internal static bool IsKnownCurrentRole(string? role)
-    {
-        string key = (role ?? string.Empty).Trim().ToLowerInvariant();
-        return KnownCurrentRoleSet.Contains(key);
-    }
 
     internal static (IReadOnlyList<string> Problems, IReadOnlyList<string> Warnings) Evaluate(
         AccountPreflightCounts counts)
@@ -203,10 +188,6 @@ internal static class AccountPreflightRules
 
     private static long CountOf(AccountPreflightCounts counts, string role) =>
         counts.UsersByCurrentRole.TryGetValue(role, out long value) ? value : 0;
-
-    internal static bool IsDirecteurInput(string normalizedRole) => DirecteurInputs.Contains(normalizedRole);
-
-    internal static bool IsRetiredPlaceholder(string normalizedRole) => RetiredPlaceholderRoles.Contains(normalizedRole);
 }
 
 /// <summary>

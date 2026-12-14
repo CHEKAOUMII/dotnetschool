@@ -1,4 +1,3 @@
-using System.IO;
 using System.Security.Cryptography;
 using System.Text.Json;
 using Pencil2.App.Services;
@@ -175,7 +174,7 @@ internal sealed class DraftSession<T>(
         CancelTimer();
         _timer = new();
         var remaining = _burst.Value.AddSeconds(10) - _edited;
-        _ = ScheduleAsync(TimeSpan.FromSeconds(Math.Clamp(remaining.TotalSeconds, 0, 2)), _timer.Token);
+        ScheduleAsync(TimeSpan.FromSeconds(Math.Clamp(remaining.TotalSeconds, 0, 2)), _timer.Token).LogFault(nameof(ScheduleAsync));
     }
 
     private async Task ScheduleAsync(TimeSpan delay, CancellationToken token)

@@ -7,7 +7,6 @@ using Microsoft.EntityFrameworkCore.Metadata;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 using NpgsqlTypes;
-using Pencil2.Domain.Common;
 using Pencil2.Infrastructure.Data;
 
 namespace Pencil2.Migrator;

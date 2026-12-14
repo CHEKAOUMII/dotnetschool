@@ -1,5 +1,4 @@
 using System.Data;
-using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.DependencyInjection.Extensions;
@@ -193,7 +192,6 @@ public static class TimetableRedistributionEndpoints
         HttpContext httpContext,
         TimetableGradeImpactRequest request,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IActorProvider actorProvider,
         IGradeStore gradeStore,
         IAcademicWriteGuard writeGuard,
@@ -203,7 +201,7 @@ public static class TimetableRedistributionEndpoints
 
         if (string.IsNullOrWhiteSpace(request.SchoolYear))
         {
-            return BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "The SchoolYear field is required.");
+            return EndpointRequestHelpers.BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "The SchoolYear field is required.");
         }
 
         if (!TryResolveScope(httpContext, requestContextAccessor, request.SchoolYear, out string cycleCode, out string resolvedYear, out IResult? scopeError))
@@ -231,14 +229,14 @@ public static class TimetableRedistributionEndpoints
 
         if (request.Candidates is null)
         {
-            return BadRequest(httpContext, "INVALID_INPUT", "Candidates list is required.");
+            return EndpointRequestHelpers.BadRequest(httpContext, "INVALID_INPUT", "Candidates list is required.");
         }
 
         for (int i = 0; i < request.Candidates.Count; i++)
         {
             if (string.IsNullOrWhiteSpace(request.Candidates[i].ClassName))
             {
-                return BadRequest(httpContext, "INVALID_INPUT", $"Candidates[{i}]: ClassName is required.");
+                return EndpointRequestHelpers.BadRequest(httpContext, "INVALID_INPUT", $"Candidates[{i}]: ClassName is required.");
             }
         }
 
@@ -300,7 +298,6 @@ public static class TimetableRedistributionEndpoints
         HttpContext httpContext,
         TimetableRedistributionSaveRequest request,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         ITimetableDataStore dataStore,
         IAcademicWriteGuard writeGuard,
         IActorProvider actorProvider,
@@ -314,7 +311,7 @@ public static class TimetableRedistributionEndpoints
 
         if (string.IsNullOrWhiteSpace(request.SchoolYear))
         {
-            return BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "The SchoolYear field is required.");
+            return EndpointRequestHelpers.BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "The SchoolYear field is required.");
         }
 
         if (!TryResolveScope(httpContext, requestContextAccessor, request.SchoolYear, out string cycleCode, out string resolvedYear, out IResult? scopeError))
@@ -338,7 +335,7 @@ public static class TimetableRedistributionEndpoints
 
         if (request.ConfirmedCorrection is not null && string.IsNullOrWhiteSpace(request.ConfirmedCorrection.Reason))
         {
-            return BadRequest(httpContext, "CORRECTION_REASON_REQUIRED", "A non-empty correction reason is required.");
+            return EndpointRequestHelpers.BadRequest(httpContext, "CORRECTION_REASON_REQUIRED", "A non-empty correction reason is required.");
         }
 
         if (request.GradeSyncIntents is { Count: > 0 })
@@ -536,7 +533,7 @@ public static class TimetableRedistributionEndpoints
         {
             cycleCode = string.Empty;
             schoolYear = string.Empty;
-            error = BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "The session school year (X-School-Year) is required.");
+            error = EndpointRequestHelpers.BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "The session school year (X-School-Year) is required.");
             return false;
         }
 
@@ -548,7 +545,7 @@ public static class TimetableRedistributionEndpoints
         {
             cycleCode = string.Empty;
             schoolYear = string.Empty;
-            error = BadRequest(
+            error = EndpointRequestHelpers.BadRequest(
                 httpContext,
                 "SESSION_SCHOOL_YEAR_MISMATCH",
                 "The requested school year must match the session school year.");
@@ -583,9 +580,6 @@ public static class TimetableRedistributionEndpoints
         !string.IsNullOrWhiteSpace(requestContext.OperationId)
             ? requestContext.OperationId
             : httpContext.Request.Headers[Pencil2HttpHeaders.OperationId].FirstOrDefault()?.Trim() ?? string.Empty;
-
-    private static IResult BadRequest(HttpContext httpContext, string code, string message) =>
-        Results.BadRequest(new ApiErrorResponse(code, message, "Validation", httpContext.TraceIdentifier));
 
     private static OtherCycleOccupancyDto ToDto(OtherCycleOccupancy occupancy) =>
         new(

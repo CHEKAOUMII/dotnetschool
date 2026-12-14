@@ -20,7 +20,7 @@ public sealed class PilotStudentProfileFullGateway : IDisposable
 {
     private readonly PilotSessionState _sessionState;
     private readonly PilotIdempotentOperationRunner _operations;
-    private readonly object _sync = new();
+    private readonly Lock _sync = new();
     private HttpClient? _httpClient;
     private StudentProfileFullHttpClient? _client;
     private Uri? _baseUri;

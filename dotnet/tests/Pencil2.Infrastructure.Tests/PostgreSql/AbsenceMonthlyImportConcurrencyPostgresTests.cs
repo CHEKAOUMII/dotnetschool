@@ -312,8 +312,8 @@ public sealed class AbsenceMonthlyImportConcurrencyPostgresTests
     /// </summary>
     private static async Task AssertBlockedAsync(Task task)
     {
-        Task winner = await Task.WhenAny(task, Task.Delay(TimeSpan.FromSeconds(1)));
-        Assert.NotSame(task, winner);
+        await Assert.ThrowsAsync<TimeoutException>(() => task.WaitAsync(TimeSpan.FromSeconds(1)));
+        Assert.False(task.IsCompleted);
     }
 
     private static async Task SeedAsync(PostgresTestEnvironment env)

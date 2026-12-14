@@ -6,9 +6,7 @@ using Pencil2.Application.Profile;
 using Pencil2.Contracts;
 using Pencil2.Contracts.Client;
 using Pencil2.Domain.Common;
-using Pencil2.Domain.Councils;
 using Pencil2.Domain.Profile;
-using Pencil2.Domain.Students;
 
 namespace Pencil2.App.Services.Pilot;
 
@@ -48,7 +46,7 @@ public sealed class PilotOrientationScreenGateway : IPilotOrientationScreenGatew
     private readonly PilotSessionState _sessionState;
     private readonly PilotIdempotentOperationRunner _operations;
     private readonly Func<Uri, HttpClient>? _httpClientFactory;
-    private readonly object _sync = new();
+    private readonly Lock _sync = new();
     private HttpClient? _httpClient;
     private OrientationScreenHttpClient? _client;
     private Uri? _baseUri;
@@ -265,10 +263,7 @@ public sealed class PilotOrientationScreenGateway : IPilotOrientationScreenGatew
 
             _httpClient?.Dispose();
             HttpClient httpClient = _httpClientFactory?.Invoke(baseUri) ?? CreateHttpClient(baseUri);
-            if (httpClient.BaseAddress is null)
-            {
-                httpClient.BaseAddress = baseUri;
-            }
+            httpClient.BaseAddress ??= baseUri;
 
             _httpClient = httpClient;
             _baseUri = baseUri;

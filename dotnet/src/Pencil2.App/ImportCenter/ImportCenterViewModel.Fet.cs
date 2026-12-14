@@ -1,7 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
-using System.IO;
 using System.Text.Json;
 using System.Windows.Data;
 using System.Windows.Input;
@@ -869,12 +868,6 @@ public sealed partial class ImportCenterViewModel
     internal void SetTeacherReviewForTesting(FetTeacherReview review)
     {
         _teacherReview = review;
-        NotifyFetMappingCommands();
-    }
-
-    internal void SetSectionReviewForTesting(FetSectionReview review)
-    {
-        _sectionReview = review;
         NotifyFetMappingCommands();
     }
 

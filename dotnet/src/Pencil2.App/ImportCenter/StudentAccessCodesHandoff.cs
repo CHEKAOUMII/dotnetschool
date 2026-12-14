@@ -93,7 +93,7 @@ public static class StudentAccessCodesAccess
 /// </summary>
 public sealed class StudentAccessCodesHandoffStore
 {
-    private readonly object _sync = new();
+    private readonly Lock _sync = new();
     private readonly Dictionary<Guid, StudentAccessCodesPayload> _pending = [];
 
     public void Put(Guid handoffId, StudentAccessCodesPayload payload)

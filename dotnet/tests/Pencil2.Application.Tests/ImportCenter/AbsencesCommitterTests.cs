@@ -315,7 +315,7 @@ public sealed class AbsencesCommitterTests
             UnmappableCodes: Array.Empty<string>(),
             CanCommit: true);
 
-        ImportCommitResult result = await committer.CommitAsync(validRows, review, Context);
+        await committer.CommitAsync(validRows, review, Context);
 
         Assert.Equal(3, repo.RecordedWrites.Count);
 

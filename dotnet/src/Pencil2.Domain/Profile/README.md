@@ -8,7 +8,7 @@ Student profile tab schemas, Arabic field-option catalogs, orientation error def
 
 - `[OrientationErrors.cs:OrientationSeverity]` — `public enum OrientationSeverity` (`Info`, `Warning`, `Error`).
 - `[OrientationErrors.cs:OrientationErrorDefinition]` — `public sealed record OrientationErrorDefinition(string Code, string Message, OrientationSeverity Severity, bool Retryable, string Classification, string Section, bool ExpectsDetails)`.
-- `[OrientationErrors.cs:OrientationErrors]` — `public static class OrientationErrors` exposing `MaxSkipReasons = 40`, `HardMaxSkipReasons = 80`, `UnknownMessage`, `InternalErrorCode`, `LockedSharedCodes`, `Shared`, `PageOnly`, `GetDefinition(string?)`, `IsShared(string?)`, and `IsPageOnly(string?)`.
+- `[OrientationErrors.cs:OrientationErrors]` — `public static class OrientationErrors` exposing `MaxSkipReasons = 40`, `UnknownMessage`, `InternalErrorCode`, `LockedSharedCodes`, `Shared`, and `PageOnly`.
 - `[OrientationErrors.cs:OrientationRecord]` — `public sealed record OrientationRecord(string StudentCode, string SchoolYear, string? OriginStream, string? TargetStream, double? Average, int? Rank)`.
 - `[OrientationErrors.cs:TransitionTypes]` — `public static class TransitionTypes` exposing `InterYear` (`"inter_year_progression"`), `IntraYear` (`"intra_year_reclassification"`), and `RealignableChildTables`.
 - `[ProfileFieldOptions.cs:ProfileFieldOption]` — `public sealed record ProfileFieldOption(string Value, string LabelAr, string Tone)`.

@@ -1,7 +1,4 @@
-using System.Globalization;
-using System.Net.Http;
 using System.Net.Http.Json;
-using System.Text.Json;
 
 namespace Pencil2.Contracts.Client;
 
@@ -23,11 +20,8 @@ public interface ITimetableReadSliceClient
 /// <summary>HTTP implementation of <see cref="ITimetableReadSliceClient"/>.</summary>
 public sealed class TimetableReadSliceHttpClient : ITimetableReadSliceClient
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-
     private readonly HttpClient _httpClient;
-    private long _lastObservedConfigVersion;
-    private int _hasObservedConfigVersion;
+    private readonly ConfigVersionTracker _configVersions = new();
 
     public TimetableReadSliceHttpClient(HttpClient httpClient)
     {
@@ -35,9 +29,9 @@ public sealed class TimetableReadSliceHttpClient : ITimetableReadSliceClient
         _httpClient = httpClient;
     }
 
-    public long LastObservedConfigVersion => Volatile.Read(ref _lastObservedConfigVersion);
+    public long LastObservedConfigVersion => _configVersions.LastObservedConfigVersion;
 
-    public bool HasObservedConfigVersion => Volatile.Read(ref _hasObservedConfigVersion) == 1;
+    public bool HasObservedConfigVersion => _configVersions.HasObservedConfigVersion;
 
     public event Action<long>? ConfigVersionChanged;
 
@@ -82,100 +76,22 @@ public sealed class TimetableReadSliceHttpClient : ITimetableReadSliceClient
 
         if (!response.IsSuccessStatusCode)
         {
-            throw await CreateApiExceptionAsync(response, ct).ConfigureAwait(false);
+            throw await Pencil2ClientHttp.CreateApiExceptionAsync(response, ct).ConfigureAwait(false);
         }
 
-        TResponse? result = await response.Content.ReadFromJsonAsync<TResponse>(JsonOptions, ct).ConfigureAwait(false);
-        return result ?? throw new Pencil2ApiException(
-            response.StatusCode,
-            "EMPTY_RESPONSE",
-            "Server returned an empty JSON response.");
+        return await Pencil2ClientHttp.ReadJsonAsync<TResponse>(response, ct).ConfigureAwait(false);
     }
 
-    private static HttpRequestMessage CreateRequest(string relativePath, TimetableReadSliceCallScope scope)
-    {
-        HttpRequestMessage request = new(HttpMethod.Get, new Uri(relativePath.TrimStart('/'), UriKind.Relative));
-        AttachOptionalHeader(request, Pencil2HttpHeaders.SessionToken, scope.SessionToken);
-        AttachOptionalHeader(request, Pencil2HttpHeaders.CycleCode, scope.CycleCode);
-        AttachOptionalHeader(request, Pencil2HttpHeaders.SchoolYear, scope.SchoolYear);
-        AttachOptionalHeader(request, Pencil2HttpHeaders.AppVersion, scope.AppVersion);
-        return request;
-    }
+    private static HttpRequestMessage CreateRequest(string relativePath, TimetableReadSliceCallScope scope) =>
+        Pencil2ClientHttp.CreateRequest(
+            HttpMethod.Get,
+            relativePath,
+            scope.SessionToken,
+            scope.CycleCode,
+            scope.SchoolYear,
+            scope.AppVersion,
+            operationId: null);
 
-    private static void AttachOptionalHeader(HttpRequestMessage request, string name, string? value)
-    {
-        if (!string.IsNullOrWhiteSpace(value))
-        {
-            request.Headers.TryAddWithoutValidation(name, value.Trim());
-        }
-    }
-
-    private void ObserveConfigVersion(HttpResponseMessage response)
-    {
-        if (!response.Headers.TryGetValues(Pencil2HttpHeaders.ConfigVersion, out IEnumerable<string>? values))
-        {
-            return;
-        }
-
-        foreach (string rawValue in values)
-        {
-            if (!long.TryParse(rawValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out long version))
-            {
-                continue;
-            }
-
-            Volatile.Write(ref _hasObservedConfigVersion, 1);
-            while (true)
-            {
-                long observed = Volatile.Read(ref _lastObservedConfigVersion);
-                if (version <= observed)
-                {
-                    break;
-                }
-
-                if (Interlocked.CompareExchange(ref _lastObservedConfigVersion, version, observed) == observed)
-                {
-                    ConfigVersionChanged?.Invoke(version);
-                    break;
-                }
-            }
-        }
-    }
-
-    private static async Task<Pencil2ApiException> CreateApiExceptionAsync(
-        HttpResponseMessage response,
-        CancellationToken ct)
-    {
-        string rawBody = await response.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
-        string fallbackCode = "HTTP_" + ((int)response.StatusCode).ToString(CultureInfo.InvariantCulture);
-        string fallbackMessage = $"API request failed with status {(int)response.StatusCode}.";
-
-        if (!string.IsNullOrWhiteSpace(rawBody))
-        {
-            try
-            {
-                ApiErrorResponse? apiError = JsonSerializer.Deserialize<ApiErrorResponse>(rawBody, JsonOptions);
-                if (apiError is not null
-                    && (!string.IsNullOrWhiteSpace(apiError.Code) || !string.IsNullOrWhiteSpace(apiError.Message)))
-                {
-                    string code = string.IsNullOrWhiteSpace(apiError.Code) ? fallbackCode : apiError.Code;
-                    string message = (int)response.StatusCode >= 500 || string.IsNullOrWhiteSpace(apiError.Message)
-                        ? fallbackMessage
-                        : apiError.Message;
-                    return new Pencil2ApiException(
-                        response.StatusCode,
-                        code,
-                        message,
-                        apiError.FailureKind,
-                        apiError.TraceId);
-                }
-            }
-            catch (JsonException)
-            {
-                // Reverse proxies can return arbitrary content instead of a structured API error.
-            }
-        }
-
-        return new Pencil2ApiException(response.StatusCode, fallbackCode, fallbackMessage);
-    }
+    private void ObserveConfigVersion(HttpResponseMessage response) =>
+        _configVersions.Observe(response, version => ConfigVersionChanged?.Invoke(version));
 }

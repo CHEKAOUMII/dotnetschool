@@ -37,7 +37,6 @@ public partial class PdfPreviewView : UserControl, IDisposable
 
     internal bool IsClosing => _closeStarted;
     internal Task Preparation => _preparation;
-    internal RetainedPdf? RetainedOutput => _pdf;
     internal event Action? Released;
     internal event Action? CloseRequested;
 

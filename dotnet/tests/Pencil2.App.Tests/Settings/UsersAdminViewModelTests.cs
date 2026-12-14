@@ -50,6 +50,108 @@ public sealed class UsersAdminViewModelTests
         await ((IAsyncRelayCommand)command).ExecuteAsync(null);
 
     [Fact]
+    public async Task DraftsGuardNavigationAndCancelOnlyResetsSelectedAccount()
+    {
+        FakeUserAdminOperations service = new(Account(1, "staff", "المختص", null, Roles.Specialiste));
+        FakePrompts prompts = new() { ConfirmResult = false };
+        var vm = CreateVm(service, prompts);
+        await ExecuteAsync(vm.LoadCommand);
+        vm.Selected = Assert.Single(vm.Users);
+        Assert.False(vm.IsDirty);
+        vm.EditFullName = "تعديل";
+        Assert.True(vm.IsDirty);
+        Assert.False(vm.CanBrowse);
+        await ExecuteAsync(vm.LoadCommand);
+        await vm.ActivateAsync();
+        Assert.Equal(1, service.ListCallCount);
+        Assert.Equal("تعديل", vm.EditFullName);
+        vm.NewUserName = "draft";
+        await ExecuteAsync(vm.CancelActionsCommand);
+        Assert.True(vm.CanBrowse);
+        Assert.True(vm.IsDirty);
+        vm.NewUserName = "";
+        Assert.False(vm.IsDirty);
+        vm.SelectedRole = Roles.Censeur;
+        Assert.False(vm.CanBrowse);
+        vm.CancelActions();
+        vm.ResetPassword = "temp";
+        Assert.False(vm.CanBrowse);
+        vm.CancelActions();
+        Assert.False(vm.IsDirty);
+    }
+
+    [Fact]
+    public async Task PendingRefreshBlocksOtherCommandsUntilCompletion()
+    {
+        FakeUserAdminOperations service = new(Account(1, "staff", "المختص", null, Roles.Specialiste));
+        var vm = CreateVm(service, new FakePrompts());
+        await ExecuteAsync(vm.LoadCommand);
+        vm.Selected = Assert.Single(vm.Users);
+        var pending = new TaskCompletionSource<IReadOnlyList<UserAdminDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        service.PendingList = pending.Task;
+        Task refresh = ExecuteAsync(vm.LoadCommand);
+        Assert.False(vm.IsIdle);
+        Assert.False(vm.CreateCommand.CanExecute(null));
+        Assert.False(vm.DisableCommand.CanExecute(null));
+        await ExecuteAsync(vm.DisableCommand);
+        Assert.Null(service.LastSetDisabled);
+        pending.SetResult([vm.Selected.Account]);
+        await refresh;
+        Assert.True(vm.IsIdle);
+        Assert.True(vm.DisableCommand.CanExecute(null));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DeclinedOrFailedConflictReloadKeepsDraftWithoutSuccessToast(bool accept)
+    {
+        FakeUserAdminOperations service = new(Account(1, "staff", "المختص", null, Roles.Specialiste));
+        FakePrompts prompts = new() { ConfirmResult = accept };
+        RecordingErrorSink errors = new();
+        UsersAdminViewModel vm = new(service, prompts, errors);
+        await ExecuteAsync(vm.LoadCommand);
+        vm.Selected = Assert.Single(vm.Users);
+        vm.EditUserName = "draft";
+        service.FailNextWriteWithConflict = true;
+        if (accept)
+        {
+            service.PendingList = Task.FromException<IReadOnlyList<UserAdminDto>>(new TimeoutException());
+        }
+
+        await ExecuteAsync(vm.SaveProfileCommand);
+
+        Assert.Equal(accept ? 2 : 1, service.ListCallCount);
+        Assert.Equal(accept ? 1 : 0, errors.Reported.Count);
+        Assert.Equal("draft", vm.EditUserName);
+        Assert.True(vm.IsDirty);
+        Assert.Empty(prompts.Toasts);
+        Assert.True(vm.IsIdle);
+    }
+
+    [Fact]
+    public async Task CurrentAccountCannotBeDisabledAndLoginTimeUsesLocalClock()
+    {
+        FakeUserAdminOperations service = new(
+            Account(1, "boss", "المدير", null, Roles.Directeur),
+            Account(2, "staff", "المختص", null, Roles.Specialiste) with { LastLoginAt = null });
+        SessionContext session = new();
+        session.SignIn(new SessionUser(1, "boss", null, Roles.Directeur));
+        var vm = CreateVm(service, new FakePrompts(), sessionContext: session);
+        await ExecuteAsync(vm.LoadCommand);
+        vm.Selected = vm.Users[0];
+        Assert.False(vm.CanDisable);
+        Assert.False(vm.DisableCommand.CanExecute(null));
+        await vm.DisableAsync();
+        Assert.Null(service.LastSetDisabled);
+        var local = new DateTime(2026, 9, 1, 8, 0, 0, DateTimeKind.Utc).ToLocalTime();
+        Assert.Equal(local.ToString("yyyy-MM-dd HH:mm", System.Globalization.CultureInfo.InvariantCulture), vm.Selected.LastLoginAt);
+        vm.Selected = vm.Users[1];
+        Assert.True(vm.CanDisable);
+        Assert.Equal("—", vm.Selected.LastLoginAt);
+    }
+
+    [Fact]
     public async Task CreateTrimsInputStoresBlankEmailAsNullAndClearsPassword()
     {
         FakeUserAdminOperations service = new();
@@ -299,6 +401,45 @@ public sealed class UsersAdminViewModelTests
     public sealed class UsersAdminViewFormTests
     {
         [Fact]
+        public async Task DirectoryLocksWhileEditingAndOnlyOtherAccountsShowDisable()
+        {
+            await WpfTestApp.Run(async () =>
+            {
+                FakeUserAdminOperations service = new(
+                    Account(1, "boss", "المدير", null, Roles.Directeur),
+                    Account(2, "staff", "المختص", null, Roles.Specialiste));
+                SessionContext session = new();
+                session.SignIn(new SessionUser(1, "boss", null, Roles.Directeur));
+                var vm = CreateVm(service, new FakePrompts(), sessionContext: session);
+                await ExecuteAsync(vm.LoadCommand);
+                var view = new UsersAdminView { DataContext = vm };
+                view.Measure(new Size(1100, 800));
+                view.Arrange(new Rect(0, 0, 1100, 800));
+                view.UpdateLayout();
+                var directory = Assert.Single(Descendants(view).OfType<DataGrid>(),
+                    grid => AutomationProperties.GetName(grid) == "جدول المستخدمين");
+                directory.SelectedIndex = 0;
+                view.UpdateLayout();
+                var disable = Assert.Single(Descendants(view).OfType<Button>(),
+                    button => AutomationProperties.GetName(button) == "تعطيل الحساب");
+                Assert.Equal(Visibility.Collapsed, disable.Visibility);
+                Assert.True(directory.IsEnabled);
+                directory.SelectedIndex = 1;
+                Assert.Equal(Visibility.Visible, disable.Visibility);
+                vm.EditFullName = "اسم آخر";
+                Assert.False(directory.IsEnabled);
+                await ExecuteAsync(vm.CancelActionsCommand);
+                Assert.True(directory.IsEnabled);
+                Assert.Equal("المختص", vm.EditFullName);
+                vm.EditFullName = "اسم جديد";
+                await ExecuteAsync(vm.SaveProfileCommand);
+                Assert.True(directory.IsEnabled);
+                Assert.False(vm.IsDirty);
+                Assert.Equal("اسم جديد", vm.Selected?.FullName);
+            });
+        }
+
+        [Fact]
         public async Task RealFormPasswordBoxFeedsCreateAndIsClearedAfterSubmit()
         {
             await WpfTestApp.Run(async () =>
@@ -384,6 +525,7 @@ public sealed class UsersAdminViewModelTests
         public (long Id, SetUserDisabledRequest Request)? LastSetDisabled { get; private set; }
         public ResetUserPasswordRequest? LastResetRequest { get; private set; }
         public long? RevokedUserId { get; private set; }
+        public Task<IReadOnlyList<UserAdminDto>>? PendingList { get; set; }
         public int ListCallCount { get; private set; }
         public bool FailNextWriteWithConflict { get; set; }
 
@@ -406,7 +548,7 @@ public sealed class UsersAdminViewModelTests
         public Task<IReadOnlyList<UserAdminDto>> ListAsync(CancellationToken ct = default)
         {
             ListCallCount++;
-            return Task.FromResult<IReadOnlyList<UserAdminDto>>(_accounts.ToArray());
+            return PendingList ?? Task.FromResult<IReadOnlyList<UserAdminDto>>(_accounts.ToArray());
         }
 
         public Task<UserAdminDto?> GetByIdAsync(long id, CancellationToken ct = default) =>

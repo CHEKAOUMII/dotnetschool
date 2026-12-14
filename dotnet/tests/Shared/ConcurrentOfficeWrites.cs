@@ -14,6 +14,7 @@ internal static class ConcurrentOfficeWrites
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         var transaction = blocker.Database.CurrentTransaction
             ?? throw new InvalidOperationException("The test lock must belong to a transaction.");
+        using var poll = new PeriodicTimer(TimeSpan.FromMilliseconds(25));
         T[] results;
         try
         {
@@ -36,7 +37,7 @@ internal static class ConcurrentOfficeWrites
                     break;
                 }
 
-                await Task.Delay(25, timeout.Token);
+                await poll.WaitForNextTickAsync(timeout.Token);
             }
 
             if (whileBlocked is not null)

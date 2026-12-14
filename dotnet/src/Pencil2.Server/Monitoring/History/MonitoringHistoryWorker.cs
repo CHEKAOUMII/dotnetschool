@@ -87,6 +87,7 @@ public sealed class MonitoringHistoryWorker(
             HttpRequestCount = performanceSnapshot?.RequestCount,
             HttpErrorCount = performanceSnapshot?.ErrorCount,
             HttpP95Ms = performanceSnapshot?.P95Ms,
+            HttpMeanMs = performanceSnapshot?.MeanMs,
             OfficeConnections = performanceSnapshot?.OfficeConnections
         };
 

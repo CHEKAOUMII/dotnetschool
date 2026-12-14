@@ -1,11 +1,10 @@
-﻿// F2: Generic Host + Serilog + global exception handlers.
+// F2: Generic Host + Serilog + global exception handlers.
 // The WPF entry point (Program.cs / App.xaml, out of this package's scope)
 // calls AppHostFactory.Create() and AttachGlobalHandlers().
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using Pencil2.App.Common;
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
 using Pencil2.App.Services.Pilot;
@@ -16,7 +15,6 @@ using Pencil2.Infrastructure.Backup;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Infrastructure.Encryption;
 using Serilog;
-using System.Windows;
 using System.Windows.Threading;
 #if DEBUG
 using Pencil2.App.Diagnostics;

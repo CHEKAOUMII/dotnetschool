@@ -4,7 +4,6 @@ using CommunityToolkit.Mvvm.Input;
 using Pencil2.App.Absences;
 using Pencil2.App.Absences.Documents;
 using Pencil2.App.Common.Mvvm;
-using Pencil2.App.Common.Session;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Services.Pilot;
@@ -546,14 +545,10 @@ public sealed class CorrespondenceViewModel : PageViewModel, IPageActivation
                 {
                     id = await _pilotReader.SaveLetterAsync(letter, ct).ConfigureAwait(true);
                 }
-                catch (BusinessRuleException ex) when (ex.Code == "OPERATION_UNCONFIRMED")
+                catch (Exception ex) when (IsUnconfirmedWrite(ex, ct))
                 {
-                    StatusMessage = ex.Message;
-                    throw;
-                }
-                catch (Exception ex) when (PilotIdempotentOperationRunner.IsUnresolvedOutcome(ex, ct.IsCancellationRequested))
-                {
-                    StatusMessage = "لم يتأكد حفظ المراسلة. أعد المحاولة بنفس البيانات.";
+                    StatusMessage = ex is BusinessRuleException ? PilotCorrespondenceReader.UnconfirmedMessage
+                        : "لم يتأكد حفظ المراسلة. أعد المحاولة بنفس البيانات.";
                     throw;
                 }
 
@@ -574,6 +569,10 @@ public sealed class CorrespondenceViewModel : PageViewModel, IPageActivation
             ExitMutation();
         }
     }
+
+    private static bool IsUnconfirmedWrite(Exception error, CancellationToken ct) =>
+        error is BusinessRuleException { Code: "OPERATION_UNCONFIRMED" }
+        || PilotIdempotentOperationRunner.IsUnresolvedOutcome(error, ct.IsCancellationRequested);
 
     public async Task MarkPrintedAsync(long id, CancellationToken ct = default)
     {
@@ -597,14 +596,10 @@ public sealed class CorrespondenceViewModel : PageViewModel, IPageActivation
                 {
                     await _pilotReader.MarkPrintedAsync(id, SchoolYear, ct).ConfigureAwait(true);
                 }
-                catch (BusinessRuleException ex) when (ex.Code == "OPERATION_UNCONFIRMED")
+                catch (Exception ex) when (IsUnconfirmedWrite(ex, ct))
                 {
-                    StatusMessage = ex.Message;
-                    throw;
-                }
-                catch (Exception ex) when (PilotIdempotentOperationRunner.IsUnresolvedOutcome(ex, ct.IsCancellationRequested))
-                {
-                    StatusMessage = "لم يتأكد تسجيل الطباعة. أعد المحاولة دون إرسال أمر طباعة جديد.";
+                    StatusMessage = ex is BusinessRuleException ? PilotCorrespondenceReader.UnconfirmedMessage
+                        : "لم يتأكد تسجيل الطباعة. أعد المحاولة دون إرسال أمر طباعة جديد.";
                     throw;
                 }
 
@@ -772,14 +767,10 @@ public sealed class CorrespondenceViewModel : PageViewModel, IPageActivation
             {
                 _pilotPrintIds = await _pilotReader!.SaveBatchAsync(drafts, token).ConfigureAwait(true);
             }
-            catch (BusinessRuleException ex) when (ex.Code == "OPERATION_UNCONFIRMED")
+            catch (Exception ex) when (IsUnconfirmedWrite(ex, token))
             {
-                StatusMessage = ex.Message;
-                throw;
-            }
-            catch (Exception ex) when (PilotIdempotentOperationRunner.IsUnresolvedOutcome(ex, token.IsCancellationRequested))
-            {
-                StatusMessage = "لم يتأكد حفظ المراسلات. أعد المحاولة بنفس البيانات قبل الطباعة.";
+                StatusMessage = ex is BusinessRuleException ? PilotCorrespondenceReader.UnconfirmedMessage
+                    : "لم يتأكد حفظ المراسلات. أعد المحاولة بنفس البيانات قبل الطباعة.";
                 throw;
             }
         }
@@ -813,14 +804,10 @@ public sealed class CorrespondenceViewModel : PageViewModel, IPageActivation
         {
             await _pilotReader!.MarkPrintedBatchAsync(year, _pilotPrintIds, token).ConfigureAwait(true);
         }
-        catch (BusinessRuleException ex) when (ex.Code == "OPERATION_UNCONFIRMED")
+        catch (Exception ex) when (IsUnconfirmedWrite(ex, token))
         {
-            StatusMessage = ex.Message;
-            throw;
-        }
-        catch (Exception ex) when (PilotIdempotentOperationRunner.IsUnresolvedOutcome(ex, token.IsCancellationRequested))
-        {
-            StatusMessage = "سُلّم أمر الطباعة ولم يتأكد تسجيلها. أعد المحاولة لتسجيل الطباعة دون إعادة الإرسال.";
+            StatusMessage = ex is BusinessRuleException ? PilotCorrespondenceReader.UnconfirmedMessage
+                : "سُلّم أمر الطباعة ولم يتأكد تسجيلها. أعد المحاولة لتسجيل الطباعة دون إعادة الإرسال.";
             throw;
         }
 

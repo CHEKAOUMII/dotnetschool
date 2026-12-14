@@ -6,7 +6,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
-using Pencil2.App.Grades;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Services.Pilot;
@@ -78,7 +77,7 @@ public partial class App : System.Windows.Application
 
             // Refuse a second copy bound to the same workstation data directory.
             _singleInstance = new SingleInstanceService(options);
-            if (!_singleInstance.TryAcquire(hostArgs))
+            if (!_singleInstance.TryAcquire())
             {
                 _singleInstance.Dispose();
                 _singleInstance = null;

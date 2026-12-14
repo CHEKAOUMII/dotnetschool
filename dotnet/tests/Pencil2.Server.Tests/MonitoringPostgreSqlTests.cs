@@ -46,7 +46,7 @@ public sealed class MonitoringPostgreSqlTests
                 DiskTotalBytes = 12_000_000_000, DiskFreeBytes = 4_740_000_000, DbSizeBytes = 5_000_000_000,
                 DbConnections = 15, DbActive = 4, DbBlocked = 2, DbWaiting = 3,
                 NetworkReceiveBytesPerSecond = 1024.75, NetworkSendBytesPerSecond = 200.5,
-                HttpRequestCount = 1234, HttpErrorCount = 0, HttpP95Ms = 20.25, OfficeConnections = 7
+                HttpRequestCount = 1234, HttpErrorCount = 0, HttpP95Ms = 20.25, HttpMeanMs = 12.5, OfficeConnections = 7
             };
             await store.AppendSampleAsync(last, [], ct);
             Assert.Equal(last, await store.LatestPointAsync(now, ct));
@@ -55,6 +55,7 @@ public sealed class MonitoringPostgreSqlTests
             Assert.Equal(start, window.Points[0].MeasuredAtUtc);
             Assert.Equal(43d, window.Points[0].StorageUsedPercent);
             Assert.Null(window.Points[0].DbSizeBytes);
+            Assert.Null(window.Points[0].HttpMeanMs);
             Assert.Null(window.Points[0].NetworkReceiveBytesPerSecond);
             Assert.Equal(last, window.Points[^1]);
             Assert.True(window.Points.Zip(window.Points.Skip(1)).All(pair => pair.First.MeasuredAtUtc < pair.Second.MeasuredAtUtc));

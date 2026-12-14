@@ -3,7 +3,6 @@ using Pencil2.App.Services;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Grades;
 using Pencil2.Application.Teachers;
-using Pencil2.Domain.Calendar;
 
 namespace Pencil2.App.Grades;
 

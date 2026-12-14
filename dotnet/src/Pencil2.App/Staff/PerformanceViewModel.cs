@@ -5,10 +5,8 @@
 // compensation/support block, inspections & activities, CSV export and print.
 using System.Globalization;
 using CommunityToolkit.Mvvm.Input;
-using Pencil2.App.Common.Documents;
 using Pencil2.App.Common.Errors;
 using Pencil2.App.Common.Mvvm;
-using Pencil2.App.Common.Session;
 using Pencil2.App.Navigation;
 using Pencil2.App.Services;
 using Pencil2.App.Services.Pilot;

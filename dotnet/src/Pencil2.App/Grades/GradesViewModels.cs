@@ -4,9 +4,7 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
-using System.Linq;
 using Pencil2.App.InputProtection;
-using Pencil2.Contracts;
 using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -20,7 +18,6 @@ using Pencil2.Application.StageRules;
 using Pencil2.Application.Students;
 using Pencil2.App.Services;
 using Pencil2.App.Services.Pilot;
-using Pencil2.Domain.Common;
 using Pencil2.Domain.Grading;
 
 namespace Pencil2.App.Grades;

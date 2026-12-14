@@ -510,7 +510,7 @@ public sealed class StudentProfilePrintCoordinatorTests
         var coordinator = CreateCoordinator(store, actor, new FakePrinterAdapter(), years);
         var profile = CreateSeededProfile() with { Averages = null, RulesAvailable = false, Preliminary = true };
         var request = new StudentProfilePrintRequest(profile, "2025/2026", SensitiveTabs, null, null, false);
-        var (document, frame) = CreateRenderedPreview(request, actor, years);
+        var (document, frame) = ProfilePreviewFixture.Render(request, actor);
         ProfilePrintSubmissionResult outcome = await WpfTestApp.Run(() => coordinator.ExecutePrintSubmissionAsync(document, request, frame));
         Assert.True(outcome.SubmittedToPrinter);
         var issuance = Assert.Single(store.Records);
@@ -535,7 +535,7 @@ public sealed class StudentProfilePrintCoordinatorTests
         };
         profile = profile with { Averages = profile.Averages with { Metadata = metadata } };
         StudentProfilePrintRequest request = new(profile, "2025/2026", SensitiveTabs, null, null, false);
-        var (document, frame) = CreateRenderedPreview(request, actor, years);
+        var (document, frame) = ProfilePreviewFixture.Render(request, actor);
 
         ProfilePrintSubmissionResult outcome = await WpfTestApp.Run(() =>
             coordinator.ExecutePrintSubmissionAsync(document, request, frame));
@@ -628,17 +628,6 @@ public sealed class StudentProfilePrintCoordinatorTests
         }
     }
 
-    private static (FlowDocument Document, ProfilePrintPreviewFrame Frame) CreateRenderedPreview(
-        StudentProfilePrintRequest request,
-        IActorProvider actor,
-        ISchoolYearProvider years)
-    {
-        ProfilePrintPreviewFrame frame = ProfilePrintPreviewFrame.Capture(request, actor, years, request.SchoolYear);
-        FlowDocument document = WpfTestApp.Run(() =>
-            StudentProfilePrintService.BuildDocumentFromFrozen(frame.Frozen!, SchoolIdentity.Defaults));
-        return (document, frame);
-    }
-
     [Fact]
     public async Task AuthenticatedPreviewCarriesExactTokenIntoPrepareBeforePrinterDialog()
     {
@@ -653,7 +642,7 @@ public sealed class StudentProfilePrintCoordinatorTests
             CalculationPreview = new CalculationPreview("preview-token-1", expiresAt),
         };
         StudentProfilePrintRequest request = new(profile, "2025/2026", SensitiveTabs, null, null, false);
-        var (document, frame) = CreateRenderedPreview(request, actor, years);
+        var (document, frame) = ProfilePreviewFixture.Render(request, actor);
 
         ProfilePrintSubmissionResult result = await WpfTestApp.Run(() =>
             coordinator.ExecutePrintSubmissionAsync(document, request, frame));
@@ -687,7 +676,7 @@ public sealed class StudentProfilePrintCoordinatorTests
             };
         }
         StudentProfilePrintRequest request = new(profile, "2025/2026", SensitiveTabs, null, null, false);
-        var (document, frame) = CreateRenderedPreview(request, actor, years);
+        var (document, frame) = ProfilePreviewFixture.Render(request, actor);
 
         ProfilePrintSubmissionResult result = await WpfTestApp.Run(() =>
             coordinator.ExecutePrintSubmissionAsync(document, request, frame));
@@ -722,7 +711,7 @@ public sealed class StudentProfilePrintCoordinatorTests
                 new DateTimeOffset(2099, 1, 1, 0, 0, 0, TimeSpan.Zero)),
         };
         StudentProfilePrintRequest request = new(profile, "2025/2026", SensitiveTabs, null, null, false);
-        var (document, frame) = CreateRenderedPreview(request, actor, years);
+        var (document, frame) = ProfilePreviewFixture.Render(request, actor);
 
         ProfilePrintSubmissionResult result = await WpfTestApp.Run(() =>
             coordinator.ExecutePrintSubmissionAsync(document, request, frame));
@@ -784,7 +773,7 @@ public sealed class StudentProfilePrintCoordinatorTests
 
         StudentProfileDto profile = CreateSeededProfile(code: "ST_M42", year: "2025/2026", generalAvg: 15.25, ruleRevision: 2);
         StudentProfilePrintRequest request = new(profile, "2025/2026", SensitiveTabs, null, null, Blank: false);
-        StudentProfilePrintService previewService = new(new ImmediateSchoolIdentityStore(), actor: actor, schoolYears: years);
+        StudentProfilePrintService previewService = new(new ImmediateSchoolIdentityStore(), actor: actor);
         var preparedPreview = await WpfTestApp.Run(() => previewService.PreparePreviewAsync(request, CancellationToken.None));
         FlowDocument document = preparedPreview.Document;
         ProfilePrintPreviewFrame frame = preparedPreview.Frame;
@@ -843,7 +832,7 @@ public sealed class StudentProfilePrintCoordinatorTests
 
         StudentProfileDto profile = CreateSeededProfile();
         StudentProfilePrintRequest request = new(profile, "2025/2026", SensitiveTabs, null, null, Blank: true);
-        var (document, frame) = CreateRenderedPreview(request, actor, years);
+        var (document, frame) = ProfilePreviewFixture.Render(request, actor);
 
         ProfilePrintSubmissionResult result = await WpfTestApp.Run(() => coordinator.ExecutePrintSubmissionAsync(document, request, frame));
 
@@ -864,7 +853,7 @@ public sealed class StudentProfilePrintCoordinatorTests
 
         StudentProfileDto profile = CreateSeededProfile();
         StudentProfilePrintRequest request = new(profile, "2025/2026", SensitiveTabs, null, null, Blank: true);
-        var (document, frame) = CreateRenderedPreview(request, actor, years);
+        var (document, frame) = ProfilePreviewFixture.Render(request, actor);
 
         ProfilePrintSubmissionResult result = await WpfTestApp.Run(() => coordinator.ExecutePrintSubmissionAsync(document, request, frame));
 
@@ -885,7 +874,7 @@ public sealed class StudentProfilePrintCoordinatorTests
 
         StudentProfileDto profile = CreateSeededProfile();
         StudentProfilePrintRequest request = new(profile, "2025/2026", SensitiveTabs, null, null, Blank: false);
-        var (document, frame) = CreateRenderedPreview(request, actor, years);
+        var (document, frame) = ProfilePreviewFixture.Render(request, actor);
 
         ProfilePrintSubmissionResult result = await WpfTestApp.Run(() => coordinator.ExecutePrintSubmissionAsync(document, request, frame));
 
@@ -916,7 +905,7 @@ public sealed class StudentProfilePrintCoordinatorTests
 
         StudentProfileDto profile = CreateSeededProfile();
         StudentProfilePrintRequest request = new(profile, "2025/2026", SensitiveTabs, null, null, Blank: false);
-        var (document, frame) = CreateRenderedPreview(request, actor, years);
+        var (document, frame) = ProfilePreviewFixture.Render(request, actor);
 
         ProfilePrintSubmissionResult result = await WpfTestApp.Run(() => coordinator.ExecutePrintSubmissionAsync(document, request, frame));
 
@@ -955,7 +944,7 @@ public sealed class StudentProfilePrintCoordinatorTests
 
         StudentProfileDto profile = CreateSeededProfile();
         StudentProfilePrintRequest request = new(profile, "2025/2026", SensitiveTabs, null, null, Blank: false);
-        var (document, frame) = CreateRenderedPreview(request, actor, years);
+        var (document, frame) = ProfilePreviewFixture.Render(request, actor);
 
         ProfilePrintSubmissionResult result = await WpfTestApp.Run(() => coordinator.ExecutePrintSubmissionAsync(document, request, frame));
 
@@ -981,7 +970,7 @@ public sealed class StudentProfilePrintCoordinatorTests
 
         StudentProfileDto profile = CreateSeededProfile();
         StudentProfilePrintRequest request = new(profile, "2025/2026", SensitiveTabs, null, null, Blank: false);
-        var (document, frame) = CreateRenderedPreview(request, actor, years);
+        var (document, frame) = ProfilePreviewFixture.Render(request, actor);
 
         ProfilePrintSubmissionResult result = await WpfTestApp.Run(() => coordinator.ExecutePrintSubmissionAsync(document, request, frame));
 
@@ -1009,7 +998,7 @@ public sealed class StudentProfilePrintCoordinatorTests
         StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, years);
 
         StudentProfilePrintRequest request = new(CreateSeededProfile(), "2025/2026", SensitiveTabs, null, null, Blank: false);
-        var (document, frame) = CreateRenderedPreview(request, actor, years);
+        var (document, frame) = ProfilePreviewFixture.Render(request, actor);
 
         ProfilePrintSubmissionResult result = await WpfTestApp.Run(() =>
             coordinator.ExecutePrintSubmissionAsync(document, request, frame, callerCts.Token));
@@ -1034,7 +1023,7 @@ public sealed class StudentProfilePrintCoordinatorTests
         StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, years);
 
         StudentProfilePrintRequest request = new(CreateSeededProfile(), "2025/2026", SensitiveTabs, null, null, Blank: false);
-        var (document, frame) = CreateRenderedPreview(request, actor, years);
+        var (document, frame) = ProfilePreviewFixture.Render(request, actor);
 
         ProfilePrintSubmissionResult result = await WpfTestApp.Run(() =>
             coordinator.ExecutePrintSubmissionAsync(document, request, frame, callerCts.Token));
@@ -1057,7 +1046,7 @@ public sealed class StudentProfilePrintCoordinatorTests
 
         StudentProfileDto profile = CreateSeededProfile();
         StudentProfilePrintRequest request = new(profile, "2025/2026", SensitiveTabs, null, null, Blank: false);
-        var (document, frame) = CreateRenderedPreview(request, actor, years);
+        var (document, frame) = ProfilePreviewFixture.Render(request, actor);
         actor.Current = actor.Current with { UserId = 99 };
 
         ProfilePrintSubmissionResult result = await WpfTestApp.Run(() => coordinator.ExecutePrintSubmissionAsync(document, request, frame));
@@ -1080,7 +1069,7 @@ public sealed class StudentProfilePrintCoordinatorTests
 
         StudentProfileDto profile = CreateSeededProfile();
         StudentProfilePrintRequest request = new(profile, "2025/2026", SensitiveTabs, null, null, Blank: false);
-        var (document, frame) = CreateRenderedPreview(request, actor, years);
+        var (document, frame) = ProfilePreviewFixture.Render(request, actor);
 
         // First print
         ProfilePrintSubmissionResult result1 = await WpfTestApp.Run(() => coordinator.ExecutePrintSubmissionAsync(document, request, frame));
@@ -1107,7 +1096,7 @@ public sealed class StudentProfilePrintCoordinatorTests
         StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, years);
 
         StudentProfilePrintRequest request = new(CreateSeededProfile(), "2025/2026", SensitiveTabs, null, null, Blank: false);
-        var (document, frame) = CreateRenderedPreview(request, actor, years);
+        var (document, frame) = ProfilePreviewFixture.Render(request, actor);
 
         ProfilePrintSubmissionResult result = await WpfTestApp.Run(() =>
             coordinator.ExecutePrintSubmissionAsync(document, request, frame));
@@ -1133,7 +1122,7 @@ public sealed class StudentProfilePrintCoordinatorTests
         StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, years);
 
         StudentProfilePrintRequest request = new(CreateSeededProfile(), "2025/2026", SensitiveTabs, null, null, Blank: false);
-        var (document, frame) = CreateRenderedPreview(request, actor, years);
+        var (document, frame) = ProfilePreviewFixture.Render(request, actor);
 
         ProfilePrintSubmissionResult result = await WpfTestApp.Run(() =>
             coordinator.ExecutePrintSubmissionAsync(document, request, frame));
@@ -1156,8 +1145,8 @@ public sealed class StudentProfilePrintCoordinatorTests
         StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, years);
 
         StudentProfilePrintRequest request = new(CreateSeededProfile(), "2025/2026", SensitiveTabs, null, null, Blank: false);
-        ProfilePrintPreviewFrame firstFrame = ProfilePrintPreviewFrame.Capture(request, actor, years, request.SchoolYear);
-        ProfilePrintPreviewFrame secondFrame = ProfilePrintPreviewFrame.Capture(request, actor, years, request.SchoolYear);
+        ProfilePrintPreviewFrame firstFrame = ProfilePrintPreviewFrame.Capture(request, actor, request.SchoolYear);
+        ProfilePrintPreviewFrame secondFrame = ProfilePrintPreviewFrame.Capture(request, actor, request.SchoolYear);
         FlowDocument documentFromSecondCapture = WpfTestApp.Run(() =>
             StudentProfilePrintService.BuildDocumentFromFrozen(secondFrame.Frozen!, SchoolIdentity.Defaults));
 
@@ -1176,13 +1165,12 @@ public sealed class StudentProfilePrintCoordinatorTests
     {
         InMemoryIssuanceStore store = new();
         FakeActorProvider actor = new(42, CycleCodes.Qualifiant);
-        FakeSchoolYearProvider capturingYears = new("2025/2026");
         FakeSchoolYearProvider driftedYears = new("2026/2027");
         FakePrinterAdapter printer = new();
         StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, driftedYears);
 
         StudentProfilePrintRequest request = new(CreateSeededProfile(), "2025/2026", SensitiveTabs, null, null, Blank: false);
-        var (document, frame) = CreateRenderedPreview(request, actor, capturingYears);
+        var (document, frame) = ProfilePreviewFixture.Render(request, actor);
 
         ProfilePrintSubmissionResult result = await WpfTestApp.Run(() =>
             coordinator.ExecutePrintSubmissionAsync(document, request, frame));
@@ -1212,7 +1200,7 @@ public sealed class StudentProfilePrintCoordinatorTests
         StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, years);
 
         StudentProfilePrintRequest request = new(CreateSeededProfile(), "2025/2026", SensitiveTabs, null, null, Blank: false);
-        var (document, frame) = CreateRenderedPreview(request, actor, years);
+        var (document, frame) = ProfilePreviewFixture.Render(request, actor);
         ProfilePrintPreviewFrame forged = forge(frame);
 
         ProfilePrintSubmissionResult result = await WpfTestApp.Run(() =>
@@ -1236,7 +1224,7 @@ public sealed class StudentProfilePrintCoordinatorTests
         StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, years, sink);
 
         StudentProfilePrintRequest request = new(CreateSeededProfile(), "2025/2026", SensitiveTabs, null, null, Blank: false);
-        var (document, frame) = CreateRenderedPreview(request, actor, years);
+        var (document, frame) = ProfilePreviewFixture.Render(request, actor);
 
         ProfilePrintSubmissionResult result = await WpfTestApp.Run(() => coordinator.ExecutePrintSubmissionAsync(document, request, frame));
 
@@ -1265,7 +1253,7 @@ public sealed class StudentProfilePrintCoordinatorTests
         StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, years, sink);
 
         StudentProfilePrintRequest request = new(CreateSeededProfile(), "2025/2026", SensitiveTabs, null, null, Blank: false);
-        var (document, frame) = CreateRenderedPreview(request, actor, years);
+        var (document, frame) = ProfilePreviewFixture.Render(request, actor);
 
         ProfilePrintSubmissionResult result = await WpfTestApp.Run(() => coordinator.ExecutePrintSubmissionAsync(document, request, frame));
 
@@ -1293,7 +1281,7 @@ public sealed class StudentProfilePrintCoordinatorTests
         StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, years, sink);
 
         StudentProfilePrintRequest request = new(CreateSeededProfile(), "2025/2026", SensitiveTabs, null, null, Blank: false);
-        var (document, frame) = CreateRenderedPreview(request, actor, years);
+        var (document, frame) = ProfilePreviewFixture.Render(request, actor);
 
         ProfilePrintSubmissionResult result = await WpfTestApp.Run(() => coordinator.ExecutePrintSubmissionAsync(document, request, frame));
 
@@ -1320,7 +1308,7 @@ public sealed class StudentProfilePrintCoordinatorTests
         StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, years, sink);
 
         StudentProfilePrintRequest request = new(CreateSeededProfile(), "2025/2026", SensitiveTabs, null, null, Blank: false);
-        var (document, frame) = CreateRenderedPreview(request, actor, years);
+        var (document, frame) = ProfilePreviewFixture.Render(request, actor);
 
         ProfilePrintSubmissionResult result = await WpfTestApp.Run(() => coordinator.ExecutePrintSubmissionAsync(document, request, frame));
 
@@ -1345,7 +1333,7 @@ public sealed class StudentProfilePrintCoordinatorTests
         StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, years, sink);
 
         StudentProfilePrintRequest request = new(CreateSeededProfile(), "2025/2026", SensitiveTabs, null, null, Blank: true);
-        var (document, frame) = CreateRenderedPreview(request, actor, years);
+        var (document, frame) = ProfilePreviewFixture.Render(request, actor);
 
         ProfilePrintSubmissionResult result = await WpfTestApp.Run(() => coordinator.ExecutePrintSubmissionAsync(document, request, frame));
 

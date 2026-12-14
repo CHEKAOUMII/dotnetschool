@@ -243,17 +243,6 @@ public sealed class StudentProfilePrintIssuanceIntegrationTests
         ProfilePrintPreviewFrame frame) =>
         WpfTestApp.Run(() => coordinator.ExecutePrintSubmissionAsync(document, request, frame));
 
-    private static (FlowDocument Document, ProfilePrintPreviewFrame Frame) CreatePreparedPreview(
-        StudentProfilePrintRequest request,
-        IActorProvider actor,
-        ISchoolYearProvider years)
-    {
-        ProfilePrintPreviewFrame frame = ProfilePrintPreviewFrame.Capture(request, actor, years, request.SchoolYear);
-        FlowDocument document = WpfTestApp.Run(() =>
-            StudentProfilePrintService.BuildDocumentFromFrozen(frame.Frozen!, SchoolIdentity.Defaults));
-        return (document, frame);
-    }
-
     private static async Task MigrateTempDatabaseAsync(string path)
     {
         await using Pencil2DbContext db = new(CreateSqliteOptions(path));
@@ -276,7 +265,7 @@ public sealed class StudentProfilePrintIssuanceIntegrationTests
             StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, years);
 
             StudentProfilePrintRequest request = new(CreateSeededProfile(), "2025/2026", SensitiveTabs, null, null, false);
-            (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = CreatePreparedPreview(request, actor, years);
+            (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = ProfilePreviewFixture.Render(request, actor);
 
             ProfilePrintSubmissionResult result = await ExecutePrintAsync(coordinator, preview.Document, request, preview.Frame);
 
@@ -365,7 +354,7 @@ public sealed class StudentProfilePrintIssuanceIntegrationTests
             StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, years);
 
             StudentProfilePrintRequest request = new(CreateSeededProfile(), "2025/2026", SensitiveTabs, null, null, false);
-            (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = CreatePreparedPreview(request, actor, years);
+            (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = ProfilePreviewFixture.Render(request, actor);
 
             ProfilePrintSubmissionResult result = await ExecutePrintAsync(coordinator, preview.Document, request, preview.Frame);
 
@@ -408,7 +397,7 @@ public sealed class StudentProfilePrintIssuanceIntegrationTests
             StudentProfilePrintCoordinator coordinator = CreateCoordinator(store, actor, printer, years, sink);
 
             StudentProfilePrintRequest request = new(CreateSeededProfile(), "2025/2026", SensitiveTabs, null, null, false);
-            (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = CreatePreparedPreview(request, actor, years);
+            (FlowDocument Document, ProfilePrintPreviewFrame Frame) preview = ProfilePreviewFixture.Render(request, actor);
 
             ProfilePrintSubmissionResult result = await ExecutePrintAsync(coordinator, preview.Document, request, preview.Frame);
 

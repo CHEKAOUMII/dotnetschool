@@ -1,4 +1,3 @@
-﻿using System.Linq;
 using Pencil2.Domain.Absences;
 
 namespace Pencil2.Application.Absences;

@@ -9,7 +9,6 @@ using Pencil2.Contracts;
 using Pencil2.Domain.Common;
 using Pencil2.Domain.Lookups;
 using Pencil2.Domain.Teachers;
-using Pencil2.Infrastructure.Audit;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Server.Reliability;
 using Pencil2.Server.Security;
@@ -91,131 +90,116 @@ internal static class StaffAttendanceAndTeachersEndpoints
 
     private static async Task<IResult> QueryAttendanceAsync(
         StaffAttendanceEntryFilter filter, ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory, IStaffAttendanceService service, CancellationToken ct)
+        IStaffAttendanceService service, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(filter);
-        await RequireStaffAttendanceAccessAsync(accessor, dbFactory, ct).ConfigureAwait(false);
+        RequireStaffAttendanceAccess(accessor);
         return Results.Ok(await service.QueryAsync(filter, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> GetAttendanceStatsAsync(
-        ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        IStaffAttendanceService service, CancellationToken ct)
+        ServerRequestContextAccessor accessor, IStaffAttendanceService service, CancellationToken ct)
     {
-        await RequireStaffAttendanceAccessAsync(accessor, dbFactory, ct).ConfigureAwait(false);
+        RequireStaffAttendanceAccess(accessor);
         return Results.Ok(await service.GetStatsAsync(ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> GetTeacherOptionsAsync(
-        string? subject, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        IStaffAttendanceService service, CancellationToken ct)
+        string? subject, ServerRequestContextAccessor accessor, IStaffAttendanceService service, CancellationToken ct)
     {
-        await RequireStaffAttendanceAccessAsync(accessor, dbFactory, ct).ConfigureAwait(false);
+        RequireStaffAttendanceAccess(accessor);
         return Results.Ok(await service.GetTeacherOptionsAsync(subject, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> GetSubjectOptionsAsync(
-        ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        IStaffAttendanceService service, CancellationToken ct)
+        ServerRequestContextAccessor accessor, IStaffAttendanceService service, CancellationToken ct)
     {
-        await RequireStaffAttendanceAccessAsync(accessor, dbFactory, ct).ConfigureAwait(false);
+        RequireStaffAttendanceAccess(accessor);
         return Results.Ok(await service.GetSubjectOptionsAsync(ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> HasTimetableDataAsync(
-        ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        IStaffAttendanceService service, CancellationToken ct)
+        ServerRequestContextAccessor accessor, IStaffAttendanceService service, CancellationToken ct)
     {
-        await RequireStaffAttendanceAccessAsync(accessor, dbFactory, ct).ConfigureAwait(false);
+        RequireStaffAttendanceAccess(accessor);
         return Results.Ok(await service.HasTimetableDataAsync(ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> GetAffectedSectionsAsync(
         StaffAttendanceScheduleQueryRequest request, ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory, IStaffAttendanceService service, CancellationToken ct)
+        IStaffAttendanceService service, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
-        await RequireStaffAttendanceAccessAsync(accessor, dbFactory, ct).ConfigureAwait(false);
+        RequireStaffAttendanceAccess(accessor);
         return Results.Ok(await service.GetAffectedSectionsAsync(
             request.TeacherId, request.TeacherName, request.Day, request.Period, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> GetScheduleAsync(
         StaffAttendanceScheduleQueryRequest request, ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory, IStaffAttendanceService service, CancellationToken ct)
+        IStaffAttendanceService service, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
-        await RequireStaffAttendanceAccessAsync(accessor, dbFactory, ct).ConfigureAwait(false);
+        RequireStaffAttendanceAccess(accessor);
         return Results.Ok(await service.GetScheduleAsync(
             request.TeacherId, request.TeacherName, request.Day, request.Period, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> GetSchedulableDatesAsync(
         StaffAttendanceRangeQueryRequest request, ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory, IStaffAttendanceService service, CancellationToken ct)
+        IStaffAttendanceService service, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
-        await RequireStaffAttendanceAccessAsync(accessor, dbFactory, ct).ConfigureAwait(false);
+        RequireStaffAttendanceAccess(accessor);
         return Results.Ok(await service.GetSchedulableDatesAsync(
             request.TeacherId, request.TeacherName, request.From, request.Through, request.Period, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> PreviewAbsenceImpactAsync(
         StaffAttendanceRangeQueryRequest request, ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory, IStaffAttendanceService service, CancellationToken ct)
+        IStaffAttendanceService service, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
-        await RequireStaffAttendanceAccessAsync(accessor, dbFactory, ct).ConfigureAwait(false);
+        RequireStaffAttendanceAccess(accessor);
         return Results.Ok(await service.PreviewAbsenceImpactAsync(
             request.TeacherId, request.TeacherName, request.From, request.Through, request.Period, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> SaveAttendanceAsync(
         StaffAttendanceSaveRequest request, ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory, IStaffAttendanceService service, CancellationToken ct)
+        IStaffAttendanceService service, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
-        await RequireStaffAttendanceAccessAsync(accessor, dbFactory, ct).ConfigureAwait(false);
+        RequireStaffAttendanceAccess(accessor);
         return Results.Ok(await service.SaveAsync(request, ct).ConfigureAwait(false));
     }
 
     private static async Task<IResult> UpdateAttendanceAsync(
         StaffAttendanceSaveRequest request, ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory, IStaffAttendanceService service, CancellationToken ct)
+        IStaffAttendanceService service, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
-        await RequireStaffAttendanceAccessAsync(accessor, dbFactory, ct).ConfigureAwait(false);
+        RequireStaffAttendanceAccess(accessor);
         await service.UpdateAsync(request, ct).ConfigureAwait(false);
         return Results.Ok(true);
     }
 
     private static async Task<IResult> DeleteAttendanceAsync(
-        int id, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        IStaffAttendanceService service, CancellationToken ct)
+        int id, ServerRequestContextAccessor accessor, IStaffAttendanceService service, CancellationToken ct)
     {
-        await RequireStaffAttendanceAccessAsync(accessor, dbFactory, ct).ConfigureAwait(false);
+        RequireStaffAttendanceAccess(accessor);
         await service.DeleteAsync(id, ct).ConfigureAwait(false);
         return Results.Ok(true);
     }
 
     // ── Teachers Management ──
 
-    private static async Task<IResult> ListTeachersRawAsync(
-        string schoolYear, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        ITeacherRepository repo, CancellationToken ct)
-    {
-        ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
-            accessor,
-            schoolYear,
-            TeachersListPageId,
-            ct).ConfigureAwait(false);
-        return Results.Ok(repo.ListActiveForCycle(
-            context.SelectedSchoolYear!, context.ActiveCycleCode!, ct));
-    }
+    private static Task<IResult> ListTeachersRawAsync(
+        string schoolYear, ServerRequestContextAccessor accessor, ITeacherRepository repo, CancellationToken ct) =>
+        ListActiveTeachersForCycleAsync(schoolYear, accessor, repo, ct);
 
     private static async Task<IResult> ListActiveTeachersForCycleAsync(
-        string schoolYear, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        ITeacherRepository repo, CancellationToken ct)
+        string schoolYear, ServerRequestContextAccessor accessor, ITeacherRepository repo, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
             accessor,
@@ -226,11 +210,9 @@ internal static class StaffAttendanceAndTeachersEndpoints
     }
 
     private static async Task<IResult> FindTeacherByIdAsync(
-        int id, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        ITeacherRepository repo, IAffiliationRepository affiliations, CancellationToken ct)
+        int id, ServerRequestContextAccessor accessor, ITeacherRepository repo, IAffiliationRepository affiliations, CancellationToken ct)
     {
-        ServerRequestContext context =
-            await RequireTeachersPageAccessAsync(accessor, dbFactory, ct).ConfigureAwait(false);
+        ServerRequestContext context = RequireTeachersPageAccess(accessor);
         if (!await IsTeacherInScopeAsync(id, context, repo, affiliations, ct).ConfigureAwait(false))
         {
             return Results.NotFound();
@@ -241,8 +223,7 @@ internal static class StaffAttendanceAndTeachersEndpoints
     }
 
     private static async Task<IResult> AddTeacherAsync(
-        Teacher teacher, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        IActorProvider actor, IAcademicWriteGuard guard, ITeacherRepository repo,
+        Teacher teacher, ServerRequestContextAccessor accessor, IActorProvider actor, IAcademicWriteGuard guard, ITeacherRepository repo,
         IAffiliationRepository affiliations, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(teacher);
@@ -267,8 +248,7 @@ internal static class StaffAttendanceAndTeachersEndpoints
     }
 
     private static async Task<IResult> UpdateTeacherAsync(
-        TeacherUpdateRequest request, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        IActorProvider actor, IAcademicWriteGuard guard, ITeacherRepository repo,
+        TeacherUpdateRequest request, ServerRequestContextAccessor accessor, IActorProvider actor, IAcademicWriteGuard guard, ITeacherRepository repo,
         IAffiliationRepository affiliations, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -300,11 +280,10 @@ internal static class StaffAttendanceAndTeachersEndpoints
     }
 
     private static async Task<IResult> SoftDeleteTeacherAsync(
-        int id, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        IActorProvider actor, IAcademicWriteGuard guard, ITeacherRepository repo,
+        int id, ServerRequestContextAccessor accessor, IActorProvider actor, IAcademicWriteGuard guard, ITeacherRepository repo,
         IAffiliationRepository affiliations, CancellationToken ct)
     {
-        ServerRequestContext context = await RequireTeachersPageAccessAsync(accessor, dbFactory, ct).ConfigureAwait(false);
+        ServerRequestContext context = RequireTeachersPageAccess(accessor);
         AccessPolicy.Require(actor.Current, Capability.TeachersDelete);
         if (!string.IsNullOrWhiteSpace(context.SelectedSchoolYear))
         {
@@ -321,8 +300,7 @@ internal static class StaffAttendanceAndTeachersEndpoints
     }
 
     private static async Task<IResult> SoftDeleteTeachersByYearAsync(
-        TeacherDeleteYearRequest request, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        IActorProvider actor, IAcademicWriteGuard guard, ITeacherRepository repo,
+        TeacherDeleteYearRequest request, ServerRequestContextAccessor accessor, IActorProvider actor, IAcademicWriteGuard guard, ITeacherRepository repo,
         IAffiliationRepository affiliations, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -352,8 +330,7 @@ internal static class StaffAttendanceAndTeachersEndpoints
     }
 
     private static async Task<IResult> ListTeacherRosterSectionsAsync(
-        string schoolYear, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        ITeacherRosterQuery query, CancellationToken ct)
+        string schoolYear, ServerRequestContextAccessor accessor, ITeacherRosterQuery query, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
             accessor,
@@ -364,8 +341,7 @@ internal static class StaffAttendanceAndTeachersEndpoints
     }
 
     private static async Task<IResult> GetTeacherProfileDetailsAsync(
-        int teacherId, string schoolYear, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        ITeacherProfileDetailsRepository repo, ITeacherRepository teachers,
+        int teacherId, string schoolYear, ServerRequestContextAccessor accessor, ITeacherProfileDetailsRepository repo, ITeacherRepository teachers,
         IAffiliationRepository affiliations, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
@@ -383,8 +359,7 @@ internal static class StaffAttendanceAndTeachersEndpoints
     }
 
     private static async Task<IResult> SaveTeacherProfileDetailsAsync(
-        TeacherProfileSaveRequest request, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        IActorProvider actor, IAcademicWriteGuard guard, ITeacherProfileDetailsRepository repo,
+        TeacherProfileSaveRequest request, ServerRequestContextAccessor accessor, IActorProvider actor, IAcademicWriteGuard guard, ITeacherProfileDetailsRepository repo,
         ITeacherRepository teachers, IAffiliationRepository affiliations, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -406,8 +381,7 @@ internal static class StaffAttendanceAndTeachersEndpoints
     }
 
     private static async Task<IResult> ListTeacherAffiliationsAsync(
-        int teacherId, string schoolYear, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        IAffiliationRepository repo, ITeacherRepository teachers, CancellationToken ct)
+        int teacherId, string schoolYear, ServerRequestContextAccessor accessor, IAffiliationRepository repo, ITeacherRepository teachers, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
             accessor,
@@ -427,7 +401,7 @@ internal static class StaffAttendanceAndTeachersEndpoints
 
     private static async Task<IResult> FindTeacherAffiliationAsync(
         int teacherId, string schoolYear, string cycleCode, ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory, IAffiliationRepository repo, CancellationToken ct)
+        IAffiliationRepository repo, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
             accessor,
@@ -445,8 +419,7 @@ internal static class StaffAttendanceAndTeachersEndpoints
     }
 
     private static async Task<IResult> GetAffiliationCycleStatusAsync(
-        string cycleCode, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        IAffiliationRepository repo, CancellationToken ct)
+        string cycleCode, ServerRequestContextAccessor accessor, IAffiliationRepository repo, CancellationToken ct)
     {
         ServerRequestContext context = accessor.Current
             ?? throw new AuthorizationException(AuthorizationErrorCodes.AuthRequired, "Authentication is required.");
@@ -459,8 +432,7 @@ internal static class StaffAttendanceAndTeachersEndpoints
     }
 
     private static async Task<IResult> UpsertTeacherAffiliationAsync(
-        TeacherCycleAffiliation affiliation, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        IActorProvider actor, IAcademicWriteGuard guard, IUnitOfWork unitOfWork, IAffiliationRepository repo,
+        TeacherCycleAffiliation affiliation, ServerRequestContextAccessor accessor, IActorProvider actor, IAcademicWriteGuard guard, IUnitOfWork unitOfWork, IAffiliationRepository repo,
         ITeacherRepository teachers, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(affiliation);
@@ -510,7 +482,7 @@ internal static class StaffAttendanceAndTeachersEndpoints
 
     private static async Task<IResult> DeleteManualTeacherAffiliationAsync(
         int teacherId, string schoolYear, string cycleCode, ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory, IActorProvider actor, IAcademicWriteGuard guard,
+        IActorProvider actor, IAcademicWriteGuard guard,
         IUnitOfWork unitOfWork, IAffiliationRepository repo, ITeacherRepository teachers, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
@@ -551,13 +523,11 @@ internal static class StaffAttendanceAndTeachersEndpoints
     }
 
     private static async Task<IResult> AuditTeacherAffiliationAsync(
-        AffiliationAuditRequest request, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        IActorProvider actor, IAcademicWriteGuard guard, IAffiliationRepository repo, ITeacherRepository teachers,
+        AffiliationAuditRequest request, ServerRequestContextAccessor accessor, IActorProvider actor, IAcademicWriteGuard guard, IAffiliationRepository repo, ITeacherRepository teachers,
         IUnitOfWork unit, AmbientDbScope ambient, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
-        ServerRequestContext context =
-            await RequireTeachersPageAccessAsync(accessor, dbFactory, ct).ConfigureAwait(false);
+        ServerRequestContext context = RequireTeachersPageAccess(accessor);
         AccessPolicy.Require(actor.Current, Capability.TeachersWrite);
         guard.Require(AcademicWriteIntent.ForYear(Capability.TeachersWrite, context.SelectedSchoolYear!));
         if (!string.Equals(request.SchoolYear, context.SelectedSchoolYear, StringComparison.Ordinal))
@@ -651,8 +621,7 @@ internal static class StaffAttendanceAndTeachersEndpoints
     }
 
     private static async Task<IResult> ListTeacherAssignmentsAsync(
-        int teacherId, string schoolYear, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        IAssignmentReviewRepository repo, ITeacherRepository teachers,
+        int teacherId, string schoolYear, ServerRequestContextAccessor accessor, IAssignmentReviewRepository repo, ITeacherRepository teachers,
         IAffiliationRepository affiliations, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
@@ -672,8 +641,7 @@ internal static class StaffAttendanceAndTeachersEndpoints
     }
 
     private static async Task<IResult> ListAssignmentReviewQueueAsync(
-        string schoolYear, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        IAssignmentReviewRepository repo, CancellationToken ct)
+        string schoolYear, ServerRequestContextAccessor accessor, IAssignmentReviewRepository repo, CancellationToken ct)
     {
         ServerRequestContext context = await ServerPageAccessGuard.RequireAcademicPageAsync(
             accessor,
@@ -684,22 +652,18 @@ internal static class StaffAttendanceAndTeachersEndpoints
     }
 
     private static async Task<IResult> FindAssignmentReviewAsync(
-        int id, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        IAssignmentReviewRepository repo, CancellationToken ct)
+        int id, ServerRequestContextAccessor accessor, IAssignmentReviewRepository repo, CancellationToken ct)
     {
-        ServerRequestContext context =
-            await RequireTeachersPageAccessAsync(accessor, dbFactory, ct).ConfigureAwait(false);
+        ServerRequestContext context = RequireTeachersPageAccess(accessor);
         AssignmentReviewRow? found = await repo.FindAsync(id, ct).ConfigureAwait(false);
         return IsAssignmentInScope(found, context) ? Results.Ok(found) : Results.NotFound();
     }
 
     private static async Task<IResult> UpdateAssignmentDecisionAsync(
-        AssignmentUpdateDecisionRequest request, ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory,
-        IActorProvider actor, IAssignmentReviewRepository repo, AssignmentReviewService review, CancellationToken ct)
+        AssignmentUpdateDecisionRequest request, ServerRequestContextAccessor accessor, IActorProvider actor, IAssignmentReviewRepository repo, AssignmentReviewService review, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(request);
-        ServerRequestContext context =
-            await RequireTeachersPageAccessAsync(accessor, dbFactory, ct).ConfigureAwait(false);
+        ServerRequestContext context = RequireTeachersPageAccess(accessor);
         AccessPolicy.Require(actor.Current, Capability.TeachersWrite);
         AssignmentReviewRow? current = await repo.FindAsync(request.Id, ct).ConfigureAwait(false);
         if (!IsAssignmentInScope(current, context))
@@ -720,12 +684,11 @@ internal static class StaffAttendanceAndTeachersEndpoints
 
     private static async Task<IResult> AddAssignmentSuggestionsAsync(
         IReadOnlyList<TeacherTeachingAssignment> suggestions, ServerRequestContextAccessor accessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory, IActorProvider actor,
+        IActorProvider actor,
         AssignmentReviewService review, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(suggestions);
-        ServerRequestContext context =
-            await RequireTeachersPageAccessAsync(accessor, dbFactory, ct).ConfigureAwait(false);
+        ServerRequestContext context = RequireTeachersPageAccess(accessor);
         AccessPolicy.Require(actor.Current, Capability.TeachersWrite);
         if (!AssignmentReviewService.IsManager(actor.Current))
         {
@@ -740,30 +703,15 @@ internal static class StaffAttendanceAndTeachersEndpoints
             : Results.Ok(new AssignmentAddSuggestionsResponse(result.InsertedCount));
     }
 
-    private static async Task<ServerRequestContext> RequireStaffAttendanceAccessAsync(
-        ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory, CancellationToken ct)
+    private static void RequireStaffAttendanceAccess(ServerRequestContextAccessor accessor)
     {
-        ServerRequestContext context = accessor.Current
-            ?? throw new AuthorizationException(AuthorizationErrorCodes.AuthRequired, "Authentication is required.");
-        if (string.IsNullOrWhiteSpace(context.ActiveCycleCode))
-        {
-            throw new AuthorizationException(AuthorizationErrorCodes.CycleRequired, "An active education cycle is required.");
-        }
-
+        ServerRequestContext context = EndpointRequestHelpers.RequireActiveContext(accessor);
         ServerPageAccessGuard.RequirePageAccess(context.Session.Role, StaffAttendancePageId);
-        return context;
     }
 
-    private static async Task<ServerRequestContext> RequireTeachersPageAccessAsync(
-        ServerRequestContextAccessor accessor, IDbContextFactory<Pencil2DbContext> dbFactory, CancellationToken ct)
+    private static ServerRequestContext RequireTeachersPageAccess(ServerRequestContextAccessor accessor)
     {
-        ServerRequestContext context = accessor.Current
-            ?? throw new AuthorizationException(AuthorizationErrorCodes.AuthRequired, "Authentication is required.");
-        if (string.IsNullOrWhiteSpace(context.ActiveCycleCode))
-        {
-            throw new AuthorizationException(AuthorizationErrorCodes.CycleRequired, "An active education cycle is required.");
-        }
-
+        ServerRequestContext context = EndpointRequestHelpers.RequireActiveContext(accessor);
         if (string.IsNullOrWhiteSpace(context.SelectedSchoolYear))
         {
             throw new BusinessRuleException("يجب تحديد السنة الدراسية.", "SCHOOL_YEAR_REQUIRED");

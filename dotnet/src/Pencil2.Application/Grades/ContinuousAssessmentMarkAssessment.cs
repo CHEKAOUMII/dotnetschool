@@ -13,27 +13,23 @@ namespace Pencil2.Application.Grades;
 /// suffix parser, then historical forms that parser does not recognize.
 /// Identity strength still comes from the stored codes, not from a parsed suffix.
 /// </summary>
-internal static class ContinuousAssessmentMarkAssessment
+internal static partial class ContinuousAssessmentMarkAssessment
 {
     public const string Oral = "ORAL";
     public const string Activities = "ACTIVITIES";
     public const string UnspecifiedTitle = "تقييم غير محدد";
 
-    private static readonly Regex ParentheticalExam = new(
-        @"\(\s*(?:ال)?فرض\s*([0-9٠-٩]+|الأول|الاول|الثاني|الثالث|الرابع)\s*\)\s*$",
-        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    [GeneratedRegex(@"\(\s*(?:ال)?فرض\s*([0-9٠-٩]+|الأول|الاول|الثاني|الثالث|الرابع)\s*\)\s*$", RegexOptions.CultureInvariant)]
+    private static partial Regex ParentheticalExam { get; }
 
-    private static readonly Regex DashOral = new(
-        @"[—–\-]\s*الفرض\s*الشفهي\s*$",
-        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    [GeneratedRegex(@"[—–\-]\s*الفرض\s*الشفهي\s*$", RegexOptions.CultureInvariant)]
+    private static partial Regex DashOral { get; }
 
-    private static readonly Regex DashActivity = new(
-        @"[—–\-]\s*الأنشطة\s*المندمجة\s*$",
-        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    [GeneratedRegex(@"[—–\-]\s*الأنشطة\s*المندمجة\s*$", RegexOptions.CultureInvariant)]
+    private static partial Regex DashActivity { get; }
 
-    private static readonly Regex DashExam = new(
-        @"[—–\-]\s*الفرض\s*(الأول|الاول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر|[0-9٠-٩]+)\s*$",
-        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    [GeneratedRegex(@"[—–\-]\s*الفرض\s*(الأول|الاول|الثاني|الثالث|الرابع|الخامس|السادس|السابع|الثامن|التاسع|العاشر|[0-9٠-٩]+)\s*$", RegexOptions.CultureInvariant)]
+    private static partial Regex DashExam { get; }
 
     public static ResolvedMark Resolve(GradeRecord grade, int position)
     {
@@ -43,7 +39,7 @@ internal static class ContinuousAssessmentMarkAssessment
         SubjectIdentity subject = ResolveSubject(grade.SubjectCode, legacySubject);
 
         string? explicitAssessment = NormalizeCode(grade.Assessment);
-        string? code = null;
+        string? code;
         bool explicitUnknown = false;
         if (explicitAssessment is not null)
         {

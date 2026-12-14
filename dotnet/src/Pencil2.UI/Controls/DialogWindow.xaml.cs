@@ -150,9 +150,9 @@ public partial class DialogWindow : Window
             return;
         }
 
-        IEnumerable<Button> candidates = severity == DialogSeverity.Danger
-            ? ButtonsPanel.Children.OfType<Button>().Reverse()
-            : ButtonsPanel.Children.OfType<Button>();
+        List<Button> candidates = severity == DialogSeverity.Danger
+            ? [.. ButtonsPanel.Children.OfType<Button>().Reverse()]
+            : [.. ButtonsPanel.Children.OfType<Button>()];
 
         Button? target = severity == DialogSeverity.Danger
             ? candidates.FirstOrDefault(b => b.IsCancel) ?? candidates.FirstOrDefault(b => !b.IsDefault) ?? candidates.FirstOrDefault()

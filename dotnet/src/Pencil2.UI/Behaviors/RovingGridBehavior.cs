@@ -350,11 +350,7 @@ public static class RovingGridBehavior
             return;
         }
 
-        Candidate? active = FindCandidateAtOwner(owner, candidates);
-        if (active is null)
-        {
-            active = candidates.FirstOrDefault(IsAvailable);
-        }
+        Candidate? active = FindCandidateAtOwner(owner, candidates) ?? candidates.FirstOrDefault(IsAvailable);
 
         foreach (Candidate candidate in candidates)
         {

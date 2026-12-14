@@ -47,7 +47,7 @@ public sealed class MonitoringDetailsReader(
     private const string LastAutovacuumSql =
         "SELECT max(last_autovacuum) FROM pg_stat_user_tables";
 
-    private readonly object _cpuLock = new();
+    private readonly Lock _cpuLock = new();
     private CpuSample? _lastCpu;
 
     public Task<MonitoringDetails> ReadAsync(CancellationToken cancellationToken = default) =>

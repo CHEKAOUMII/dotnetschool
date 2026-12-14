@@ -34,7 +34,6 @@ public sealed class StudentProfilePrintService(
     ISchoolIdentityStore identity,
     IStudentProfilePrintCoordinator? coordinator = null,
     IActorProvider? actor = null,
-    ISchoolYearProvider? schoolYears = null,
     ICalculationIssuanceStore? issuanceStore = null,
     ICommandErrorSink? errorSink = null,
     TimeProvider? clock = null) : IStudentProfilePrintService
@@ -75,10 +74,7 @@ public sealed class StudentProfilePrintService(
         //    session/actor/role/student/data+document-year frame BEFORE the
         //    first await. Everything rendered below reads only this frame, so
         //    mutations after preview cannot change evidence or printed values.
-        ProfilePrintPreviewFrame previewFrame = ProfilePrintPreviewFrame.Capture(
-            request,
-            actor,
-            schoolYears);
+        ProfilePrintPreviewFrame previewFrame = ProfilePrintPreviewFrame.Capture(request, actor);
 
         SchoolIdentity school = await identity.GetAsync(ct).ConfigureAwait(true);
         ct.ThrowIfCancellationRequested();

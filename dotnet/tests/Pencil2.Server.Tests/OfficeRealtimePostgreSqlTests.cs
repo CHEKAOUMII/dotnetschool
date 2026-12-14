@@ -28,6 +28,12 @@ public sealed class OfficeRealtimePostgreSqlTests(Phase2PostgreSqlAcceptanceFixt
     private const string Cycle = CycleCodes.Collegial;
     private const string Student = Pencil2ServerTestFactory.CollegialStudent1Code;
 
+    private static async Task AssertNoUpdateAsync(Task<bool> next, TimeSpan window, CancellationToken ct)
+    {
+        await Assert.ThrowsAsync<TimeoutException>(() => next.WaitAsync(window, ct));
+        Assert.False(next.IsCompleted);
+    }
+
     [PostgreSql19Fact]
     public async Task TwoSessionsReadCommittedAbsenceGradeAndMovementChangesAcrossHosts()
     {
@@ -70,12 +76,10 @@ public sealed class OfficeRealtimePostgreSqlTests(Phase2PostgreSqlAcceptanceFixt
                 await using var transaction = await db.Database.BeginTransactionAsync(ct);
                 await db.Database.ExecuteSqlInterpolatedAsync(
                     $"UPDATE absence_days SET reason = 'rollback' WHERE student_code = {Student} AND school_year = {year}", ct);
-                await Task.Delay(925, ct);
-                Assert.False(next.IsCompleted);
+                await AssertNoUpdateAsync(next, TimeSpan.FromMilliseconds(925), ct);
                 await transaction.RollbackAsync(ct);
             }
-            await Task.Delay(925, ct);
-            Assert.False(next.IsCompleted);
+            await AssertNoUpdateAsync(next, TimeSpan.FromMilliseconds(925), ct);
             await writer.SaveDailyAbsencesAsync(request with
             {
                 DayRows = [],
@@ -180,8 +184,7 @@ public sealed class OfficeRealtimePostgreSqlTests(Phase2PostgreSqlAcceptanceFixt
         await writer.SaveDailyAbsencesAsync(new(year, Section, date,
             [new(Student, AbsenceTypeText.Unjustified, 1, false, SlotKey: "8-9")], []) { ExpectedDayRows = [] },
             Guid.NewGuid().ToString("N"), ct);
-        await Task.Delay(950, ct);
-        Assert.False(next.IsCompleted);
+        await AssertNoUpdateAsync(next, TimeSpan.FromMilliseconds(950), ct);
         using (var passiveHttp = watchHost.CreateClient())
         {
             passiveHttp.DefaultRequestHeaders.Add(OfficeWatch.PassiveReadHeader, "1");

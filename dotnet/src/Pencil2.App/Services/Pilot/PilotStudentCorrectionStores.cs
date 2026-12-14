@@ -127,7 +127,7 @@ public sealed class PilotStudentManagementGateway : IPilotStudentManagementGatew
     private readonly PilotIdempotentOperationRunner _idempotency;
     private readonly IStudentManagementClient? _injectedClient;
     private readonly Func<Uri, HttpClient>? _httpClientFactory;
-    private readonly object _sync = new();
+    private readonly Lock _sync = new();
     private HttpClient? _httpClient;
     private IStudentManagementClient? _client;
     private Uri? _baseUri;
@@ -708,10 +708,7 @@ public sealed class PilotStudentManagementGateway : IPilotStudentManagementGatew
 
             _httpClient?.Dispose();
             HttpClient httpClient = _httpClientFactory?.Invoke(baseUri) ?? CreateHttpClient(baseUri);
-            if (httpClient.BaseAddress is null)
-            {
-                httpClient.BaseAddress = baseUri;
-            }
+            httpClient.BaseAddress ??= baseUri;
 
             _httpClient = httpClient;
             _baseUri = baseUri;

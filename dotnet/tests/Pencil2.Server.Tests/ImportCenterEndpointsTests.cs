@@ -830,7 +830,8 @@ public sealed class ImportCenterEndpointsTests : IAsyncLifetime
             heartbeatInterval: TimeSpan.FromMilliseconds(400)))
         {
             batchId = await leased.CreateStartedAsync(batch);
-            fencingToken = Assert.IsType<ImportLeaseResponse>(leased.ActiveLease).FencingToken;
+            var lease = Assert.IsType<ImportLeaseResponse>(leased.ActiveLease);
+            fencingToken = lease.FencingToken;
             Assert.True(await leaseManager.VerifyFencingTokenAsync(batchId, fencingToken));
             await Assert.ThrowsAsync<InvalidOperationException>(() => leased.CompleteAsync(
                 batchId, new ImportBatchCompletion(ImportBatchStatus.Succeeded, DateTime.UtcNow, CommittedCount: 1)));
@@ -838,7 +839,9 @@ public sealed class ImportCenterEndpointsTests : IAsyncLifetime
 
             // Wait beyond the original 2-second expiry: heartbeat renewal must
             // keep the lease alive for a long-running healthy import.
-            await Task.Delay(TimeSpan.FromSeconds(3));
+            TimeSpan untilExpiry = lease.ExpiresAtUtc - DateTimeOffset.UtcNow;
+            Assert.True(untilExpiry > TimeSpan.Zero);
+            await Task.Delay(untilExpiry + TimeSpan.FromSeconds(1));
             Assert.True(await leaseManager.VerifyFencingTokenAsync(batchId, fencingToken));
 
             bool completed = false;

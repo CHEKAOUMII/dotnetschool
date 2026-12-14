@@ -134,12 +134,10 @@ internal sealed class AffiliationCorrectionPlan : IDisposable, ICorrectionPlan
                 EntityId = $"{request.TeacherId.ToString(CultureInfo.InvariantCulture)}:{request.CycleCode}",
                 CycleCode = request.CycleCode,
                 Reason = confirmation.Reason,
-                BeforeJson = action == AffiliationCorrectionAction.Created
-                    ? null
-                    : AuditJson(
-                        (bool)beforeValues![nameof(TeacherCycleAffiliation.IsActive)]!,
-                        beforeNoteHash,
-                        request.ExpectedStateHash),
+                BeforeJson = AuditJson(
+                    (bool)beforeValues![nameof(TeacherCycleAffiliation.IsActive)]!,
+                    beforeNoteHash,
+                    request.ExpectedStateHash),
                 AfterJson = action == AffiliationCorrectionAction.Deleted
                     ? null
                     : AuditJson(
@@ -260,14 +258,6 @@ internal sealed class AffiliationCorrectionPlan : IDisposable, ICorrectionPlan
             AfterJson = AuditJson(request.IsActive, afterNoteHash, postStateHash),
         };
         auditRegistered = true;
-    }
-
-    internal void RegisterAdded(TeacherCycleAffiliation row)
-    {
-        if (!ReferenceEquals(row, affiliation) || action != AffiliationCorrectionAction.Created)
-        {
-            throw new InvalidOperationException("Unexpected row added to affiliation correction plan.");
-        }
     }
 
     internal void RegisterModified(TeacherCycleAffiliation row)

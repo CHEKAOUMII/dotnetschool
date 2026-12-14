@@ -62,6 +62,9 @@ public sealed record MonitoringHistoryPoint(
     [property: JsonPropertyName("httpP95Ms"), JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public double? HttpP95Ms { get; init; }
 
+    [property: JsonPropertyName("httpMeanMs"), JsonIgnore(Condition = JsonIgnoreCondition.Never)]
+    public double? HttpMeanMs { get; init; }
+
     [property: JsonPropertyName("officeConnections"), JsonIgnore(Condition = JsonIgnoreCondition.Never)]
     public long? OfficeConnections { get; init; }
 }

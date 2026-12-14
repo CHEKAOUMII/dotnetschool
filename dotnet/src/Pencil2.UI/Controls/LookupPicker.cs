@@ -3,7 +3,6 @@ using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Globalization;
-using System.Linq;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
@@ -641,10 +640,7 @@ public class LookupPicker : Selector
         if (isOpen)
         {
             _preserveSelectionOnClose = true;
-            if (_selectionBeforeOpen is null)
-            {
-                _selectionBeforeOpen = CaptureSelection();
-            }
+            _selectionBeforeOpen ??= CaptureSelection();
 
             RefreshMatches();
             Dispatcher.BeginInvoke(
@@ -1041,11 +1037,6 @@ public class LookupPicker : Selector
         object? current = item;
         foreach (string segment in path.Split('.', StringSplitOptions.RemoveEmptyEntries))
         {
-            if (current is null)
-            {
-                return null;
-            }
-
             current = GetValueForProperty(current, segment.Trim());
             if (current is null)
             {

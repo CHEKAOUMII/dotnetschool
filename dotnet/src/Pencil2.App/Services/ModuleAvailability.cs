@@ -1,6 +1,5 @@
 // D-RF1: "never advertise what you can't do". A page whose required port is
 // still an UnavailablePort is hidden from the sidebar and refused by navigation.
-using Microsoft.Extensions.DependencyInjection;
 
 namespace Pencil2.App.Services;
 

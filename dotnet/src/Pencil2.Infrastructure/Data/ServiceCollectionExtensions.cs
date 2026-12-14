@@ -7,7 +7,6 @@ using Pencil2.Application.Data;
 using Pencil2.Application.Grades;
 using Pencil2.Application.Staff;
 using Pencil2.Application.ImportCenter;
-using Pencil2.Application.ImportCenter.Fet;
 using Pencil2.Application.SettingsMin;
 using Pencil2.Application.Students;
 using Pencil2.Application.Teachers;

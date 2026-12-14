@@ -1,5 +1,4 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.DependencyInjection;
 using Pencil2.Application.Absences;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Grades;
@@ -43,7 +42,6 @@ public static class StudentReadSliceEndpoints
         HttpContext httpContext,
         string? schoolYear,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IStudentRepository students,
         TimeProvider clock,
         CancellationToken ct)
@@ -71,7 +69,6 @@ public static class StudentReadSliceEndpoints
         string? studentCode,
         string? schoolYear,
         ServerRequestContextAccessor requestContextAccessor,
-        IDbContextFactory<Pencil2DbContext> dbFactory,
         IStudentRepository students,
         IActorProvider actor,
         CancellationToken ct)
@@ -84,7 +81,7 @@ public static class StudentReadSliceEndpoints
         string code = studentCode?.Trim() ?? string.Empty;
         if (code.Length == 0 || code.Length > 64)
         {
-            return BadRequest(httpContext, "STUDENT_CODE_REQUIRED", "A student code is required.");
+            return EndpointRequestHelpers.BadRequest(httpContext, "STUDENT_CODE_REQUIRED", "A student code is required.");
         }
 
         ServerPageAccessGuard.RequirePageAccess(
@@ -435,7 +432,7 @@ public static class StudentReadSliceEndpoints
         {
             cycleCode = string.Empty;
             schoolYear = string.Empty;
-            error = BadRequest(httpContext, AuthorizationErrorCodes.CycleRequired, "An active education cycle is required.");
+            error = EndpointRequestHelpers.BadRequest(httpContext, AuthorizationErrorCodes.CycleRequired, "An active education cycle is required.");
             return false;
         }
 
@@ -443,7 +440,7 @@ public static class StudentReadSliceEndpoints
         {
             cycleCode = string.Empty;
             schoolYear = string.Empty;
-            error = BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "The session school year is required.");
+            error = EndpointRequestHelpers.BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "The session school year is required.");
             return false;
         }
 
@@ -453,7 +450,7 @@ public static class StudentReadSliceEndpoints
         {
             cycleCode = string.Empty;
             schoolYear = string.Empty;
-            error = BadRequest(
+            error = EndpointRequestHelpers.BadRequest(
                 httpContext,
                 "SESSION_SCHOOL_YEAR_MISMATCH",
                 "The requested school year must match the session school year.");
@@ -465,7 +462,4 @@ public static class StudentReadSliceEndpoints
         error = null;
         return true;
     }
-
-    private static IResult BadRequest(HttpContext httpContext, string code, string message) =>
-        Results.BadRequest(new ApiErrorResponse(code, message, "Validation", httpContext.TraceIdentifier));
 }

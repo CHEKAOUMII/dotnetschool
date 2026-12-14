@@ -10,12 +10,6 @@ public enum DayPeriod
     Afternoon
 }
 
-/// <summary>Slot key (H1..H4) with its day period.</summary>
-public sealed record TimetableSlot(string Key, DayPeriod Period)
-{
-    public string NormalizedKey => Key.ToUpperInvariant();
-}
-
 public static class TimetableSlots
 {
     public static readonly IReadOnlyDictionary<string, string> MorningHourMap =

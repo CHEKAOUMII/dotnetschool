@@ -9,7 +9,7 @@ public sealed record SessionUser(long Id, string Name, string? Email, string Rol
 /// <summary>In-memory session for the current desktop user (F9).</summary>
 public sealed class SessionContext
 {
-    private readonly object _gate = new();
+    private readonly Lock _gate = new();
     private SessionUser? _current;
     private long _generation;
 
@@ -171,7 +171,6 @@ public sealed class LoginService
 
         if (evaluation.Expired)
         {
-            attempts = null;
             await _store.SaveAttemptsAsync(user.Id, null, ct).ConfigureAwait(false);
         }
 
@@ -240,7 +239,6 @@ public sealed class LoginService
 
         if (evaluation.Expired)
         {
-            attempts = null;
             await _store.SaveAttemptsAsync(user.Id, null, ct).ConfigureAwait(false);
         }
 

@@ -819,10 +819,6 @@ public static class FetDocumentParser
     private static string RequiredChildValue(XElement parent, string childName, string message) =>
         ChildValue(parent, childName) ?? throw new InvalidDataException(message);
 
-    private static string RequiredAttributeValue(XElement element, string attributeName) =>
-        AttributeValue(element, attributeName)
-        ?? throw new InvalidDataException($"An activity is missing its '{attributeName}' attribute.");
-
     private static string? ChildValue(XElement? parent, params string[] childNames)
     {
         XElement? childElement = parent?.Elements().FirstOrDefault(

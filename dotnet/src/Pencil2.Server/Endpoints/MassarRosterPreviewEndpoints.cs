@@ -34,7 +34,7 @@ public static class MassarRosterPreviewEndpoints
         string? schoolYear = Normalize(requestContext.SelectedSchoolYear);
         if (schoolYear is null)
         {
-            return BadRequest(httpContext, "SCHOOL_YEAR_REQUIRED", "SchoolYear is required.");
+            return EndpointRequestHelpers.BadRequestWithActivityTraceId(httpContext, "SCHOOL_YEAR_REQUIRED", "SchoolYear is required.");
         }
 
         MassarRosterPreviewCaller caller = new(
@@ -100,9 +100,6 @@ public static class MassarRosterPreviewEndpoints
 
     private static string? Normalize(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
-
-    private static IResult BadRequest(HttpContext httpContext, string code, string message) =>
-        Results.BadRequest(new ApiErrorResponse(code, message, "Validation", GetTraceId(httpContext)));
 
     private static string GetTraceId(HttpContext httpContext) =>
         Activity.Current?.Id ?? httpContext.TraceIdentifier;

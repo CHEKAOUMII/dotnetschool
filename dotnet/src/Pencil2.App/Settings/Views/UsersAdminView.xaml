@@ -5,7 +5,7 @@
              DataContextChanged="OnDataContextChanged"
              FlowDirection="RightToLeft"
              FontFamily="{DynamicResource Pencil.FontMain}">
-  <ui:PageScaffold Title="إدارة المستخدمين"
+  <ui:PageScaffold IsEnabled="{Binding IsIdle}" Title="إدارة المستخدمين"
                    Subtitle="إدارة حسابات المستخدمين وأدوارهم وحالاتها">
     <ui:PageScaffold.Actions>
       <Button Style="{StaticResource Ui.Button.Toolbar}"
@@ -25,7 +25,7 @@
       <StackPanel Margin="0,0,0,24">
         <ui:StateView IsBusy="{Binding IsBusy}"
                       BusyText="جارٍ تحميل المستخدمين…">
-          <StackPanel>
+          <StackPanel IsEnabled="{Binding CanBrowse}">
             <ui:FormField Label="بحث بالاسم الكامل أو اسم المستخدم أو البريد الإلكتروني"
                           Margin="0,0,0,16">
               <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}"
@@ -51,12 +51,15 @@
                                     ElementStyle="{StaticResource Ui.Text.Body}" />
                 <DataGridCheckBoxColumn Header="يجب تغيير كلمة المرور"
                                         Binding="{Binding MustChangePassword, Mode=OneWay}" Width="160" />
-                <DataGridTextColumn Header="آخر دخول" Binding="{Binding LastLoginAt}" Width="140"
+                <DataGridTextColumn Header="آخر دخول" Binding="{Binding LastLoginAt}" Width="165"
                                     ElementStyle="{StaticResource Ui.Cell.Number}" />
               </DataGrid.Columns>
             </DataGrid>
           </StackPanel>
         </ui:StateView>
+        <TextBlock Text="للانتقال إلى حساب آخر، احفظ تعديلات الحساب المحدد أو ألغها أولاً."
+                   Visibility="{Binding HasAccountEdits, Converter={StaticResource Ui.BoolToVisibility}}"
+                   Margin="0,8,0,0" TextWrapping="Wrap" />
 
         <Border Style="{StaticResource Ui.Card}" Margin="0,16,0,0"
                 Visibility="{Binding CanEdit, Converter={StaticResource Ui.BoolToVisibility}}">
@@ -223,7 +226,7 @@
               </Button>
               <Button Style="{StaticResource Ui.Button.DangerOutline}"
                       Command="{Binding DisableCommand}"
-                      Visibility="{Binding SelectedIsEnabled, Converter={StaticResource Ui.BoolToVisibility}}"
+                      Visibility="{Binding CanDisable, Converter={StaticResource Ui.BoolToVisibility}}"
                       Margin="0,0,8,8"
                       AutomationProperties.Name="تعطيل الحساب">
                 <TextBlock Text="تعطيل الحساب" />

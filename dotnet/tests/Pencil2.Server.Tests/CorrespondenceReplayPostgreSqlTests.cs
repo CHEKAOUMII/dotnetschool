@@ -271,6 +271,7 @@ public sealed class CorrespondenceReplayPostgreSqlTests(
     private static async Task WaitForPendingOutcomeAsync(
         Persistence.ServerOperationalDbContext control, CancellationToken ct)
     {
+        using var poll = new PeriodicTimer(TimeSpan.FromMilliseconds(25));
         while (!await control.Database.SqlQueryRaw<bool>("""
             SELECT EXISTS (
                 SELECT FROM pg_locks WHERE locktype = 'advisory' AND classid = 0 AND objid = 927061 AND NOT granted
@@ -278,7 +279,7 @@ public sealed class CorrespondenceReplayPostgreSqlTests(
             ) AS "Value"
             """).SingleAsync(ct))
         {
-            await Task.Delay(TimeSpan.FromMilliseconds(25), ct);
+            await poll.WaitForNextTickAsync(ct);
         }
     }
 

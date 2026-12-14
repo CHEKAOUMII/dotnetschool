@@ -728,6 +728,7 @@
           httpRequestCount: countOrNull(item.httpRequestCount),
           httpErrorCount: countOrNull(item.httpErrorCount),
           httpP95Ms: nonnegOrNull(item.httpP95Ms),
+          httpMeanMs: nonnegOrNull(item.httpMeanMs),
           officeConnections: countOrNull(item.officeConnections)
         });
       });
@@ -887,6 +888,108 @@
     return { measured: measured, purge: purge, officeQueue: queue };
   }
 
+  function insightQueryId(value) {
+    if (typeof value !== "string") return null;
+    var text = value.trim();
+    return /^-?\d{1,19}$/.test(text) ? text : null;
+  }
+
+  function insightTable(value) {
+    if (typeof value !== "string") return null;
+    var text = value.trim();
+    if (!text || text.length > 128) return null;
+    return /^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)?$/.test(text) ? text : null;
+  }
+
+  // Every insights list is independently null (unavailable) or [] (a successful
+  // empty reading). A non-empty list whose rows are all unreadable also stays
+  // null, so missing evidence is never collapsed into a fake empty or zero.
+  function readInsightList(value, limit, readItem) {
+    if (value === null || value === undefined) return null;
+    if (!Array.isArray(value)) return null;
+    if (!value.length) return [];
+    var items = [];
+    value.forEach(function (item) {
+      var read = readItem(item);
+      if (read) items.push(read);
+    });
+    return items.length ? items.slice(0, limit) : null;
+  }
+
+  function interpretInsights(payload) {
+    if (!isPlainObject(payload)) return null;
+    var keys = ["queries", "tables", "locks", "transactions", "apm", "plans"];
+    var any = false;
+    for (var i = 0; i < keys.length; i += 1) {
+      if (Object.hasOwn(payload, keys[i])) { any = true; break; }
+    }
+    if (!any) return null;
+    var apm = null;
+    if (isPlainObject(payload.apm)) {
+      apm = {
+        windowMinutes: countOrNull(payload.apm.windowMinutes),
+        modules: readInsightList(payload.apm.modules, 50, function (item) {
+          if (!isPlainObject(item)) return null;
+          var name = safeLabel(item.name);
+          if (!name) return null;
+          return {
+            name: name,
+            requests: countOrNull(item.requests),
+            commands: countOrNull(item.commands),
+            dbMs: nonnegOrNull(item.dbMs),
+            requestMs: nonnegOrNull(item.requestMs)
+          };
+        })
+      };
+    }
+    return {
+      queries: readInsightList(payload.queries, 10, function (item) {
+        if (!isPlainObject(item)) return null;
+        var queryId = insightQueryId(item.queryId);
+        var calls = countOrNull(item.calls);
+        var totalMs = nonnegOrNull(item.totalMs);
+        var meanMs = nonnegOrNull(item.meanMs);
+        var maxMs = nonnegOrNull(item.maxMs);
+        if (!queryId || calls === null || totalMs === null || meanMs === null || maxMs === null) return null;
+        return { queryId: queryId, calls: calls, totalMs: totalMs, meanMs: meanMs, maxMs: maxMs };
+      }),
+      tables: readInsightList(payload.tables, 10, function (item) {
+        if (!isPlainObject(item)) return null;
+        var table = insightTable(item.table);
+        var seqScans = countOrNull(item.seqScans);
+        var indexScans = countOrNull(item.indexScans);
+        var seqRows = countOrNull(item.seqRows);
+        if (!table || seqScans === null || indexScans === null || seqRows === null) return null;
+        return { table: table, seqScans: seqScans, indexScans: indexScans, seqRows: seqRows };
+      }),
+      locks: readInsightList(payload.locks, 10, function (item) {
+        if (!isPlainObject(item)) return null;
+        var waitingPid = countOrNull(item.waitingPid);
+        var blockingPid = countOrNull(item.blockingPid);
+        var waitMs = item.waitMs === null ? null : nonnegOrNull(item.waitMs);
+        if (waitingPid === null || blockingPid === null || waitMs === null && item.waitMs !== null) return null;
+        return { waitingPid: waitingPid, blockingPid: blockingPid, waitMs: waitMs };
+      }),
+      transactions: readInsightList(payload.transactions, 10, function (item) {
+        if (!isPlainObject(item)) return null;
+        var pid = countOrNull(item.pid);
+        var ageMs = nonnegOrNull(item.ageMs);
+        if (pid === null || ageMs === null || typeof item.idle !== "boolean") return null;
+        return { pid: pid, ageMs: ageMs, idle: item.idle };
+      }),
+      apm: apm,
+      plans: readInsightList(payload.plans, 20, function (item) {
+        if (!isPlainObject(item)) return null;
+        var name = safeLabel(item.name);
+        var seqScans = countOrNull(item.seqScans);
+        var indexScans = countOrNull(item.indexScans);
+        var totalCost = nonnegOrNull(item.totalCost);
+        if (!name || seqScans === null || indexScans === null || totalCost === null) return null;
+        return { name: name, seqScans: seqScans, indexScans: indexScans, totalCost: totalCost };
+      })
+    };
+  }
+
   var CHART_METRICS = {
     responseMs: { label: "زمن فحص القاعدة", unit: "مللي ثانية", window: "فحص لحظي عند كل عينة" },
     databaseReady: { label: "جاهزية القاعدة الداخلية", unit: "جاهز / غير جاهز", window: "حالة لحظية عند كل عينة، منفصلة عن التوافر الخارجي" },
@@ -904,6 +1007,7 @@
     networkSendBytesPerSecond: { label: "الشبكة الصادرة", unit: "بايت/ثانية", window: "معدل منذ آخر عينة" },
     httpRequestCount: { label: "طلبات التطبيق", unit: "طلب", window: "مجموع آخر 60 دقيقة متحرك عند كل عينة؛ لا يُجمع عبر العينات" },
     httpErrorCount: { label: "أخطاء HTTP", unit: "خطأ", window: "مجموع آخر 60 دقيقة متحرك عند العينة؛ لا يُجمع عبر العينات" },
+    httpMeanMs: { label: "متوسط زمن الطلب", unit: "مللي ثانية", window: "متوسط طلبات آخر 60 دقيقة عند كل عينة" },
     httpP95Ms: { label: "P95 زمن الطلب (تقديري)", unit: "مللي ثانية", window: "مئين تقديري لآخر 60 دقيقة متحرك عند العينة؛ 60 ثانية فأكثر تعني فئة التجاوز العليا للمخطط لا قراءة دقيقة" },
     officeConnections: { label: "اتصالات المكاتب المفتوحة", unit: "اتصال", window: "لقطة لحظية عند العينة" },
     errorCount: { label: "أخطاء العملية التراكمية", unit: "خطأ", window: "تراكمي منذ بدء العملية ويتصفر عند إعادة التشغيل" }
@@ -1123,6 +1227,7 @@
     return rankPriorities(mergeIncidentPriorities(readings, views.incidents).concat(
       recoveryPriorities(views.recovery),
       jobPriorities(views.jobs),
+      insightsPriorities(views.insights),
       releasePriorities(views.releases),
       coveragePriorities(views, states)
     ));
@@ -1399,6 +1504,37 @@
     return items;
   }
 
+  // Insights are fetched only while the database section is open, so they add
+  // priorities only from evidence actually loaded, never from a missing read.
+  function insightsPriorities(insights) {
+    var items = [];
+    if (!insights) return items;
+    if (Array.isArray(insights.locks) && insights.locks.length) {
+      items.push({
+        id: "insights-locks",
+        name: "انتظار أقفال PostgreSQL",
+        status: "caution",
+        label: insights.locks.length + " انتظار حالي",
+        note: "توجد عمليات منتظرة لأقفال في لقطة التشخيص الحالية.",
+        help: "راجع العملية الحاجبة في قسم التخزين وPostgreSQL ثم أعد التحديث.",
+        time: null
+      });
+    }
+    if (Array.isArray(insights.transactions) && insights.transactions.length) {
+      var idleCount = insights.transactions.filter(function (item) { return item.idle; }).length;
+      items.push({
+        id: "insights-transactions",
+        name: "معاملات أقدم من 30 ثانية",
+        status: "caution",
+        label: insights.transactions.length + " معاملة قديمة",
+        note: "معاملات أقدم من 30 ثانية في اللقطة الحالية" + (idleCount ? "، منها " + idleCount + " خاملة" : "") + ".",
+        help: "راجع المعاملات القديمة في قسم التخزين وPostgreSQL؛ الخاملة تحتاج سببًا لبقاء اتصالها مفتوحًا.",
+        time: null
+      });
+    }
+    return items;
+  }
+
   function coveragePriorities(views, states) {
     var items = [];
     SUPPLEMENTAL_SOURCES.forEach(function (source) {
@@ -1531,6 +1667,136 @@
       if (!any) rows.push(factRow("db-extra", "بيانات قاعدة البيانات التفصيلية", "غير متوفرة", "unknown", "لا قياس تفصيلي في القراءة المستلمة."));
     } else {
       rows.push(factRow("db-extra", "بيانات قاعدة البيانات التفصيلية", stateWord(state), "unknown", "تأتي من القراءة التفصيلية المحمية عند توفرها."));
+    }
+    return rows;
+  }
+
+  var MODULE_LABELS = {
+    absences: "الغياب", "absences-save": "حفظ الغياب", grades: "النقط", "grades-save": "حفظ النقط",
+    students: "التلاميذ", "students-save": "حفظ بيانات التلاميذ", timetable: "استعمال الزمن",
+    "timetable-save": "حفظ استعمال الزمن", imports: "الاستيراد", "office-sync": "مزامنة المكاتب",
+    correspondence: "المراسلات", councils: "المجالس", orientation: "التوجيه", staff: "الموظفون",
+    reports: "التقارير", settings: "الإعدادات", admin: "الإدارة", auth: "المصادقة", drafts: "المسودات", other: "أخرى"
+  };
+
+  function buildInsightsRows(insights, state) {
+    var rows = [];
+    if (!insights) {
+      rows.push(factRow("insights-extra", "تشخيص PostgreSQL وأداء الطلبات", stateWord(state), "unknown",
+        state === "pending"
+          ? "تُطلب قراءة التشخيص عند فتح قسم التخزين وPostgreSQL فقط، لأنها أثقل من بقية القراءات."
+          : "تعذّرت قراءة التشخيص في هذه اللقطة. غيابها لا يعني صفر استعلامات أو صفر انتظار."));
+      return rows;
+    }
+    rows.push(factRow("insights-limits", "حدود هذه القراءة", "تراكمي وحالي ونافذة متحركة", "plain",
+      "الاستعلامات والجداول تراكمية منذ آخر إعادة ضبط لإحصاءات PostgreSQL. الأقفال والمعاملات لقطة حالية عند القراءة. قياسا الطلبات وقاعدة البيانات تراكم داخل النافذة المبلّغة للطلبات المكتملة. لا يُعرض نص SQL ولا قيم صفوف ولا معرّفات مستخدمين، وغير متوفر ليس صفرًا."));
+    if (insights.queries === null) {
+      rows.push(factRow("insights-queries", "الاستعلامات الأعلى زمنًا", "غير متوفر", "unknown",
+        "تعذّرت قراءة الإحصاءات. تحقّق من تفعيل pg_stat_statements وصلاحية القراءة."));
+    } else if (!insights.queries.length) {
+      rows.push(factRow("insights-queries", "الاستعلامات الأعلى زمنًا", "لا بيانات", "plain",
+        "قراءة ناجحة بلا استعلامات مبلغة. الأرقام تراكمية منذ آخر إعادة ضبط للإحصاءات عند ظهورها."));
+    } else {
+      insights.queries.forEach(function (query, index) {
+        var note = "مكالمات " + query.calls + " · متوسط " + formatMs(query.meanMs) + " · أقصى " + formatMs(query.maxMs)
+          + " · تراكمي منذ آخر إعادة ضبط لإحصاءات الاستعلامات لقاعدة البيانات الحالية. يُعرَف بالمعرّف فقط، دون نص الاستعلام.";
+        if (index === 0) note = "الأعلى زمنًا تراكميًا في هذه القراءة. " + note;
+        rows.push(factRow("insights-query-" + query.queryId, "استعلام " + query.queryId, formatMs(query.totalMs), "plain", note));
+      });
+    }
+    if (insights.tables === null) {
+      rows.push(factRow("insights-tables", "الجداول الأكثر مسحًا متسلسلًا", "غير متوفر", "unknown",
+        "إحصاءات الجداول غير متوفرة في هذه القراءة. لا يُستنتج منها صفر مسحات."));
+    } else if (!insights.tables.length) {
+      rows.push(factRow("insights-tables", "الجداول الأكثر مسحًا متسلسلًا", "لا بيانات", "plain",
+        "قراءة ناجحة بلا جداول مبلغة. الأرقام تراكمية منذ آخر إعادة ضبط للإحصاءات عند ظهورها."));
+    } else {
+      insights.tables.forEach(function (table) {
+        var note = "مسحات فهرسية " + table.indexScans + " · صفوف قرأتها المسحات المتسلسلة " + table.seqRows
+          + " · تراكمي منذ آخر إعادة ضبط لإحصاءات الجداول.";
+        if (table.indexScans === 0 && table.seqScans > 0) note += " كل الوصول المبلّغ لهذا الجدول متسلسل.";
+        note += " المسح المتسلسل وحده لا يثبت الحاجة إلى فهرس؛ راجِع خطة التنفيذ وتكلفتها قبل أي قرار.";
+        rows.push(factRow("insights-table-" + table.table, "جدول " + table.table, "مسح متسلسل " + table.seqScans, "plain", note));
+      });
+    }
+    if (insights.locks === null) {
+      rows.push(factRow("insights-locks", "الأقفال الحالية", "غير متوفر", "unknown",
+        "لقطة الأقفال الحالية غير متوفرة في هذه القراءة. لا يُستنتج منها غياب الانتظار."));
+    } else if (!insights.locks.length) {
+      rows.push(factRow("insights-locks", "الأقفال الحالية", "لا انتظار حالي", "ok",
+        "لم يُرصد انتظار قفل عند أخذ العينة."));
+    } else {
+      insights.locks.forEach(function (lock, index) {
+        rows.push(factRow("insights-lock-" + index, "عملية " + lock.waitingPid + " تنتظر عملية " + lock.blockingPid,
+          lock.waitMs === null ? "مدة الانتظار غير متوفرة" : formatMs(lock.waitMs), "caution",
+          "انتظار قفل حالي. تُعرَف العمليتان بالمعرّفين فقط، دون نص استعلام أو هوية جلسة. راجِع العملية الحاجبة وسبب الانتظار ثم أعد التحديث."));
+      });
+    }
+    if (insights.transactions === null) {
+      rows.push(factRow("insights-transactions", "المعاملات القديمة", "غير متوفر", "unknown",
+        "لقطة المعاملات الحالية غير متوفرة في هذه القراءة. لا يُستنتج منها غياب معاملات قديمة."));
+    } else if (!insights.transactions.length) {
+      rows.push(factRow("insights-transactions", "المعاملات القديمة", "لا معاملات قديمة مبلغة", "ok",
+        "المعروض فقط معاملات أقدم من 30 ثانية كما حدّده الخادم. غيابها هنا لا يصف المعاملات الأحدث."));
+    } else {
+      insights.transactions.forEach(function (transaction, index) {
+        rows.push(factRow("insights-transaction-" + index, "عملية " + transaction.pid,
+          formatMs(transaction.ageMs) + (transaction.idle ? " · خاملة" : " · نشطة"), "caution",
+          (transaction.idle
+            ? "معاملة خاملة أقدم من 30 ثانية. راجِع سبب بقاء اتصالها مفتوحًا دون نشاط."
+            : "معاملة غير خاملة أقدم من 30 ثانية. راجِع العمل الطويل الجاري.")
+          + " العمر لقطة حالية عند القراءة."));
+      });
+    }
+    if (insights.apm === null) {
+      rows.push(factRow("insights-apm", "زمن الطلبات وقاعدة البيانات", "غير متوفر", "unknown",
+        "لم تصل قياسات الطلبات وأوامر قاعدة البيانات في هذه القراءة."));
+    } else {
+      var apm = insights.apm;
+      rows.push(factRow("insights-apm-window", "نافذة قياس الطلبات وقاعدة البيانات",
+        apm.windowMinutes === null ? "غير متوفر" : apm.windowMinutes + " دقيقة",
+        apm.windowMinutes === null ? "unknown" : "plain",
+        "تُجمع أزمنة الطلبات المكتملة وأوامر EF Core لكل وحدة. لا يُقاس زمن الشبكة بشكل منفصل."));
+      if (apm.modules === null) {
+        rows.push(factRow("insights-apm-modules", "وحدات التطبيق", "غير متوفر", "unknown",
+          "لم تصل قياسات الوحدات داخل النافذة. غيابها ليس صفر طلبات."));
+      } else if (!apm.modules.length) {
+        rows.push(factRow("insights-apm-modules", "وحدات التطبيق", "لا وحدات مبلغة", "plain",
+          "قراءة ناجحة بلا وحدات مبلغة في النافذة."));
+      } else {
+        apm.modules.forEach(function (moduleItem) {
+          var parts = [
+            "طلبات " + (moduleItem.requests === null ? "غير متوفر" : moduleItem.requests),
+            "أوامر قاعدة بيانات " + (moduleItem.commands === null ? "غير متوفر" : moduleItem.commands),
+            "زمن قاعدة البيانات التراكمي " + formatMs(moduleItem.dbMs),
+            "زمن الطلبات التراكمي " + formatMs(moduleItem.requestMs)
+          ];
+          if (moduleItem.requests > 0 && moduleItem.commands !== null) {
+            parts.push("متوسط الأوامر لكل طلب " + formatDecimal(moduleItem.commands / moduleItem.requests));
+          }
+          var dbDominant = moduleItem.dbMs !== null && moduleItem.requestMs !== null
+            && moduleItem.dbMs > 0 && moduleItem.dbMs <= moduleItem.requestMs && moduleItem.dbMs * 2 >= moduleItem.requestMs;
+          if (dbDominant) parts.push("بلغ مجموع أزمنة الأوامر نصف زمن الطلبات على الأقل. راجع عدد الأوامر واحتمال تداخلها");
+          var label = Object.hasOwn(MODULE_LABELS, moduleItem.name) ? MODULE_LABELS[moduleItem.name] : moduleItem.name;
+          rows.push(factRow("insights-apm-" + moduleItem.name, "وحدة " + label,
+            moduleItem.dbMs === null ? "قاعدة البيانات غير متوفر" : "قاعدة البيانات " + formatMs(moduleItem.dbMs),
+            dbDominant ? "caution" : "plain", parts.join(" · ") + "."));
+        });
+      }
+    }
+    if (insights.plans === null) {
+      rows.push(factRow("insights-plans", "خطط تنفيذ الاستعلامات المحددة مسبقًا", "غير متوفر", "unknown",
+        "ملخصات الخطط غير متوفرة في هذه القراءة. تُحسب على الخادم لاستعلامات محددة مسبقًا فقط، دون تشغيل أي SQL من هذه الصفحة."));
+    } else if (!insights.plans.length) {
+      rows.push(factRow("insights-plans", "خطط تنفيذ الاستعلامات المحددة مسبقًا", "لا خطط مبلغة", "plain",
+        "قراءة ناجحة بلا خطط مبلغة."));
+    } else {
+      insights.plans.forEach(function (plan, index) {
+        var note = "مسحات متسلسلة " + plan.seqScans + " · مسحات فهرسية " + plan.indexScans
+          + " · التكلفة تقدير من PostgreSQL لخطة نموذجية وليست زمناً بالملّي ثانية.";
+        if (plan.seqScans > 0) note += " الخطة تتضمن مسحًا متسلسلًا؛ لا يكفي وحده لإثبات الحاجة إلى فهرس، وقارِن التكلفة بحجم العمل المتوقع.";
+        rows.push(factRow("insights-plan-" + index, "خطة " + plan.name, "تكلفة " + formatDecimal(plan.totalCost), "plain", note));
+      });
     }
     return rows;
   }
@@ -1923,7 +2189,7 @@
       if (value === null || value === undefined) return "غير متوفر";
       if (key === "databaseReady") return value ? "جاهز" : "غير جاهز";
       if (key === "httpP95Ms") return formatApproxMs(value);
-      if (key === "responseMs") return formatMs(value);
+      if (key === "responseMs" || key === "httpMeanMs") return formatMs(value);
       if (key === "storageUsedPercent" || key === "cpuPercent") return formatPercent(value);
       if (key.indexOf("BytesPerSecond") >= 0) return formatBytes(value) + "/ثانية";
       if (key.indexOf("Bytes") >= 0) return formatBytes(value);
@@ -1954,9 +2220,19 @@
         return;
       }
       if (chartStats) {
-        chartStats.textContent = meta.label + " · آخر قيمة " + formatChartValue(key, summary.last) +
-          " · أدنى " + formatChartValue(key, summary.min) + " · أعلى " + formatChartValue(key, summary.max) +
-          " · " + summary.count + " عينة · " + meta.window + ".";
+        var stats = doc.createElement("dl");
+        stats.className = "ph-summary";
+        [["آخر قيمة", summary.last], ["الأدنى", summary.min], ["الأعلى", summary.max], ["العينات", summary.count]]
+          .forEach(function (entry, index) {
+            var stat = doc.createElement("div");
+            var label = doc.createElement("dt");
+            label.textContent = entry[0];
+            var value = doc.createElement("dd");
+            value.textContent = index === 3 ? String(entry[1]) : formatChartValue(key, entry[1]);
+            stat.append(label, value);
+            stats.append(stat);
+          });
+        chartStats.replaceChildren(stats, meta.window);
       }
       var end = now().getTime();
       var duration = history.windowMs || 3600000;
@@ -2045,6 +2321,8 @@
     var storageGauge = doc.getElementById("storage-gauge");
     var serverLog = doc.getElementById("server-log");
     var databaseLog = doc.getElementById("database-log");
+    var insightsLog = doc.getElementById("insights-log");
+    var insightsFilter = doc.getElementById("insights-filter");
     var performanceLog = doc.getElementById("performance-log");
     var backupExtraLog = doc.getElementById("backup-extra-log");
     var eventsLog = doc.getElementById("events-log");
@@ -2076,7 +2354,7 @@
     });
     var now = options.now || function () { return new Date(); };
     var charts = createHistoryCharts(doc, vector, stampText, now);
-    var extrasPresent = !!(prioritiesLog || storageGauge || serverLog || databaseLog || performanceLog || backupExtraLog || eventsLog || officesLog || incidentsLog || jobsLog || storageTrendLog || releasesLog || charts.present);
+    var extrasPresent = !!(prioritiesLog || storageGauge || serverLog || databaseLog || insightsLog || performanceLog || backupExtraLog || eventsLog || officesLog || incidentsLog || jobsLog || storageTrendLog || releasesLog || charts.present);
     if (!sentence || !alert || !refreshButton || !autoBox || !exportLink || !logoutButton || !evidenceLog || !readingsLog || !measuredAt || !startedAt || !main || !doc.body) {
       return Promise.resolve();
     }
@@ -2090,6 +2368,7 @@
     var motion = options.motion !== false;
     var timer = 0;
     var serial = 0;
+    var insightsSerial = 0;
     var stopped = false;
     var current = null;
     var currentView = null;
@@ -2100,6 +2379,8 @@
         views[source.key] = null;
         states[source.key] = "pending";
       });
+      views.insights = null;
+      states.insights = "pending";
     }
 
     var zone = "utc";
@@ -2232,23 +2513,41 @@
       return flag;
     }
 
+    function makeIndicator(status) {
+      var indicator = doc.createElement("span");
+      indicator.className = "status-indicator";
+      indicator.dataset.status = status && status !== "plain" ? status : "plain";
+      indicator.setAttribute("aria-hidden", "true");
+      return indicator;
+    }
+
+    function makeFactNote(text) {
+      var details = doc.createElement("details");
+      details.className = "fact-note";
+      var summary = doc.createElement("summary");
+      summary.textContent = "تفاصيل";
+      var note = doc.createElement("p");
+      note.className = "note";
+      note.textContent = text;
+      details.append(summary, note);
+      return details;
+    }
+
     function renderFactRows(container, rows) {
       if (!container) return;
       container.replaceChildren.apply(container, rows.map(function (row) {
         var entry = doc.createElement("li");
         entry.className = "entry fact-entry";
-        if (row.status && row.status !== "plain") entry.dataset.status = row.status;
+        entry.dataset.status = row.status || "plain";
+        var indicator = makeIndicator(row.status);
         var heading = doc.createElement("h3");
         heading.textContent = row.label;
         var value = doc.createElement("p");
         value.className = "value";
         value.textContent = row.value;
-        entry.append(heading, value);
+        entry.append(indicator, heading, value);
         if (row.note) {
-          var note = doc.createElement("p");
-          note.className = "note";
-          note.textContent = row.note;
-          entry.append(note);
+          entry.append(makeFactNote(row.note));
         }
         return entry;
       }));
@@ -2502,6 +2801,17 @@
       renderFactRows(databaseLog, buildDatabaseRows(currentView, views.details, states.details, stampText, relativeText));
     }
 
+    function renderInsightsSection() {
+      if (!insightsLog) return;
+      var rows = buildInsightsRows(views.insights, states.insights);
+      var groups = { queries: /^insights-quer/, tables: /^insights-table/, locks: /^insights-(lock|transaction)/,
+        apm: /^insights-apm/, plans: /^insights-plan/ };
+      if (views.insights && insightsFilter && Object.hasOwn(groups, insightsFilter.value)) {
+        rows = rows.filter(function (row) { return groups[insightsFilter.value].test(row.key); });
+      }
+      renderFactRows(insightsLog, rows);
+    }
+
     function renderPerformanceSection() {
       if (!currentView) return;
       renderFactRows(performanceLog, buildPerformanceRows(currentView, views.performance, states.performance));
@@ -2576,10 +2886,44 @@
       renderPriorities();
     }
 
+    // All visualizations read the same validated, generation-scoped snapshot as
+    // the detailed logs. A late supplemental response updates its own panels.
+    function renderPulse(source) {
+      var ui = doc.defaultView;
+      if (!ui || !currentView) return;
+      var data = {
+        view: currentView, section: activeSection, stamp: stampText,
+        go: function (key) {
+          var button = sectionButtons[key];
+          if (!button) return;
+          button.click();
+          main.focus({ preventScroll: true });
+          ui.scrollTo(0, 0);
+        },
+        officeFilter: officeIssuesOnly, jobsFilter: jobsIssuesOnly, incidentFilters: currentIncidentFilters(),
+        detailState: states.details, zone: zone, now: now(), timeParts: timeParts,
+        relative: relativeText, moduleLabels: MODULE_LABELS
+      };
+      SUPPLEMENTAL_SOURCES.forEach(function (item) {
+        data[item.key] = views[item.key];
+        data[item.key + "State"] = states[item.key];
+      });
+      var focused = doc.activeElement;
+      var focusedPanel = focused?.closest?.("[data-pulse-output]");
+      if (!source || source === "details") ui.renderPulseResources?.(data);
+      if (!source || ["performance", "offices", "jobs"].includes(source)) ui.renderPulseActivity?.(data);
+      if (!source || ["details", "offices", "releases", "recovery", "incidents"].includes(source)) ui.renderPulseRecovery?.(data);
+      if (!source || source === "history" || source === "performance") ui.renderPulseHistory?.(data);
+      if (focusedPanel && !focused.isConnected) {
+        focusedPanel.querySelector("button, input:not(:disabled)")?.focus({ preventScroll: true });
+      }
+    }
+
     function renderExtraSections() {
       if (!currentView) return;
       renderServerSection();
       renderDatabaseSection();
+      renderInsightsSection();
       renderPerformanceSection();
       renderOfficesSection();
       renderIncidentsSection();
@@ -2589,16 +2933,31 @@
       renderReleasesSection();
       renderPrioritiesSection();
       renderGauge(currentView);
+      renderPulse();
     }
 
+    var menu = doc.querySelector?.(".pulse-menu");
+    var compactMenu = doc.defaultView?.matchMedia?.("(max-width: 62rem)");
+    if (menu && compactMenu) {
+      menu.open = !compactMenu.matches;
+      compactMenu.addEventListener("change", function () { menu.open = !compactMenu.matches; });
+    }
     function applySection(key) {
       activeSection = key;
+      var title = doc.getElementById("pulse-page-title");
+      if (title) title.textContent = sectionButtons[key].textContent.trim();
+      if (menu && compactMenu?.matches && menu.open) {
+        menu.open = false;
+        menu.querySelector("summary").focus();
+      }
       sentence.dataset.compact = key === "overview" ? "true" : "false";
       sectionKeys.forEach(function (item) {
         if (sectionPanels[item]) sectionPanels[item].hidden = item !== key;
         if (sectionButtons[item]) sectionButtons[item].setAttribute("aria-pressed", item === key ? "true" : "false");
       });
     }
+
+    if (insightsFilter) insightsFilter.addEventListener("change", renderInsightsSection);
 
     function setZone(next) {
       zone = next;
@@ -2628,9 +2987,10 @@
     function renderEvidence(view) {
       evidenceLog.replaceChildren.apply(evidenceLog, view.evidence.map(function (item) {
         var entry = doc.createElement("li");
-        entry.className = "entry";
+        entry.className = "entry evidence-entry";
         entry.dataset.status = item.status;
         if (item.untimed) entry.dataset.untimed = "true";
+        var indicator = makeIndicator(item.status);
         var heading = doc.createElement("h3");
         heading.textContent = item.heading;
         var state = doc.createElement("p");
@@ -2639,10 +2999,8 @@
         var time = doc.createElement("p");
         time.className = "time";
         fillTime(time, item.time);
-        var note = doc.createElement("p");
-        note.className = "note";
-        note.textContent = item.note;
-        entry.append(heading, state, time, note);
+        entry.append(indicator, heading, state, time);
+        if (item.note) entry.append(makeFactNote(item.note));
         return entry;
       }));
     }
@@ -2657,17 +3015,16 @@
       renderEvidence(view);
       readingsLog.replaceChildren.apply(readingsLog, view.readings.map(function (item) {
         var entry = doc.createElement("li");
-        entry.className = "entry";
-        if (item.status !== "plain") entry.dataset.status = item.status;
+        entry.className = "entry reading-entry";
+        entry.dataset.status = item.status;
+        var indicator = makeIndicator(item.status);
         var heading = doc.createElement("h3");
         fillHeading(heading, item);
         var value = doc.createElement("p");
         value.className = item.valueKind === "state" ? "state" : "value";
         value.textContent = item.value;
-        var note = doc.createElement("p");
-        note.className = "note";
-        note.textContent = item.note;
-        entry.append(heading, value, note);
+        entry.append(indicator, heading, value);
+        if (item.note) entry.append(makeFactNote(item.note));
         return entry;
       }));
       currentView = view;
@@ -2710,18 +3067,20 @@
 
     function clearReading() {
       stopped = true;
+      insightsSerial += 1;
       stopAuto();
       if (current) current.abort();
       doc.title = "مراقبة نبراس";
       currentView = null;
       resetSources();
       charts.clear();
+      doc.querySelectorAll?.("[data-pulse-output]").forEach(function (node) { node.replaceChildren(); });
       if (incidentStatusFilter) incidentStatusFilter.value = "all";
       if (incidentDurationFilter) incidentDurationFilter.value = "all";
       if (incidentComponentFilter) incidentComponentFilter.value = "all";
       if (summaryPanel) summaryPanel.hidden = true;
       var clearList = [scale, doc.getElementById("issue-total"), doc.getElementById("summary-time"), doc.getElementById("external-state"),
-        doc.getElementById("overview-heading"), doc.getElementById("database-state"), sentence, alert, readingsLog, evidenceLog, measuredAt, startedAt, prioritiesLog, storageGauge, serverLog, databaseLog, performanceLog, backupExtraLog, eventsLog, officesLog, incidentsLog, incidentsSummary, metricResponse, metricErrors, metricUptime, doc.getElementById("jobs-log"), doc.getElementById("storage-trend-log"), doc.getElementById("releases-log")];
+        doc.getElementById("overview-heading"), doc.getElementById("database-state"), sentence, alert, readingsLog, evidenceLog, measuredAt, startedAt, prioritiesLog, storageGauge, serverLog, databaseLog, insightsLog, performanceLog, backupExtraLog, eventsLog, officesLog, incidentsLog, incidentsSummary, metricResponse, metricErrors, metricUptime, doc.getElementById("jobs-log"), doc.getElementById("storage-trend-log"), doc.getElementById("releases-log")];
       clearList.forEach(function (item) {
         if (item) item.replaceChildren();
       });
@@ -2763,6 +3122,38 @@
       views[source.key] = view;
       states[source.key] = !view || view.state === "unavailable" ? "unavailable" : "ok";
       source.render.forEach(function (renderSection) { renderSection(); });
+      renderPulse(source.key);
+      renderPrioritiesSection();
+    }
+
+    // The insights endpoint runs live PostgreSQL diagnostics, so it is loaded
+    // only while the database section is open: on entering that section, and
+    // on refresh cycles that find it still open. Hidden-section auto-refresh
+    // never polls it. A missing or failed read stays an explicit unavailable
+    // row in that section and never breaks the snapshot.
+    async function loadInsights(cycle, signal) {
+      if (!insightsLog || stopped) return;
+      var mine = ++insightsSerial;
+      views.insights = null;
+      states.insights = "pending";
+      renderInsightsSection();
+      var payload;
+      try {
+        var response = await fetchImpl("/monitor/insights", readOptions(signal || null));
+        if (stopped || mine !== insightsSerial || (cycle !== undefined && cycle !== serial)) return;
+        if (authFailed(response)) return returnToLogin();
+        var type = response.headers.get("content-type") || "";
+        if (response.ok && (!type || type.includes("json"))) payload = await response.json();
+      } catch (error) {
+        if (stopped || mine !== insightsSerial) return;
+        if (error.name === "AbortError") return;
+        if (!["TypeError", "SyntaxError", "TimeoutError", "Error", "NetworkError"].includes(error.name)) throw error;
+      }
+      if (stopped || mine !== insightsSerial || (cycle !== undefined && cycle !== serial)) return;
+      var view = payload == null ? null : interpretInsights(payload);
+      views.insights = view;
+      states.insights = view ? "ok" : "unavailable";
+      renderInsightsSection();
       renderPrioritiesSection();
     }
 
@@ -2804,7 +3195,12 @@
       if (!extrasPresent) return Promise.resolve();
       return Promise.all(supplementalSources().map(function (source) {
         return loadExtra(source, mine, signal);
-      }));
+      })).then(function () {
+        if (activeSection === "database" && mine === serial && !stopped) {
+          return loadInsights(mine, signal);
+        }
+        return undefined;
+      });
     }
 
     function refresh() {
@@ -2905,13 +3301,15 @@
       });
     }
 
-    var periods = [period, chartWindow, storageWindow].filter(Boolean);
+    var pulseWindow = doc.getElementById("pulse-window");
+    var periods = [period, chartWindow, storageWindow, pulseWindow].filter(Boolean);
     periods.forEach(function (select) {
       select.addEventListener("change", function () {
         periods.forEach(function (other) { other.value = select.value; });
         views.history = null;
         states.history = "pending";
         renderHistorySection();
+        renderPulse("history");
         return refresh();
       });
     });
@@ -2968,31 +3366,39 @@
     if (jobsFilterIssues) jobsFilterIssues.addEventListener("click", function () {
       jobsIssuesOnly = true;
       renderJobsSection();
+      renderPulse("jobs");
     });
     if (jobsFilterAll) jobsFilterAll.addEventListener("click", function () {
       jobsIssuesOnly = false;
       renderJobsSection();
+      renderPulse("jobs");
     });
     if (officeFilterIssues) {
       officeFilterIssues.addEventListener("click", function () {
         officeIssuesOnly = true;
         renderOfficesSection();
+        renderPulse("offices");
       });
     }
     if (officeFilterAll) {
       officeFilterAll.addEventListener("click", function () {
         officeIssuesOnly = false;
         renderOfficesSection();
+        renderPulse("offices");
       });
     }
     [incidentStatusFilter, incidentComponentFilter, incidentDurationFilter].forEach(function (select) {
       if (!select) return;
-      select.addEventListener("change", function () { renderIncidentsSection(); });
+      select.addEventListener("change", function () { renderIncidentsSection(); renderPulse("incidents"); });
     });
     sectionKeys.forEach(function (key) {
       var button = sectionButtons[key];
       if (button) {
-        button.addEventListener("click", function () { applySection(key); });
+        button.addEventListener("click", function () {
+          applySection(key);
+          if (key === "database") return loadInsights(serial, null);
+          return undefined;
+        });
       }
     });
 
@@ -3018,6 +3424,7 @@
     interpretIncidents: interpretIncidents,
     interpretRecovery: interpretRecovery,
     interpretJobs: interpretJobs,
+    interpretInsights: interpretInsights,
     interpretReleases: interpretReleases,
     buildStorageTrendRows: buildStorageTrendRows,
     buildReleaseRows: buildReleaseRows,
@@ -3026,6 +3433,7 @@
     buildPriorities: buildPriorities,
     buildServerRows: buildServerRows,
     buildDatabaseRows: buildDatabaseRows,
+    buildInsightsRows: buildInsightsRows,
     buildPerformanceRows: buildPerformanceRows,
     buildBackupExtraRows: buildBackupExtraRows,
     buildEventsRows: buildEventsRows,

@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
-using Microsoft.EntityFrameworkCore.Metadata;
 using Pencil2.Domain.Issuance;
 
 namespace Pencil2.Infrastructure.Data.Issuance;

@@ -2,7 +2,6 @@
 // the injected actor provider resolved by the host, never from query input.
 
 using Pencil2.Application.Auth;
-using Pencil2.Domain.Students;
 
 namespace Pencil2.Application.Students;
 

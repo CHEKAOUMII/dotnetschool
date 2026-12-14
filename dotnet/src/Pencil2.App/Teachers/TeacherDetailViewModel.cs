@@ -609,6 +609,12 @@ public sealed partial class TeacherDetailViewModel : PageViewModel
         OnPropertyChanged(nameof(AffiliationRows));
     }
 
+    public override void Dispose()
+    {
+        DisposeCorrection();
+        base.Dispose();
+    }
+
     private static string BuildInitials(string fullName)
     {
         string[] parts = fullName.Split(' ', StringSplitOptions.RemoveEmptyEntries);

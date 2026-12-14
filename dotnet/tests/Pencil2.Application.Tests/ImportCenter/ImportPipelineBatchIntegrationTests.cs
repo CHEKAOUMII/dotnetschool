@@ -804,7 +804,7 @@ public sealed class ImportPipelineBatchIntegrationTests
         Assert.NotNull(result);
         Assert.True(result.IsNoOp);
 
-        (long batchId, ImportBatchCompletion completion) = Assert.Single(store.Completed);
+        (_, ImportBatchCompletion completion) = Assert.Single(store.Completed);
         Assert.Equal(ImportBatchStatus.NoOp, completion.Status);
         Assert.Equal(0, completion.CommittedCount);
         Assert.Equal(0, completion.RejectedCount);

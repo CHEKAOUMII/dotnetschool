@@ -201,11 +201,25 @@ public sealed class DraftPostgreSqlTests(Phase2PostgreSqlAcceptanceFixture fixtu
         denied.BaseAddress = new Uri("https://localhost");
         denied.DefaultRequestHeaders.Add(Pencil2HttpHeaders.SessionToken, login.SessionToken);
         Assert.Equal(HttpStatusCode.Unauthorized, (await denied.GetAsync("/monitor/export")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await denied.GetAsync("/monitor/insights")).StatusCode);
         using var http = host.CreateClient();
         await MonitoringAcceptanceTests.LoginTechnicalAsync(http);
         string export = await http.GetStringAsync("/monitor/export");
         Assert.DoesNotContain(Pencil2ServerTestFactory.CollegialStudent1Code, export);
         Assert.DoesNotContain(Pencil2ServerTestFactory.PrincipalUserName, export);
         Assert.DoesNotContain(login.SessionToken, export);
+        string insights = await http.GetStringAsync("/monitor/insights");
+        Assert.DoesNotContain(Pencil2ServerTestFactory.CollegialStudent1Code, insights);
+        Assert.DoesNotContain(Pencil2ServerTestFactory.PrincipalUserName, insights);
+        Assert.DoesNotContain(login.SessionToken, insights);
+        Assert.DoesNotContain("SELECT ", insights, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("MONITOR_EXAMPLE", insights);
+        using var document = JsonDocument.Parse(insights);
+        var payload = document.RootElement;
+        Assert.Equal(3, payload.GetProperty("plans").GetArrayLength());
+        Assert.NotEmpty(payload.GetProperty("tables").EnumerateArray());
+        Assert.Equal(JsonValueKind.Array, payload.GetProperty("locks").ValueKind);
+        Assert.Equal(JsonValueKind.Array, payload.GetProperty("transactions").ValueKind);
+        Assert.Equal(60, payload.GetProperty("apm").GetProperty("windowMinutes").GetInt32());
     }
 }

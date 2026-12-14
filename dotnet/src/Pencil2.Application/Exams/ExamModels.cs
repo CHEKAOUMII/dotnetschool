@@ -20,14 +20,6 @@ public sealed record ExamSession(
     string? Subject,
     string? Level);
 
-public sealed record ExamRoom(
-    int Id,
-    string Name,
-    int Capacity,
-    int Rows,
-    int Columns,
-    bool IsAvailable = true);
-
 public sealed record RoomAssignment(
     int SessionId,
     int RoomId,

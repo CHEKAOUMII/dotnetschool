@@ -1,4 +1,3 @@
-using Microsoft.Extensions.DependencyInjection;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
 using Pencil2.Contracts;
@@ -24,7 +23,7 @@ internal static class StudentManagementEndpointSupport
             ?? throw new InvalidOperationException(missingClaimMessage);
 
     internal static IResult BadRequest(HttpContext httpContext, string code, string message) =>
-        Results.BadRequest(new ApiErrorResponse(code, message, "Validation", httpContext.TraceIdentifier));
+        EndpointRequestHelpers.BadRequest(httpContext, code, message);
 
     internal static IResult? MissingConfirmedCorrection(
         HttpContext httpContext,

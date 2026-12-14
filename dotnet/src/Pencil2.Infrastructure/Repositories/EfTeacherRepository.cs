@@ -1,7 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using Pencil2.Application.Students;
 using Pencil2.Application.Teachers;
-using Pencil2.Domain.Common;
 using Pencil2.Domain.Teachers;
 using Pencil2.Infrastructure.Data;
 
@@ -62,7 +60,7 @@ public sealed class EfTeacherRepository : ITeacherRepository
         ct.ThrowIfCancellationRequested();
         using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
-        ThrowIfArchivedPpr(context, teacher.SchoolYear, teacher.Ppr, exceptId: 0);
+        TeacherArchiveCheck.ByPpr(context, teacher, exceptId: 0)?.FirstOrDefault()?.ThrowIfArchived();
         context.Teachers.Add(teacher);
         TeacherPprConstraint.SaveChangesAsync(context, ct).GetAwaiter().GetResult();
         return teacher.Id;
@@ -77,13 +75,8 @@ public sealed class EfTeacherRepository : ITeacherRepository
         ct.ThrowIfCancellationRequested();
         using DbContextLease lease = _db.Lease();
         Pencil2DbContext context = lease.Context;
-        Teacher? stored = context.Teachers.AsNoTracking().FirstOrDefault(row => row.Id == teacher.Id);
-        if (stored?.ArchivedAt is DateTime archivedAt)
-        {
-            throw RosterArchiveException.ForTeacher(stored.Id, stored.Ppr, archivedAt);
-        }
-
-        ThrowIfArchivedPpr(context, teacher.SchoolYear, teacher.Ppr, teacher.Id);
+        TeacherArchiveCheck.ById(context, teacher.Id).FirstOrDefault()?.ThrowIfArchived();
+        TeacherArchiveCheck.ByPpr(context, teacher, teacher.Id)?.FirstOrDefault()?.ThrowIfArchived();
         context.Teachers.Update(teacher);
         if (expectedUpdatedAt.HasValue)
         {
@@ -126,21 +119,5 @@ public sealed class EfTeacherRepository : ITeacherRepository
         context.Teachers.RemoveRange(rows);
         context.SaveChangesAsync(ct).GetAwaiter().GetResult();
         return rows.Count;
-    }
-
-    private static void ThrowIfArchivedPpr(Pencil2DbContext context, string schoolYear, string? ppr, int exceptId)
-    {
-        if (string.IsNullOrWhiteSpace(ppr))
-        {
-            return;
-        }
-
-        string normalized = ppr.Trim();
-        Teacher? holder = context.Teachers.AsNoTracking().FirstOrDefault(row =>
-            row.SchoolYear == schoolYear && row.Ppr == normalized && row.Id != exceptId && row.ArchivedAt != null);
-        if (holder?.ArchivedAt is DateTime archivedAt)
-        {
-            throw RosterArchiveException.ForTeacher(holder.Id, holder.Ppr, archivedAt);
-        }
     }
 }

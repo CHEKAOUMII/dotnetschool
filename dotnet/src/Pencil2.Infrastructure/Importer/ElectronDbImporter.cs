@@ -8,7 +8,6 @@ using Pencil2.Infrastructure.Data.Absences;
 using Pencil2.Infrastructure.Data.Grades;
 using Microsoft.EntityFrameworkCore;
 using Pencil2.Infrastructure.Encryption;
-using Pencil2.Infrastructure.Migrations;
 
 namespace Pencil2.Infrastructure.Importer;
 
@@ -158,7 +157,7 @@ public sealed class ElectronDbImporter : IElectronDbImporter
             }
 
             tableResults.Add(await ImportTableAsync(
-                connection, table, options, target, rejects, importTime, ct, ResolveStage).ConfigureAwait(false));
+                connection, table, options, target, rejects, ct, ResolveStage).ConfigureAwait(false));
         }
 
         if (!options.DryRun && ResolveStage is not null)
@@ -262,7 +261,7 @@ public sealed class ElectronDbImporter : IElectronDbImporter
 
     private static async Task<TableImportResult> ImportTableAsync(
         SqliteConnection connection, string table, ImportOptions options,
-        IImportTarget target, List<ImportReject> rejects, string importTime, CancellationToken ct,
+        IImportTarget target, List<ImportReject> rejects, CancellationToken ct,
         LookupResolve.ILookupResolveStage? resolveStage = null)
     {
         var columns = await GetColumnsAsync(connection, table, ct).ConfigureAwait(false);

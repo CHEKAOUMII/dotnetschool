@@ -1,11 +1,8 @@
-using Microsoft.Extensions.DependencyInjection;
 using Pencil2.Application.Auth;
 using Pencil2.Application.Data;
 using Pencil2.Application.Students;
 using Pencil2.Contracts;
-using Pencil2.Domain.Common;
 using Pencil2.Domain.Students;
-using Pencil2.Server.Reliability;
 using Pencil2.Server.Security;
 
 namespace Pencil2.Server.Endpoints;
@@ -14,7 +11,6 @@ namespace Pencil2.Server.Endpoints;
 internal static class StudentRegisterEndpoints
 {
     internal static async Task<IResult> GetRegisterDetailAsync(
-        HttpContext httpContext,
         string schoolYear,
         long? studentId,
         string? code,
@@ -63,7 +59,6 @@ internal static class StudentRegisterEndpoints
     }
 
     internal static async Task<IResult> GetCodeIndexAsync(
-        HttpContext httpContext,
         string schoolYear,
         string? studentCode,
         ServerRequestContextAccessor accessor,
