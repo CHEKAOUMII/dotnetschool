@@ -32,6 +32,62 @@ public sealed class Batch11O06ConnectionBudgetTests(ITestOutputHelper output)
 {
     private static readonly string[] SchoolLabels = ["A", "B"];
 
+    // ---- Determinism of the measurement math (no database required) ----
+    // The lab verdicts below are only comparable run-to-run if the
+    // percentile/success-rate reductions are pure functions of the sample
+    // multiset. These facts pin that property (nearest-rank percentile,
+    // permutation invariance) without touching any threshold.
+
+    [Fact]
+    public void O06PercentileIsNearestRankAndPermutationInvariant()
+    {
+        double[] inOrder = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
+        double[] shuffled = [100, 10, 50, 20, 90, 30, 80, 40, 70, 60];
+
+        Assert.Equal(50, Batch11O06Metrics.Percentile(inOrder, 0.50));
+        Assert.Equal(100, Batch11O06Metrics.Percentile(inOrder, 0.95));
+        Assert.Equal(
+            Batch11O06Metrics.Percentile(inOrder, 0.95),
+            Batch11O06Metrics.Percentile(shuffled, 0.95));
+        Assert.Equal(
+            Batch11O06Metrics.Percentile(inOrder, 0.50),
+            Batch11O06Metrics.Percentile(shuffled, 0.50));
+        Assert.Equal(42, Batch11O06Metrics.Percentile([42], 0.95));
+        Assert.True(double.IsNaN(Batch11O06Metrics.Percentile([], 0.95)));
+    }
+
+    [Fact]
+    public void O06SuccessRateIsExactAndSampleOrderInvariant()
+    {
+        static Batch11OpSample Sample(bool success) =>
+            new("A", "Me", 1, success, null, DateTimeOffset.UnixEpoch);
+
+        var samples = new List<Batch11OpSample> { Sample(true), Sample(true), Sample(true), Sample(false) };
+        var reversed = samples.AsEnumerable().Reverse().ToList();
+
+        Assert.Equal(0.75, Batch11O06Metrics.SuccessRate(samples));
+        Assert.Equal(
+            Batch11O06Metrics.SuccessRate(samples),
+            Batch11O06Metrics.SuccessRate(reversed));
+        Assert.True(double.IsNaN(Batch11O06Metrics.SuccessRate([])));
+    }
+
+    [Fact]
+    public void O06LabBudgetsKeepSpecStartingValues()
+    {
+        // Spec §3.4 starting budgets; pinning them makes any future
+        // threshold change a deliberate, reviewed edit, not a silent drift.
+        Assert.Equal(5, Batch11O06Thresholds.BudgetPerSchoolStart);
+        Assert.Equal(8, Batch11O06Thresholds.BudgetPerSchoolExtended);
+        Assert.Equal(
+            Batch11O06Thresholds.ReserveRegistry
+            + Batch11O06Thresholds.ReserveMonitoring
+            + Batch11O06Thresholds.ReserveBackup
+            + Batch11O06Thresholds.ReserveMaintenance,
+            Batch11O06Thresholds.ReserveTotal);
+        Assert.True(Batch11O06Thresholds.P95Budget5Ms < Batch11O06Thresholds.P95Budget8Ms);
+    }
+
     [PostgreSql19Fact]
     public Task O06Budget5ConcurrentLoginAndLoadRespectsLabBudget() =>
         RunBudgetPhaseAsync(Batch11O06Thresholds.BudgetPerSchoolStart, cycles: 10,

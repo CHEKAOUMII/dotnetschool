@@ -41,6 +41,16 @@ public sealed record ServerPilotOptions(
     /// </summary>
     public bool TenantRoutingEnabled { get; init; }
 
+    /// <summary>
+    /// Wave-7 feature-14 gate (first-setup wizard). <b>Disabled by default</b>
+    /// in code and in configuration: no wizard entry is shown and no
+    /// invitation call is made while false. The key
+    /// (<c>ServerPilot:FirstSetupEnabled</c>) is intentionally absent from
+    /// the shipped appsettings.json; enabling also requires the server-side
+    /// <c>Invitations:Enabled</c> gate and its port adapter.
+    /// </summary>
+    public bool FirstSetupEnabled { get; init; }
+
     public const string SectionName = "ServerPilot";
 
     private const bool InsecureLoopbackHttpSupported =
@@ -97,6 +107,7 @@ public sealed record ServerPilotOptions(
         {
             OfficeRealtimeEnabled = section.GetValue("OfficeRealtimeEnabled", false),
             TenantRoutingEnabled = section.GetValue("TenantRoutingEnabled", false),
+            FirstSetupEnabled = section.GetValue("FirstSetupEnabled", false),
         };
     }
 

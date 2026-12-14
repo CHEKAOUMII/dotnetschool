@@ -8,6 +8,7 @@ using NpgsqlTypes;
 using Pencil2.Contracts.Tenancy;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Infrastructure.PostgreSql;
+using Pencil2.Server.Tenancy.Subscriptions;
 
 namespace Pencil2.Server.Tenancy.Routing;
 
@@ -47,20 +48,42 @@ public sealed partial class TenantRouter
 
     private static readonly FrozenSet<string> ExpectedPostgreSqlMigrationIds = LoadExpectedPostgreSqlMigrationIds().ToFrozenSet(StringComparer.Ordinal);
 
+    private static readonly Action<ILogger, Guid, string, Exception?> LogSubscriptionDenied =
+        LoggerMessage.Define<Guid, string>(
+            LogLevel.Warning,
+            new EventId(1, "SubscriptionAdmissionDenied"),
+            "Subscription admission denied for tenant {TenantId} reason {ReasonCode}");
+
     private readonly NpgsqlDataSource _registry;
     private readonly ITenantCredentialResolver _credentials;
     private readonly ConcurrentDictionary<Guid, TenantRouteState> _routeStates = new();
 
     private readonly ILogger<TenantRouter>? _logger;
 
+    // Wave-7 feature-15 wiring: optional and DISABLED BY DEFAULT. When the
+    // gate is off the store is never queried and routing behaviour is exactly
+    // as before integration (operational Active only). When on, resolution
+    // is read-shaped admission (isWrite: false): subscription denial here
+    // blocks login/resolve; write paths must re-check with isWrite: true
+    // (remaining integration item, see wave-7 final report S5).
+    private readonly RegistrySubscriptionStore? _subscriptions;
+    private readonly bool _subscriptionGateEnabled;
+    private readonly TimeProvider _subscriptionClock;
+
     public TenantRouter(NpgsqlDataSource registry, ITenantCredentialResolver credentials,
-        ILogger<TenantRouter>? logger = null)
+        ILogger<TenantRouter>? logger = null,
+        RegistrySubscriptionStore? subscriptions = null,
+        bool subscriptionGateEnabled = false,
+        TimeProvider? subscriptionClock = null)
     {
         ArgumentNullException.ThrowIfNull(registry);
         ArgumentNullException.ThrowIfNull(credentials);
         _registry = registry;
         _credentials = credentials;
         _logger = logger;
+        _subscriptions = subscriptions;
+        _subscriptionGateEnabled = subscriptionGateEnabled;
+        _subscriptionClock = subscriptionClock ?? TimeProvider.System;
     }
 
     /// <summary>
@@ -162,7 +185,57 @@ public sealed partial class TenantRouter
         }
 
         ValidateRoutingRow(row, normalizedLoginCode, tenantId);
+        await EnforceSubscriptionAdmissionAsync(row, ct).ConfigureAwait(false);
         return row;
+    }
+
+    /// <summary>
+    /// Feature-15 admission check, evaluated only when the gate is enabled:
+    /// after the operational Active check above (operational state always
+    /// wins), load the tenant's own subscription live (no caching) and deny
+    /// uniformly on any non-allow outcome. Gate off returns immediately
+    /// without touching the store, preserving today's routing exactly.
+    /// </summary>
+    private async Task EnforceSubscriptionAdmissionAsync(RoutingRow row, CancellationToken ct)
+    {
+        if (!_subscriptionGateEnabled)
+        {
+            return;
+        }
+
+        RegistrySubscriptionRecord? subscription;
+        try
+        {
+            subscription = _subscriptions is null
+                ? null
+                : await _subscriptions.GetAsync(row.TenantId, ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception ex) when (IsDatabaseReadFailure(ex))
+        {
+            throw new TenantRegistryUnavailableException(RegistryUnavailableMessage, ex);
+        }
+
+        SubscriptionEnforcementDecision decision = SubscriptionEnforcement.Decide(
+            TenantOperationalState.Active,
+            subscription,
+            row.TenantId,
+            _subscriptionClock.GetUtcNow(),
+            isWrite: false,
+            gateEnabled: true);
+        if (!decision.Allowed)
+        {
+            // Secret-free uniform denial; the precise reason code stays in
+            // operator-side diagnostics, never in a client-visible message.
+            if (_logger is not null)
+            {
+                LogSubscriptionDenied(_logger, row.TenantId, decision.ReasonCode, null);
+            }
+            throw new TenantNotActiveException("Tenant is not active.", row.TenantId, decision.ReasonCode);
+        }
     }
 
     private static void ValidateRoutingRow(RoutingRow row, string? normalizedLoginCode, Guid? tenantId)

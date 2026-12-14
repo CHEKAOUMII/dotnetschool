@@ -1,0 +1,86 @@
+-- Batch 14 (feature 14) registry invitations — coordinator-applied migration.
+--
+-- Status: SYNTHETIC REHEARSAL ONLY. Feature 14 is disabled by default
+-- (Invitations:Enabled = false); applying this file changes no production
+-- behaviour. No D01-D08 decision is granted by this file, and batch 13 is
+-- not opened by it. Apply through the operator/provisioning role on the
+-- registry database, never through the HTTP server role, mirroring
+-- RegistrySchema.MigrateAsync ownership. The identical SQL body is embedded
+-- as RegistryInvitationStore.MigrateAsync in RegistryInvitationStore.cs;
+-- keep the two in step (the coordinator owns the merge).
+--
+-- Contract notes:
+-- * Only the SHA-256 fingerprint of the 256-bit invitation token is stored
+--   (64 lowercase hex characters). The plaintext token is never a column.
+-- * Token lifetime is an explicit issuance parameter. The proposed 24-hour
+--   value from the multi-school spec section 5.1 is an UNAPPROVED contract
+--   value: nothing here hard-codes it, and the expiry column is the only
+--   authority. Expiry is exclusive (the expiry instant itself is invalid).
+-- * Reservation and consumption are conditional updates keyed on the
+--   invitation id plus the expected status/operation, so concurrent
+--   activations have exactly one winner. Resuming with the same operation
+--   id after an interruption is idempotent; a different operation id is
+--   rejected without touching the winner.
+-- * Consumption and the AwaitingActivation -> Active tenant transition are
+--   applied by the caller in ONE registry transaction, only after the
+--   matching first-directeur account effect inside the school database.
+--
+-- Least-privilege activation role (proposed; coordinator creates the role
+-- and substitutes its name for __INVITATION_ACTIVATION_ROLE__):
+--   CREATE ROLE __INVITATION_ACTIVATION_ROLE__ LOGIN PASSWORD '...';
+--   GRANT CONNECT ON DATABASE <registry> TO __INVITATION_ACTIVATION_ROLE__;
+--   GRANT USAGE ON SCHEMA registry TO __INVITATION_ACTIVATION_ROLE__;
+--   GRANT SELECT (tenant_id, login_code_normalized, display_name, status)
+--       ON registry.tenants TO __INVITATION_ACTIVATION_ROLE__;
+--   GRANT UPDATE (status) ON registry.tenants TO __INVITATION_ACTIVATION_ROLE__;
+--   GRANT SELECT, INSERT, UPDATE ON registry.invitations
+--       TO __INVITATION_ACTIVATION_ROLE__;
+--   GRANT INSERT ON registry.audit_events TO __INVITATION_ACTIVATION_ROLE__;
+-- The role must NOT receive destination/credential columns on
+-- registry.tenants, any privilege on school databases, or direct writes to
+-- registry.audit_events beyond INSERT (append-only triggers already apply).
+-- Database creation/ownership stays outside the HTTP server entirely.
+
+SELECT pg_advisory_xact_lock(134546, 3002);
+
+CREATE TABLE IF NOT EXISTS registry.invitations (
+    invitation_id uuid NOT NULL,
+    tenant_id uuid NOT NULL,
+    login_code_normalized text NOT NULL,
+    school_display_name text NOT NULL,
+    delegator_reference text NOT NULL,
+    purpose text NOT NULL,
+    token_fingerprint_hex text NOT NULL,
+    status text NOT NULL DEFAULT 'Issued',
+    issued_at_utc timestamptz NOT NULL,
+    expires_at_utc timestamptz NOT NULL,
+    reservation_operation_id text NULL,
+    reserved_at_utc timestamptz NULL,
+    consumed_operation_id text NULL,
+    consumed_at_utc timestamptz NULL,
+    account_creation_trace_id text NULL,
+    has_unresolved_revocation_conflict boolean NOT NULL DEFAULT false,
+    CONSTRAINT pk_invitations PRIMARY KEY (invitation_id),
+    CONSTRAINT ck_invitations_fingerprint
+        CHECK (token_fingerprint_hex ~ '^[0-9a-f]{64}$'),
+    CONSTRAINT ck_invitations_status
+        CHECK (status IN ('Issued', 'Reserved', 'Consumed', 'Revoked', 'Superseded')),
+    CONSTRAINT ck_invitations_lifetime
+        CHECK (expires_at_utc > issued_at_utc),
+    CONSTRAINT ck_invitations_reserved_shape
+        CHECK (status <> 'Reserved'
+            OR (reservation_operation_id IS NOT NULL AND reserved_at_utc IS NOT NULL)),
+    CONSTRAINT ck_invitations_consumed_shape
+        CHECK (status <> 'Consumed'
+            OR (consumed_operation_id IS NOT NULL AND consumed_at_utc IS NOT NULL
+                AND account_creation_trace_id IS NOT NULL))
+);
+
+CREATE INDEX IF NOT EXISTS ix_invitations_tenant_issued
+    ON registry.invitations (tenant_id, issued_at_utc DESC);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ux_invitations_one_outstanding_per_tenant
+    ON registry.invitations (tenant_id)
+    WHERE status IN ('Issued', 'Reserved');
+
+REVOKE ALL ON registry.invitations FROM PUBLIC;

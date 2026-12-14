@@ -29,6 +29,20 @@ namespace Pencil2.Server.Tests.MultiSchool;
 /// or numeric connection-reserve targets. The 5-then-8 per-school budgets come
 /// from spec §3.4; the reserve split below is a proposed starting split that
 /// the operator must confirm or revise before the run is treated as a gate.
+/// <para>
+/// Coordinator solo run (exact command; never concurrent with other tracks —
+/// the p95 bounds are machine-concurrency sensitive, wave-5 review measured
+/// 42/44 under parallel load vs 44/44 solo). Thresholds in
+/// <see cref="Batch11O06Thresholds"/> are unchanged by this documentation:
+/// <code>
+/// $env:PENCIL2_REQUIRE_POSTGRES_TESTS = '1'
+/// $env:PENCIL2_TEST_POSTGRES19_CS = 'Host=127.0.0.1;Port=55471;Username=...;Database=postgres'  # disposable loopback PG19, value never logged
+/// $env:PENCIL2_TEST_PG_BIN = '&lt;PostgreSQL 19 bin directory&gt;'
+/// dotnet test dotnet/tests/Pencil2.Server.Tests/Pencil2.Server.Tests.csproj --filter "FullyQualifiedName~Batch11O06" -p:XunitMaxParallelThreads=1
+/// </code>
+/// Run O06 at most once solo; a red run is recorded as measured, never
+/// rerun chasing green and never fixed by raising a threshold.
+/// </para>
 /// </summary>
 internal static class Batch11O06Thresholds
 {

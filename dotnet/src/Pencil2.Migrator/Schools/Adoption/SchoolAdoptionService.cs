@@ -28,6 +28,14 @@ public static class SchoolAdoptionErrorCodes
     public const string ConnectionFailed = "adopt-connection-failed";
     public const string RegistryUnavailable = "adopt-registry-unavailable";
     public const string VerifyFailed = "adopt-verify-failed";
+
+    /// <summary>
+    /// The destination is quarantined: its registry row sits in
+    /// <c>Maintenance</c> status (named reason recorded in the registry
+    /// audit), so routing and activation stay blocked until the same
+    /// adoption operation resumes and clears the quarantine.
+    /// </summary>
+    public const string Quarantined = "adopt-quarantined";
 }
 
 /// <summary>
@@ -150,6 +158,7 @@ public sealed record SchoolAdoptionPlanResult(
     SchoolTenantSnapshot? ExistingTenant,
     Guid? RegisteredOperationId,
     bool AlreadyRegistered,
+    bool IsQuarantined,
     bool CanAdopt,
     IReadOnlyList<string> Blockers);
 
@@ -165,7 +174,8 @@ public sealed record SchoolAdoptionResult(
     IReadOnlyList<string> AppliedThisRunMigrationIds,
     SchoolBaselineSnapshot BaselineBefore,
     SchoolBaselineSnapshot BaselineAfter,
-    long RegistryRevision);
+    long RegistryRevision,
+    bool WasQuarantined);
 
 /// <summary>
 /// An adoption refusal. <see cref="ErrorCode"/> is a stable
@@ -206,7 +216,32 @@ public sealed class SchoolAdoptionException(
 /// A different operation id against an already-registered tenant, or any
 /// payload change under the same operation id, is refused before writes.
 /// <see cref="ResumeAsync"/> is therefore the same safe path as
-/// <see cref="AdoptAsync"/>.
+/// <see cref="AdoptAsync"/>. Under a real concurrent race of two different
+/// operation ids the registry reservation alone would replay the loser as
+/// an identical payload, so the final verification additionally requires
+/// the recorded <c>Reserve</c> step attempt to belong to this operation:
+/// exactly one operation wins and the loser is refused with
+/// <see cref="SchoolAdoptionErrorCodes.AlreadyRegisteredOtherOperation"/>
+/// without touching the winner's destination.
+///
+/// Final-verify failure and quarantine: when the post-adoption verification
+/// (registry row, stamped identity, §4.1 counts) does not match the plan,
+/// the destination is <b>quarantined</b> — its registry status moves
+/// <c>Provisioning → Maintenance</c> under the login-code advisory lock
+/// with an append-only audit event naming
+/// <see cref="SchoolAdoptionErrorCodes.VerifyFailed"/>. <c>Maintenance</c>
+/// is not routable (routing admits only <c>Active</c>) and not activatable
+/// (activation requires <c>Provisioning</c>/<c>AwaitingActivation</c>), so
+/// the destination stays inert for operator review. There is deliberately
+/// no auto-rollback: the stamped identity and the registry row are never
+/// deleted by this service. The operator fixes the cause and resumes with
+/// the same operation id and payload; a successful resume clears the
+/// quarantine back to <c>Provisioning</c> in the same locked transition
+/// (audit action <c>AdoptQuarantineCleared</c>) without duplicating the
+/// identity stamp, the registry row or any user account. The same
+/// transition is available manually through
+/// <see cref="QuarantineDestinationAsync"/> when an operator discovers
+/// drift after a successful adoption.
 ///
 /// The optional checkpoint hook is a rehearsal fault-injection seam only:
 /// it fires after the schema upgrade (<c>AfterSchemaUpgrade</c>), after the
@@ -225,6 +260,12 @@ public sealed class SchoolAdoptionService(
     public const string CheckpointAfterIdentityStamp = "AfterIdentityStamp";
     public const string CheckpointAfterRegistryReserve = "AfterRegistryReserve";
 
+    internal const string StatusProvisioning = "Provisioning";
+    internal const string StatusMaintenance = "Maintenance";
+    internal const string AuditAdoptQuarantine = "AdoptQuarantine";
+    internal const string AuditAdoptQuarantineCleared = "AdoptQuarantineCleared";
+
+    private readonly string _registryConnectionString = registryConnectionString;
     private readonly SchoolRegistry _registry = new(registryConnectionString);
     private readonly string _schoolConnectionString = schoolProvisioningConnectionString;
     private readonly Action<string>? _checkpoint = checkpoint;
@@ -466,44 +507,323 @@ public sealed class SchoolAdoptionService(
         }
         catch (SchoolRegistryException ex)
         {
+            throw await VerifyFailureAsync(req, plan.LoginCodeNormalized,
+                "Registry state could not be re-read after reservation: " + ex.Message, ct)
+                .ConfigureAwait(false);
+        }
+
+        // Concurrent different-operation race: the registry reservation
+        // replays an identical payload under a new operation id, so the
+        // adoption layer additionally requires the recorded Reserve step
+        // attempt to belong to this operation. The loser is named and
+        // refused here, before any quarantine action, so it can never
+        // quarantine the winner's destination.
+        Guid? registeredOperationId = RegisteredOperationId(state);
+        if (registeredOperationId is not null && registeredOperationId.Value != req.OperationId)
+        {
             throw new SchoolAdoptionException(
-                SchoolAdoptionErrorCodes.VerifyFailed,
-                "Registry state could not be re-read after reservation: " + ex.Message);
+                SchoolAdoptionErrorCodes.AlreadyRegisteredOtherOperation,
+                "This destination was already registered by a different adoption operation; "
+                + "this operation lost the race and changed nothing further.");
         }
 
         bool countsOk = appliedThisRun.Count == 0
             ? SchoolBaseline.Matches(plan.Baseline with { TenantId = req.TenantId }, after)
             : CountsPreserved(plan.Baseline, after);
-        if (state.Tenant.Status != "Provisioning"
+        bool statusOk = state.Tenant.Status is StatusProvisioning or StatusMaintenance;
+        if (!statusOk
+            || registeredOperationId is null
             || !FieldsMatch(state.Tenant, req, plan.LoginCodeNormalized)
             || after.TenantId != req.TenantId
             || !countsOk)
         {
-            throw new SchoolAdoptionException(
-                SchoolAdoptionErrorCodes.VerifyFailed,
-                "Post-adoption verification failed; the destination must stay quarantined for operator review "
-                + "(identity, registry row and §4.1 counts do not all match the plan).");
+            throw await VerifyFailureAsync(req, plan.LoginCodeNormalized,
+                "Post-adoption verification failed (identity, registry row and §4.1 counts "
+                + "do not all match the plan).", ct).ConfigureAwait(false);
+        }
+
+        string finalStatus = state.Tenant.Status;
+        long finalRevision = state.Tenant.Revision;
+        bool wasQuarantined = state.Tenant.Status == StatusMaintenance;
+        if (wasQuarantined)
+        {
+            // Successful resume of a quarantined adoption: the cause was
+            // fixed by the operator before this call (the live plan above
+            // re-read every fact), so clear the quarantine in the same
+            // locked, audited transition family. A clear failure keeps the
+            // destination quarantined and is reported as a verify failure.
+            bool cleared = await SetQuarantineStatusAsync(
+                req, plan.LoginCodeNormalized, StatusProvisioning,
+                AuditAdoptQuarantineCleared, "Succeeded", null, ct).ConfigureAwait(false);
+            if (!cleared)
+            {
+                throw await VerifyFailureAsync(req, plan.LoginCodeNormalized,
+                    "Post-adoption verification passed but the quarantine could not be cleared; "
+                    + "the destination stays quarantined for operator review.", ct)
+                    .ConfigureAwait(false);
+            }
+
+            SchoolProvisioningState clearedState = await _registry
+                .GetProvisioningStateAsync(req.TenantId, ct).ConfigureAwait(false);
+            finalStatus = clearedState.Tenant.Status;
+            finalRevision = clearedState.Tenant.Revision;
+            if (finalStatus != StatusProvisioning)
+            {
+                throw await VerifyFailureAsync(req, plan.LoginCodeNormalized,
+                    "Quarantine clear did not return the destination to Provisioning.", ct)
+                    .ConfigureAwait(false);
+            }
         }
 
         return new SchoolAdoptionResult(
             TenantId: req.TenantId,
             OperationId: req.OperationId,
             LoginCodeNormalized: plan.LoginCodeNormalized,
-            Status: reserved.Tenant.Status,
+            Status: finalStatus,
             IsReplay: reserved.IsReplay,
             IdentityOutcome: identity.Outcome,
             SchemaStateBefore: plan.SchemaState,
             AppliedThisRunMigrationIds: appliedThisRun,
             BaselineBefore: plan.Baseline,
             BaselineAfter: after,
-            RegistryRevision: reserved.Tenant.Revision);
+            RegistryRevision: finalRevision,
+            WasQuarantined: wasQuarantined);
     }
+
+    /// <summary>
+    /// Builds the <see cref="SchoolAdoptionErrorCodes.VerifyFailed"/>
+    /// refusal after first quarantining the destination on a best-effort
+    /// basis (registry status <c>Maintenance</c> plus an audit event naming
+    /// the failure). The identity stamp and registry row are deliberately
+    /// left in place — never auto-rolled-back — so the operator can fix
+    /// the cause and resume the same operation. When the quarantine
+    /// transition itself cannot be recorded, the message says so and the
+    /// destination remains <c>Provisioning</c> (still not routable or
+    /// activatable) pending manual quarantine.
+    /// </summary>
+    private async Task<SchoolAdoptionException> VerifyFailureAsync(
+        SchoolAdoptionRequest req, string normalizedLoginCode, string detail, CancellationToken ct)
+    {
+        bool quarantined;
+        try
+        {
+            quarantined = await SetQuarantineStatusAsync(
+                req, normalizedLoginCode, StatusMaintenance,
+                AuditAdoptQuarantine, "Failed", SchoolAdoptionErrorCodes.VerifyFailed, ct)
+                .ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is PostgresException or NpgsqlException or InvalidOperationException or TimeoutException)
+        {
+            quarantined = false;
+        }
+
+        string suffix = quarantined
+            ? " The destination is quarantined in the registry (status Maintenance) "
+                + "for operator review; routing and activation stay blocked. Fix the cause, "
+                + "then resume with the same operation id and payload."
+            : " Recording the quarantine also failed; the destination stays in Provisioning "
+                + "(still not routable or activatable) and must be quarantined manually "
+                + "with QuarantineDestinationAsync before any resume.";
+        return new SchoolAdoptionException(
+            SchoolAdoptionErrorCodes.VerifyFailed,
+            detail + suffix,
+            quarantined
+                ? [SchoolAdoptionErrorCodes.VerifyFailed, SchoolAdoptionErrorCodes.Quarantined]
+                : [SchoolAdoptionErrorCodes.VerifyFailed]);
+    }
+
+    /// <summary>
+    /// Manual quarantine path (operator procedure): after a successful
+    /// adoption, an operator who discovers drift quarantines the
+    /// destination with this call under the adoption request that
+    /// registered it. The registry status moves
+    /// <c>Provisioning → Maintenance</c> under the login-code advisory lock
+    /// and an append-only audit event (<c>AdoptQuarantine</c>, error
+    /// <see cref="SchoolAdoptionErrorCodes.Quarantined"/>) records actor,
+    /// reason and operation. While quarantined, routing (only
+    /// <c>Active</c> is routable) and activation (requires
+    /// <c>Provisioning</c>) stay blocked. The identity stamp and registry
+    /// row are never deleted. To release the destination, fix the cause
+    /// and call <see cref="ResumeAsync"/> with the same operation id and
+    /// payload; a successful resume clears the quarantine back to
+    /// <c>Provisioning</c>. Quarantining an already-quarantined destination
+    /// is an idempotent no-op with no second audit event.
+    /// </summary>
+    public async Task QuarantineDestinationAsync(
+        SchoolAdoptionRequest request,
+        CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        SchoolAdoptionRequest req = Validate(request);
+        string normalized = SchoolRegistryValidation.NormalizeLoginCode(req.LoginCode);
+
+        SchoolProvisioningState? existing = null;
+        try
+        {
+            existing = await _registry.GetProvisioningStateAsync(req.TenantId, ct).ConfigureAwait(false);
+        }
+        catch (SchoolRegistryStateException ex) when (ex.ErrorCode == "tenant-not-found")
+        {
+            existing = null;
+        }
+        catch (SchoolRegistryException ex)
+        {
+            throw new SchoolAdoptionException(
+                SchoolAdoptionErrorCodes.RegistryUnavailable,
+                "Registry state could not be read for quarantine: " + ex.Message);
+        }
+
+        if (existing is null
+            || existing.Tenant.Status is not (StatusProvisioning or StatusMaintenance)
+            || RegisteredOperationId(existing) != req.OperationId
+            || !FieldsMatch(existing.Tenant, req, normalized))
+        {
+            throw new SchoolAdoptionException(
+                SchoolAdoptionErrorCodes.NotProvisioning,
+                "Only the adoption operation that registered this destination in "
+                + "Provisioning (or already-quarantined Maintenance) can quarantine it.");
+        }
+
+        if (existing.Tenant.Status == StatusMaintenance)
+        {
+            return;
+        }
+
+        bool quarantined = await SetQuarantineStatusAsync(
+            req, normalized, StatusMaintenance,
+            AuditAdoptQuarantine, "Failed", SchoolAdoptionErrorCodes.Quarantined, ct)
+            .ConfigureAwait(false);
+        if (!quarantined)
+        {
+            throw new SchoolAdoptionException(
+                SchoolAdoptionErrorCodes.RegistryUnavailable,
+                "The quarantine transition could not be recorded; the destination was not changed.");
+        }
+    }
+
+    /// <summary>
+    /// Locked <c>Provisioning ⇄ Maintenance</c> transition with its audit
+    /// event in one registry transaction. Returns true when the tenant
+    /// ends in the target status (fresh transition, or already there with
+    /// no second audit event) and false without writing when the tenant
+    /// is absent or in any other status.
+    /// <see cref="SchoolRegistry"/> exposes no provisioning-to-maintenance
+    /// transition, so the adoption layer performs the same advisory-lock,
+    /// revision-checked update the registry itself uses; the tenant-row
+    /// trigger still bumps <c>revision</c> on every update.
+    /// </summary>
+    private async Task<bool> SetQuarantineStatusAsync(
+        SchoolAdoptionRequest req,
+        string normalizedLoginCode,
+        string targetStatus,
+        string auditAction,
+        string outcome,
+        string? errorCode,
+        CancellationToken ct)
+    {
+        string sourceStatus = targetStatus == StatusMaintenance ? StatusProvisioning : StatusMaintenance;
+        await using NpgsqlConnection connection = SchoolConnections.Create(_registryConnectionString);
+        await connection.OpenAsync(ct).ConfigureAwait(false);
+        await using NpgsqlTransaction transaction =
+            await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
+
+        await using (NpgsqlCommand lockCommand = connection.CreateCommand())
+        {
+            lockCommand.Transaction = transaction;
+            // Same lock key as SchoolRegistry.LockCodeAsync.
+            lockCommand.CommandText = "SELECT pg_advisory_xact_lock(20261214, hashtext(@login_code_normalized));";
+            lockCommand.Parameters.AddWithValue("login_code_normalized", normalizedLoginCode);
+            await lockCommand.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
+        string? currentStatus = null;
+        long revision = 0;
+        await using (NpgsqlCommand read = connection.CreateCommand())
+        {
+            read.Transaction = transaction;
+            read.CommandText = "SELECT status, revision FROM registry.tenants WHERE tenant_id = @tenant_id FOR UPDATE;";
+            read.Parameters.AddWithValue("tenant_id", req.TenantId);
+            await using NpgsqlDataReader reader = await read.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            if (await reader.ReadAsync(ct).ConfigureAwait(false))
+            {
+                currentStatus = reader.GetString(0);
+                revision = reader.GetInt64(1);
+            }
+        }
+
+        if (string.Equals(currentStatus, targetStatus, StringComparison.Ordinal))
+        {
+            await transaction.CommitAsync(ct).ConfigureAwait(false);
+            return true;
+        }
+
+        if (!string.Equals(currentStatus, sourceStatus, StringComparison.Ordinal))
+        {
+            await transaction.RollbackAsync(ct).ConfigureAwait(false);
+            return false;
+        }
+
+        await using (NpgsqlCommand update = connection.CreateCommand())
+        {
+            update.Transaction = transaction;
+            update.CommandText = """
+                UPDATE registry.tenants SET status = @target_status
+                WHERE tenant_id = @tenant_id AND status = @source_status AND revision = @revision;
+                """;
+            update.Parameters.AddWithValue("target_status", targetStatus);
+            update.Parameters.AddWithValue("source_status", sourceStatus);
+            update.Parameters.AddWithValue("tenant_id", req.TenantId);
+            update.Parameters.AddWithValue("revision", revision);
+            int updated = await update.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+            if (updated != 1)
+            {
+                await transaction.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                return false;
+            }
+        }
+
+        await using (NpgsqlCommand audit = connection.CreateCommand())
+        {
+            audit.Transaction = transaction;
+            audit.CommandText = """
+                INSERT INTO registry.audit_events
+                    (operation_id, tenant_id, actor, action, reason, outcome, error_code)
+                VALUES (@operation_id, @tenant_id, @actor, @action, @reason, @outcome, @error_code);
+                """;
+            audit.Parameters.AddWithValue("operation_id", req.OperationId);
+            audit.Parameters.AddWithValue("tenant_id", req.TenantId);
+            audit.Parameters.AddWithValue("actor", req.Actor);
+            audit.Parameters.AddWithValue("action", auditAction);
+            audit.Parameters.AddWithValue("reason", req.Reason);
+            audit.Parameters.AddWithValue("outcome", outcome);
+            audit.Parameters.Add(new NpgsqlParameter("error_code", NpgsqlTypes.NpgsqlDbType.Text)
+            {
+                Value = (object?)errorCode ?? DBNull.Value,
+            });
+            await audit.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
+        await transaction.CommitAsync(ct).ConfigureAwait(false);
+        return true;
+    }
+
+    private static Guid? RegisteredOperationId(SchoolProvisioningState state) =>
+        state.Attempts
+            .Where(static attempt => attempt.Step == SchoolProvisioningStep.Reserve
+                && attempt.State == "Succeeded")
+            .OrderByDescending(static attempt => attempt.AttemptNo)
+            .Select(static attempt => (Guid?)attempt.OperationId)
+            .FirstOrDefault();
 
     /// <summary>
     /// Resumes an interrupted adoption. Identical to <see cref="AdoptAsync"/>:
     /// live identity, schema history and registry state are re-read first,
     /// completed stages replay without a second effect, and only missing
-    /// stages run. The same operation id and payload are required.
+    /// stages run. The same operation id and payload are required. Resuming
+    /// a quarantined destination (<c>Maintenance</c>) with that operation
+    /// clears the quarantine on success; the operator must fix the cause
+    /// that produced the final-verify failure before resuming, because the
+    /// resume re-baselines from the live database.
     /// </summary>
     public Task<SchoolAdoptionResult> ResumeAsync(
         SchoolAdoptionRequest request,
@@ -559,12 +879,7 @@ public sealed class SchoolAdoptionService(
                 "Registry state could not be read: " + ex.Message);
         }
 
-        Guid? registeredOperationId = existing?.Attempts
-            .Where(static attempt => attempt.Step == SchoolProvisioningStep.Reserve
-                && attempt.State == "Succeeded")
-            .OrderByDescending(static attempt => attempt.AttemptNo)
-            .Select(static attempt => (Guid?)attempt.OperationId)
-            .FirstOrDefault();
+        Guid? registeredOperationId = existing is null ? null : RegisteredOperationId(existing);
 
         SchoolOwnershipRules.Decision decision = SchoolOwnershipRules.Decide(
             probe.DatabaseName,
@@ -632,9 +947,10 @@ public sealed class SchoolAdoptionService(
             }
         }
 
+        bool isQuarantined = existing?.Tenant.Status == StatusMaintenance;
         if (existing is not null)
         {
-            if (existing.Tenant.Status != "Provisioning")
+            if (existing.Tenant.Status is not (StatusProvisioning or StatusMaintenance))
             {
                 Block(SchoolAdoptionErrorCodes.NotProvisioning);
             }
@@ -649,7 +965,18 @@ public sealed class SchoolAdoptionService(
             else if (registeredOperationId.Value != req.OperationId)
             {
                 Block(SchoolAdoptionErrorCodes.AlreadyRegisteredOtherOperation);
+                if (isQuarantined)
+                {
+                    // A quarantined destination stays blocked for every
+                    // operation except the one that registered it (which
+                    // resumes and clears the quarantine on success).
+                    Block(SchoolAdoptionErrorCodes.Quarantined);
+                }
             }
+            // Same operation, matching fields, status Maintenance: this is
+            // the quarantined-resume path. It is not a blocker; a
+            // successful resume clears the quarantine, a failed one
+            // leaves the destination quarantined.
         }
 
         var plan = new SchoolAdoptionPlanResult(
@@ -675,6 +1002,7 @@ public sealed class SchoolAdoptionService(
             ExistingTenant: existing?.Tenant,
             RegisteredOperationId: registeredOperationId,
             AlreadyRegistered: existing is not null,
+            IsQuarantined: isQuarantined,
             CanAdopt: blockers.Count == 0,
             Blockers: blockers);
         return (req, plan);

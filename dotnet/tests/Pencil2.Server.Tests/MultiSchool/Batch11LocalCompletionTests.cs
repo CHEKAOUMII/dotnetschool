@@ -391,6 +391,211 @@ public sealed class Batch11LocalCompletionTests(ITestOutputHelper output)
     }
 
     // ------------------------------------------------------------------
+    // (d) Representative synthetic volume on the REAL school tables
+    //     (sections, students, teachers, grades, absence_days) of school
+    //     B: 60 + 2,000 + 200 + 10,000 + 8,000 = 20,260 rows. The whole
+    //     school database is dumped, age-encrypted, decrypted and
+    //     restored into a separate empty database; per-table counts must
+    //     match exactly. Durations are recorded numbers only — no D03
+    //     judgment (D03 targets are still unapproved). Like (a)/(c), this
+    //     test fails explicitly when it runs without the age tool, a
+    //     recipient/key pair, or the PostgreSQL client tools.
+    // ------------------------------------------------------------------
+
+    private sealed record VolumeCounts(
+        long Sections, long Students, long Teachers, long Grades, long AbsenceDays)
+    {
+        public long Total => Sections + Students + Teachers + Grades + AbsenceDays;
+    }
+
+    [MultiSchoolPostgreSqlFact]
+    public async Task RepresentativeSchoolVolumeAgeRoundTripTimingRecordedWithoutAcceptance()
+    {
+        string runDir = NewTempDirectory("pencil2-b11lc-volume-");
+        string? restoredDatabase = null;
+        MultiSchoolFixture? db = null;
+        try
+        {
+            AgeEnvironment age = PrepareAgeEnvironment(runDir);
+            (string pgDump, string pgRestore) = RequirePgTools();
+
+            db = await MultiSchoolFixture.CreateAsync();
+            string maintenanceCs = MaintenanceConnectionString(db);
+            restoredDatabase = ScratchDatabaseName();
+
+            var volumeStopwatch = Stopwatch.StartNew();
+            await InsertRepresentativeVolumePrerequisitesAsync(db.AdminB);
+            await InsertRepresentativeVolumeAsync(db.AdminB);
+            volumeStopwatch.Stop();
+            long volumeInsertMs = volumeStopwatch.ElapsedMilliseconds;
+
+            VolumeCounts sourceCounts = await VolumeCountsAsync(db.AdminB);
+            Assert.Equal(new VolumeCounts(60, 2000, 200, 10000, 8000), sourceCounts);
+            Assert.Equal(20260, sourceCounts.Total);
+
+            string plainDump = Path.Combine(runDir, "school-b-volume.dump");
+            string archivePath = Path.Combine(runDir, "school-b-volume.dump.age");
+            string decryptedDump = Path.Combine(runDir, "school-b-volume.decrypted.dump");
+
+            long dumpMs = await RunToolTimedAsync(pgDump,
+                PgDumpArguments(db.AdminB, db.SchoolBDatabaseName, plainDump),
+                PgPassword(db.AdminB), "pg_dump (representative volume)");
+            string plaintextSha = Sha256File(plainDump);
+
+            long encryptMs = await RunToolTimedAsync(age.AgePath,
+                ["-r", age.Recipient, "-o", archivePath, plainDump], null,
+                "age encryption (representative volume)");
+            string archiveSha = Sha256File(archivePath);
+            long archiveSize = new FileInfo(archivePath).Length;
+            WriteAndVerifySidecar(archivePath, archiveSha);
+
+            long decryptMs = await RunToolTimedAsync(age.AgePath,
+                ["-d", "-i", age.KeyFilePath, "-o", decryptedDump, archivePath], null,
+                "age decryption (representative volume)");
+            Assert.Equal(plaintextSha, Sha256File(decryptedDump));
+
+            await CreateScratchDatabaseAsync(maintenanceCs, restoredDatabase);
+            string restoredAdminCs = WithDatabase(db.AdminB, restoredDatabase);
+            long restoreMs = await RunToolTimedAsync(pgRestore,
+                PgRestoreArguments(restoredAdminCs, restoredDatabase, decryptedDump),
+                PgPassword(restoredAdminCs), "pg_restore (representative volume)");
+
+            VolumeCounts restoredCounts = await VolumeCountsAsync(restoredAdminCs);
+            Assert.Equal(sourceCounts, restoredCounts);
+            Assert.Equal(db.IdB, await ScalarGuidAsync(restoredAdminCs,
+                "SELECT tenant_id FROM school_identity.identity"));
+            long totalMs = dumpMs + encryptMs + decryptMs + restoreMs;
+
+            // Recorded numbers only: equality above is the assertion; the
+            // durations are compared against nothing (D03 is pending).
+            _output.WriteLine(
+                "representative-volume sections={0} students={1} teachers={2} grades={3} absenceDays={4} "
+                + "totalRows={5} restoredTotalRows={6} countsMatch=true checksumMatch=true volumeInsertMs={7} "
+                + "dumpMs={8} encryptMs={9} decryptMs={10} restoreMs={11} totalRoundTripMs={12} "
+                + "plaintextSha256={13} archiveSha256={14} archiveSizeBytes={15} "
+                + "simulationOnly=true acceptedForOperations=false d03Judgment=none-pending",
+                sourceCounts.Sections, sourceCounts.Students, sourceCounts.Teachers,
+                sourceCounts.Grades, sourceCounts.AbsenceDays, sourceCounts.Total,
+                restoredCounts.Total, volumeInsertMs, dumpMs, encryptMs, decryptMs, restoreMs,
+                totalMs, plaintextSha, archiveSha, archiveSize);
+        }
+        finally
+        {
+            if (restoredDatabase is not null && db is not null)
+            {
+                await DropScratchDatabaseQuietAsync(MaintenanceConnectionString(db), restoredDatabase);
+            }
+
+            if (db is not null)
+            {
+                await db.DisposeAsync();
+            }
+
+            DeleteDirectory(runDir);
+        }
+    }
+
+    private static Task InsertRepresentativeVolumePrerequisitesAsync(string adminConnectionString)
+    {
+        // Minimal catalog rows the real school tables reference, mirroring
+        // the HostTests seed: one session school year, the collegial
+        // education cycle, its 1AC education level, and the five education
+        // subjects the grade records' subject foreign key points at.
+        return ExecuteAsync(adminConnectionString, """
+            INSERT INTO school_years(school_year,state,start_date,end_date,created_at,updated_at)
+                VALUES ('2026/2027','active','2026-08-01','2027-07-31',@now,@now);
+            INSERT INTO cycles(code,label_ar,sort_order,is_active,created_at,updated_at)
+                VALUES ('secondary_collegial','إعدادي',2,true,@now,@now);
+            INSERT INTO education_levels(level_code,cycle_code,label_ar,sort_order,is_active,is_wildcard,created_at,updated_at)
+                VALUES ('1AC','secondary_collegial','الأولى',1,true,false,@now,@now);
+            INSERT INTO education_subjects(subject_code,label_ar,is_active,sort_order,created_at,updated_at)
+                VALUES ('math','رياضيات synthetic',true,1,@now,@now),
+                       ('physics','فيزياء synthetic',true,2,@now,@now),
+                       ('arabic','عربية synthetic',true,3,@now,@now),
+                       ('french','فرنسية synthetic',true,4,@now,@now),
+                       ('science','علوم synthetic',true,5,@now,@now)
+            """, command => command.Parameters.AddWithValue("now", "2026-12-13T10:00:00.000Z"));
+    }
+
+    private static async Task InsertRepresentativeVolumeAsync(string adminConnectionString)
+    {
+        // Sections (القسم) first: student records and grade records
+        // reference these section codes within cycle and session school year.
+        await ExecuteAsync(adminConnectionString, """
+            INSERT INTO sections(section_code,raw_name,normalized_name,cycle_code,level_code,school_year,is_active,normalizer_version,created_at,updated_at)
+            SELECT 'B11VOL-' || lpad(g::text, 3, '0'),
+                   'B11VOL-' || lpad(g::text, 3, '0'),
+                   'b11vol-' || lpad(g::text, 3, '0'),
+                   'secondary_collegial', '1AC', '2026/2027', true, 1, @now, @now
+            FROM generate_series(1, 60) AS g
+            """, command => command.Parameters.AddWithValue("now", "2026-12-13T10:00:00.000Z"));
+
+        // Student records: school-scoped codes B11V00001..B11V02000.
+        await ExecuteAsync(adminConnectionString, """
+            INSERT INTO students(code,full_name,birth_place,section,level,school_name,school_year,status,registration_type,cycle_code,created_at,updated_at)
+            SELECT 'B11V' || lpad(g::text, 5, '0'),
+                   'Synthetic Student ' || g,
+                   '',
+                   'B11VOL-' || lpad((1 + ((g - 1) % 60))::text, 3, '0'),
+                   '1AC', 'synthetic', '2026/2027', 'active', 'new',
+                   'secondary_collegial', @now, @now
+            FROM generate_series(1, 2000) AS g
+            """, command => command.Parameters.AddWithValue("now", "2026-12-13T10:00:00.000Z"));
+
+        // Teachers (synthetic PPR values satisfy the filtered unique index).
+        await ExecuteAsync(adminConnectionString, """
+            INSERT INTO teachers(full_name,ppr,subject,school_year,active,is_assigned,is_surplus,created_at,updated_at)
+            SELECT 'Synthetic Teacher ' || g,
+                   'B11T-' || lpad(g::text, 4, '0'),
+                   'math', '2026/2027', true, false, false, @now, @now
+            FROM generate_series(1, 200) AS g
+            """, command => command.Parameters.AddWithValue("now", "2026-12-13T10:00:00.000Z"));
+
+        // Grade records: 2,000 students x 5 subjects, one assessment each,
+        // so every filtered unique identity index stays collision-free.
+        await ExecuteAsync(adminConnectionString, """
+            INSERT INTO grades(school_year,cycle_code,student_code,section,subject,subject_code,semester,assessment,grade,created_at,updated_at)
+            SELECT '2026/2027', 'secondary_collegial',
+                   'B11V' || lpad(s::text, 5, '0'),
+                   'B11VOL-' || lpad((1 + ((s - 1) % 60))::text, 3, '0'),
+                   v.subject_name, v.subject_name, '1', 'EXAM_1',
+                   5 + ((s + v.subject_idx) % 16), @now, @now
+            FROM generate_series(1, 2000) AS s
+            CROSS JOIN (VALUES (1, 'math'), (2, 'physics'), (3, 'arabic'), (4, 'french'), (5, 'science')) AS v(subject_idx, subject_name)
+            """, command => command.Parameters.AddWithValue("now", "2026-12-13T10:00:00.000Z"));
+
+        // Absence days: 2,000 students x 4 distinct dates per student.
+        await ExecuteAsync(adminConnectionString, """
+            INSERT INTO absence_days(student_code,absence_date,is_full_day,slots,hours,absence_type,source,school_year,cycle_code,created_at)
+            SELECT 'B11V' || lpad(s::text, 5, '0'),
+                   DATE '2026-09-01' + ((s % 60) + d * 7),
+                   false, '8-9', 1, 'unjustified', 'manual',
+                   '2026/2027', 'secondary_collegial', @now
+            FROM generate_series(1, 2000) AS s
+            CROSS JOIN generate_series(0, 3) AS d
+            """, command => command.Parameters.AddWithValue("now", "2026-12-13T10:00:00.000Z"));
+    }
+
+    private static async Task<VolumeCounts> VolumeCountsAsync(string adminConnectionString)
+    {
+        await using var connection = new NpgsqlConnection(adminConnectionString);
+        await connection.OpenAsync();
+        await using var command = new NpgsqlCommand("""
+            SELECT
+                (SELECT count(*) FROM sections WHERE section_code LIKE 'B11VOL-%'),
+                (SELECT count(*) FROM students WHERE code LIKE 'B11V%'),
+                (SELECT count(*) FROM teachers WHERE ppr LIKE 'B11T-%'),
+                (SELECT count(*) FROM grades WHERE student_code LIKE 'B11V%'),
+                (SELECT count(*) FROM absence_days WHERE student_code LIKE 'B11V%')
+            """, connection);
+        await using NpgsqlDataReader reader = await command.ExecuteReaderAsync();
+        Assert.True(await reader.ReadAsync());
+        return new VolumeCounts(
+            reader.GetInt64(0), reader.GetInt64(1), reader.GetInt64(2),
+            reader.GetInt64(3), reader.GetInt64(4));
+    }
+
+    // ------------------------------------------------------------------
     // Environment resolution: fail explicitly, never print secret values.
     // ------------------------------------------------------------------
 

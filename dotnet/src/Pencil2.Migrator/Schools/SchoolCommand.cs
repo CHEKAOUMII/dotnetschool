@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using Npgsql;
 using Pencil2.Migrator.Schools.Registry;
 
@@ -14,7 +15,7 @@ internal static class SchoolCommand
         // adoption. Every other action keeps the exact historical shape.
         bool adoptPlan = false;
         string[] core = args;
-        if (args.Length == 5 && args[0] == "adopt" && args[3] == "--plan")
+        if (args.Length == 4 && args[0] == "adopt" && args[3] == "--plan")
         {
             adoptPlan = true;
             core = args[..3];
@@ -29,10 +30,23 @@ internal static class SchoolCommand
 
         SchoolManifest request;
         SchoolManifest[] targets;
+        string? legacyDatabaseName = null;
+        string? legacyOwnerRole = null;
         try
         {
             if (new FileInfo(path).Length > 32768) { throw new InvalidDataException(); }
             string json = await File.ReadAllTextAsync(path, ct).ConfigureAwait(false);
+            if (action == "adopt")
+            {
+                // `adopt` (only) may carry explicit legacy destination names
+                // in the manifest: databaseName + ownerRole (aliases
+                // legacyDatabaseName + legacyOwnerRole). They are stripped
+                // before the strict SchoolManifest parse, which keeps its
+                // derived p2_school_<tenant> / p2_owner_<tenant> defaults
+                // for every other action. The names are never derived from
+                // the login code.
+                json = ExtractLegacyAdoptionNames(json, out legacyDatabaseName, out legacyOwnerRole);
+            }
             if (action == "fleet-plan")
             {
                 using var document = JsonDocument.Parse(json);
@@ -77,20 +91,26 @@ internal static class SchoolCommand
             }
             if (action == "adopt")
             {
+                string effectiveDatabaseName = legacyDatabaseName ?? request.DatabaseName;
+                string effectiveOwnerRole = legacyOwnerRole ?? request.OwnerRole;
                 var adoption = new Adoption.SchoolAdoptionService(
-                    settings.Registry, AdoptionConnection(settings, request));
+                    settings.Registry, AdoptionConnection(settings, effectiveDatabaseName, effectiveOwnerRole));
                 if (adoptPlan)
                 {
-                    var preview = await adoption.PlanAsync(AdoptionRequest(settings, request), ct).ConfigureAwait(false);
+                    var preview = await adoption.PlanAsync(
+                        AdoptionRequest(settings, request, effectiveDatabaseName, effectiveOwnerRole), ct)
+                        .ConfigureAwait(false);
                     await output.WriteLineAsync(JsonSerializer.Serialize(preview)).ConfigureAwait(false);
                     return preview.CanAdopt ? 0 : 1;
                 }
 
-                var adopted = await adoption.AdoptAsync(AdoptionRequest(settings, request), ct).ConfigureAwait(false);
+                var adopted = await adoption.AdoptAsync(
+                    AdoptionRequest(settings, request, effectiveDatabaseName, effectiveOwnerRole), ct)
+                    .ConfigureAwait(false);
                 await output.WriteLineAsync(JsonSerializer.Serialize(new
                 {
                     request.TenantId, request.OperationId, action, outcome = adopted.Status,
-                    adopted.IsReplay,
+                    adopted.IsReplay, databaseName = effectiveDatabaseName,
                 })).ConfigureAwait(false);
                 return 0;
             }
@@ -123,14 +143,17 @@ internal static class SchoolCommand
     }
 
     // Same maintenance-target shape as SchoolOperator: the maintenance
-    // login assumes the per-school owner role for this tenant's database.
-    private static string AdoptionConnection(SchoolEnvironment settings, SchoolManifest request) =>
+    // login assumes the destination owner role for this tenant's database.
+    // Both names are the explicit legacy manifest names when supplied,
+    // otherwise the SchoolManifest-derived defaults.
+    private static string AdoptionConnection(SchoolEnvironment settings, string databaseName, string ownerRole) =>
         new NpgsqlConnectionStringBuilder(settings.Maintenance)
         {
-            Database = request.DatabaseName, Pooling = false, Options = $"-c role={request.OwnerRole}",
+            Database = databaseName, Pooling = false, Options = $"-c role={ownerRole}",
         }.ConnectionString;
 
-    private static Adoption.SchoolAdoptionRequest AdoptionRequest(SchoolEnvironment settings, SchoolManifest request) => new()
+    private static Adoption.SchoolAdoptionRequest AdoptionRequest(
+        SchoolEnvironment settings, SchoolManifest request, string databaseName, string ownerRole) => new()
     {
         OperationId = request.OperationId,
         TenantId = request.TenantId,
@@ -139,14 +162,99 @@ internal static class SchoolCommand
         SchoolCode = request.SchoolCode,
         DisplayName = request.Name,
         ClusterId = "local-synthetic",
-        DatabaseName = request.DatabaseName,
+        DatabaseName = databaseName,
         CredentialRef = request.CredentialRef,
         Actor = request.Actor,
         Reason = request.Reason,
-        ExpectedOwnerRole = request.OwnerRole,
+        ExpectedOwnerRole = ownerRole,
         StorageRoot = settings.Storage,
         SchoolYear = request.Year,
     };
+
+    /// <summary>
+    /// Extracts the optional explicit legacy destination names of an
+    /// <c>adopt</c> manifest (<c>databaseName</c>/<c>ownerRole</c>, aliases
+    /// <c>legacyDatabaseName</c>/<c>legacyOwnerRole</c>) and returns the
+    /// manifest JSON with those properties removed, so
+    /// <see cref="SchoolManifest.Parse"/> keeps rejecting every other
+    /// unknown key. The pair is all-or-nothing: supplying exactly one
+    /// name, conflicting alias values, duplicate properties or a value
+    /// that is not a plain PostgreSQL identifier is an invalid manifest.
+    /// Absent names return <see langword="null"/>s and the untouched JSON,
+    /// preserving the derived-name behaviour for existing manifests.
+    /// </summary>
+    internal static string ExtractLegacyAdoptionNames(
+        string json, out string? databaseName, out string? ownerRole)
+    {
+        databaseName = null;
+        ownerRole = null;
+        using JsonDocument document = JsonDocument.Parse(json);
+        if (document.RootElement.ValueKind != JsonValueKind.Object)
+        {
+            return json;
+        }
+
+        var stripped = new JsonObject();
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (JsonProperty property in document.RootElement.EnumerateObject())
+        {
+            if (!seen.Add(property.Name))
+            {
+                throw new InvalidDataException();
+            }
+
+            bool isDatabase = property.Name.Equals("databaseName", StringComparison.OrdinalIgnoreCase)
+                || property.Name.Equals("legacyDatabaseName", StringComparison.OrdinalIgnoreCase);
+            bool isOwner = property.Name.Equals("ownerRole", StringComparison.OrdinalIgnoreCase)
+                || property.Name.Equals("legacyOwnerRole", StringComparison.OrdinalIgnoreCase);
+            if (!isDatabase && !isOwner)
+            {
+                stripped[property.Name] = JsonNode.Parse(property.Value.GetRawText());
+                continue;
+            }
+
+            if (property.Value.ValueKind != JsonValueKind.String)
+            {
+                throw new InvalidDataException();
+            }
+
+            string value = property.Value.GetString()!;
+            if (!IsPlainIdentifier(value))
+            {
+                throw new InvalidDataException();
+            }
+
+            if (isDatabase)
+            {
+                if (databaseName is not null && !string.Equals(databaseName, value, StringComparison.Ordinal))
+                {
+                    throw new InvalidDataException();
+                }
+
+                databaseName = value;
+            }
+            else
+            {
+                if (ownerRole is not null && !string.Equals(ownerRole, value, StringComparison.Ordinal))
+                {
+                    throw new InvalidDataException();
+                }
+
+                ownerRole = value;
+            }
+        }
+
+        if ((databaseName is null) != (ownerRole is null))
+        {
+            throw new InvalidDataException();
+        }
+
+        return databaseName is null ? json : stripped.ToJsonString();
+    }
+
+    private static bool IsPlainIdentifier(string value) =>
+        value.Length is >= 1 and <= 63
+        && value.All(static ch => char.IsAsciiLetterOrDigit(ch) || ch == '_');
 }
 
 internal sealed class SchoolEnvironment

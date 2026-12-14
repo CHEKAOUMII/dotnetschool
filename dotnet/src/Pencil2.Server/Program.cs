@@ -23,6 +23,7 @@ using Pencil2.Server.Realtime;
 using Pencil2.Server.Security;
 using Pencil2.Server.Settings;
 using Pencil2.Server.Staff;
+using Pencil2.Server.Tenancy.Invitations;
 using Serilog;
 using Pencil2.Contracts;
 
@@ -106,6 +107,14 @@ builder.Services.AddSignalR()
     .AddHubOptions<OfficeRealtimeHub>(options => options.AddFilter<MonitoringOfficeFilter>());
 builder.Services.AddTransient<OfficeRevisionReader>();
 AuthEndpointProtection.Add(builder);
+// Wave-7 feature-14 wiring (DISABLED BY DEFAULT): Invitations:Enabled
+// defaults to false, so MapInvitationEndpoints maps no routes and behaviour
+// is unchanged. Enabling additionally requires a registered
+// IInvitationActivationPort adapter (not yet bound - endpoints fail safe
+// with 503 until the operator adapter lands; see wave-7 final report).
+builder.Services.Configure<InvitationActivationOptions>(
+    builder.Configuration.GetSection(InvitationActivationOptions.SectionName));
+builder.Services.AddInvitationActivationServices();
 builder.Services.AddMonitoringAuth();
 builder.Services.AddMonitoringMetrics();
 
@@ -139,11 +148,16 @@ catch (Exception ex) when (ex is not OperationCanceledException)
 AuthEndpointProtection.Use(app);
 app.UseMonitoringMetrics();
 app.UseExceptionHandler();
-app.UseWhen(context => !context.Request.Path.StartsWithSegments("/monitor"),
+app.UseWhen(context => !context.Request.Path.StartsWithSegments("/monitor")
+        && !context.Request.Path.StartsWithSegments("/api/v1/auth/invitations"),
     school => school.UseMiddleware<ServerContextMiddleware>());
 app.MapMonitoringConsole();
 
 app.MapHealthEndpoints();
+// Feature-14 routes live outside the tenant-authentication pipeline by
+// design (AwaitingActivation tenants are rejected there); with the gate
+// off this maps nothing at all.
+app.MapInvitationEndpoints();
 if (dbOptions.Provider == DatabaseProvider.PostgreSql
     && app.Configuration.GetValue<bool>("OfficeRealtime:Enabled"))
 {

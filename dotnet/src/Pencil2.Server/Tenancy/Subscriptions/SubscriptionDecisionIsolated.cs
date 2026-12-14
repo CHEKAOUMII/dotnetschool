@@ -420,6 +420,9 @@ public static class SubscriptionDecisionIsolated
 
     private static bool ContractDatesAreValid(SubscriptionSnapshotIsolated subscription) =>
         subscription.PeriodEndUtc > subscription.PeriodStartUtc
+        // Wave-7 security finding S4: a stored Grace without a grace end is an
+        // incomplete contract, never a silent Active. Fail closed (Unknown).
+        && (subscription.StoredState != SubscriptionState.Grace || subscription.GraceEndUtc.HasValue)
         && (!subscription.GraceEndUtc.HasValue || subscription.GraceEndUtc.Value > subscription.PeriodEndUtc)
         && (!subscription.RetentionEndUtc.HasValue || subscription.RetentionEndUtc.Value >= subscription.PeriodStartUtc);
 

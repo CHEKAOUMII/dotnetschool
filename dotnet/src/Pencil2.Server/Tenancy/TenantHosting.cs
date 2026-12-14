@@ -2,6 +2,7 @@ using Npgsql;
 using Pencil2.Infrastructure.Data;
 using Pencil2.Server.Persistence;
 using Pencil2.Server.Tenancy.Routing;
+using Pencil2.Server.Tenancy.Subscriptions;
 
 namespace Pencil2.Server.Tenancy;
 
@@ -10,17 +11,27 @@ namespace Pencil2.Server.Tenancy;
 internal static class TenantHosting
 {
     internal static IServiceCollection AddTenantHosting(this IServiceCollection services,
-        string registryConnection, ITenantCredentialResolver credentials)
+        string registryConnection, ITenantCredentialResolver credentials,
+        bool subscriptionGateEnabled = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(registryConnection);
         ArgumentNullException.ThrowIfNull(credentials);
         services.AddTenantSchoolPersistence();
         services.AddSingleton(credentials);
         services.AddSingleton(_ => new RoutingRegistry(registryConnection));
+        // Wave-7 feature-15 wiring: the store object is inert while the gate
+        // is off (TenantRouter never queries it). Enabling requires the
+        // operator subscriptions migration + seeded contracts; absent rows
+        // fail closed. Default remains false at every existing call site.
+        services.AddSingleton(sp => new RegistrySubscriptionStore(
+            sp.GetRequiredService<RoutingRegistry>().Source));
         services.AddSingleton(sp => new TenantRouter(
             sp.GetRequiredService<RoutingRegistry>().Source,
             sp.GetRequiredService<ITenantCredentialResolver>(),
-            sp.GetService<ILogger<TenantRouter>>()));
+            sp.GetService<ILogger<TenantRouter>>(),
+            subscriptions: sp.GetRequiredService<RegistrySubscriptionStore>(),
+            subscriptionGateEnabled: subscriptionGateEnabled,
+            subscriptionClock: sp.GetService<TimeProvider>()));
         services.AddSingleton<TenantOperations>();
         return services;
     }

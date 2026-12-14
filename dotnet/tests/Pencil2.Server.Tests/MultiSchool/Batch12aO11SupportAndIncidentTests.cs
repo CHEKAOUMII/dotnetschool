@@ -363,6 +363,118 @@ public sealed class Batch12aO11SupportAndIncidentTests(
     }
 
     // ------------------------------------------------------------------
+    // P12A-05 (wave-7 security review): tabletop sequence on the existing
+    // gate surface. A synthetic marker token issued by school A is presented
+    // to school B's surface, school B is then quarantined (suspension) and
+    // later restored under a new access generation. Pass criteria: the wrong-
+    // surface presentation is blocked with the generic denial and no revision
+    // read; quarantine is scoped to B only (A keeps serving throughout, so
+    // evidence and origin work are preserved); no privilege migrates across
+    // tenants (A's token still fails in B, B's old pin fails after restore);
+    // every denial is the same generic message with no marker, code, tenant
+    // id or database name in it.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public async Task P12A05SyntheticMarkerTokenPresentedToWrongSchoolSurfaceIsBlockedQuarantineStaysScopedAndOriginSchoolStillServes()
+    {
+        var scope = new TenantOperationScope();
+        var store = new P12aSessionStore(scope);
+        store.Register(TenantA, "token-a");
+        store.Register(TenantB, "token-b");
+        int generationB = 1;
+        bool schoolBSuspended = false;
+        var router = new P12aRouter
+        {
+            ByLoginCode = code =>
+            {
+                if (code == "DEMO-B" && schoolBSuspended)
+                {
+                    throw new TenantNotActiveException("Tenant is not active.", TenantB, "Suspended");
+                }
+
+                return code == "DEMO-A"
+                    ? Destination(TenantA, "tenant_a", 1)
+                    : Destination(TenantB, "tenant_b", generationB);
+            },
+            ByTenantId = id =>
+            {
+                if (id == TenantB && schoolBSuspended)
+                {
+                    throw new TenantNotActiveException("Tenant is not active.", TenantB, "Suspended");
+                }
+
+                return id == TenantA
+                    ? Destination(TenantA, "tenant_a", 1)
+                    : Destination(TenantB, "tenant_b", generationB);
+            },
+        };
+        OfficeWatchGate gate = TenantGate(scope, store, router, new P12aLiveAuthorization(), out Func<int> revisionReads);
+
+        // Baseline: each synthetic school serves its own session.
+        (_, TenantOfficeWatchPin? pinB) = await gate.TickAsync(
+            Target, "token-b", Cycle, Page, Year, "DEMO-B", pinned: null, CancellationToken.None);
+        Assert.NotNull(pinB);
+        (_, TenantOfficeWatchPin? pinA) = await gate.TickAsync(
+            Target, "token-a", Cycle, Page, Year, "DEMO-A", pinned: null, CancellationToken.None);
+        Assert.NotNull(pinA);
+        Assert.Equal(2, revisionReads());
+
+        // Wrong-surface marker presentation: A's token against B's routing.
+        HubException wrongSurface = await Assert.ThrowsAsync<HubException>(() => gate.TickAsync(
+            Target, "token-a", Cycle, Page, Year, "DEMO-B", pinned: null, CancellationToken.None));
+        AssertGenericDenialWithoutMarker(wrongSurface);
+        Assert.Equal(2, revisionReads());
+
+        // Scoped quarantine of B: fresh and pinned B ticks are refused at
+        // routing, while A keeps serving on its existing pin.
+        schoolBSuspended = true;
+        AssertGenericDenialWithoutMarker(await Assert.ThrowsAsync<HubException>(() => gate.TickAsync(
+            Target, "token-b", Cycle, Page, Year, loginCodeNormalized: null, pinB, CancellationToken.None)));
+        AssertGenericDenialWithoutMarker(await Assert.ThrowsAsync<HubException>(() => gate.TickAsync(
+            Target, "token-b", Cycle, Page, Year, "DEMO-B", pinned: null, CancellationToken.None)));
+        Assert.Equal(2, revisionReads());
+
+        (_, TenantOfficeWatchPin? pinAAfterQuarantine) = await gate.TickAsync(
+            Target, "token-a", Cycle, Page, Year, loginCodeNormalized: null, pinA, CancellationToken.None);
+        Assert.Equal(pinA, pinAAfterQuarantine);
+        Assert.Equal(3, revisionReads());
+
+        // Restore under a new access generation: B's old pin must not follow,
+        // a fresh B subscription is required, and A is untouched throughout.
+        schoolBSuspended = false;
+        generationB = 2;
+        AssertGenericDenialWithoutMarker(await Assert.ThrowsAsync<HubException>(() => gate.TickAsync(
+            Target, "token-b", Cycle, Page, Year, loginCodeNormalized: null, pinB, CancellationToken.None)));
+        Assert.Equal(3, revisionReads());
+
+        (_, TenantOfficeWatchPin? pinB2) = await gate.TickAsync(
+            Target, "token-b", Cycle, Page, Year, "DEMO-B", pinned: null, CancellationToken.None);
+        Assert.NotNull(pinB2);
+        Assert.Equal(2, pinB2!.AccessGeneration);
+        Assert.NotEqual(pinB, pinB2);
+        Assert.Equal(4, revisionReads());
+
+        (_, TenantOfficeWatchPin? pinAFinal) = await gate.TickAsync(
+            Target, "token-a", Cycle, Page, Year, loginCodeNormalized: null, pinA, CancellationToken.None);
+        Assert.Equal(pinA, pinAFinal);
+        Assert.Equal(5, revisionReads());
+    }
+
+    private static void AssertGenericDenialWithoutMarker(HubException denied)
+    {
+        Assert.Equal(DeniedMessage, denied.Message);
+        Assert.DoesNotContain("token-a", denied.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("token-b", denied.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("DEMO-A", denied.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("DEMO-B", denied.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(TenantA.ToString("D"), denied.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(TenantB.ToString("D"), denied.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("tenant_a", denied.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("tenant_b", denied.Message, StringComparison.Ordinal);
+    }
+
+    // ------------------------------------------------------------------
     // Helpers (same style as Batch11O08EmptyClusterRebuildTests)
     // ------------------------------------------------------------------
 
