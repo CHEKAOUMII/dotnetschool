@@ -938,7 +938,16 @@ public sealed class FileSystemStagedUploadStore(
             }
             catch (Exception ex) when (attempt < MaxTransactionRetries && IsRetryableConcurrencyFailure(ex))
             {
-                await tx.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                try
+                {
+                    await tx.RollbackAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+                catch (Exception rollbackEx) when (rollbackEx is InvalidOperationException or Npgsql.NpgsqlException)
+                {
+                    // A failed Commit already completed the transaction; the
+                    // rollback failure must not mask the retryable error.
+                }
+
                 await Task.Delay(TimeSpan.FromMilliseconds(attempt * 10), ct).ConfigureAwait(false);
             }
         }

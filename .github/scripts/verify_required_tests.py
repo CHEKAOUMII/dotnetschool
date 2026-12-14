@@ -108,6 +108,13 @@ DEFAULT_REQUIRED_TESTS = (
     f"{SCHOOL}.TenantFactoryTests.CreateDbContextWithoutTenantScopeFailsClosedForBothFactories",
     f"{ARCHITECTURE_TESTS}.TenantRegistrationDoesNotShareSchoolState",
     "Pencil2.Server.Tests.OperationInventoryPostgreSqlTests.RegisteredMutationsHaveASingleCanonicalOperationOrAnExplicitException",
+    "Pencil2.Migrator.Tests.SchoolOperatorTests.O01ConcurrentResumeAfterEveryCheckpointDoesNotReplaceDirector",
+    "Pencil2.Migrator.Tests.SchoolOperatorTests.ConcurrentProvisioningRejectsCrossSchoolConnectionsInBothDirections",
+    "Pencil2.Migrator.Tests.SchoolOperatorTests.O02UnrelatedDatabaseIsNotModified",
+    "Pencil2.Migrator.Tests.SchoolFleetPostgresTests.O03DriftBlocksFleetThenResumeAfterRepairCompletesOnlyMissingSteps",
+    "Pencil2.Migrator.Tests.SchoolFleetPostgresTests.O09TwoCompatibleSchemasServeAndFleetMigratesOldToHead",
+    "Pencil2.Migrator.Tests.SchoolFleetRunnerTests.O03PartialFailureStopsBatchAndRecordsActualProgress",
+    "Pencil2.Migrator.Tests.SchoolFleetRunnerTests.O09RollbackWindowStopsBatchBeforeReserveIsConsumed",
     "Pencil2.Infrastructure.Tests.PostgreSql.PostgresMigrationTests.BlankInstallMigratesEmptyDatabaseToLatestWithHistoryAndConstraints",
     "Pencil2.Infrastructure.Tests.PostgreSql.PostgresMigrationTests.RepeatMigrationRunAtLatestIsNoOp",
 )
@@ -178,8 +185,8 @@ def acceptance_failures(timing: Path, patterns: list[str]) -> list[str]:
     files, failures = expand_paths(patterns)
     try:
         matrix = json.loads(MATRIX.read_text(encoding="utf-8"))
-        if not isinstance(matrix, dict) or set(matrix) != {f"T{i:02}" for i in range(1, 30)}:
-            return ["acceptance matrix must contain exactly T01 through T29"]
+        if not isinstance(matrix, dict) or set(matrix) != {f"T{i:02}" for i in range(1, 31)}:
+            return ["acceptance matrix must contain exactly T01 through T30"]
         for key, names in matrix.items():
             if (not isinstance(names, list) or not names
                     or not all(isinstance(n, str) and n.strip() for n in names)
@@ -274,7 +281,7 @@ def main(argv: list[str] | None = None) -> int:
         help="Print the default mandatory test list and exit.",
     )
     parser.add_argument("--acceptance-timing", type=Path, metavar="T02_TRX",
-                        help="Check T01-T29 with this isolated timing run and the listed server and desktop runs")
+                        help="Check T01-T30 with this isolated timing run and the listed server and desktop runs")
     args = parser.parse_args(argv)
     if args.acceptance_timing and (args.required_tests or args.list_required):
         parser.error("acceptance requires the complete matrix")
@@ -292,7 +299,7 @@ def main(argv: list[str] | None = None) -> int:
         if failures:
             print("\n".join(failures), file=sys.stderr)
             return 1
-        print("T01-T29 passed, including isolated T02 timing.")
+        print("T01-T30 passed, including isolated T02 timing.")
         return 0
 
     required = args.required_tests if args.required_tests else list(DEFAULT_REQUIRED_TESTS)

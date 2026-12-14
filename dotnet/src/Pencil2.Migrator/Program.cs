@@ -39,6 +39,11 @@ internal static class Program
         }
 
         string command = args[0].Trim().ToLowerInvariant();
+        if (command == "school")
+        {
+            return await Schools.SchoolCommand.RunAsync(args[1..], Console.Out, Console.Error).ConfigureAwait(false);
+        }
+
         if (command == "apply-schema")
         {
             return await RunApplySchemaAsync(args[1..]).ConfigureAwait(false);
@@ -526,6 +531,7 @@ internal static class Program
             Pencil2.Migrator — SQLite/SQLCipher migration and 100% reconciliation CLI for PostgreSQL 19 (ADR-0003)
 
             Usage:
+              Pencil2.Migrator school <plan|provision|resume|verify|reissue|suspend|reactivate|fleet-plan> --manifest <synthetic.json>
               Pencil2.Migrator preflight --sqlite <path> [key-option] [--report-out <file>]
               Pencil2.Migrator dry-run   --sqlite <path> [key-option] [--postgres-env <ENV>] [--truncate-target] [--batch-size <N>] [--report-out <file>]
               Pencil2.Migrator migrate   --sqlite <path> [key-option] [--postgres-env <ENV>] [--truncate-target] [--apply-migrations] [--batch-size <N>] [--report-out <file>]

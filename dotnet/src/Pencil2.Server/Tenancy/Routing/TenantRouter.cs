@@ -1,4 +1,6 @@
+using System.Collections.Concurrent;
 using System.Collections.Frozen;
+using System.Globalization;
 using System.Reflection;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql;
@@ -23,6 +25,19 @@ namespace Pencil2.Server.Tenancy.Routing;
 /// is owned (and disposed) by the caller. The login code is a routing key
 /// only; it never grants academic access by itself.
 /// </summary>
+/// <remarks>
+/// Rotation fence (spec §3.5/O07): the registry trigger raises
+/// <c>AccessGeneration</c> whenever the destination or credential changes.
+/// When a later resolve of the same tenant observes a changed route
+/// fingerprint (cluster, database, credential reference/version or access
+/// generation), every previously issued destination for that tenant is
+/// fenced at once — its physical-connection initializer refuses new
+/// connections and disposal of its data source is initiated (pools close;
+/// leased connections close when returned) — and all sessions stored in
+/// the newly verified database are physically revoked in one transaction
+/// before the new route is served. Disposing an already-fenced source a
+/// second time, as the owning caller still does, is harmless.
+/// </remarks>
 public sealed partial class TenantRouter
 {
     private const string ActiveStatus = "Active";
@@ -34,6 +49,7 @@ public sealed partial class TenantRouter
 
     private readonly NpgsqlDataSource _registry;
     private readonly ITenantCredentialResolver _credentials;
+    private readonly ConcurrentDictionary<Guid, TenantRouteState> _routeStates = new();
 
     private readonly ILogger<TenantRouter>? _logger;
 
@@ -216,6 +232,7 @@ public sealed partial class TenantRouter
                 "Tenant credentials are unavailable.", row.TenantId, innerException: null);
         }
 
+        RouteFence fence = new RouteFence();
         NpgsqlDataSource tenantSource;
         try
         {
@@ -234,8 +251,8 @@ public sealed partial class TenantRouter
             // A later physical connection must pass the same checks as the initial probe.
             tenantSource = new NpgsqlDataSourceBuilder(settings.ConnectionString)
                 .UsePhysicalConnectionInitializer(
-                    connection => VerifyConnection(connection, row),
-                    connection => VerifyConnectionAsync(connection, row, ct))
+                    connection => VerifyConnection(connection, row, fence),
+                    connection => VerifyConnectionAsync(connection, row, fence, ct))
                 .Build();
         }
         catch (Exception)
@@ -247,7 +264,7 @@ public sealed partial class TenantRouter
         try
         {
             await using var probe = await tenantSource.OpenConnectionAsync(ct).ConfigureAwait(false);
-            return new TenantDestination(
+            TenantDestination destination = new TenantDestination(
                 TenantId: row.TenantId,
                 ClusterId: row.ClusterId,
                 DatabaseName: row.DatabaseName,
@@ -255,6 +272,8 @@ public sealed partial class TenantRouter
                 Revision: row.Revision,
                 CredentialVersion: row.CredentialVersion,
                 DataSource: tenantSource) { TenantKind = row.TenantKind };
+            await RegisterVerifiedRouteAsync(row, destination, fence, ct).ConfigureAwait(false);
+            return destination;
         }
         catch (Exception ex)
         {
@@ -275,21 +294,33 @@ public sealed partial class TenantRouter
                ARRAY(SELECT "MigrationId" FROM public."__EFMigrationsHistory")
         """, connection);
 
-    private void VerifyConnection(NpgsqlConnection connection, RoutingRow row)
+    private void VerifyConnection(NpgsqlConnection connection, RoutingRow row, RouteFence fence)
     {
+        if (fence.IsRevoked)
+        {
+            ReportFailure(row.TenantId, "superseded");
+            throw new TenantDestinationVerificationException(DestinationUnverifiedMessage, row.TenantId);
+        }
+
         using var command = IdentityProbe(connection);
         using var reader = command.ExecuteReader();
-        if (!reader.Read() || !Matches(reader, row))
+        if (!reader.Read() || !Matches(reader, row, fence))
         {
             throw new TenantDestinationVerificationException(DestinationUnverifiedMessage, row.TenantId);
         }
     }
 
-    private async Task VerifyConnectionAsync(NpgsqlConnection connection, RoutingRow row, CancellationToken ct)
+    private async Task VerifyConnectionAsync(NpgsqlConnection connection, RoutingRow row, RouteFence fence, CancellationToken ct)
     {
+        if (fence.IsRevoked)
+        {
+            ReportFailure(row.TenantId, "superseded");
+            throw new TenantDestinationVerificationException(DestinationUnverifiedMessage, row.TenantId);
+        }
+
         await using var command = IdentityProbe(connection);
         await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
-        if (!await reader.ReadAsync(ct).ConfigureAwait(false) || !Matches(reader, row))
+        if (!await reader.ReadAsync(ct).ConfigureAwait(false) || !Matches(reader, row, fence))
         {
             throw new TenantDestinationVerificationException(DestinationUnverifiedMessage, row.TenantId);
         }
@@ -306,8 +337,14 @@ public sealed partial class TenantRouter
         }
     }
 
-    private bool Matches(NpgsqlDataReader reader, RoutingRow row)
+    private bool Matches(NpgsqlDataReader reader, RoutingRow row, RouteFence fence)
     {
+        if (fence.IsRevoked)
+        {
+            ReportFailure(row.TenantId, "superseded");
+            return false;
+        }
+
         Guid[] identities = reader.GetFieldValue<Guid[]>(1);
         string[] migrations = reader.GetFieldValue<string[]>(2);
         if (!string.Equals(reader.GetString(0), row.DatabaseName, StringComparison.Ordinal)
@@ -323,6 +360,121 @@ public sealed partial class TenantRouter
             return false;
         }
         return true;
+    }
+
+    /// <summary>
+    /// Records a verified route for its tenant. The first route observed by
+    /// this router instance only seeds the tracked fingerprint; when a later
+    /// route's fingerprint differs, every previously issued route is fenced
+    /// and the tenant's stored sessions are physically revoked in the newly
+    /// verified database before the new route is returned. A failed
+    /// revocation leaves the tracked fingerprint untouched (the next resolve
+    /// retries) and the caller disposes the unregistered new source.
+    /// </summary>
+    private async Task RegisterVerifiedRouteAsync(
+        RoutingRow row,
+        TenantDestination destination,
+        RouteFence fence,
+        CancellationToken ct)
+    {
+        TenantRouteState state = _routeStates.GetOrAdd(row.TenantId, static _ => new TenantRouteState());
+        await state.Gate.WaitAsync(ct).ConfigureAwait(false);
+        try
+        {
+            RoutingFingerprint fingerprint = new RoutingFingerprint(
+                row.ClusterId, row.DatabaseName, row.CredentialRef, row.CredentialVersion, row.AccessGeneration);
+            if (state.Latest is not null && state.Latest != fingerprint)
+            {
+                FenceSupersededRoutes(state);
+                await RevokeAllSessionsAsync(destination.DataSource, ct).ConfigureAwait(false);
+                ReportSuperseded(row.TenantId);
+            }
+
+            state.Latest = fingerprint;
+            PruneIssuedRoutes(state);
+            state.IssuedSources.Add(new WeakReference<NpgsqlDataSource>(destination.DataSource));
+            state.IssuedFences.Add(new WeakReference<RouteFence>(fence));
+        }
+        finally
+        {
+            state.Gate.Release();
+        }
+    }
+
+    private static void FenceSupersededRoutes(TenantRouteState state)
+    {
+        foreach (WeakReference<RouteFence> reference in state.IssuedFences)
+        {
+            if (reference.TryGetTarget(out RouteFence? fence))
+            {
+                fence.Revoke();
+            }
+        }
+
+        foreach (WeakReference<NpgsqlDataSource> reference in state.IssuedSources)
+        {
+            if (reference.TryGetTarget(out NpgsqlDataSource? source))
+            {
+                // Initiate disposal now without blocking the rotation behind
+                // in-flight work: pools close immediately and leased
+                // connections are closed when their borrowers return them.
+                _ = DisposeDataSourceAsync(source);
+            }
+        }
+
+        state.IssuedFences.Clear();
+        state.IssuedSources.Clear();
+    }
+
+    private static void PruneIssuedRoutes(TenantRouteState state)
+    {
+        state.IssuedFences.RemoveAll(reference => !reference.TryGetTarget(out _));
+        state.IssuedSources.RemoveAll(reference => !reference.TryGetTarget(out _));
+    }
+
+    /// <summary>
+    /// Physically revokes every session of the routed tenant inside its own
+    /// database: all stored session rows are deleted and every per-user
+    /// minimum-valid generation is raised past every issued login generation
+    /// (mirroring <c>DbOpaqueSessionStore</c>'s bulk-revocation arithmetic),
+    /// so no pre-rotation session can validate again even if a stale route
+    /// snapshot were replayed against this database.
+    /// </summary>
+    private static async Task RevokeAllSessionsAsync(NpgsqlDataSource source, CancellationToken ct)
+    {
+        string nowText = DateTimeOffset.UtcNow.ToString("O", CultureInfo.InvariantCulture);
+        await using NpgsqlConnection connection = await source.OpenConnectionAsync(ct).ConfigureAwait(false);
+        await using var transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
+
+        await using (var deleteSessions = new NpgsqlCommand("DELETE FROM server_sessions;", connection, transaction))
+        {
+            await deleteSessions.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+
+        await using var bumpGenerations = new NpgsqlCommand("""
+            UPDATE server_user_session_generations
+            SET latest_generation = latest_generation + 1,
+                min_valid_generation = GREATEST(min_valid_generation, latest_generation + 2),
+                updated_at_utc = @updated_at_utc;
+            """, connection, transaction);
+        bumpGenerations.Parameters.Add(new NpgsqlParameter("updated_at_utc", NpgsqlDbType.Text)
+        {
+            Value = nowText,
+        });
+        await bumpGenerations.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+
+        await transaction.CommitAsync(ct).ConfigureAwait(false);
+    }
+
+    [LoggerMessage(19, LogLevel.Warning, "Tenant route superseded for {TenantId}; previously issued destinations fenced and sessions revoked")]
+    private static partial void RouteSuperseded(ILogger logger, Guid tenantId);
+
+    private void ReportSuperseded(Guid tenantId)
+    {
+        if (_logger is not null)
+        {
+            RouteSuperseded(_logger, tenantId);
+        }
     }
 
     private static async Task DisposeDataSourceAsync(NpgsqlDataSource source)
@@ -371,4 +523,43 @@ public sealed partial class TenantRouter
         long Revision,
         long AccessGeneration,
         string TenantKind);
+
+    /// <summary>
+    /// Route identity whose change means rotation: destination, credential
+    /// and access generation. Revision is deliberately excluded — it also
+    /// advances on unrelated registry updates that must not fence routes or
+    /// revoke sessions.
+    /// </summary>
+    private sealed record RoutingFingerprint(
+        string ClusterId,
+        string DatabaseName,
+        string CredentialRef,
+        long CredentialVersion,
+        long AccessGeneration);
+
+    /// <summary>One-way fence shared by an issued route and its physical-connection initializer.</summary>
+    private sealed class RouteFence
+    {
+        private int _revoked;
+
+        public bool IsRevoked => Volatile.Read(ref _revoked) != 0;
+
+        public void Revoke() => Interlocked.Exchange(ref _revoked, 1);
+    }
+
+    /// <summary>
+    /// Per-tenant route-tracking state of this router instance. Issued routes
+    /// are held weakly: the caller owns each destination, so an abandoned
+    /// route stays collectable and is pruned on the next registration.
+    /// </summary>
+    private sealed class TenantRouteState
+    {
+        public SemaphoreSlim Gate { get; } = new SemaphoreSlim(1, 1);
+
+        public RoutingFingerprint? Latest { get; set; }
+
+        public List<WeakReference<RouteFence>> IssuedFences { get; } = [];
+
+        public List<WeakReference<NpgsqlDataSource>> IssuedSources { get; } = [];
+    }
 }

@@ -76,6 +76,8 @@ public sealed class ArchitectureTests
                 $"owner: data layer; reason: EF design-time tooling only, never deployed; review by: {ReviewPoint}",
             ["dotnet/src/Pencil2.Migrator/PostgresSchemaApplicator.cs"] =
                 $"owner: migration tooling; reason: explicit operator-run schema application; review by: {ReviewPoint}",
+            ["dotnet/src/Pencil2.Migrator/Schools/SchoolConnections.cs"] =
+                $"owner: migration tooling; reason: dedicated non-pooled registry, school and maintenance sessions for offline provisioning; review by: {ReviewPoint}",
             ["dotnet/src/Pencil2.Migrator/Program.cs"] =
                 $"owner: migration tooling; reason: operator CLI connection; review by: {ReviewPoint}",
             ["dotnet/src/Pencil2.Migrator/SqliteToPostgresMigrator.cs"] =

@@ -21,7 +21,7 @@ public sealed class FourSchoolRolesSqliteMigrationTests
         {
             await MigrateToAsync(path, null);
             string head = await HeadAsync(path);
-            Assert.True(head.EndsWith("_0037_FourSchoolRoles", StringComparison.Ordinal), head);
+            Assert.True(head.EndsWith("_0038_TemporaryPasswordExpiry", StringComparison.Ordinal), head);
 
             await ExecuteAsync(
                 path,

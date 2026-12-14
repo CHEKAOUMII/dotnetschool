@@ -233,5 +233,10 @@
     "Pencil2.Server.Tests.MultiSchool.FixtureTests.T29SchoolRoleCannotConnectToRegistryDatabase",
     "Pencil2.Server.Tests.MultiSchool.FixtureTests.T29SupportCannotUpdateDeleteOrTruncateAuditEvents",
     "Pencil2.Server.Tests.MultiSchool.HostTests.Wave4AuditT29SupportAndRouterTamperingDeniedWhileHostServesAndDeniedAttemptsAreAudited"
+  ],
+  "T30": [
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Wave5T30TemporaryPasswordExpiresAt72HoursIndependentlyPerSchool",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Wave5T30ReissueRevokesPreviousSecretAndChangeReferences",
+    "Pencil2.Server.Tests.MultiSchool.HostTests.Wave5T30ConcurrentChangesOneWinnerAndNoSecretsInLogsOrReports"
   ]
 }

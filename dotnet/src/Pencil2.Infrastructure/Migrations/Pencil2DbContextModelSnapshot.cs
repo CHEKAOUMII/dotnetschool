@@ -1278,6 +1278,10 @@ namespace Pencil2.Infrastructure.Migrations
                         .HasColumnType("TEXT")
                         .HasColumnName("role");
 
+                    b.Property<string>("TemporaryPasswordExpiresAtUtc")
+                        .HasColumnType("TEXT")
+                        .HasColumnName("temporary_password_expires_at_utc");
+
                     b.HasKey("Id");
 
                     b.HasIndex("Email")

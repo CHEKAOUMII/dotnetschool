@@ -26,6 +26,7 @@ public sealed class UserAccountConfiguration : IEntityTypeConfiguration<UserAcco
         builder.Property(e => e.PasswordHash).HasColumnName("password_hash").IsAuditRedacted();
         builder.Property(e => e.Disabled).HasColumnName("disabled");
         builder.Property(e => e.MustChangePassword).HasColumnName("must_change_password");
+        builder.Property(e => e.TemporaryPasswordExpiresAtUtc).HasColumnName("temporary_password_expires_at_utc");
         builder.Property(e => e.LastLoginAt).HasColumnName("last_login_at");
         builder.Property(e => e.Revision).HasColumnName("revision");
         builder.Property(e => e.CreatedAt).HasColumnName("created_at");

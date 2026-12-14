@@ -9,7 +9,11 @@ namespace Pencil2.Infrastructure.Data;
 /// version the data source was built with, and the verified data source itself.
 /// The caller owns <see cref="DataSource"/> and disposes it; entering a scope never
 /// transfers that ownership. <see cref="ToString"/> never includes connection-string
-/// or credential material from the data source.
+/// or credential material from the data source. A destination is single-operation:
+/// when the router later observes a superseded route for the same tenant (rotated
+/// credential, moved destination or raised access generation) it fences the old
+/// route and initiates disposal of its <see cref="DataSource"/>, so callers must not
+/// cache a destination across operations; disposing it again afterwards is harmless.
 /// </summary>
 public sealed record TenantDestination
 {

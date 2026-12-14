@@ -503,7 +503,11 @@ public sealed class PostgresMigrationTests
         await ExecuteAsync(env, "ALTER TABLE server_config_state ALTER COLUMN version TYPE bigint");
         await db.Database.MigrateAsync();
         Assert.Equal(42, await ScalarCountAsync(env, "SELECT version FROM server_config_state WHERE id=1"));
-        Assert.Equal(7, await ScalarCountAsync(env, """
+        // 0006 adopts the seven operational tables. 0009 adds one-use password change references.
+        Assert.Equal(1, await ScalarCountAsync(env, """
+            SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tablename='server_password_change_references'
+            """));
+        Assert.Equal(8, await ScalarCountAsync(env, """
             SELECT count(*) FROM pg_tables WHERE schemaname='public' AND tablename LIKE 'server\_%'
             """));
     }

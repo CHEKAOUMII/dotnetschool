@@ -139,7 +139,8 @@ public sealed class EfUserCredentialStore : IUserCredentialStore
             .ConfigureAwait(false);
         return users
             .Select(user => new UserCredential(
-                user.Id, user.Name, user.Email, user.Role, user.PasswordHash, user.MustChangePassword))
+                user.Id, user.Name, user.Email, user.Role, user.PasswordHash, user.MustChangePassword,
+                AsUtc(user.TemporaryPasswordExpiresAtUtc)))
             .ToList();
     }
 
@@ -150,11 +151,14 @@ public sealed class EfUserCredentialStore : IUserCredentialStore
         UserAccount? user = await db.Users.AsNoTracking()
             .Where(u => u.Id == userId && !u.Disabled)
             .FirstOrDefaultAsync(ct).ConfigureAwait(false);
-        return user is null
-            ? null
-            : new UserCredential(
-                user.Id, user.Name, user.Email, user.Role, user.PasswordHash,
-                user.MustChangePassword);
+        if (user is null)
+        {
+            return null;
+        }
+
+        return new UserCredential(
+            user.Id, user.Name, user.Email, user.Role, user.PasswordHash,
+            user.MustChangePassword, AsUtc(user.TemporaryPasswordExpiresAtUtc));
     }
 
     public async Task<LockoutPolicy.AttemptRecord?> GetAttemptsAsync(long userId, CancellationToken ct = default)
@@ -304,8 +308,19 @@ public sealed class EfUserCredentialStore : IUserCredentialStore
 
         user.PasswordHash = newHash;
         user.MustChangePassword = mustChange;
+        // A completed mandatory change clears the temporary-secret expiry; writing
+        // a new must-change credential through this port issues a fresh 72-hour
+        // window (creation and reset use EfUserAdminStore, which does the same).
+        user.TemporaryPasswordExpiresAtUtc = mustChange
+            ? _clock.GetUtcNow().UtcDateTime.Add(LoginService.TemporaryPasswordLifetime)
+            : null;
         await db.SaveChangesAsync(ct).ConfigureAwait(false);
     }
+
+    private static DateTimeOffset? AsUtc(DateTime? value) =>
+        value.HasValue
+            ? new DateTimeOffset(DateTime.SpecifyKind(value.Value, DateTimeKind.Utc))
+            : null;
 
     /// <summary>Stamps last_login_at after a successful login.</summary>
     public async Task TouchLastLoginAsync(long userId, CancellationToken ct = default)

@@ -89,6 +89,7 @@ public sealed class EfUserAdminStore : IUserAdminStore
                 Role = account.Role,
                 PasswordHash = passwordHash,
                 MustChangePassword = true,
+                TemporaryPasswordExpiresAtUtc = NewTemporaryPasswordExpiry(),
             };
             db.Users.Add(user);
             using (AuditSaveChangesInterceptor.WithReason(CreatedReason))
@@ -164,10 +165,17 @@ public sealed class EfUserAdminStore : IUserAdminStore
             PasswordResetReason,
             RevokesSessions: true,
             GuardsLastDirecteur: false,
-            async (_, target, token) =>
+            async (db, target, token) =>
             {
+                // Reissue: the new hash and a fresh 72-hour expiry replace the old
+                // secret together. Password-change references are bound to the
+                // previous hash and revision, so outstanding ones stop matching.
+                // A settings-table deadline from first-Directeur provisioning is
+                // superseded by the column value written here and removed in the
+                // same unit (ExecuteDelete keeps bookkeeping out of audit rows).
                 target.PasswordHash = passwordHash;
                 target.MustChangePassword = true;
+                target.TemporaryPasswordExpiresAtUtc = NewTemporaryPasswordExpiry();
                 if (stageWithinUnit is not null)
                 {
                     await stageWithinUnit(token).ConfigureAwait(false);
@@ -248,6 +256,9 @@ public sealed class EfUserAdminStore : IUserAdminStore
             return ToDto(target);
         }, ct).ConfigureAwait(false);
     }
+
+    private DateTime NewTemporaryPasswordExpiry() =>
+        _clock.GetUtcNow().UtcDateTime.Add(LoginService.TemporaryPasswordLifetime);
 
     private async Task RevokeSessionsOfAsync(long userId, CancellationToken ct)
     {

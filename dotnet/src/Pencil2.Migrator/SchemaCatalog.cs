@@ -163,6 +163,19 @@ internal static class SchemaOperationReader
         await AddRowsAsync(
             connection,
             """
+            SELECT 'school_identity.identity'
+            WHERE EXISTS (SELECT FROM information_schema.columns
+                          WHERE table_schema = 'school_identity' AND table_name = 'identity'
+                            AND column_name = 'tenant_id' AND data_type = 'uuid' AND is_nullable = 'NO')
+              AND EXISTS (SELECT FROM pg_index i
+                          WHERE indrelid = to_regclass('school_identity.identity')
+                            AND indexrelid = to_regclass('school_identity.ux_school_identity_singleton')
+                            AND indisunique AND indisvalid AND indpred IS NULL)
+              AND 3 = (SELECT count(*) FROM pg_trigger
+                       WHERE tgrelid = to_regclass('school_identity.identity')
+                         AND tgname IN ('identity_no_delete', 'identity_no_update', 'identity_no_truncate')
+                         AND tgenabled IN ('O','A'))
+            UNION ALL
             SELECT table_name
             FROM information_schema.tables
             WHERE table_schema = 'public'
@@ -279,6 +292,15 @@ internal static class SchemaOperationReader
                 return true;
             case SqlOperation when migrationId == SqlMigrationCatalog.FourSchoolRolesMigration:
                 SqlMigrationCatalog.AddFourSchoolRolesObjects(objects);
+                return true;
+            case SqlOperation when migrationId == "20261214120000_0008_SchoolIdentity":
+                objects.Add(new(SchemaObjectKind.Table, "school_identity.identity", null));
+                return true;
+            case SqlOperation when migrationId == "20261214130000_0009_TenantAuthSessions":
+                SqlMigrationCatalog.AddTenantSessionObjects(objects);
+                return true;
+            case SqlOperation when migrationId == "20261214140000_0010_TemporaryPasswordExpiry":
+                objects.Add(new(SchemaObjectKind.Column, "temporary_password_expires_at_utc", "users"));
                 return true;
             case CreateTableOperation create:
                 return TryAddCreateTable(migrationId, create, objects, out error);

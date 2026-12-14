@@ -50,6 +50,14 @@ internal static class SqlMigrationCatalog
         objects.Add(new(SchemaObjectKind.Constraint, "CK_users_role", "users"));
     }
 
+    internal static void AddTenantSessionObjects(HashSet<SchemaObject> objects)
+    {
+        objects.Add(new(SchemaObjectKind.Column, "tenant_id", "server_sessions"));
+        objects.Add(new(SchemaObjectKind.Column, "access_generation", "server_sessions"));
+        AddTable(objects, "server_password_change_references",
+            "reference_hash tenant_id user_id created_at_utc expires_at_utc consumed_at_utc");
+    }
+
     private static void AddTable(HashSet<SchemaObject> objects, string table, string columns)
     {
         objects.Add(new(SchemaObjectKind.Table, table, null));

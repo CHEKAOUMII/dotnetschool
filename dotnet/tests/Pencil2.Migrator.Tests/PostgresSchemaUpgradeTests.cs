@@ -397,8 +397,8 @@ public sealed class PostgresSchemaUpgradeTests
 
         SchemaApplyResult upgraded = await PostgresSchemaApplicator.ApplyAsync(database.ConnectionString, dryRun: false);
         Assert.True(upgraded.Succeeded, string.Join("; ", upgraded.Errors));
-        Assert.Equal([fourRolesId], upgraded.AppliedThisRunMigrationIds);
-        Assert.Equal(fourRolesId, upgraded.ExpectedHeadMigrationId);
+        Assert.Equal(known.MigrationIds.SkipWhile(id => id != fourRolesId), upgraded.AppliedThisRunMigrationIds);
+        Assert.Equal(known.MigrationIds[^1], upgraded.ExpectedHeadMigrationId);
         Assert.True(upgraded.ChangedObjectCount > 0);
 
         static async Task AssertRoleAsync(string cs, long id, string role, bool disabled)

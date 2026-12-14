@@ -60,7 +60,8 @@ public sealed record UserCredential(
     string? Email,
     string Role,
     string? PasswordHash,
-    bool MustChangePassword = false);
+    bool MustChangePassword = false,
+    DateTimeOffset? TemporaryPasswordExpiresAtUtc = null);
 
 /// <summary>Persistence port for login (implemented by Infrastructure).</summary>
 public interface IUserCredentialStore
@@ -102,6 +103,15 @@ public sealed class LoginService
     public const string PasswordChangeRequiredCode = "PASSWORD_CHANGE_REQUIRED";
     public const string PasswordReusedCode = "PASSWORD_REUSED";
     public const string WeakPasswordCode = "WEAK_PASSWORD";
+    public const string TemporaryPasswordExpiredCode = "TEMPORARY_PASSWORD_EXPIRED";
+
+    /// <summary>
+    /// Spec 3.2 step 6: a temporary password is issued with a 72-hour validity.
+    /// Reissue (account creation or a Directeur reset) restarts the window and
+    /// replaces the stored hash, which also invalidates any outstanding
+    /// password-change reference bound to the previous credential.
+    /// </summary>
+    public static readonly TimeSpan TemporaryPasswordLifetime = TimeSpan.FromHours(72);
 
     /// <summary>
     /// N11: a syntactically valid PBKDF2 hash. Unknown users are verified against
@@ -112,6 +122,9 @@ public sealed class LoginService
         "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f";
 
     private const string InvalidCredentialsMessage = "اسم المستخدم أو كلمة المرور غير صحيحة";
+
+    private const string TemporaryPasswordExpiredMessage =
+        "انتهت صلاحية كلمة المرور المؤقتة. اطلب إعادة إصدارها من مدير المؤسسة.";
 
     private readonly IPasswordHasher _hasher;
     private readonly IUserCredentialStore _store;
@@ -191,6 +204,14 @@ public sealed class LoginService
 
         if (user.MustChangePassword)
         {
+            // The credential itself proved correct above, so only now may the
+            // response say that the temporary password has expired. No session
+            // and no password-change reference are issued for an expired secret.
+            if (IsTemporaryPasswordExpired(user, _clock.GetUtcNow()))
+            {
+                return Fail(TemporaryPasswordExpiredCode, TemporaryPasswordExpiredMessage);
+            }
+
             // D-RF7: do not sign in and do not stamp last_login. The caller must
             // complete CompletePasswordChangeAsync before the shell opens.
             return new LoginResult(
@@ -248,6 +269,13 @@ public sealed class LoginService
             return Fail("INVALID_CREDENTIALS", InvalidCredentialsMessage);
         }
 
+        // Re-checked after verification: a temporary password that expired
+        // between sign-in and this call cannot complete the change either.
+        if (IsTemporaryPasswordExpired(user, _clock.GetUtcNow()))
+        {
+            return Fail(TemporaryPasswordExpiredCode, TemporaryPasswordExpiredMessage);
+        }
+
         if (string.IsNullOrWhiteSpace(newPassword) || newPassword.Length < 8)
         {
             return Fail(WeakPasswordCode, "كلمة المرور الجديدة يجب أن تكون 8 أحرف على الأقل");
@@ -293,6 +321,16 @@ public sealed class LoginService
         await _store.TouchLastLoginAsync(userId, ct).ConfigureAwait(false);
         return SignIn(user);
     }
+
+    /// <summary>
+    /// True when a must-change credential carries a recorded expiry that has
+    /// passed. Accounts issued before expiry recording have no value and never
+    /// expire here; reissue writes a fresh expiry with the new hash.
+    /// </summary>
+    private static bool IsTemporaryPasswordExpired(UserCredential user, DateTimeOffset nowUtc) =>
+        user.MustChangePassword
+        && user.TemporaryPasswordExpiresAtUtc is { } expiresAtUtc
+        && expiresAtUtc <= nowUtc;
 
     /// <summary>Opens the session on the account's canonical role.</summary>
     private LoginResult SignIn(UserCredential user)

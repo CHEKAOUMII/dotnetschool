@@ -31,6 +31,14 @@ public sealed class UserAccount : IAudited
 
     public bool MustChangePassword { get; set; }
 
+    /// <summary>
+    /// Expiry of the temporary password while <see cref="MustChangePassword"/> is set
+    /// (spec 3.2 step 6: issued with a 72-hour validity). Null means the credential
+    /// carries no recorded expiry (accounts issued before the expiry column) and is
+    /// cleared again when the mandatory change completes.
+    /// </summary>
+    public DateTime? TemporaryPasswordExpiresAtUtc { get; set; }
+
     public DateTime? LastLoginAt { get; set; }
 
     /// <summary>
