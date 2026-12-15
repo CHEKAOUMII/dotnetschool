@@ -239,25 +239,38 @@ public sealed class Phase2PostgreSqlAcceptanceTests : IClassFixture<Phase2Postgr
             await clientB.LoginAsync(new LoginRequest(directorB.Name, Pencil2ServerTestFactory.TestPassword));
             clientB.SetDestination(CycleCodes.Collegial, session.CurrentSchoolYear);
 
-            // Racing demotions across two hosts: the account lock serializes the
-            // writes and the loser’s actor is re-read as no longer a Directeur.
+            // Each host tries to demote the other host's signed-in Directeur.
             (UserAdminDto? Updated, Pencil2ApiException? Error)[] results = await Task.WhenAll(
                 UserLifecycleTestSupport.AttemptAsync(() => clientA.SetUserRoleAsync(
                     directorB.Id, new ChangeUserRoleRequest(Roles.Censeur, 0), Guid.NewGuid().ToString("N"))),
                 UserLifecycleTestSupport.AttemptAsync(() => clientB.SetUserRoleAsync(
                     directorA.Id, new ChangeUserRoleRequest(Roles.Censeur, 0), Guid.NewGuid().ToString("N"))));
 
-            Assert.Single(results, r => r.Updated is not null);
+            UserAdminDto updated = Assert.Single(results, r => r.Updated is not null).Updated!;
             Pencil2ApiException loser = Assert.Single(results, r => r.Error is not null).Error!;
-            Assert.Equal(HttpStatusCode.Forbidden, loser.StatusCode);
-            Assert.Equal(AuthorizationErrorCodes.Forbidden, loser.ErrorCode);
+            // The winning commit changes the role and revokes the session atomically.
+            // Which check rejects the loser depends on how far its request has progressed.
+            Assert.Contains((loser.StatusCode, loser.ErrorCode), new[]
+            {
+                (HttpStatusCode.Unauthorized, "UNAUTHENTICATED"), // Revoked before token validation.
+                (HttpStatusCode.Unauthorized, "ACCOUNT_DISABLED"), // Role changed before the live account read.
+                (HttpStatusCode.Forbidden, AuthorizationErrorCodes.Forbidden), // Actor re-read under the lock.
+            });
 
             await using Pencil2DbContext verify = session.CreateDbContext();
             List<UserAccount> directors = await verify.Users.AsNoTracking()
                 .Where(u => u.Id == directorA.Id || u.Id == directorB.Id)
                 .ToListAsync();
             Assert.Single(directors, u => u.Role == Roles.Directeur && !u.Disabled);
-            Assert.Single(directors, u => u.Role == Roles.Censeur);
+            UserAccount demoted = Assert.Single(directors, u => u.Role == Roles.Censeur);
+            Assert.Equal(results[0].Updated is not null ? directorB.Id : directorA.Id, demoted.Id);
+            Assert.Equal((demoted.Id, demoted.Role, demoted.Revision), (updated.Id, updated.Role, updated.Revision));
+
+            // After both requests complete there is no race: the old session must be revoked.
+            Pencil2HttpPilotClient demotedClient = demoted.Id == directorA.Id ? clientA : clientB;
+            Pencil2ApiException revoked = await Assert.ThrowsAsync<Pencil2ApiException>(() => demotedClient.GetMeAsync());
+            Assert.Equal(HttpStatusCode.Unauthorized, revoked.StatusCode);
+            Assert.Equal("UNAUTHENTICATED", revoked.ErrorCode);
 
             // The survivor is now the last Directeur and cannot demote themselves.
             UserAccount survivor = directors.Single(u => u.Role == Roles.Directeur);
