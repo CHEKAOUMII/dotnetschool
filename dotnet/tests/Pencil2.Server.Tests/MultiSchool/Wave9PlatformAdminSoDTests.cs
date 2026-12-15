@@ -3,7 +3,6 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
-using System.Runtime.CompilerServices;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Builder;
@@ -515,7 +514,7 @@ public sealed class Wave9PlatformAdminSoDTests(DisposableCluster cluster) : ICla
         await command.ExecuteNonQueryAsync();
     }
 
-    private static async Task<string> ReadMigrationSqlAsync([CallerFilePath] string callerFilePath = "")
+    private static async Task<string> ReadMigrationSqlAsync()
     {
         string? overridePath = Environment.GetEnvironmentVariable("PENCIL2_SUBSCRIPTION_MIGRATION_PATH");
         if (!string.IsNullOrWhiteSpace(overridePath))
@@ -523,9 +522,7 @@ public sealed class Wave9PlatformAdminSoDTests(DisposableCluster cluster) : ICla
             return await File.ReadAllTextAsync(overridePath.Trim());
         }
 
-        DirectoryInfo? directory = string.IsNullOrEmpty(callerFilePath)
-            ? null
-            : new DirectoryInfo(Path.GetDirectoryName(callerFilePath) ?? string.Empty);
+        DirectoryInfo? directory = new(AppContext.BaseDirectory);
         for (int depth = 0; depth < 16 && directory is not null; depth++)
         {
             string candidate = Path.Combine(
@@ -540,7 +537,7 @@ public sealed class Wave9PlatformAdminSoDTests(DisposableCluster cluster) : ICla
             directory = directory.Parent;
         }
 
-        throw new FileNotFoundException("Could not locate subscription-registry-migration.sql.txt from the test source directory.");
+        throw new FileNotFoundException("Could not locate subscription-registry-migration.sql.txt from the test output directory.");
     }
 
     private static async Task<Guid> InsertTenantAsync(string connectionString, string status, string loginCodePrefix)

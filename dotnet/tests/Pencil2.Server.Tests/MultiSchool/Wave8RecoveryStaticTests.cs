@@ -1,4 +1,3 @@
-using System.Runtime.CompilerServices;
 using Xunit;
 
 namespace Pencil2.Server.Tests.MultiSchool;
@@ -137,11 +136,9 @@ public sealed class Wave8RecoveryStaticTests
         }
     }
 
-    private static string ReadRepoFile(string relativePath, [CallerFilePath] string callerFile = "")
+    private static string ReadRepoFile(string relativePath)
     {
-        DirectoryInfo? dir = new(Directory.Exists(callerFile) ? callerFile : Path.GetDirectoryName(callerFile) ?? ".");
-        // callerFile is this source file; walk up to the repo root (the
-        // directory holding both deploy/ and .github/).
+        DirectoryInfo? dir = new(AppContext.BaseDirectory);
         for (int depth = 0; depth < 12 && dir is not null; depth++)
         {
             string candidate = Path.Combine(dir.FullName, relativePath);
@@ -155,6 +152,6 @@ public sealed class Wave8RecoveryStaticTests
             dir = dir.Parent;
         }
 
-        throw new FileNotFoundException($"Repo file not found by walking up from the test source: {relativePath}");
+        throw new FileNotFoundException($"Repo file not found by walking up from the test output: {relativePath}");
     }
 }

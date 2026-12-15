@@ -51,8 +51,8 @@ jobs:
       run:
         working-directory: dotnet
     env:
-      PENCIL2_TEST_POSTGRES_CS: "Host=localhost;Port=5432;Database=postgres;Username=postgres;Password=pencil2_ci_synthetic_only"
-      PENCIL2_TEST_POSTGRES19_CS: "Host=localhost;Port=5432;Database=postgres;Username=postgres;Password=pencil2_ci_synthetic_only"
+      PENCIL2_TEST_POSTGRES_CS: "Host=127.0.0.1;Port=5432;Database=postgres;Username=postgres;Password=pencil2_ci_synthetic_only"
+      PENCIL2_TEST_POSTGRES19_CS: "Host=127.0.0.1;Port=5432;Database=postgres;Username=postgres;Password=pencil2_ci_synthetic_only"
       PENCIL2_REQUIRE_POSTGRES_TESTS: "1"
       PG_RESULTS: TestResults/postgres19-${{ github.run_id }}-${{ github.run_attempt }}
     steps:

@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Runtime.CompilerServices;
 using Xunit;
 
 namespace Pencil2.Server.Tests.MultiSchool;
@@ -349,9 +348,9 @@ public sealed class Wave10WalRecoveryRunbookTests
         return null;
     }
 
-    private static string RepoRoot([CallerFilePath] string callerFile = "")
+    private static string RepoRoot()
     {
-        DirectoryInfo? dir = new(Directory.Exists(callerFile) ? callerFile : Path.GetDirectoryName(callerFile) ?? ".");
+        DirectoryInfo? dir = new(AppContext.BaseDirectory);
         for (int depth = 0; depth < 12 && dir is not null; depth++)
         {
             if (Directory.Exists(Path.Combine(dir.FullName, "deploy"))
@@ -361,9 +360,9 @@ public sealed class Wave10WalRecoveryRunbookTests
             }
             dir = dir.Parent;
         }
-        throw new FileNotFoundException("Repo root not found by walking up from the test source.");
+        throw new FileNotFoundException("Repo root not found by walking up from the test output.");
     }
 
-    private static string ReadRepoFile(string relativePath, [CallerFilePath] string callerFile = "") =>
-        File.ReadAllText(Path.Combine(RepoRoot(callerFile), relativePath.Replace('/', Path.DirectorySeparatorChar)));
+    private static string ReadRepoFile(string relativePath) =>
+        File.ReadAllText(Path.Combine(RepoRoot(), relativePath.Replace('/', Path.DirectorySeparatorChar)));
 }
